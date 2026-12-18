@@ -2138,6 +2138,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsKasperModels() {
         return _rsDrawList(_rsCollectKasperModels);
     }
+    function _rsKasperRemaining(k) {
+        // The approved card can stay on stage as a receipt until Next post. The tab count
+        // already excludes it, and the visible list must do the same without dropping the receipt.
+        return k.urgent.concat(k.waiting).filter(m => !m.gone).length;
+    }
     function _rsCollectKasperModels() {
         const P = R.kparts || { urgent: [], waiting: [], tweaks: [] };
         const out = { urgent: [], waiting: [], tweaks: [] };
@@ -2877,7 +2882,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             }).join('') : ''), cur);
         } else {
             const k = _rsKasperModels();
-            const open = k.urgent.length + k.waiting.length;
+            const open = _rsKasperRemaining(k);
             // No "9 to review" and no section labels on the strip (owner feedback 2026-10-17 23:20): a small list button
             // with the count opens his sections as a list (_rsQueuePanel).
             sh.className = 'sk-head k';
@@ -5765,7 +5770,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!ql || !list || !head) return;
         const cur = _rsCur(), k = _rsKasperModels();
         _rsRememberPanes(k.urgent[0] || k.waiting[0]);
-        const open = k.urgent.length + k.waiting.length;
+        const open = _rsKasperRemaining(k);
         const gap = !open && _rsQueueGap();
         _rsPut(head, gap ? '<span>Review queue</span>' : '<b class="num">' + open + '</b> <span>' + (open === 1 ? 'card to review' : 'cards to review') + '</span>');
         const a = R.root.activeElement;

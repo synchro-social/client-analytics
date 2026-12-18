@@ -414,10 +414,21 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(500);
     expect(await inS(t.page, '[data-ping]').count() === 2 && await inS(t.page, '[data-ping].sent').count() === 0 && !(await inS(t.page, '[data-ping]').first().isDisabled()), 'cancelling the confirmation leaves the bell active, not marked sent');
     // a refusal (the dispatcher puts its button back to URGENT) is retryable too
-    await t.page.evaluate(() => { window._kasperSendUrgentSlack = function (e, id) { window.__pings.push(id); const b = e.currentTarget; b.disabled = true; b.textContent = 'Sending\u2026'; setTimeout(() => { b.disabled = false; b.textContent = 'URGENT'; }, 200); }; });
+    // Keep the mocked request open until we have inspected it. A timer can finish before
+    // Playwright's click returns, especially on a busy machine.
+    await t.page.evaluate(() => {
+      window._kasperSendUrgentSlack = function (e, id) {
+        window.__pings.push(id);
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = 'Sending\u2026';
+        window.__refusePing = () => { b.disabled = false; b.textContent = 'URGENT'; };
+      };
+    });
     await inS(t.page, '[data-ping]').first().click();
-    await sleep(80);
+    await t.page.waitForFunction(() => typeof window.__refusePing === 'function', null, { timeout: 4000 });
     expect(await inS(t.page, '[data-ping]').first().isDisabled() && await inS(t.page, '[data-ping].sent').count() === 0, 'while it sends the bell waits');
+    await t.page.evaluate(() => window.__refusePing());
     await sleep(500);
     expect(!(await inS(t.page, '[data-ping]').first().isDisabled()) && await inS(t.page, '[data-ping].sent').count() === 0, 'a refused or failed send leaves the bell active to try again');
     // success: the dispatcher marks its button sent
@@ -628,6 +639,8 @@ async function titles(page) { return (await look(page)).heading; }
         expect(!await all.count(), 'never approve everything while composing a change');
         await inS(t.page, '#cmpCancel').click();
       }
+      const remaining = () => inS(t.page, '#qlHead .num').innerText().then(Number);
+      const initial = await remaining();
       expect((await all.innerText()).trim() === label, label + ' spells out exactly how many');
       t.state.writeDelay = 180;
       await all.evaluate(b => { b.click(); b.click(); });
@@ -644,6 +657,8 @@ async function titles(page) { return (await look(page)).heading; }
       expect(updates.length === parts.length && updates.every((u, i) => u[parts[i] + '_status'] === 'Client Approval') &&
         statuses.length === (id === 'rs1' ? 2 : 1) && new Set(statuses.map(b => b.id)).size === statuses.length, label + ' writes in order exactly once per part');
       expect(!t.errors.length && await inS(t.page, '#moveOn').isVisible(), label + ' leaves the existing success receipt and waits for the reviewer');
+      const tab = await t.page.locator('[data-kasper-count="review"]').first().textContent();
+      expect(initial > 0 && await remaining() === initial - 1 && Number(tab) === initial - 1, label + ' excludes the receipt from both pending counts');
       await t.ctx.close();
     }
     // Failure on the second linked part, before it commits. The successful video stands. The caption waits.
