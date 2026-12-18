@@ -591,6 +591,17 @@
         "_calPhRun"
       ],
       "note": "Calendar placeholders (calendar-placeholder-write: create, update, delete). Wrapped: a refused or failed write is recorded as calendar_placeholder and the card is put back."
+    },
+    "180-calendar-native-post-media.js.part|_calSaveYtTitlePrompt|url|POST": {
+      "status": "reports",
+      "within": [
+        "_calSaveYtTitlePrompt"
+      ],
+      "note": "YouTube title prompt save (caption-generate, action yt_prompt_save). Recorded as youtube_title_prompt_save."
+    },
+    "180-calendar-native-post-media.js.part|post|CAPTION_GENERATE_EF_URL|POST": {
+      "status": "background",
+      "note": "Starts YouTube title choices on caption-generate (target youtube_title). Writes nothing to the card; a failure shows in the title panel, and only a picked title is saved, through the normal field save."
     }
   }
 }
