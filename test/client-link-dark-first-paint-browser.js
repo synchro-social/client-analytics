@@ -206,6 +206,16 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
       await r.t.ctx.close();
     }
     {
+      const r = await visit(browser, origin, { dark: true, name: 'damaged-paint', width: 1440, height: 900,
+        seed: { syncview_rs_paint_v1: '{', 'sv-rs-on-clients': HINT(true) } });
+      // The static frame comes first. The veil is the later handoff to the loaded client page.
+      const first = firstShown(r.log);
+      expect(first?.boot && first.play && first.themeIcon && first.shimmer && r.log.some(f => f.veil)
+        && r.log.every(f => f.dark && !f.oldShown) && !bright(r.lum),
+        'a malformed paint list does not hide the other valid theme and layout hint');
+      await r.t.ctx.close();
+    }
+    {
       console.log('--- every client is on (the other list says all) ---');
       const r = await visit(browser, origin, { dark: true, name: 'hint-all', seed: { 'sv-rs-on-clients': JSON.stringify({ all: true }) } });
       expect(!bright(r.lum) && r.log.every(f => f.dark), 'all: dark on every frame (' + bright(r.lum) + ')');
