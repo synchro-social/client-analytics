@@ -2705,6 +2705,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-kit-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Repository Playwright and Chromium with local review fixtures. Checks one-off changes, bot assignment checks, explicit kit confirmation, refusal recovery and local video drafts without external delivery.",
+      "reproduce": "node test/review-stage-kit-browser.js",
+      "ci": "representative"
+    },
+    {
       "file": "review-kasper-polish-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
