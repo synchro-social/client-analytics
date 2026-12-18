@@ -70,6 +70,22 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const fu = await G.graphicBotFinish(unread.deps, { deliverable_id: 'd1', drive_file_id: 'FILEID123456', drive_folder: 'BATCHFOLDER12345' });
   ok(fu.ok && fu.checked_under_bot_root === false, 'our Google login cannot read the bot\'s folders: the link is accepted and the answer says it was not checked');
   ok(G.driveFileId('https://drive.google.com/open?id=ABC_def-123') === 'ABC_def-123' && G.driveFileId('https://evil.example/?id=ABC') === '', 'link parsing');
+  // tweak notes: the designer's note may live only in the comments
+  const tw = world({ items: { d4: { id: 'd4', kind: 'thumbnail', assignee_id: BOT, card_id: 'p4', client_slug: 'fixtureco', title: 'Thumb 4', status: 'tweak', status_at: '2026-12-08T10:00:00Z' } } });
+  tw.cards.p4 = { id: 'p4', name: 'Thumb 4', graphic_tweaks: '' };
+  tw.deps.tweakNotes = async (id) => id === 'd4' ? [{ body: 'Make the title bigger' }, { body: '[Review bot] Brighter background' }] : [];
+  const tq = await G.graphicBotQueue(tw.deps);
+  ok(tq.cards.find((c) => c.deliverable_id === 'd4').tweaks === 'Make the title bigger\n\nBrighter background', 'queue shows comment-only tweak notes, without the bot tag');
+  const tc = await G.graphicBotClaim(tw.deps, { deliverable_id: 'd4' });
+  ok(tc.ok && tc.card.tweaks === 'Make the title bigger\n\nBrighter background' && tw.items.d4.status === 'in_progress', 'claim returns the comment-only tweak note');
+  tw.cards.p4.graphic_tweaks = 'Make the title bigger'; tw.items.d4.status = 'tweak';
+  const tc2 = await G.graphicBotClaim(tw.deps, { deliverable_id: 'd4' });
+  ok(tc2.card.tweaks === 'Make the title bigger\n\nBrighter background', 'a note already on the card is not repeated');
+  tw.items.d4.status = 'tweak'; tw.deps.tweakNotes = async () => { throw new Error('boom'); }; tw.cards.p4.graphic_tweaks = 'Card note';
+  const tc3 = await G.graphicBotClaim(tw.deps, { deliverable_id: 'd4' });
+  ok(tc3.ok && tc3.card.tweaks === 'Card note', 'unreadable comments never block the claim');
+  const plain = await G.graphicBotClaim(world().deps, { deliverable_id: 'd1' });
+  ok(plain.card.tweaks === null, 'a card with no notes answers tweaks null');
   const names = S.ACTION_NAMES;
   ok(['graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish'].every((n) => names.includes(n)), 'the three actions are registered');
   console.log('\ngraphic-bot-actions: ' + passed + ' passed, ' + failures.length + ' failed');

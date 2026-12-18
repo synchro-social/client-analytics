@@ -2751,6 +2751,14 @@ function graphicBotDeps() {
       const { data } = await db().from("clients").select("display_name").eq("slug", slug).maybeSingle();
       return String((data as JsonMap | null)?.display_name || slug);
     },
+    // The designer's tweak notes live in production_comments (is_tweak, component graphic); the card's own field may be empty.
+    tweakNotes: async (deliverableId: string) => {
+      const { data, error } = await db().from("production_comments").select("body,created_at").eq("deliverable_id", deliverableId)
+        .eq("component", "graphic").eq("is_tweak", true).is("deleted_at", null).is("resolved_at", null)
+        .order("created_at", { ascending: false }).limit(5);
+      if (error) throw fail("read the tweak notes", error);
+      return ((data || []) as JsonMap[]).reverse();
+    },
     // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
     setItem: async (id: string, from: string[], patch: JsonMap, seenStatusAt?: string) => {
       let q = db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from);
