@@ -263,7 +263,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     const RS_HINT_KEY = 'sv-rs-on-clients';
     let _rsPendingShown = false;
     function _rsHintSave(f) {
-        try { localStorage.setItem(RS_HINT_KEY, JSON.stringify(Object.assign(f.all ? { all: true } : { clients: Array.from(f.clients) }, { help: !!f.help, phoneFit: !!(f.cpAll || f.cp.size) }))); } catch (e) {}
+        try { localStorage.setItem(RS_HINT_KEY, JSON.stringify(Object.assign(f.all ? { all: true } : { clients: Array.from(f.clients) }, { help: !!f.help }))); } catch (e) {}
     }
     function _rsHintHas(client) {
         try {

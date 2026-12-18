@@ -125,9 +125,6 @@
                     }
                     if (rsC && rsCal && rsKnown) {
                         de.classList.add('sv-rs-paint');
-                        // Match the default shorter phone player from the first frame. An earlier switch read can
-                        // tell us to draw the taller shape. This size hint never controls the page or link check.
-                        if (!rsH || rsH.phoneFit !== false) de.classList.add('sv-rs-paint-compact');
                         if (rsGuess) de.classList.add('sv-rs-paint-guess');
                         // The page's "?" button, when this browser last saw it shown: the loading shape leaves room for it.
                         if (rsHelp) de.classList.add('sv-rs-paint-help');
