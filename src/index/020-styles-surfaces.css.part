@@ -10615,10 +10615,11 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-hea
 .cal-cap-edit{display:block}
 .cal-cap-edit-head{display:block;font-weight:600;color:var(--ok-solid-bg);margin-bottom:4px}
 .cal-cap-edit-now{display:block;white-space:pre-wrap}
-.cal-cap-edit-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
+.cal-cap-edit-fold>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding-right:120px}
 .cal-cap-edit-fold>summary::-webkit-details-marker{display:none}
 .cal-cap-edit-fold>summary .cal-cap-edit-head{display:inline;margin-bottom:0}
-.cal-cap-edit-toggle{font-size:12px;font-weight:500;color:var(--text-secondary)}
+.cal-cap-edit-toggle{font-size:12px;font-weight:500;color:var(--text-secondary);white-space:nowrap;flex:none}
+/* Owner, 18 Dec 2026: "Show caption" broke onto two lines and sat on top of Reply and Delete. It stays on one line and wraps under the title when the panel is narrow. */
 .cal-cap-edit-fold>summary:hover .cal-cap-edit-toggle{color:var(--text-primary)}
 .cal-cap-edit-fold[open]>summary{margin-bottom:4px}
 .cal-cap-edit-fold:not([open]) .cal-cap-edit-toggle-hide,.cal-cap-edit-fold[open] .cal-cap-edit-toggle-show{display:none}
