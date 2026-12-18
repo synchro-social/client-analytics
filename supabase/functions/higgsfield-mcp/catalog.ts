@@ -284,6 +284,1080 @@ export const CATALOG: CatalogModel[] = [
   }
  },
  {
+  "id": "alibaba/happy-wan-prime/image-to-video",
+  "name": "Happy Wan Prime — Image to video",
+  "category": "image-to-video",
+  "notes": [
+   "Provide a first frame in `image_url`, a last frame in `end_image_url`, or both.",
+   "For 4K, set `resolution` to `4k`. Add `dynamic_range` set to `hdr` for HDR. Omit `dynamic_range` at 480p, 720p and 1080p."
+  ],
+  "schema": {
+   "if": {
+    "not": {
+     "required": [
+      "image_url"
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "end_image_url"
+    ]
+   },
+   "type": "object",
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "dynamic_range"
+        ]
+       },
+       {
+        "required": [
+         "aspect_ratio"
+        ],
+        "properties": {
+         "aspect_ratio": {
+          "enum": [
+           "UHD",
+           "DCI"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "prompt": {
+        "maxLength": 20000
+       }
+      }
+     }
+    }
+   ],
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "i2v",
+     "default": "i2v"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "image_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "UHD",
+      "DCI"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "dynamic_range": {
+     "enum": [
+      "sdr",
+      "hdr"
+     ],
+     "type": "string"
+    },
+    "end_image_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan-prime/reference-to-video",
+  "name": "Happy Wan Prime — Reference to video",
+  "category": "reference-to-video",
+  "notes": [
+   "Supply at least one nonempty array of images, videos or audio. Omit unused arrays. Video references can total up to 45 seconds.",
+   "For 4K, set `resolution` to `4k`. Add `dynamic_range` set to `hdr` for HDR. Omit `dynamic_range` at 480p, 720p and 1080p."
+  ],
+  "schema": {
+   "if": {
+    "not": {
+     "anyOf": [
+      {
+       "required": [
+        "image_urls"
+       ]
+      },
+      {
+       "required": [
+        "video_urls"
+       ]
+      }
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "audio_urls"
+    ]
+   },
+   "type": "object",
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "dynamic_range"
+        ]
+       },
+       {
+        "required": [
+         "aspect_ratio"
+        ],
+        "properties": {
+         "aspect_ratio": {
+          "enum": [
+           "UHD",
+           "DCI"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "prompt": {
+        "maxLength": 20000
+       }
+      }
+     }
+    }
+   ],
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "omni_reference",
+     "default": "omni_reference"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 50,
+     "minItems": 1
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1,
+     "description": "Reference videos, at most 45 seconds in total."
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "UHD",
+      "DCI"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "dynamic_range": {
+     "enum": [
+      "sdr",
+      "hdr"
+     ],
+     "type": "string"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan-prime/text-to-video",
+  "name": "Happy Wan Prime — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Describe the scene, motion and camera movement. For frame or reference inputs, choose another workflow.",
+   "For 4K, set `resolution` to `4k`. Add `dynamic_range` set to `hdr` for HDR. Omit `dynamic_range` at 480p, 720p and 1080p."
+  ],
+  "schema": {
+   "type": "object",
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "dynamic_range"
+        ]
+       },
+       {
+        "required": [
+         "aspect_ratio"
+        ],
+        "properties": {
+         "aspect_ratio": {
+          "enum": [
+           "UHD",
+           "DCI"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "prompt": {
+        "maxLength": 20000
+       }
+      }
+     }
+    }
+   ],
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "t2v",
+     "default": "t2v"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "UHD",
+      "DCI"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "dynamic_range": {
+     "enum": [
+      "sdr",
+      "hdr"
+     ],
+     "type": "string"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan-prime/video-edit",
+  "name": "Happy Wan Prime — Edit video",
+  "category": "video-edit",
+  "notes": [
+   "Provide a source clip up to 45 seconds long. Omit `duration` or use `-1` to match the source length. The endpoint sets the aspect ratio automatically.",
+   "For 4K, set `resolution` to `4k`. Add `dynamic_range` set to `hdr` for HDR. Omit `dynamic_range` at 480p, 720p and 1080p."
+  ],
+  "schema": {
+   "type": "object",
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "dynamic_range"
+        ]
+       },
+       {
+        "required": [
+         "aspect_ratio"
+        ],
+        "properties": {
+         "aspect_ratio": {
+          "enum": [
+           "UHD",
+           "DCI"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "prompt": {
+        "maxLength": 20000
+       }
+      }
+     }
+    }
+   ],
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "video_edit",
+     "default": "video_edit"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "const": -1,
+     "default": -1,
+     "description": "Output duration follows the measured source video duration."
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri",
+     "description": "The video to edit. Maximum duration: 45 seconds."
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1,
+     "description": "Optional audio references to guide the edit."
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 50,
+     "minItems": 1,
+     "description": "Optional images to guide the edit."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "dynamic_range": {
+     "enum": [
+      "sdr",
+      "hdr"
+     ],
+     "type": "string"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan-prime/video-extend",
+  "name": "Happy Wan Prime — Extend video",
+  "category": "video-extend",
+  "notes": [
+   "Provide a source clip up to 45 seconds long. Set `duration` to the number of new seconds to generate. The endpoint sets the aspect ratio automatically.",
+   "For 4K, set `resolution` to `4k`. Add `dynamic_range` set to `hdr` for HDR. Omit `dynamic_range` at 480p, 720p and 1080p."
+  ],
+  "schema": {
+   "type": "object",
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "dynamic_range"
+        ]
+       },
+       {
+        "required": [
+         "aspect_ratio"
+        ],
+        "properties": {
+         "aspect_ratio": {
+          "enum": [
+           "UHD",
+           "DCI"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "resolution"
+      ],
+      "properties": {
+       "resolution": {
+        "const": "4k"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "prompt": {
+        "maxLength": 20000
+       }
+      }
+     }
+    }
+   ],
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "video_extend",
+     "default": "video_extend"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri",
+     "description": "The video to continue. Maximum duration: 45 seconds."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "dynamic_range": {
+     "enum": [
+      "sdr",
+      "hdr"
+     ],
+     "type": "string"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan/image-to-video",
+  "name": "Happy Wan — Image to video",
+  "category": "image-to-video",
+  "notes": [
+   "Provide a first frame in `image_url`, a last frame in `end_image_url`, or both."
+  ],
+  "schema": {
+   "if": {
+    "not": {
+     "required": [
+      "image_url"
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "end_image_url"
+    ]
+   },
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "i2v",
+     "default": "i2v"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "image_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "end_image_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan/reference-to-video",
+  "name": "Happy Wan — Reference to video",
+  "category": "reference-to-video",
+  "notes": [
+   "Supply at least one nonempty array of images, videos or audio. Omit unused arrays. Video references can total up to 45 seconds."
+  ],
+  "schema": {
+   "if": {
+    "not": {
+     "anyOf": [
+      {
+       "required": [
+        "image_urls"
+       ]
+      },
+      {
+       "required": [
+        "video_urls"
+       ]
+      }
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "audio_urls"
+    ]
+   },
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "omni_reference",
+     "default": "omni_reference"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 50,
+     "minItems": 1
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1,
+     "description": "Reference videos, at most 45 seconds in total."
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan/text-to-video",
+  "name": "Happy Wan — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Describe the scene, motion and camera movement. For frame or reference inputs, choose another workflow."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "t2v",
+     "default": "t2v"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "auto"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan/video-edit",
+  "name": "Happy Wan — Edit video",
+  "category": "video-edit",
+  "notes": [
+   "Provide a source clip up to 45 seconds long. Omit `duration` or use `-1` to match the source length. The endpoint sets the aspect ratio automatically."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "video_edit",
+     "default": "video_edit"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "const": -1,
+     "default": -1,
+     "description": "Output duration follows the measured source video duration."
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri",
+     "description": "The video to edit. Maximum duration: 45 seconds."
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1,
+     "description": "Optional audio references to guide the edit."
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 50,
+     "minItems": 1,
+     "description": "Optional images to guide the edit."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "alibaba/happy-wan/video-extend",
+  "name": "Happy Wan — Extend video",
+  "category": "video-extend",
+  "notes": [
+   "Provide a source clip up to 45 seconds long. Set `duration` to the number of new seconds to generate. The endpoint sets the aspect ratio automatically."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "mode": {
+     "type": "string",
+     "const": "video_extend",
+     "default": "video_extend"
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 25000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 45,
+     "minimum": 2,
+     "description": "Generated video duration in seconds."
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri",
+     "description": "The video to continue. Maximum duration: 45 seconds."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
   "id": "alibaba/qwen-image-3/edit",
   "name": "Qwen Image 3 — Edit images",
   "category": "image-edit",
@@ -3982,6 +5056,141 @@ export const CATALOG: CatalogModel[] = [
      "description": "Generate the orientation of the characters in the video, which can be selected to match the image or the video"
     }
    }
+  }
+ },
+ {
+  "id": "kling-video/v4.5-preview/finalize-draft",
+  "name": "Kling 4.5 Preview — Finalize draft",
+  "category": "text-to-image",
+  "notes": [
+   "Replace the example `draft_id` with the `request_id` of a completed, unexpired 480p draft from your account.",
+   "Create a draft with [text to video](/docs/models/kling-4-5-preview/text-to-video) or [image to video](/docs/models/kling-4-5-preview/image-to-video). Finalization preserves the prompt, frames, duration and aspect ratio."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "draft_id"
+   ],
+   "properties": {
+    "draft_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "The request_id of a completed draft made by a Kling 4.5 Preview model of this account."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "kling-video/v4.5-preview/image-to-video",
+  "name": "Kling 4.5 Preview — Image to video",
+  "category": "image-to-video",
+  "notes": [
+   "Provide the first frame in `image_url`. You can also supply a last frame in `end_image_url` and describe the motion in `prompt`.",
+   "For a 480p draft, set `draft` to `true` or set `resolution` to `480p`. Omit both for direct 1080p output. To [finalize the draft](/docs/models/kling-4-5-preview/finalize-draft), pass its `request_id` as `draft_id`."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "image_url"
+   ],
+   "properties": {
+    "draft": {
+     "type": "boolean",
+     "default": false,
+     "description": "Make a 480p draft. Pass its request_id to kling-video/v4.5-preview/finalize-draft to get the 1080p video."
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 52000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 45,
+     "minimum": 3,
+     "description": "Requested output duration in seconds, from 3 to 45."
+    },
+    "image_url": {
+     "type": "string",
+     "format": "uri",
+     "minLength": 1,
+     "description": "First frame."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p",
+     "description": "480p makes a draft, the same as draft: true."
+    },
+    "end_image_url": {
+     "type": "string",
+     "format": "uri",
+     "minLength": 1,
+     "description": "Last frame."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "kling-video/v4.5-preview/text-to-video",
+  "name": "Kling 4.5 Preview — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Describe the scene and camera motion. The default aspect ratio is `16:9`.",
+   "For a 480p draft, set `draft` to `true` or set `resolution` to `480p`. Omit both for direct 1080p output. To [finalize the draft](/docs/models/kling-4-5-preview/finalize-draft), pass its `request_id` as `draft_id`."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "draft": {
+     "type": "boolean",
+     "default": false,
+     "description": "Make a 480p draft. Pass its request_id to kling-video/v4.5-preview/finalize-draft to get the 1080p video."
+    },
+    "prompt": {
+     "type": "string",
+     "maxLength": 52000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 45,
+     "minimum": 3,
+     "description": "Requested output duration in seconds, from 3 to 45."
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p",
+     "description": "480p makes a draft, the same as draft: true."
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "16:9"
+    }
+   },
+   "additionalProperties": false
   }
  },
  {
