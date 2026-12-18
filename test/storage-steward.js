@@ -72,6 +72,29 @@ ok('a store above the soft cap is trimmed on load', () => {
   const s = boot(init);
   assert(s.win.svStorage.usage() <= 1600000 + 100, 'usage ' + s.win.svStorage.usage());
 });
+ok('the last day of saved boards survives a routine trim, then yields to a real save', () => {
+  const key = 'syncview_kasper_review_cache_v1', side = key + '_rocio';
+  const list = age => JSON.stringify({ savedAt: Date.now() - age, items: [{ post: { id: 'a', note: big(350000) } }] });
+  const recent = list(23 * 3600000), old = list(25 * 3600000);
+  const s = boot({ syncview_store_epoch_v1: '2026-12-02', [key]: recent, [side]: recent,
+    syncview_kasper_cal_a_v1: big(1000000), syncview_kasper_cal_b_v1: big(1200000), syncview_theme: 'dark' });
+  assert.equal(s.data.get(key), recent);
+  assert.equal(s.data.get(side), recent);
+  s.ls.setItem('pending_save', big(4600000));
+  assert.equal(s.data.get('pending_save').length, 4600000);
+  assert(!s.data.has(key) || !s.data.has(side));
+  const older = boot({ syncview_store_epoch_v1: '2026-12-02', [key]: old, [side]: recent, pending: big(2200000) });
+  assert(!older.data.has(key));
+  assert.equal(older.data.get(side), recent);
+});
+ok('draft and refusal records take precedence over a display copy', () => {
+  const key = 'syncview_kasper_review_cache_v1', side = key + '_rocio';
+  const draft = JSON.stringify({ items: [{ _drafts: { video: 'Keep this' } }] });
+  const refused = JSON.stringify({ items: [], saveAlerts: { a: 'retry' } });
+  const s = boot({ syncview_store_epoch_v1: '2026-12-02', [key]: draft, [side]: refused, pending: big(2700000) });
+  assert.equal(s.data.get(key), draft);
+  assert.equal(s.data.get(side), refused);
+});
 ok('a new release clears rebuildable caches once', () => {
   const s = boot({ 'syncview_calCache_v2:a': 'x', syncview_theme: 'dark' });
   assert.equal(s.data.has('syncview_calCache_v2:a'), false);

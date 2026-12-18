@@ -66,6 +66,23 @@
             for (var i = 0; i < ns.length; i++) { var v = val(ns[i]); total += ns[i].length + (v ? v.length : 0); }
             return total;
         }
+        // A board reads every calendar. Switching boards used to evict the other board's small
+        // list before its next visit. Keep today's lists through routine trimming. They still
+        // give way to a real quota failure, after other rebuildable copies. Protect unsent work.
+        function boardPriority(k, v) {
+            if (!/^syncview_kasper_review_cache_v1(?:_rocio)?$/.test(k)) return 0;
+            try {
+                var saved = JSON.parse(v);
+                if (!saved || !Array.isArray(saved.items)) return 0;
+                if ((saved.sxrRepairs || []).length || Object.keys(saved.saveAlerts || {}).length
+                    || saved.items.some(function (it) {
+                        var drafts = it && it._drafts;
+                        return drafts && (drafts.video || drafts.graphic || drafts.caption);
+                    })) return 2;
+                var age = Date.now() - saved.savedAt;
+                return saved.items.length && age >= 0 && age < 86400000 ? 1 : 0;
+            } catch (e) { return 0; }
+        }
         /* Rebuildable caches, least recently written first (never-seen ones first, bigger first). */
         function candidates(skip) {
             var out = [], ns = names();
@@ -74,15 +91,17 @@
                 if (k === skip || !rebuildable(k)) continue;
                 var v = val(k);
                 if (v == null || held(v)) continue;
-                out.push({ k: k, n: k.length + v.length, t: touched[k] || 0 });
+                var board = boardPriority(k, v);
+                if (board === 2) continue;
+                out.push({ k: k, n: k.length + v.length, t: touched[k] || 0, board: board });
             }
-            out.sort(function (a, b) { return a.t - b.t || b.n - a.n; });
+            out.sort(function (a, b) { return a.board - b.board || a.t - b.t || b.n - a.n; });
             return out;
         }
         function drop(k) { try { LS.removeItem(k); } catch (e) {} delete touched[k]; }
         function trimTo(target, skip) {
             var total = usage(), list = candidates(skip);
-            for (var i = 0; i < list.length && total > target; i++) { drop(list[i].k); total -= list[i].n; }
+            for (var i = 0; i < list.length && total > target; i++) { if (list[i].board) break; drop(list[i].k); total -= list[i].n; }
         }
         function retryAfterFreeing(k, v) {
             var list = candidates(k);
