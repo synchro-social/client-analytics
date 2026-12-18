@@ -24,11 +24,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // Every studio_action action is sorted: anything that saves, uploads or writes needs a name, reads do not.
   const READS = new Set(['review_notes', 'watch_order', 'calendar_summary', 'calendar_read', 'graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish', 'graphic_kit', 'graphic_kit_history',
-    'review_queue', 'save_gaps', 'guide_history', 'tool_history', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_plan',
+    'review_queue', 'save_gaps', 'plan_log_report', 'guide_history', 'tool_history', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_plan',
     'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report',
     'vault_everything', 'vault_list', 'vault_read', 'vault_download_link', 'vault_usage']);
   for (const a of sa.ACTION_NAMES) {
-    const writes = /_save$/.test(a) || /_upload/.test(a) || /_undo$/.test(a) || /^(vault_(delete|link_videos)|review_decide|calendar_(move|caption|placeholder|day_label|trial_only)|frame_(comment|version|finish))$/.test(a);
+    const writes = /_save$/.test(a) || /_upload/.test(a) || /_undo$/.test(a) || /^(vault_(delete|link_videos)|review_decide|plan_log|calendar_(move|caption|placeholder|day_label|trial_only)|frame_(comment|version|finish))$/.test(a);
     const expected = who.WHO_REQUIRED_ACTIONS.has(a);
     if (writes) assert.ok(expected, `${a} changes something and must need who (add it to WHO_REQUIRED_ACTIONS)`);
     else if (!/^pizarra_/.test(a)) assert.ok(READS.has(a), `${a} is new: classify it as a read in this test, or add it to WHO_REQUIRED_ACTIONS`);
