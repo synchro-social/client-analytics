@@ -56,6 +56,7 @@ async function run(browser, origin) {
     // control to another in there does not send a mouseover to the document.
     const menu = q('[data-rpop="more"]'), redo = q('[data-redo="graphic"]');
     const tip = page.locator('#globalTooltip');
+    assert.match(await q('#closeTip').textContent(), /on this screen only/);
     assert.equal(await page.locator('[title]').count(), 0, 'no native tooltips at rest, including in the stage');
     await menu.click();
     await redo.locator('small').hover();
@@ -183,6 +184,19 @@ async function run(browser, origin) {
     await q('#scopeKit').click();
     assert((await q('#compose').innerText()).includes('cannot apply it yet'));
     await q('#kitText').fill('Leave one beat after the introduction.');
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('syncview_review_draft_v1:')) {
+          Storage.prototype.setItem = set;
+          throw new DOMException('Full', 'QuotaExceededError');
+        }
+        return set.call(this, key, value);
+      };
+    });
+    await q('#kitNext').click();
+    assert.match(await q('#kitStatus').innerText(), /Could not save/);
+    assert.equal(await q('#kitClear').isVisible(), false);
     await q('#kitNext').click();
     assert.match(await q('#kitStatus').innerText(), /Draft saved on this browser/);
     assert.equal(t.writes(), 0);
@@ -192,6 +206,33 @@ async function run(browser, origin) {
     await t.start();
     assert.equal(await q('#ta').inputValue(), 'Just this cut');
     await q('#scopeKit').click();
+    assert.equal(await q('#kitText').inputValue(), 'Leave one beat after the introduction.');
+    // A second tab updating the same client's draft must not be overwritten by a stale editor.
+    const entry = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find(k => k.startsWith('syncview_review_draft_v1:'));
+      const value = localStorage.getItem(key);
+      localStorage.setItem(key, JSON.stringify({ text: 'KIT CHANGE: Newer rule', at: Date.now() }));
+      return { key, value };
+    });
+    assert.equal(JSON.parse(entry.value).text, prefix + 'Leave one beat after the introduction.');
+    await q('#kitNext').click();
+    assert.match(await q('#kitStatus').innerText(), /draft changed/);
+    await q('#kitClear').click();
+    assert.match(await q('#kitStatus').innerText(), /before deleting/);
+    assert.match(await page.evaluate(k => localStorage.getItem(k), entry.key), /Newer rule/);
+    await page.evaluate(({ key, value }) => {
+      localStorage.setItem(key, value);
+      const remove = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = function (k) {
+        if (k === key) {
+          Storage.prototype.removeItem = remove;
+          throw new DOMException('Blocked', 'SecurityError');
+        }
+        return remove.call(this, k);
+      };
+    }, entry);
+    await q('#kitClear').click();
+    assert.match(await q('#kitStatus').innerText(), /Could not delete/);
     assert.equal(await q('#kitText').inputValue(), 'Leave one beat after the introduction.');
     await q('#kitClear').click();
     assert.equal(await q('#kitText').inputValue(), '');

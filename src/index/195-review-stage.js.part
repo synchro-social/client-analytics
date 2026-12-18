@@ -3812,7 +3812,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsReviewHeader(m, sending, done, total, all) {
         sending = sending || R.S.batch?.id === m.id;
-        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(RS_CLOSE_TIP) + '</small></span></button>';
+        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
         const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
             '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, sending), sending);
         const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
@@ -4049,9 +4049,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         try {
             const storage = persistent ? localStorage : sessionStorage;
             if (text !== undefined) {
-                if (text.trim()) storage.setItem(key, JSON.stringify({ text, at: Date.now() }));
+                const value = text.trim() ? JSON.stringify({ text, at: Date.now() }) : null;
+                if (value) storage.setItem(key, value);
                 else storage.removeItem(key);
-                return text;
+                return !persistent || storage.getItem(key) === value;
             }
             const d = JSON.parse(storage.getItem(key) || 'null');
             if (d && typeof d.text === 'string' && Date.now() - d.at < (persistent ? 30 * 86400000 : RS_DRAFT_TTL_MS)) return d.text;
@@ -4084,7 +4085,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             + (check ? '<strong class="rv-kit-title">Change the graphic kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(kit.kind, true))
             + '<div class="rv-help">' + why + '</div>' + body
             + '<div class="cmp-foot"><span class="esc" role="status" id="kitStatus">' + _re(kit.message || '') + '</span><div class="btns">'
-            + (graphic ? '' : '<button type="button" class="btn-quiet" id="kitClear"' + (kit.hasSaved ? '' : ' hidden') + '>Delete saved draft</button>')
+            + (graphic ? '' : '<button type="button" class="btn-quiet" id="kitClear"' + (kit.stored ? '' : ' hidden') + '>Delete saved draft</button>')
             + '<button type="button" class="btn-quiet" id="kitBack">' + (check ? 'Edit' : 'Back') + '</button>'
             + '<button class="b-send-chg" type="button" id="kitNext"' + (!kit.text.trim() || kit.pending ? ' disabled' : '') + '>'
             + (kit.pending ? 'Checking…' : label) + '</button></div></div></div></div>';
@@ -4101,7 +4102,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const note = R.S.note, key = _rsStaffDraftKey(m, note.part, kind);
         if (!kind || note.kit || kind !== _rsKitKind(m, note.part)) return;
         if (!key) { _rsToast('Sign in again before changing a kit.'); return; }
-        const saved = _rsStaffDraft(key, kind === 'video').replace(/^KIT CHANGE: /, '');
+        const stored = _rsStaffDraft(key, kind === 'video');
+        const saved = stored.replace(/^KIT CHANGE: /, '');
         let text = restore || note.kitScratch || saved;
         if (!text && RS_KIT_WORDS.test(note.text)) {
             // The reviewer explicitly chose the kit. Move a pasted command only on that choice.
@@ -4109,7 +4111,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             note.text = '';
             _rsStaffDraft(note.itemKey, false, '');
         }
-        note.kit = { key, kind, client: m.client, id: m.id, stamp: m.post.updated_at, text, hasSaved: !!saved };
+        note.kit = { key, kind, client: m.client, id: m.id, stamp: m.post.updated_at, text, stored };
         if (kind === 'graphic' && text) _rsStaffDraft(key, false, text);
         _rsRender({ force: true });
         _rsFocusTa();
@@ -4141,7 +4143,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             kit.pending = false;
             const info = _rsQ('kitStatus'), b = _rsQ('kitNext');
             if (info) info.textContent = msg;
-            if (b) { b.disabled = false; b.textContent = kit.button; }
+            if (b) { b.disabled = !kit.text.trim(); b.textContent = kit.button; }
         };
         const b = _rsQ('kitNext'), m = _rsKitTarget(kit);
         if (!b || b.disabled) return;
@@ -4149,8 +4151,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!m) return tell('This card changed. Reopen the request. Nothing was sent.');
         if (RS_KIT_WORDS.test(kit.text)) return tell('Write just the rule. Remove “KIT CHANGE:” from this box.');
         if (kit.kind === 'video') {
-            const ok = _rsStaffDraft(kit.key, true, 'KIT CHANGE: ' + kit.text.trim());
-            if (ok) { kit.hasSaved = true; const clear = _rsQ('kitClear'); if (clear) clear.hidden = false; }
+            if (kit.stored !== _rsStaffDraft(kit.key, true)) return tell('The saved draft changed. Copy your words and reopen the request.');
+            const command = 'KIT CHANGE: ' + kit.text.trim();
+            const ok = _rsStaffDraft(kit.key, true, command);
+            if (ok) { kit.stored = command; const clear = _rsQ('kitClear'); if (clear) clear.hidden = false; }
             return tell(ok ? 'Draft saved on this browser. Nothing sent.' : 'Could not save here. Copy your words before leaving.');
         }
         if (_rsHeldForFreshList(m) || !R.kparts?.fresh) return tell('Wait for the board to refresh, then review the request again.');
@@ -4158,7 +4162,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const text = kit.text.trim();
         const owner = await _rsGraphicOwner(m).catch(() => '');
         const cur = _rsKitTarget(kit);
-        if (!cur || cur.post.updated_at !== kit.stamp || kit.text.trim() !== text || _rsHeldForFreshList(cur)
+        if (kit.text.trim() !== text) return tell('The rule changed. Review the new wording before sending.');
+        if (!cur || cur.post.updated_at !== kit.stamp || _rsHeldForFreshList(cur)
                 || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, 'graphic') || R.S.batch
                 || !cur.parts.some(p => p.key === 'graphic' && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
             return tell('This thumbnail changed. Reopen the request. Nothing was sent.');
@@ -4185,9 +4190,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const box = q('kitText'), next = q('kitNext');
         q('kitBack')?.addEventListener('click', _rsKitBack);
         q('kitClear')?.addEventListener('click', () => {
-            _rsStaffDraft(kit.key, true, '');
-            if (_rsStaffDraft(kit.key, true)) { q('kitStatus').textContent = 'Could not delete the draft.'; return; }
-            kit.hasSaved = false; kit.text = ''; note.kitScratch = '';
+            if (!kit.stored || !_rsKitTarget(kit) || kit.stored !== _rsStaffDraft(kit.key, true)) {
+                q('kitStatus').textContent = 'The saved draft changed. Reopen the request before deleting it.';
+                return;
+            }
+            if (!_rsStaffDraft(kit.key, true, '')) { q('kitStatus').textContent = 'Could not delete the draft.'; return; }
+            kit.stored = ''; kit.text = ''; note.kitScratch = '';
             kit.message = 'Saved draft deleted.';
             _rsRender({ force: true }); _rsFocusTa();
         });
