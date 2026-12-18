@@ -111,7 +111,7 @@ for (const force of ['split', 'parts']) {
     const start = html.indexOf('    /* SyncView loader.');
     return html.slice(start, html.indexOf('\n    })();\n', start) + '\n    })();\n'.length);
   };
-  const run = (src, { url, staff, off, review }) => {
+  const run = (src, { url, staff, off, review, desktop = true }) => {
     const u = new URL('https://example.invalid' + url);
     const store = new Map(off ? [['syncview_split_off', '1']] : []);
     if (staff) store.set('syncview_staff_identity_v1', '{}');
@@ -120,7 +120,7 @@ for (const force of ['split', 'parts']) {
       location: { search: u.search, hash: u.hash, pathname: u.pathname },
       localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-      matchMedia: () => ({ matches: true }),
+      matchMedia: query => ({ matches: desktop && query === '(min-width: 1024px)' }),
       document: {
         write: s => written.push(s),
         documentElement: { classList: { contains: name => review && name === 'sv-kboot' } },
@@ -131,17 +131,22 @@ for (const force of ['split', 'parts']) {
     };
     ctx.self = ctx;
     vm.runInNewContext(src, ctx);
-    return { mode: ctx.__svLoad.mode, client: ctx.__svLoad.client, lazy: Object.keys(ctx.__svLoad.lazy).length, files: ctx.__svLoad.files.length, sticky: store.get('syncview_split_off') === '1', replaced, store, hints, stage: ctx.__svLoad.lazy.reviewstage };
+    return { mode: ctx.__svLoad.mode, client: ctx.__svLoad.client, lazy: Object.keys(ctx.__svLoad.lazy).length, files: ctx.__svLoad.files.length, sticky: store.get('syncview_split_off') === '1', replaced, store, hints, stage: ctx.__svLoad.lazy.reviewstage, queue: ctx.__svLoad.lazy.kasper };
   };
   const CLIENT = '/index.html?c=Some+Client&t=tok&v=calendar';
   const on = loaderFor(true), offCfg = loaderFor(false), unset = loaderFor(undefined);
   const review = run(on, { url: '/', staff: true, review: true });
   if (review.stage) {
-    const [hint] = review.hints;
-    t(review.hints.length === 1 && hint.tag === 'link' && hint.rel === 'preload' && hint.as === 'script'
-      && hint.href === '/' + review.stage && hint.written === 0, 'desktop review requests the matching file once before core scripts run');
+    const expected = [review.stage, review.queue].filter(Boolean);
+    t(review.hints.length === expected.length && new Set(expected).size === expected.length
+      && expected.every((file, index) => {
+        const hint = review.hints[index];
+        return hint.tag === 'link' && hint.rel === 'preload' && hint.as === 'script'
+          && hint.href === '/' + file && hint.written === 0;
+      }), 'desktop review requests the matching stage and queue files exactly once each before core scripts run');
   }
   for (const [label, opts] of [
+    ['a narrow review page', { url: '/', staff: true, review: true, desktop: false }],
     ['another staff page', { url: '/', staff: true }],
     ['a signed-out visitor', { url: '/', review: true }],
     ['a client link', { url: CLIENT, staff: true, review: true }],
