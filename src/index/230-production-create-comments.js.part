@@ -917,7 +917,7 @@ import {
             if (!label) return '';
             const tip = label.description || label.name;
             return '<span class="prod-label-chip"' + _prodLabelColorStyle(label)
-                + ' title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
+                + ' aria-description="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
                 + '<span class="prod-label-dot"></span><span>' + _calEsc(label.name) + '</span></span>';
         }
         function _prodLabelsButtonHTML(issue) {
@@ -952,7 +952,7 @@ import {
             }
             return '<button type="button" class="prod-prop-btn prod-labels-btn" data-prod-prop="labels" data-prod-labels="'
                 + _calEscAttr(issue && issue.id || '') + '" data-prod-write="' + (_prodCanWrite(issue, 'labels') ? 'on' : 'off')
-                + '" aria-label="Labels" title="' + _calEscAttr(info.replace('|', ' · ')) + '" data-prod-tip="' + _calEscAttr(info)
+                + '" aria-label="Labels" aria-description="' + _calEscAttr(info.replace('|', ' · ')) + '" data-prod-tip="' + _calEscAttr(info)
                 + '" onclick="return _prodOpenLabels(event,' + _jsAttrArg(issue && issue.id || '') + ')">' + content + '</button>';
         }
         function _prodLabelsPopHTML(id) {
@@ -981,7 +981,7 @@ import {
                 const tip = label.description || label.name;
                 return '<button type="button" class="prod-label-option" data-prod-label-option="' + index + '" data-prod-label-search="'
                     + _calEscAttr((label.name + ' ' + label.description).toLowerCase()) + '" aria-disabled="' + (writable && !state.saving ? 'false' : 'true')
-                    + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
+                    + '" aria-description="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
                     + '<span class="prod-label-check" role="checkbox" aria-checked="' + (checked ? 'true' : 'false') + '"></span>'
                     + '<span class="prod-label-dot"' + _prodLabelColorStyle(label) + '></span>'
                     + '<span class="prod-label-option-copy"><span class="prod-label-option-name">' + _calEsc(label.name) + '</span>'
@@ -1283,7 +1283,7 @@ import {
             const writable = _prodCanWrite(issue, 'comment');
             const gate = _prodWriteGateText(issue, 'comment');
             if (!writable) {
-                return '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><button class="prod-composer-box" type="button" data-prod-disabled="composer" onclick="_prodToast(' + _jsAttrArg(gate) + ');return false" title="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '">' + _calEsc(gate) + '</button></div>';
+                return '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><button class="prod-composer-box" type="button" data-prod-disabled="composer" onclick="_prodToast(' + _jsAttrArg(gate) + ');return false" aria-description="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '">' + _calEsc(gate) + '</button></div>';
             }
             const draft = _prodCommentDraftFor(issue.id);
             const pending = _prodWritePending(issue.id, 'comment');
@@ -1292,7 +1292,7 @@ import {
             if (!canOfferClient && draft.audience === 'client') draft.audience = 'internal';
             const visibility = canOfferClient
                 ? '<button class="prod-comment-action" type="button" onclick="_prodCommentDraftAudience(' + _jsAttrArg(issue.id) + ',' + _jsAttrArg(draft.audience === 'client' ? 'internal' : 'client') + ');_prodRender()">' + (draft.audience === 'client' ? 'Client can see' : 'Team only') + '</button>'
-                : '<span class="prod-write-state" data-prod-client-visible-disabled="1" title="Only works when a matching Samples card is linked to this deliverable.">Team only</span>';
+                : '<span class="prod-write-state" data-prod-client-visible-disabled="1" data-prod-tip="Only works when a matching Samples card is linked to this deliverable.">Team only</span>';
             const restoredNote = (draft.restored && draft.action === 'add' && String(draft.body || '').trim())
                 ? _svDraftNoteHtml('onclick="_prodDraftDiscard(' + _jsAttrArg(issue.id) + ')"') : '';
             return restoredNote + '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><form class="prod-composer-form" data-prod-comment-form="' + _calEscAttr(issue.id) + '" onsubmit="return _prodSubmitComment(event,' + _jsAttrArg(issue.id) + ')">'
@@ -1551,7 +1551,7 @@ import {
                text must never be able to forge. */
             const imageTag = (alt, u) => '<img class="prod-desc-image" src="' + u + '"'
                 + ' alt="' + (String(alt || '').trim() || 'Pasted image') + '"'
-                + ' tabindex="0" role="link" title="Open full size"'
+                + ' tabindex="0" role="link" aria-label="Open full size" data-prod-tip="Open full size"'
                 + ' loading="lazy" decoding="async" referrerpolicy="no-referrer">';
             /* B2: a brief whose Linear links were rewritten carries
                `syncview-media:<occurrence id>` -- an internal reference, never
@@ -1785,9 +1785,9 @@ import {
             return '<div class="prod-comment' + (c.parent_id ? ' is-reply' : '') + (c.deleted ? ' is-deleted' : '') + '" data-prod-comment-id="' + _calEscAttr(c.id) + '">'
                 + _prodAvatar(null, 18)
                 + '<div class="prod-comment-main"><div class="prod-comment-meta"><span class="prod-comment-author">' + _calEsc(c.author) + '</span>'
-                + '<span aria-hidden="true">·</span><time' + (time.raw ? ' datetime="' + _calEscAttr(time.raw) + '" title="' + _calEscAttr(time.raw) + '"' : '') + '>' + _calEsc(time.text) + '</time>'
+                + '<span aria-hidden="true">·</span><time' + (time.raw ? ' datetime="' + _calEscAttr(time.raw) + '" data-prod-tip="' + _calEscAttr(time.raw) + '"' : '') + '>' + _calEsc(time.text) + '</time>'
                 + edited + pills + '</div><div class="prod-comment-body">' + body + '</div>' + attachments
-                + (c.done && c.resolved_at ? '<div class="prod-feedback-context" title="' + _calEscAttr(c.resolved_at) + '">Resolved ' + _calEsc(_prodCommentResolvedWhen(c.resolved_at)) + (c.resolved_by_name ? ' by ' + _calEsc(c.resolved_by_name) : '') + '</div>' : '')
+                + (c.done && c.resolved_at ? '<div class="prod-feedback-context" data-prod-tip="' + _calEscAttr(c.resolved_at) + '">Resolved ' + _calEsc(_prodCommentResolvedWhen(c.resolved_at)) + (c.resolved_by_name ? ' by ' + _calEsc(c.resolved_by_name) : '') + '</div>' : '')
                 + (c.source_only ? '<div class="prod-feedback-context">Read-only here; manage on the original ' + (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' card.'
                     + (c.parent_unavailable ? ' Original reply parent is unavailable.' : '') + '</div>' : '')
                 + actions + '</div></div>';

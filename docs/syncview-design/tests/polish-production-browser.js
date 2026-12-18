@@ -248,7 +248,7 @@ const backgroundRedraw = page => page.evaluate(() => {
     await page.waitForSelector('.prod-detail-title');
     await page.evaluate(() => _prodOpenDeliverable('vid-2')); // next issue: the origin is kept
     await page.waitForTimeout(200);
-    await page.locator('.prod-detail-top .prod-icon-btn[title="Back"]').click();
+    await page.locator('.prod-detail-top .prod-icon-btn[data-prod-tip="Back"]').click();
     await page.waitForTimeout(300);
     expect(await where() === 'project', 'the Back arrow does the same, also after moving to another issue (' + await where() + ')');
     await page.evaluate(() => _prodSetView('list'));

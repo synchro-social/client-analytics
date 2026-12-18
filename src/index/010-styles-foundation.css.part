@@ -3937,7 +3937,7 @@
             .prod-tt-sheet { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 70vh; }
         }
         @media (prefers-reduced-motion: reduce) { .prod-tt-spin, .prod-tt-chip.is-building, .prod-tt-skel { animation: none; } }
-        .prod-tip { position: fixed; z-index: 10001; padding: 5px 8px; border: 1px solid var(--prod-border-soft); border-radius: 8px; background: var(--prod-surface); color: var(--prod-strong); box-shadow: var(--prod-shadow-pop); font-size: 11px; font-weight: 450; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .1s, transform .1s; }
+        .prod-tip { position: fixed; z-index: 10001; padding: 5px 8px; border: 1px solid var(--prod-border-soft); border-radius: 7px; background: var(--prod-surface); color: var(--prod-strong); box-shadow: var(--prod-shadow-pop); font-size: 11px; font-weight: 450; max-width: min(390px, calc(100vw - 20px)); white-space: normal; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .1s, transform .1s; }
         .prod-tip.show { opacity: 1; transform: translateY(0); }
         .prod-tip .tk { color: var(--prod-muted); margin-left: 6px; }
         .prod-empty-state { width: 100%; padding: 48px 64px 90px; text-align: center; color: var(--prod-muted); font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 56vh; gap: 18px; }
@@ -4078,7 +4078,7 @@
            body · time), no card chrome, matching the popover items above. */
         .wl-tweak-frame-note { display: flex; gap: 7px; align-items: center; background: var(--sv-bg-fff7ed); border: 1px solid var(--sv-border-fed7aa); border-radius: 8px; padding: 6px 10px; margin: 0 0 8px; font-size: 0.68rem; font-weight: 600; color: var(--sv-fg-9a3412); line-height: 1.45; }
         .wl-tweak-frame-note > svg { flex-shrink: 0; }
-        /* The (i) carries the full explanation in its title tooltip. */
+        /* The (i) carries the full explanation in its styled tip. */
         .wl-tweak-frame-info { display: inline-flex; align-items: center; color: var(--sv-fg-b45309); flex-shrink: 0; border-radius: 50%; }
         .wl-tweak-comments { display: flex; flex-direction: column; gap: 1px; margin: 2px 4px 6px 16px; }
         .wl-tweak-comments:empty { display: none; }

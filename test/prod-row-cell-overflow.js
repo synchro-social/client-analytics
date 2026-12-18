@@ -82,7 +82,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><style>
   #harness { width: ${ROW_WIDTH}px; }
 </style><style>${styles}</style></head><body><div id="harness">
   <div class="prod-row">
-    <span class="prod-id" title="${SYNTHETIC_NATIVE_ID}">${SYNTHETIC_NATIVE_ID}</span>
+    <span class="prod-id" data-prod-tip="${SYNTHETIC_NATIVE_ID}">${SYNTHETIC_NATIVE_ID}</span>
     <span class="prod-title"><b>A deliverable title that is itself long</b></span>
     <span class="prod-spacer"></span>
     <span class="prod-chip optional prod-chip-client"><span class="prod-client-dot">*</span><span>${SYNTHETIC_CLIENT_NAME}</span></span>

@@ -167,7 +167,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 const slot = 'thumb-' + v.letter, onCard = v.letter === cardL;
                 const url = String((onCard ? h.mainUrl : v.thumbnail_url) || v.thumbnail_url || '').trim();
                 const value = url
-                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
+                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
                     : '<span>' + (v.status === 'dropped' || onCard ? 'Not provided' : 'Same as Version ' + _calEsc(cardL)) + '</span>';
                 const edit = onCard ? (mainEdit || '') : h.readOnly || locked || ['winner', 'lost', 'dropped'].includes(v.status) ? ''
                     : '<button class="prod-assets-action prod-asset-edit" type="button" onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')"' + h.gateAttrs + '>Edit</button>';
@@ -192,7 +192,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const url = String(v.frame_url || '').trim();
             const state = url ? _trlProdState(shape, v.letter) : 'missing';
             const value = url
-                ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
+                ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
                 : '<span>Not provided</span>';
             const pill = state === 'checking' && url
                 ? '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>'
@@ -223,7 +223,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 const url = String((onCard ? h.mainUrl : '') || v.frame_url || '').trim();
                 const state = onCard || !url ? '' : _trlProdState(shape, v.letter);
                 const value = url
-                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
+                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
                     : '<span>Not provided</span>';
                 const bad = state && !['available', 'checking'].includes(state)
                     ? '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">' + _calEsc(state === 'expired' && Number(((shape.link_states || {})[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>' : '';
@@ -433,7 +433,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const words = vs.map((v, i) => { const w = _trlProdIssueWord(issue, v, 'least'); return '<span class="trl-prod-w' + (i >= 2 ? ' trl-prod-w-x' : '') + '" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[w] || w) + '</span>'; });
         if (vs.length > 2) words.push('<span class="trl-prod-more" aria-hidden="true">+' + (vs.length - 2) + '</span>');
         const tip = 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions') + ': ' + vs.map(v => v.letter + ' · ' + _trlProdIssueWord(issue, v, 'least')).join(', ');
-        return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" title="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">Trial</span>' + words.join('') + '</span>';
+        return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" data-prod-tip="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">Trial</span>' + words.join('') + '</span>';
     }
     /* The issue page's Status (parent and sub-issues): "Trial · N versions" in place of the status word, and each
        version's own word under it. The button still opens today's menu (a person's move: 3.6's exactly-one rule). */

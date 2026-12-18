@@ -65,7 +65,7 @@ const {
       };
       const nameOf = el => [
         el.getAttribute('aria-label'),
-        el.getAttribute('title'),
+        el.getAttribute('aria-description'),
         el.getAttribute('data-prod-tip'),
         el.getAttribute('placeholder'),
         el.value,

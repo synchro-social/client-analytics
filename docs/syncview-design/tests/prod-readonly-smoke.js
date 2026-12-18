@@ -213,7 +213,7 @@ async function newAuthedPage(browser, viewport, errors, requests) {
     if (disabledControls < 1) throw new Error('No disabled write affordances were rendered');
     const unguarded = await page.locator('[data-prod-disabled]').evaluateAll(nodes => nodes.filter(n => {
       if (n.disabled) return false;
-      const titleOk = !!(n.getAttribute('title') || n.getAttribute('data-prod-tip'));
+      const titleOk = !!(n.getAttribute('data-prod-tip'));
       const handler = String(n.getAttribute('onclick') || '');
       const guardOk = handler.includes('_prodReadonlyGuard') || handler.includes('_prodToast');
       return !(titleOk && guardOk);

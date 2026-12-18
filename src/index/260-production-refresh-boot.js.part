@@ -770,7 +770,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const els = root.querySelectorAll('[data-prod-age]');
             if (els.length !== tags.length) return false;
             for (let i = 0; i < tags.length; i++) {
-                for (const name of ['title', 'data-prod-tip']) {
+                for (const name of ['aria-description', 'data-prod-tip']) {
                     const want = _prodAttrValue(tags[i], name);
                     if (want === null) { if (els[i].hasAttribute(name)) els[i].removeAttribute(name); }
                     else if (els[i].getAttribute(name) !== want) els[i].setAttribute(name, want);
@@ -951,7 +951,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                         : '')
                     + '</div>';
             };
-            return '<aside class="prod-side"><div class="prod-side-top">' + (_prodBackToCardHTML() || '<span class="prod-spacer"></span>') + '<button class="prod-search-btn" type="button" onclick="_prodOpenPalette()" title="Search workspace (/)" data-prod-tip="Search workspace|/">' + _prodIcon('search') + '</button></div>'
+            return '<aside class="prod-side"><div class="prod-side-top">' + (_prodBackToCardHTML() || '<span class="prod-spacer"></span>') + '<button class="prod-search-btn" type="button" onclick="_prodOpenPalette()" aria-label="Search workspace (/)" data-prod-tip="Search workspace|/">' + _prodIcon('search') + '</button></div>'
                 + '<div class="prod-side-scroll"><div class="prod-nav">'
                 + _prodNavItem(_prodIcon('issues'), 'My issues', _prodState.view === 'my', '_prodSetView(' + _jsAttrArg('my') + ')')
                 + '</div>' + favHTML
@@ -985,7 +985,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const o = svRoute.fromCard();
             if (!o) return '';
             const where = o.from === 'samples' ? 'sample' : 'Calendar';
-            return '<button class="prod-back-card" type="button" data-prod-back-card="' + _calEscAttr(o.card) + '" data-prod-back-from="' + _calEscAttr(o.from) + '" onclick="return _prodBackToCard()" title="Back to the ' + where + ' card" aria-label="Back to card">' + _prodIcon('back') + '<span>Back to card</span></button>';
+            return '<button class="prod-back-card" type="button" data-prod-back-card="' + _calEscAttr(o.card) + '" data-prod-back-from="' + _calEscAttr(o.from) + '" onclick="return _prodBackToCard()" data-prod-tip="Back to the ' + where + ' card" aria-label="Back to card">' + _prodIcon('back') + '<span>Back to card</span></button>';
         }
         /* The same button again, as a full-width strip above the header. The
            sidebar is hidden on a narrow screen, so this is where a phone sees it. */
@@ -1029,9 +1029,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const c = _prodClient(_prodState.openProjectId);
             const title = c ? (c.name || c.id) : 'Project';
             const team = _prodProjectScopeTeam(c);
-            const detailBtn = '<button class="prod-icon-btn' + (_prodState.projectDetailsOpen === false ? '' : ' active') + '" type="button" data-prod-project-details-toggle="1" onclick="_prodToggleProjectDetails()" title="Project details" data-prod-tip="Project details">' + _prodIcon('project') + '</button>';
+            const detailBtn = '<button class="prod-icon-btn' + (_prodState.projectDetailsOpen === false ? '' : ' active') + '" type="button" data-prod-project-details-toggle="1" onclick="_prodToggleProjectDetails()" aria-label="Project details" data-prod-tip="Project details">' + _prodIcon('project') + '</button>';
             const subbar = '<div class="prod-subbar" data-prod-project-subbar="1"><div class="prod-filter-pills">' + _prodPillsHTML() + '</div><div class="prod-spacer"></div><button class="prod-icon-btn' + ((_prodState.filters || []).length ? ' active' : '') + '" id="prodFilterBtn" type="button" onclick="return _prodOpenFilterMenu(event)" aria-label="Filter" data-prod-tip="Filter">' + _prodIcon('filter') + '</button>' + detailBtn + '<button class="prod-icon-btn" id="prodGroupBtn" type="button" onclick="return _prodOpenGroupMenu(event)" aria-label="Display options" data-prod-tip="Display options">' + _prodIcon('display') + '</button></div>';
-            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodSetView(' + _jsAttrArg('board') + ')" title="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb"><button class="prod-crumb-link" type="button" data-prod-crumb-root="1" onclick="_prodOpenTeamView(' + _jsAttrArg('all') + ',' + _jsAttrArg('board') + ')" data-prod-tip="SyncLinear">SyncLinear</button><span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><button class="prod-crumb-link" type="button" data-prod-crumb-team="' + _calEscAttr(team || 'all') + '" onclick="_prodOpenTeamView(' + _jsAttrArg(team || 'all') + ',' + _jsAttrArg('board') + ')" data-prod-tip="Open team projects">' + _calEsc(_prodTeamLabel(team)) + '</button><span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><b>Project</b><span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div><div class="prod-spacer"></div>' + _prodFreshnessHTML() + _prodCreateTopbarButton(c ? c.id : '', team) + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg('client') + ',' + _jsAttrArg(c ? c.id : '') + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>' + subbar;
+            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodSetView(' + _jsAttrArg('board') + ')" aria-label="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb"><button class="prod-crumb-link" type="button" data-prod-crumb-root="1" onclick="_prodOpenTeamView(' + _jsAttrArg('all') + ',' + _jsAttrArg('board') + ')" data-prod-tip="SyncLinear">SyncLinear</button><span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><button class="prod-crumb-link" type="button" data-prod-crumb-team="' + _calEscAttr(team || 'all') + '" onclick="_prodOpenTeamView(' + _jsAttrArg(team || 'all') + ',' + _jsAttrArg('board') + ')" data-prod-tip="Open team projects">' + _calEsc(_prodTeamLabel(team)) + '</button><span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><b>Project</b><span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div><div class="prod-spacer"></div>' + _prodFreshnessHTML() + _prodCreateTopbarButton(c ? c.id : '', team) + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg('client') + ',' + _jsAttrArg(c ? c.id : '') + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>' + subbar;
         }
         function _prodDetailTopbar() {
             const d = _prodState.openId ? _prodIssue(_prodState.openId) : null;
@@ -1064,7 +1064,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     + navBtn(prev, 'prev', 'Previous sub-issue')
                     + navBtn(next, 'next', 'Next sub-issue');
             }
-            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodLeaveDetail()" title="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb" data-phone-issue-label="' + _calEscAttr(d ? _prodIssueDisplayLabel(d) : _prodState.view === 'batch' ? 'Batch' : 'Card') + '">'
+            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodLeaveDetail()" aria-label="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb" data-phone-issue-label="' + _calEscAttr(d ? _prodIssueDisplayLabel(d) : _prodState.view === 'batch' ? 'Batch' : 'Card') + '">'
                 + '<button class="prod-crumb-link" type="button" data-prod-crumb-client="' + _calEscAttr(clientSlug) + '" data-prod-crumb-project="' + _calEscAttr(clientSlug) + '" onclick="_prodOpenProject(' + _jsAttrArg(clientSlug) + ')" data-prod-tip="Open project"><span style="font-size:12px">' + _prodProjectGlyph(clientSlug) + '</span><span>' + _calEsc(_prodDisplayClient(clientSlug)) + '</span></button>'
                 + (showParent ? '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">Issue</span><button class="prod-crumb-link" type="button" data-prod-crumb-batch="' + _calEscAttr(parent.id) + '" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodParentNameHTML(parent) + '</button>' : '')
                 + '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">' + currentKind + '</span>' + currentId + '<span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div>' + _prodOpenInCalendarHTML(d) + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + siblingNav + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg(ctxKind) + ',' + _jsAttrArg(ctxId) + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>';
@@ -1204,7 +1204,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                explain why. So it stays in the index and is refused at the two
                places that act -- activate() and hi() -- instead. */
             const refused = (label, icon, act, kbd, reason, danger) =>
-                '<div class="prod-mi disabled' + (danger ? ' danger' : '') + '" data-prod-ctx="' + _calEscAttr(act) + '" data-prod-disabled="bulk-' + _calEscAttr(act) + '" data-prod-bulk-label="' + _calEscAttr(label) + '" title="' + _calEscAttr(reason) + '" data-prod-tip="' + _calEscAttr(reason) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span>' + (kbd ? '<span class="kbd">' + _calEsc(kbd) + '</span>' : '') + '</div>';
+                '<div class="prod-mi disabled' + (danger ? ' danger' : '') + '" data-prod-ctx="' + _calEscAttr(act) + '" data-prod-disabled="bulk-' + _calEscAttr(act) + '" data-prod-bulk-label="' + _calEscAttr(label) + '" aria-description="' + _calEscAttr(reason) + '" data-prod-tip="' + _calEscAttr(reason) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span>' + (kbd ? '<span class="kbd">' + _calEsc(kbd) + '</span>' : '') + '</div>';
             const html = '<div class="prod-bulk-head"><span class="prod-bulk-chip">' + count + ' ' + (plural ? 'issues' : 'issue') + '</span><span class="prod-bulk-ask">Ask Linear <kbd>Tab</kbd></span></div><div class="prod-pop-search"><input data-prod-search placeholder="Type a command or search..."></div><div class="prod-pop-list">'
                 + command('Assign to...', _prodIcon('assign'), 'assign', 'A', true)
                 + command('Change status...', _prodIcon('issues'), 'status', 'S', true)
@@ -1236,9 +1236,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if (_prodState.view === 'board' && _prodState.cardSel && _prodState.cardSel.size) {
                 const n = _prodState.cardSel.size;
                 return '<div class="prod-actionbar" data-prod-card-actionbar><span class="cnt" data-prod-card-select-count>' + n + ' selected</span>'
-                    + '<button class="abtn abq" type="button" id="cb-status" onclick="return _prodOpenCardBulk(' + _jsAttrArg('pstatus') + ',event)" title="' + _prodPreviewText() + '" data-prod-tip="Status · S">' + _prodIcon('issues') + '</button>'
-                    + '<button class="abtn abq" type="button" id="cb-lead" onclick="return _prodOpenCardBulk(' + _jsAttrArg('plead') + ',event)" title="' + _prodPreviewText() + '" data-prod-tip="Lead · A">' + _prodIcon('assign') + '</button>'
-                    + '<button class="abtn abq" type="button" id="cb-target" onclick="return _prodOpenCardBulk(' + _jsAttrArg('ptarget') + ',event)" title="' + _prodPreviewText() + '" data-prod-tip="Target · ⇧D">' + _prodIcon('cal') + '</button>'
+                    + '<button class="abtn abq" type="button" id="cb-status" onclick="return _prodOpenCardBulk(' + _jsAttrArg('pstatus') + ',event)" aria-label="Status" aria-description="' + _prodPreviewText() + '" data-prod-tip="Status · S">' + _prodIcon('issues') + '</button>'
+                    + '<button class="abtn abq" type="button" id="cb-lead" onclick="return _prodOpenCardBulk(' + _jsAttrArg('plead') + ',event)" aria-label="Lead" aria-description="' + _prodPreviewText() + '" data-prod-tip="Lead · A">' + _prodIcon('assign') + '</button>'
+                    + '<button class="abtn abq" type="button" id="cb-target" onclick="return _prodOpenCardBulk(' + _jsAttrArg('ptarget') + ',event)" aria-label="Target" aria-description="' + _prodPreviewText() + '" data-prod-tip="Target · ⇧D">' + _prodIcon('cal') + '</button>'
                     + '<button class="ax" type="button" id="cb-clear" onclick="_prodState.cardSel.clear(); _prodState.cardAnchor=' + _jsAttrArg('') + '; _prodState.focusCard=' + _jsAttrArg('') + '; _prodRender();" data-prod-tip="Clear · Esc">×</button></div>';
             }
             const n = _prodState.selected ? _prodState.selected.size : 0;
@@ -1249,7 +1249,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                    Change status and Change due date rows all write for real
                    post-flip. It labelled the whole surface by its most-refused
                    row; each row now carries its own answer instead. */
-                + '<button class="abtn" type="button" id="prodBulkActions" onclick="return _prodOpenBulkActions(event,' + _jsAttrArg(first) + ')" title="Bulk actions for the selected issues"><span style="font-size:13px">⌘</span> Actions</button>'
+                + '<button class="abtn" type="button" id="prodBulkActions" onclick="return _prodOpenBulkActions(event,' + _jsAttrArg(first) + ')" data-prod-tip="Bulk actions for the selected issues"><span style="font-size:13px">⌘</span> Actions</button>'
                 + '<button class="ax" type="button" id="prodBulkClear" onclick="_prodState.selected.clear(); _prodState.selAnchor=' + _jsAttrArg('') + '; _prodState.focusRow=' + _jsAttrArg('') + '; _prodState.hoverRow=' + _jsAttrArg('') + '; _prodRender();" data-prod-tip="Clear · Esc">×</button></div>';
         }
         /* FIRST SCREEN FIRST. Measured 2026-09-23: building the list's markup
@@ -1512,7 +1512,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                    client and press one. It now states the project and explains
                    itself on hover, the same shape the unresolved branch below
                    has always used. */
-                return '<span class="prod-prop-btn" data-prod-prop="project" aria-disabled="true" title="' + _calEscAttr(PROD_PROJECT_MOVE_UNSUPPORTED) + '" data-prod-tip="' + _calEscAttr(PROD_PROJECT_MOVE_UNSUPPORTED) + '"><span class="prod-card-ico">' + _prodProjectGlyph(client) + '</span><span>' + _calEsc(_prodDisplayClient(project)) + '</span></span>' + _prodAttributionChipOnlyHTML(issue);
+                return '<span class="prod-prop-btn" data-prod-prop="project" aria-disabled="true" aria-description="' + _calEscAttr(PROD_PROJECT_MOVE_UNSUPPORTED) + '" data-prod-tip="' + _calEscAttr(PROD_PROJECT_MOVE_UNSUPPORTED) + '"><span class="prod-card-ico">' + _prodProjectGlyph(client) + '</span><span>' + _calEsc(_prodDisplayClient(project)) + '</span></span>' + _prodAttributionChipOnlyHTML(issue);
             }
             const syncing = _prodAttributionSyncPending(issue);
             const shownSlug = syncing ? String(issue.storedClientSlug || '') : project;

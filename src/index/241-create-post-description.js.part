@@ -140,7 +140,7 @@ import {
             + '</div>';
     }
     function _calNativeDescBarHtml(phone) {
-        const b = (cmd, title, inner, extra) => '<button type="button" data-cmd="' + cmd + '" title="' + title + '" aria-label="' + title + '"' + (extra || '')
+        const b = (cmd, title, inner, extra) => '<button type="button" data-cmd="' + cmd + '" data-prod-tip="' + title + '" aria-label="' + title + '"' + (extra || '')
             + ' onmousedown="event.preventDefault()" onclick="_calNativeDescFormat(\'' + cmd + '\')">' + inner + '</button>';
         return '<div class="cal-native-desc-bar' + (phone ? ' is-docked' : '') + '" id="calNativeDescBar" role="toolbar" aria-label="Format text" hidden>'
             + b('heading', 'Heading', 'H')

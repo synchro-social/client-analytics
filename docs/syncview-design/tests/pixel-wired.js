@@ -57,7 +57,7 @@ async function shotElement(page, selector, name) {
 async function signedOutGuardState(page, trigger, controlSelector) {
   const signedOut = await page.evaluate(() => !_syncviewStaffIdentityForHeaders());
   const affordance = controlSelector ? await page.locator(controlSelector).first().evaluate((el, copy) => {
-    const copySurface = [el.getAttribute('title'), el.getAttribute('data-prod-tip')].filter(Boolean).join(' ');
+    const copySurface = [el.getAttribute('aria-description'), el.getAttribute('data-prod-tip')].filter(Boolean).join(' ');
     return el.getAttribute('aria-disabled') === 'true'
       && el.getAttribute('data-prod-write') === 'off'
       && copySurface.includes(copy);

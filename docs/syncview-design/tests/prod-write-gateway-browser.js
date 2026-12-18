@@ -1752,7 +1752,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     expect(await ordinaryOption.locator('.prod-label-dot').evaluate(element =>
       getComputedStyle(element).getPropertyValue('--prod-label-color').trim().toUpperCase()) === '#5E6AD2',
     'Linear label color did not reach the rendered option dot');
-    expect((await ordinaryOption.getAttribute('title')).includes('must survive every write'),
+    expect((await ordinaryOption.getAttribute('data-prod-tip')).includes('must survive every write'),
       'label description was not exposed as the option tooltip');
     await ordinaryOption.hover();
     await page.waitForFunction(() => document.getElementById('prodTip')?.classList.contains('show')
