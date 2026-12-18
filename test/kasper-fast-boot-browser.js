@@ -135,14 +135,25 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       // The read of every live card (the queue's): the <head> starts it behind the staff check, and BOTH overlapping
       // loads of the tab take it, so the page sends it once (Sidney, 16 Dec 2026: 6 to 8 s of empty first frame when
       // the drawn load sent its own read late). The fixture's cards fit in one page.
-      const allReads = [];
-      const onReq = r => { const u = r.url(); if (/\/rest\/v1\/calendar_posts\?/.test(u) && /status\.neq\.Archived/.test(u) && !/client=eq\./.test(u)) allReads.push(u); };
+      const allReads = [], waitingReads = [];
+      const waiting = '(' + ['video', 'graphic', 'caption', 'title'].map(p => p + '_status.eq.Kasper Approval').join(',') + ')';
+      const onReq = r => {
+        const u = new URL(r.url());
+        if (u.pathname !== '/rest/v1/calendar_posts' || u.searchParams.get('client')?.startsWith('eq.')) return;
+        const filters = u.searchParams.getAll('or');
+        // Only the exact, bounded waiting-parts query is separate from the full calendar read.
+        if (filters.length === 2 && filters[0] === '(status.is.null,status.neq.Archived)' && filters[1] === waiting
+            && r.method() === 'GET' && u.searchParams.get('limit') === '1000') waitingReads.push(allReads.length);
+        else if (u.href.includes('status.neq.Archived')) allReads.push(u);
+      };
       t.ctx.on('request', onReq);
       await again(t, origin, { flags: 600, posts: 1500, noCache: true, caughtUp: true, askAt: true });
       await stageUp(t.page);
       await sleep(1200);
       t.ctx.off('request', onReq);
       expect(allReads.length === 1, label + ': the read of every live card is sent once, by the page start, and both loads of the tab use it (' + allReads.length + ' sent)');
+      expect(waitingReads.length <= 1, label + ': the desktop can request waiting parts at most once (' + waitingReads.length + ' sent)');
+      expect(waitingReads.every(count => count === 1), label + ': the complete read starts before the waiting-parts read');
       // The tab's mount starts two overlapping reads; the older one, discarded, ended the newer one's loading, so the
       // SMM sheet landing mid-read drew the empty queue and mounted the review page for it before the first video
       // was asked for (2153 ms vs 2238 ms on a busy CI runner, run 41398021086).
