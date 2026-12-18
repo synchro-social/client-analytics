@@ -10415,10 +10415,10 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     .sv-kc-preview { flex: 1; min-width: 0; display: grid; place-items: center; container-type: size; }
     .sv-kc-preview > div { width: min(100cqw, 56.25cqh); height: min(100cqh, calc(100cqw * 16 / 9)); }
     .sv-kc-preview > div, .sv-kc-person, .sv-kc-action { display: grid; place-items: center; color: var(--text-secondary); }
-    .sv-kc-preview svg { width: 34px; height: 34px; }
+    .sv-kc-preview svg { width: 24px; height: 24px; }
     .sv-rocio-board .sv-kc-preview:not(:nth-child(2)) { display: none; }
     .sv-kc-foot { display: flex; justify-content: flex-end; gap: 8px; }
-    .sv-kc-action { width: min(36%, 144px); height: 38px; }
+    .sv-kc-action { width: min(36%, 144px); height: 40px; }
     .sv-kc-action svg, .sv-kc-person svg { width: 16px; height: 16px; }
     .sv-kc-chat { padding: 15px; }
     .sv-kc-chat .sv-kc-row { margin-bottom: 32px; }
@@ -10437,9 +10437,12 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     .sv-kc-thumb { height: 56px; width: 32px; }
     .sv-kc-body > .sv-kc-stage { grid-row: 2; margin-top: 37px; }
     .sv-kc-body > .sv-kc-chat { grid-row: 2; }
+    .sv-kc-title { height: 34px; display: flex; align-items: center; gap: 18px; }
+    .sv-kc-title span { margin: 0; }
+    .sv-kc-foot { min-height: 101px; align-items: flex-start; justify-content: center; }
     html:not(.sv-rocio-board) .sv-kc-preview:not(:first-child) { display: none; }
 }
-@media (min-width: 768px) and (max-width: 1280px) {
+@media (min-width: 768px) and (max-width: 1240px) {
     .sv-kc-body { grid-template-columns: minmax(0, 1fr) 320px; column-gap: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

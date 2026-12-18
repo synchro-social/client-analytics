@@ -31,6 +31,11 @@ const FRAMES = () => {
     const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot;
     const app = r && r.getElementById('rsApp');
     const body = document.getElementById('kasperReviewBody');
+    const box = el => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return [b.left, b.top, b.right, b.bottom].map(Math.round);
+    };
     window.__frames.push({
       t: Math.round(performance.now()),
       header: vis(document.querySelector('header.header')),
@@ -43,6 +48,8 @@ const FRAMES = () => {
         return tile && getComputedStyle(tile, '::after').animationName === 'sv-shimmer-sweep';
       }),
       stageTop: curtainUp ? curtain.querySelector('.sv-kc-stage')?.getBoundingClientRect().top : r?.querySelector('.card')?.getBoundingClientRect().top,
+      card: box(curtainUp ? curtain.querySelector('.sv-kc-stage') : r?.querySelector('.card')),
+      chat: box(curtainUp ? curtain.querySelector('.sv-kc-chat') : r?.querySelector('.chat')),
       curtainEl: !!curtain,
       mainShown,
       stageUp: !!(h && !h.hidden && r && r.querySelectorAll('.pn, #stepper > *').length),
@@ -78,7 +85,7 @@ async function hardRefresh(browser, origin, o) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    for (const [w, h] of [[1440, 900], [1280, 800]]) {
+    for (const [w, h] of [[1440, 900], [1280, 800], [1359, 800], [1360, 800]]) {
       console.log('--- hard refresh on #kasper, ' + w + ' x ' + h + ' ---');
       const t = await hardRefresh(browser, origin, { width: w, height: h });
       const F = await t.page.evaluate(() => window.__frames);
@@ -91,6 +98,11 @@ async function hardRefresh(browser, origin, o) {
       expect(waiting.length && waiting.every(f => f.tabIcons === 2 && f.art === (w >= 1360 ? 3 : 1) && f.motion),
         w + ': real inline icons and moving placeholders in all three areas from the first board frame');
       expect(Math.abs(waiting[0]?.stageTop - F[firstMain]?.stageTop) <= 1, w + ': the stage top edge stays put');
+      for (const key of ['card', 'chat']) {
+        const from = waiting[0]?.[key], to = F[firstMain]?.[key];
+        expect(from && to && from.every((v, i) => Math.abs(v - to[i]) <= 1),
+          w + ': the ' + key + ' keeps all four edges (' + from + ' to ' + to + ')');
+      }
       expect(F.length > 5 && firstCurtain >= 0 && F[firstCurtain].curtainUp && F.slice(0, firstCurtain).every(f => !f.header && !f.mainShown), w + ': the first frames are the loading frame (or the bare page colour before it is parsed), not the app');
       expect(!F.some(f => f.header && !f.panelOpen), w + ': the SyncView header is never on screen during the boot');
       expect(firstMain > 0 && F[firstMain].stageUp, w + ': the page appears with the review page already drawn');
