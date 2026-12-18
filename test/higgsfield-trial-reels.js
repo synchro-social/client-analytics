@@ -215,6 +215,31 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.strictEqual(table[before].frame_url, F2, 'frame_url written on replace');
   }
 
+  // A new cut on a card's version after a change was asked restarts it through trial-reels version_new_cut (New cut ready).
+  {
+    const calls = [];
+    const P = 'p_newcut';
+    table.push({ id: '00000000-0000-0000-0000-0000000008c1', client: T, batch: P, video: 'card', letter: 'C', post_id: P, status: 'change asked', hook: 'old', member: 'Bot' });
+    const withCut = (ok, claim) => () => ({ ...deps(false)(), runnerClaim: async () => claim, newCut: async (q) => { calls.push(q); return ok ? { ok: true } : { ok: false, error: 'swap_in_progress' }; } });
+    const cut = (d) => sa.studioAction({ trials: d }, 'trial reels', { step: 'log', rows: [{ client: T, batch: P, video: 'card', letter: 'C', post_id: P, hook: 'new hook', replace: true }] });
+    const out = await cut(withCut(true, true));
+    assert.ok(/restarted C: back with the SMM/.test(out), 'restart reported: ' + out);
+    assert.deepStrictEqual(calls[0], { client: T, post_id: P, letter: 'C', by_bot: true }, 'new cut asked for this card and letter, as the trial bot');
+    assert.strictEqual(table.find((t) => t.id === '00000000-0000-0000-0000-0000000008c1').hook, 'new hook', 'hook swapped first');
+    // A refused restart says so, and the swap stands.
+    const out2 = await cut(withCut(false, false));
+    assert.ok(/NOT restarted on the card: C \(swap_in_progress/.test(out2), 'refusal reported: ' + out2);
+    assert.strictEqual(calls[1].by_bot, false, 'not the trial bot without its claim');
+    // A version not on a card, or a retry of a still-waiting version, is not restarted.
+    const before = calls.length;
+    table.find((t) => t.id === '00000000-0000-0000-0000-0000000008c1').status = 'waiting';
+    table.find((t) => t.id === '00000000-0000-0000-0000-0000000008c1').member = 'Ana';
+    assert.ok(!/restarted/i.test(await cut(withCut(true, true))), 'own retry: no restart');
+    assert.strictEqual(calls.length, before, 'no call on a retry');
+  }
+  const tr = fs.readFileSync(path.join(dir, '..', 'trial-reels', 'index.ts'), 'utf8');
+  assert.ok(/new cut by the trial bot/.test(tr), 'trial-reels writes the trial bot ledger line');
+
   // index.ts drops post_id and deliverable_id when SyncView's columns are not there yet.
   const index = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
   assert.ok(/post_id: _p, deliverable_id: _d, \.\.\.r/.test(index), 'insert retries without the card ids');
