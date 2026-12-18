@@ -1793,6 +1793,12 @@ function trialDeps(author: string, member = "", teamLink = false) {
       const j = await r.json().catch(() => ({})) as JsonMap;
       return { ok: r.ok && j.ok === true, error: j.error ? String(j.error) : r.ok ? undefined : "status " + r.status };
     },
+    // The card's client slug, by its id (trialreels.mjs saves a card's versions under it). Null when there is no such card.
+    cardClient: async (postId: string) => {
+      const { data, error } = await db().from("calendar_posts").select("client").eq("id", postId).limit(1);
+      if (error) return null;
+      return (data && data[0] && String((data[0] as JsonMap).client || "")) || null;
+    },
     insert: async (rows: JsonMap[]) => {
       let { error } = await db().from("studio_trial_versions").insert(rows);
       // post_id and deliverable_id arrive with SyncView's migration; either merge order is safe.
@@ -2756,6 +2762,14 @@ function graphicBotDeps() {
     clientName: async (slug: string) => {
       const { data } = await db().from("clients").select("display_name").eq("slug", slug).maybeSingle();
       return String((data as JsonMap | null)?.display_name || slug);
+    },
+    // The designer's tweak notes live in production_comments (is_tweak, component graphic); the card's own field may be empty.
+    tweakNotes: async (deliverableId: string) => {
+      const { data, error } = await db().from("production_comments").select("body,created_at").eq("deliverable_id", deliverableId)
+        .eq("component", "graphic").eq("is_tweak", true).is("deleted_at", null).is("resolved_at", null)
+        .order("created_at", { ascending: false }).limit(5);
+      if (error) throw fail("read the tweak notes", error);
+      return ((data || []) as JsonMap[]).reverse();
     },
     // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
     setItem: async (id: string, from: string[], patch: JsonMap, seenStatusAt?: string) => {

@@ -10,7 +10,7 @@
 //           image_url is copied into the private graphic-kits bucket as a backup.
 // Every action answers JSON text (studioaction.mjs stringifies the result object).
 // deps: item(id), openItems(), card(id), setItem(id, fromStatuses, patch, seenStatusAt), setCard(id, patch), clientName(slug),
-//       driveFile(id) -> { name, mimeType, parents } or throws, backup(slug, cardId, url)
+//       tweakNotes(deliverableId) -> [{ body }] (optional), driveFile(id) -> { name, mimeType, parents } or throws, backup(slug, cardId, url)
 export const BOT_DRIVE_ROOT = "1gwD42OF6xFiWYr1i4LVIhiu0k4kneut7";
 export const STALE_CLAIM_MS = 60 * 60 * 1000;
 export const GRAPHIC_BOT_ID = "57641ba5-d73a-4221-bdf2-aba28bc21101";
@@ -22,16 +22,47 @@ const safe = (v) => clean(v).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 120);
 export function isBotThumbnail(d) {
   return !!d && clean(d.assignee_id) === GRAPHIC_BOT_ID && clean(d.kind) === "thumbnail";
 }
-const view = (d, card, client) => ({
+// The designer's note can sit on the card (graphic_tweaks) or only in the comments (production_comments, is_tweak true,
+// component graphic). Show both, card text first, without repeating the same text.
+// The card field can hold a JSON list of notes ([{ body, done, ... }]) instead of plain text: read it as words, skipping
+// notes already marked done.
+export function cardTweakText(raw) {
+  const t = clean(raw);
+  if (!t || t[0] !== "[") return t;
+  try {
+    const list = JSON.parse(t);
+    if (!Array.isArray(list)) return t;
+    return list.filter((n) => n && typeof n === "object" && n.done !== true && n.is_tweak !== false)
+      .map((n) => clean(n.body).replace(/^\[Review bot\]\s*/i, "")).filter(Boolean).join("\n\n");
+  } catch (_e) { return t; }
+}
+async function tweakText(deps, d, card) {
+  const parts = [];
+  const onCard = cardTweakText(card && card.graphic_tweaks);
+  if (onCard) parts.push(onCard);
+  if (typeof deps.tweakNotes === "function" && (d.status === "tweak" || d.status === "in_progress")) {
+    try {
+      for (const n of (await deps.tweakNotes(d.id)) || []) {
+        const t = clean(n && n.body).replace(/^\[Review bot\]\s*/i, "");
+        if (t && !parts.some((p) => p.includes(t))) parts.push(t);
+      }
+    } catch (_e) { /* comments could not be read: the card text alone is still right */ }
+  }
+  return parts.join("\n\n").slice(0, 4000) || null;
+}
+const view = (d, card, client, tweaks) => ({
   deliverable_id: d.id, card_id: clean(d.card_id) || null, client_slug: d.client_slug, client: client || d.client_slug,
-  title: clean(d.title), brief: clean(d.brief), status: d.status, tweaks: clean(card && card.graphic_tweaks) || null,
+  title: clean(d.title), brief: clean(d.brief), status: d.status, tweaks: tweaks !== undefined ? tweaks : (cardTweakText(card && card.graphic_tweaks) || null),
 });
 
 export async function graphicBotQueue(deps) {
   const rows = (await deps.openItems()).filter(isBotThumbnail);
   if (!rows.length) return { message: "Nothing is waiting for the Graphics Bot." };
   const out = [];
-  for (const d of rows.slice(0, 30)) out.push(view(d, d.card_id ? await deps.card(d.card_id) : null, await deps.clientName(d.client_slug)));
+  for (const d of rows.slice(0, 30)) {
+    const card = d.card_id ? await deps.card(d.card_id) : null;
+    out.push(view(d, card, await deps.clientName(d.client_slug), await tweakText(deps, d, card)));
+  }
   return { count: rows.length, cards: out };
 }
 
@@ -86,7 +117,7 @@ export async function graphicBotClaim(deps, a) {
   const card = d.card_id ? await deps.card(d.card_id) : null;
   const client = await deps.clientName(d.client_slug);
   const name = clean(card && card.name) || clean(d.title) || "thumbnail";
-  return { ok: true, claimed: true, retaken_stale_claim: retaken, card: view(got, card, client),
+  return { ok: true, claimed: true, retaken_stale_claim: retaken, card: view(got, card, client, await tweakText(deps, d, card)),
     drive_root_folder_id: BOT_DRIVE_ROOT,
     note: "Save the PNG in your own Drive: Graphics Bot / <client> / <batch> /, then call graphic_bot_finish with drive_file_url and drive_folder (the batch folder id).",
     suggested_file_name: name.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 100) + " - Thumbnail.png" };
