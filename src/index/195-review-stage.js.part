@@ -3526,7 +3526,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         if (R.l2) {
             const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="Describe a change to the '
-                + n + '"' + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN + 'Sending…' : RI.back + 'Request change') + '</button>';
+                + n + '"' + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
             return left + request + approve;
         }
         const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
