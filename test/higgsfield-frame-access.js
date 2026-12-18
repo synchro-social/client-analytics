@@ -22,21 +22,20 @@ const dir = path.join(ROOT, 'supabase/functions/higgsfield-mcp');
   assert.deepStrictEqual(f.frameAccessLookup('Team', ' Robin% ', KEY), { column: 'name', value: 'Robin' }, 'wildcards are dropped');
   for (const none of ['', '  ', '-', '.', '%_', undefined, null, 42]) assert.strictEqual(f.frameAccessLookup('Team', none, KEY), null, `the Team link without a real name: ${JSON.stringify(none)}`);
 
-  // Who passes.
+  // Who passes: everyone active; the flag no longer matters.
   const personal = f.frameAccessLookup('Alex', '', KEY);
   const byName = f.frameAccessLookup('Team', 'robin', KEY);
-  const row = (o) => ({ name: 'Alex', active: true, frame_access: true, ...o });
-  assert.strictEqual(f.frameAccessAllowed(row(), personal), true);
-  assert.strictEqual(f.frameAccessAllowed(row({ name: 'Robin' }), byName), true, 'the name match ignores case');
-  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: false }), personal), false);
-  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: null }), personal), false);
-  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: undefined }), personal), false, 'a missing column is no access');
-  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: 'true' }), personal), false, 'only a real boolean true counts');
+  const row = (o) => ({ name: 'Alex', active: true, ...o });
+  assert.strictEqual(f.frameAccessAllowed(row(), personal), true, 'an active personal link is allowed');
+  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: false }), personal), true, 'unflagged but active is allowed');
+  assert.strictEqual(f.frameAccessAllowed(row({ frame_access: undefined }), personal), true, 'the old column is not needed');
+  assert.strictEqual(f.frameAccessAllowed(null, byName), true, 'the Team link with a real first name needs no row');
   assert.strictEqual(f.frameAccessAllowed(row({ active: false }), personal), false, 'an inactive row never passes');
+  assert.strictEqual(f.frameAccessAllowed(row({ active: 'true' }), personal), false, 'only a real boolean true counts');
   assert.strictEqual(f.frameAccessAllowed(row({ name: 'Team' }), personal), false, 'the Team row never qualifies');
-  assert.strictEqual(f.frameAccessAllowed(row({ name: 'Team' }), f.frameAccessLookup('Team', 'Team', KEY)), false, 'saying "Team" as the name never qualifies');
-  assert.strictEqual(f.frameAccessAllowed(row({ name: 'Sam' }), byName), false, 'a name lookup must match the row it found');
-  assert.strictEqual(f.frameAccessAllowed(null, personal), false);
+  assert.strictEqual(f.frameAccessAllowed(null, f.frameAccessLookup('Team', 'Team', KEY)), false, 'saying "Team" as the name never qualifies');
+  assert.strictEqual(f.frameAccessAllowed(null, f.frameAccessLookup('Team', '', KEY)), false, 'the Team link without a name is refused');
+  assert.strictEqual(f.frameAccessAllowed(null, personal), false, 'a personal link with no row found is refused');
   assert.strictEqual(f.frameAccessAllowed(row(), null), false);
 
   // The actions answer with plain text that names nobody.
@@ -51,12 +50,12 @@ const dir = path.join(ROOT, 'supabase/functions/higgsfield-mcp');
   const idx = read('supabase/functions/higgsfield-mcp/index.ts');
   assert.ok(/import \{ frameAccessAllowed, frameAccessLookup \} from "\.\/frameaccess\.mjs"/.test(idx));
   const wr = idx.slice(idx.indexOf('function frameWriteDeps'), idx.indexOf('function frameWriteDeps') + 1500);
-  assert.ok(/pipelineGate\(fpSetting, \{ member, teamLink \}\)\) === null \|\| \(await frameOk\(\)\)/.test(wr), 'the list still passes; the flag only adds');
+  assert.ok(/pipelineGate\(fpSetting, \{ member, teamLink \}\)\) === null \|\| \(await frameOk\(\)\)/.test(wr), 'the list still passes; team access only adds');
   assert.ok(/frameOk: \(\) => Promise<boolean> = async \(\) => false/.test(wr), 'no check given means no access');
   assert.ok(/frameWrite: \(\) => frameWriteDeps\(member, isTeamLink\(member\), \(\) => frameAccessFor\(member, args\.who, passOf\)\)/.test(idx), 'the studio_action call passes the caller, the name and the key');
   const fn = idx.slice(idx.indexOf('async function frameAccessFor'), idx.indexOf('Deno.serve('));
-  assert.ok(/frame_access/.test(fn) && /frameAccessAllowed\(/.test(fn) && /catch/.test(fn) && /return false/.test(fn) && /data\.length !== 1/.test(fn), 'the check reads the row, needs exactly one, and fails closed');
-  assert.strictEqual((idx.match(/select\("name,active,frame_access"\)/g) || []).length, 1, 'the column is read in one place only');
+  assert.ok(!/frame_access/.test(fn) && /frameAccessAllowed\(/.test(fn) && /catch/.test(fn) && /return false/.test(fn) && /data\.length !== 1/.test(fn), 'the check reads the row, needs exactly one, and fails closed');
+  assert.ok(!/select\("name,active,frame_access"\)/.test(idx), 'the old flag column is no longer read');
 
   // Team link without a name is refused before anything runs, by the existing name rule.
   const who = await import(path.join(dir, 'who.mjs'));
