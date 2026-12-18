@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, open, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, open, inS, sleep, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 const SHOTS = process.env.SHOTS || '';
 const ONLY = process.env.SHOTS_ONLY === '1';
@@ -47,7 +47,7 @@ async function openKasper(browser, origin, o) {
 }
 const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.getElementById('svReviewStage').shadowRoot; return (0, eval)('(' + src + ')')(r, a); }, [fn.toString(), arg]);
 const notes = (row, col) => { try { return JSON.parse(String(row[col] || '[]')); } catch (e) { return []; } };
-const video = '.pn-d[data-pd="video"]';
+const video = '.rv-row[data-pd="video"]';
 
 // Click Approve on the video (a hand's 100 ms press) and time the first check, the first "Approved" word and Undo.
 async function timeApprove(t) {
@@ -55,14 +55,14 @@ async function timeApprove(t) {
     window.__m = {};
     const look = () => {
       if (!window.__t0) return;
-      const d = r.querySelector('.pn-d[data-pd="video"]'), now = Math.round(performance.now() - window.__t0);
+      const d = r.querySelector('.rv-row[data-pd="video"]'), now = Math.round(performance.now() - window.__t0);
       if (!d) return;
       if (!window.__m.check && d.querySelector('.cp-ok')) window.__m.check = now;
       if (!window.__m.word && /Approved/.test(d.innerText) && !d.querySelector('.cp-morph')) window.__m.word = now;
       if (!window.__m.undo && d.querySelector('[data-undo]')) window.__m.undo = now;
     };
     new MutationObserver(look).observe(r, { subtree: true, childList: true, attributes: true, characterData: true });
-    r.querySelector('.pn-d[data-pd="video"] [data-ok]').addEventListener('pointerdown', () => { window.__t0 = performance.now(); }, { capture: true });
+    r.querySelector('.rv-row[data-pd="video"] [data-ok]').addEventListener('pointerdown', () => { window.__t0 = performance.now(); }, { capture: true });
   });
   const b = await inS(t.page, video + ' [data-ok]').first().boundingBox();
   await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -88,7 +88,8 @@ async function shots(browser, origin) {
     await sleep(polish ? 200 : 350);
     await t.page.screenshot({ path: name('1-approve') });
     await sleep(4000);
-    await inS(t.page, '.pn-d[data-pd="graphic"] [data-chg]').first().click(); await sleep(300);
+    await pickReviewPart(t.page, 'graphic');
+    await inS(t.page, '.rv-row[data-pd="graphic"] [data-chg]').first().click(); await sleep(300);
     await inS(t.page, '#ta').first().fill('Make the title a touch bigger, please.');
     await inS(t.page, '#ta').first().press('Enter'); await sleep(300);
     await t.page.screenshot({ path: name('3-change-sent') });
@@ -127,12 +128,12 @@ async function shots(browser, origin) {
     {
       const t = await openKasper(browser, origin, {});
       t.state.refusal = { code: 'fixture_refused', status: 409 };
-      await R(t.page, (r) => { window.__ck = false; new MutationObserver(() => { if (r.querySelector('.pn-d[data-pd="video"] .cp-ok')) window.__ck = true; }).observe(r, { subtree: true, childList: true, attributes: true }); });
+      await R(t.page, (r) => { window.__ck = false; new MutationObserver(() => { if (r.querySelector('.rv-row[data-pd="video"] .cp-ok')) window.__ck = true; }).observe(r, { subtree: true, childList: true, attributes: true }); });
       await inS(t.page, video + ' [data-ok]').first().click();
       await sleep(120);
       const mid = await t.page.evaluate(() => window.__ck);
-      for (let i = 0; i < 60 && !(await inS(t.page, video + ' .err').count()); i++) await sleep(50);
-      const st = await R(t.page, (r) => { const d = r.querySelector('.pn-d[data-pd="video"]'); return { check: !!d.querySelector('.cp-ok'), approve: !!d.querySelector('[data-ok]'), err: (d.querySelector('.err') || {}).innerText || '' }; });
+      for (let i = 0; i < 60 && !(await inS(t.page, '#l2bar [data-err="video"]').count()); i++) await sleep(50);
+      const st = await R(t.page, (r) => { const d = r.querySelector('.rv-row[data-pd="video"]'); return { check: !!d.querySelector('.cp-ok'), approve: !!d.querySelector('[data-ok]'), err: (r.querySelector('#l2bar [data-err="video"]') || {}).innerText || '' }; });
       expect(mid, 'the check showed at the click');
       expect(!st.check && st.approve && /^Not saved\./.test(st.err) && /Try again/.test(st.err), 'the refusal puts Approve back with the reason and Try again (' + JSON.stringify(st) + ')');
       await t.ctx.close();

@@ -416,8 +416,8 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         // Probe K2, K3, K4, K5: the video part's own Approve and Ask for change give way to the tiles (only Frame
         // tweaks stays, naming the version on stage); the badge names it; Approve all sits at the top right; the list
         // says "5 versions" under the card.
-        vidOk: !!r.querySelector('.pn-d[data-pd="video"] [data-ok="video"], .pn-d[data-pd="video"] [data-chg="video"]'),
-        frame: ((r.querySelector('.pn-d[data-pd="video"] [data-frame="video"]') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+        vidOk: !!r.querySelector('.rv-row[data-pd="video"] [data-ok="video"], .rv-row[data-pd="video"] [data-chg="video"]'),
+        frame: ((r.querySelector('.rv-row[data-pd="video"] [data-frame="video"]') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
         badge: ((r.querySelector('#fvHost > .mpill') || {}).textContent || '').trim(),
         allRight: (() => { const a = r.querySelector('[data-trk-all]'), h = r.querySelector('.trk-h'); if (!a || !h) return false; return h.getBoundingClientRect().right - a.getBoundingClientRect().right < 2; })(),
         list: ((r.querySelector('#qlList .ql-r.cur .trv-vn') || {}).textContent || '').trim() };

@@ -24,7 +24,7 @@ const WATCH = `(() => {
   window.__w = { adds: {} };
   const mo = new MutationObserver(ms => ms.forEach(m => {
     if (!m.addedNodes.length && !m.removedNodes.length) return;
-    const where = m.target.closest ? m.target.closest('#chat, #l2note, #l2a, .pn-d, #drow, #stepper, #side, #sdate, #skList, #qlList') : null;
+    const where = m.target.closest ? m.target.closest('#chat, #l2note, #l2a, #l2bar, #drow, #stepper, #side, #sdate, #skList, #qlList') : null;
     if (!where) return;
     const k = where.id || where.className;
     window.__w.adds[k] = (window.__w.adds[k] || 0) + m.addedNodes.length + m.removedNodes.length;
