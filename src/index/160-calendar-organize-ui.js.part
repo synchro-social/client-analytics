@@ -18,7 +18,7 @@ import { _calNameSyncScheduleRefresh, _calNameSyncSlotHtml } from './125-title-n
 import {
   CAL_PLATFORM_BY_KEY, _calBulkColorSwatchesHtml, _calCanDragCards, _calCardStatusFilterOn, _calCompLinked,
   _calCurrentMonthIso, _calIsAutoSortOn, _calIsCollabOn, _calLabelColorTags, _calMonthLabel, _calNormMonthFilter,
-  _calNormCardStatusFilter, _calNormStatusFilter, _calOrganizerSort, _calPendingEdits, _calPostHasDate,
+  _calNormCardStatusFilter, _calNormStatusFilter, _calOrganizerSort, _calPendingDeepLink, _calPendingEdits, _calPostHasDate,
   _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calSaveInFlight, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
   calState
 } from './130-calendar-model-cache.js';
@@ -2456,6 +2456,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         let scrollSnap = (preserveScroll && !quickSheet) ? _calCaptureScroll(body) : null;
         const liveSnap = preserveScroll ? _calCaptureLiveUi(body) : null;
         if (patchOnly && (!calState.client || calState.loading || calState.error)) { _calLastBodyPaint = lastPaint; return false; }
+        if (!calState.client && _calPendingDeepLink) {
+            // A calendar link is still finding its client (the roster read is in flight): keep the loader up, never "Pick a client".
+            body.innerHTML = _calLoaderHtml();
+            return;
+        }
         if (!calState.client) {
             body.innerHTML = document.body.classList.contains('sv-shared-client')
                 ? _calStaffPhoneActive() ? `<div class="cal-empty">Choose a client to start.<button type="button" class="sv-phone-choose-client" onclick="svPhoneOpenClientPicker()">Choose client</button></div>` : `<div class="cal-empty">Pick a client in the top bar to start.</div>`
