@@ -1051,6 +1051,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        old layout's stylesheet is untouched. Tokens only, no colours of its own. */
     const RS_CSS_L2 = `
 .rs.l2 .stage,.rs.l2 .stage.land{grid-template-columns:256px minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr);column-gap:20px;row-gap:0}
+/* Keep the three previews readable at the first desktop widths. The opening frame uses the same tracks. */
+@media (max-width:1559px){.rs.l2 .stage,.rs.l2 .stage.land{grid-template-columns:228px minmax(0,1fr) 300px;column-gap:16px}}
 .rs.l2 .stage.is-empty{display:grid}
 .rs.l2 .recap{grid-column:2/4;grid-row:1}
 .rs.l2 .ql{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--surface-raised);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow-stage);overflow:hidden}
@@ -1145,6 +1147,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.l2 .tc-text{font-size:.96rem;line-height:1.55}
 .rs.l2 .tcard.wc{padding:18px 18px 14px;gap:10px}
 .rs.l2 .l2g.l2-port .tcard.wc{width:100cqw}
+/* Fit the three portrait frames together, centered on the same line. Never crop a wider source. */
+.rs.l2 .l2g.l2-trio .pn-m{align-items:center}
+.rs.l2 .l2-trio .pn-m .mbox{width:min(100cqw,56.25cqh);height:min(100cqh,calc(100cqw * 16 / 9))}
+.rs.l2 .l2g.l2-trio .mbox :is(.rs-fv,.fv-player,.bigthumb,.player,.tcard.wc){width:100%;height:100%;aspect-ratio:auto;border-radius:7px}
+.rs.l2 .l2-trio .bigthumb img,.rs.l2 .l2-trio .player img.poster{object-fit:contain}
 `;
     const RS_PART = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'YouTube title' };
     /* The client page's polish (review_client_polish, session Porch, 2026-10-24): only added to a client page the switch
@@ -5226,11 +5233,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const was = g.className;
         g.classList.toggle('l2-land', land);
         g.classList.toggle('l2-port', !land);
-        // The grid: one column per part (the video's a little wider) when side by side; otherwise one column per part
-        // below the video. Each part's picture sits in the first row and its buttons in the row under it, so the
-        // buttons of the parts line up whatever each one needs.
+        const trio = !land && m.parts.map(x => x.key).join(',') === 'video,graphic,caption';
+        g.classList.toggle('l2-trio', trio);
         g.style.setProperty('--l2c', String(Math.max(1, m.parts.length - 1)));
-        g.style.setProperty('--l2cols', m.parts.map(x => x.key === 'video' ? 'minmax(0,1.35fr)' : 'minmax(0,1fr)').join(' '));
+        g.style.setProperty('--l2cols', m.parts.map(x => !trio && x.key === 'video' ? 'minmax(0,1.35fr)' : 'minmax(0,1fr)').join(' '));
         if (g.className !== was) _rsFit();   // the picture's box changed shape: size the player to it
     }
     function _rsFvDblClick(fvh) {

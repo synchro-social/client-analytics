@@ -136,6 +136,9 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.panes.video.askVisible && !!(await inS(t.page, '[data-frame="video"]').count()), 'Tweaks are on Frame sits with the video');
     expect(L.orient === 'port' && L.panes.video.m.x < L.panes.graphic.m.x && L.panes.graphic.m.x < L.panes.caption.m.x, 'a vertical video: the parts side by side (' + L.orient + ')');
     expect(Math.abs(L.panes.video.m.y - L.panes.graphic.m.y) < 2 && Math.abs(L.panes.graphic.d.y - L.panes.caption.d.y) < 2 && Math.abs(L.panes.video.d.y - L.panes.caption.d.y) < 2, 'the buttons of the three parts line up on one row');
+    const aligned = l => ['graphic', 'caption'].every(k =>
+      ['w', 'h', 'y'].every(dim => Math.abs(l.panes[k].media[dim] - l.panes.video.media[dim]) <= 1));
+    expect(aligned(L), 'all three portrait frames have equal width, height and top edge');
     expect(L.panes.video.media.h > 430, 'the video is bigger than the old 385 px (' + Math.round(L.panes.video.media.h) + ' px tall)');
     // Finish and Close
     expect(!!L.finish && !!L.close && L.close.x > L.finish.x, 'Finish reviewing and Close card are both there, Close to the right of Finish');
