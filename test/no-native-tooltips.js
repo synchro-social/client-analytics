@@ -21,6 +21,20 @@ function nativeHint(line) {
   return /<[a-z][^<>]*\stitle\s*=\s*[^=>\s]/i.test(code);
 }
 
+// Include split DOM writes and a title attribute whose value begins on another line.
+// Inspect only the unfinished expression so an unrelated comment cannot hide the next line.
+function acrossLines(lines, i) {
+  if (!/(?:\b(?:setAttribute(?:NS)?|toggleAttribute|createAttribute|attr|title)\b|\[\s*['"]title['"]\s*\])\s*(?:\(\s*(?:null\s*,)?|=)?\s*$/i.test(lines[i])) return false;
+  const rest = lines.slice(i + 1, i + 5).join(' ').trimStart();
+  if (!/^(?:[=(]|null\s*,|['"\x60])/.test(rest)) return false;
+  return nativeHint(lines[i] + ' ' + rest.split(';')[0]);
+}
+assert(acrossLines(['el.setAttribute(', "  'title', label);"], 0));
+assert(acrossLines(['el.setAttributeNS(null,', '  "title", x);'], 0));
+assert(acrossLines(['<button title=', '  "Send">'], 0));
+assert(acrossLines(['el.title', '  = hint;'], 0));
+assert(!acrossLines(['const title =', "  'Example';"], 0));
+
 for (const line of ['<button title="Redo">', "' title=\"' + text", 'node.title = hint', 'el["title"] = x',
   "attr(label, 'title', value)", "a.setAttribute('TITLE', hint)", '<svg><circle><title>point</title></circle></svg>']) {
   assert(nativeHint(line), 'rule misses ' + line);
@@ -39,7 +53,7 @@ for (const file of files) {
   const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
   if (/<svg\b(?:(?!<\/svg>)[\s\S])*<title\b/i.test(source)) hits.push(file + ' (SVG)');
   const lines = source.split(/\r?\n/);
-  for (const [i, line] of lines.entries()) if (nativeHint(line)) hits.push(file + ':' + (i + 1));
+  for (const [i, line] of lines.entries()) if (nativeHint(line) || acrossLines(lines, i)) hits.push(file + ':' + (i + 1));
 }
 assert(files.some(f => f.includes('195-review-stage')) && files.includes('hub/hub-ads.js'));
 assert.deepEqual(hits, [], 'Use data-tip or data-prod-tip and give icon-only buttons an accessible name. Check ' + hits.join(', '));
