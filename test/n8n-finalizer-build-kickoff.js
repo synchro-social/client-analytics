@@ -55,7 +55,7 @@ ok(t.includes('*Audience*\nBusy fixture founders\nPain points: No time to post\n
 ok(t.includes('*Goals*\nMore booked calls\nA win: Ten leads a month'), 'goals');
 ok(t.includes('Inspiration: @fixture.one  (calm) · @fixture.two') && t.includes('Subtitles: Bold - with highlights'), 'style: inspiration handles and form style answers');
 ok(t.includes('*Scope*\n12 short videos a month, one filming day, ManyChat setup'), 'scope: the newest live sales intake, never the cancelled one');
-ok(t.includes('*Action items*\n• <@UFIXTURELEAD> book the kickoff call with <@UFIXTURESMM>\n• <@UFIXTURESMM> connect Post for Me, and do the ManyChat plan\n• <@UFIXTURELEAD> thumbnail Canva template\n'), 'action items: tagged; ManyChat only because the scope has it; the Canva template is the lead\'s');
+ok(t.includes('*Action items*\n• <@UFIXTURELEAD> book the kickoff call with <@UFIXTURESMM>\n• <@UFIXTURESMM> connect Post for Me, and do the ManyChat plan\n• <@U07CCD8KA05> start the camera brand look and the samples\n• <@UFIXTURELEAD> thumbnail Canva template\n'), 'action items: tagged; ManyChat only because the scope has it; the designer is tagged to start the camera brand look and the samples; the Canva template is the lead\'s');
 ok(!/CCS|GD|[Vv]ideographer/.test(t), 'no CCS, GD or videographer anywhere, even with filming in scope');
 ok(t.includes('*Timeline*\n[ Kasper — strategy · first samples · first post ]') && t.endsWith('Full form answers in the next message.'), 'timeline stays Kasper\'s placeholder; the form answers follow');
 ok(!t.includes('**'), 'Slack bold: single asterisks only');

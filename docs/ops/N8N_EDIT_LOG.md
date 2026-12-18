@@ -726,3 +726,11 @@ Why: step 4 of the HubSpot exit moves the gate checks from HubSpot to Leads. The
 Not changed: HubSpot contact and deal creation, every email, Slack alert and CRM log node.
 Tested: returning_check probed live with the server key after the deploy (unknown address: not found, not returning; a past client by email and by phone only: returning; unknown email with a known phone: matched by phone; no key: 401). Not run by hand (they write HubSpot and send emails); the next real booking is the end-to-end check.
 Undo: restore the "before" version of a workflow in n8n's workflow history and publish.
+
+## 2026-12-18 16:05 UTC, Client Slack Creative Channel Finalizer: the kickoff tags the designer (owner's go, 18 Dec 15:52 UTC)
+Why: the owner wants every new client's kickoff to tag Rocío to start the camera brand look and the samples, so the supervisor no longer adds the line by hand.
+- Client Slack Creative Channel Finalizer (`udkwwzdFuPW3K2CE`): before `f2bf8c50-df81-4e76-aab5-f41a910878b5`, after `33b942f8-3ecf-4ba5-9c31-851a8de93fdb` (published).
+  - Node "Build Kickoff": one new constant `rocioTag` (U07CCD8KA05) and one new Action items line "start the camera brand look and the samples" between the SMM line and the thumbnail Canva line. The code is again byte for byte `scripts/n8n-finalizer-build-kickoff.js`.
+Not changed: every other node, the trigger, the posts and invites.
+Tested: repo test 33 of 33; the live code was byte-identical to the script before the edit. Not run by hand (it posts in a client channel); the next real new client kickoff is the end-to-end check.
+Undo: restore `f2bf8c50-df81-4e76-aab5-f41a910878b5` in n8n's workflow history and publish.
