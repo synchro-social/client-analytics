@@ -58,7 +58,14 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
     ok(/\n {4}env:\n(?: {6}.*\n)*? {6}CI_DEEP: \$\{\{ needs\.changes\.outputs\.deep \}\}\n/.test(jobBlock(WF, j)), j + ' hands the deep answer to its lanes');
   }
   ok((WF.match(/^ {10}\[night\] /gm) || []).length >= 40, 'the slow walks are marked for the night run, not deleted');
-  ok(!/'ready-to-merge'/.test(WF) && /types: \[opened, synchronize, reopened\]/.test(WF), 'no label is needed and adding one starts nothing');
+  ok(!/'ready-to-merge'/.test(WF) && /types: \[opened, synchronize, reopened, ready_for_review\]/.test(WF), 'no label is needed and adding one starts nothing; marking a draft ready does start the checks');
+  // Fewer runs (OPEN_REPAIRS 837): a draft and a push whose tree its green pull request already tested run nothing.
+  const gate = jobBlock(WF, 'gate');
+  ok(/skip: \$\{\{ steps\.same\.outputs\.skip \}\}/.test(gate) && /DRAFT: \$\{\{ github\.event\.pull_request\.draft \}\}/.test(gate), 'the gate job decides the skip from the draft flag and the merged tree');
+  ok(/\^\{tree\}/.test(gate) && /calendar-ci-result/.test(gate), 'the push skip needs the same tree AND a green calendar-ci-result on the merged head');
+  for (const j of ['changes', 'unit', 'identity-exposure', 'module-check', 'f27-team-rollback-proof'])
+    ok(/\n {4}needs: gate\n/.test(jobBlock(WF, j)) && /needs\.gate\.outputs\.skip != 'true'/.test(jobBlock(WF, j)), j + ' waits for the gate and skips with it');
+  ok(/needs: \[gate, changes,/.test(WF), 'calendar-ci-result reads the gate too');
   for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'review-stage-phones', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr'])
     ok(/\n {4}if: needs\.changes\.outputs\.full == 'true' && /.test(jobBlock(WF, j)), j + ' is gated on the full run and on what changed');
 }
