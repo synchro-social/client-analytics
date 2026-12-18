@@ -114,13 +114,11 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (!res.ok || !here()) return;
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length || !here()) return;
-        let first = await _kasperFetchAllRelevantPosts(false, rows);
-        // A new client may only be in the live roster. Never display an unknown client.
-        if (!first.length && !wlRosterIsReady() && here()) {
-            await Promise.race([wlRosterReady(), read]);
-            if (!here()) return;
-            first = await _kasperFetchAllRelevantPosts(false, rows);
-        }
+        // Read in parallel with the roster, but never build a queue from the seed list.
+        // Even one known client could otherwise hide every client added from the live list.
+        if (!wlRosterIsReady()) await Promise.race([wlRosterReady(), read]);
+        if (!here() || !wlRosterIsReady()) return;
+        const first = await _kasperFetchAllRelevantPosts(false, rows);
         if (!first.length || !here()) return;
         const parts = _kasperPartitionItems(first);
         if (!parts.urgent.length && !parts.waiting.length) return;
