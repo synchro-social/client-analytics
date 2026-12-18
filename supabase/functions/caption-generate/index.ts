@@ -25,6 +25,14 @@
 //     -> { ok: true, accepted: true, jobId }   the work continues in the background; the page polls caption-jobs
 //     -> { ok: false, error }                  refused before anything ran (nothing written)
 //
+//   POST { target: "youtube_title", client, postId, jobId, assetUrl?, transcript?, caption?, note? }
+//               The YouTube title tab's Generate (17 Dec 2026): up to three titles, one per line, on the job's row
+//               (extras.titles too). Never saves to the card. The words come from the transcript a caption run kept for
+//               this video, else the video is transcribed, else the pasted text or the caption. The row's post id ends
+//               in ":yt", so a title run and a caption run never block or answer for each other.
+//   GET  ?action=yt_prompt_get&client=<slug>           -> { ok, client, prompt, default_prompt, is_custom }
+//   POST { action: "yt_prompt_save", client, prompt }  -> { ok, client, prompt }   ('' = the default)
+//     The client's YouTube title prompt (youtube_title_prompts, closed to every browser role).
 //   GET  ?action=cta_get&client=<slug>              -> { ok, client, options }   the client's call-to-action keywords
 //   POST { action: "cta_save", client, options }   -> { ok, client, options }   saves them (the caption prompt editor)
 //   GET  ?action=caption_history&client=<slug>&post=<id>        -> the card's caption versions (history pop-up)
@@ -56,6 +64,7 @@ import {
   acceptReply, assetKey, buildMessages, duplicateRun, failureUpdate, findTells, FRAME_QUERY, MAX_TOKENS, MODEL,
   normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, TRANSCRIPT_KEEP_MAX,
   transcriptFromPrediction, voiceGuide, WHISPER_INPUT, WHISPER_VERSION,
+  buildTitleMessages, parseTitleRequest, titlesFromReply, YT_DEFAULT_PROMPT, YT_JOB_SUFFIX, YT_PROMPT_MAX,
 } from "./logic.mjs";
 import { WRITING_RULES } from "./writing-rules.mjs";
 import { apifyActorInput, mediaUrlFromApify } from "./apify.mjs";
@@ -102,6 +111,10 @@ type Job = {
   note: string;
   redo: { caption: string } | null;
   version: string;
+  target: "caption" | "youtube_title";
+  rowPostId: string;
+  titles: string[];
+  context: string;
   forward: Record<string, string>;
   startedAt: number;
   caption: string;
@@ -370,9 +383,45 @@ async function transcribeVideo(job: Job): Promise<string> {
   return text;
 }
 
+// The client's YouTube title prompt. A failed read (or the table not there yet) uses the default.
+async function readYtPrompt(db: SupabaseClient, client: string): Promise<{ prompt: string; ok: boolean }> {
+  const { data, error } = await db.from("youtube_title_prompts").select("prompt").eq("client_slug", client).maybeSingle();
+  if (error) {
+    console.warn("[caption-generate] youtube_title_prompts read failed; using the default", error.code || "");
+    return { prompt: "", ok: false };
+  }
+  return { prompt: data ? String((data as { prompt?: unknown }).prompt || "") : "", ok: true };
+}
+
+const NO_WORDS = "There is nothing to write titles from yet. Generate the caption first, or add a Frame.io video link.";
+
+async function runTitles(job: Job) {
+  // The words a caption run kept for this video first (no second transcription), then the video itself.
+  let words = await latestTranscript(job);
+  if (!words && job.assetUrl) {
+    if (!env("REPLICATE_API_TOKEN")) throw new Error("Video transcription is not set up yet. Generate the caption from a pasted transcript first.");
+    words = await transcribeVideo(job);
+  }
+  if (!words && !job.transcript && !clean(job.context)) throw new Error(NO_WORDS);
+  checkBudget(job);
+  await checkCancel(job);
+  await patchJob(job, { stage: "writing" });
+  const [p, voice] = await Promise.all([readYtPrompt(job.db, job.client), readVoice(job)]);
+  const m = buildTitleMessages({
+    prompt: p.prompt, voice, videoTranscript: words, pastedTranscript: job.transcript,
+    caption: job.context, note: job.note, rules: WRITING_RULES,
+  });
+  const got = titlesFromReply(await claude(m.system, [{ role: "user", content: m.user }]));
+  if (!got.ok) throw new Error(got.error);
+  job.titles = got.titles || [];
+  await checkCancel(job);
+  await patchJob(job, { status: "done", stage: "done", caption: job.titles.join("\n"), extras: { titles: job.titles } });
+}
+
 async function run(job: Job) {
   active.set(job.jobId, job);
   try {
+    if (job.target === "youtube_title") { await runTitles(job); return; }
     let videoTranscript = "";
     if (job.mode === "video") {
       videoTranscript = await transcribeVideo(job);
@@ -455,6 +504,35 @@ async function ctaAction(supabaseUrl: string, serviceKey: string, req: Request, 
   }
 }
 
+// The client's YouTube title prompt for the prompt editor's YouTube title tab. Before the table exists the read answers
+// the default (is_custom false) and a save answers an error.
+async function ytPromptAction(supabaseUrl: string, serviceKey: string, req: Request, body: Record<string, unknown>, action: string): Promise<Response> {
+  const client = normalizeBrowserWriteClient(body.client);
+  if (!client) return json({ ok: false, error: "client required" }, 400);
+  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  if (action === "yt_prompt_get") {
+    const p = await readYtPrompt(db, client);
+    return json({ ok: true, client, prompt: p.prompt, default_prompt: YT_DEFAULT_PROMPT, is_custom: !!p.prompt.trim(), available: p.ok });
+  }
+  const raw = String(body.prompt == null ? "" : body.prompt);
+  if (raw.length > YT_PROMPT_MAX || raw.includes("\0")) return json({ ok: false, error: "prompt too long" }, 400);
+  // Saving the default verbatim is saving nothing, so a later change to the default reaches this client.
+  const prompt = raw.trim() === YT_DEFAULT_PROMPT.trim() ? "" : raw;
+  const actor = clean(req.headers.get("x-syncview-actor")).slice(0, 120) || "syncview";
+  const { error } = await db.from("youtube_title_prompts").upsert(
+    { client_slug: client, prompt, updated_at: new Date().toISOString(), updated_by: actor }, { onConflict: "client_slug" });
+  if (error) {
+    console.warn("[caption-generate] youtube title prompt save failed", error.code || "");
+    return json({ ok: false, error: "Could not save the YouTube title prompt. Try again." }, 500);
+  }
+  const { error: eventError } = await db.from("settings_events").insert({
+    surface: "youtube_title_prompts", client_slug: client, actor, role: clean(req.headers.get("x-syncview-role")).slice(0, 40) || null,
+    action: "save", source: "caption-generate", payload: { prompt_length: prompt.length, uses_default: !prompt },
+  });
+  if (eventError) console.warn("[caption-generate] settings event write failed", eventError.code || "");
+  return json({ ok: true, client, prompt });
+}
+
 // Caption history (migrations/2026-10-23-caption-versions.sql), read by the Calendar's history pop-up. Before the
 // migration is applied both answer { ok: true, available: false } and the page shows no history icon.
 //   ?action=caption_history&client=<slug>&post=<id>[&field=caption_alt]  -> { ok, available, versions }
@@ -518,30 +596,34 @@ Deno.serve(async (req) => {
     const q = new URL(req.url).searchParams;
     const action = q.get("action");
     if (action === "caption_history" || action === "caption_history_index") return await historyAction(supabaseUrl, serviceKey, q, action);
+    if (action === "yt_prompt_get") return await ytPromptAction(supabaseUrl, serviceKey, req, { client: q.get("client") }, action);
     if (q.get("action") !== "cta_get") return json({ ok: false, error: "method not allowed" }, 405);
     return await ctaAction(supabaseUrl, serviceKey, req, { client: q.get("client") }, "cta_get");
   }
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = clean(body && body.action);
   if (action === "cta_get" || action === "cta_save") return await ctaAction(supabaseUrl, serviceKey, req, body, action);
+  if (action === "yt_prompt_get" || action === "yt_prompt_save") return await ytPromptAction(supabaseUrl, serviceKey, req, body, action);
+  const isTitle = clean(body && body.target) === "youtube_title";
 
-  const parsed = parseRequest(body);
+  const parsed = isTitle ? parseTitleRequest(body) : parseRequest(body);
   if (!parsed.ok) return json({ ok: false, error: parsed.error }, 400);
   const client = normalizeBrowserWriteClient(parsed.client);
   if (!client) return json({ ok: false, error: "client required" }, 400);
   if (!env("ANTHROPIC_API_KEY")) return json({ ok: false, error: "The caption writer is not set up yet (missing AI key)." }, 503);
-  if (parsed.mode === "video" && !env("REPLICATE_API_TOKEN")) {
+  if (!isTitle && (parsed as Record<string, unknown>).mode === "video" && !env("REPLICATE_API_TOKEN")) {
     return json({ ok: false, error: "Video transcription is not set up yet. Paste the transcript instead." }, 503);
   }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   // n8n "Guard read jobs" + "Check duplicate run": a second run for a card with a fresh running job is refused.
   // A failed read never blocks.
+  const rowPostId = String(parsed.postId) + (isTitle ? YT_JOB_SUFFIX : "");
   const { data: rows } = await db.from("caption_jobs")
     .select("job_id,client,post_id,status,stage,caption,error,cancel_requested,started_at,updated_at")
-    .eq("client", client).eq("post_id", String(parsed.postId)).order("updated_at", { ascending: false }).limit(50);
-  if (duplicateRun(selectJobs(rows || [], { postId: String(parsed.postId) }, Date.now()), String(parsed.jobId), Date.now())) {
-    return json({ ok: false, error: "A caption is already generating for this card" }, 409);
+    .eq("client", client).eq("post_id", rowPostId).order("updated_at", { ascending: false }).limit(50);
+  if (duplicateRun(selectJobs(rows || [], { postId: rowPostId }, Date.now()), String(parsed.jobId), Date.now())) {
+    return json({ ok: false, error: isTitle ? "YouTube titles are already generating for this card" : "A caption is already generating for this card" }, 409);
   }
 
   const forward: Record<string, string> = { "X-Syncview-Key": key };
@@ -549,18 +631,22 @@ Deno.serve(async (req) => {
     const v = clean(req.headers.get(h));
     if (v) forward[h === "x-syncview-actor" ? "X-Syncview-Actor" : "X-Syncview-Role"] = v.slice(0, 120);
   }
+  const p = parsed as Record<string, unknown>;
   const job: Job = {
-    db, jobId: String(parsed.jobId), client, postId: String(parsed.postId), assetUrl: String(parsed.assetUrl || ""),
-    transcript: String(parsed.transcript || ""), captionPrompt: String(parsed.captionPrompt || ""),
-    mode: parsed.mode === "video" ? "video" : parsed.mode === "redo" ? "redo" : "transcript", forward, startedAt: Date.now(), caption: "",
-    cta: String(parsed.cta || ""), platform: String(parsed.platform || "instagram"), note: String(parsed.note || ""),
-    redo: parsed.redo || null, version: String(parsed.version || ""),
+    db, jobId: String(p.jobId), client, postId: String(p.postId), assetUrl: String(p.assetUrl || ""),
+    transcript: String(p.transcript || ""), captionPrompt: String(p.captionPrompt || ""),
+    mode: p.mode === "video" ? "video" : p.mode === "redo" ? "redo" : "transcript", forward, startedAt: Date.now(), caption: "",
+    cta: String(p.cta || ""), platform: String(p.platform || "instagram"), note: String(p.note || ""),
+    redo: isTitle ? null : ((p.redo as { caption: string } | null) || null),
+    context: isTitle ? String(p.caption || "") : "",   // a title run: the card's caption, as context only
+    version: String(p.version || ""),
+    target: isTitle ? "youtube_title" : "caption", rowPostId, titles: [],
   };
   // n8n "Progress scraping": the row the page's poller confirms the job by. A card with no video starts at writing.
   // An INSERT, not an upsert: a job id that already exists is refused, so a re-post can never clear a cancel or
   // start a second run of the same job (the primary key makes two racing posts end with one refused too).
   const first = buildPatch({
-    jobId: job.jobId, client, postId: job.postId, status: "running", stage: job.mode === "video" ? "scraping" : "writing",
+    jobId: job.jobId, client, postId: rowPostId, status: "running", stage: !isTitle && job.mode === "video" ? "scraping" : "writing",
     caption: "", error: "", cancel_requested: false, started_at: new Date().toISOString(),
   }, new Date().toISOString());
   if (!first.ok) return json({ ok: false, error: first.error }, 400);

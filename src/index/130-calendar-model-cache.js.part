@@ -19,7 +19,7 @@ import {
   _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
   _calStatusSlug
 } from './170-calendar-links-status.js';
-import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
+import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     function _calMigratePostShape(p, options) {
@@ -398,6 +398,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             </div>` : ''}
             ${ytShown ? `<div class="cal-cap-wrap cal-yt-wrap${active === 'yt' ? '' : ' captab-off'}" data-capwrap="yt" onclick="_calCaptionWrapClick(event,this)">
                 <textarea class="cal-fld-cap cal-fld-yt" rows="3" maxlength="100" data-pid="${pid}" data-fld="youtube_title" placeholder="YouTube title" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!(editableText && !_isClientLink) ? ' readonly' : ''}>${_calEsc(p.youtube_title || '')}</textarea>
+                ${canEdit && editableText && !_isClientLink ? `<div class="cal-yt-gen-slot">${_calYtGenHtml(p)}</div>` : ''}
             </div>` : ''}`;
     }
     /* Rebuilds the caption block in place (tab row + both textareas) after a

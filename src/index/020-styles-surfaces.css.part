@@ -2602,6 +2602,26 @@
         .cal-yt-wrap:not(.captab-off) { box-sizing: border-box; display: flex; flex-direction: column; }
         .cal-yt-wrap textarea.cal-fld-yt { flex: 1 1 auto; }
         .cal-yt-wrap textarea.cal-fld-yt { font-weight: 600; }
+        /* YouTube title Generate (17 Dec 2026): the same Generate as the caption box while the title is empty, a small
+           redo icon in the corner once it has text, and the choices in a panel over the box. */
+        .cal-yt-wrap { position: relative; }
+        .cal-yt-gen-slot { display: contents; }
+        .cal-yt-wrap textarea.cal-fld-yt:not(:placeholder-shown) ~ .cal-yt-gen-slot .cal-yt-gen:not(.is-busy) { display: none; }
+        .cal-yt-gen-slot .cal-yt-regen { position: absolute; top: 6px; right: 6px; z-index: 3; border-radius: 6px; }
+        .cal-yt-wrap textarea.cal-fld-yt:placeholder-shown ~ .cal-yt-gen-slot .cal-yt-regen,
+        .cal-yt-gen-slot:has(.is-busy) .cal-yt-regen { display: none; }
+        .cal-yt-picks { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 6; max-height: 260px; overflow: auto; box-sizing: border-box; padding: 6px; border-radius: 8px; background: var(--white); border: 1px solid var(--border); box-shadow: 0 4px 14px var(--sv-shadow-rgba-0-0-0-0_10); display: flex; flex-direction: column; gap: 3px; }
+        .cal-yt-picks-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px 2px 4px; font-size: 0.7rem; font-weight: 700; color: var(--text-secondary); }
+        .cal-yt-picks.is-error .cal-yt-picks-head { padding: 2px; }
+        .cal-yt-picks-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-secondary); cursor: pointer; flex: 0 0 auto; }
+        .cal-yt-picks-x svg { width: 10px; height: 10px; }
+        .cal-yt-picks-x:hover { color: var(--text-primary); background: var(--bg); }
+        .cal-yt-pick { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--bg); color: var(--text-primary); font-family: inherit; font-size: 0.76rem; font-weight: 600; line-height: 1.3; cursor: pointer; }
+        .cal-yt-pick:hover, .cal-yt-pick:focus-visible { border-color: var(--text-primary); outline: none; }
+        .cal-prompt-tabs { display: flex; gap: 4px; margin: 0 0 12px; }
+        .cal-prompt-tab { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); font-family: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+        .cal-prompt-tab:hover { color: var(--text-primary); border-color: var(--text-primary); }
+        .cal-prompt-tab.is-active { background: var(--text-primary); border-color: var(--text-primary); color: var(--white); cursor: default; }
         .cal-cap-tab-chev { display: inline-flex; }
         .cal-cap-tab-chev svg { width: 8px; height: 8px; }
         .cal-cap-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
