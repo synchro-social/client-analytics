@@ -29,6 +29,9 @@ const smmTag = tag(smmRow.slack_profile_url);
 // insertion order, so Kasper (its fixed constant, inserted first) is always element 0, also when he is the SMM.
 const leadIds = Array.isArray(ready.private_required_members) ? ready.private_required_members : [];
 const kasperTag = tag(leadIds[0]);
+// Rocío (the designer) is a fixed member of the creative channel, the same constant Check Readiness and Slack
+// Decision invites (owner, 18 Dec 2026: the kickoff tags her to start the camera brand look and the samples).
+const rocioTag = tag("U07CCD8KA05");
 const smm = smmTag || FILL("SMM");
 const lead = kasperTag || FILL("Kasper");
 // The queue row's snapshot was written at form time, in Slack's single-asterisk bold. Read one labelled
@@ -77,6 +80,7 @@ const team = ["SMM " + smm, "Lead " + lead];
 const actions = [
   "• " + lead + " book the kickoff call with " + smm,
   "• " + smm + " connect Post for Me" + (manychat === true ? ", and do the ManyChat plan" : manychat === null ? " " + FILL("and the ManyChat plan, if it is in scope") : ""),
+  "• " + rocioTag + " start the camera brand look and the samples",
   "• " + lead + " thumbnail Canva template",
 ];
 const lines = [

@@ -40,7 +40,7 @@
 **Research / prep**
 - [ ] SyncView standard/AI intake is visible in the protected onboarding inbox; record the durable
       job/receipt when F110 ships. A Slack alert is a convenience, not the source of truth. → [§2](#2-intake)
-- [ ] The moment the channels and the kickoff message are up in the `-creative` channel (§6c), the kickoff **tags Rocío (`U07CCD8KA05`)** and asks her to start two things: the client's **shooting style** (the PDF with lighting styles, backgrounds, haircuts, clothes and so on) and the **samples**. Kasper presents both on the kickoff call, to give the client as much value as possible in the first 7 days, so this is the first thing Rocío starts. She reads the onboarding form and builds the **shooting look** and the **online look** in Higgsfield; the SMM then follows through (PDF from Rocío to the SMM, SMM to the client, client feedback, then to the videographer), sets up a **samples card**, and **Kasper** approves it. (Kasper does not like the name "shooting style" and wants another; none is chosen yet, so keep the name until the owner or Kasper picks one.)
+- [ ] The moment the channels and the kickoff message are up in the `-creative` channel (§6c), the kickoff **tags Rocío (`U07CCD8KA05`)** and asks her to start two things: the client's **camera brand look** (the PDF with lighting styles, backgrounds, haircuts, clothes and so on) and the **samples**. Kasper presents both on the kickoff call, to give the client as much value as possible in the first 7 days, so this is the first thing Rocío starts. She reads the onboarding form and builds the **shooting look** and the **online look** in Higgsfield; the SMM then follows through (PDF from Rocío to the SMM, SMM to the client, client feedback, then to the videographer), sets up a **samples card**, and **Kasper** approves it. (The owner's name for it is the "camera brand look", 18 Dec 2026; it used to be called the shooting style.)
 - [ ] Scrape 5–10 of their Instagram **reels** and write the **keywords** + **content_description**. → [§3](#3-research-keywords--content_description)
 
 **SYNCVIEW Google Sheet** (`10QQ…QqAU8`)
@@ -510,9 +510,8 @@ renders it from fictional data. Layout, in order:
   subtitles, music, thumbnail, always/never) · **Scope** (the newest live sales intake's deliverables)
 - **Action items**, tagged: Kasper books the kickoff call with the SMM; the SMM connects Post for Me (and does the ManyChat plan
   when the scope has it); Kasper: thumbnail Canva template
-  **Rocío: start the shooting style and the samples** (added 18 Dec 2026, owner's ask). The supervisor adds this line by hand to every kickoff it
-  posts. The automatic kickoff does not carry it yet: the template is the n8n step "Build Kickoff", a byte-for-byte copy of
-  `scripts/n8n-finalizer-build-kickoff.js`, so adding it there needs the owner's go to edit that n8n workflow, plus a matching change to that script and its test.
+  **Rocío: start the camera brand look and the samples** (added 18 Dec 2026, owner's ask). The automatic kickoff carries this line itself since
+  the n8n step "Build Kickoff" was changed on 18 Dec 2026 (owner's go); the supervisor no longer adds it by hand.
 - **Timeline** `[ Kasper — strategy · first samples · first post ]`
 
 Sources: the queue row (name, email, funnel, Drive folder id, the form-time snapshot of logins and form answers), **Check
