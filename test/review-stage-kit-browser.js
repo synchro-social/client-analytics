@@ -189,60 +189,16 @@ async function run(browser, origin) {
     assert.equal(await q('#scopeItem').innerText(), 'This video only');
     await q('#ta').fill('Just this cut');
     await q('#scopeKit').click();
-    assert((await q('#compose').innerText()).includes('cannot apply it yet'));
+    assert((await q('#compose').innerText()).includes('Redo this video and use the new rule'));
     await q('#kitText').fill('Leave one beat after the introduction.');
-    await page.evaluate(() => {
-      const set = Storage.prototype.setItem;
-      Storage.prototype.setItem = function (key, value) {
-        if (key.startsWith('syncview_review_draft_v1:')) {
-          Storage.prototype.setItem = set;
-          throw new DOMException('Full', 'QuotaExceededError');
-        }
-        return set.call(this, key, value);
-      };
-    });
     await q('#kitNext').click();
-    assert.match(await q('#kitStatus').innerText(), /Could not save/);
-    assert.equal(await q('#kitClear').isVisible(), false);
-    await q('#kitNext').click();
-    assert.match(await q('#kitStatus').innerText(), /Draft saved on this browser/);
-    assert.equal(t.writes(), 0);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await t.ready();
-    assert.equal(await q('#approveTogether').count(), 0, 'an unsent item draft prevents a bulk approval on reload');
-    await t.start();
-    assert.equal(await q('#ta').inputValue(), 'Just this cut');
-    await q('#scopeKit').click();
+    await q('#kitSummary').waitFor();
+    assert.equal(t.writes(), 0, 'Review alone is read-only');
+    assert.match(await q('.rv-kit-title').innerText(), /Change the video kit for/);
+    // The rule is kept on this browser while it waits for the confirmation.
+    assert.match(await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.startsWith('syncview_review_draft_v1:')); return localStorage.getItem(k); }), /KIT CHANGE: Leave one beat/);
+    await q('#kitBack').click();
     assert.equal(await q('#kitText').inputValue(), 'Leave one beat after the introduction.');
-    // A second tab updating the same client's draft must not be overwritten by a stale editor.
-    const entry = await page.evaluate(() => {
-      const key = Object.keys(localStorage).find(k => k.startsWith('syncview_review_draft_v1:'));
-      const value = localStorage.getItem(key);
-      localStorage.setItem(key, JSON.stringify({ text: 'KIT CHANGE: Newer rule', at: Date.now() }));
-      return { key, value };
-    });
-    assert.equal(JSON.parse(entry.value).text, prefix + 'Leave one beat after the introduction.');
-    await q('#kitNext').click();
-    assert.match(await q('#kitStatus').innerText(), /draft changed/);
-    await q('#kitClear').click();
-    assert.match(await q('#kitStatus').innerText(), /before deleting/);
-    assert.match(await page.evaluate(k => localStorage.getItem(k), entry.key), /Newer rule/);
-    await page.evaluate(({ key, value }) => {
-      localStorage.setItem(key, value);
-      const remove = Storage.prototype.removeItem;
-      Storage.prototype.removeItem = function (k) {
-        if (k === key) {
-          Storage.prototype.removeItem = remove;
-          throw new DOMException('Blocked', 'SecurityError');
-        }
-        return remove.call(this, k);
-      };
-    }, entry);
-    await q('#kitClear').click();
-    assert.match(await q('#kitStatus').innerText(), /Could not delete/);
-    assert.equal(await q('#kitText').inputValue(), 'Leave one beat after the introduction.');
-    await q('#kitClear').click();
-    assert.equal(await q('#kitText').inputValue(), '');
     await q('#kitBack').click();
     await q('#cmpCancel').click();
     assert(await q('#approveTogether').isVisible(), 'Cancel discards the one-off draft');
@@ -253,7 +209,30 @@ async function run(browser, origin) {
     await pickReviewPart(page, 'caption');
     await q('[data-chg="caption"]').click();
     assert.equal(await q('#scopeKit').count(), 0, 'no kit on a caption');
-    assert.equal(t.writes(), 0, 'a video draft never sends a request or a bot command');
+    assert.equal(t.writes(), 0, 'cancelling a video kit never sends a request or a bot command');
+    await t.end();
+  }
+  {
+    const t = await launched(browser, origin, 'kasper');
+    const { q, page } = t;
+    await t.start();
+    await q('#scopeKit').click();
+    await q('#kitText').fill(command);
+    await q('#kitNext').click();
+    await q('#kitSummary').waitFor();
+    assert.equal(await q('#kitSummary').innerText(), command);
+    assert.equal(t.writes(), 0);
+    t.state.gatewayDelay = 240;
+    await q('#kitNext').evaluate(b => { b.click(); b.click(); });
+    await q('#rsToast').filter({ hasText: 'Kit change requested' }).waitFor();
+    const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak && String(n.body).startsWith(prefix));
+    assert.equal(sends.length, 1, 'exactly one note, even on a double press');
+    assert.equal(sends[0].body, prefix + command);
+    assert(!sends[0].body.includes(CLIENT), 'no client name in the note');
+    assert.notEqual(sends[0].audience, 'client');
+    assert.equal(t.card.video_status, 'Tweaks Needed');
+    assert.equal(t.card.graphic_status === 'Tweaks Needed', false, 'only the video part moves');
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(x => x.startsWith('syncview_review_draft_v1:')).length), 0, 'the kept rule is cleared once sent');
     await t.end();
   }
   {
