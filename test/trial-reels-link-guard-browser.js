@@ -71,7 +71,7 @@ const LINK = l => 'https://f.io/fixture-guard-' + l.toLowerCase();
     const n = row || 1;
     if (!(await page.$('.trl-list'))) { await page.click('.cal-link-post .trl-chev'); await sleep(300); }
     await page.hover('.trl-list .trl-v:nth-child(' + n + ')');
-    await page.click('.trl-list .trl-v:nth-child(' + n + ') .trl-ico[title="Change the link"]');
+    await page.click('.trl-list .trl-v:nth-child(' + n + ') .trl-ico[data-tip="Change the link"]');
     await page.fill('.trl-link-input', link);
     await page.keyboard.press('Enter');
     await sleep(1500);
@@ -118,7 +118,7 @@ const LINK = l => 'https://f.io/fixture-guard-' + l.toLowerCase();
     page = await open();
     if (!(await page.$('.trl-list'))) { await page.click('.cal-link-post .trl-chev'); await sleep(300); }
     await page.hover('.trl-list .trl-v:nth-child(1)');
-    await page.click('.trl-list .trl-v:nth-child(1) .trl-ico[title="Drop this version"]');
+    await page.click('.trl-list .trl-v:nth-child(1) .trl-ico[data-tip="Drop this version"]');
     await sleep(1800);
     const said3 = await notices(page);
     ok(T.versions[0].status === 'dropped' || vid.file_url === LINK('A'),

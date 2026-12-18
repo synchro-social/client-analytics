@@ -349,7 +349,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         // Kasper's page opens on C, the one version waiting for him: step to A.
         if (mode === 'kasper') { await press(t, '[data-trv-go="A"]'); await sleep(600); }
         const d = await dec(t);
-        const mark = await R(t, `const n = r.querySelector('.trv-under .trv-cok'); if (!n || !n.offsetParent) return null; const s = getComputedStyle(n); return { t: n.textContent.trim(), bg: s.backgroundColor, fg: s.color, title: n.title };`);
+        const mark = await R(t, `const n = r.querySelector('.trv-under .trv-cok'); if (!n || !n.offsetParent) return null; const s = getComputedStyle(n); return { t: n.textContent.trim(), bg: s.backgroundColor, fg: s.color, title: n.dataset.tip };`);
         const aria = await R(t, `const b = r.querySelector('[data-trv-go="A"]'); return b ? b.getAttribute('aria-label') : '';`);
         ok(mark && mark.t === 'Client approved' && /Video A/.test(mark.title), `${label} ${th}: Video A, approved by the client only, says "Client approved" (${JSON.stringify(mark)})`);
         ok(/client approved/.test(aria), `${label} ${th}: A's dot names the client's OK ("${aria}")`);

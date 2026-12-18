@@ -161,7 +161,7 @@ async function shot(page, name) {
       await sleep(300);
       const rows = await page.$$eval('.trl-list .trl-v:not(.trl-add)', ns => ns.map(n => n.innerText.replace(/\s+/g, ' ').trim()));
       ok(rows.length === 5 && rows.every((r, i) => r.startsWith('Video ' + 'ABCDE'[i])), `${label}: the arrow opens Video A to E (${rows.join(' | ')})`);
-      ok(/^\+ Add version$/.test(await page.$eval('.trl-list .trl-add', n => n.innerText.trim()).catch(() => '')) && /Video F/.test((await page.$eval('.trl-list .trl-add button', b => b.getAttribute('aria-label')).catch(() => ''))) && !(await page.$eval('.trl-list .trl-add button', b => b.title).catch(() => 'x')), `${label}: and offers "+ Add version" (Video F, by pasting its link)`);
+      ok(/^\+ Add version$/.test(await page.$eval('.trl-list .trl-add', n => n.innerText.trim()).catch(() => '')) && /Video F/.test((await page.$eval('.trl-list .trl-add button', b => b.getAttribute('aria-label')).catch(() => ''))) && !(await page.$eval('.trl-list .trl-add button', b => b.dataset.tip).catch(() => 'x')), `${label}: and offers "+ Add version" (Video F, by pasting its link)`);
       ok(/approved/.test(rows[0]) && /change asked/.test(rows[2]) && /dropped/.test(rows[3]) && /waiting/.test(rows[4]) && /Paste the Frame\.io link/.test(rows[4]), `${label}: a mixed review shows each label, and E asks for its link`);
       await shot(page, label + '-review-open');
       ok(!rows.join(' ').includes('Fictional hook') && !(await page.$('.trl-list .hook')), `${label}: no hook text anywhere`);
@@ -182,25 +182,25 @@ async function shot(page, name) {
       await shot(page, label + '-elsewhere');
       await page.evaluate(() => { calState.posts = calState.posts.filter(p => p.id !== 'p_t2'); });
       // Default (b): "New cut ready" on Video C (a change asked), only in the row's hover tools.
-      ok(!(await page.$('.trl-list .trl-v:nth-child(2) .trl-ico[title="New cut ready"]')), `${label}: no "New cut ready" on a version that is not asked to change`);
+      ok(!(await page.$('.trl-list .trl-v:nth-child(2) .trl-ico[data-tip="New cut ready"]')), `${label}: no "New cut ready" on a version that is not asked to change`);
       await page.hover('.trl-list .trl-v:nth-child(3)');
-      await page.click('.trl-list .trl-v:nth-child(3) .trl-ico[title="New cut ready"]');
+      await page.click('.trl-list .trl-v:nth-child(3) .trl-ico[data-tip="New cut ready"]');
       await sleep(900);
       ok(T.versions[2].status === 'waiting' && T.versions[2].revision === 1 && T.calls.some(c => c.action === 'version_new_cut' && c.letter === 'C'),
         `${label}: "New cut ready" on Video C puts it back to waiting for the SMM and Kasper`);
       await page.hover('.trl-list .trl-v:nth-child(2)');
-      await page.click('.trl-list .trl-v:nth-child(2) .trl-ico[title="Drop this version"]');
+      await page.click('.trl-list .trl-v:nth-child(2) .trl-ico[data-tip="Drop this version"]');
       await sleep(800);
       ok(T.versions[1].status === 'dropped', `${label}: the team drops Video B`);
       await page.hover('.trl-list .trl-v:nth-child(2)');
-      await page.click('.trl-list .trl-v:nth-child(2) .trl-ico[title="Bring back"]');
+      await page.click('.trl-list .trl-v:nth-child(2) .trl-ico[data-tip="Bring back"]');
       await sleep(800);
       ok(T.versions[1].status === 'waiting', `${label}: and brings it back`);
       // Default (c): the version on the card can be dropped. Today's attach first puts the next live version (B) on the
       // card, then A drops.
       const d0 = T.attaches.length;
       await page.hover('.trl-list .trl-v:nth-child(1)');
-      await page.click('.trl-list .trl-v:nth-child(1) .trl-ico[title="Drop this version"]');
+      await page.click('.trl-list .trl-v:nth-child(1) .trl-ico[data-tip="Drop this version"]');
       await sleep(1200);
       const moved = T.attaches.slice(d0).map(a => a.file_url);
       ok(moved.join('|') === LINK('B') && vid.file_url === LINK('B') && T.versions[0].status === 'dropped'
@@ -215,14 +215,14 @@ async function shot(page, name) {
       T.versions.forEach(v => { if (v.status !== 'dropped') Object.assign(v, { status: 'on trial', trial_ends_at: past, frame_url: v.frame_url || LINK(v.letter) }); });
       page = await open(w, h);
       txt = await rowText(page);
-      const ico = await page.$('.cal-link-post .trl-state-ico[title="Trial over: pick the winner"]');
+      const ico = await page.$('.cal-link-post .trl-state-ico[data-tip="Trial over: pick the winner"]');
       ok(!!ico && !/pick|winner|on trial/i.test(txt), `${label}: 24 h up: only a muted trophy in the state slot, no words (${txt})`);
       ok(Math.abs((await heightOf(page)) - todayH) < 0.5, `${label}: and still today's height`);
       await shot(page, label + '-due');
       await ico.click();
       await sleep(300);
       await shot(page, label + '-due-open');
-      const trialRows = await page.$$eval('.trl-list .trl-v', ns => ns.map(n => ({ t: n.innerText.replace(/\s+/g, ' ').trim(), pick: !!n.querySelector('.trl-pick[title="Make this the winner"]') })));
+      const trialRows = await page.$$eval('.trl-list .trl-v', ns => ns.map(n => ({ t: n.innerText.replace(/\s+/g, ' ').trim(), pick: !!n.querySelector('.trl-pick[data-tip="Make this the winner"]') })));
       ok(trialRows.filter(r => r.pick).length === 4 && trialRows.filter(r => r.pick).every(r => /on trial/.test(r.t)) && /dropped/.test(trialRows[3].t), `${label}: the trophy opens the list: a trophy on each version on trial, each saying "on trial" (owner, 2026-10-28: every row says its state), "dropped" kept`);
       // The winner refused after today's attach moved the card's link: the link goes back to Video A.
       T.refuse = 'winner_set';

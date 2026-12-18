@@ -285,7 +285,7 @@ const DID = 'del_vid_1';
   async function pasteOnCard(page, letter, link, change) {
     await openList(page);
     const i = LETTERS.indexOf(letter) + 1;
-    if (change) { await page.hover('.trl-list .trl-v:nth-child(' + i + ')'); await page.click('.trl-list .trl-v:nth-child(' + i + ') .trl-ico[title="Change the link"]'); }
+    if (change) { await page.hover('.trl-list .trl-v:nth-child(' + i + ')'); await page.click('.trl-list .trl-v:nth-child(' + i + ') .trl-ico[data-tip="Change the link"]'); }
     else await page.click('.trl-list .trl-v:nth-child(' + i + ') .trl-paste');
     await page.fill('.trl-link-input', link);
     await page.keyboard.press('Enter');
@@ -602,7 +602,7 @@ const DID = 'del_vid_1';
     W.versions.forEach(v => { v.trial_ends_at = past; });
     page = await openCal();
     txt = await rowText(page);
-    const trophy = await page.$('.cal-link-post .trl-state-ico[title="Trial over: pick the winner"]');
+    const trophy = await page.$('.cal-link-post .trl-state-ico[data-tip="Trial over: pick the winner"]');
     ok(!!trophy && !/winner|pick|on trial/i.test(txt), `7 24 h up: only the muted trophy, no words (${txt})`);
     hNow = await sameHeight(page, todayH, '7 due, collapsed: today\'s height');
     await trophy.click();

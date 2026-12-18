@@ -104,7 +104,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   };
   const rowWords = (page, id) => page.evaluate((x) => {
     const n = document.querySelector('.prod-row[data-prod-row="' + x + '"] .trl-prod-roww');
-    return n ? { text: [...n.querySelectorAll('.trl-prod-w')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '), tip: n.getAttribute('title'), shown: !!n.offsetParent } : null;
+    return n ? { text: [...n.querySelectorAll('.trl-prod-w')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '), tip: n.getAttribute('data-tip'), shown: !!n.offsetParent } : null;
   }, id);
   const props = (page) => page.evaluate(() => {
     const b = document.querySelector('[data-prod-detail-card="properties"] [data-prod-prop="status"]');

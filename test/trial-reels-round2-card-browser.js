@@ -107,7 +107,7 @@ const SHOTS = process.env.TRIAL_R2_SHOTS || '';
     if (!s) return null;
     const lab = s.querySelector('.cal-link-label'), st = s.querySelector('.trl-state'), pill = s.querySelector('.cal-link-pill-open');
     const cut = n => !!n && n.scrollWidth > n.clientWidth + 1;
-    return { text: lab ? lab.innerText.replace(/\s+/g, ' ').trim() : '', cut: cut(lab) || cut(st) || cut(s.querySelector('.trl-main-label')), title: pill ? pill.getAttribute('title') || '' : '' };
+    return { text: lab ? lab.innerText.replace(/\s+/g, ' ').trim() : '', cut: cut(lab) || cut(st) || cut(s.querySelector('.trl-main-label')), title: pill ? pill.getAttribute('data-tip') || '' : '' };
   });
   const rowOf = (page, letter) => page.evaluate(l => {
     const r = [...document.querySelectorAll('.trl-list .trl-v')].find(n => n.offsetParent && /Video (\w)/.exec((n.querySelector('.trl-l') || {}).textContent || '') && (n.querySelector('.trl-l').textContent === 'Video ' + l));

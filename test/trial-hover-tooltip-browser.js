@@ -5,8 +5,7 @@
  * closed the menu and brought the tooltip back with no pointer over it. In a real browser, fully offline, on the staff
  * card (the V1 harness, test/trial-version-status-browser.js): the pill has no native title; a hover shows who approved
  * it in the shared tooltip; a click opens the menu with no tooltip over it; a click outside closes it and no tooltip
- * returns; and the shared tooltip's rule for every titled control holds (a press keeps the native title away until the
- * pointer leaves).
+ * returns; a press dismisses the hint and leaving never restores a native title.
  */
 const path = require('path');
 const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
@@ -126,7 +125,7 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       ok(!s.tip && s.title === null, `${label}: nor a moment later, with the pointer away from the pill`);
       // The same rule for every control with a title: a press keeps the browser's native tooltip away until the pointer
       // leaves, and focus handed back after a mouse action shows no tooltip.
-      const other = await page.$('.trl-v .trl-ico[title]');
+      const other = await page.$('.trl-v .trl-ico[data-tip]');
       if (other) {
         await other.hover(); await sleep(250);
         await page.mouse.down(); await sleep(50);
@@ -139,9 +138,9 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
         // The row may have been redrawn meanwhile: read the same control as the page has it now, found by its name.
         const back = await page.evaluate((el) => {
           const now = el.isConnected ? el : [...document.querySelectorAll('.trl-v .trl-ico')].find(b => b.getAttribute('aria-label') === el.getAttribute('aria-label'));
-          return { redrawn: !el.isConnected, found: !!now, title: now ? now.getAttribute('title') : null, oldTitle: el.getAttribute('title') };
+          return { redrawn: !el.isConnected, found: !!now, title: now ? now.getAttribute('title') : null, oldTitle: el.getAttribute('title'), hint: now?.dataset.tip, oldHint: el.dataset.tip };
         }, other);
-        ok(back.found && back.title !== null && back.oldTitle !== null, `${label}: the title comes back once the pointer leaves (screen readers keep it) (${JSON.stringify(back)})`);
+        ok(back.found && back.title === null && back.oldTitle === null && back.hint && back.hint === back.oldHint, `${label}: both controls retain the same styled hint and no native title after leaving (${JSON.stringify(back)})`);
       }
       if (page.errors.length) console.log('page errors', page.errors);
       ok(!page.errors.length, `${label}: no page errors`);
