@@ -2602,15 +2602,15 @@ async function advisorFor(req: Request): Promise<boolean> {
   }
 }
 
-// May this caller use the Frame.io studio actions without being on the filming plan user list? Data, not code:
-// a personal link whose own row has frame_access = true, or the Team link with a first name in "who" whose row has
-// it (frameaccess.mjs). Any failure (including a missing column) answers no.
+// May this caller use the Frame.io studio actions? Everyone on the team: a personal link whose row is active, or the
+// Team link with a real first name in "who" (no row needed). The Team link without a name, an inactive row and any
+// failed read answer no (frameaccess.mjs). The frame_access column is no longer read.
 async function frameAccessFor(member: string, who: unknown, passOf: () => Promise<string | null>): Promise<boolean> {
   try {
     const lookup = frameAccessLookup(member, who, isTeamLink(member) ? null : await passOf());
     if (!lookup) return false;
-    const q = db().from("hf_team_members").select("name,active,frame_access");
-    const { data, error } = await (lookup.column === "name" ? q.ilike("name", lookup.value) : q.eq("token", lookup.value)).limit(2);
+    if (lookup.column === "name") return frameAccessAllowed(null, lookup);
+    const { data, error } = await db().from("hf_team_members").select("name,active").eq("token", lookup.value).limit(2);
     if (error || !Array.isArray(data) || data.length !== 1) return false;
     return frameAccessAllowed(data[0], lookup);
   } catch (_e) {

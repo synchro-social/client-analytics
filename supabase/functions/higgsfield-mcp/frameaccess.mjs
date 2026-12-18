@@ -1,11 +1,11 @@
 // Who may use the Frame.io studio actions (frame_plan, frame_upload, frame_version, frame_finish, frame_comment,
-// frame_upload_test) besides the filming plan user list (Sidney's and Kasper's own links).
+// frame_upload_test): every active team member, besides the filming plan user list.
 //
-// Access is data, like the Advisor: hf_team_members.frame_access = true on the person's row.
-//   - a personal link: its own row (found by the link's key) must be flagged;
-//   - the shared Team link: the first name the person gives in "who" must match a flagged row.
-// The Team row itself never qualifies, and the Team link with no name is refused. A missing column, a failed
-// read, an inactive row or anything that is not a real boolean true means no.
+//   - a personal link: its own row (found by the link's key) must be active;
+//   - the shared Team link: the person gives a real first name in "who" (letters); no row is needed.
+// The Team row itself never qualifies, "Team" as a name never qualifies, and the Team link with no name is refused.
+// An inactive row, a failed read or no key means no. The old hf_team_members.frame_access column is kept but unused.
+// Who did it is still recorded in the activity log (member plus who).
 //
 // Plain JavaScript with no Deno parts, so a unit test can run it (index.ts imports it).
 
@@ -21,13 +21,12 @@ export function frameAccessLookup(member, who, pass) {
   return typeof pass === "string" && /^[0-9a-f]{16,64}$/i.test(pass) ? { column: "token", value: pass } : null;
 }
 
-// The row that was found, as read from hf_team_members ({ name, active, frame_access }).
-// lookup is what frameAccessLookup returned: a name lookup must match the row's own name exactly (ignoring case).
+// row is the personal link's row as read from hf_team_members ({ name, active }); a name lookup (Team link) needs no row.
+// lookup is what frameAccessLookup returned.
 export function frameAccessAllowed(row, lookup) {
-  if (!row || !lookup) return false;
-  if (row.active !== true || row.frame_access !== true) return false;
+  if (!lookup) return false;
+  if (lookup.column === "name") return lookup.value.trim().toLowerCase() !== TEAM_NAME.toLowerCase();
+  if (!row || row.active !== true) return false;
   const name = typeof row.name === "string" ? row.name.trim() : "";
-  if (!name || name === TEAM_NAME) return false;
-  if (lookup.column === "name" && name.toLowerCase() !== lookup.value.toLowerCase()) return false;
-  return true;
+  return !!name && name !== TEAM_NAME;
 }
