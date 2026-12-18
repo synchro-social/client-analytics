@@ -65,7 +65,10 @@ async function open(browser, origin, view, hold) {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
-    if (url.origin === origin) return route.continue();
+    if (url.origin === origin) {
+      if (hold && url.pathname.startsWith('/js/sv-')) await hold.script;
+      return route.continue();
+    }
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     if (url.pathname === '/functions/v1/client-token-verify') {
       if (hold) await hold.link;
@@ -102,11 +105,11 @@ async function open(browser, origin, view, hold) {
   return { context, page, errors, flagsRead: () => flagsRead };
 }
 
-// Hold the two reads independently. The first three anonymous rows must use the same
-// desktop column as the eventual sample, even before the link has been verified.
+// Hold the script, the link check and the cards independently. The script replaces the
+// initial HTML before the link check completes. Both copies must keep the same row.
 async function checkOpening(browser, origin, width, check) {
-  let verify, deliver;
-  const hold = { width, link: new Promise(resolve => { verify = resolve; }), rows: new Promise(resolve => { deliver = resolve; }) };
+  let run, verify, deliver;
+  const hold = { width, script: new Promise(resolve => { run = resolve; }), link: new Promise(resolve => { verify = resolve; }), rows: new Promise(resolve => { deliver = resolve; }) };
   const s = await open(browser, origin, 'sample-reviews', hold);
   const measure = async (selector, busy) => {
     const row = s.page.locator(selector).first();
@@ -123,20 +126,24 @@ async function checkOpening(browser, origin, width, check) {
     }, busy);
   };
   try {
-    const start = await measure('.sv-sxr-boot .cal-skeleton-review-card', true);
+    const start = await measure('.boot-skeleton-client-verify .sv-sxr-boot .cal-skeleton-review-card', true);
     check(!await s.page.locator('.client-link-verify-card:visible, .sv-rs-boot:visible, .kcard:visible').count()
       && !(await s.page.locator('body').innerText()).includes(CLIENT), width + ' anonymous rows during link verification');
+    run();
+    const link = await measure('#content > .client-link-verify-skeleton .sv-sxr-boot .cal-skeleton-review-card', true);
+    check(!await s.page.locator('.client-link-verify-card:visible, .sv-rs-boot:visible, .kcard:visible').count()
+      && !(await s.page.locator('body').innerText()).includes(CLIENT), width + ' still anonymous after the script takes over');
     verify();
     const load = await measure('#sxrBody .cal-skeleton-review-card', true);
     deliver();
     const card = await measure('#sxrBody .kcard[data-cal-review-pid]', false);
-    for (const [phase, shot] of Object.entries({ start, load })) {
+    for (const [phase, shot] of Object.entries({ start, link, load })) {
       check(shot.marked && shot.moving && shot.radius === '7px', width + ' ' + phase + ' has an inline icon, motion and small corners');
       check(shot.box.every((v, i) => Math.abs(v - card.box[i]) <= 1), width + ' ' + phase + ' matches the card and thumbnail edges');
     }
     check(s.errors.length === 0, width + ' no page errors through both reads');
   } finally {
-    verify(); deliver();
+    run(); verify(); deliver();
     await s.context.close();
   }
 }

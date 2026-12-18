@@ -246,7 +246,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _svReviewSkeletonHtml(label) {
         return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
-            <div class="cal-skeleton-review">
+            ${_svReviewSkeletonRows()}
+        </div>`;
+    }
+    function _svReviewSkeletonRows() {
+        return `<div class="cal-skeleton-review">
                 ${[0, 1, 2].map(i => `<div class="cal-skeleton-review-card">
                     <div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div>
                     <div class="sv-skeleton-stack">
@@ -256,8 +260,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     </div>
                     ${_svSkel('sv-skeleton-pill', 'width:96px;height:30px;')}
                 </div>`).join('')}
-            </div>
-        </div>`;
+            </div>`;
     }
     function _svSamplesSkeletonHtml(label) {
         return `<div class="sm-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
@@ -415,12 +418,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         </div>`;
     }
     function _svClientVerifySkeletonHtml() {
+        // The script replaces the first HTML while access is still unknown, including on retry.
+        // Keep the same anonymous rows that will stand in for the samples after access is checked.
+        const samples = document.documentElement.classList.contains('sv-sxr-paint')
+            ? `<div class="sv-sxr-boot" aria-hidden="true">
+                <div class="cal-sk-toolbar">${_svSkel('sv-skeleton-line', 'width:156px')}${_svSkel('sv-skeleton-pill', 'width:228px;height:36px')}</div>
+                ${_svReviewSkeletonRows()}
+            </div>` : '';
         return `<div class="client-link-verify-skeleton" role="status" aria-live="polite" aria-label="Verifying secure client link" data-client-entry-loading="verify">
             <div class="client-link-verify-card">
                 <div class="client-link-verify-mark" aria-hidden="true"><div class="sv-skeleton sv-skeleton-dot"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="2"/></svg></div></div>
                 ${_svSkel('sv-skeleton-line', 'width:210px;height:16px;')}
                 ${_svSkel('sv-skeleton-line', 'width:286px;max-width:86%;')}
             </div>
+            ${samples}
             ${_svRsBootSkeletonHtml()}
         </div>`;
     }
