@@ -94,6 +94,8 @@
                     try { rsSeen = JSON.parse(localStorage.getItem('syncview_rs_paint_v1') || '[]'); } catch (e) {}
                     var rsC = String(q.get('c') || '').trim().toLowerCase();
                     var rsV = String(q.get('v') || '');
+                    // A public Samples link loads its own list. Reserve anonymous rows while verifying it.
+                    if (rsC && rsV === 'sample-reviews' && q.get('sxr') === '1') de.classList.add('sv-sxr-paint');
                     // Only the views that open the Calendar (a samples link keeps its own light page).
                     var rsCal = rsV === '' || rsV === 'calendar' || rsV === 'analytics' || rsV === 'brief';
                     var rsKnown = Array.isArray(rsSeen) && rsSeen.indexOf(rsC) >= 0;

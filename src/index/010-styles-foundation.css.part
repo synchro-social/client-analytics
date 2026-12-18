@@ -1828,6 +1828,21 @@
            head script): the link check draws that page's shape, in the saved theme, instead of the small card, so the
            page that follows grows out of it. Same box sizes as the page (195-review-stage: .app, .hdr, .strip,
            .stage, .chat). Session Lantern, 2026-10-18. */
+        .sv-sxr-boot { display: none; }
+        /* Match the desktop Samples toolbar, review wrap and card strip during both reads.
+           Only placeholder geometry is shared. No names or images before link verification. */
+        @media (min-width: 960px) {
+            html.sv-sxr-paint .main:has(.boot-skeleton-client-verify) { padding-top: 12px; }
+            html.sv-sxr-paint .client-link-verify-skeleton { display: block; padding: 0 16px; }
+            html.sv-sxr-paint .client-link-verify-card { display: none; }
+            html.sv-sxr-paint .sv-sxr-boot { display: block; }
+            html.sv-sxr-paint .sv-sxr-boot .cal-sk-toolbar { height: 62px; margin: 0 0 8px; justify-content: space-between; }
+            html.sv-sxr-paint #sxrView > .cal-toolbar { min-height: 62px; }
+            html.sv-sxr-paint #sxrBody .cal-loader:has(> .cal-skeleton-review) { padding: 0; align-items: stretch; }
+            html.sv-sxr-paint .cal-skeleton-review { width: 100%; max-width: 1100px; margin: 0 auto; padding: 18px 12px 0; gap: 14px; }
+            html.sv-sxr-paint .cal-skeleton-review-card { padding: 12px; }
+            html.sv-sxr-paint :is(.sv-sxr-boot, #sxrBody .cal-skeleton-review) .sv-skeleton { border-radius: 7px; }
+        }
         .sv-rs-boot { display: none; }
         html.sv-rs-paint .client-link-verify-skeleton { min-height: 0; display: block; }
         html.sv-rs-paint .client-link-verify-card { display: none; }
