@@ -8,6 +8,8 @@
 
 export const FN = "trial-request";
 export const ACTIONS = ["status", "create"];
+// change_wake: called only by the database trigger zzz_trial_change_wake (vault key, not a staff key); see below.
+export const WAKE_ACTION = "change_wake";
 export const OPEN = ["queued", "working"];
 export const MAX_CARDS = 60;
 
@@ -120,4 +122,34 @@ export function botOutcome(status) {
   if (status >= 200 && status < 300) return "sent";
   if (status === 429) return "daily_cap";
   return "status_" + status;
+}
+
+// CHANGE NOTES WAKE THE TRIAL BOT (owner, 18 Dec 2026). A version of a trial card moved to "change asked" (by the SMM,
+// Kasper, the client or, later, a review bot: anyone) wakes the trial bot once, which makes the new cut from the note.
+// One wake per card per burst: a reviewer who asks changes on B and C one after the other wakes it once (the bot takes
+// every open change of the card). A thumbnail-only change is not the trial bot's job; version A is the editor's own
+// video, so a change on A is not either.
+export const WAKE_WINDOW_MS = 10 * 60 * 1000;
+export function changeWanted(v) {
+  if (!v || clean(v.status, 20) !== "change asked") return "not_change_asked";
+  if (!clean(v.post_id, 120)) return "no_card";
+  if (clean(v.letter, 1).toUpperCase() === "A") return "version_a";
+  if (clean(v.change_part, 20).toLowerCase() === "thumbnail") return "thumbnail_only";
+  return "";
+}
+// Another version of the same card already asked within the window, before this one: that one woke the bot.
+export function wokenBy(v, siblings) {
+  const at = Date.parse(clean(v && v.change_at, 40));
+  if (!Number.isFinite(at)) return null;
+  for (const s of siblings || []) {
+    if (!s || s.id === v.id || changeWanted(s)) continue;
+    const t = Date.parse(clean(s.change_at, 40));
+    if (Number.isFinite(t) && (t < at || (t === at && String(s.id) < String(v.id))) && at - t <= WAKE_WINDOW_MS) return clean(s.letter, 1);
+  }
+  return null;
+}
+export function changeText({ postId, client, cardName, letter, by, note }) {
+  return clean("Trial reel change asked on card " + (clean(postId, 120) || "(no card)") + ": " + (clean(client, 80) || "unknown client") + ", "
+    + (clean(cardName, 200) || "untitled card") + ", version " + (clean(letter, 1) || "?") + (clean(by, 40) ? " (asked by " + clean(by, 40) + ")" : "")
+    + (clean(note, 300) ? ": \"" + clean(note, 300) + "\"" : "") + ". Do the CHANGE JOB: every version of this card with a change asked.", 4000);
 }

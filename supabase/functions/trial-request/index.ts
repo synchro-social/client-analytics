@@ -4,6 +4,7 @@
 // Actions (POST JSON, every one names client = the client's slug):
 //   status { post_ids: [...] }        -> { ok, cards: { <post_id>: null | { status, versions, result_link?, error? } } }
 //   create { post_id, versions 2..6 } -> { ok, card: { status: "queued", ... } }  (refuses a second open request)
+//   change_wake { version_id }        -> { ok, bot | skipped }  database trigger only, with the vault wake key (18 Dec 2026)
 // The video link is read from the card on the server; the client's name from the clients table. The row goes into
 // studio_trial_requests (service role only), the queue the trial reels bot works from, with the card's id (post_id)
 // so the bot attaches its versions to the card; written without it while that column is not there yet.
@@ -17,7 +18,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
-import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
+import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, changeText, changeWanted, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, WAKE_ACTION, withoutPostId, wokenBy } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -83,6 +84,54 @@ async function rowsFor(supabase: SupabaseClient, name: string, links: string[], 
   return out;
 }
 
+// One POST to the trial bot's routine with `text`; never retried (logic.mjs botOutcome names the answer in the log).
+async function postToBot(text: string, id: string | null): Promise<string> {
+  const url = Deno.env.get("CLAUDE_TRIAL_BOT_URL") || "", token = Deno.env.get("CLAUDE_TRIAL_BOT_TOKEN") || "";
+  if (!url || !token) { console.log(JSON.stringify({ fn: FN, event: "bot_skipped", reason: "secrets_unset", id })); return "secrets_unset"; }
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + token, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(8000),
+    });
+    await r.body?.cancel();
+    return botOutcome(r.status);
+  } catch (e) {
+    console.log(JSON.stringify({ fn: FN, event: "bot_unsent", message: String((e as Error)?.name || e).slice(0, 80), id }));
+    return "unsent";
+  }
+}
+
+// A trial version moved to "change asked" wakes the trial bot (logic.mjs changeWanted, wokenBy). Called only by the
+// database trigger zzz_trial_change_wake with the edit bot's wake key (X-Edit-Bot-Wake-Key, vault edit_bot_wake_key),
+// never by a browser. Always answers 200 once the key is good: a wake that is skipped or lost never blocks anything,
+// and the bot's 6-hourly sweep picks up any change still open.
+async function changeWake(req: Request, body: JsonMap): Promise<Response> {
+  const supabase = db();
+  const { data: keyOk } = await supabase.rpc("edit_bot_wake_key_ok", { p_key: clean(req.headers.get("x-edit-bot-wake-key"), 200) });
+  if (keyOk !== true) return json({ ok: false, error: "unauthorized" }, 401);
+  const id = clean(body.version_id, 60);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ ok: false, error: "version_id_required" }, 400);
+  const skip = (reason: string) => { console.log(JSON.stringify({ fn: FN, event: "change_skipped", reason, id })); return json({ ok: true, skipped: reason }); };
+  const { data: v } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_by,change_note,change_at").eq("id", id).maybeSingle();
+  const why = changeWanted(v);
+  if (why) return skip(why);
+  const ver = v as JsonMap;
+  const postId = clean(ver.post_id, 120);
+  const { data: card } = await supabase.from("calendar_posts").select("id,client,name").eq("id", postId).maybeSingle();
+  const slug = clean((card as JsonMap | null)?.client, 80);
+  if (!card || !botWanted(slug, Deno.env.get("CLAUDE_TRIAL_BOT_CLIENTS") || "")) return skip(card ? "client_not_listed" : "card_not_found");
+  const { data: sibs } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_at").eq("post_id", postId);
+  const first = wokenBy(ver, (sibs || []) as JsonMap[]);
+  if (first) return skip("card_woken_by_" + first);
+  const text = changeText({ postId, client: await clientName(supabase, slug), cardName: clean((card as JsonMap).name, 200), letter: clean(ver.letter, 1),
+    by: clean(ver.change_by, 40), note: clean(ver.change_note, 300) });
+  const outcome = await postToBot(text, id);
+  console.log(JSON.stringify({ fn: FN, event: "change_bot_" + outcome, id, post_id: postId, letter: clean(ver.letter, 1) }));
+  return json({ ok: true, bot: outcome });
+}
+
 // Wakes the Claude trial bot once for a new request (logic.mjs botWanted). One POST, never retried: the routine has no
 // duplicate guard, so even a timeout is left alone (the 6-hourly sweep picks up anything missed). Never fails the request.
 async function wakeTrialBot(slug: string, row: JsonMap | null): Promise<void> {
@@ -111,6 +160,12 @@ Deno.serve(async (req: Request) => {
   try { body = JSON.parse(await req.text()) as JsonMap; } catch (_e) { return json({ ok: false, error: "invalid_body" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid_body" }, 400);
   const action = clean(body.action, 20).toLowerCase();
+  if (action === WAKE_ACTION) {
+    try { return await changeWake(req, body); } catch (e) {
+      console.error(JSON.stringify({ fn: FN, event: "change_error", message: String((e as Error)?.message || e).slice(0, 300) }));
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
   const client = normalizeBrowserWriteClient(body.client);
   const supabase = db();
   try {
