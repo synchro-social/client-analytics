@@ -2160,6 +2160,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calCapJobsStopPollingIfIdle();
     }
     function _calCapJobPollNow() { _calCapJobsEnsurePolling(); _calCapJobsPoll(); }
+    /* The one read of caption_jobs rows (caption-jobs GET): a client's recent rows, or one job's row. */
+    function _calCapJobRowsFetch(slug, jobId) {
+        const qs = '?client=' + encodeURIComponent(slug) + (jobId ? '&jobId=' + encodeURIComponent(jobId) : '');
+        return fetch(CAPTION_JOB_STATUS_URL + qs, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_JOB_STATUS_URL) });
+    }
     /* Reconcile every active job against the backend caption_jobs rows. */
     async function _calCapJobsPoll() {
         if (_calCapJobPollBusy) return;
@@ -2170,7 +2175,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const rows = new Map();
             await Promise.all(clients.map(async (slug) => {
                 try {
-                    const r = await fetch(CAPTION_JOB_STATUS_URL + '?client=' + encodeURIComponent(slug), { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_JOB_STATUS_URL) });
+                    const r = await _calCapJobRowsFetch(slug, '');
                     const j = await r.json();
                     if (j && j.ok && Array.isArray(j.jobs)) for (const row of j.jobs) rows.set(row.jobId, row);
                 } catch {}
@@ -4975,13 +4980,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 break;
             }
             try {
-                const r = await fetch(CAPTION_JOB_STATUS_URL + '?client=' + encodeURIComponent(job.slug) + '&jobId=' + encodeURIComponent(job.jobId), { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_JOB_STATUS_URL) });
+                const r = await _calCapJobRowsFetch(job.slug, job.jobId);
                 const j = await r.json();
                 const row = j && j.ok && Array.isArray(j.jobs) ? j.jobs.find(x => x.jobId === job.jobId) : null;
                 if (!row) continue;
                 if (row.status === 'done') {
-                    const fromExtras = row.extras && Array.isArray(row.extras.titles) ? row.extras.titles : null;
-                    job.titles = (fromExtras || String(row.caption || '').split('\n')).map(t => String(t || '').trim()).filter(Boolean).slice(0, 3);
+                    job.titles = String(row.caption || '').split('\n').map(t => String(t || '').trim()).filter(Boolean).slice(0, 3);
                     job.status = job.titles.length ? 'done' : 'error';
                     if (!job.titles.length) job.error = 'No titles came back. Try again.';
                 } else if (row.status === 'error' || row.status === 'cancelled') {

@@ -27,7 +27,7 @@
 //
 //   POST { target: "youtube_title", client, postId, jobId, assetUrl?, transcript?, caption?, note? }
 //               The YouTube title tab's Generate (17 Dec 2026): up to three titles, one per line, on the job's row
-//               (extras.titles too). Never saves to the card. The words come from the transcript a caption run kept for
+//               Never saves to the card. The words come from the transcript a caption run kept for
 //               this video, else the video is transcribed, else the pasted text or the caption. The row's post id ends
 //               in ":yt", so a title run and a caption run never block or answer for each other.
 //   GET  ?action=yt_prompt_get&client=<slug>           -> { ok, client, prompt, default_prompt, is_custom }
@@ -416,7 +416,7 @@ async function runTitles(job: Job) {
   if (!got.ok) throw new Error(got.error);
   job.titles = got.titles || [];
   await checkCancel(job);
-  await patchJob(job, { status: "done", stage: "done", caption: job.titles.join("\n"), extras: { titles: job.titles } });
+  await patchJob(job, { status: "done", stage: "done", caption: job.titles.join("\n") });
 }
 
 async function run(job: Job) {
