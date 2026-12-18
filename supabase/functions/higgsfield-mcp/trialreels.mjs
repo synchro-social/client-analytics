@@ -109,8 +109,17 @@ export async function trialReels(deps, args) {
       if (c.error) return "Refused, nothing logged: " + c.error + ".";
       clean.push(c.replace ? { ...c.row, __replace: true } : c.row);
     }
-    const seen = new Set(clean.map((r) => r.client.toLowerCase() + "|" + r.batch + "|" + r.video + "|" + r.letter));
-    if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video.";
+    // A version on a card belongs to that card: trial-reels reads it by the card (post_id) and the client's slug, so a
+    // row with the display name or a free-text batch never showed on the card (live test, 18 Dec). The card decides both.
+    const slugs = new Map();
+    for (const r of clean.filter((x) => x.post_id)) {
+      if (!slugs.has(r.post_id)) { let c = null; try { c = typeof deps.cardClient === "function" ? await deps.cardClient(r.post_id) : null; } catch (_e) { c = null; } slugs.set(r.post_id, c); }
+      const slug = slugs.get(r.post_id);
+      if (!slug) return `Refused, nothing logged: version ${r.letter}: no SyncView card found for post_id ${r.post_id}. Check the card id (review_notes shows it).`;
+      r.client = slug; r.batch = r.post_id;
+    }
+    const seen = new Set(clean.map((r) => (r.post_id ? "card|" + r.post_id : r.client.toLowerCase() + "|" + r.batch + "|" + r.video) + "|" + r.letter));
+    if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video (or one card).";
     const swaps = [];
     for (const r of clean.filter((x) => x.__replace)) {
       // A version on a card is found by its card (post_id), as the add path does; others by client, batch, video and letter.
@@ -122,7 +131,7 @@ export async function trialReels(deps, args) {
       // still waiting, nobody has acted on it and the same member logged it.
       const ownRetry = have.status === "waiting" && !!deps.author && have.member === deps.author;
       if (have.status !== "change asked" && !ownRetry) return `Refused, nothing logged: version ${r.letter} is "${have.status}"; a new cut replaces a version only after a change was asked (or, for a retry, while it is still waiting and you logged it yourself).`;
-      swaps.push({ id: have.id, letter: r.letter, restart: have.status === "change asked" && !!have.post_id ? { client: have.client, post_id: have.post_id } : null, patch: { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, ...(r.frame_url ? { frame_url: r.frame_url } : {}), updated_at: new Date().toISOString() } });
+      swaps.push({ id: have.id, letter: r.letter, restart: have.status === "change asked" && !!have.post_id ? { client: have.client, post_id: have.post_id } : null, patch: { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, ...(r.frame_url ? { frame_url: r.frame_url } : {}), ...(r.post_id ? { client: r.client, batch: r.batch } : {}), updated_at: new Date().toISOString() } });
     }
     // SyncView adds Video A itself when a card is switched on (batch = post_id, video "card"),
     // so a version already on that card is filled in, not added a second time.
@@ -143,6 +152,8 @@ export async function trialReels(deps, args) {
       const patch = { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, updated_at: new Date().toISOString() };
       if (r.deliverable_id) patch.deliverable_id = r.deliverable_id;
       if (r.frame_url) patch.frame_url = r.frame_url;
+      // A row saved earlier under a display name or free-text batch is put back under the card's slug and id.
+      if (have.client !== r.client || have.batch !== r.batch) { patch.client = r.client; patch.batch = r.batch; }
       fills.push({ id: have.id, letter: r.letter, patch });
     }
     for (const sw of swaps) await deps.update(sw.id, sw.patch);
