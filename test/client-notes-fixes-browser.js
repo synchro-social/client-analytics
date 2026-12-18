@@ -122,9 +122,9 @@ const foot = (page, pid) => page.evaluate(id => {
       const conv = await R(t.page, r => Array.from(r.querySelectorAll('.cpm')).map(m => ({ who: ((m.querySelector('.cpm-h b') || {}).textContent || '').trim(), av: (m.querySelector('.cpm-av') || {}).textContent || '', kp: !!m.querySelector('.cpm-av.kp'), text: (m.querySelector('.cpm-x') || {}).textContent || '' })));
       // what a person can read on the page: its words, its hovers and labels, and the pictures (never its style sheet)
       const all = await R(t.page, r => Array.from(r.children).filter(e => e.tagName !== 'STYLE').map(e => e.innerText).join(' ')
-        + ' ' + Array.from(r.querySelectorAll('[title],[aria-label]')).map(e => (e.getAttribute('title') || '') + ' ' + (e.getAttribute('aria-label') || '')).join(' ')
+        + ' ' + Array.from(r.querySelectorAll('[data-tip],[aria-label]')).map(e => (e.getAttribute('data-tip') || '') + ' ' + (e.getAttribute('aria-label') || '')).join(' ')
         + ' ' + Array.from(r.querySelectorAll('.cpm-av, .av')).map(a => a.outerHTML).join(''));
-      const strip = await R(t.page, r => { const c = r.querySelector('.chipp[data-id="rs2"]'); return c ? { av: Array.from(c.querySelectorAll('.cpb .cpm-av')).map(a => a.textContent + (a.classList.contains('kp') ? ':kp' : '')), title: c.getAttribute('title') || '' } : null; });
+      const strip = await R(t.page, r => { const c = r.querySelector('.chipp[data-id="rs2"]'); return c ? { av: Array.from(c.querySelectorAll('.cpb .cpm-av')).map(a => a.textContent + (a.classList.contains('kp') ? ':kp' : '')), title: c.getAttribute('data-tip') || '' } : null; });
       console.log('     ' + w + ' ' + JSON.stringify({ conv, strip }));
       expect(conv.length === 3 && conv.every(x => x.who === 'Synchro team' && x.av === 'S' && !x.kp), w + ': every team note in the conversation reads "Synchro team" with the "S" picture, another staff member\'s included');
       expect(!/Kasper|Fixture Reviewer|Team Member/.test(all), w + ': no staff name, Kasper\'s included, anywhere on the client Review page');

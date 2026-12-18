@@ -113,7 +113,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calSmmWarnBannerHtml(p) {
         const parts = _calSmmWarnParts(_calSmmMediaGap(p));
         if (!parts) return '';
-        return `<div class="cal-smm-warn" title="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
+        return `<div class="cal-smm-warn" data-tip="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
     }
     // Overlay variant — pinned in front of the card's thumbnail so the warning
     // never changes the card's height (it sits over the missing media instead
@@ -121,12 +121,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calSmmWarnOverlayHtml(p) {
         const parts = _calSmmWarnParts(_calSmmMediaGap(p));
         if (!parts) return '';
-        return `<div class="cal-smm-warn cal-smm-warn-overlay" title="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
+        return `<div class="cal-smm-warn cal-smm-warn-overlay" data-tip="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
     }
     function _calSmmWarnDotHtml(p) {
         const parts = _calSmmWarnParts(_calSmmMediaGap(p));
         const title = parts ? parts.title : 'Sent for approval, but no Frame link yet.';
-        return `<span class="cal-smm-warn-dot" title="${_calEscAttr(title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
+        return `<span class="cal-smm-warn-dot" data-tip="${_calEscAttr(title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
     }
 
     /* Count of posts actually awaiting this surface's sign-off — i.e. at least
@@ -354,7 +354,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 </div>
                 <div class="kcard-actions" onclick="event.stopPropagation();">
                     ${_thumbCompareSlotHtml('calendar', p, true, 'review')}
-                    <button class="kcard-open-sheet" type="button" onclick="_calReviewOpenInSheet('${escId}')" title="Open this card in the Sheet" aria-label="Open in Sheet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6h11M6.5 6v7"/></svg>${_calPhoneClient() ? '<span>Open in Sheet</span>' : ''}</button>
+                    <button class="kcard-open-sheet" type="button" onclick="_calReviewOpenInSheet('${escId}')" data-tip="Open this card in the Sheet" aria-label="Open in Sheet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6h11M6.5 6v7"/></svg>${_calPhoneClient() ? '<span>Open in Sheet</span>' : ''}</button>
                     <button class="kcard-expand-btn" type="button" onclick="_calReviewToggleCard('${escId}')" aria-label="${expanded ? 'Collapse' : 'Expand'}"${_calPhoneClient() ? ` aria-expanded="${expanded}"` : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l4 4 4-4"/></svg>${_calPhoneClient() ? `<span>${expanded ? 'Close' : 'Review'}</span>` : ''}</button>
                 </div>
             </div>
@@ -514,7 +514,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 const author = _calNoteAuthorName(c, c.role === 'client' ? 'Client' : c.role === 'kasper' ? 'Kasper' : 'SMM');
                 const isResolved = !!c.done;
                 const resolvedBadge = isResolved
-                    ? `<span class="cal-review-resolved-pill" title="Done${c.done_by ? ' by ' + _calEsc(c.done_by) : ''}${c.done_at ? ' · ' + _calEsc(_calFmtCommentTime(c.done_at)) : ''}">${resolvedIco}Resolved</span>`
+                    ? `<span class="cal-review-resolved-pill" data-tip="Done${c.done_by ? ' by ' + _calEsc(c.done_by) : ''}${c.done_at ? ' · ' + _calEsc(_calFmtCommentTime(c.done_at)) : ''}">${resolvedIco}Resolved</span>`
                     : '';
                 return `<div class="cal-review-comment cal-cm-${c.role || 'smm'}${c.parent_id ? ' is-reply' : ''}${isResolved ? ' is-resolved' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}">
                     <div class="cal-review-comment-head">
@@ -540,13 +540,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // attached segment, so it's a one-click choice either way.
         const _seenByKasper = _reviewMode === 'smm' && _calHasBeenToKasper(p, comp);
         const firstReviewBadge = (_reviewMode === 'smm' && showApprove && !_seenByKasper)
-            ? `<span class="cal-review-firstpass" title="Not sent to Kasper yet">First review</span>`
+            ? `<span class="cal-review-firstpass" data-tip="Not sent to Kasper yet">First review</span>`
             : '';
         // Tells the SMM this component was pre-cleared by Kasper when he asked
         // for the tweak — verify the edit was applied, then send to the client
         // (no Kasper re-review needed). SMM surface only.
         const aatBadge = (_reviewMode === 'smm' && _calShowApprovedAfterTweaks(p, comp))
-            ? `<span class="cal-review-aat-pill" title="Kasper already approved this for the client. No more tweaks."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`
+            ? `<span class="cal-review-aat-pill" data-tip="Kasper already approved this for the client. No more tweaks."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`
             : '';
         let approveControl = '';
         if (showApprove) {
@@ -562,11 +562,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 const mainIdle = '';
                 const altIdle = 'Approve and send to ' + lbl(alt) + ' instead';
                 approveControl = `<div class="cal-review-approve-split">
-                    <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="${_calEscAttr(mainIdle)}" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _calEscAttr(mainIdle)}" onclick="_calReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button>
-                    <button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_calEscAttr(altIdle)}" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _calEscAttr(altIdle)}" onclick="_calReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button>
+                    <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="${_calEscAttr(mainIdle)}" data-tip="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _calEscAttr(mainIdle)}" onclick="_calReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button>
+                    <button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_calEscAttr(altIdle)}" data-tip="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _calEscAttr(altIdle)}" onclick="_calReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button>
                 </div>`;
             } else {
-                approveControl = `<button type="button" class="cal-review-approve-btn" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_calReviewApprove('${escId}','${escComp}')">${checkIco}Approve ${_calEsc(COMP_LABELS[comp].toLowerCase())}</button>`;
+                approveControl = `<button type="button" class="cal-review-approve-btn" ${approveEnabled ? '' : 'disabled'} data-idle-title="" data-tip="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_calReviewApprove('${escId}','${escComp}')">${checkIco}Approve ${_calEsc(COMP_LABELS[comp].toLowerCase())}</button>`;
             }
         }
         return `<div class="cal-review-panel" data-comp="${escComp}" data-state="${state}">
@@ -581,7 +581,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             <div class="cal-review-panel-compose">
                 <textarea class="cal-review-textarea" placeholder="${_calEscAttr(placeholder)}" data-cal-review-draft="${escId}|${escComp}" oninput="_calReviewOnDraftInput(this,'${escId}','${escComp}')" ${canActClient ? '' : 'readonly'}>${_calEsc(draft)}</textarea>
                 <div class="cal-review-tweak-actions">
-                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_calReviewComment('${escId}','${escComp}')" title="Ask or comment. This doesn’t change the status."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
+                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_calReviewComment('${escId}','${escComp}')" aria-label="Ask or comment. This doesn’t change the status." data-tip="Ask or comment. This doesn’t change the status."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
                     <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_calReviewRequestTweak('${escId}','${escComp}')">${sendIco}Request change</button>
                 </div>
             </div>
@@ -754,7 +754,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // never drift from what the render function actually said, and
             // clearing the draft returns the exact title that was there
             // before it existed.
-            b.title = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
+            b.dataset.tip = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
     }
 
@@ -1608,7 +1608,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const linkRow = (label, u, text) => {
             const v = String(u || '').trim();
             if (!v) return '';
-            return `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val"><a href="${_calEscAttr(v)}" target="_blank" rel="noopener" title="${_calEscAttr(v)}">${text}</a></div></div>`;
+            return `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val"><a href="${_calEscAttr(v)}" target="_blank" rel="noopener" data-tip="${_calEscAttr(v)}">${text}</a></div></div>`;
         };
         const textRow = (label, v) => {
             const t = String(v || '').trim();
@@ -1626,7 +1626,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 <div class="cal-preview-body">
                     <div class="cal-preview-head">
                         <div class="cal-preview-title" id="calPreviewTitle">${_calEsc(p.name || 'Untitled')}</div>
-                        <button class="cal-preview-close" onclick="closeCalPreview()" title="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                        <button class="cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
                     </div>
                     <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
                     ${trialPreview}
@@ -1947,8 +1947,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (btn) {
             btn.innerHTML = toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO;
             btn.setAttribute('aria-pressed', toClient ? 'true' : 'false');
-            btn.title = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
-            btn.setAttribute('aria-label', btn.title);
+            btn.dataset.tip = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
+            btn.setAttribute('aria-label', btn.dataset.tip);
         }
         _calUpdateSendButtons(box);
         _calCloseSendMenu();
@@ -1985,11 +1985,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         send.disabled = loading || empty || waiting;
         const desktop = _calDesktopEditing();
         const title = waiting ? 'This part is still saving' : (toClient ? 'Send' : 'Request change') + ' (Enter)';
-        if (!loading && (!desktop || send.title !== title)) send.title = title;
+        if (!loading && (!desktop || send.dataset.tip !== title)) send.ariaLabel = send.dataset.tip = title;
         // A plain comment stays available during a team change request.
         more.disabled = toClient || loading || empty;
         const options = toClient ? 'Change requests are team only' : 'More send options';
-        if (!desktop || more.title !== options) more.title = options;
+        if (!desktop || more.dataset.tip !== options) more.ariaLabel = more.dataset.tip = options;
         if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
     }
     function _calToggleSendMenu(ev) {
@@ -2832,7 +2832,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // Scheduled/Posted, though the flag stays in the sheet as history).
     function _calAatBadgeHtml(post) {
         if (!post || !_calComponentsFor(post).some(c => _calShowApprovedAfterTweaks(post, c))) return '';
-        return `<span class="cal-aat-badge" title="Kasper already approved this. Check the edit was made, then send it to the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`;
+        return `<span class="cal-aat-badge" data-tip="Kasper already approved this. Check the edit was made, then send it to the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`;
     }
     function _calCommentsBtnHtml(post, pid) {
         // The round-5 badges (327), for every signed-in staff member on desktop; the client link and a phone: below, unchanged.
@@ -2849,7 +2849,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Tweaks pill + "Approved after tweaks" badge are kept in one left-
         // aligned group so the badge sits right next to the pill (the footer is
         // space-between, which would otherwise fling the badge to the far right).
-        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" title="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
+        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
     }
     function _calRefreshAllCommentsBtns() {
         const buttons = document.querySelectorAll('.cal-foot-tweaks[data-comments-wrap]');
@@ -3246,7 +3246,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             const name = to ? ((calState.posts.find(p => p.id === to) || {}).name || 'Untitled post') : '';
             const label = step < 0 ? (to ? 'Previous: ' + name : 'This is the first card') : (to ? 'Next: ' + name : 'This is the last card');
             const path = step < 0 ? 'M10 3.5L5.5 8l4.5 4.5' : 'M6 3.5L10.5 8 6 12.5';
-            return `<button type="button" class="cal-notes-nav-btn" data-notes-step="${step}" onclick="svCalNotesStep(${step})" title="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}"${to ? '' : ' disabled'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+            return `<button type="button" class="cal-notes-nav-btn" data-notes-step="${step}" onclick="svCalNotesStep(${step})" data-tip="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}"${to ? '' : ' disabled'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
         };
         return where === 'stage'
             ? `<div class="cal-notes-nav is-stage">${btn(-1)}${btn(1)}</div>`
@@ -3434,8 +3434,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const renderFioRow = (c, isReply) => {
             const t = (!isReply && c.time != null && isFinite(c.time)) ? Math.max(0, Number(c.time)) : null;
             const tc = t == null ? '' : (fio && fio.seekable === false)
-                ? `<span class="cal-cm-tc is-static" title="The moment in the video">${svFrameTime(t)}</span>`
-                : `<button type="button" class="cal-cm-tc" onclick="svFrameSeek(${t})" title="Show this moment in the video">${svFrameTime(t)}</button>`;
+                ? `<span class="cal-cm-tc is-static" data-tip="The moment in the video">${svFrameTime(t)}</span>`
+                : `<button type="button" class="cal-cm-tc" onclick="svFrameSeek(${t})" data-tip="Show this moment in the video">${svFrameTime(t)}</button>`;
             const doneTag = (!isReply && c.done) ? `<span class="cal-cm-done-tag">Resolved</span>` : '';
             return `<div class="cal-cm-row is-frameio${isReply ? ' is-reply' : ''}" data-cm-row="${c.id}"${t == null ? '' : ` data-fio-t="${t}"`}>
                 <div class="cal-cm-avatar is-frameio">${c.author ? _calEsc(_calAvatarInitial(c.author)) : '?'}</div>
@@ -3444,7 +3444,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         <span class="cal-cm-author${c.author ? '' : ' is-guest'}">${_calEsc(c.author || 'Guest reviewer')}</span>
                         <span class="cal-cm-time">${_calEsc(_calFmtCommentTime(c.created_at))}</span>
                         ${doneTag}
-                        ${isReply ? '' : '<span class="cal-cm-src-label" title="A comment left in Frame.io. Reply to it there.">Frame.io</span>'}
+                        ${isReply ? '' : '<span class="cal-cm-src-label" data-tip="A comment left in Frame.io. Reply to it there.">Frame.io</span>'}
                     </div>
                     <div class="cal-cm-row-body">${tc}${_calEsc(c.body || '')}</div>
                 </div>
@@ -3471,12 +3471,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // view only; the client only ever sees their own threads).
             const lock = (isReply || _isClientLink) ? ''
                 : _calMsgAudience(c) === 'internal'
-                ? `<span class="cal-cm-to-tag is-team" title="Team only. The client can’t see this.">${_CAL_LOCK_ICO}Team only</span>`
+                ? `<span class="cal-cm-to-tag is-team" data-tip="Team only. The client can’t see this.">${_CAL_LOCK_ICO}Team only</span>`
                 : c.role === 'client' ? ''
-                : `<span class="cal-cm-to-tag is-client" title="The client can see this thread.">To client</span>`;
+                : `<span class="cal-cm-to-tag is-client" data-tip="The client can see this thread.">To client</span>`;
             // Only change-requests get a tag — sits right after the name.
             const typeTag = (!isReply && _calMsgIsTweak(c))
-                ? `<span class="cal-cm-type-tag is-tweak" title="Tweaks. Moves the card to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>`
+                ? `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the card to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>`
                 : '';
             const editedTag = c.edited ? '<span class="prod-comment-edited">(edited)</span>' : '';
             const attachments = Array.isArray(c.attachments) && c.attachments.length
@@ -3511,7 +3511,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             const collapsed = replies.length > 0 && _calCollapsedThreads.has(entry.root.id);
             const count = `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`;
             const branch = !replies.length ? '' : `<div class="cal-cm-replies">
-                    <button type="button" class="cal-cm-rail" onclick="_calToggleThreadCollapse(${rootArg})" aria-expanded="${collapsed ? 'false' : 'true'}" title="${collapsed ? 'Show' : 'Hide'} ${count}"><span class="cal-cm-sr">${collapsed ? 'Show' : 'Hide'} ${count}</span></button>
+                    <button type="button" class="cal-cm-rail" onclick="_calToggleThreadCollapse(${rootArg})" aria-expanded="${collapsed ? 'false' : 'true'}" data-tip="${collapsed ? 'Show' : 'Hide'} ${count}"><span class="cal-cm-sr">${collapsed ? 'Show' : 'Hide'} ${count}</span></button>
                     ${collapsed
                         ? `<button type="button" class="cal-cm-more-replies" onclick="_calToggleThreadCollapse(${rootArg})">${count}</button>`
                         : replies.map(r => renderRow(r, true, entry.comp)).join('')}
@@ -3557,7 +3557,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
 
         // History toggle (top-right): hidden unless there's something resolved.
         const histBtn = resolvedCount
-            ? `<button class="cal-comments-hist${_calShowResolved ? ' is-active' : ''}" type="button" onclick="_calToggleShowResolved()" title="${_calShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_calShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>`
+            ? `<button class="cal-comments-hist${_calShowResolved ? ' is-active' : ''}" type="button" onclick="_calToggleShowResolved()" data-tip="${_calShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_calShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>`
             : '';
         const actionFailure = post._canonicalCommentActionError
             ? _writeUiCommentActionFailureHtml(
@@ -3704,21 +3704,21 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Replies share the parent thread's "done" state — only the root gets
         // the resolve toggle, and only the SMM ever sees that toggle.
         const rootId = isReply ? c.parent_id : c.id;
-        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginReply(${_jsAttrArg(rootId)})" title="${waitTitle('Reply')}">${replyIco}<span>Reply</span></button>`;
+        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginReply(${_jsAttrArg(rootId)})" data-tip="${waitTitle('Reply')}">${replyIco}<span>Reply</span></button>`;
         const editBtn = c.canonical && c.can_edit
-            ? `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginCommentEdit(${_jsAttrArg(c.id)})" title="${waitTitle('Edit')}"><span>Edit</span></button>`
+            ? `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginCommentEdit(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Edit')}"><span>Edit</span></button>`
             : '';
         // Resolve toggle is only meaningful on a change-request (tweak). A plain
         // comment is a conversation, not a task, so it gets no "Mark done".
         const canResolve = c.canonical ? c.can_resolve : (_calCanResolveComment() && _calMsgIsTweak(c));
         const doneBtn  = (!isReply && canResolve)
             ? (c.done
-                ? `<button class="cal-cm-action is-done-on" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" title="${waitTitle('Reopen')}">${undoIco}<span>Reopen</span></button>`
-                : `<button class="cal-cm-action" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" title="${waitTitle('Mark thread done')}">${checkIco}<span>Mark done</span></button>`)
+                ? `<button class="cal-cm-action is-done-on" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Reopen')}">${undoIco}<span>Reopen</span></button>`
+                : `<button class="cal-cm-action" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Mark thread done')}">${checkIco}<span>Mark done</span></button>`)
             : '';
         const canDelete = c.canonical ? c.can_delete : _calCanDeleteComment(c);
         const delBtn = canDelete
-            ? `<button class="cal-cm-action is-danger" type="button"${wait} onclick="_calDeleteComment(${_jsAttrArg(c.id)})" title="${waitTitle('Delete')}">${trashIco}<span>Delete</span></button>`
+            ? `<button class="cal-cm-action is-danger" type="button"${wait} onclick="_calDeleteComment(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Delete')}">${trashIco}<span>Delete</span></button>`
             : '';
         if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
         return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
@@ -3756,7 +3756,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ? `Reply to ${target ? (_calNoteAuthorName(target, 'thread')) : 'thread'}…`
             : role === 'client' && _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder(role);
         const replyingTo = target
-            ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_calEsc(_calNoteAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_calBeginCommentEdit(null)' : '_calBeginReply(null)'}" title="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>`
+            ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_calEsc(_calNoteAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_calBeginCommentEdit(null)' : '_calBeginReply(null)'}" aria-label="Cancel" data-tip="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>`
             : '';
         const lockIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg>`;
         // SMM starting a NEW thread picks who can see it. A reply inherits its
@@ -3792,7 +3792,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (!canPickClient && _calComposeAudience === 'client') _calComposeAudience = 'internal';
         const toClient = staffRoot && _calComposeAudience === 'client';
         const audienceIcon = canPickClient
-            ? `<button type="button" class="cal-cm-aud-icon" onclick="_calToggleComposeAudience()" aria-pressed="${toClient ? 'true' : 'false'}" title="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}" aria-label="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}">${toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO}</button>`
+            ? `<button type="button" class="cal-cm-aud-icon" onclick="_calToggleComposeAudience()" aria-pressed="${toClient ? 'true' : 'false'}" data-tip="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}" aria-label="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}">${toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO}</button>`
             : '';
         // Client picks comment vs change request. Default comment, so a reply or
         // a question never flips the post to Tweaks Needed.
@@ -3800,8 +3800,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ? `<div class="cal-cm-audience" data-cm-toggle="tweak" role="group" aria-label="Comment or change request">
                 <span class="cal-cm-audience-cap">This is a…</span>
                 <div class="cal-cm-aud-seg">
-                    <button type="button" class="cal-cm-aud-btn${!_calComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_calSetComposeIsTweak(false)" title="Ask or comment. This doesn’t change the status.">Comment</button>
-                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" title="Ask for tweaks. Moves the card to Tweaks Needed.">Request a change</button>
+                    <button type="button" class="cal-cm-aud-btn${!_calComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_calSetComposeIsTweak(false)" data-tip="Ask or comment. This doesn’t change the status.">Comment</button>
+                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" data-tip="Ask for tweaks. Moves the card to Tweaks Needed.">Request a change</button>
                 </div>
             </div>`
             : '';
@@ -3814,7 +3814,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ? `<div class="cal-cm-audience" data-cm-toggle="comp" role="group" aria-label="Which deliverable is this note about">
                 <span class="cal-cm-audience-cap">About the…</span>
                 <div class="cal-cm-aud-seg">${_calComposeCompsFor(post).map(c =>
-                    `<button type="button" class="cal-cm-aud-btn${_calComposeComp === c ? ' is-active' : ''}" data-comp="${c}" onclick="_calSetComposeComp('${c}')" title="About the ${_calEscAttr(String(COMP_LABELS[c] || c).toLowerCase())}">${_calEsc(c === 'video' && svTrialNotesLetter(post) ? 'Video ' + svTrialNotesLetter(post) : (COMP_LABELS[c] || c))}</button>`
+                    `<button type="button" class="cal-cm-aud-btn${_calComposeComp === c ? ' is-active' : ''}" data-comp="${c}" onclick="_calSetComposeComp('${c}')" data-tip="About the ${_calEscAttr(String(COMP_LABELS[c] || c).toLowerCase())}">${_calEsc(c === 'video' && svTrialNotesLetter(post) ? 'Video ' + svTrialNotesLetter(post) : (COMP_LABELS[c] || c))}</button>`
                 ).join('')}</div>
             </div>`
             : '';
@@ -3835,8 +3835,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 ${audienceIcon || `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
                 <div class="cal-cm-composer-actions${staffRoot ? ' is-split' : ''}">
-                    <button class="cal-cm-send${staffRoot && !toClient ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" title="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
-                    ${staffRoot ? `<button class="cal-cm-send-more${toClient ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" title="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
+                    <button class="cal-cm-send${staffRoot && !toClient ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" data-tip="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
+                    ${staffRoot ? `<button class="cal-cm-send-more${toClient ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-label="${toClient ? 'Change requests are team only' : 'More send options'}" data-tip="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
                     <div class="cal-cm-send-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_calCloseSendMenu();_calSubmitComposer()"><strong>Comment</strong><span>Adds a note. The status stays the same.</span></button></div>` : ''}
                 </div>
             </div>
@@ -4767,7 +4767,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             Array.from(trigger.classList).forEach(cls => { if (cls.startsWith('cal-fld-status-')) trigger.classList.remove(cls); });
             trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
             const labelEl = trigger.querySelector('.cal-fld-substatus-label');
-            if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(preview, comp, shown);
+            if (labelEl) labelEl.textContent = labelEl.dataset.tip = _calCompStatusLabel(preview, comp, shown);
         }
     }
     function _calUpdateCardStatusDisplay(pid, onlyChanged = false) {
@@ -4825,7 +4825,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 const labelEl = trigger.querySelector('.cal-fld-substatus-label');
                 if (labelEl) {
                     const label = _calCompStatusLabel(post, c, shown);
-                    attr(labelEl, 'title', label);
+                    attr(labelEl, 'data-tip', label);
                     text(labelEl, label);
                 }
             }
@@ -4874,7 +4874,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             const tcs = _calNormStatus(post.title_status || 'In Progress');
             attr(titleSq, 'data-val', tcs);
             if (resetColor(titleSq, tcs)) titleSq.classList.add('cal-fld-status-' + _calStatusSlug(tcs));
-            attr(titleSq, 'title', 'YouTube title: ' + _calStatusLabel(tcs));
+            attr(titleSq, 'data-tip', 'YouTube title: ' + _calStatusLabel(tcs));
         }
         // The Review tab badge counts by status — keep it in lockstep with the
         // in-place status change too (back-port of the samples port's tail call;

@@ -1426,7 +1426,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         // Full-screen thumbnail zoom on the card strip (mirrors the calendar's
         // kcard-thumb-zoom → _kasperOpenLightbox); _sxrOpenThumbLightbox resolves
         // the Kasper card from _sxrKasperState.items.
-        const zoomBtn = info.url ? `<button class="kcard-thumb-zoom" type="button" onclick="event.stopPropagation();_sxrOpenThumbLightbox('${_sxrEscAttr(pid)}')" title="View thumbnail full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>` : '';
+        const zoomBtn = info.url ? `<button class="kcard-thumb-zoom" type="button" onclick="event.stopPropagation();_sxrOpenThumbLightbox('${_sxrEscAttr(pid)}')" aria-label="View thumbnail full screen" data-tip="View thumbnail full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>` : '';
         const awaiting = SXR_REVIEW_COMPONENTS.filter(c => _sxrCompKasperVisible(p, c));
         const video = String(p.asset_url || '').trim();
         const watch = video ? `<a class="kcard-watch-btn" href="${_sxrEscAttr(video)}" target="_blank" rel="noopener" onclick="event.stopPropagation();"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>Watch video</a>` : '';
@@ -1442,9 +1442,9 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             : 'Decide on the ' + undecided.map(c => COMP_LABELS[c]).join(' & ') + ' first. Approve it or ask for tweaks.';
         const checkIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 4.5"/></svg>`;
         const doneBtn = isFinished
-            ? `<button type="button" class="kcard-done-btn" disabled title="Done. The tweaks are with the SMM. This card comes back to you if they reply or send a part back.">${checkIco}Sent to SMM</button>`
-            : `<button type="button" class="kcard-done-btn" ${canFinish ? '' : 'disabled'} onclick="event.stopPropagation();_sxrKasperDismiss('${_sxrEscAttr(pid)}')" title="${_sxrEscAttr(finishTitle)}">${checkIco}Finish reviewing</button>`;
-        const pillsHtml = undecided.length ? `<span class="kcard-comp-pills" title="Awaiting your decision">${undecided.map(c => `<span class="kcard-comp-pill">${_sxrEsc(COMP_LABELS[c])}</span>`).join('')}</span>` : '';
+            ? `<button type="button" class="kcard-done-btn" disabled data-tip="Done. The tweaks are with the SMM. This card comes back to you if they reply or send a part back.">${checkIco}Sent to SMM</button>`
+            : `<button type="button" class="kcard-done-btn" ${canFinish ? '' : 'disabled'} onclick="event.stopPropagation();_sxrKasperDismiss('${_sxrEscAttr(pid)}')" data-tip="${_sxrEscAttr(finishTitle)}">${checkIco}Finish reviewing</button>`;
+        const pillsHtml = undecided.length ? `<span class="kcard-comp-pills" data-tip="Awaiting your decision">${undecided.map(c => `<span class="kcard-comp-pill">${_sxrEsc(COMP_LABELS[c])}</span>`).join('')}</span>` : '';
         // New-message chip — a message Kasper didn't write, on an internal thread,
         // newer than his last look (the SHARED _kasperHasUnreadReply reads the same
         // video_comments/graphic_comments arrays).
@@ -1475,7 +1475,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 : `<div class="cal-review-body" onclick="event.stopPropagation();"><div class="cal-empty" style="grid-column:1/-1;padding:12px;">Nothing pending your approval on this card.</div></div>`)
             : '';
         return `<div class="kcard cal-review-card${expanded ? ' expanded' : ''}" data-sxr-kasper-pid="${_sxrEscAttr(pid)}">
-            <button class="kcard-close-btn" type="button" onclick="event.stopPropagation();_sxrKasperClose('${_sxrEscAttr(pid)}')" title="Hide this card. It returns if someone writes on it." aria-label="Close card"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <button class="kcard-close-btn" type="button" onclick="event.stopPropagation();_sxrKasperClose('${_sxrEscAttr(pid)}')" data-tip="Hide this card. It returns if someone writes on it." aria-label="Close card"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             <div class="kcard-strip" onclick="_sxrKasperToggleCard('${_sxrEscAttr(pid)}')">
                 <div class="kcard-thumb">${thumb}${zoomBtn}</div>
                 <div class="kcard-main">
@@ -1517,12 +1517,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         return `<div class="cal-review-panel" data-sxr-kasper-comp="${escComp}" data-state="${inTweaks ? 'tweaks' : 'pending'}">
             <div class="cal-review-panel-head"><span class="cal-review-panel-title">${_sxrEsc(COMP_LABELS[comp])}</span>${stateLabel ? `<span class="cal-review-panel-status">${_sxrEsc(stateLabel)}</span>` : ''}</div>
             <div class="cal-review-panel-preview">${preview}</div>
-            ${showApprove ? `<button type="button" class="cal-review-approve-btn cal-review-approve-main" ${(!saving && !hasDraft) ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrKasperApproveComp('${escId}','${escComp}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">Client</span>'}</button>` : ''}
+            ${showApprove ? `<button type="button" class="cal-review-approve-btn cal-review-approve-main" ${(!saving && !hasDraft) ? '' : 'disabled'} data-idle-title="" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrKasperApproveComp('${escId}','${escComp}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">Client</span>'}</button>` : ''}
             <div class="cal-review-panel-compose">
                 <textarea class="cal-review-textarea" placeholder="${_sxrEscAttr(placeholder)}" oninput="_sxrKasperOnDraftInput(this,'${escId}','${escComp}')">${_sxrEsc(draft)}</textarea>
                 <div class="cal-review-tweak-actions">
-                    <button type="button" class="cal-review-comment-btn" ${(!saving && hasDraft) ? '' : 'disabled'} onclick="_sxrKasperAddCommentComp('${escId}','${escComp}')" title="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval.">${commentIco}Comment</button>
-                    <button type="button" class="cal-review-aat-btn" ${(!saving && hasDraft) ? '' : 'disabled'} onclick="_sxrKasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
+                    <button type="button" class="cal-review-comment-btn" ${(!saving && hasDraft) ? '' : 'disabled'} onclick="_sxrKasperAddCommentComp('${escId}','${escComp}')" data-tip="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval.">${commentIco}Comment</button>
+                    <button type="button" class="cal-review-aat-btn" ${(!saving && hasDraft) ? '' : 'disabled'} onclick="_sxrKasperApproveAfterTweaksComp('${escId}','${escComp}')" data-tip="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
                     <button type="button" class="cal-review-tweak-btn" ${(!saving && hasDraft) ? '' : 'disabled'} onclick="_sxrKasperRequestTweakComp('${escId}','${escComp}')">${sendIco}Request change</button>
                 </div>
             </div>
@@ -1551,7 +1551,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         panel.querySelectorAll('.cal-review-tweak-btn, .cal-review-aat-btn, .cal-review-comment-btn').forEach(b => b.disabled = !has || saving);
         panel.querySelectorAll('.cal-review-approve-main').forEach(b => {
             b.disabled = has || saving;
-            b.title = has ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
+            b.dataset.tip = has ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
     }
     async function _sxrKasperReadFresh(slug, id) {

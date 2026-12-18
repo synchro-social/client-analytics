@@ -185,7 +185,7 @@ async function run(browser, origin, label, device, theme) {
   const ico = await page.evaluate(([h, r]) => {
     const a = document.querySelector(h), b = document.querySelector(r);
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    return { phone: document.documentElement.classList.contains('sv-staff-phone'), title: a.getAttribute('title'), aria: a.getAttribute('aria-label'), below: ra.top >= rb.bottom - 1, sameColumn: Math.abs(ra.right - rb.right) <= 1, rightOf: ra.left >= rb.right - 1, sameRow: Math.abs(ra.top - rb.top) <= 1, w: Math.round(ra.width), h: Math.round(ra.height) };
+    return { phone: document.documentElement.classList.contains('sv-staff-phone'), title: a.getAttribute('data-tip'), aria: a.getAttribute('aria-label'), below: ra.top >= rb.bottom - 1, sameColumn: Math.abs(ra.right - rb.right) <= 1, rightOf: ra.left >= rb.right - 1, sameRow: Math.abs(ra.top - rb.top) <= 1, w: Math.round(ra.width), h: Math.round(ra.height) };
   }, [histBtn('h1'), redoBtn('h1')]);
   expect(ico.title === 'Caption history' && ico.aria === 'Caption history', `${tag}: the icon is labelled "Caption history"`);
   if (ico.phone) expect(ico.rightOf && ico.sameRow && ico.w >= 44 && ico.h >= 44, `${tag}: on the staff phone it follows the regenerate icon in the icon row above the box, big enough to tap (${JSON.stringify(ico)})`);

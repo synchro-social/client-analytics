@@ -40,7 +40,7 @@ module.exports = async function checkArchive(browser, origin) {
   const press = key => page.keyboard.press(key);
   const open = async () => {
     await click('.cal-toolbar .cal-kebab');
-    await click('.cal-kebab-item[title^="Archived cards"]');
+    await click('.cal-kebab-item[data-tip^="Archived cards"]');
     await page.locator(list).waitFor();
   };
   const send = async (route, kind, rows) => {

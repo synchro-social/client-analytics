@@ -677,7 +677,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             const opts = ['<option value="">— none —</option>']
                 .concat(headers.map(h => `<option value="${_calEscAttr(h)}"${h===sel?' selected':''}>${_calEsc(h)}</option>`)).join('');
             return `<div class="cal-import-map-row${on ? '' : ' is-off'}" data-import-row="${f.key}">
-                <input type="checkbox" class="cal-import-skip-chk" data-import-skip="${f.key}"${on ? ' checked' : ''}${f.req ? ' disabled title="Required field"' : ' title="Include this column"'} onchange="_calToggleImportField(this)">
+                <input type="checkbox" class="cal-import-skip-chk" data-import-skip="${f.key}"${on ? ' checked' : ''}${f.req ? ' disabled data-tip="Required field"' : ' data-tip="Include this column"'} onchange="_calToggleImportField(this)">
                 <label>${_calEsc(f.label)}${f.req?' <span class="req">*</span>':''}</label>
                 <select data-import-field="${f.key}"${on ? '' : ' disabled'}>${opts}</select>
             </div>`;
@@ -2431,7 +2431,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         const tune = `<svg class="cal-org-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h4.2M11.3 4.5H14M2 11.5h2.7M9.8 11.5H14"/><circle cx="8.7" cy="4.5" r="2.1"/><circle cx="7.3" cy="11.5" r="2.1"/></svg>`;
         return `<div class="cal-month-filter cal-organize" id="calOrganizeWrap">
             ${_calMonthWarnChipHtml()}
-            <button type="button" class="dropdown-trigger${_calOrganizeIsActive() ? ' is-filtered' : ''}" id="calOrganizeBtn" onclick="_calToggleOrganizeMenu(event)" title="Choose the order and which cards show" aria-haspopup="menu" aria-expanded="false">
+            <button type="button" class="dropdown-trigger${_calOrganizeIsActive() ? ' is-filtered' : ''}" id="calOrganizeBtn" onclick="_calToggleOrganizeMenu(event)" aria-label="Choose the order and which cards show" data-tip="Choose the order and which cards show" aria-haspopup="menu" aria-expanded="false">
                 ${tune}<span class="cal-org-trigger-txt">${_calEsc(_calOrganizeTriggerLabel())}</span>${chev}
             </button>
             <div class="dropdown-menu cal-org-menu" id="calOrganizeMenu" role="menu" aria-label="Organize the Sheet">

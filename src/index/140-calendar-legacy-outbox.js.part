@@ -2935,7 +2935,7 @@ import {
         const sent = _calUrgentSentForCurrentRound(post, k);
         const cls = 'cal-urgent-btn' + (extraClass ? ' ' + extraClass : '') + (sent ? ' is-sent' : '');
         const preClick = stopPropagation ? 'event.stopPropagation();' : '';
-        return `<button type="button" class="${cls}" data-urgent-pid="${pid}" data-urgent-kind="${k}" data-urgent-sent="${sent ? '1' : '0'}"${named} onclick="${preClick}${handlerName}(event,'${pid}')" title="${_calEscAttr(_urgentKind(k).btnTitle)}"${sent ? ' disabled' : ''}>${sent ? done : idle}</button>`;
+        return `<button type="button" class="${cls}" data-urgent-pid="${pid}" data-urgent-kind="${k}" data-urgent-sent="${sent ? '1' : '0'}"${named} onclick="${preClick}${handlerName}(event,'${pid}')" aria-label="${_calEscAttr(_urgentKind(k).btnTitle)}" data-tip="${_calEscAttr(_urgentKind(k).btnTitle)}"${sent ? ' disabled' : ''}>${sent ? done : idle}</button>`;
     }
     function _calBuildUrgentPatch(post, ping) {
         const issue = String((ping && ping.issue) || (post && post.linear_issue_id) || '').trim();

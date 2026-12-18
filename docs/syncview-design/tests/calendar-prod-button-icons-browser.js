@@ -124,7 +124,7 @@ async function readPile(page, pid) {
       const cs = getComputedStyle(a), r = a.getBoundingClientRect();
       const svg = a.querySelector('svg'), sr = svg && svg.getBoundingClientRect();
       return { which: a.classList.contains('cal-linear-btn-graphic') ? 'graphic' : 'video', href: a.getAttribute('href'), target: a.getAttribute('target'),
-        tip: a.getAttribute('title') || a.getAttribute('data-tip') || '', aria: a.getAttribute('aria-label') || '', icon: svg ? svg.innerHTML : '',
+        tip: a.getAttribute('data-tip') || '', aria: a.getAttribute('aria-label') || '', icon: svg ? svg.innerHTML : '',
         oldArrow: !!(svg && /M6 10\.2 10\.2 6M7\.2 6h3v3/.test(svg.getAttribute('d') || svg.innerHTML)),
         w: Math.round(r.width), h: Math.round(r.height), iw: sr ? Math.round(sr.width) : 0, ih: sr ? Math.round(sr.height) : 0,
         color: cs.color, border: cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor, bg: cs.backgroundColor };
@@ -229,7 +229,7 @@ async function samples(browser, origin) {
     return { v: f(p, 'video'), g: f(p, 'graphic') };
   });
   if (html) {
-    expect(/title="Open video"/.test(html.v) && /title="Open thumbnail"/.test(html.g), 'samples: tooltips match the Calendar');
+    expect(/data-tip="Open video"/.test(html.v) && /data-tip="Open thumbnail"/.test(html.g), 'samples: tooltips match the Calendar');
     expect(!/M6 10\.2 10\.2 6/.test(html.v + html.g) && /<circle/.test(html.g) && !/<circle/.test(html.v), 'samples: same two icons as the Calendar');
   } else {
     console.log('  --  samples: helper not reachable from the page scope; covered by the source check below');

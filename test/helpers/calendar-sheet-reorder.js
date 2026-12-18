@@ -23,7 +23,7 @@ async function checkSort(page) {
       const shape = root => Array.from(root.querySelectorAll('.cal-card'), card => {
         const handle = card.querySelector('.cal-card-grip');
         return [card.dataset.pid, card.classList.contains('cal-card-current'), card.draggable,
-          handle.classList.contains('is-locked'), handle.title];
+          handle.classList.contains('is-locked'), handle.dataset.tip];
       });
       const strip = document.getElementById('calStrip');
       const expected = document.createElement('template');

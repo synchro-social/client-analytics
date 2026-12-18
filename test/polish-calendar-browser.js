@@ -248,7 +248,7 @@ async function previewKeys(page, source, label) {
         // The fixture's image address loads nothing offline (the page then hides the frame), so the rule is read from a frame of the same shape.
         const frame = document.createElement('div'); frame.className = 'cal-preview-thumb'; const probe = document.createElement('img'); frame.appendChild(probe); box.appendChild(frame);
         return { text: box.innerText, labels: Array.from(box.querySelectorAll('.cal-preview-label')).map(l => l.textContent.trim()),
-          links: Array.from(box.querySelectorAll('.cal-preview-val a')).map(a => ({ text: a.textContent.trim(), href: a.getAttribute('href'), title: a.getAttribute('title') })),
+          links: Array.from(box.querySelectorAll('.cal-preview-val a')).map(a => ({ text: a.textContent.trim(), href: a.getAttribute('href'), title: a.getAttribute('data-tip') })),
           fit: getComputedStyle(probe).objectFit, buttons: Array.from(box.querySelectorAll('.cal-preview-foot button')).map(b => b.textContent.trim()) };
       });
       await t.page.evaluate(() => closeCalPreview());

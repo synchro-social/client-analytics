@@ -316,13 +316,13 @@ import {
         walk(blank);
         if (!blank.querySelector('.cal-card-grip')) {
             const grip = document.createElement('span');
-            grip.className = 'cal-card-grip'; grip.title = 'Drag to reorder';
+            grip.className = 'cal-card-grip'; grip.dataset.tip = 'Drag to reorder';
             grip.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg>`;
             blank.insertBefore(grip, blank.firstChild);
         }
         if (!blank.querySelector('.cal-card-del')) {
             const del = document.createElement('button');
-            del.className = 'cal-card-del'; del.type = 'button'; del.title = 'Archive';
+            del.className = 'cal-card-del'; del.type = 'button'; del.ariaLabel = del.dataset.tip = 'Archive';
             del.addEventListener('click', () => archiveSxrCard(newId));
             del.innerHTML = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
             blank.insertBefore(del, blank.firstChild);
@@ -972,7 +972,7 @@ import {
                 </div>
                 <div class="kcard-actions" onclick="event.stopPropagation();">
                     ${_thumbCompareSlotHtml('samples', p, true, 'review')}
-                    <button class="kcard-open-sheet" type="button" onclick="_sxrReviewOpenInSheet('${escId}')" title="Open this sample in the Sheet" aria-label="Open in Sheet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6h11M6.5 6v7"/></svg>${_svClientPhoneActive() ? '<span class="pocket-client-phone-action">Open in Sheet</span>' : ''}</button>
+                    <button class="kcard-open-sheet" type="button" onclick="_sxrReviewOpenInSheet('${escId}')" data-tip="Open this sample in the Sheet" aria-label="Open in Sheet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6h11M6.5 6v7"/></svg>${_svClientPhoneActive() ? '<span class="pocket-client-phone-action">Open in Sheet</span>' : ''}</button>
                     <button class="kcard-expand-btn" type="button" onclick="_sxrReviewToggleCard('${escId}')" aria-label="${expanded ? 'Collapse' : 'Expand'}"${_svClientPhoneActive() ? ` data-pocket-review-toggle aria-expanded="${expanded}"` : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l4 4 4-4"/></svg>${_svClientPhoneActive() ? `<span class="pocket-client-phone-action">${expanded ? 'Close' : 'Review'}</span>` : ''}</button>
                 </div>
             </div>
@@ -1029,8 +1029,8 @@ import {
             : `<div class="cal-review-comment-empty">No comments yet.</div>`;
         const statusPill = !inTweaks ? '' : `<span class="cal-review-panel-status">${_sxrEsc(stateLabel)}</span>`;
         const seenByKasper = mode === 'smm' && _sxrHasBeenToKasper(p, comp);
-        const firstReviewBadge = (mode === 'smm' && showApprove && !seenByKasper) ? `<span class="cal-review-firstpass" title="Not sent to Kasper yet">First review</span>` : '';
-        const aatBadge = (mode === 'smm' && _sxrShowApprovedAfterTweaks(p, comp)) ? `<span class="cal-review-aat-pill" title="Kasper already approved this for the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>` : '';
+        const firstReviewBadge = (mode === 'smm' && showApprove && !seenByKasper) ? `<span class="cal-review-firstpass" data-tip="Not sent to Kasper yet">First review</span>` : '';
+        const aatBadge = (mode === 'smm' && _sxrShowApprovedAfterTweaks(p, comp)) ? `<span class="cal-review-aat-pill" data-tip="Kasper already approved this for the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>` : '';
         let approveControl = '';
         if (showApprove) {
             if (mode === 'smm') {
@@ -1038,9 +1038,9 @@ import {
                 const lbl = d => d === 'kasper' ? (svAlfredReviewOn() ? 'Alfred' : 'Kasper') : 'Client';
                 const dis = approveEnabled ? '' : 'disabled';
                 const altIdle = 'Approve and send to ' + lbl(alt) + ' instead';
-                approveControl = `<div class="cal-review-approve-split"><button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button><button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_sxrEscAttr(altIdle)}" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _sxrEscAttr(altIdle)}" onclick="_sxrReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button></div>`;
+                approveControl = `<div class="cal-review-approve-split"><button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button><button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_sxrEscAttr(altIdle)}" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _sxrEscAttr(altIdle)}" onclick="_sxrReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button></div>`;
             } else {
-                approveControl = `<button type="button" class="cal-review-approve-btn" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}')">${checkIco}Approve ${_sxrEsc(COMP_LABELS[comp].toLowerCase())}</button>`;
+                approveControl = `<button type="button" class="cal-review-approve-btn" ${approveEnabled ? '' : 'disabled'} data-idle-title="" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}')">${checkIco}Approve ${_sxrEsc(COMP_LABELS[comp].toLowerCase())}</button>`;
             }
         }
         return `<div class="cal-review-panel" data-comp="${escComp}" data-state="${state}">
@@ -1051,7 +1051,7 @@ import {
             <div class="cal-review-panel-compose">
                 <textarea class="cal-review-textarea" placeholder="${_sxrEscAttr(placeholder)}" data-cal-review-draft="${escId}|${escComp}" oninput="_sxrReviewOnDraftInput(this,'${escId}','${escComp}')" ${canAct ? '' : 'readonly'}>${_sxrEsc(draft)}</textarea>
                 <div class="cal-review-tweak-actions">
-                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_sxrReviewComment('${escId}','${escComp}')" title="Comment only. This doesn’t change the status."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
+                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_sxrReviewComment('${escId}','${escComp}')" aria-label="Comment only. This doesn’t change the status." data-tip="Comment only. This doesn’t change the status."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
                     <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_sxrReviewRequestTweak('${escId}','${escComp}')">${sendIco}Request change</button>
                 </div>
             </div>
@@ -1129,7 +1129,7 @@ import {
             b.disabled = nowHasDraft || !!_sxrReviewState.saving[key];
             // See _calReviewOnDraftInput: data-idle-title is read back, not
             // reconstructed, so restoring it can never drift from render.
-            b.title = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
+            b.dataset.tip = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
     }
     function _sxrOpenTweaksForComp(post, comp) { const list = _sxrCommentsFor(post, comp); return Array.isArray(list) ? list.filter(c => c && !c.parent_id && !c.deleted && !c.done && _sxrMsgIsTweak(c)) : []; }
@@ -1831,7 +1831,7 @@ import {
     // Mirrors _calAatBadgeHtml.
     function _sxrAatBadgeHtml(post) {
         if (!post || !SXR_COMPONENTS.some(c => _sxrShowApprovedAfterTweaks(post, c))) return '';
-        return `<span class="cal-aat-badge" title="Kasper already approved this. Check the edit was made, then send it to the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`;
+        return `<span class="cal-aat-badge" data-tip="Kasper already approved this. Check the edit was made, then send it to the client."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`;
     }
     function _sxrCommentsBtnHtml(post, pid) {
         const open = _sxrOpenCommentCount(post);
@@ -1839,7 +1839,7 @@ import {
         const cls = (open > 0 ? ' has-open' : '') + (unread ? ' has-unread' : '');
         const tip = unread ? 'New replies — open Notes' : (open > 0 ? open + ' open change request' + (open === 1 ? '' : 's') : 'Notes');
         const ico = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>`;
-        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn cal-card-notes${cls}" data-comments-btn="${pid}" onclick="openSxrComments('${pid}')" title="${_sxrEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open}</span></button>${_sxrAatBadgeHtml(post)}</span>`;
+        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn cal-card-notes${cls}" data-comments-btn="${pid}" onclick="openSxrComments('${pid}')" data-tip="${_sxrEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open}</span></button>${_sxrAatBadgeHtml(post)}</span>`;
     }
     function _sxrRefreshCommentsBtn(pid) {
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
@@ -2001,8 +2001,8 @@ import {
             const initial = _sxrAvatarInitial(author, c.role);
             const doneTag = (!isReply && c.done) ? `<span class="cal-cm-done-tag">Resolved</span>` : '';
             const compLabel = (!isReply && comp) ? `<span class="cal-cm-comp-label cal-cm-comp-${comp}">${_sxrEsc(COMP_LABELS[comp])}</span>` : '';
-            const lock = (!isReply && !_isClientLink && _sxrMsgAudience(c) === 'internal') ? `<span class="cal-cm-lock" title="Team only. The client can’t see this."><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg></span>` : '';
-            const typeTag = (!isReply && _sxrMsgIsTweak(c)) ? `<span class="cal-cm-type-tag is-tweak" title="Tweaks. Moves the sample to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>` : '';
+            const lock = (!isReply && !_isClientLink && _sxrMsgAudience(c) === 'internal') ? `<span class="cal-cm-lock" data-tip="Team only. The client can’t see this."><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg></span>` : '';
+            const typeTag = (!isReply && _sxrMsgIsTweak(c)) ? `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the sample to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>` : '';
             const editedTag = c.edited ? '<span class="prod-comment-edited">(edited)</span>' : '';
             const attachments = Array.isArray(c.attachments) && c.attachments.length
                 ? '<div class="prod-comment-attachments">' + c.attachments.map(item =>
@@ -2017,7 +2017,7 @@ import {
             : (resolvedCount ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes — resolved items are in history (top right).</div>` : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation — type below.</div>`);
         if (visibleThreads.length) _prodCommentsFeedHasRows(post);
         const feedHtml = visibleThreads.length ? visibleThreads.map(renderThread).join('') : _prodCommentsEmptyFeedHtml(post, 'sxr', emptyMsg);
-        const histBtn = resolvedCount ? `<button class="cal-comments-hist${_sxrShowResolved ? ' is-active' : ''}" type="button" onclick="_sxrToggleShowResolved()" title="${_sxrShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_sxrShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>` : '';
+        const histBtn = resolvedCount ? `<button class="cal-comments-hist${_sxrShowResolved ? ' is-active' : ''}" type="button" onclick="_sxrToggleShowResolved()" data-tip="${_sxrShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_sxrShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>` : '';
         const actionFailure = post._canonicalCommentActionError
             ? _writeUiCommentActionFailureHtml(
                 post._canonicalCommentActionError,
@@ -2068,12 +2068,12 @@ import {
         const undoIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5L2 7l3.5 3.5M2 7h7a3.5 3.5 0 0 1 0 7"/></svg>`;
         const trashIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.5 8.5h6L10.5 4M6 6.5v4M8 6.5v4"/></svg>`;
         const rootId = isReply ? c.parent_id : c.id;
-        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button"${wait} onclick="_sxrBeginReply(${_sxrJsArg(rootId)})" title="${waitTitle('Reply')}">${replyIco}<span>Reply</span></button>`;
-        const editBtn = c.canonical && c.can_edit ? `<button class="cal-cm-action" type="button"${wait} onclick="_sxrBeginCommentEdit(${_sxrJsArg(c.id)})" title="${waitTitle('Edit')}"><span>Edit</span></button>` : '';
+        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button"${wait} onclick="_sxrBeginReply(${_sxrJsArg(rootId)})" data-tip="${waitTitle('Reply')}">${replyIco}<span>Reply</span></button>`;
+        const editBtn = c.canonical && c.can_edit ? `<button class="cal-cm-action" type="button"${wait} onclick="_sxrBeginCommentEdit(${_sxrJsArg(c.id)})" data-tip="${waitTitle('Edit')}"><span>Edit</span></button>` : '';
         const canResolve = c.canonical ? c.can_resolve : (_sxrCanResolveComment() && _sxrMsgIsTweak(c));
-        const doneBtn = (!isReply && canResolve) ? (c.done ? `<button class="cal-cm-action is-done-on" type="button"${wait} onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" title="${waitTitle('Reopen')}">${undoIco}<span>Reopen</span></button>` : `<button class="cal-cm-action" type="button"${wait} onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" title="${waitTitle('Mark thread done')}">${checkIco}<span>Mark done</span></button>`) : '';
+        const doneBtn = (!isReply && canResolve) ? (c.done ? `<button class="cal-cm-action is-done-on" type="button"${wait} onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="${waitTitle('Reopen')}">${undoIco}<span>Reopen</span></button>` : `<button class="cal-cm-action" type="button"${wait} onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="${waitTitle('Mark thread done')}">${checkIco}<span>Mark done</span></button>`) : '';
         const canDelete = c.canonical ? c.can_delete : _sxrCanDeleteComment(c);
-        const delBtn = canDelete ? `<button class="cal-cm-action is-danger" type="button"${wait} onclick="_sxrDeleteComment(${_sxrJsArg(c.id)})" title="${waitTitle('Delete')}">${trashIco}<span>Delete</span></button>` : '';
+        const delBtn = canDelete ? `<button class="cal-cm-action is-danger" type="button"${wait} onclick="_sxrDeleteComment(${_sxrJsArg(c.id)})" data-tip="${waitTitle('Delete')}">${trashIco}<span>Delete</span></button>` : '';
         if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
         return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
     }
@@ -2093,7 +2093,7 @@ import {
         const target = targetId ? allLists.flatMap(l => l).find(c => c && c.id === targetId) : null;
         const draft = isEdit ? (_sxrEditDrafts[_sxrEditTarget] || '') : isReply ? (_sxrReplyDrafts[_sxrReplyTarget] || '') : (_sxrRootDraft || '');
         const placeholder = isEdit ? 'Edit this note...' : isReply ? `Reply to ${target ? (target.author || 'thread') : 'thread'}…` : _sxrComposePlaceholder(role);
-        const replyingTo = target ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_sxrEsc(target.author || 'thread')}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_sxrBeginCommentEdit(null)' : '_sxrBeginReply(null)'}" title="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>` : '';
+        const replyingTo = target ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_sxrEsc(target.author || 'thread')}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_sxrBeginCommentEdit(null)' : '_sxrBeginReply(null)'}" aria-label="Cancel" data-tip="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>` : '';
         const lockIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg>`;
         const canonicalGate = _prodCanonicalCommentGate(post, (isReply || isEdit) && target ? _sxrFindCompForCommentId(post, target.id) : _sxrComposeComp);
         if (role === 'client' && !canonicalGate.linked) {
@@ -2107,11 +2107,11 @@ import {
                     : 'The composer unlocks after this exact deliverable is authorized.')
                 + '</div>';
         }
-        const audienceToggle = (!isReply && !isEdit && role !== 'client' && canonicalGate.client) ? `<div class="cal-cm-audience" data-cm-toggle="audience" role="group" aria-label="Who can see this note"><span class="cal-cm-audience-cap">Who sees this?</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'internal' ? ' is-active' : ''}" data-aud="internal" onclick="_sxrSetComposeAudience('internal')" title="Team only.">${lockIco}Kasper / team</button><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'client' ? ' is-active' : ''}" data-aud="client" onclick="_sxrSetComposeAudience('client')" title="Shared. The client can see this too.">Client</button></div></div>` : '';
-        const changeToggle = (!isReply && !isEdit && role === 'client') ? `<div class="cal-cm-audience" data-cm-toggle="tweak" role="group" aria-label="Comment or change request"><span class="cal-cm-audience-cap">This is a…</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${!_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_sxrSetComposeIsTweak(false)">Comment</button><button type="button" class="cal-cm-aud-btn${_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_sxrSetComposeIsTweak(true)" title="Ask for tweaks. Moves the sample to Tweaks Needed.">Request a change</button></div></div>` : '';
-        const compPicker = !isReply && !isEdit ? `<div class="cal-cm-audience" data-cm-toggle="comp" role="group" aria-label="Which deliverable is this note about"><span class="cal-cm-audience-cap">About the…</span><div class="cal-cm-aud-seg">${SXR_COMPONENTS.map(c => `<button type="button" class="cal-cm-aud-btn${_sxrComposeComp === c ? ' is-active' : ''}" data-comp="${c}" onclick="_sxrSetComposeComp('${c}')" title="About the ${_sxrEscAttr(String(COMP_LABELS[c] || c).toLowerCase())}">${_sxrEsc(COMP_LABELS[c] || c)}</button>`).join('')}</div></div>` : '';
+        const audienceToggle = (!isReply && !isEdit && role !== 'client' && canonicalGate.client) ? `<div class="cal-cm-audience" data-cm-toggle="audience" role="group" aria-label="Who can see this note"><span class="cal-cm-audience-cap">Who sees this?</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'internal' ? ' is-active' : ''}" data-aud="internal" onclick="_sxrSetComposeAudience('internal')" data-tip="Team only.">${lockIco}Kasper / team</button><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'client' ? ' is-active' : ''}" data-aud="client" onclick="_sxrSetComposeAudience('client')" data-tip="Shared. The client can see this too.">Client</button></div></div>` : '';
+        const changeToggle = (!isReply && !isEdit && role === 'client') ? `<div class="cal-cm-audience" data-cm-toggle="tweak" role="group" aria-label="Comment or change request"><span class="cal-cm-audience-cap">This is a…</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${!_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_sxrSetComposeIsTweak(false)">Comment</button><button type="button" class="cal-cm-aud-btn${_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_sxrSetComposeIsTweak(true)" data-tip="Ask for tweaks. Moves the sample to Tweaks Needed.">Request a change</button></div></div>` : '';
+        const compPicker = !isReply && !isEdit ? `<div class="cal-cm-audience" data-cm-toggle="comp" role="group" aria-label="Which deliverable is this note about"><span class="cal-cm-audience-cap">About the…</span><div class="cal-cm-aud-seg">${SXR_COMPONENTS.map(c => `<button type="button" class="cal-cm-aud-btn${_sxrComposeComp === c ? ' is-active' : ''}" data-comp="${c}" onclick="_sxrSetComposeComp('${c}')" data-tip="About the ${_sxrEscAttr(String(COMP_LABELS[c] || c).toLowerCase())}">${_sxrEsc(COMP_LABELS[c] || c)}</button>`).join('')}</div></div>` : '';
         const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
-        return `<div class="cal-cm-composer-wrap">${replyingTo}${compPicker}${audienceToggle}${changeToggle}<div class="cal-cm-composer"><div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_sxrEsc(initial)}</div><textarea id="sxrCommentComposer" rows="1" placeholder="${_sxrEscAttr(placeholder)}" oninput="_sxrOnComposerInput(this)" onkeydown="_sxrOnComposerKey(event)">${_sxrEsc(draft)}</textarea><div class="cal-cm-composer-actions"><button class="cal-cm-send" type="button" onclick="_sxrSubmitComposer()" title="${isEdit ? 'Save edit' : 'Send'} (Enter)" ${draft.trim() ? '' : 'disabled'}>${sendIco}</button></div></div></div>`;
+        return `<div class="cal-cm-composer-wrap">${replyingTo}${compPicker}${audienceToggle}${changeToggle}<div class="cal-cm-composer"><div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_sxrEsc(initial)}</div><textarea id="sxrCommentComposer" rows="1" placeholder="${_sxrEscAttr(placeholder)}" oninput="_sxrOnComposerInput(this)" onkeydown="_sxrOnComposerKey(event)">${_sxrEsc(draft)}</textarea><div class="cal-cm-composer-actions"><button class="cal-cm-send" type="button" onclick="_sxrSubmitComposer()" aria-label="${isEdit ? 'Save edit' : 'Send'} (Enter)" data-tip="${isEdit ? 'Save edit' : 'Send'} (Enter)" ${draft.trim() ? '' : 'disabled'}>${sendIco}</button></div></div></div>`;
     }
     function _sxrAutosizeComposer(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
     function _sxrOnComposerInput(ta) {

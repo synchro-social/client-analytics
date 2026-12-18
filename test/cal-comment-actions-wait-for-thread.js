@@ -29,7 +29,7 @@ const loading = buttons(ctx._calCommentActionsHtml(canonicalRoot, false, false))
 assert.equal(loading.length, 4, 'reply, edit, mark done and delete are still drawn while loading');
 for (const b of loading) {
   assert.match(b, /\sdisabled\b/, 'every action is disabled while the thread loads: ' + b);
-  assert.match(b, /title="Notes are still loading"/, 'and says why');
+  assert.match(b, /data-tip="Notes are still loading"/, 'and says why');
 }
 
 const ready = buttons(ctx._calCommentActionsHtml(canonicalRoot, false, true));

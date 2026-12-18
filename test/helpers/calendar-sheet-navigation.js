@@ -658,7 +658,7 @@ module.exports = async function checkSheetNavigation(browser, origin) {
 
     await checkToolbar(page);
 
-    // An ordinary hover removes the native title, then puts it back.
+    // An ordinary hover leaves the stored label intact.
     // A genuinely changed title still prevents reuse, just like an edit.
     const tag = page.locator('#calStrip .cal-card-color-tag').first();
     await tag.hover();
@@ -667,7 +667,7 @@ module.exports = async function checkSheetNavigation(browser, origin) {
     const hint = await tooltip.textContent();
     await page.mouse.move(18, 150);
     await tooltip.waitFor({ state: 'hidden' });
-    assert(hint && await tag.getAttribute('title') === hint, 'leaving the color tag restores its title');
+    assert(hint && await tag.getAttribute('data-tip') === hint && await tag.getAttribute('title') === null, 'the label stays available without a native popup');
     const reuse = await page.evaluate(() => {
       const current = () => document.getElementById('calStrip');
       const move = (away, whileAway) => {
@@ -679,7 +679,7 @@ module.exports = async function checkSheetNavigation(browser, origin) {
         return detached && old === current();
       };
       const same = move('week');
-      const relabeled = move('week', old => { old.querySelector('.cal-card-color-tag').title = 'Outdated label'; });
+      const relabeled = move('week', old => { old.querySelector('.cal-card-color-tag').dataset.tip = 'Outdated label'; });
       const field = () => current().querySelector('textarea.cal-fld-cap');
       const changed = move('month', old => { old.querySelector('textarea.cal-fld-cap').value = 'Old browser value'; });
       const value = field().value;
@@ -847,9 +847,9 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       const saved = wrap.dataset.val;
       const color = [...el.classList].find(c => c.startsWith('cal-fld-status-'));
       el.classList.replace(color, 'cal-fld-status-other');
-      wrap.dataset.val = label.textContent = label.title = 'Old value';
+      wrap.dataset.val = label.textContent = label.dataset.tip = 'Old value';
       el.click();
-      return wrap.dataset.val === saved && label.textContent === expected && label.title === expected
+      return wrap.dataset.val === saved && label.textContent === expected && label.dataset.tip === expected
         && el.classList.contains(color) && !el.classList.contains('cal-fld-status-other');
     });
     assert(repaired, 'a quick open still corrects stale status text and color');
@@ -884,6 +884,10 @@ module.exports = async function checkSheetNavigation(browser, origin) {
         button + ' cannot stretch the page after the card leaves the strip');
     }
 
+    // Every card has the same Set all hint. It cannot identify the opener.
+    const repeated = page.locator('#calStrip .cal-fld-setall[data-tip]');
+    assert(await repeated.count() > 1);
+    assert(await repeated.evaluateAll(nodes => nodes.every(el => el.dataset.tip === nodes[0].dataset.tip)));
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
       await opener.focus();
       await press('Tab');

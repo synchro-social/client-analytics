@@ -108,7 +108,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             sw.className = 'sv-pm-sw';
             sw.setAttribute('data-sv-mark', 'promo-sw');
             sw.setAttribute('role', 'switch');
-            sw.setAttribute('title', 'Mark this card as a promo');
+            sw.setAttribute('data-tip', 'Mark this card as a promo');
             sw.innerHTML = 'Promo<span class="sv-pm-tr"></span>';
             row.appendChild(sw);
         }
@@ -132,7 +132,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         chip.className = 'sv-pm-lab' + (label ? '' : ' ghost') + (phone ? ' ph' : '');
         chip.textContent = label || '+ Label';
-        chip.setAttribute('title', label ? 'Edit this day’s label' : 'Add a label to this day');
+        chip.setAttribute('data-tip', label ? 'Edit this day’s label' : 'Add a label to this day');
         if (phone) {
             if (chip.previousElementSibling !== head) head.insertAdjacentElement('afterend', chip);
         } else {

@@ -199,7 +199,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/redoBox && redoGo[\s\S]{0,160}_calCapAiDraft\.set\(/.test(C180), 'closing the Redo pop-up keeps the note typed in it');
   const C130 = read('src/index/130-calendar-model-cache.js.part');
   ok((C130.match(/_calCapAiToolsHtml\(p\)/g) || []).length === 1 && /\$\{genBtn\}\s*\$\{canEdit \? _calCapAiToolsHtml\(p\) : ''\}\s*<\/div>/.test(C130) && !/cal-cap-ai-tog|cal-cap-ai-panel/.test(C130), 'the regenerate icon is rendered once, inside the main caption box (not on the + Alt caption row)');
-  ok(/title="' \+ label \+ '" aria-label="' \+ label \+ '"/.test(C180) && /const label = 'Regenerate with a note';/.test(C180) && !/>Redo with a note<\/button>/.test(C180), 'the icon button carries the tooltip and label "Regenerate with a note" and no visible words');
+  ok(/data-tip="' \+ label \+ '" aria-label="' \+ label \+ '"/.test(C180) && /const label = 'Regenerate with a note';/.test(C180) && !/>Redo with a note<\/button>/.test(C180), 'the icon button carries the tooltip and label "Regenerate with a note" and no visible words');
   const CSS = read('src/index/020-styles-surfaces.css.part');
   ok(/\.cal-cap-tools \{ position: absolute; top: 5px; left: 7px; right: 7px;[^}]*flex-direction: row;/.test(CSS) && !/:has\(\.cal-cap-tools > :nth-child/.test(CSS) && !/\.cal-cap-tx\b/.test(CSS), 'the caption icons are one row along the top of the caption box, and no icon count changes the box height');
   ok(/html\.sv-staff-phone \.cal-cap-redo-open \{ width: 44px; height: 44px; \}/.test(CSS), 'on a phone the icon is 44px, big enough to tap');

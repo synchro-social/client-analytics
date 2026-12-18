@@ -140,7 +140,7 @@ async function main() {
       const fr = pile.querySelector('.cal-frame-btn');
       return {
         first: !!first && first.classList.contains('cal-frame-btn'),
-        title: fr ? fr.getAttribute('title') : '', hasSvg: !!(fr && fr.querySelector('svg')),
+        title: fr ? fr.getAttribute('data-tip') : '', hasSvg: !!(fr && fr.querySelector('svg')),
         above: fr && prod ? fr.getBoundingClientRect().top < prod.getBoundingClientRect().top : null,
         hasProd: !!prod
       };

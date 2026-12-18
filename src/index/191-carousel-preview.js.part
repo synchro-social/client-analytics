@@ -115,7 +115,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     // Small count chip on a Month or Week thumbnail.
     function svCarouselMiniChipHtml(info) {
         const c = info && info.carousel;
-        return c && c.state === 'ok' ? `<span class="sv-car-mini" title="${_calEscAttr(svCarouselBadgeText(c))}" aria-label="${_calEscAttr(svCarouselBadgeText(c))}">${SV_CAR_STACK_ICO}${c.count}</span>` : '';
+        return c && c.state === 'ok' ? `<span class="sv-car-mini" data-tip="${_calEscAttr(svCarouselBadgeText(c))}" aria-label="${_calEscAttr(svCarouselBadgeText(c))}">${SV_CAR_STACK_ICO}${c.count}</span>` : '';
     }
     // The badge row over a big first image: the count on the left, "Open in Drive" on the right.
     /* Always INSIDE the image, however narrow it is (OPEN_REPAIRS 711): the row is a size container (020), so the words
@@ -124,7 +124,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     function svCarouselBadgeHtml(look) {
         const n = look.count;
         const full = svCarouselBadgeText(look);
-        return `<span class="sv-car-bdg"><span class="sv-car-pill is-count" title="${_calEscAttr(full)}">${SV_CAR_STACK_ICO}<span class="sv-car-long">${_calEsc(full)}</span><span class="sv-car-short">Carousel \u00b7 ${n}</span><span class="sv-car-num">${n}</span></span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Drive" aria-label="Open in Drive" onclick="event.stopPropagation()">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span>`;
+        return `<span class="sv-car-bdg"><span class="sv-car-pill is-count" data-tip="${_calEscAttr(full)}">${SV_CAR_STACK_ICO}<span class="sv-car-long">${_calEsc(full)}</span><span class="sv-car-short">Carousel \u00b7 ${n}</span><span class="sv-car-num">${n}</span></span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive" onclick="event.stopPropagation()">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span>`;
     }
     // A picture with its badge row: the wrapper is exactly the picture's box (the Sheet card letterboxes its picture inside a
     // taller tile, so the row cannot be placed against the tile).
@@ -212,7 +212,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         } else if (look.state === 'error') {
             inner = '<div class="sv-car-frame"></div>';
         } else if (look.state === 'loading') {
-            inner = `<div class="sv-car-frame is-loading" role="status" aria-busy="true"><span class="sv-car-skel"></span><span class="sv-car-bdg"><span class="sv-car-pill is-count">${SV_CAR_STACK_ICO}Carousel · loading…</span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Drive" aria-label="Open in Drive">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span></div>`;
+            inner = `<div class="sv-car-frame is-loading" role="status" aria-busy="true"><span class="sv-car-skel"></span><span class="sv-car-bdg"><span class="sv-car-pill is-count">${SV_CAR_STACK_ICO}Carousel · loading…</span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span></div>`;
         } else {
             const msg = look.state === 'not_shared' ? (_isClientLink ? '' : SV_CAR_SHARE_NOTE) : look.state === 'empty' ? 'This folder is empty' : 'No images in this folder';
             inner = `<div class="sv-car-frame is-folder"><a class="sv-car-folder" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer"><span class="sv-car-folder-ico">${_calThumbFolderIconSvg()}</span><span class="sv-car-folder-cta">Open folder</span>${msg ? `<span class="sv-car-share-note is-stage" role="note">${_calEsc(msg)}</span>` : ''}</a></div>`;

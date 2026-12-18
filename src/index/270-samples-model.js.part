@@ -642,19 +642,19 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         // YouTube-title-review) is on the exclusion list and is dropped.
         const kebabHtml = (sxrState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
-                    <button class="cal-kebab" type="button" onclick="_sxrToggleKebab(event)" title="More" aria-label="More options"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
+                    <button class="cal-kebab" type="button" onclick="_sxrToggleKebab(event)" data-tip="More" aria-label="More options"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="sxrKebabMenu" hidden>
-                        <button class="cal-kebab-item" type="button" onclick="_sxrCloseKebab();_sxrCopyShareLink()" title="Copy the client link for these samples"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
+                        <button class="cal-kebab-item" type="button" onclick="_sxrCloseKebab();_sxrCopyShareLink()" aria-label="Copy the client link for these samples" data-tip="Copy the client link for these samples"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div data-staff-capability="restore-archived"${_syncviewStaffCan('restore-archived') ? '' : ' hidden'}>
                             <div class="cal-kebab-sep" role="separator"></div>
-                            <button class="cal-kebab-item" type="button" onclick="_sxrCloseKebab();_arxOpen('sxr')" title="Archived samples. Restore one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1"/><path d="M3 6v6.2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.4 9h3.2"/></svg>Archived samples</button>
+                            <button class="cal-kebab-item" type="button" onclick="_sxrCloseKebab();_arxOpen('sxr')" aria-label="Archived samples. Restore one." data-tip="Archived samples. Restore one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1"/><path d="M3 6v6.2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.4 9h3.2"/></svg>Archived samples</button>
                         </div>
                     </div>
                 </div>`
             : '';
         // Archive-only select mode (no colour-tag, no multi-post caption — both excluded).
         const selectBtnHtml = (sxrState.client && !_isClientLink && sxrState.view === 'organizer')
-            ? `<button class="cal-select-btn${sxrState.selectMode ? ' active' : ''}" type="button" data-select-action="archive" onclick="_sxrToggleSelectMode()" title="Pick several samples to archive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
+            ? `<button class="cal-select-btn${sxrState.selectMode ? ' active' : ''}" type="button" data-select-action="archive" onclick="_sxrToggleSelectMode()" aria-label="Pick several samples to archive" data-tip="Pick several samples to archive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet' };
         // Two tabs only — Review + Sheet. No Month/Week (samples have no dates).
@@ -671,7 +671,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                         }).join('')}
                     </div>
                     ${_notifyClientBtnHtml('samples')}
-                    <div class="cal-zoom" id="sxrZoomCtl" title="Card size">
+                    <div class="cal-zoom" id="sxrZoomCtl" data-tip="Card size">
                         <svg class="cal-zoom-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
                         <button type="button" id="sxrZoomOut" onclick="sxrZoom(-1)" aria-label="Zoom out"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
                         <button type="button" id="sxrZoomIn" onclick="sxrZoom(1)" aria-label="Zoom in"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="7" y1="3" x2="7" y2="11"/><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
@@ -679,7 +679,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 </div>
                 <div class="cal-toolbar-right">
                     <span class="cal-refreshing" id="sxrRefreshing" hidden><span class="cal-refresh-spin"></span>Refreshing…</span>
-                    <span class="cal-stale-notice" id="sxrStaleNotice" hidden onclick="loadSxrCards({skipCache:true})" title="Click to retry">Couldn't refresh — retry</span>
+                    <span class="cal-stale-notice" id="sxrStaleNotice" hidden onclick="loadSxrCards({skipCache:true})" data-tip="Click to retry">Couldn't refresh — retry</span>
                     ${selectBtnHtml}
                     ${kebabHtml}
                 </div>
@@ -769,7 +769,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             const isActive = name === active;
             return `<button type="button" class="cal-tab${isActive ? ' active' : ''}" style="--tab-h:${_sxrClientHue(name)}" data-cal-tab="${_sxrEscAttr(name)}" onclick="onSxrTabClick(${_sxrJsArg(name)})">
                 <span class="cal-tab-name">${_sxrEsc(name)}</span>
-                <span class="cal-tab-x" onclick="event.stopPropagation();onSxrTabRemove(${_sxrJsArg(name)})" title="Remove tab"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></span>
+                <span class="cal-tab-x" onclick="event.stopPropagation();onSxrTabRemove(${_sxrJsArg(name)})" data-tip="Remove tab"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></span>
             </button>`;
         }).join('');
         const plusSvg = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><line x1="2.5" y1="8" x2="13.5" y2="8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
@@ -779,7 +779,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             + `<div class="cal-tabs-scroll" id="sxrTabsScroll" onscroll="_sxrUpdateTabScroll('sxrTabsScroll')">${tabHtml}</div>`
             + `<button type="button" class="cal-tab-scroll-btn right" tabindex="-1" aria-label="Scroll clients right" onclick="_sxrTabScrollBy('sxrTabsScroll',1)">${_sxrChevron(1)}</button>`
             + `<div class="cal-tab-add-wrap" id="sxrTabAddWrap">
-                <button type="button" class="${addBtnCls}" onclick="onSxrTabAddClick(event)" title="Add client">${addBtnLabel}</button>
+                <button type="button" class="${addBtnCls}" onclick="onSxrTabAddClick(event)" data-tip="Add client">${addBtnLabel}</button>
                 <div class="cal-tab-search" id="sxrTabSearchPanel" hidden>
                     <div class="wl-client-search">
                         <input type="text" class="wl-client-search-input" id="sxrClientSearchInput" placeholder="Search clients…" autocomplete="off">
@@ -867,7 +867,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             const isPinned = pins.includes(name);
             return `<div class="wl-client-search-result is-pin-row" onclick="onSxrPickClient(${_sxrJsArg(name)})">
                 <span>${_sxrEsc(name)}</span>
-                <button type="button" class="wl-client-search-pin${isPinned ? ' pinned' : ''}" title="${isPinned ? 'Open' : 'Add'}">${isPinned ? '★' : '☆'}</button>
+                <button type="button" class="wl-client-search-pin${isPinned ? ' pinned' : ''}" aria-label="${isPinned ? 'Open' : 'Add'}" data-tip="${isPinned ? 'Open' : 'Add'}">${isPinned ? '★' : '☆'}</button>
             </div>`;
         };
         let html = '';
@@ -1257,7 +1257,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 });
                 trigger.classList.add('cal-fld-status-' + _sxrStatusSlug(shown));
                 const labelEl = trigger.querySelector('.cal-fld-substatus-label');
-                if (labelEl) labelEl.textContent = labelEl.title = _sxrStatusLabel(shown);
+                if (labelEl) labelEl.textContent = labelEl.dataset.tip = _sxrStatusLabel(shown);
             }
             // Reconcile the URGENT badge in place, same predicates as the full
             // render, so it can't linger after the component leaves the status
@@ -1370,7 +1370,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const label = isThumb ? 'Thumbnail' : 'Video';
         const extIco = `<svg class="cal-link-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3L7.5 8.5"/><path d="M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/></svg>`;
         const folderBtn = (isThumb && _calThumbnailFolderUrl(post, v))
-            ? `<button type="button" class="cal-link-folder" tabindex="-1" onclick="_sxrOpenThumbnailFolder('${pid}')" title="Open the folder this link is in">${_calThumbFolderIconSvg()}</button>`
+            ? `<button type="button" class="cal-link-folder" tabindex="-1" onclick="_sxrOpenThumbnailFolder('${pid}')" aria-label="Open the folder this link is in" data-tip="Open the folder this link is in">${_calThumbFolderIconSvg()}</button>`
             : '';
         const compareSlot = isThumb ? _thumbCompareSlotHtml('samples', post, false, 'link') : '';
         const pencil = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.6l2 2L6 12l-2.6.6L4 10z"/></svg>`;
@@ -1383,10 +1383,10 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const input = `<input class="cal-link-input" type="url" data-pid="${pid}" data-fld="${fld}" value="${_sxrEsc(v)}" placeholder="${_sxrEscAttr(placeholder)}" oninput="_sxrOnLinkInput(this)" onblur="_sxrOnLinkBlur(this)" onkeydown="_sxrOnLinkKey(event,this)">`;
         if (v) {
             return `<div class="cal-link-field has-link cal-link-${kind}" data-pid-wrap="${pid}" data-fld-wrap="${fld}">
-                <button type="button" class="cal-link-pill-open" onclick="_sxrOpenLink('${pid}','${fld}')" title="Open link">${extIco}<span class="cal-link-label">${label}</span></button>
+                <button type="button" class="cal-link-pill-open" onclick="_sxrOpenLink('${pid}','${fld}')" data-tip="Open link">${extIco}<span class="cal-link-label">${label}</span></button>
                 ${folderBtn}
                 ${compareSlot}
-                <button type="button" class="cal-link-edit" tabindex="-1" onclick="_sxrEditLink('${pid}','${fld}')" title="Edit link">${pencil}</button>
+                <button type="button" class="cal-link-edit" tabindex="-1" onclick="_sxrEditLink('${pid}','${fld}')" aria-label="Edit link" data-tip="Edit link">${pencil}</button>
                 ${input}
             </div>`;
         }
@@ -1460,15 +1460,15 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 // Same as the calendar: REMOVING survives the seal; only the
                 // paste is refused.
                 const cross = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
-                return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_sxrLinearClear('${pid}','${which}')" title="Remove this ${label} link">${cross}</button>`;
+                return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_sxrLinearClear('${pid}','${which}')" aria-label="Remove this ${label} link" data-tip="Remove this ${label} link">${cross}</button>`;
             }
-            return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_sxrLinearEdit('${pid}','${which}')" title="Change the linked ${label}">${pencil}</button>`;
+            return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_sxrLinearEdit('${pid}','${which}')" aria-label="Change the linked ${label}" data-tip="Change the linked ${label}">${pencil}</button>`;
         }
         const warn = !_sxrIsBlankId(pid) ? ' cal-linear-btn-warn' : '';
         // Sealed and empty renders nothing, exactly as on the calendar: under
         // SyncView authority an unlinked Linear slot is the correct state.
         if (_writeUiLinkSlotSealed(which)) return '';
-        return `<button class="cal-linear-btn${warn}${compCls}" type="button" onclick="_sxrLinearEdit('${pid}','${which}')" title="Link a Linear ${label}">${_sxrLinearSvg()}</button>`;
+        return `<button class="cal-linear-btn${warn}${compCls}" type="button" onclick="_sxrLinearEdit('${pid}','${which}')" aria-label="Link a Linear ${label}" data-tip="Link a Linear ${label}">${_sxrLinearSvg()}</button>`;
     }
     /* SyncView Production sub-issue link on a SAMPLE card — the samples twin of
        _calProdSlotHtml (owner 2026-08-19: "we should see the button to open it
@@ -1482,7 +1482,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (!id) return '';
         const label = which === 'graphic' ? 'graphic sub-issue' : 'video sub-issue';
         const href = svRoute.fast('/?prod=1&d=' + encodeURIComponent(id) + svRoute.cardOrigin('samples', sxrClientSlug(sxrState.client), p.id));
-        return `<a class="cal-linear-btn cal-prod-btn cal-linear-btn-${which}" href="${_sxrEscAttr(href)}" target="_blank" rel="noopener" title="${_calProdBtnTip(which)}" aria-label="Open the ${label} in SyncLinear">${_calProdBtnIconSvg(which)}</a>`;
+        return `<a class="cal-linear-btn cal-prod-btn cal-linear-btn-${which}" href="${_sxrEscAttr(href)}" target="_blank" rel="noopener" data-tip="${_calProdBtnTip(which)}" aria-label="Open the ${label} in SyncLinear">${_calProdBtnIconSvg(which)}</a>`;
     }
     /* ── Fill a missing component, from the SAMPLE card that is missing it ──
      *
@@ -1537,7 +1537,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const plus = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>`;
         return `<button class="cal-linear-btn cal-fill-btn cal-linear-btn-${target}" type="button"`
             + ` onclick="_sxrFillComponent('${_sxrEscAttr(pid)}','${target}')"`
-            + ` title="No ${label} yet. Add it to the same batch as its ${target === 'graphic' ? 'video' : 'thumbnail'}."`
+            + ` data-tip="No ${label} yet. Add it to the same batch as its ${target === 'graphic' ? 'video' : 'thumbnail'}."`
             + ` aria-label="Add the missing ${label} to this sample">${plus}</button>`;
     }
     /* Deterministic in the card and team, so every press is the SAME write: the
@@ -2456,7 +2456,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         }
         menu.innerHTML = _sxrStatusMenuTitleHtml((which === 'graphic' ? 'Thumbnail' : which === 'video' ? 'Video' : 'Sample') + ' status') + SXR_STATUSES.map(s => {
             const blocked = _sxrMenuBlocked[s];
-            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled title="${_sxrEscAttr(blocked)}"` : ''} onclick="_sxrStatusPick('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}','${_sxrEscAttr(which)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`;
+            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_sxrEscAttr(blocked)}"` : ''} onclick="_sxrStatusPick('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}','${_sxrEscAttr(which)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`;
         }).join('')
             + (Object.keys(_sxrMenuBlocked).length
                 ? `<div class="cal-fld-status-note">${_sxrEsc('The review statuses need ' + (which === 'graphic' ? 'a thumbnail' : 'a video') + ' first.')}</div>`
@@ -2687,7 +2687,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (_isClientLink && hidden) return '';   // client never sees creative direction hidden from them
         const eyeOn = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg>`;
         const eyeOff = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.2A6.8 6.8 0 0 1 8 3.5c4.5 0 7 4.5 7 4.5a12 12 0 0 1-2 2.6M9.6 9.4A2 2 0 0 1 6.6 6.6"/><path d="M3 3l10 10"/></svg>`;
-        const eye = _isClientLink ? '' : `<button type="button" class="sxr-cd-eye${hidden ? ' is-hidden' : ''}" onclick="_sxrToggleCreativeVisibility('${pid}')" title="${hidden ? 'Hidden from the client. Click to show.' : 'The client can see this. Click to hide.'}" aria-label="Toggle client visibility">${hidden ? eyeOff : eyeOn}</button>`;
+        const eye = _isClientLink ? '' : `<button type="button" class="sxr-cd-eye${hidden ? ' is-hidden' : ''}" onclick="_sxrToggleCreativeVisibility('${pid}')" data-tip="${hidden ? 'Hidden from the client. Click to show.' : 'The client can see this. Click to hide.'}" aria-label="Toggle client visibility">${hidden ? eyeOff : eyeOn}</button>`;
         return `<div class="sxr-cd-wrap"><textarea class="sxr-cd-input" rows="2" data-pid="${pid}" data-fld="creative_direction" placeholder="Creative direction" oninput="_sxrOnFieldInput(this);_sxrAutosize(this)" onfocus="_sxrOnTextEditFocus(this)" onblur="_sxrOnTextEditBlur(this)" onkeydown="_sxrOnTextEditKey(event)"${editableText ? '' : ' readonly'}>${_sxrEsc(v)}</textarea>${eye}</div>`;
     }
     function _sxrTextDragLock(el, lock) {
@@ -2728,7 +2728,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         return SXR_COMPONENTS.map(c => {
             const cs = _sxrNormStatus(p[c + '_status'] || 'In Progress');
             const label = COMP_LABELS[c] + ': ' + _sxrStatusLabel(cs);
-            return `<span class="cal-review-sub-pill cal-fld-status-${_sxrStatusSlug(cs)}" data-comp-pill="${c}" title="${_sxrEscAttr(label)}">${_sxrEsc(label)}</span>`;
+            return `<span class="cal-review-sub-pill cal-fld-status-${_sxrStatusSlug(cs)}" data-comp-pill="${c}" data-tip="${_sxrEscAttr(label)}">${_sxrEsc(label)}</span>`;
         }).join('');
     }
 
@@ -2741,8 +2741,8 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const plus = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
         const canAddCard = !_isClientLink;
         const addBtn = empty
-            ? (canAddCard ? `<button class="cal-card-add cal-card-add-hero" type="button" onclick="addSxrBlankCard()" title="Add a sample">${plus}<span>Add the first sample</span></button>` : `<div class="cal-filter-empty"><div class="cal-filter-empty-title">No samples to show yet</div><div class="cal-filter-empty-sub">Finished samples will appear here.</div></div>`)
-            : (canAddCard ? `<button class="cal-card-add" type="button" onclick="addSxrBlankCard()" title="Add a sample">${plus}</button>` : '');
+            ? (canAddCard ? `<button class="cal-card-add cal-card-add-hero" type="button" onclick="addSxrBlankCard()" data-tip="Add a sample">${plus}<span>Add the first sample</span></button>` : `<div class="cal-filter-empty"><div class="cal-filter-empty-title">No samples to show yet</div><div class="cal-filter-empty-sub">Finished samples will appear here.</div></div>`)
+            : (canAddCard ? `<button class="cal-card-add" type="button" onclick="addSxrBlankCard()" aria-label="Add a sample" data-tip="Add a sample">${plus}</button>` : '');
         const selectBar = (sxrState.selectMode && !_isClientLink)
             ? `<div class="cal-select-bar" id="sxrSelectBar"><span class="cal-select-count" id="sxrSelectCount">${sxrState.selected ? sxrState.selected.size : 0} selected</span><button type="button" class="cal-select-archive" id="sxrSelectArchive" onclick="_sxrArchiveSelected()"${sxrState.selected && sxrState.selected.size ? '' : ' disabled'}>Archive</button><button type="button" class="cal-select-cancel" onclick="_sxrToggleSelectMode()">Done</button></div>`
             : '';
@@ -2879,14 +2879,14 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                     ? _calUrgentButtonHtml(pid, '_sxrSendKasperUrgentSlack', p, '', false, 'kasper')
                     : '';
             return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${(showUrgent || showKasperUrgent) ? ' has-urgent' : ''}" data-val="${_sxrEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
-                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_sxrStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled title="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
+                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_sxrStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
                     <span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
                     <span class="cal-fld-substatus-comp">${_sxrEsc(COMP_LABELS[c])}</span>
-                    <span class="cal-fld-substatus-label" title="${_sxrEscAttr(shownLabel)}">${_sxrEsc(shownLabel)}</span>
+                    <span class="cal-fld-substatus-label" data-tip="${_sxrEscAttr(shownLabel)}">${_sxrEsc(shownLabel)}</span>
                 </button>${urgentBtn}
             </div>`;
         }).join('');
-        const setAllHtml = (ro || _isClientLink || isBlank) ? '' : `<button type="button" class="cal-fld-setall" onclick="_sxrOpenSetAllMenu(event,'${pid}',this)" title="Set both to the same status">
+        const setAllHtml = (ro || _isClientLink || isBlank) ? '' : `<button type="button" class="cal-fld-setall" onclick="_sxrOpenSetAllMenu(event,'${pid}',this)" aria-label="Set both to the same status" data-tip="Set both to the same status">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg>
             <span class="cal-fld-setall-label">Set all to…</span>
             <svg class="cal-fld-setall-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
@@ -2895,15 +2895,15 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             ? `<div class="cal-client-status">${_sxrClientCompPillsHtml(p)}</div>`
             : `${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
         const selChk = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
-        const warnHtml = needsLinear ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_sxrLinearEdit('${pid}')" title="Link this sample to its sub-issue">${_sxrLinearSvg()}Link the Linear sub-issue</button>` : '';
+        const warnHtml = needsLinear ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_sxrLinearEdit('${pid}')" aria-label="Link this sample to its sub-issue" data-tip="Link this sample to its sub-issue">${_sxrLinearSvg()}Link the Linear sub-issue</button>` : '';
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && sxrState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}" draggable="${draggable}">
             ${selectable ? `<div class="cal-card-select-overlay" onclick="_sxrCardSelectClick(event,'${pid}')"><span class="cal-card-select-check">${selChk}</span></div>` : ''}
-            ${(isBlank || ro) ? '' : `<span class="cal-card-grip" title="Drag to reorder"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
-            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="_sxrCopyCardLink(event,'${pid}')" title="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
-            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-del" type="button" onclick="archiveSxrCard('${pid}')" title="Archive"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>`}
+            ${(isBlank || ro) ? '' : `<span class="cal-card-grip" data-tip="Drag to reorder"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
+            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="_sxrCopyCardLink(event,'${pid}')" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
+            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-del" type="button" onclick="archiveSxrCard('${pid}')" aria-label="Archive" data-tip="Archive"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>`}
             <div class="cal-card-thumb" onclick="_sxrThumbClick(event,'${pid}')">${warnHtml}${_sxrThumbContent(p)}${(_isClientLink || ro) ? '' : _sxrLinearPileHtml(pid, p)}</div>
             <div class="cal-card-body">
-                ${dupePeers.length ? `<div class="cal-dupe-warn" title="${_sxrEscAttr(_sxrDupeWarnText(dupePeers))}. Two cards can’t share a sub-issue. Archive one.">⚠ ${_sxrEsc(_sxrDupeWarnText(dupePeers))} — archive one of them</div>` : ''}
+                ${dupePeers.length ? `<div class="cal-dupe-warn" data-tip="${_sxrEscAttr(_sxrDupeWarnText(dupePeers))}. Two cards can’t share a sub-issue. Archive one.">⚠ ${_sxrEsc(_sxrDupeWarnText(dupePeers))} — archive one of them</div>` : ''}
                 <div class="cal-title-row" data-title-row="${pid}">${_sxrTitleRowHtml(pid, p, ro, editableText)}</div>
                 ${_sxrLinkFieldHtml(pid, 'thumbnail_url', p.thumbnail_url, 'Thumbnail URL (Google Drive image)', _isClientLink || ro, p)}
                 ${_sxrLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, p)}
@@ -2911,7 +2911,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 <div class="cal-card-foot">
                     ${_sxrCommentsBtnHtml(p, pid)}
                     ${p._saveError
-                        ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_sxrRetrySave('${pid}')" title="${_sxrEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
+                        ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_sxrRetrySave('${pid}')" data-tip="${_sxrEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
                         : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`}
                 </div>
                 <div class="cal-card-status-row">${statusHtml}</div>
