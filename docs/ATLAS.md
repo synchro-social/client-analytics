@@ -496,24 +496,24 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Edit;
   - notes marked **Team only** or **Client can see** (change requests are always team only);
   - **Change my mind**, which reopens a part as a change.
-- **Kasper's Review Session** (permanent since 15 Dec 2026; its old switch `review_stage_kasper_staff` is no longer read). Sections: Urgent, Waiting for your review, With the editors. Buttons:
-  - **Approve**, which sends the part to the client;
-  - **Approve after tweaks**, which needs a note; after the fix the post goes straight to the client;
-  - **Ask for a change**, and **Tweaks are on Frame** (a change with no typing);
-  - **Redo** on each part, for "not there yet, no one thing to fix": the first click arms it ("Send redo?" for 4 seconds), the second sends one fixed team-only note and the part goes to Tweaks Needed. Hovering Redo or Ask for a change says how they differ: Redo needs nothing written, Ask for a change sends what you write;
+- **Kasper's Review Session** has been permanent since 15 Dec 2026. The old `review_stage_kasper_staff` switch is no longer read. It groups cards under Urgent, Waiting for your review and With the editors.
+  - **Approve** sends the selected part to the client. The two other boards name their next reviewer on the button.
+  - **Approve after tweaks** needs a note. After the fix the post goes straight to the client.
+  - **Request change** opens a note for the selected part. **Frame tweaks** sends the usual video note without typing.
+  - **Redo** sends a standard team note and returns the part for tweaks. Choose it again within four seconds to confirm. Hover over or focus Redo and Request change to see how they differ.
   - **When a change request reaches the editors but not the Calendar card** (the server slows down mid-save; no switch, since 10 Nov, OPEN_REPAIRS 724): the part shows no "Not saved" and no **Try again**, because sending it again would post the note twice. A message says the note is saved and that SyncView sends the Calendar copy again by itself once the server answers (it tries every minute, when the window is focused and when the page loads). When it lands, "Calendar card updated" shows. If the server refused the move to Tweaks Needed itself, the part still says "Not saved" and asks him to send the change again. Nothing changes on the client link;
-  - Message (team only);
-  - **Finish reviewing**;
-  - **Close card**, which only hides the card;
-  - an editor ping for urgent tweaks.
-- On desktop, Up or Down on the approval arrow opens **Approve after tweaks**. Escape closes it. Tab moves on without approving.
+  - **Message** stays with the team. An urgent editor ping is a separate action.
+  - **Finish reviewing** moves on once the required answers have saved. **Close card** hides the card without deciding.
+  - On desktop, choose **This thumbnail only** or **This video only** for a one-time correction. The separate kit buttons are explained under Review Session below.
+  - The card, message column and queue keep their places while the board opens. The first screen includes icons and gently moving placeholders. Reduced motion keeps the placeholders still.
+- The narrower desktop layout shows one part at a time. The approval arrow opens **Approve after tweaks** on the main board. Up or Down opens the menu, Escape closes it and Tab moves on without approving.
 - With the desktop strip, **Your review list** opens on the current row. Up and Down browse, Home and End go to the first and last rows, and Enter opens the chosen post. Escape goes back to the list button. An unchanged refresh keeps your place.
-- **Layout 2** (permanent since 15 Dec 2026, screens 1360 px and wider; `review_stage_kasper_layout2` is no longer read):
-  - clicking a row changes the card immediately. Up and Down move one row at a time, Home and End jump to the ends. Moving between cards sends no answer. Clients never see this staff list.
-  - a list of waiting cards always shown on the left;
-  - every part of the card on stage at once;
-  - Finish and Close at the top right;
-  - **Undo** for a few seconds after Approve.
+- **Layout 2** has been permanent since 15 Dec 2026 on screens at least 1360 pixels wide. The old `review_stage_kasper_layout2` switch is no longer read.
+  - Choose a card on the left. Up and Down move one row at a time. Home and End jump to the ends. Browsing sends no answer.
+  - The three portrait previews line up in equal frames. Long captions scroll inside their own frame. A wide video keeps its wide layout.
+  - One row below the previews follows the selected part. With one part it shows just the name. With several, use the part buttons or the part picker when space is tight. With the buttons focused, Left, Right, Home and End select a part.
+  - **More** holds Redo and, where available, Approve after tweaks. The three dots beside the card title open **Card actions**. Use Up or Down to open or browse a menu and Escape to close it.
+  - **Undo** remains available briefly after Approve.
 - Kasper's click-to-check polish is on for every signed-in staff member wherever his Review Session is on.
 - Samples appear in Kasper's list with a **Sample** tag and a **Watch the video** link instead of the player.
 
@@ -839,7 +839,7 @@ Switch values below are the live values read on 2026-10-28.
   - **Pipeline & Admin:** Sales Intake, Hiring Process, Onboarding, Leads, Quiz Leads, Client Credentials, Clients, Save problems.
   - **Analytics:** Ad Performance (parked 5 Dec 2026, code kept; the Leads page's Ads tab replaces it).
 - **Counts:** tabs show a count of what is waiting (Time Off and Onboarding show one only when it is above zero). The More button adds up the counts of the tabs inside it.
-- **Fast boot** (permanent since 15 Dec 2026; `kasper_fast_boot` is no longer read): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
+- **Fast boot** has been permanent since 15 Dec 2026. A saved list older than three minutes is never treated as current. The first desktop frame already has the tab icons, queue and preview outlines. This tab can remember just the arrangement of the first card's parts for the next refresh. A partial read offers **Try again** instead of saying the queue is clear.
   - On a desktop return straight to the staff review session, the browser can download the review code while it loads the list. The usual staff check still applies. Other tools and the client link do not request this preload.
 - **`kasper_urgent_ping_enabled`** (on):
   - On a card part waiting at Kasper Approval, staff get an **URGENT** button. It sends Kasper a Slack ping and puts the card in an **Urgent** section at the top of Kasper's Review Session.
@@ -860,21 +860,29 @@ Double click the video to fill the screen. Double click again to return to the s
 - **Approved history:** this also notes any card someone moved past Kasper "without your decision".
 - **"Sent back to you"** marks a card that came back to Kasper after a decision on it.
 
-**Buttons on each part:**
-- **Approve:** sends it on to the client.
-- **Comment:** a team-only note. It does not change the status or tell the editor.
-- **Request change:** moves the part to Tweaks Needed.
-- **Approve after tweaks:** sends the tweak to the editor. After the fix, the part goes straight to the client with no second look from Kasper.
+**Review one part**
+- Pick the part in the row below the previews. On the main board **Approve video**, **Approve thumbnail** or **Approve caption** sends only that part on to the client. **Approve to SMM** on the graphics board and **Approve to Kasper** on the internal board keep their own destinations.
+- **Message** adds a team note. It does not change the status or count as an answer.
+- **Request change** starts with just this item. Sending it moves the part to Tweaks Needed. **Frame tweaks** is a shortcut on video. **More** includes **Redo** for a general send-back without typing.
+- **Approve after tweaks** sends a note to the editor. After the fix, the part goes to the client without another review by Kasper.
 
-**Buttons on the whole card:**
-- **Finish reviewing:** hands the card to the SMM. Approved parts go to the client, tweaks go to Tweaks pending, and parts Kasper only commented on wait for a reply.
-- **Close (×):** hides the card without a decision. It comes back when a new message arrives.
-- **Ping editor:** sends the editor a Slack ping.
-- **Scrap clip (since 9 Dec 2026, second layout):** two presses (the second confirms). Sets the card's video, thumbnail and caption to N/A and adds one note, "Kasper scrapped this clip."
+**Request a lasting style change**
 
-**New review page:**
-- The new review page (permanent since 15 Dec 2026; `review_stage_kasper_staff` is no longer read). It has Next post, Undo for a few seconds after Approve, and a "With the editors" strip.
-- The second layout (permanent since 15 Dec 2026, screens 1360 px wide or more; `review_stage_kasper_layout2` is no longer read): a list of cards on the left, every part on screen at once, and Finish reviewing and Close card at the top right.
+- On an eligible thumbnail on the graphics board choose **Request change**, then **Change graphic kit**. Write the rule, choose **Review kit change**, check the client and wording, then **Send kit change**. The request covers this thumbnail and future ones. The board checks the assignment before both steps. It sends the usual change note with `KIT CHANGE:` at the start. A saved request does not prove the bot has applied the rule.
+- On an eligible video on the main board choose **Request change**, then **Change video kit** and **Save video kit draft**. This keeps one draft per reviewer and client in this browser for 30 days. Reopen it from the same controls or choose **Delete saved draft**. It sends nothing, wakes no bot and leaves the card undecided. The video service still needs to support lasting rules.
+- A one-time change cannot send the special kit wording by accident. Choose the kit option to review the rule or remove the prefix. A changed assignment, failed check or unsaved request needs attention before continuing.
+
+**Review the whole card**
+- **Checking latest version…** means the desktop board has shown a saved card or a first selection from the server while it checks all the cards. You can read or watch. Wait for the message to clear before deciding. A press while it is showing will ask you to check again and will never go through later by itself.
+- On a fresh, eligible main-board card, **Approve both** or **Approve all 3** saves the displayed parts in order. Any refusal or change stops the sequence. Already saved answers stay saved. Check the remaining parts individually. Trials, samples, cards with a decision or a draft in progress and the two other boards keep separate decisions.
+- **Finish reviewing** becomes available once each required answer has saved. It records completion and moves on without approving anything else. If the approved card has already left the queue, use **Next post**.
+- **Close card** is in **Card actions** on the wide layout. It hides the main-board card across devices until a new message arrives. On the other two boards it hides the card only on this screen. Neither action changes an answer.
+- **Ping editor** sends the editor a Slack ping.
+- **Scrap clip** is also in **Card actions** on eligible main-board posts. Choose it twice within four seconds. It marks video, thumbnail and caption N/A and adds the usual team note. The narrower desktop layout keeps the whole-card controls with the step controls.
+
+**Local usage counts**
+- This browser keeps daily totals for 90 days by board, part, control and whether the browser identifies itself as automated. The remaining presses have unknown origin. A press does not prove a save. Counts include no text, names or card references and never leave this browser.
+- The two approval shortcuts count once per press. Their individual saves do not add presses. Redo and Scrap clip count only confirmed requests.
 
 #### Kasper: other subtabs
 

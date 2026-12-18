@@ -11,6 +11,16 @@
         try {
             var de = document.documentElement;
             var q = new URLSearchParams(svRoute.search());
+            // On a streamed document let the browser wait for the inline drawing, never a bundle or a data read.
+            var firstFrame = function (id) {
+                try {
+                    var link = document.createElement('link');
+                    link.rel = 'expect';
+                    link.setAttribute('blocking', 'render');
+                    link.href = '#' + id;
+                    document.head.appendChild(link);
+                } catch (e) {}
+            };
             if (q.has('c')) {
                 // A client query owns the document from its first frame, even
                 // when c is empty/malformed. The strict entry preflight later
@@ -18,6 +28,7 @@
                 // with the terminal invalid/retry surface; staff chrome and
                 // the Analytics overview must never appear in between.
                 de.classList.add('boot-client');
+                firstFrame('svClientPaintReady');
                 de.setAttribute('data-boot-nav', 'client');
                 de.setAttribute('data-boot-subtab', 'verify');
                 // Start the link check NOW, while the document still parses,
@@ -78,9 +89,13 @@
                 // flashes white. A PAINT hint only: when the switch reads off, 260 drops the hint and the page
                 // goes back to light and the old shapes. It grants nothing.
                 try {
-                    var rsSeen = JSON.parse(localStorage.getItem('syncview_rs_paint_v1') || '[]');
+                    // A damaged paint hint must not suppress the independent switch hint or the default frame.
+                    var rsSeen = [];
+                    try { rsSeen = JSON.parse(localStorage.getItem('syncview_rs_paint_v1') || '[]'); } catch (e) {}
                     var rsC = String(q.get('c') || '').trim().toLowerCase();
                     var rsV = String(q.get('v') || '');
+                    // A public Samples link loads its own list. Reserve anonymous rows while verifying it.
+                    if (rsC && rsV === 'sample-reviews' && q.get('sxr') === '1') de.classList.add('sv-sxr-paint');
                     // Only the views that open the Calendar (a samples link keeps its own light page).
                     var rsCal = rsV === '' || rsV === 'calendar' || rsV === 'analytics' || rsV === 'brief';
                     var rsKnown = Array.isArray(rsSeen) && rsSeen.indexOf(rsC) >= 0;
@@ -201,6 +216,9 @@
                     var svId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
                     if (svId && svId.key && svId.member && svId.member.id) {
                         var svVerify = fetch(svBase + '/functions/v1/key-verify', {
+                            // The saved cards can paint as soon as this answer arrives. Give the
+                            // existing check priority over scripts and the background switch reads.
+                            priority: smmSeg === 'kasper' && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches ? 'high' : 'auto',
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(svId.key) },
                             body: JSON.stringify({ surface: 'staff-boot', member: { id: svId.member.id } })
@@ -411,6 +429,24 @@
                         if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
                     }
                 }
+            }
+            if (target === 'calendar') firstFrame('svCalendarPaintReady');
+            if (target === 'sample-reviews') firstFrame('svSamplesPaintReady');
+            // A direct review address can precede the admin hint. Only draw the inert shape here.
+            // The role check and the early-read guard below are unchanged. Both side boards always open Review.
+            if (seg === 'kasper' && (window.__svAlfredBoard || !hashParts[1] || hashParts[1] === 'review' || hashParts[1] === 'samples')
+                    && (window.__svAlfredBoard || !ksub || ksub === 'review' || ksub === 'samples')) {
+                if (q.get('board') === 'alfred') de.classList.add('sv-kbar');
+                if (!de.classList.contains('sv-kboot')) de.classList.add('sv-kpre');
+                // On a desktop refresh reserve space for the last first row's parts. A size hint only.
+                // No card details, permission check, fetch or decision depends on this.
+                if (window.innerWidth >= 1360 && !window.__svRocioBoard) {
+                    try {
+                        var panes = sessionStorage.getItem(q.get('board') === 'alfred' ? 'sv-review-panes-side' : 'sv-review-panes');
+                        if (/^(v|g|t|vg|vt|gt)$/.test(panes)) de.setAttribute('data-sv-panes', panes);
+                    } catch (e) {}
+                }
+                firstFrame('svKPaintReady');
             }
             if (target === 'workload' && window.fetch) {
                 // Start the Workload issue read NOW, while the rest of this

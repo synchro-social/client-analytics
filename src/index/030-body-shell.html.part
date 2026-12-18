@@ -55,7 +55,7 @@
      route is picked. -->
 <div class="confirm-overlay" id="resolveDestOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)_calDismissResolveDest()">
     <div class="confirm-box resolve-dest-box">
-        <button type="button" class="resolve-dest-close" id="resolveDestClose" aria-label="Close" title="Close" onclick="_calDismissResolveDest()">
+        <button type="button" class="resolve-dest-close" id="resolveDestClose" aria-label="Close" data-tip="Close" onclick="_calDismissResolveDest()">
             <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg>
         </button>
         <div id="resolveDestMain">
@@ -66,7 +66,7 @@
                 <button class="brief-action-btn" type="button" id="resolveDestClient">Client approval</button>
                 <button class="brief-action-btn" type="button" id="resolveDestApprove">Approve</button>
             </div>
-            <button type="button" class="resolve-dest-stay" id="resolveDestStay" title="Mark these tweaks as done. The card stays in its stage.">Mark done — don’t change the status</button>
+            <button type="button" class="resolve-dest-stay" id="resolveDestStay" data-tip="Mark these tweaks as done. The card stays in its stage.">Mark done — don’t change the status</button>
         </div>
     </div>
 </div>
@@ -95,7 +95,7 @@
 </div>
 
 <header class="header" style="display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;">
-    <a class="logo" href="/" onclick="if(_modClick(event))return;event.preventDefault();goHome();" style="cursor:pointer;text-decoration:none;color:inherit;" title="Back to overview">
+    <a class="logo" href="/" onclick="if(_modClick(event))return;event.preventDefault();goHome();" style="cursor:pointer;text-decoration:none;color:inherit;" aria-label="Back to overview" data-tip="Back to overview">
         <img src="/syncview-favicon.png" alt="SyncView">
         <span class="logo-text">SyncView</span>
     </a>
@@ -139,11 +139,11 @@
             <span class="header-nav-ico ico-templates" aria-hidden="true"></span>
             Templates
         </a>
-        <a class="header-nav-btn" id="navFilmingPlans" title="Filming Plans" aria-label="Filming Plans" href="/filming-plans" onclick="if(_modClick(event))return;event.preventDefault();navTo('filming-plans')">
+        <a class="header-nav-btn" id="navFilmingPlans" data-tip="Filming Plans" aria-label="Filming Plans" href="/filming-plans" onclick="if(_modClick(event))return;event.preventDefault();navTo('filming-plans')">
             <span class="header-nav-ico ico-filmingplans" aria-hidden="true"></span>
             Filming
         </a>
-        <a class="header-nav-btn" id="navTiktokUpload" title="Post to TikTok or Instagram" aria-label="Post" href="/post" onclick="if(_modClick(event))return;event.preventDefault();navTo('tiktok-upload')">
+        <a class="header-nav-btn" id="navTiktokUpload" data-tip="Post to TikTok or Instagram" aria-label="Post" href="/post" onclick="if(_modClick(event))return;event.preventDefault();navTo('tiktok-upload')">
             <span class="header-nav-ico ico-post" aria-hidden="true"></span>
             Post
         </a>
@@ -160,7 +160,7 @@
             <span class="header-nav-ico ico-workload" aria-hidden="true"></span>
             Workload
         </a>
-        <a class="header-nav-btn" id="navProd" title="SyncLinear" aria-label="SyncLinear" href="/synclinear" onclick="if(_modClick(event))return;event.preventDefault();navTo('production')">
+        <a class="header-nav-btn" id="navProd" data-tip="SyncLinear" aria-label="SyncLinear" href="/synclinear" onclick="if(_modClick(event))return;event.preventDefault();navTo('production')">
             <span class="header-nav-ico ico-synclinear" aria-hidden="true"></span>
             SyncLinear
         </a>
@@ -174,13 +174,13 @@
         </a>
     </div>
     <div class="header-actions">
-        <button class="theme-toggle msg-nav-btn" id="navMessages" type="button" data-staff-capability="messages-button" onclick="_msgOpenPage()" title="Messages" aria-label="Messages" hidden>
+        <button class="theme-toggle msg-nav-btn" id="navMessages" type="button" data-staff-capability="messages-button" onclick="_msgOpenPage()" data-tip="Messages" aria-label="Messages" hidden>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>
             <span class="msg-nav-label">Messages</span>
             <span class="msg-unread" data-msg-count hidden>0</span>
         </button>
         <div class="staff-identity-wrap" id="staffIdentityWrap">
-            <button class="theme-toggle staff-identity-btn" id="headerMenuButton" type="button" onclick="_syncviewOpenStaffAccount()" title="Open staff menu" aria-label="Open staff menu" aria-haspopup="menu" aria-expanded="false">
+            <button class="theme-toggle staff-identity-btn" id="headerMenuButton" type="button" onclick="_syncviewOpenStaffAccount()" data-tip="Open staff menu" aria-label="Open staff menu" aria-haspopup="menu" aria-expanded="false">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.3" r="2.5" stroke="currentColor" stroke-width="1.45"/><path d="M3.2 13.2c.35-2.35 2.1-3.7 4.8-3.7s4.45 1.35 4.8 3.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
             </button>
             <div class="staff-account-popover" id="staffAccountPopover" role="menu" aria-labelledby="headerMenuButton" hidden>
@@ -202,13 +202,13 @@
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="11" height="7" rx="1.4"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7"/><path d="M8 10v1.5"/></svg>
                     <span>Client Credentials</span>
                 </button>
-                <button class="staff-account-action" id="themeToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewTheme()" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+                <button class="staff-account-action" id="themeToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewTheme()" data-tip="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
                     <svg class="theme-icon-moon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 10.4A5.8 5.8 0 0 1 5.6 2.8 5.8 5.8 0 1 0 13.2 10.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
                     <svg class="theme-icon-sun" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="3.1" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8V3M8 13v1.2M13 8h1.2M1.8 8H3M11.7 4.3l.8-.8M3.5 12.5l.8-.8M11.7 11.7l.8.8M3.5 3.5l.8.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                     <span class="staff-account-action-copy"><span id="themeToggleLabel">Dark mode</span><span class="staff-account-action-note">Adjust SyncView's appearance</span></span>
                     <span class="staff-account-action-state" id="themeToggleState">Off</span>
                 </button>
-                <button class="staff-account-action palette-toggle" id="statusPaletteToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewStatusPalette()" title="Use the old status colors" aria-label="Use the old status colors" aria-pressed="false">
+                <button class="staff-account-action palette-toggle" id="statusPaletteToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewStatusPalette()" data-tip="Use the old status colors" aria-label="Use the old status colors" aria-pressed="false">
                     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/></svg>
                     <span class="staff-account-action-copy"><span>Original status colors</span><span class="staff-account-action-note">Use the classic workflow palette</span></span>
                     <span class="staff-account-action-state" id="statusPaletteToggleState">Off</span>
@@ -257,19 +257,48 @@
      this one button on the left opens it as a side panel instead (the same bar, laid out top to bottom, 020
      html.sv-kpage). html.sv-kpage is set before the first paint (005) and by every navigation (092). -->
 <div class="sv-krail" id="svKRail" aria-hidden="true">
-    <button type="button" class="sv-krail-btn" id="svKRailBtn" aria-label="Show the SyncView menu" title="Menu" aria-controls="svKPanelHost" aria-expanded="false" tabindex="-1">
+    <button type="button" class="sv-krail-btn" id="svKRailBtn" aria-label="Show the SyncView menu" data-tip="Menu" aria-controls="svKPanelHost" aria-expanded="false" tabindex="-1">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.4"/><path d="M7.75 4v12"/></svg>
     </button>
 </div>
-<!-- The Review Session's first paint (005 html.sv-kboot): the page's own frame, still, with no loading animation, until
-     the review page has drawn its cards and their pictures (svKasperReady, called by 330 and 188). Never more than 12 s. -->
+<!-- Static, inert first frame. The tab paths match 320, and the layout follows 195 until the stage is ready. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="svReviewPicture" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 3 3 4-4 6 6"/></symbol></svg>
 <div class="sv-kcurtain" id="svKCurtain" aria-hidden="true">
-    <div class="sv-kc-tabs"><span class="sv-kc-tab is-on"><i></i>Review Session</span><span class="sv-kc-tab"><i></i>Messages</span><span class="sv-kc-more">More</span></div>
-    <div class="sv-kc-body"><div class="sv-kc-list"></div><div class="sv-kc-stage"></div><div class="sv-kc-chat"></div></div>
+    <div class="sv-kc-tabs">
+        <span class="sv-kc-tab is-on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="2"/></svg>Review Session<div class="sv-skeleton sv-kc-count"></div></span>
+        <span class="sv-kc-tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>Messages<div class="sv-skeleton sv-kc-count"></div></span>
+        <span class="sv-kc-tab sv-kc-more"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="3" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="6.5"/></svg>More</span>
+    </div>
+    <div class="sv-kc-body">
+        <div class="sv-kc-list">
+            <div class="sv-skeleton sv-kc-heading"></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+            <div class="sv-kc-row"><div class="sv-skeleton sv-kc-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div>
+        </div>
+        <div class="sv-kc-stage">
+            <div class="sv-kc-title"><div class="sv-skeleton sv-kc-heading"></div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><div class="sv-skeleton sv-kc-short"></div></span></div>
+            <div class="sv-kc-panes"><div class="sv-kc-preview"><div class="sv-skeleton sv-kc-clip"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div></div><div class="sv-kc-preview"><div class="sv-skeleton sv-kc-image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 3 3 4-4 6 6"/></svg></div></div><div class="sv-kc-preview"><div class="sv-skeleton sv-kc-caption"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div></div></div>
+            <div class="sv-kc-foot"><div class="sv-skeleton sv-kc-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg></div><div class="sv-skeleton sv-kc-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div></div>
+        </div>
+        <div class="sv-kc-chat"><div class="sv-kc-row"><div class="sv-skeleton sv-kc-person"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg></div><div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div></div></div><div class="sv-skeleton sv-kc-text"></div><div class="sv-skeleton sv-kc-line"></div><div class="sv-skeleton sv-kc-short"></div><div class="sv-skeleton sv-kc-input"></div></div>
+    </div>
+    <span hidden id="svKPaintReady"></span>
 </div>
 <script>
     (function () {
         var de = document.documentElement;
+        if (de.classList.contains('sv-kpre')) {
+            de.classList.remove('sv-kpre');
+            de.classList.add('sv-kboot');
+        }
         var btn = document.getElementById('svKRailBtn');
         var header = document.querySelector('body > header.header');
         if (header && !header.id) header.id = 'svKPanelHost';
@@ -290,7 +319,10 @@
             var rail = document.getElementById('svKRail');
             if (rail) rail.setAttribute('aria-hidden', on ? 'false' : 'true');
             if (btn) btn.tabIndex = on ? 0 : -1;
-            if (!on) { open(false); window.svKasperReady(true); }
+            if (!on) {
+                open(false);
+                if (!onKasper || bd !== 'alfred') window.svKasperReady(true);
+            }
         };
         if (btn) btn.addEventListener('click', function (e) { e.stopPropagation(); open(!de.classList.contains('sv-kpanel-open')); });
         // The panel closes on Escape, on a click outside it, and after a choice in it (a tab, a menu item).
@@ -316,7 +348,7 @@
         };
         // The page may also start the frame itself (a visit that reaches Kasper's Review without a list in hand).
         window.svKasperHold = function () {
-            if (!de.classList.contains('sv-kpage')) return;
+            if (!de.classList.contains('sv-kpage') && !de.classList.contains('sv-kbar')) return;
             lifted = false;
             de.classList.add('sv-kboot');
             clearTimeout(window.__svKHoldT);
@@ -342,7 +374,7 @@
                         oninput="onSearchInput()" onkeydown="onSearchKey(event)"
                         onfocus="onSearchFocus()" autocomplete="off">
                     <div class="search-ghost-overlay" id="searchGhost"></div>
-                    <button class="search-bar-icon" onclick="onSearchIconClick()" title="Search">
+                    <button class="search-bar-icon" onclick="onSearchIconClick()" aria-label="Search" data-tip="Search">
                         <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                     </button>
                 </div>
@@ -451,19 +483,40 @@
         <div class="boot-skeleton-variant boot-skeleton-client-verify">
             <div class="client-link-verify-skeleton" role="status" aria-live="polite" aria-label="Verifying secure client link" data-boot-surface="client-verify">
                 <div class="client-link-verify-card">
-                    <div class="client-link-verify-mark" aria-hidden="true"><div class="sv-skeleton sv-skeleton-dot"></div></div>
+                    <div class="client-link-verify-mark" aria-hidden="true"><div class="sv-skeleton sv-skeleton-dot"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="2"/></svg></div></div>
                     <div class="sv-skeleton sv-skeleton-line" style="width:210px;height:16px;"></div>
                     <div class="sv-skeleton sv-skeleton-line" style="width:286px;max-width:86%;"></div>
                 </div>
+                <div class="sv-sxr-boot" aria-hidden="true">
+                    <div class="cal-sk-toolbar"><div class="sv-skeleton sv-skeleton-line" style="width:156px"></div><div class="sv-skeleton sv-skeleton-pill" style="width:228px;height:36px"></div></div>
+                    <div class="cal-skeleton-review">
+                        <div class="cal-skeleton-review-card">
+                            <div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+                            <div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:72%"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%"></div><div class="sv-skeleton sv-skeleton-line" style="width:64%"></div></div>
+                            <div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px"></div>
+                        </div>
+                        <div class="cal-skeleton-review-card">
+                            <div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+                            <div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:56%"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%"></div><div class="sv-skeleton sv-skeleton-line" style="width:64%"></div></div>
+                            <div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px"></div>
+                        </div>
+                        <div class="cal-skeleton-review-card">
+                            <div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+                            <div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:72%"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%"></div><div class="sv-skeleton sv-skeleton-line" style="width:64%"></div></div>
+                            <div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px"></div>
+                        </div>
+                    </div>
+                </div>
                 <div class="sv-rs-boot" aria-hidden="true">
-                <div class="sv-rs-boot-hdr"><div class="sv-rs-boot-who"><div class="sv-skeleton sv-skeleton-line" style="width:152px;height:24px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:104px;height:12px;"></div></div><div class="sv-rs-boot-r"><div class="sv-rs-boot-tabs"><span></span></div><div class="sv-rs-boot-round sv-rs-boot-help"></div><div class="sv-rs-boot-round"></div></div></div>
-                <div class="sv-rs-boot-strip"><div class="sv-skeleton sv-skeleton-line sv-rs-boot-count" style="width:113px;height:14px;"></div><div class="sv-rs-boot-chips"><div class="sv-rs-boot-chip is-cur"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:78%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div></div></div>
-                <div class="sv-rs-boot-stage"><div class="sv-rs-boot-main"><div class="sv-skeleton sv-skeleton-line" style="width:286px;max-width:70%;height:22px;"></div><div class="sv-rs-boot-card"><div class="sv-rs-boot-top"><div class="sv-skeleton sv-skeleton-line" style="width:78px;height:12px;"></div><div class="sv-rs-boot-steps"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s1"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s2"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s3"></div></div></div><div class="sv-rs-boot-media"><div class="sv-skeleton sv-rs-boot-video"></div></div><div class="sv-rs-boot-acts"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a1"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a2"></div></div></div></div><div class="sv-rs-boot-chat"><div class="sv-rs-boot-chathead"><div class="sv-skeleton sv-skeleton-dot" style="width:28px;height:28px;"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:84px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:140px;height:10px;"></div></div></div><div class="sv-rs-boot-chatfoot"><div class="sv-skeleton sv-skeleton-pill" style="width:100%;height:46px;"></div></div></div></div>
-                <div class="sv-rs-boot-empty"><div class="sv-rs-boot-ecard"><div class="sv-skeleton sv-skeleton-dot sv-rs-boot-eico"></div><div class="sv-rs-boot-et"><div class="sv-skeleton sv-skeleton-line" style="width:210px;height:20px;"></div></div><div class="sv-rs-boot-ep"><div class="sv-skeleton sv-skeleton-line" style="width:100%;max-width:340px;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;max-width:230px;height:12px;"></div></div></div></div>
+                <div class="sv-rs-boot-hdr"><div class="sv-rs-boot-who"><div class="sv-skeleton sv-skeleton-line" style="width:152px;height:24px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:104px;height:12px;"></div></div><div class="sv-rs-boot-r"><div class="sv-rs-boot-tabs"><span>Review</span><span>Sheet</span><span>Month</span><span>Week</span></div><div class="sv-rs-boot-round sv-rs-boot-help">?</div><div class="sv-rs-boot-round sv-rs-boot-theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></div></div></div>
+                <div class="sv-rs-boot-strip"><div class="sv-skeleton sv-skeleton-line sv-rs-boot-count" style="width:113px;height:14px;"></div><div class="sv-rs-boot-chips"><div class="sv-rs-boot-chip is-cur"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:78%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"><svg width="16" height="16"><use href="#svReviewPicture"/></svg></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div></div></div>
+                <div class="sv-rs-boot-stage"><div class="sv-rs-boot-main"><div class="sv-skeleton sv-skeleton-line" style="width:286px;max-width:70%;height:22px;"></div><div class="sv-rs-boot-card"><div class="sv-rs-boot-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><div class="sv-skeleton sv-skeleton-line" style="width:78px;height:12px;"></div><div class="sv-rs-boot-steps"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s1"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s2"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s3"></div></div></div><div class="sv-rs-boot-media"><div class="sv-skeleton sv-rs-boot-video"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div></div><div class="sv-rs-boot-acts"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg></div></div></div></div><div class="sv-rs-boot-chat"><div class="sv-rs-boot-chathead"><div class="sv-skeleton sv-skeleton-dot" style="width:28px;height:28px;"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:84px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:140px;height:10px;"></div></div></div><div class="sv-rs-boot-chatfoot"><div class="sv-skeleton sv-skeleton-pill" style="width:100%;height:46px;"></div></div></div></div>
+                <div class="sv-rs-boot-empty"><div class="sv-rs-boot-ecard"><div class="sv-skeleton sv-skeleton-dot sv-rs-boot-eico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><div class="sv-rs-boot-et"><div class="sv-skeleton sv-skeleton-line" style="width:210px;height:20px;"></div></div><div class="sv-rs-boot-ep"><div class="sv-skeleton sv-skeleton-line" style="width:100%;max-width:340px;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;max-width:230px;height:12px;"></div></div></div></div>
                 </div>
             </div>
         </div>
         <div class="boot-skeleton-variant boot-skeleton-client-profile">
+            <span hidden id="svClientPaintReady"></span>
             <div class="boot-page-skeleton client-profile-boot-skeleton" role="status" aria-live="polite" aria-label="Loading client profile" data-boot-surface="client-analytics">
                 <div class="boot-tab-skeleton-row">
                     <div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:34px;"></div>
@@ -573,7 +626,7 @@
                  test/calendar-sheet-skeleton-shape-browser.js measures both). -->
             <div class="boot-page-skeleton cal-loader cal-skeleton-loader cal-sheet-skeleton" role="status" aria-label="Loading">
                 <div class="cal-sk-toolbar">
-                    <div class="cal-sk-tb-mid"><div class="sv-skeleton sv-skeleton-pill cal-sk-viewtoggle" style="width:281px;height:34px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:121px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:119px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:32px;"></div></div>
+                    <div class="cal-sk-tb-mid"><div class="sv-skeleton sv-skeleton-pill cal-sk-viewtoggle" style="width:281px;height:34px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></div><div class="sv-skeleton sv-skeleton-pill" style="width:121px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:119px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:32px;"></div></div>
                     <div class="cal-sk-tb-right"><div class="sv-skeleton cal-sk-tb-icon"></div><div class="sv-skeleton cal-sk-tb-icon"></div><div class="sv-skeleton cal-sk-tb-icon"></div></div>
                 </div>
                 <div class="cal-organizer-wrap"><div class="cal-organizer-strip cal-sk-strip" aria-hidden="true">
@@ -656,6 +709,7 @@
             } catch (e) {}
         })();
         </script>
+        <span hidden id="svCalendarPaintReady"></span>
         <div class="boot-skeleton-variant boot-skeleton-samples">
             <div class="boot-page-skeleton sm-loader" role="status" aria-label="Loading">
                 <div class="sm-skeleton-strip">
@@ -668,11 +722,12 @@
         <div class="boot-skeleton-variant boot-skeleton-review">
             <div class="boot-page-skeleton cal-loader cal-skeleton-loader" role="status" aria-label="Loading">
                 <div class="cal-skeleton-review">
-                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:76%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:54%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
-                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
+                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:76%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:54%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
+                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
                 </div>
             </div>
         </div>
+        <span hidden id="svSamplesPaintReady"></span>
         <div class="boot-skeleton-variant boot-skeleton-templates">
             <div class="boot-page-skeleton boot-template-skeleton tpl-view" role="status" aria-label="Loading">
                 <div class="tpl-client-head">
@@ -732,9 +787,9 @@
                 </div>
                 <div class="boot-tab-skeleton-row"><div class="sv-skeleton sv-skeleton-pill" style="width:128px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:116px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:112px;height:32px;"></div></div>
                 <div class="kasper-skeleton-list">
-                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
-                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
-                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
                 </div>
             </div>
         </div>

@@ -238,7 +238,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       ok(calls.preview.every(c => c.body.action === 'folder_preview'), 'staff: preview asked with the action');
       const priv = page.locator('.cal-month-pill', { hasText: 'Carousel private' });
       await priv.locator('.has-share-note').waitFor({ timeout: 10000 });
-      ok((await priv.locator('.has-share-note').getAttribute('title')).includes('Anyone with the link'), 'staff: the not-shared folder icon carries the share note');
+      ok((await priv.locator('.has-share-note').getAttribute('data-tip')).includes('Anyone with the link'), 'staff: the not-shared folder icon carries the share note');
       await shot(page, 'staff-month');
       // An approved carousel shows its status on Month and Week although its video lane was never touched (Sidney,
       // 12 Nov); a plain picture card with the same lanes does not (it still owes a video).
@@ -363,7 +363,7 @@ async function openClientMonth(browser, origin, { width, height }) {
             const inside = bx.every(b => b.left >= ib.left - 0.5 && b.right <= ib.right + 0.5 && b.top >= ib.top - 0.5 && b.bottom <= ib.bottom + 0.5);
             const apart = bx.length < 2 || bx[0].right <= bx[1].left + 0.5;
             const clipped = pills.some(p => p.scrollWidth > p.clientWidth + 1);
-            out.push({ w: Math.round(ib.width), inside, apart, clipped, n: bx.length, text: pills.map(p => p.textContent.trim()).join(' | '), openLabel: (bdg.querySelector('.is-open') || {}).title });
+            out.push({ w: Math.round(ib.width), inside, apart, clipped, n: bx.length, text: pills.map(p => p.textContent.trim()).join(' | '), openLabel: (bdg.querySelector('.is-open') || {}).dataset?.tip });
           });
           return out;
         }, wrapSel);

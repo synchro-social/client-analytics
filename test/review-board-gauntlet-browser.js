@@ -25,7 +25,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let engineName = '';
@@ -33,7 +33,7 @@ function expect(value, message) { const m = '[' + engineName + '] ' + message; i
 
 const LIVE = { authorityDelay: 40, gatewayDelay: 900, writeDelay: 650 };
 const KASPER = { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true };
-const part = p => '.pn-d[data-pd="' + p + '"]';
+const part = p => '.rv-row[data-pd="' + p + '"]';
 const rowText = (t, p) => inS(t.page, part(p)).first().innerText({ timeout: 1000 }).catch(() => '');
 const card = (t, id) => t.state.cards.find(c => c.id === (id || 'rs1'));
 const statusWrites = (t, from) => t.state.gateway.slice(from || 0).map(b => { try { return JSON.parse(b); } catch (e) { return {}; } }).filter(b => b.operation === 'status');
@@ -75,7 +75,7 @@ const noWords = (beacons) => !JSON.stringify(beacons).match(/Fixture Studio|firs
 
 async function burst(browser, origin, order) {
   const t = await openKasper(browser, origin);
-  for (const p of order) { await inS(t.page, part(p) + ' [data-ok]').first().click(); await sleep(250); }
+  for (const p of order) { await pickReviewPart(t.page, p); await inS(t.page, part(p) + ' [data-ok]').first().click(); await sleep(250); }
   const done = await until(async () => order.every(p => card(t)[p + '_status'] === 'Client Approval') && !(await t.page.evaluate(() => _kasperState.items.some(i => i._persistChain && i._saving && Object.values(i._saving).some(Boolean)))), 15000);
   await sleep(1500);
   const c = card(t);
@@ -123,6 +123,7 @@ async function runEngine(browserType, origin) {
     console.log('--- 4. the card write lands, its answer is lost ---');
     t = await openKasper(browser, origin);
     t.state.dropAfter = 1;
+    await pickReviewPart(t.page, 'caption');
     await inS(t.page, part('caption') + ' [data-ok]').first().click();
     await until(async () => card(t).caption_status === 'Client Approval', 10000);
     await sleep(3000);
@@ -198,6 +199,7 @@ async function runEngine(browserType, origin) {
     const ok8 = await until(async () => card(t).video_status === 'Client Approval' && t.state.upserts.length > 0, 12000);
     expect(ok8 >= 0, '8: with the store nearly full (' + filled + ' characters of filler) the approve lands');
     t.state.writeFail = 1;
+    await pickReviewPart(t.page, 'caption');
     await inS(t.page, part('caption') + ' [data-ok]').first().click();
     const rep8 = await until(async () => t.beacons.some(x => x.operation === 'review_approve'), 15000);
     const r8 = t.beacons.find(x => x.operation === 'review_approve') || {};

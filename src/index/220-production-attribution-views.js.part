@@ -1223,7 +1223,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const issue = id ? _prodIssue(id) : null;
             const attrs = issue
                 ? _prodWriteGateAttrs(issue, 'status', { title: 'Change status', tip: 'Change status · S', info: _prodStatusLabel(status) + (_prodStatusAge(issue) ? ' ' + _prodStatusAge(issue) : '') })
-                : ' title="' + _calEscAttr(_prodStatusLabel(status)) + '"';
+                : ' data-prod-tip="' + _calEscAttr(_prodStatusLabel(status)) + '"';
             return '<span class="prod-status" data-status="' + _calEscAttr(_prodArtifactStatus(status)) + '" data-st="' + _calEscAttr(id || _prodArtifactStatus(status)) + '"' + (issue ? ' data-prod-age' : '') + attrs + (id ? ' onclick="return _prodStatusIconClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodStatusSVG(status) + '</span>';
         }
         function _prodRawIcon(p, vb) { return '<svg width="16" height="16" viewBox="' + (vb || '0 0 16 16') + '" fill="currentColor">' + p + '</svg>'; }
@@ -2113,21 +2113,29 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 document.addEventListener('visibilitychange', _prodAutoRefreshOnReturn);
                 window.addEventListener('focus', _prodAutoRefreshOnReturn);
                 window.addEventListener('pageshow', _prodAutoRefreshOnReturn);
-                document.addEventListener('mouseover', e => {
-                    const el = e.target && e.target.closest ? e.target.closest('[data-prod-tip]') : null;
-                    if (!el || !document.getElementById('prodRoot')) return;
+                function showHint(e) {
+                    const el = e.target.closest?.('[data-prod-tip]');
+                    if (!el || !document.getElementById('prodRoot') || el.getAttribute('aria-expanded') === 'true') return;
                     const layer = document.getElementById('prodLayer');
                     if (layer && layer.innerHTML && !layer.contains(el)) return;
+                    if (e.type === 'focusin' && !e.target.matches(':focus-visible')) return;
                     clearTimeout(_prodState.tipTimer);
                     _prodState.tipEl = el;
-                    _prodState.tipTimer = setTimeout(() => {
-                        if (_prodState.tipEl === el) _prodShowTip(el);
+                    if (e.type === 'focusin') _prodShowTip(el);
+                    else _prodState.tipTimer = setTimeout(() => {
+                        if (_prodState.tipEl === el && el.isConnected) _prodShowTip(el);
                     }, 380);
-                });
-                document.addEventListener('mouseout', e => {
-                    const el = e.target && e.target.closest ? e.target.closest('[data-prod-tip]') : null;
-                    if (el && el === _prodState.tipEl) _prodHideTip();
-                });
+                }
+                function leaveHint(e) {
+                    const el = e.target.closest?.('[data-prod-tip]');
+                    if (el && el === _prodState.tipEl && !el.contains(e.relatedTarget)) _prodHideTip();
+                }
+                document.addEventListener('mouseover', showHint);
+                document.addEventListener('mouseout', leaveHint);
+                document.addEventListener('focusin', showHint);
+                document.addEventListener('focusout', leaveHint);
+                document.addEventListener('pointerdown', () => { if (_prodState.tipEl) _prodHideTip(); }, true);
+                document.addEventListener('keydown', e => { if (e.key === 'Escape' && _prodState.tipEl) _prodHideTip(); }, true);
             }
         }
         function _prodClearLayer() {
@@ -2151,16 +2159,16 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const raw = el && el.getAttribute('data-prod-tip');
             const tip = document.getElementById('prodTip');
             if (!raw || !tip) return;
-            const parts = raw.split('|');
+            const parts = el.hasAttribute('data-fulltitle') ? [raw] : raw.split('|');
             const r = el.getBoundingClientRect();
-            tip.innerHTML = _calEsc(parts[0]) + (parts[1] ? '<span class="tk">' + _calEsc(parts[1]) + '</span>' : '');
+            tip.innerHTML = _calEsc(parts[0]) + (parts.length > 1 ? '<span class="tk">' + _calEsc(parts.slice(1).join('|')) + '</span>' : '');
             tip.style.left = '-9999px';
             tip.style.top = '0';
             tip.classList.add('show');
             const tr = tip.getBoundingClientRect();
             let x = r.left + r.width / 2 - tr.width / 2;
             let y = r.bottom + 7;
-            if (y + tr.height > innerHeight - 6) y = r.top - tr.height - 7;
+            if (y + tr.height > innerHeight - 6) y = Math.max(6, r.top - tr.height - 7);
             x = Math.max(6, Math.min(x, innerWidth - tr.width - 6));
             tip.style.left = x + 'px';
             tip.style.top = y + 'px';
@@ -2444,9 +2452,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const info = String(surface.info || '');
             const hint = allowed ? String(surface.tip || '') : gate;
             const title = allowed ? String(surface.title || surface.info || '') : (info ? info + ' · ' + gate : gate);
-            const tip = info ? (hint ? info + '|' + hint : info) : hint;
+            const tip = info ? (hint ? info + '|' + hint : info) : (hint || title);
             return ' data-prod-write="' + (allowed ? 'on' : 'off') + '" aria-disabled="' + (allowed ? 'false' : 'true') + '"'
-                + (title ? ' title="' + _calEscAttr(title) + '"' : '')
+                + (title ? ' aria-description="' + _calEscAttr(title) + '"' : '')
                 + (tip ? ' data-prod-tip="' + _calEscAttr(tip) + '"' : '');
         }
         function _prodWriteRequestId(operation) {
@@ -2517,8 +2525,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const gate = _prodCreateRecoveryGateText(saved);
             return '<button class="prod-create-trigger" type="button" data-prod-create-trigger="1"'
                 + (gate
-                    ? ' disabled title="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '"'
-                    : ' onclick="return _prodOpenCreate()" title="Recover the saved sub-issue" data-prod-tip="Recover the saved sub-issue"')
+                    ? ' disabled aria-description="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '"'
+                    : ' onclick="return _prodOpenCreate()" aria-description="Recover the saved sub-issue" data-prod-tip="Recover the saved sub-issue"')
                 + '>' + _prodIcon('plus') + '<span>Recover issue</span></button>';
         }
         function _prodCreateValidDate(value) {
@@ -2705,7 +2713,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             }
             return _prodState.createCatalog.map(label => {
                 const tip = label.description || label.name;
-                return '<label class="prod-create-label-option" data-prod-create-label-option="' + _calEscAttr(label.id) + '" data-prod-create-label-search="' + _calEscAttr((label.name + ' ' + label.description).toLowerCase()) + '" title="' + _calEscAttr(tip) + '">'
+                return '<label class="prod-create-label-option" data-prod-create-label-option="' + _calEscAttr(label.id) + '" data-prod-create-label-search="' + _calEscAttr((label.name + ' ' + label.description).toLowerCase()) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
                     + '<input type="checkbox" value="' + _calEscAttr(label.id) + '"' + (selected.has(label.id) ? ' checked' : '') + (locked ? ' disabled' : '') + ' onchange="_prodToggleCreateLabel(this.value,this.checked)">'
                     + '<span class="prod-label-dot"' + _prodLabelColorStyle(label) + '></span>'
                     + '<span class="prod-create-label-copy"><span>' + _calEsc(label.name) + '</span>' + (label.description ? '<small>' + _calEsc(label.description) + '</small>' : '') + '</span></label>';

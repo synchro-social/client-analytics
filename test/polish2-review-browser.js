@@ -29,7 +29,10 @@ const stateWith = stage => { const cards = F.cards(stage); cards[0].thumbnail_ur
 const frame = t => t.page.evaluate(() => {
   const root = document.getElementById('svReviewStage').shadowRoot, bt = root.getElementById('bigthumb'), img = root.getElementById('bigthumbImg');
   const r = bt.getBoundingClientRect(), cs = getComputedStyle(bt);
-  return { shown: r.width > 0 && r.height > 0, loading: bt.classList.contains('loading'), sheen: cs.backgroundImage !== 'none', moving: cs.animationName !== 'none' && parseFloat(cs.animationDuration) > 0.5,
+  const visible = el => !!el?.getClientRects().length;
+  return { art: visible(bt.querySelector('.si-art svg')), inList: visible(root.querySelector('.si .si-art svg')),
+    unavailable: img.hidden && visible(root.getElementById('tframe')) && /unavailable/.test(root.getElementById('tframe').textContent),
+    shown: r.width > 0 && r.height > 0, loading: bt.classList.contains('loading'), sheen: cs.backgroundImage !== 'none', moving: cs.animationName !== 'none' && parseFloat(cs.animationDuration) > 0.5,
     picture: !!(img.complete && img.naturalWidth) && getComputedStyle(img).opacity === '1' && !img.hidden, box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(',') };
 });
 
@@ -51,12 +54,15 @@ async function clientThumb(engine, name, origin, size, how) {
     await F.sleep(500);
     const waiting = await frame(t);
     expect(waiting.shown && !waiting.picture, 'after Approve the video the page is on the thumbnail and its picture has not arrived yet');
+    expect(waiting.art && waiting.inList, 'the waiting thumbnail and its queue entry keep their picture icons');
     expect(waiting.loading && waiting.sheen, 'the frame shows it is loading instead of standing empty');
     expect(how.calm ? !waiting.moving : waiting.moving, how.calm ? 'with reduce motion nothing moves' : 'the sheen moves');
     release();
     await t.page.waitForFunction(() => !document.getElementById('svReviewStage').shadowRoot.getElementById('bigthumb').classList.contains('loading'), null, { timeout: 10000 }).catch(() => {});
     await F.sleep(300);
     const done = await frame(t);
+    expect(!done.art && (how.fail ? done.unavailable && done.inList : !done.inList),
+      how.fail ? 'the frame reports the missing picture and the queue keeps an icon' : 'the pictures replace both icons');
     expect(!done.loading && !done.sheen, how.fail ? 'when the picture fails the sheen stops' : 'when the picture arrives the sheen is gone');
     if (!how.fail) expect(done.picture, 'and the picture is shown');
     if (!how.fail) expect(done.box === waiting.box, 'the frame did not move or change size when the picture arrived (' + waiting.box + ' then ' + done.box + ')');
@@ -74,17 +80,29 @@ async function kasperTips(engine, name, origin) {
     await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
     await t.page.evaluate(client => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([client]); } catch (e) {} navTo('kasper'); }, F.CLIENT);
     await F.waitNew(t);
-    await F.inS(t.page, '.b-redo').first().waitFor({ timeout: 20000 });
-    const tips = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const one = s => { const b = Array.from(r.querySelectorAll(s)).find(x => x.getClientRects().length); return b ? { title: b.getAttribute('title') || '', text: b.textContent.trim() } : null; }; return { redo: one('.b-redo'), ask: one('.b-ask[data-chg]') }; });
-    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Ask for/.test(tips.ask.text), 'both buttons are there with the words they had (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
+    await F.openReviewMenu(t.page, 'more');
+    const redo = F.inS(t.page, '.b-redo').first();
+    await redo.waitFor({ timeout: 20000 });
+    await redo.hover();
+    const globalTip = t.page.locator('#globalTooltip');
+    await globalTip.waitFor();
+    expect((await globalTip.textContent()) === (await redo.getAttribute('data-tip')) &&
+      await redo.getAttribute('title') === null, 'Redo uses the styled tooltip in More');
+    const tips = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const one = s => { const b = Array.from(r.querySelectorAll(s)).find(x => x.getClientRects().length); return b ? { title: b.getAttribute('data-tip') || '', text: b.textContent.trim() } : null; }; return { redo: one('.b-redo'), ask: one('.b-ask[data-chg]') }; });
+    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Request change/.test(tips.ask.text), 'More has Redo, the main row has Request change (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
     expect(tips.redo && /nothing to write/i.test(tips.redo.title) && /general note/.test(tips.redo.title), 'Redo\'s tooltip says it sends a general note with nothing to write ("' + (tips.redo && tips.redo.title) + '")');
-    expect(tips.ask && /you write what to change/.test(tips.ask.title), 'Ask for a change\'s tooltip says you write what to change ("' + (tips.ask && tips.ask.title) + '")');
+    expect(tips.ask && /^You write what to change on the video/.test(tips.ask.title), 'Ask for a change\'s tooltip says you write what to change ("' + (tips.ask && tips.ask.title) + '")');
+    await t.page.keyboard.press('Escape');
+    const ask = F.inS(t.page, '.b-ask[data-chg]').first();
+    await ask.hover();
+    await globalTip.waitFor();
+    expect((await globalTip.textContent()) === tips.ask.title && await ask.getAttribute('title') === null, 'the request shows its own styled hint');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
     // A client's link is as it was: no tooltip on its Ask for a change at full width.
     const c = await F.openClient(browser, origin, { flags: 'on', polish: true, tab: 'review', width: 1440, height: 900 });
     await F.waitNew(c); await F.sleep(600);
-    const clientTitle = await c.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('.b-ask[data-chg]'); return b ? b.getAttribute('title') : 'no button'; });
+    const clientTitle = await c.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('.b-ask[data-chg]'); return b ? b.getAttribute('data-tip') ?? b.getAttribute('title') : 'no button'; });
     expect(clientTitle === null, 'a client\'s Ask for a change is unchanged (tooltip: ' + clientTitle + ')');
     await c.ctx.close();
   } finally { await browser.close(); }

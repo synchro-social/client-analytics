@@ -101,8 +101,8 @@ ok(/_prodSmmFailures >= PROD_SMM_MAX_FAILURES/.test(loaderCode),
 
 ok(!/data-prod-smm-provenance/.test(card),
   'the card carries no provenance line — the owner asked for it removed, twice; the name is the answer the reader came for and a second line of bookkeeping under every sub-issue is noise');
-ok(!/data-prod-tip|title="/.test(cardMarkup),
-  'and it carries no tooltip either, so the provenance cannot come back as a title attribute — the Production tooltip layer is mouseover-only, which reaches neither a keyboard nor a phone (Codex on PR 1265)');
+ok(!/data-prod-tip|data-tip|title="/.test(cardMarkup),
+  'and it carries no tooltip either, so the provenance cannot come back as a title attribute — keep the answer readable on a phone (Codex on PR 1265)');
 
 /* ---- 4. It renders under Project, and only with an answer -------------- */
 

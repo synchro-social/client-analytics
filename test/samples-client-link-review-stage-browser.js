@@ -56,8 +56,8 @@ const sample = { id: CARD, client: SLUG, name: 'Fictional sample', status: 'Clie
 const json = (route, body, status = 200) =>
   route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 
-async function open(browser, origin, view) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+async function open(browser, origin, view, hold) {
+  const context = await browser.newContext({ viewport: { width: hold ? hold.width : 1280, height: 860 }, serviceWorkers: 'block' });
   const errors = [];
   let flagsRead = false;
   await context.routeWebSocket('**/*', socket => socket.close());
@@ -65,16 +65,23 @@ async function open(browser, origin, view) {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
-    if (url.origin === origin) return route.continue();
+    if (url.origin === origin) {
+      if (hold && url.pathname.startsWith('/js/sv-')) await hold.script;
+      return route.continue();
+    }
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     if (url.pathname === '/functions/v1/client-token-verify') {
+      if (hold) await hold.link;
       const b = JSON.parse(request.postData() || '{}');
       return json(route, b.slug === SLUG && b.token === TOKEN
         ? { ok: true, valid: true, allowed: true, slug: SLUG, display_name: CLIENT, view: b.view,
           strict: true, active: true, protocol: 'syncview-client-entry-v1' }
         : { ok: true, valid: false, allowed: false, error: 'invalid_client_link' });
     }
-    if (url.pathname === '/rest/v1/sample_reviews' && method === 'GET') return json(route, [sample]);
+    if (url.pathname === '/rest/v1/sample_reviews' && method === 'GET') {
+      if (hold) await hold.rows;
+      return json(route, [sample]);
+    }
     if (url.pathname === '/rest/v1/clients' && method === 'GET') {
       return json(route, [{ slug: SLUG, display_name: CLIENT, kind: 'client', active: true }]);
     }
@@ -94,8 +101,51 @@ async function open(browser, origin, view) {
   page.on('pageerror', error => errors.push(String(error.message || error).slice(0, 180)));
   const q = { c: CLIENT, t: TOKEN };
   if (view === 'sample-reviews') Object.assign(q, { v: 'sample-reviews', sxr: '1' });
-  await page.goto(origin + '/index.html?' + new URLSearchParams(q), { waitUntil: 'domcontentloaded' });
+  await page.goto(origin + '/index.html?' + new URLSearchParams(q), { waitUntil: hold ? 'commit' : 'domcontentloaded' });
   return { context, page, errors, flagsRead: () => flagsRead };
+}
+
+// Hold the script, the link check and the cards independently. The script replaces the
+// initial HTML before the link check completes. Both copies must keep the same row.
+async function checkOpening(browser, origin, width, check) {
+  let run, verify, deliver;
+  const hold = { width, script: new Promise(resolve => { run = resolve; }), link: new Promise(resolve => { verify = resolve; }), rows: new Promise(resolve => { deliver = resolve; }) };
+  const s = await open(browser, origin, 'sample-reviews', hold);
+  const measure = async (selector, busy) => {
+    const row = s.page.locator(selector).first();
+    await row.waitFor({ state: 'visible', timeout: 20000 });
+    return row.evaluate((el, loading) => {
+      const rect = node => { const b = node.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+      const art = el.querySelector(loading ? '.cal-skeleton-review-thumb' : '.kcard-thumb');
+      return {
+        box: rect(el).concat(rect(art)),
+        marked: loading && art.querySelector('svg')?.getBoundingClientRect().width > 0,
+        moving: loading && getComputedStyle(art, '::after').animationName === 'sv-shimmer-sweep',
+        radius: loading && getComputedStyle(el.querySelector('.sv-skeleton-pill')).borderRadius
+      };
+    }, busy);
+  };
+  try {
+    const start = await measure('.boot-skeleton-client-verify .sv-sxr-boot .cal-skeleton-review-card', true);
+    check(!await s.page.locator('.client-link-verify-card:visible, .sv-rs-boot:visible, .kcard:visible').count()
+      && !(await s.page.locator('body').innerText()).includes(CLIENT), width + ' anonymous rows during link verification');
+    run();
+    const link = await measure('#content > .client-link-verify-skeleton .sv-sxr-boot .cal-skeleton-review-card', true);
+    check(!await s.page.locator('.client-link-verify-card:visible, .sv-rs-boot:visible, .kcard:visible').count()
+      && !(await s.page.locator('body').innerText()).includes(CLIENT), width + ' still anonymous after the script takes over');
+    verify();
+    const load = await measure('#sxrBody .cal-skeleton-review-card', true);
+    deliver();
+    const card = await measure('#sxrBody .kcard[data-cal-review-pid]', false);
+    for (const [phase, shot] of Object.entries({ start, link, load })) {
+      check(shot.marked && shot.moving && shot.radius === '7px', width + ' ' + phase + ' has an inline icon, motion and small corners');
+      check(shot.box.every((v, i) => Math.abs(v - card.box[i]) <= 1), width + ' ' + phase + ' matches the card and thumbnail edges');
+    }
+    check(s.errors.length === 0, width + ' no page errors through both reads');
+  } finally {
+    run(); verify(); deliver();
+    await s.context.close();
+  }
 }
 
 const stageShown = page => page.evaluate(() => {
@@ -110,6 +160,8 @@ const stageShown = page => page.evaluate(() => {
   let failures = 0;
   const check = (ok, label) => { console.log((ok ? '  ok  ' : 'FAIL  ') + label); if (!ok) failures++; };
   try {
+    for (const width of [960, 1600]) await checkOpening(browser, origin, width, check);
+
     // 1. The Samples link: the sample shows, and stays, after the switch is read.
     const s = await open(browser, origin, 'sample-reviews');
     try {

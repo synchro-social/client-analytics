@@ -226,7 +226,7 @@ const N = 40;
         notes.textContent = 'An outdated label';
         _calRefreshAllCommentsBtns();
         return { reads, held, restored: !notes.isConnected && !!card.querySelector('[data-comments-btn]'),
-          canGenerate: !btn.disabled && !btn.title && !/f\.io|frame\.io/i.test(post.asset_url) };
+          canGenerate: !btn.disabled && !btn.dataset.tip && !/f\.io|frame\.io/i.test(post.asset_url) };
       } finally { document.querySelector = old; input.value = before; }
     });
     expect(r.reads === 0, 'no separate page search for each card, URL or Notes button');

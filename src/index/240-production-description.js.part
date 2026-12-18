@@ -274,7 +274,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (!el) return '';
             const first = String(el.className || '').trim().split(/\s+/)[0] || '';
             const label = String(
-                (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title')))
+                (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('data-prod-tip')))
                 || el.textContent || ''
             ).replace(/\s+/g, ' ').trim().slice(0, 40);
             return String(el.tagName || '') + '.' + first + '#' + label;
@@ -2714,7 +2714,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 const value = pending
                     ? '<span class="prod-asset-skeleton" aria-label="Checking access"></span>'
                     : url
-                        ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(_prodFileLinkLabel(url)) + '</a>' + borrowed
+                        ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(_prodFileLinkLabel(url)) + '</a>' + borrowed
                         : '<span>' + _calEsc(unreadable ? String(asset.guidance).trim() : 'Not provided') + '</span>';
                 /* The server's "missing" sentence is about the finished file
                    ("no deliverable link ... Thumbnail link") and it arrives on
@@ -2776,7 +2776,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + '<span class="prod-asset-value">' + value + (trial ? trial.extra : '') + (trialLine ? trialLine.extra || '' : '') + '</span>'
                     + (pending
                         ? '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>'
-                        : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
+                        : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" aria-description="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
                     + (trial ? trial.actions || '' : '') + (trialLine ? trialLine.actions || '' : '')
                     + (trialLocked ? '' : rowEdit) + '</div>'
                     + (state.editing === spec.key ? editorHTML(spec) : '')

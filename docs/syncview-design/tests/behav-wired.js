@@ -201,7 +201,7 @@ async function txt(page, sel) {
   const signedOutWriteGuard = async (trigger, controlSelector) => {
     const signedOut = await page.evaluate(() => !_syncviewStaffIdentityForHeaders());
     const affordance = controlSelector ? await page.locator(controlSelector).first().evaluate((el, copy) => {
-      const text = [el.getAttribute('title'), el.getAttribute('data-prod-tip')].filter(Boolean).join(' ');
+      const text = [el.getAttribute('aria-description'), el.getAttribute('data-prod-tip')].filter(Boolean).join(' ');
       const issueControl = el.getAttribute('aria-disabled') === 'true'
         && el.getAttribute('data-prod-write') === 'off';
       const composerControl = el.getAttribute('data-prod-disabled') === 'composer';
@@ -233,7 +233,7 @@ async function txt(page, sel) {
       const home = document.getElementById('navHome');
       if (!mirror || !submit || !home) return false;
       const items = Array.from(document.querySelectorAll('#headerNav > .header-nav-btn'));
-      return mirror.textContent.trim() === 'SyncLinear' && mirror.title === 'SyncLinear'
+      return mirror.textContent.trim() === 'SyncLinear' && mirror.dataset.tip === 'SyncLinear'
         && submit.textContent.trim() === 'Submit'
         && mirror.getAttribute('href') === '/synclinear'
         && submit.getAttribute('href') === '/submit'
@@ -588,7 +588,7 @@ async function txt(page, sel) {
           return control
             && control.getAttribute('data-prod-write') === 'off'
             && control.getAttribute('aria-disabled') === 'true'
-            && gated(control.getAttribute('title'))
+            && gated(control.getAttribute('aria-description'))
             && gated(control.getAttribute('data-prod-tip'));
         });
         return !!row.querySelector('[data-prod-assign]')
@@ -674,7 +674,7 @@ async function txt(page, sel) {
           return control
             && control.getAttribute('data-prod-write') === 'off'
             && control.getAttribute('aria-disabled') === 'true'
-            && gated(control.getAttribute('title'))
+            && gated(control.getAttribute('aria-description'))
             && gated(control.getAttribute('data-prod-tip'));
         });
       }, SIGNED_OUT_WRITE_COPY);
@@ -1630,7 +1630,7 @@ async function txt(page, sel) {
       row.title = 'Hi';
       _prodRender();
       const shortEl = document.querySelector('[data-prod-row="' + CSS.escape(id) + '"] .prod-title');
-      /* `_prodTitleAttrs` emits `data-fulltitle` AND `title` unconditionally --
+      /* `_prodTitleAttrs` emits `data-fulltitle` and `data-prod-tip` unconditionally --
          it has no short/long branch at all, so "a short title carries no title
          attribute" was false by construction for every row in the app. The
          contract worth guarding is the one that exists: the hover text is
@@ -1640,7 +1640,7 @@ async function txt(page, sel) {
          breadcrumb onto the title -- a short title renders as
          "Hi > <project>", and asserting equality with the bare string measured
          the composition, not the tooltip. */
-      const shortOk = shortEl.getAttribute('title') === shortEl.getAttribute('data-fulltitle')
+      const shortOk = shortEl.getAttribute('data-prod-tip') === shortEl.getAttribute('data-fulltitle')
         && (shortEl.getAttribute('data-fulltitle') || '').startsWith('Hi');
       row.title = 'X'.repeat(300);
       _prodRender();
@@ -1649,7 +1649,7 @@ async function txt(page, sel) {
          true, so a regression that dropped the tooltip from truncated titles --
          the one case a reader actually needs it -- would have satisfied a bare
          equality and kept this green. Codex on PR 1267. */
-      const longTitle = longEl.getAttribute('title');
+      const longTitle = longEl.getAttribute('data-prod-tip');
       const longOk = !!longTitle && longTitle === longEl.getAttribute('data-fulltitle');
       row.title = orig;
       _prodRender();
@@ -1737,7 +1737,7 @@ async function txt(page, sel) {
       row.title = 'X'.repeat(300);
       _prodRender();
       const el2 = document.querySelector('.prod-crumb-title');
-      const longOk = el2 && el2.getAttribute('title') === el2.getAttribute('data-fulltitle');
+      const longOk = el2 && el2.getAttribute('data-prod-tip') === el2.getAttribute('data-fulltitle');
       row.title = orig;
       _prodRender();
       return hasFull && longOk;
@@ -1820,14 +1820,14 @@ async function txt(page, sel) {
       _prodRender();
       const longEl = document.querySelector('[data-prod-client-card="' + CSS.escape(pid) + '"] .prod-card-title');
       /* Same nullable-equality hole as titleTooltip; require it to exist. */
-      const longCardTitle = longEl.getAttribute('title');
+      const longCardTitle = longEl.getAttribute('data-prod-tip');
       const longOk = !!longCardTitle && longCardTitle === longEl.getAttribute('data-fulltitle');
       cl.name = 'Zz';
       _prodRender();
       const shortEl = document.querySelector('[data-prod-client-card="' + CSS.escape(pid) + '"] .prod-card-title');
       /* Same single cause as titleTooltip: _prodTitleAttrs always emits both.
          Assert they agree rather than that one is absent. */
-      const shortOk = shortEl.getAttribute('title') === shortEl.getAttribute('data-fulltitle')
+      const shortOk = shortEl.getAttribute('data-prod-tip') === shortEl.getAttribute('data-fulltitle')
         && (shortEl.getAttribute('data-fulltitle') || '').startsWith('Zz');
       cl.name = orig;
       _prodRender();
@@ -1888,7 +1888,7 @@ async function txt(page, sel) {
       await page.waitForSelector('.prod-detail');
       const composer = page.locator('[data-prod-disabled="composer"]');
       return (await txt(page, '[data-prod-disabled="composer"]')) === SIGNED_OUT_WRITE_COPY
-        && (await composer.getAttribute('title')) === SIGNED_OUT_WRITE_COPY
+        && (await composer.getAttribute('data-prod-tip')) === SIGNED_OUT_WRITE_COPY
         && (await composer.getAttribute('data-prod-tip')) === SIGNED_OUT_WRITE_COPY;
     }); await reset();
     await ok('pdetail', async () => await page.evaluate(() => {

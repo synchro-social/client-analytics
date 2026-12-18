@@ -78,7 +78,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       await pick(FIRST);
       expect(await page.evaluate(() => calState.client) === FIRST, 'calendar: picking in the top bar did not switch the calendar');
       expect(await page.evaluate(() => document.activeElement.id === 'svClientBadge'), 'calendar: a keyboard pick returns to the badge');
-      expect(await page.getAttribute('#svClientBadge', 'title') === FIRST, 'calendar: returning focus keeps the full badge title');
+      expect(await page.getAttribute('#svClientBadge', 'data-tip') === FIRST, 'calendar: returning focus keeps the full badge title');
       expect(await page.getAttribute('#svClientBadge', 'data-sv-current') === FIRST, 'calendar: the badge does not hold the picked client');
       expect((await page.textContent('#svClientBadgeLabel')).trim() === FIRST.split(' ')[0], 'calendar: the badge should show the first name only');
       await page.click('#svClientBadge');
@@ -553,7 +553,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
             noHover: matchMedia('(hover: none)').matches,
             iconOnly: tabs.filter(a => !a.classList.contains('active') && parseFloat(getComputedStyle(a).fontSize) < 1).map(a => a.id),
             unlabelled: tabs.filter(a => !a.classList.contains('active') && parseFloat(getComputedStyle(a).fontSize) < 1 && !String(a.getAttribute('aria-label') || '').trim()).map(a => a.id),
-            unnamed: tabs.filter(a => !String(a.title || a.getAttribute('aria-label') || '').trim()).map(a => a.id),
+            unnamed: tabs.filter(a => !String(a.dataset.tip || a.getAttribute('aria-label') || '').trim()).map(a => a.id),
           };
         });
         const check = (m, tag) => {
@@ -623,7 +623,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
           const short = {};
           for (const id of ['navFilmingPlans', 'navTiktokUpload', 'navProd']) {
             const a = document.getElementById(id);
-            short[id] = { text: a.textContent.trim(), title: a.title, aria: a.getAttribute('aria-label') };
+            short[id] = { text: a.textContent.trim(), title: a.dataset.tip, aria: a.getAttribute('aria-label') };
           }
           const lab = document.getElementById('svClientBadgeLabel');
           const badge = document.getElementById('svClientBadge');
@@ -631,7 +631,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
             label: lab.textContent,
             labelW: Math.round(lab.getBoundingClientRect().width),
             truncated: lab.scrollWidth > lab.clientWidth,
-            badgeTitle: badge.title,
+            badgeTitle: badge.dataset.tip,
             navW: Math.round(nav.scrollWidth), navClient: Math.round(nav.clientWidth),
             kasper: tabs.some(a => a.id === 'navKasper'),
             compact: nav.classList.contains('is-compact') || nav.classList.contains('is-icons'),

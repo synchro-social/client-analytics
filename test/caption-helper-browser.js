@@ -193,7 +193,7 @@ async function run(browser, origin, label, device, theme) {
     `${tag}: the regenerate icon is inside the caption box, not on the caption tabs row`);
   const ico = await page.evaluate(sel => {
     const b = document.querySelector(sel);
-    return { title: b.getAttribute('title'), aria: b.getAttribute('aria-label'), text: b.textContent.trim(), paths: b.querySelectorAll('svg path').length };
+    return { title: b.getAttribute('data-tip'), aria: b.getAttribute('aria-label'), text: b.textContent.trim(), paths: b.querySelectorAll('svg path').length };
   }, redoBtn);
   expect(ico.title === 'Regenerate with a note' && ico.aria === 'Regenerate with a note' && ico.text === '' && ico.paths === 2,
     `${tag}: it is an icon only (two arrows), with the tooltip "Regenerate with a note" (${JSON.stringify(ico)})`);

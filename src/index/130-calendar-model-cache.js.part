@@ -358,7 +358,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const platLabel = (CAL_PLATFORM_BY_KEY[platKey] || {}).label || 'Alt';
         const chevIco = `<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5L5 6.5l3-3"/></svg>`;
         const xIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>`;
-        const capToggle = `<button type="button" class="cal-cap-toggle" tabindex="-1" hidden onclick="_calToggleCaption(this)" title="Expand / collapse"><span class="cal-cap-toggle-txt">Show more</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></button>`;
+        const capToggle = `<button type="button" class="cal-cap-toggle" tabindex="-1" hidden onclick="_calToggleCaption(this)" aria-label="Expand / collapse" data-tip="Expand / collapse"><span class="cal-cap-toggle-txt">Show more</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></button>`;
         let tabsHtml = '';
         if (hasAlt || ytShown) {
             const label = _calEscAttr(platLabel);
@@ -370,15 +370,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (!_isClientLink) {
                     const ts = _calNormStatus(p.title_status || 'In Progress');
                     const lab = _calEscAttr(_calStatusLabel(ts));
-                    sq = `<button type="button" class="cal-title-status-sq cal-yt-tab-sq cal-fld-status-${_calStatusSlug(ts)}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" title="YouTube title: ${lab}" aria-label="YouTube title status: ${lab}"></button>`;
+                    sq = `<button type="button" class="cal-title-status-sq cal-yt-tab-sq cal-fld-status-${_calStatusSlug(ts)}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" data-tip="YouTube title: ${lab}" aria-label="YouTube title status: ${lab}"></button>`;
                     if (_calShowKasperUrgent(p, 'title')) sq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
                 }
                 ytTab = `<button type="button" class="cal-cap-tab cal-yt-tab${active === 'yt' ? ' is-active' : ''}" ${selected('yt')} onclick="_calCapTabSwitch('${pid}','yt')">${ytIco}YouTube title</button>${sq}`;
             }
             tabsHtml = `<div class="cal-cap-tabs" role="group" aria-label="Captions">
                 <button type="button" class="cal-cap-tab${active === 'main' ? ' is-active' : ''}" ${selected('main')} onclick="_calCapTabSwitch('${pid}','main')">Caption</button>
-                ${hasAlt ? `<button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" ${selected('alt')} onclick="_calCapAltTabClick(event,'${pid}',this)" title="${label} caption${canEdit ? '. Select again to change platform.' : ''}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span>` : ''}</button>
-                ${canEdit ? `<button type="button" class="cal-cap-tab-x" aria-label="Remove the ${label} caption" title="Remove the ${label} caption" onclick="_calAltCapRemove(event,'${pid}')">${xIco}</button>` : ''}` : ''}
+                ${hasAlt ? `<button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" ${selected('alt')} onclick="_calCapAltTabClick(event,'${pid}',this)" data-tip="${label} caption${canEdit ? '. Select again to change platform.' : ''}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span>` : ''}</button>
+                ${canEdit ? `<button type="button" class="cal-cap-tab-x" aria-label="Remove the ${label} caption" data-tip="Remove the ${label} caption" onclick="_calAltCapRemove(event,'${pid}')">${xIco}</button>` : ''}` : ''}
                 ${ytTab}
             </div>`;
         }
@@ -585,10 +585,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // dot), and never the interactive picker.
         if (ro || _isClientLink) {
             if (!color) return '';
-            return `<span class="cal-card-color-tag has-color is-readonly" data-color="${color}" title="Color tag. Shows which batch this card is in."><span class="cal-card-color-tag-dot"></span></span>`;
+            return `<span class="cal-card-color-tag has-color is-readonly" data-color="${color}" data-tip="Color tag. Shows which batch this card is in."><span class="cal-card-color-tag-dot"></span></span>`;
         }
         const pid = _calEscAttr(post.id);
-        return `<button type="button" class="cal-card-color-tag${color ? ' has-color' : ''}"${color ? ` data-color="${color}"` : ''} title="Tag this card with a color" onclick="_calOpenColorPicker(event,'${pid}')"><span class="cal-card-color-tag-dot"></span></button>`;
+        return `<button type="button" class="cal-card-color-tag${color ? ' has-color' : ''}"${color ? ` data-color="${color}"` : ''} aria-label="Tag this card with a color" data-tip="Tag this card with a color" onclick="_calOpenColorPicker(event,'${pid}')"><span class="cal-card-color-tag-dot"></span></button>`;
     }
     function _calLabelColorTags(root) {
         // The saved card markup must compare equal across window resizes.
@@ -615,16 +615,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         picker.className = 'cal-card-color-picker is-open';
         picker.dataset.colorPickerPid = pid;
         picker.innerHTML = `
-            <button type="button" class="cal-card-color-pick is-clear" data-color="" title="No color" onclick="_calSetCardColor(event,'${pid}','')"></button>
-            ${CAL_COLORS.map(c => `<button type="button" class="cal-card-color-pick" data-color="${c}" style="background:${CAL_COLOR_HEX[c]}" title="${c}" onclick="_calSetCardColor(event,'${pid}','${c}')"></button>`).join('')}`;
+            <button type="button" class="cal-card-color-pick is-clear" data-color="" aria-label="No color" data-tip="No color" onclick="_calSetCardColor(event,'${pid}','')"></button>
+            ${CAL_COLORS.map(c => `<button type="button" class="cal-card-color-pick" data-color="${c}" style="background:${CAL_COLOR_HEX[c]}" aria-label="${c}" data-tip="${c}" onclick="_calSetCardColor(event,'${pid}','${c}')"></button>`).join('')}`;
         if (desktop) {
             picker.setAttribute('role', 'menu');
             picker.setAttribute('aria-label', 'Card color');
             picker.setAttribute('aria-orientation', 'horizontal');
             for (const button of picker.children) {
                 button.setAttribute('role', 'menuitemradio');
-                button.setAttribute('aria-label', button.title);
-                button.removeAttribute('title');
+                button.setAttribute('aria-label', button.dataset.tip);
+                button.removeAttribute('data-tip');
                 button.setAttribute('aria-checked', String(button.dataset.color === (opener.dataset.color || '')));
                 button.tabIndex = -1;
             }
@@ -732,7 +732,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        selected card. Rendered disabled until at least one card is picked
        (see _calSyncSelectionUI). */
     function _calBulkColorSwatchesHtml() {
-        const sw = (c) => `<button type="button" class="cal-bulk-color-swatch${c ? '' : ' is-clear'}" data-bulk-color="${c}"${c ? ` style="background:${CAL_COLOR_HEX[c]}"` : ''} title="${c ? ('Set ' + c) : 'Clear color'}" onclick="_calApplyBulkColor(event,'${c}')" disabled></button>`;
+        const sw = (c) => `<button type="button" class="cal-bulk-color-swatch${c ? '' : ' is-clear'}" data-bulk-color="${c}"${c ? ` style="background:${CAL_COLOR_HEX[c]}"` : ''} aria-label="${c ? ('Set ' + c) : 'Clear color'}" data-tip="${c ? ('Set ' + c) : 'Clear color'}" onclick="_calApplyBulkColor(event,'${c}')" disabled></button>`;
         return sw('') + CAL_COLORS.map(sw).join('');
     }
     /* Apply one colour (or clear) to every selected card at once. Mirrors the
@@ -791,7 +791,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const handler = ro ? '' : ` onclick="_calTogglePostPlatform(event,'${pid}','${k}')"`;
             const disabled = ro ? ' disabled' : '';
             const aria = `${p.label}${on ? ' (selected)' : ''}`;
-            return `<button type="button" class="cal-card-platform-btn${on ? ' is-active' : ''}" data-platform="${k}" data-platform-pid="${pid}" title="${_calEscAttr(aria)}" aria-label="${_calEscAttr(aria)}"${handler}${disabled}>${p.icon}</button>`;
+            return `<button type="button" class="cal-card-platform-btn${on ? ' is-active' : ''}" data-platform="${k}" data-platform-pid="${pid}" data-tip="${_calEscAttr(aria)}" aria-label="${_calEscAttr(aria)}"${handler}${disabled}>${p.icon}</button>`;
         }).join('');
         return `<div class="cal-card-platforms" data-platforms-strip="${pid}">${cells}</div>`;
     }
@@ -822,7 +822,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             btn.classList.toggle('is-active', on);
             const p = CAL_PLATFORM_BY_KEY[key];
             const aria = `${p.label}${on ? ' (selected)' : ''}`;
-            btn.setAttribute('title', aria);
+            btn.setAttribute('data-tip', aria);
             btn.setAttribute('aria-label', aria);
         });
         // Toggling YouTube while title review is on flips whether the title

@@ -5,6 +5,33 @@
     // (Insights, Dashboard, Analysis, Ads) from stored daily rows. Everything lives in one function so the many
     // small helpers stay out of the page's shared scope. It never writes anything.
     var ADS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/ads-hub-read';
+    // This standalone page does not load the main app's tooltip controller.
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        (function () {
+            var tip;
+            function hide() { if (tip) tip.remove(); }
+            function show(e) {
+                var el = e.target.closest && e.target.closest('#hubRoot [data-tip]');
+                hide();
+                if (!el || !el.dataset.tip || (e.type === 'focusin' && !e.target.matches(':focus-visible'))) return;
+                if (!tip) {
+                    tip = document.createElement('div');
+                    tip.className = 'ah-tip';
+                    tip.setAttribute('role', 'tooltip');
+                }
+                tip.textContent = el.dataset.tip;
+                document.body.appendChild(tip);
+                var r = el.getBoundingClientRect(), box = tip.getBoundingClientRect();
+                var left = Math.min(innerWidth - box.width - 6, r.left + (r.width - box.width) / 2);
+                tip.style.left = Math.max(6, left) + 'px';
+                tip.style.top = (r.top > box.height + 14 ? r.top - box.height - 8 : r.bottom + 8) + 'px';
+            }
+            ['mouseover', 'focusin'].forEach(function (type) { document.addEventListener(type, show); });
+            ['mouseout', 'focusout', 'pointerdown', 'scroll'].forEach(function (type) { document.addEventListener(type, hide, true); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+            window.addEventListener('resize', hide);
+        }());
+    }
     window.SvHubAds = (function () {
         /* Data loading, aggregation and formatting. No framework, no build step. */
         var AH = {};
@@ -263,8 +290,9 @@
             segs.forEach(function (sg) {
               sg.forEach(function (p) {
                 var isLast = p[2] === lastIdx && si === 0;
+                var label = AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]]));
                 out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (isLast ? 5 : 3.5) + '" fill="' + (isLast ? 'var(--ah-lime)' : s.color) + '" stroke="' + s.color + '" stroke-width="' + (isLast ? 1.5 : 0) + '"/>' +
-                  '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="12" fill="transparent"><title>' + AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]])) + '</title></circle>';
+                  '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="12" fill="transparent" role="img" aria-label="' + label + '" data-tip="' + label + '"></circle>';
               });
             });
           });
@@ -309,7 +337,7 @@
           var h = '<div class="chips"><button class="chip all' + (AH.state.campaign === 'all' ? ' on' : '') + '" data-act="camp" data-id="all">All campaigns</button>';
           ids.forEach(function (id) {
             var c = D.campaigns[id];
-            h += '<button class="chip' + (AH.state.campaign === id ? ' on' : '') + '" data-act="camp" data-id="' + id + '" title="' + AH.esc(c.name) + '"><span class="dot' + (AH.isActive(c.effective_status) ? ' act' : '') + '"></span>' + AH.esc(c.name) + '</button>';
+            h += '<button class="chip' + (AH.state.campaign === id ? ' on' : '') + '" data-act="camp" data-id="' + id + '" data-tip="' + AH.esc(c.name) + '"><span class="dot' + (AH.isActive(c.effective_status) ? ' act' : '') + '"></span>' + AH.esc(c.name) + '</button>';
           });
           return h + '</div>';
         };
@@ -323,7 +351,7 @@
 
         /* ---------------- Insights ---------------- */
         AH.granToggle = function () {
-          var g = AH.state.gran || 'auto', h = '<div class="toggle" title="How the chart is cut up">';
+          var g = AH.state.gran || 'auto', h = '<div class="toggle" data-tip="How the chart is cut up">';
           [['auto', 'Auto'], ['day', 'Day'], ['week', 'Week'], ['month', 'Month']].forEach(function (x) { h += '<button data-act="gran" data-g="' + x[0] + '" class="' + (g === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; });
           return h + '</div>';
         };
@@ -442,7 +470,7 @@
             return '<th data-act="sort" data-id="' + c[0] + '" class="' + (c[0] === sc[0] ? 'sorted' : '') + '">' + c[1] + (c[0] === sc[0] ? (A.dir < 0 ? ' ▼' : ' ▲') : '') + '</th>';
           }).join('') + '</tr></thead><tbody>';
           list.forEach(function (o) {
-            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" title="' + AH.esc(o.name) + '">' + AH.esc(o.name) + (o.sub ? '<div class="sub">' + AH.esc(o.sub) + '</div>' : '') + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + (mixed ? '<div class="sub">' + AH.esc(D.campaigns[g[o.id][0].campaign_id].result_label) + '</div>' : '') + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td></tr>';
+            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" data-tip="' + AH.esc(o.name) + '">' + AH.esc(o.name) + (o.sub ? '<div class="sub">' + AH.esc(o.sub) + '</div>' : '') + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + (mixed ? '<div class="sub">' + AH.esc(D.campaigns[g[o.id][0].campaign_id].result_label) + '</div>' : '') + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td></tr>';
           });
           if (!list.length) h += '<tr><td colspan="8" style="text-align:center;color:var(--ah-mute);padding:24px">Nothing spent in this period.</td></tr>';
           else h += '<tr class="tot"><td>Total</td><td></td><td class="ah-num">' + AH.money(tot.spend) + '</td><td class="ah-num">' + AH.int(tot.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(tot)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(tot)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.int(tot.results)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.money(AH.derived.cpr(tot))) + '</td></tr>';

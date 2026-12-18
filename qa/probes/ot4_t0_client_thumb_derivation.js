@@ -38,7 +38,7 @@ const DRIVE_ID = '1AbC_ot4-fake-file-id-' + TS;
       const card = [...document.querySelectorAll('.cal-review-card')].find(x => (x.querySelector('.kcard-title') || {}).textContent === n);
       if (!card) return false;
       const warn = card.querySelector('.cal-mini-drive-warn');
-      if (warn) return { state: 'announced-warn', title: warn.getAttribute('title') || '' };
+      if (warn) return { state: 'announced-warn', title: warn.getAttribute('data-tip') || '' };
       const img = card.querySelector('.kcard-thumb img');
       if (img && img.complete && img.naturalWidth > 0) return { state: 'image-loaded', src: img.src };
       return false;

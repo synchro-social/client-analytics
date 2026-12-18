@@ -657,7 +657,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
        instead. Built from the day Today already read: no extra wait. */
     function _tdyClientChip(c, also) {
         const label = 'Open ' + c.name + ' in Calendar';
-        return `<button type="button" class="tdy-cl${also ? ' also' : ''}" data-k="cl:${_calEscAttr(c.slug)}" title="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}" onclick="_tdyOpenClient(${_calEscAttr(JSON.stringify(c.slug))})">${_tdyAvatar(c.slug, c.name)}<span class="tdy-cl-n">${_calEsc(c.name)}</span></button>`;
+        return `<button type="button" class="tdy-cl${also ? ' also' : ''}" data-k="cl:${_calEscAttr(c.slug)}" data-tip="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}" onclick="_tdyOpenClient(${_calEscAttr(JSON.stringify(c.slug))})">${_tdyAvatar(c.slug, c.name)}<span class="tdy-cl-n">${_calEsc(c.name)}</span></button>`;
     }
     function _tdyClientsHtml(d) {
         const m = d && d.mine;

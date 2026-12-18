@@ -158,10 +158,10 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             el.className = 'cal-name-sync is-' + marker;
             if (marker === 'syncing') {
                 el.textContent = 'Name syncing…';
-                el.title = 'Copying the new name to the linked sub-issues.';
+                el.dataset.tip = 'Copying the new name to the linked sub-issues.';
             } else {
                 el.textContent = '';
-                el.title = 'Couldn’t copy the new name to the linked sub-issues.';
+                el.dataset.tip = 'Couldn’t copy the new name to the linked sub-issues.';
                 const label = document.createElement('span');
                 label.textContent = 'Name didn’t sync · ';
                 const btn = document.createElement('button');
@@ -338,7 +338,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const editing = !!(d && _prodTitleEdit && String(_prodTitleEdit.id) === String(d.id) && !pending);
         return '<h1 class="prod-detail-title prod-title-editable' + (pending ? ' is-saving' : '') + '" tabindex="0" role="button"'
             + (pending ? ' aria-busy="true"' : '')
-            + ' data-prod-title-edit="' + _calEscAttr(d.id) + '" title="Rename"'
+            + ' data-prod-title-edit="' + _calEscAttr(d.id) + '" data-prod-tip="Rename"'
             + ' onclick="_prodTitleEditStart(this)"'
             + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();_prodTitleEditStart(this)}">'
             + (editing ? _prodTitleEditInner(d) : _calEsc(title)) + '</h1>';

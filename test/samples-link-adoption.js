@@ -233,7 +233,7 @@ const LIVE_SHAPE = () => [{
   const withIds = { video_deliverable_id: 'del_vid', graphic_deliverable_id: 'del_gra' };
   ok(/prod=1&(?:amp;)?d=del_vid#production/.test(slot(withIds, 'video')) && /prod=1&(?:amp;)?d=del_gra#production/.test(slot(withIds, 'graphic')),
   'both components render an open-in-Production link built from the deliverable id');
-  ok(/title="Open video"/.test(slot(withIds, 'video')) && /title="Open thumbnail"/.test(slot(withIds, 'graphic')),
+  ok(/data-tip="Open video"/.test(slot(withIds, 'video')) && /data-tip="Open thumbnail"/.test(slot(withIds, 'graphic')),
   'the video and thumbnail buttons carry their own tooltips');
   const fromCard = slot({ id: 'card-9', video_deliverable_id: 'del_vid' }, 'video');
   ok(/from=samples&(?:amp;)?card=card-9&(?:amp;)?cslug=fixture/.test(fromCard),

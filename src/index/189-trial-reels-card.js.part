@@ -146,8 +146,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const k = _trlLinkState[pid + '|' + v.letter];
         // A version the client dropped keeps "Client dropped": the team takes it off the card either way (Trialtest).
         if (!k || !v.frame_url || k.url !== String(v.frame_url) || ['dropped', 'lost', 'winner'].includes(v.status) || v.client_pass_at) return '';
-        if (k.state === 'expired') return '<span class="trl-lab" data-l="link not found" title="This link does not open a video. Paste the right link for ' + _trlW() + _calEscAttr(v.letter) + '.">link not found</span>';
-        if (k.state === 'permission_denied') return '<span class="trl-lab" data-l="no access" title="This link asks for a sign-in. Share it so anyone with the link can view it.">no access</span>';
+        if (k.state === 'expired') return '<span class="trl-lab" data-l="link not found" data-tip="This link does not open a video. Paste the right link for ' + _trlW() + _calEscAttr(v.letter) + '.">link not found</span>';
+        if (k.state === 'permission_denied') return '<span class="trl-lab" data-l="no access" data-tip="This link asks for a sign-in. Share it so anyone with the link can view it.">no access</span>';
         return '';
     }
     const _trlBusy = new Set();  // pid|action in flight
@@ -863,24 +863,24 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const busy = (_trlPending[pid] || []).length ? ' aria-busy="true"' : '';
         const row = '<div class="cal-link-field has-link cal-link-post trl-main' + (open ? ' trl-open' : '') + '" data-pid-wrap="' + p + '" data-fld-wrap="asset_url"' + busy + '>'
             + (sel && !sel.on_card
-                ? (selLink ? '<a class="cal-link-pill-open" href="' + _calEscAttr(selLink) + '" target="_blank" rel="noopener noreferrer" title="Open Version ' + _calEscAttr(sel.letter) + ' (' + _calEscAttr(selWords) + ')" aria-label="Open Version ' + _calEscAttr(sel.letter) + ', ' + _calEscAttr(selWords) + '">' : '<span class="cal-link-pill-open" title="No link yet for Version ' + _calEscAttr(sel.letter) + '">') + ext
+                ? (selLink ? '<a class="cal-link-pill-open" href="' + _calEscAttr(selLink) + '" target="_blank" rel="noopener noreferrer" data-tip="Open Version ' + _calEscAttr(sel.letter) + ' (' + _calEscAttr(selWords) + ')" aria-label="Open Version ' + _calEscAttr(sel.letter) + ', ' + _calEscAttr(selWords) + '">' : '<span class="cal-link-pill-open" data-tip="No link yet for Version ' + _calEscAttr(sel.letter) + '">') + ext
                     + '<span class="cal-link-label"><span class="trl-main-label">' + _calEsc(main) + '</span>' + selState + '</span>' + (selLink ? '</a>' : '</span>')
-                : '<button type="button" class="cal-link-pill-open" onclick="_calOpenLink(\'' + p + '\',\'asset_url\')" title="' + _calEscAttr((ext ? 'Open the video' : 'No video link yet') + (tiny.words ? '. ' + tiny.words : '')) + '"'
+                : '<button type="button" class="cal-link-pill-open" onclick="_calOpenLink(\'' + p + '\',\'asset_url\')" data-tip="' + _calEscAttr((ext ? 'Open the video' : 'No video link yet') + (tiny.words ? '. ' + tiny.words : '')) + '"'
                     + (tiny.words ? ' aria-label="' + _calEscAttr(main + '. ' + tiny.words + '. ' + (ext ? 'Open the video' : 'No video link yet')) + '"' : '') + '>' + ext
                     + '<span class="cal-link-label"><span class="trl-main-label">' + _calEsc(main) + '</span>'
                     + (sel ? selState : tiny.html ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '') + '</span></button>')
 
-            + (tiny.trophy && !(shape && shape.trial_only === true) ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
-            + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
+            + (tiny.trophy && !(shape && shape.trial_only === true) ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" data-tip="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
+            + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" data-tip="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
             // Item 7: a trial card keeps working for everyone; only the listed staff reach the menu that turns it off.
             + (won ? '' : svTrialMenuBtnHtml(post))
             // Item 7: a trial card keeps working for everyone; only the listed staff may switch it off.
-            + (v2bar ? (_trlVersionsItems(post, shape).length ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop a version or bring one back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>' : '')
-                : won ? '' : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
+            + (v2bar ? (_trlVersionsItems(post, shape).length ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop a version or bring one back" data-tip="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>' : '')
+                : won ? '' : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" data-tip="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
             + (won ? '' : shape.rules === 'v2' && _trlFieldsOn(post)
-                ? '<button type="button" class="cal-link-edit trl-pencil" onclick="event.stopPropagation();svTrialPencil(\'' + p + '\')" title="' + _calEscAttr(_trlPencilWords(post, shape)) + '" aria-label="' + _calEscAttr(_trlPencilWords(post, shape)) + '">' + parts.pencil + '</button>'
-                : '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>')
+                ? '<button type="button" class="cal-link-edit trl-pencil" onclick="event.stopPropagation();svTrialPencil(\'' + p + '\')" data-tip="' + _calEscAttr(_trlPencilWords(post, shape)) + '" aria-label="' + _calEscAttr(_trlPencilWords(post, shape)) + '">' + parts.pencil + '</button>'
+                : '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" aria-label="Edit the link on the card" data-tip="Edit the link on the card">' + parts.pencil + '</button>')
             + parts.input + '</div>';
         if (open && v2bar) {
             const ed = _trlEditing[pid];
@@ -911,7 +911,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // pencil, a version is added with the + beside the tabs, and the Frame.io folder is the +'s second choice.
         const items = _trlVersionsItems(post, shape).map(it => {
             const l = _calEscAttr(it.letter), what = it.what;
-            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (it.off ? ' disabled title="' + _calEscAttr(it.off) + '"' : '')
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (it.off ? ' disabled data-tip="' + _calEscAttr(it.off) + '"' : '')
                 + ' onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + l + '\')">' + _calEsc(it.label) + '</button>';
         });
         if (!items.length) return;
@@ -1154,9 +1154,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                         + ' data-pid="' + tp + '" data-letter="' + tl + '" data-k="thumbnail_url" aria-label="' + _calEscAttr('Thumbnail link for Version ' + sel.letter) + '" onkeydown="svTrialFieldKey(event,this)" onblur="svTrialFieldSave(this)"></div>'
                         + (_trlFieldEdit[pid].err ? '<div class="trl-thumb-err trl-thumb-view" role="alert">' + _calEsc(_trlFieldEdit[pid].err) + '</div>' : '')
                     : '<div class="cal-link-field has-link ' + kind + ' trl-thumb-view">'
-                        + (useT ? '<a class="cal-link-pill-open" href="' + _calEscAttr(useT) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(say) + '" aria-label="' + _calEscAttr(say) + '">' : '<span class="cal-link-pill-open" title="' + _calEscAttr(say) + '">')
+                        + (useT ? '<a class="cal-link-pill-open" href="' + _calEscAttr(useT) + '" target="_blank" rel="noopener noreferrer" data-tip="' + _calEscAttr(say) + '" aria-label="' + _calEscAttr(say) + '">' : '<span class="cal-link-pill-open" data-tip="' + _calEscAttr(say) + '">')
                         + ico + '<span class="cal-link-label">Thumbnail</span>' + (useT ? '</a>' : '</span>')
-                        + '<button type="button" class="cal-link-edit trl-thumb-edit" title="' + _calEscAttr(penSay) + '" aria-label="' + _calEscAttr(penSay) + '" onclick="event.stopPropagation();svTrialThumbEdit(\'' + tp + '\',\'' + tl + '\')">' + pen + '</button></div>');
+                        + '<button type="button" class="cal-link-edit trl-thumb-edit" data-tip="' + _calEscAttr(penSay) + '" aria-label="' + _calEscAttr(penSay) + '" onclick="event.stopPropagation();svTrialThumbEdit(\'' + tp + '\',\'' + tl + '\')">' + pen + '</button></div>');
             }
             const cap = card.querySelector('.cal-cap-wrap');
             const words = String((sel.effective && sel.effective.caption) || sel.caption || post.caption || '');
@@ -1474,14 +1474,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         let slot = '', pick = '';
         if (row) {
             const st = row.status;
-            if (st === 'queued') slot = '<span class="trm-chip trm-queued" role="status" title="Waiting for the bot"><span class="trm-dot"></span>Queued</span>';
-            else if (st === 'working') slot = '<span class="trm-chip trm-working" role="status" title="Making the versions, about 10 minutes"><span class="trm-dot"></span>Making</span>';
+            if (st === 'queued') slot = '<span class="trm-chip trm-queued" role="status" data-tip="Waiting for the bot"><span class="trm-dot"></span>Queued</span>';
+            else if (st === 'working') slot = '<span class="trm-chip trm-working" role="status" data-tip="Making the versions, about 10 minutes"><span class="trm-dot"></span>Making</span>';
             else if (st === 'done') slot = row.result_link
-                ? '<a class="trm-chip trm-done" role="status" href="' + _calEscAttr(row.result_link) + '" target="_blank" rel="noopener noreferrer" title="Open the trial reels in Frame"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready ' + TRL_GO + '</a>'
+                ? '<a class="trm-chip trm-done" role="status" href="' + _calEscAttr(row.result_link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the trial reels in Frame" data-tip="Open the trial reels in Frame"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready ' + TRL_GO + '</a>'
                 : '<span class="trm-chip trm-done" role="status"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready</span>';
             else {
-                slot = '<span class="trm-chip trm-failed" role="status" title="' + _calEscAttr((row.error || 'Something went wrong.') + ' Tell Sidney.') + '"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v5M7 10.6v.4"/></svg>Failed</span>';
-                pick = '<div class="trm-failrow"><span class="trm-failtxt"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></span><button type="button" class="trm-retry" onclick="svTrialMakeRetry(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + ' title="Ask for the same trial reels again">Try again</button></div>';
+                slot = '<span class="trm-chip trm-failed" role="status" data-tip="' + _calEscAttr((row.error || 'Something went wrong.') + ' Tell Sidney.') + '"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v5M7 10.6v.4"/></svg>Failed</span>';
+                pick = '<div class="trm-failrow"><span class="trm-failtxt"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></span><button type="button" class="trm-retry" onclick="svTrialMakeRetry(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + ' data-tip="Ask for the same trial reels again">Try again</button></div>';
             }
         } else {
             slot = '';
@@ -1591,7 +1591,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // A v2 trial card's strip is the entry; the button is for every other card.
         if (shape && shape.enabled && shape.rules === 'v2' && _trlTabsOn(post, shape)) return '';
         const on = !!(shape && shape.enabled);
-        return '<button type="button" class="trl-menu-btn' + (on ? ' on' : '') + '" aria-haspopup="menu" aria-expanded="false" aria-label="Trial menu" title="Trial menu (trial reels: ' + (on ? 'on' : 'off') + ')"'
+        return '<button type="button" class="trl-menu-btn' + (on ? ' on' : '') + '" aria-haspopup="menu" aria-expanded="false" aria-label="Trial menu" data-tip="Trial menu (trial reels: ' + (on ? 'on' : 'off') + ')"'
             + ' onclick="event.stopPropagation();svTrialMainMenu(event,\'' + _calEscAttr(post.id) + '\',this)">' + TRM_ICON + TRL_CHEV + '</button>';
     }
     function svTrialMainMenu(event, pid, btn) {
@@ -1840,7 +1840,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const cells = TRL_PARTS.map(([part, label]) => {
                 const word = _trlPartWord(v, part), borrowed = _trlInherits(shape, v, part);
                 const onTrial = v.status === 'on trial' && word === 'Approved';
-                return '<td data-l="' + _calEscAttr(onTrial ? 'on-trial' : _calStatusSlug(word)) + '" title="' + _calEscAttr(label + ': ' + (onTrial ? 'Trial' : word) + (borrowed ? ' (follows Version A)' : '')) + '">'
+                return '<td data-l="' + _calEscAttr(onTrial ? 'on-trial' : _calStatusSlug(word)) + '" data-tip="' + _calEscAttr(label + ': ' + (onTrial ? 'Trial' : word) + (borrowed ? ' (follows Version A)' : '')) + '">'
                     + _calEsc(onTrial ? 'Trial' : (TRL_SHORT[word] || word)) + (borrowed ? '<span class="trl-grid-a">·A</span>' : '') + '</td>';
             }).join('');
             const life = v.client_pass_at ? 'Client: not this one' : v.status === 'on trial' ? 'Trial' : '';
@@ -1939,7 +1939,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const blocked = noLink && TRL_STATUS_REVIEW.includes(s);
             const word = _calEscAttr(s);
             return '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + (s === cur ? ' active' : '') + '"'
-                + (blocked ? ' disabled title="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : '')
+                + (blocked ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : '')
                 + ' onclick="svTrialPartPick(\'' + p + '\',\'' + l + '\',\'' + part + '\',\'' + word + '\')">' + _calEsc(s) + '</button>';
         }).join('');
         document.body.appendChild(menu);
@@ -2081,7 +2081,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         menu.setAttribute('role', 'menu');
         menu.innerHTML = _calStatusMenuTitleHtml('Pick the winner') + (shape.versions || []).filter(v => v.status === 'on trial').map(v => {
             const ok = can.includes(v), l = _calEscAttr(v.letter), pp = _calEscAttr(pid);
-            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled title="' + _calEscAttr('Version ' + v.letter + ' has a part that is not approved') + '"')
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled data-tip="' + _calEscAttr('Version ' + v.letter + ' has a part that is not approved') + '"')
                 + ' onclick="svTrialPickV2(\'' + pp + '\',\'' + l + '\')">Version ' + _calEsc(v.letter) + '</button>';
         }).join('');
         document.body.appendChild(menu);
@@ -2247,7 +2247,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         menu.innerHTML = _calStatusMenuTitleHtml('Turn the trial off: which version stays on the card?') + vs.sort((a, b) => (a.letter === cardLetter ? -1 : b.letter === cardLetter ? 1 : a.letter.localeCompare(b.letter))).map(v => {
             const ok = !shape.scheduled_at || ['video', 'thumbnail', 'caption'].every(x => _trlPartWord(v, x) === 'Approved');
             const l = _calEscAttr(v.letter);
-            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled title="Version ' + l + ' is not approved yet"')
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled data-tip="Version ' + l + ' is not approved yet"')
                 + ' onclick="svTrialOffPick(\'' + p + '\',\'' + l + '\')">' + (v.letter === cardLetter ? 'Keep Version ' + _calEsc(v.letter) + ' (on the card)' : 'Version ' + _calEsc(v.letter)) + '</button>';
         }).join('');
         document.body.appendChild(menu);
@@ -2309,10 +2309,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     + (dr ? ' aria-invalid="true" aria-describedby="trl-err-' + p + '"' : '')
                     + ' onkeydown="svTrialLinkKey(event,this)" onblur="svTrialLinkSave(this)" aria-label="Frame.io link for ' + _trlW() + l + '"></div>' + _trlErrHtml(pid, dr);
             }
-            const link = v.frame_url ? '<a class="trl-go" href="' + _calEscAttr(v.frame_url) + '" target="_blank" rel="noopener noreferrer" title="Open ' + _trlW() + l + '">' + TRL_GO + '</a>' : '';
+            const link = v.frame_url ? '<a class="trl-go" href="' + _calEscAttr(v.frame_url) + '" target="_blank" rel="noopener noreferrer" aria-label="Open ' + _trlW() + l + '" data-tip="Open ' + _trlW() + l + '">' + TRL_GO + '</a>' : '';
             // The name opens the version too, not only the small icon (owner, 2026-10-27). A version dropped before its
             // link was pasted asks for no link (Trialtest, 2026-10-28).
-            const name = v.frame_url ? '<a class="trl-l trl-name" href="' + _calEscAttr(v.frame_url) + '" target="_blank" rel="noopener noreferrer" title="Open ' + _trlW() + l + '">' + _trlW() + _calEsc(v.letter) + '</a>'
+            const name = v.frame_url ? '<a class="trl-l trl-name" href="' + _calEscAttr(v.frame_url) + '" target="_blank" rel="noopener noreferrer" data-tip="Open ' + _trlW() + l + '">' + _trlW() + _calEsc(v.letter) + '</a>'
                 : '<span class="trl-l">' + _trlW() + _calEsc(v.letter) + '</span>' + (v.status === 'dropped' ? '' : '<button type="button" class="trl-paste" onclick="svTrialEdit(\'' + p + '\',\'' + l + '\')">Paste the Frame.io link</button>');
             // A version the server has not taken yet says so, not "waiting" (Trialeyes E7, 2026-10-29).
             const label = v._saving ? '<span class="trl-lab" data-l="saving" role="status">saving…</span>'
@@ -2320,15 +2320,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     : svTrialLabelShown(vs, v) ? svTrialLabelHtml(v.status, v) : '<span class="trl-lab-gap"></span>');
             const decided = ['on trial', 'winner', 'lost'].includes(v.status);
             const tools = '<span class="trl-tools">'
-                + (v.frame_url ? '<button type="button" class="trl-ico" title="Change the link" aria-label="Change the link of ' + _trlW() + l + '" onclick="svTrialEdit(\'' + p + '\',\'' + l + '\')">' + TRL_PENCIL + '</button>' : '')
+                + (v.frame_url ? '<button type="button" class="trl-ico" data-tip="Change the link" aria-label="Change the link of ' + _trlW() + l + '" onclick="svTrialEdit(\'' + p + '\',\'' + l + '\')">' + TRL_PENCIL + '</button>' : '')
                 // Default (b): the new cut sits at the same Frame.io link, so it is said, not pasted (hover only).
-                + (v.status === 'change asked' && v.frame_url ? '<button type="button" class="trl-ico" title="New cut ready" aria-label="New cut of ' + _trlW() + l + ' ready" onclick="svTrialNewCut(\'' + p + '\',\'' + l + '\')">' + TRL_NEWCUT + '</button>' : '')
+                + (v.status === 'change asked' && v.frame_url ? '<button type="button" class="trl-ico" data-tip="New cut ready" aria-label="New cut of ' + _trlW() + l + ' ready" onclick="svTrialNewCut(\'' + p + '\',\'' + l + '\')">' + TRL_NEWCUT + '</button>' : '')
                 + (!decided && _trlV2CardLetter(shape) !== v.letter && (!v.on_card || _trlNextLive(vs, v.letter)) ? (v.status === 'dropped'
-                    ? '<button type="button" class="trl-ico" title="Bring back" aria-label="Bring back ' + _trlW() + l + '" onclick="svTrialDrop(\'' + p + '\',\'' + l + '\',true)">' + TRL_BACK + '</button>'
-                    : '<button type="button" class="trl-ico" title="Drop this version" aria-label="Drop ' + _trlW() + l + '" onclick="svTrialDrop(\'' + p + '\',\'' + l + '\',false)">' + TRL_DROP + '</button>') : '')
+                    ? '<button type="button" class="trl-ico" data-tip="Bring back" aria-label="Bring back ' + _trlW() + l + '" onclick="svTrialDrop(\'' + p + '\',\'' + l + '\',true)">' + TRL_BACK + '</button>'
+                    : '<button type="button" class="trl-ico" data-tip="Drop this version" aria-label="Drop ' + _trlW() + l + '" onclick="svTrialDrop(\'' + p + '\',\'' + l + '\',false)">' + TRL_DROP + '</button>') : '')
                 + '</span>';
             const pick = up && v.status === 'on trial'
-                ? '<button type="button" class="trl-pick" title="Make this the winner" aria-label="Make this the winner" onclick="svTrialPick(\'' + p + '\',\'' + l + '\')">' + TRL_TROPHY + '</button>' : '';
+                ? '<button type="button" class="trl-pick" data-tip="Make this the winner" aria-label="Make this the winner" onclick="svTrialPick(\'' + p + '\',\'' + l + '\')">' + TRL_TROPHY + '</button>' : '';
             return '<div class="trl-v' + (v.status === 'dropped' ? ' trl-dropped' : '') + '">' + link + name + tools + label + pick + '</div>'
                 + (v.status === 'dropped' ? '' : _trlFieldsHtml(pid, v) + _trlElsewhereHtml(pid, v.frame_url));
         }).join('');
@@ -2734,7 +2734,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const follows = !blocked && held.includes(s);
             const word = _calEscAttr(s);
             return '<button type="button" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + (s === v.card_status ? ' active' : '') + '"'
-                + (blocked ? ' disabled title="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : follows ? ' disabled title="' + _calEscAttr(TRL_ERRORS.status_follows_card) + '"' : '')
+                + (blocked ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : follows ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.status_follows_card) + '"' : '')
                 + ' onclick="svTrialStatusPick(\'' + p + '\',\'' + l + '\',\'' + word + '\')">' + _calEsc(s) + '</button>';
         }).join('') + (noLink ? '<div class="cal-fld-status-note">' + _calEsc(TRL_ERRORS.version_has_no_link) + '</div>' : '')
             + (held.length ? '<div class="cal-fld-status-note">' + _calEsc(TRL_ERRORS.status_follows_card) + '</div>' : '');
@@ -2800,7 +2800,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const img = pic ? '<img class="trl-f-img" alt="" src="' + _calEscAttr(pic) + '" loading="lazy" onerror="this.hidden=true">' : '';
             const body = '<span class="trl-f-k">' + word + '</span>' + img + '<span class="trl-f-v' + (own ? '' : ' trl-f-same') + '">' + _calEsc(shown) + '</span>';
             return frozen ? '<span class="trl-f">' + body + '</span>'
-                : '<button type="button" class="trl-f" title="' + _calEscAttr(own || (_trlW() + v.letter + ' uses the card\'s ' + word.toLowerCase())) + '"'
+                : '<button type="button" class="trl-f" data-tip="' + _calEscAttr(own || (_trlW() + v.letter + ' uses the card\'s ' + word.toLowerCase())) + '"'
                     + ' onclick="svTrialFieldEdit(\'' + p + '\',\'' + l + '\',\'' + k + '\')">' + body + '</button>';
         };
         return '<div class="trl-fields">' + one('thumbnail_url', 'Thumbnail') + one('caption', 'Caption') + '</div>';
@@ -3149,7 +3149,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             })));
             const thumb = f.thumbnail_url ? '<img class="trl-imp-thumb" alt="" loading="lazy" src="' + _calEscAttr(f.thumbnail_url) + '" onerror="this.hidden=true">' : '<span class="trl-imp-thumb" aria-hidden="true"></span>';
             const meta = f.processing ? 'Still processing in Frame' : _trlImpDuration(f.duration_seconds);
-            return '<div class="trl-imp-row">' + thumb + '<div class="trl-imp-text"><div class="trl-imp-name" title="' + _calEscAttr(f.name || '') + '">' + _calEsc(f.name || 'Untitled video') + '</div>'
+            return '<div class="trl-imp-row">' + thumb + '<div class="trl-imp-text"><div class="trl-imp-name" data-tip="' + _calEscAttr(f.name || '') + '">' + _calEsc(f.name || 'Untitled video') + '</div>'
                 + (meta ? '<div class="trl-imp-meta">' + _calEsc(meta) + '</div>' : '') + '</div>'
                 + '<div class="trl-imp-pick" data-file="' + _calEscAttr(f.file_id) + '">' + _svSelectHtml('trlImpPick' + i, items, pick, 'Skip', { disabled: !!f.processing || st.busy, onchange: 'svTrialImportPick(' + i + ',this.value)' }) + '</div></div>';
         }).join('');

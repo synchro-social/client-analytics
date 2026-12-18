@@ -4,7 +4,7 @@
  * Real browser, fully offline, the shared mocked backend of review-stage-browser.js (fictional client, cards, people).
  *
  *   - a hard refresh on #kasper never shows the SyncView header, the generic skeleton, the old Kasper page or the
- *     review page's grey tiles: a still screen first (the curtain), then the finished review page in one step;
+ *     review page's grey tiles: a loading frame first (the curtain), then the finished review page in one step;
  *   - the header lives in a side panel on the left, opened by the button in the thin rail; Escape, a click outside
  *     and a click on a nav item close it;
  *   - leaving Kasper's tab brings the normal header back at the top, coming back hides it again;
@@ -31,11 +31,28 @@ const FRAMES = () => {
     const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot;
     const app = r && r.getElementById('rsApp');
     const body = document.getElementById('kasperReviewBody');
+    const box = el => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return [b.left, b.top, b.right, b.bottom].map(Math.round);
+    };
     window.__frames.push({
       t: Math.round(performance.now()),
       header: vis(document.querySelector('header.header')),
       panelOpen: de.classList.contains('sv-kpanel-open'),
       curtainUp,
+      tabIcons: curtainUp && Array.from(curtain.querySelectorAll('.sv-kc-tab:not(.sv-kc-more) svg')).filter(vis).length,
+      player: box(curtainUp ? curtain.querySelector('.sv-kc-clip') : r?.querySelector('.fv-player')),
+      art: curtainUp && Array.from(curtain.querySelectorAll('.sv-kc-preview svg')).filter(vis).length,
+      motion: curtainUp && ['.sv-kc-thumb', '.sv-kc-preview > div', '.sv-kc-input'].every(sel => {
+        const tile = Array.from(curtain.querySelectorAll(sel)).find(vis);
+        return tile && getComputedStyle(tile, '::after').animationName === 'sv-shimmer-sweep';
+      }),
+      // This base is also the permanent visible color when motion is reduced.
+      tone: curtainUp && ['.sv-kc-chat', '.sv-kc-input'].map(s => getComputedStyle(curtain.querySelector(s)).backgroundColor),
+      stageTop: curtainUp ? curtain.querySelector('.sv-kc-stage')?.getBoundingClientRect().top : r?.querySelector('.card')?.getBoundingClientRect().top,
+      card: box(curtainUp ? curtain.querySelector('.sv-kc-stage') : r?.querySelector('.card')),
+      chat: box(curtainUp ? curtain.querySelector('.sv-kc-chat') : r?.querySelector('.chat')),
       curtainEl: !!curtain,
       mainShown,
       stageUp: !!(h && !h.hidden && r && r.querySelectorAll('.pn, #stepper > *').length),
@@ -71,39 +88,139 @@ async function hardRefresh(browser, origin, o) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    for (const [w, h] of [[1440, 900], [1280, 800]]) {
+    for (const [w, h] of [[1440, 900], [1280, 800], [1359, 800], [1360, 800], [1024, 768], [960, 842]]) {
       console.log('--- hard refresh on #kasper, ' + w + ' x ' + h + ' ---');
       const t = await hardRefresh(browser, origin, { width: w, height: h });
       const F = await t.page.evaluate(() => window.__frames);
       const firstMain = F.findIndex(f => f.mainShown);
-      console.log('     frames: ' + F.length + ', still screen from frame ' + F.findIndex(f => f.curtainUp) + ', page shown from frame ' + firstMain + ' (' + (F[firstMain] ? F[firstMain].t : '-') + ' ms)');
-      // A frame painted before the parser reaches the still screen shows only the page colour (the header is already
-      // tucked away by then); from the first frame that has it, the still screen is up.
+      console.log('     frames: ' + F.length + ', loading frame from frame ' + F.findIndex(f => f.curtainUp) + ', page shown from frame ' + firstMain + ' (' + (F[firstMain] ? F[firstMain].t : '-') + ' ms)');
+      // A frame painted before the parser reaches the loading frame shows only the page colour (the header is already
+      // tucked away by then); from the first frame that has it, the loading frame is up.
       const firstCurtain = F.findIndex(f => f.curtainEl);
-      expect(F.length > 5 && firstCurtain >= 0 && F[firstCurtain].curtainUp && F.slice(0, firstCurtain).every(f => !f.header && !f.mainShown), w + ': the first frames are the still screen (or the bare page colour before it is parsed), not the app');
+      const waiting = F.filter(f => f.curtainUp);
+      expect(waiting.length && waiting.every(f => f.tabIcons === 2 && f.art === (w >= 1360 ? 3 : 1) && f.motion),
+        w + ': real inline icons and moving placeholders in all three areas from the first board frame');
+      expect(Math.abs(waiting[0]?.stageTop - F[firstMain]?.stageTop) <= 1, w + ': the stage top edge stays put');
+      for (const key of ['card', 'chat']) {
+        const from = waiting[0]?.[key], to = F[firstMain]?.[key];
+        expect(from && to && from.every((v, i) => Math.abs(v - to[i]) <= 1),
+          w + ': the ' + key + ' keeps all four edges (' + from + ' to ' + to + ')');
+      }
+      expect(F.length > 5 && firstCurtain >= 0 && F[firstCurtain].curtainUp && F.slice(0, firstCurtain).every(f => !f.header && !f.mainShown), w + ': the first frames are the loading frame (or the bare page colour before it is parsed), not the app');
       expect(!F.some(f => f.header && !f.panelOpen), w + ': the SyncView header is never on screen during the boot');
       expect(firstMain > 0 && F[firstMain].stageUp, w + ': the page appears with the review page already drawn');
       const bad = F.filter(f => f.mainShown && (f.grey || f.skeleton || f.oldList || !f.stageUp));
       expect(bad.length === 0, w + ': once the page shows, no skeleton, grey tiles or old page on any frame (' + bad.length + ' frames: ' + JSON.stringify(bad[0] || null) + ')');
-      expect(F.slice(firstMain).every(f => f.mainShown), w + ': the page never goes back under the still screen once shown');
+      expect(F.slice(firstMain).every(f => f.mainShown), w + ': the page never goes back under the loading frame once shown');
+      const order = await t.page.evaluate(() => {
+        const root = document.getElementById('svReviewStage').shadowRoot;
+        const box = selector => root.querySelector(selector)?.getBoundingClientRect();
+        const ask = box('[data-chg="video"]'), ok = box('[data-ok="video"]');
+        return ask && ok && ask.right <= ok.left && Math.abs(ask.top - ok.top) <= 1;
+      });
+      expect(order, w + ': Request change and Approve stay together in reading order');
       const c = await cls(t.page);
       expect(/\bsv-kpage\b/.test(c) && !/\bsv-kboot\b/.test(c), w + ': the page is marked as Kasper\'s own and the boot screen is gone (' + c + ')');
       expect(t.errors.length === 0, w + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
 
-    console.log('--- an empty queue: the still screen gives way to "All caught up", not to a skeleton ---');
+    for (const board of ['rocio', 'alfred']) {
+      const t = await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, linkedParts: true, mergeComments: true, width: 1440, height: 900, dark: true });
+      for (const c of t.state.cards) {
+        c.status = board === 'rocio' ? 'Rocio Approval' : 'Alfred Review';
+        c.graphic_status = c.status;
+        c.caption_status = c.video_status = board === 'rocio' ? 'Approved' : c.status;
+        c.graphic_url = c.thumbnail_url;
+      }
+      if (board === 'alfred') await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.page.addInitScript(FRAMES);
+      await t.page.addInitScript(name => {
+        const timer = setInterval(() => { if (typeof wlMergeClientsFromSheet === 'function') { wlMergeClientsFromSheet([name]); clearInterval(timer); } }, 10);
+      }, CLIENT);
+      await t.page.goto(origin + '/index.html?board=' + board + '#kasper', { waitUntil: 'domcontentloaded' });
+      await stageUp(t.page);
+      await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
+      const F = await t.page.evaluate(() => window.__frames);
+      const first = F.find(f => f.curtainUp);
+      expect(first && !!first.art && first.motion === (board !== 'alfred'), board + ': artwork on first frame, follows reduced motion');
+      expect(first && first.header === (board === 'alfred'), board + ': keeps the correct header');
+      const [panel, hint] = first.tone.map(rgb => rgb.match(/\d+/g).slice(0, 3).map(Number));
+      expect(hint.every((v, i) => v >= panel[i] + 14), board + ': dark shapes stand out from the panel before the sweep starts');
+      expect(!t.errors.length, board + ': no page errors');
+      await t.ctx.close();
+    }
+
+    console.log('--- an empty queue: the loading frame gives way to "All caught up", not to a skeleton ---');
     {
       const t = await hardRefresh(browser, origin, { empty: true, state: { cards: [], upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
       const F = await t.page.evaluate(() => window.__frames);
       const firstMain = F.findIndex(f => f.mainShown);
       const caught = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage')?.shadowRoot; return /All caught up/.test(((r && r.textContent) || '') + document.getElementById('mainWrap').textContent); });
       console.log('     page shown at ' + (F[firstMain] ? F[firstMain].t : '-') + ' ms');
-      expect(firstMain > 0 && F[firstMain].t < 4000, 'empty: the still screen lifts within 4 s (' + (F[firstMain] ? F[firstMain].t : '-') + ' ms)');
+      expect(firstMain > 0 && F[firstMain].t < 4000, 'empty: the loading frame lifts within 4 s (' + (F[firstMain] ? F[firstMain].t : '-') + ' ms)');
       expect(caught, 'empty: the page says All caught up');
       expect(!F.some(f => f.mainShown && (f.grey || f.skeleton || f.oldList)), 'empty: no skeleton, grey tiles or old page once the page shows');
       expect(!F.some(f => f.header && !f.panelOpen), 'empty: the header never shows');
+      const stage = t.page.locator('#svReviewStage');
+      await t.page.setViewportSize({ width: 1600, height: 900 });
+      await stage.locator('.ql-empty').waitFor({ timeout: 5000 });
+      const heading = stage.locator('#recap h3');
+      await t.page.evaluate(() => { _kasperState.rosterPending = true; _kasperPaintReview(); });
+      await heading.filter({ hasText: /Checking for cards/ }).waitFor({ timeout: 4000 });
+      expect(!/All caught up/.test(await heading.innerText()), 'pending: no false all clear before the roster arrives');
+      await t.page.evaluate(() => { _kasperState.rosterPending = false; _kasperState.unloaded = ['fixture']; _kasperPaintReview(); });
+      const retry = stage.locator('[data-qretry]');
+      await retry.waitFor({ timeout: 4000 });
+      expect(/load every card/.test(await heading.innerText()) && /missing/.test(await stage.locator('.ql-empty').innerText()), 'partial read: neither panel claims an empty queue');
+      await retry.click();
+      await stage.getByText('All caught up.').waitFor({ timeout: 6000 });
+      expect(!await retry.count() && !t.state.upserts.length, 'retry: a fresh empty answer clears the warning without a write');
       expect(t.errors.length === 0, 'empty: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    console.log('--- a second read just after an empty answer ---');
+    {
+      const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true });
+      const cards = t.state.cards.splice(0);
+      await t.page.addInitScript(FRAMES);
+      await t.page.addInitScript(() => { localStorage.setItem('syncview_kasper_admin_seen', '1'); });
+      await t.page.goto(origin + '/index.html#kasper', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => !!document.getElementById('svReviewStage')?.shadowRoot?.querySelector('#recap:not([hidden]) .rc-card') && !_kasperState.loading);
+      t.state.cards.push(...cards);
+      await t.page.evaluate(name => { wlMergeClientsFromSheet([name]); return _kasperLoadReview(true); }, CLIENT);
+      await stageUp(t.page);
+      await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
+      const shown = await t.page.evaluate(() => window.__frames.filter(f => f.mainShown));
+      expect(shown.length && shown.every(f => f.stageUp), 'second read: no flash of a false empty answer before the cards');
+      await t.ctx.close();
+    }
+
+    for (const count of [1, 2]) {
+      const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true, width: 1440, height: 900 });
+      for (const c of t.state.cards) {
+        c.caption_status = 'Approved';
+        c.graphic_status = count === 1 ? 'Approved' : c.status;
+      }
+      await t.page.addInitScript(FRAMES);
+      await t.page.addInitScript(name => {
+        localStorage.setItem('syncview_kasper_admin_seen', '1');
+        const timer = setInterval(() => { if (typeof wlMergeClientsFromSheet === 'function') { wlMergeClientsFromSheet([name]); clearInterval(timer); } }, 10);
+      }, CLIENT);
+      await t.page.goto(origin + '/index.html#kasper', { waitUntil: 'domcontentloaded' });
+      await stageUp(t.page);
+      const hint = await t.page.evaluate(() => sessionStorage.getItem('sv-review-panes'));
+      expect(hint === (count === 1 ? 'v' : 'vg'), count + ' part refresh: only the shape is remembered');
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await stageUp(t.page);
+      await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
+      await t.page.waitForFunction(() => window.__frames.some(f => f.mainShown && f.player && f.player[2] > f.player[0]));
+      const f = await t.page.evaluate(() => window.__frames);
+      const first = f.find(x => x.curtainUp);
+      const last = f[f.length - 1];
+      expect(first && first.art === count && last.stageUp && first.player.every((v, i) => Math.abs(v - last.player[i]) <= 1),
+        count + ' part refresh: the right number of placeholders and the same player edges (' + first?.player + ' to ' + last.player + ')');
       await t.ctx.close();
     }
 

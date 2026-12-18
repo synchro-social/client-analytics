@@ -106,7 +106,7 @@ ok(/data-prod-ctx="' \+ _calEscAttr\(act\)/.test(open.slice(open.indexOf('const 
   + 'arrow keys still see it -- a row outside that index survives a query that hides its neighbours');
 ok(/data-prod-disabled="bulk-' \+ _calEscAttr\(act\)/.test(open),
   '...and carries a marker derived from the action, so a label change cannot orphan a selector');
-ok(/title="' \+ _calEscAttr\(reason\)[\s\S]{0,80}data-prod-tip="' \+ _calEscAttr\(reason\)/.test(open),
+ok(/aria-description="' \+ _calEscAttr\(reason\)[\s\S]{0,80}data-prod-tip="' \+ _calEscAttr\(reason\)/.test(open),
   '...and states its reason on hover, which is the whole point');
 ok(/refused\('Move to project\.\.\.', _prodIcon\('project'\), 'proj', 'P', PROD_PROJECT_MOVE_UNSUPPORTED\)/.test(open),
   'Move to project is a refused row');

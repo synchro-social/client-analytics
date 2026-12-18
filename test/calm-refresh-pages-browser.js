@@ -165,7 +165,7 @@ async function production() {
       // every node, and that row's tooltip must read the new age.
       let age = null;
       {
-        const el = document.querySelector('#prodRoot .prod-listwrap .prod-row .prod-status[data-st][title]');
+        const el = document.querySelector('#prodRoot .prod-listwrap .prod-row .prod-status[data-st][aria-description]');
         const issue = el && _prodIssue(el.getAttribute('data-st'));
         if (issue) {
           const realNow = Date.now;
@@ -176,13 +176,13 @@ async function production() {
             issue.statusAtRaw = new Date(base - 59.5 * 60000).toISOString();
             _prodRender();
             const id = el.getAttribute('data-st');
-            const before = (document.querySelector('#prodRoot .prod-listwrap .prod-status[data-st="' + CSS.escape(id) + '"]') || {}).title || '';
+            const before = (document.querySelector('#prodRoot .prod-listwrap .prod-status[data-st="' + CSS.escape(id) + '"]') || {}).ariaDescription || '';
             document.querySelectorAll(sel).forEach(e => { e.__m = 1; });
             const n = document.querySelectorAll(sel).length;
             Date.now = () => base + 40000;
             _prodRender();
             const after = document.querySelector('#prodRoot .prod-listwrap .prod-status[data-st="' + CSS.escape(id) + '"]');
-            age = { before, after: after ? after.title : '', kept: [...document.querySelectorAll(sel)].filter(e => e.__m).length, total: n, tip: after ? after.getAttribute('data-prod-tip') || '' : '' };
+            age = { before, after: after ? after.ariaDescription : '', kept: [...document.querySelectorAll(sel)].filter(e => e.__m).length, total: n, tip: after ? after.getAttribute('data-prod-tip') || '' : '' };
           } finally {
             Date.now = realNow;
             issue.statusAtRaw = saved;

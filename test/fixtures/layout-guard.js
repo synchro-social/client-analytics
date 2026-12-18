@@ -33,7 +33,7 @@ function layoutScan(opts) {
   };
   const deepContains = (a, b) => { for (let n = b; n; n = n.parentNode || n.host) if (n === a) return true; return false; };
   const label = el => {
-    const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('data-tip') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     const c = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
     return el.tagName.toLowerCase() + (c ? '.' + c : '') + (t ? ' "' + t + '"' : '');
   };

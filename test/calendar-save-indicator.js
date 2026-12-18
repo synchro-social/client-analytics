@@ -68,17 +68,17 @@ const _svSaveIndHtml = new Function('_calEscAttr', 'return (' + grabFunc('_svSav
   _svSaveIndApply(el, 'saving');
   check('saving → visible with the spinning-ring class', el.hidden === false && el._classes.has('is-saving'));
   check('saving carries an aria-label', el._attrs['aria-label'] === 'Saving…');
-  check('saving has no error affordance', !el._classes.has('is-error') && el._attrs['title'] === undefined);
+  check('saving has no error affordance', !el._classes.has('is-error') && el._attrs['data-tip'] === undefined);
 
   _svSaveIndApply(el, 'error', 'HTTP 500 upsert failed');
   check('error → red persistent class (not the saving class)', el._classes.has('is-error') && !el._classes.has('is-saving'));
   check('error PERSISTS (stays visible)', el.hidden === false);
-  check('error tooltip carries the save-error detail', el._attrs['title'] === 'HTTP 500 upsert failed');
+  check('error tooltip carries the save-error detail', el._attrs['data-tip'] === 'HTTP 500 upsert failed');
   check('error aria-label carries the detail', /HTTP 500 upsert failed/.test(el._attrs['aria-label'] || ''));
 
   _svSaveIndApply(el, 'saved');
   check('saved → green-check class, error class cleared', el._classes.has('is-saved') && !el._classes.has('is-error'));
-  check('saved clears the stale error tooltip', el._attrs['title'] === undefined);
+  check('saved clears the stale error tooltip', el._attrs['data-tip'] === undefined);
   check('saved schedules a fade-out timer (fades after ~2s)', !!el._svFadeTimer);
 
   _svSaveIndApply(el, 'idle');
@@ -116,7 +116,7 @@ const _svSaveIndHtml = new Function('_calEscAttr', 'return (' + grabFunc('_svSav
   const h = _svSaveIndHtml('vid_abc123', null, 'HTTP 500 upsert failed');
   check('error-detail render is NOT hidden', !/class="sv-save-ind[^"]*"[^>]*\shidden/.test(h));
   check('error-detail render carries the is-error state', /class="sv-save-ind is-error"/.test(h));
-  check('error-detail render puts the detail in the tooltip', /title="HTTP 500 upsert failed"/.test(h));
+  check('error-detail render puts the detail in the tooltip', /data-tip="HTTP 500 upsert failed"/.test(h));
   check('error-detail render sets an aria-label with the detail', /aria-label="Save failed: HTTP 500 upsert failed"/.test(h));
 }
 

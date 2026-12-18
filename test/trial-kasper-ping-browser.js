@@ -80,7 +80,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
     const vis = (el) => !!(el && el.getClientRects().length);
     const btns = [...c.querySelectorAll('.cal-urgent-btn[data-urgent-kind="kasper"]')].filter(vis).map((b) => {
       const wrap = b.closest('.cal-fld-substatus-wrap'), r = b.getBoundingClientRect(), cr = c.getBoundingClientRect();
-      return { text: b.textContent.trim(), sent: b.dataset.urgentSent === '1', disabled: b.disabled, title: b.title,
+      return { text: b.textContent.trim(), sent: b.dataset.urgentSent === '1', disabled: b.disabled, title: b.dataset.tip,
         onPill: wrap ? (wrap.querySelector('.cal-fld-substatus-label') || {}).textContent || '' : '', part: wrap ? wrap.dataset.part || wrap.dataset.substatusComp || '' : '',
         inStrip: !!b.closest('.trl-strip-top'), inside: r.left >= cr.left - 1 && r.right <= cr.right + 1 };
     });

@@ -333,7 +333,7 @@ import {
             return (search ? '<div class="prod-pop-search"><input data-prod-search placeholder="' + _calEscAttr(d.ph || d.hd) + '"></div>' : '<div class="prod-pop-hd">' + _calEsc(d.hd) + '</div>')
                 + notice
                 + '<div class="prod-pop-list">' + d.items.map((it, i) => '<div class="prod-mi" data-prod-pick="' + i + '" aria-disabled="' + (it.disabled ? 'true' : 'false') + '"'
-                    + (it.guidance ? ' title="' + _calEscAttr(it.guidance) + '" data-prod-tip="' + _calEscAttr(it.guidance) + '"' : '') + '>'
+                    + (it.guidance ? ' aria-description="' + _calEscAttr(it.guidance) + '" data-prod-tip="' + _calEscAttr(it.guidance) + '"' : '') + '>'
                     + it.html + (it.v === cur ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>';
         }
         function _prodWirePicker(pop, kind, ids) {
@@ -907,7 +907,7 @@ import {
                act. The Project entry passes its own. */
             const disabled = (label, icon, kbd, danger, chev, reason) => {
                 const why = String(reason || preview);
-                return '<div class="prod-mi disabled' + (danger ? ' danger' : '') + '" data-prod-disabled="context-' + _calEscAttr(label.toLowerCase().replace(/\s+/g, '-')) + '" title="' + _calEscAttr(why) + '" data-prod-tip="' + _calEscAttr(why) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span>' + (kbd ? '<span class="kbd">' + _calEsc(kbd) + '</span>' : '') + (chev ? '<span class="chev">' + _prodIcon('chevR') + '</span>' : '') + '</div>';
+                return '<div class="prod-mi disabled' + (danger ? ' danger' : '') + '" data-prod-disabled="context-' + _calEscAttr(label.toLowerCase().replace(/\s+/g, '-')) + '" aria-description="' + _calEscAttr(why) + '" data-prod-tip="' + _calEscAttr(why) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span>' + (kbd ? '<span class="kbd">' + _calEsc(kbd) + '</span>' : '') + (chev ? '<span class="chev">' + _prodIcon('chevR') + '</span>' : '') + '</div>';
             };
             const active = (label, icon, act) =>
                 '<div class="prod-mi" data-prod-ctx="' + _calEscAttr(act) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span></div>';
@@ -1087,25 +1087,11 @@ import {
         function _prodCardFocusValid() {
             return !!(_prodState.focusCard && _prodBoardLoc(_prodBoardCols(), _prodState.focusCard));
         }
-        /* The hover title is ALWAYS emitted, and the 120-character threshold it
-           used to carry is gone.
-
-           That threshold measured the wrong thing. Whether a title is readable
-           depends on the width of the column it renders in, not on how many
-           characters it has -- and the sub-issue rows are the narrowest column
-           in the tab. Owner report 2026-09-02, on a parent whose eight children
-           are named "<client> | <date range> | Reel N": every one is ~44
-           characters, so not one of them qualified for a tooltip, and all eight
-           truncated to an identical prefix. The list was unreadable precisely
-           because the titles were SHORT enough to be judged fine.
-
-           `data-fulltitle` stays because it is already emitted here and at the
-           row renderer, but note it has no reader anywhere -- no CSS rule and
-           no script consumes it. The working tooltip is, and always was, the
-           native `title`. */
+        /* Even short names can be cut off in narrow sub-issue rows. Display the
+           entire name verbatim, including any vertical bars, in the shared tip. */
         function _prodTitleAttrs(text) {
             const s = String(text || '');
-            return ' data-fulltitle="' + _calEscAttr(s) + '" title="' + _calEscAttr(s) + '"';
+            return ' data-fulltitle="' + _calEscAttr(s) + '" data-prod-tip="' + _calEscAttr(s) + '"';
         }
         function _prodReconcileSelection() {
             // Selection now also lives on project-view rows and the parent
@@ -3107,7 +3093,7 @@ import {
                 + '<span class="prod-freshness-age" data-prod-freshness-age aria-live="polite">' + _calEsc(label) + '</span>'
                 + '<button class="prod-icon-btn" type="button" data-prod-refresh="1"'
                 + (_prodState.refreshInFlight ? ' disabled' : '')
-                + ' aria-label="Refresh Production data" title="' + _calEscAttr(detail)
+                + ' aria-label="Refresh Production data" aria-description="' + _calEscAttr(detail)
                 + '" data-prod-tip="' + _calEscAttr(label + '|' + detail) + '" onclick="return _prodManualRefresh()">'
                 + PROD_REFRESH_ICON + '</button></div>';
         }
@@ -3125,7 +3111,7 @@ import {
                 + _calEsc(_prodState.lastSyncError ? 'Update failed · ' + label : label) + '</span>'
                 + '<button class="prod-icon-btn" type="button" data-prod-refresh="1"'
                 + (_prodState.refreshInFlight ? ' disabled' : '')
-                + ' aria-label="Refresh Production data" title="' + _calEscAttr(detail)
+                + ' aria-label="Refresh Production data" aria-description="' + _calEscAttr(detail)
                 + '" data-prod-tip="' + _calEscAttr(label + '|' + detail) + '" onclick="return _prodManualRefresh()">'
                 + PROD_REFRESH_ICON + '</button></div>';
         }

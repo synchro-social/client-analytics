@@ -1032,7 +1032,7 @@ async function notesTimes(browser, origin, label, device, checks) {
           if (/Syncing this thread|Sending unlocks/.test(document.getElementById('calCommentsModal').innerText)) window.__syncText = true;
           if (f.querySelector('.cal-cm-skeleton .cal-cm-skel-row')) window.__skelSeen = true;
           const send = document.querySelector('#calCommentsModal .cal-cm-send');
-          if (send && send.disabled && /finish loading/.test(send.title || '')) window.__sendPendingSeen = true;
+          if (send && send.disabled && /finish loading/.test(send.dataset.tip || '')) window.__sendPendingSeen = true;
           if (!window.__noteAt && f.querySelector('.cal-cm-row:not(.is-frameio)')) window.__noteAt = performance.now() - t0;
         }
         if (performance.now() - t0 < 8000) requestAnimationFrame(tick);

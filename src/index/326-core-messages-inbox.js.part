@@ -481,8 +481,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 ${_msgThumb(c)}
                 <div class="msg-chat-titles"><div class="msg-chat-title">${_calEsc(c.title || 'Untitled post')}</div><div class="msg-chat-sub">${_calEsc(_msgClientName(c))}</div></div>
                 <div class="msg-chat-actions">
-                    <button type="button" class="msg-act" onclick="_msgMarkUnread()" title="Mark as unread">Mark as unread</button>
-                    <button type="button" class="msg-act" onclick="_msgOpenCard()" title="Open this card's Notes in the Calendar">Open card</button>
+                    <button type="button" class="msg-act" onclick="_msgMarkUnread()" data-tip="Mark as unread">Mark as unread</button>
+                    <button type="button" class="msg-act" onclick="_msgOpenCard()" data-tip="Open this card's Notes in the Calendar">Open card</button>
                 </div>
             </div>
             <div class="msg-bubbles" id="msgBubbles">${bubbles}</div>

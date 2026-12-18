@@ -63,7 +63,7 @@ async function measure(page, s) {
       const lh = parseFloat(getComputedStyle(label).lineHeight) || parseFloat(getComputedStyle(label).fontSize) * 1.3;
       return {
         comp: w.dataset.substatusComp, h: Math.round(w.getBoundingClientRect().height), urgent: !!w.querySelector('.cal-urgent-btn'),
-        oneLine: label.getBoundingClientRect().height <= lh * 1.5, text: label.textContent.trim(), title: label.title || '',
+        oneLine: label.getBoundingClientRect().height <= lh * 1.5, text: label.textContent.trim(), title: label.dataset.tip || '',
         cut: label.scrollWidth > label.clientWidth + 1,
         tapW: w.querySelector('.cal-urgent-btn') ? Math.round(w.querySelector('.cal-urgent-btn').getBoundingClientRect().width) : 0,
         tapH: w.querySelector('.cal-urgent-btn') ? Math.round(w.querySelector('.cal-urgent-btn').getBoundingClientRect().height) : 0,

@@ -115,7 +115,7 @@ const WORDS = 'Words typed for Version B, fixture. They took a while to write.';
       await block(label + ' C5', async () => {
         const { E, page } = await start(w, (E) => { seed(E, ['A', 'B', 'C']); E.M.versions[2].frame_url = ''; });
         await tab(page, 'B');
-        const say = () => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const a = [...c.querySelectorAll('.trl-main .cal-link-pill-open')].filter((x) => x.getClientRects().length).pop(); return a ? (a.getAttribute('aria-label') || a.title || '') : ''; });
+        const say = () => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const a = [...c.querySelectorAll('.trl-main .cal-link-pill-open')].filter((x) => x.getClientRects().length).pop(); return a ? (a.getAttribute('aria-label') || a.dataset.tip || '') : ''; });
         const b = await say();
         ok(/Version B/.test(b) && !/no link yet/.test(b), `${label} C5: Version B, In Progress with a link, is not said to have no link ("${b}")`);
         await tab(page, 'C');

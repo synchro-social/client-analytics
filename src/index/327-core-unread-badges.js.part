@@ -326,9 +326,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Round 8 (owner, 2026-10-24): something new = the picture with a small count on its top right corner, nothing
             // else; nothing new but still needs you = the plain coloured number beside the picture. Never both: new wins.
             const mark = g.nNew ? `<b class="svu-num svu-corner svu-n-${g.kind}">${g.nNew}</b>` : g.nOut ? `<b class="svu-num svu-o-${g.outKind}">${g.nOut}</b>` : '';
-            return `<span class="svu-bub${g.nNew ? ' svu-bub-new' : ''}"${titled ? ` title="${title}"` : ''} aria-label="${title}">${_svuAvatar(g.m, 'svu-bub-av', slug)}${mark}</span>`;
+            return `<span class="svu-bub${g.nNew ? ' svu-bub-new' : ''}"${titled ? ` data-tip="${title}"` : ''} aria-label="${title}">${_svuAvatar(g.m, 'svu-bub-av', slug)}${mark}</span>`;
         }).join('')
-            + (rest ? `<span class="svu-bub-more"${titled ? ` title="${_calEscAttr(_svuPlural(rest, 'more person', 'more people'))}"` : ''}>+${rest}</span>` : '');
+            + (rest ? `<span class="svu-bub-more"${titled ? ` data-tip="${_calEscAttr(_svuPlural(rest, 'more person', 'more people'))}"` : ''}>+${rest}</span>` : '');
     }
 
     /* ---------- Calendar card: the Notes button (190 hands over here) ---------- */
@@ -427,7 +427,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (au && !au.hasAttribute('data-svu-full')) {
                 const full = au.textContent.trim();
                 au.setAttribute('data-svu-full', full);
-                au.title = full;
+                au.dataset.tip = full;
                 au.textContent = _isClientLink ? _svuFirst(n.m) : (full.split(/\s+/)[0] || full);
             }
             const tweak = row.querySelector('.cal-cm-type-tag.is-tweak');
@@ -437,9 +437,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 tweak.textContent = 'Change request' + (round > 1 ? ' ' + round : '');
             }
             const team = row.querySelector('.cal-cm-head-line .cal-cm-to-tag.is-team');
-            if (team) team.outerHTML = `<span class="svu-lock" title="Team only: the client never sees this" aria-label="Team only">${SVU_LOCK_ICO}</span>`;
+            if (team) team.outerHTML = `<span class="svu-lock" data-tip="Team only: the client never sees this" aria-label="Team only">${SVU_LOCK_ICO}</span>`;
             const tm = row.querySelector('.cal-cm-time');
-            if (tm && !tm.hasAttribute('data-svu-ago')) { tm.setAttribute('data-svu-ago', '1'); tm.textContent = _svuAgo(n.m.created_at); tm.title = _svuFullDate(n.m.created_at); }
+            if (tm && !tm.hasAttribute('data-svu-ago')) { tm.setAttribute('data-svu-ago', '1'); tm.textContent = _svuAgo(n.m.created_at); tm.dataset.tip = _svuFullDate(n.m.created_at); }
             const tags = [];
             // Round 8: a comment waiting for you carries no status word (the To answer tab and the badge colour say it).
             if (live.newIds.has(id)) tags.push(`<span class="svu-tag svu-t-${k}">New</span>`);
@@ -635,7 +635,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             root.querySelectorAll('.msg-chat-actions .msg-act').forEach(a => { if (/unread/i.test(a.textContent)) a.remove(); });
             // Round 8: Close is a plain "×" at the header's far right, "Open card" just left of it, as a word.
             const headActs = root.querySelector('.msg-chat-actions');
-            if (headActs && !headActs.querySelector('.svu-chat-close')) headActs.insertAdjacentHTML('beforeend', `<button type="button" class="svu-chat-close" onclick="_msgClose()" aria-label="Close Messages" title="Close">${SVU_X_ICO}</button>`);
+            if (headActs && !headActs.querySelector('.svu-chat-close')) headActs.insertAdjacentHTML('beforeend', `<button type="button" class="svu-chat-close" onclick="_msgClose()" aria-label="Close Messages" data-tip="Close">${SVU_X_ICO}</button>`);
             // Round 8: threads like Reddit, as in Notes (before the per-message pass, which reads each one's neighbour).
             const bubblesBox = root.querySelector('#msgBubbles');
             // A repaint can replace only the box's contents (326 keeps the box while a reply is being typed), so the mark
@@ -646,7 +646,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 while (next && !next.matches('.msg-b[data-msg-id]')) next = next.nextElementSibling;
                 const m = next && byId.get(next.getAttribute('data-msg-id'));
                 d.setAttribute('data-svu', '1');
-                if (m) { const label = _svuDayLabel(m.created_at); if (label) { d.title = d.textContent; d.textContent = label; } }
+                if (m) { const label = _svuDayLabel(m.created_at); if (label) { d.dataset.tip = d.textContent; d.textContent = label; } }
             });
             const cap = root.querySelector('.msg-reply-cap b');
             if (cap && !cap.hasAttribute('data-svu')) { cap.setAttribute('data-svu', '1'); cap.textContent = cap.textContent.trim().split(/\s+/)[0]; }
@@ -656,7 +656,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const m = byId.get(b.getAttribute('data-msg-id'));
                 if (!m) return;
                 if (_svuIsChangeMsg(m, byId)) {
-                    if (m.root_id === m.id) b.outerHTML = `<div class="svu-change-line" title="Change requests are handled on the card">${_svuAvatar(m, 'svu-line-av', c.client_slug)}<span><b>${_calEsc(_svuFirst(m))}</b> asked for a change on the ${_calEsc(String(_svuLabel(m.component || 'video')).toLowerCase())}</span><span class="svu-time">${_calEsc(_svuAgo(m.created_at))}</span><button type="button" class="svu-text-btn" onclick="_msgOpenCard()">Open card</button></div>`;
+                    if (m.root_id === m.id) b.outerHTML = `<div class="svu-change-line" data-tip="Change requests are handled on the card">${_svuAvatar(m, 'svu-line-av', c.client_slug)}<span><b>${_calEsc(_svuFirst(m))}</b> asked for a change on the ${_calEsc(String(_svuLabel(m.component || 'video')).toLowerCase())}</span><span class="svu-time">${_calEsc(_svuAgo(m.created_at))}</span><button type="button" class="svu-text-btn" onclick="_msgOpenCard()">Open card</button></div>`;
                     else b.remove();
                     return;
                 }
@@ -668,15 +668,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     // Round 6: first name, no role word, a lock for "Team only", "Change request" in quiet words, the
                     // part at the right, and a relative time (the day line above carries the date).
                     const name = meta.querySelector('b');
-                    if (name && !_svuIsMine(m)) { name.title = name.textContent; name.textContent = _svuFirst(m); }
+                    if (name && !_svuIsMine(m)) { name.dataset.tip = name.textContent; name.textContent = _svuFirst(m); }
                     const role = name && name.nextElementSibling;
                     if (role && role.tagName === 'SPAN' && !role.className && ['Client', 'SMM', 'Reviewer'].includes(role.textContent.trim())) role.remove();
                     const team = meta.querySelector('.cal-cm-to-tag.is-team');
-                    if (team) team.outerHTML = `<span class="svu-lock" title="Team only: the client never sees this" aria-label="Team only">${SVU_LOCK_ICO}</span>`;
+                    if (team) team.outerHTML = `<span class="svu-lock" data-tip="Team only: the client never sees this" aria-label="Team only">${SVU_LOCK_ICO}</span>`;
                     const tweak = meta.querySelector('.cal-cm-type-tag.is-tweak');
                     if (tweak) tweak.outerHTML = '<span class="svu-kind-change">Change request</span>';
                     const time = [...meta.children].filter(x => x.tagName === 'SPAN' && !x.className).pop();
-                    if (time) { time.className = 'svu-time'; time.textContent = _svuAgo(m.created_at); time.title = _svuFullDate(m.created_at); }
+                    if (time) { time.className = 'svu-time'; time.textContent = _svuAgo(m.created_at); time.dataset.tip = _svuFullDate(m.created_at); }
                     const part = meta.querySelector('.cal-cm-comp-label');
                     if (part) meta.appendChild(part);
                 }
@@ -759,7 +759,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 row.className = 'msg-day';
                 row.setAttribute('data-svu', '1');
                 row.textContent = label;
-                row.title = _svuFullDate(m.created_at);
+                row.dataset.tip = _svuFullDate(m.created_at);
                 out.appendChild(row);
             }
             place(el, out);

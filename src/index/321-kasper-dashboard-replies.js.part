@@ -78,14 +78,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     // list over a day old, after a day away, still waited 6 to 9 s for the client list and the fresh read). Decisions
     // on it wait for the fresh list (305 _kasperOldListHold), so its age only changes what he sees for a moment.
     const KASPER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-    // A saved list from the last day is drawn at once and the fresh read updates it in place (Sidney, 16 Dec 2026). From
-    // 20 Oct to 16 Dec a list older than three minutes was held back instead, so Kasper's tab sat on its empty first
-    // frame for 6 to 9 s after every break (measured in Sidney's Chrome): the wait read as broken, more than a count
-    // changing once read as wrong.
-    // Such a list can be out of date, so a decision pressed on it is not sent: he is told the tab is checking, and once
-    // the fresh list is drawn he presses again on what it shows. Running the press later instead could approve a part the
-    // SMM had since moved, or a newer version he never saw (reviews of PR 61). A list from the last three minutes is
-    // pressable at once, as before.
+    // On desktop even a seconds-old copy may show an earlier version. Paint it behind the
+    // usual staff check, and hold every decision until this visit's full list is on screen.
+    // Keep the existing grace period on narrow screens.
     const KASPER_PRESS_SAFE_MS = 3 * 60 * 1000;
     // The hold itself (_kasperOldListHold, _kasperFreshLanded, _kasperFreshDrawn) lives in 305, beside _kasperState.
     // "Last week's editor labour" never changes once a week has passed, so
@@ -186,7 +181,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
             const count = t.showCount === false ? '' : `<span class="kasper-tab-count" data-kasper-count="${t.key}"${t.hideZero ? ' data-kasper-hide-zero' : ''}>·</span>`;
             const shortLabel = KASPER_PRIMARY_SHORT_LABELS[t.key] || t.label;
             return `
-            <button type="button" class="kasper-subtab ${inMore ? 'kasper-more-item' : 'kasper-primary-tab'}${active ? ' active' : ''}" data-kasper-tab="${t.key}"${gated}${inMore ? ' role="menuitem" tabindex="-1"' : ''}${active ? ' aria-current="page"' : ''} title="${_calEsc(t.label)}" onclick="_kasperGotoTab('${t.key}')">
+            <button type="button" class="kasper-subtab ${inMore ? 'kasper-more-item' : 'kasper-primary-tab'}${active ? ' active' : ''}" data-kasper-tab="${t.key}"${gated}${inMore ? ' role="menuitem" tabindex="-1"' : ''}${active ? ' aria-current="page"' : ''} data-tip="${_calEsc(t.label)}" onclick="_kasperGotoTab('${t.key}')">
                 ${t.icon}<span class="kasper-tab-label-full">${_calEsc(t.label)}</span><span class="kasper-tab-label-short">${_calEsc(shortLabel)}</span>${count}${t.key === 'leads' ? KASPER_NEW_TAB_ICON : ''}
             </button>`;
         };
@@ -372,7 +367,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
             if (icon) icon.innerHTML = activeMoreTab ? activeMoreTab.icon : KASPER_MORE_ICON;
             if (label) label.textContent = activeMoreTab ? activeMoreTab.label : 'More';
             trigger.classList.toggle('active', !!activeMoreTab);
-            trigger.title = activeMoreTab ? activeMoreTab.label : 'More sections';
+            trigger.dataset.tip = activeMoreTab ? activeMoreTab.label : 'More sections';
             if (activeMoreTab) trigger.setAttribute('aria-current', 'page');
             else trigger.removeAttribute('aria-current');
         }
@@ -416,9 +411,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         // shows last-known cards while the network re-validation is in
         // flight. Subsequent tab switches in the same page reuse the
         // in-memory state.
-        if (!_kasperState.lastLoaded) _kasperHydrateCache();
+        if (!_kasperState.lastLoaded && !_kasperState.loading) _kasperHydrateCache();
         // Reaching the Review Session with no list in hand: the calm first frame (030) until the page is ready.
-        if (_kasperState.tab === 'review' && !_kasperState.lastLoaded) { try { window.svKasperHold?.(); } catch (e) {} }
+        if (_kasperState.tab === 'review' && !_kasperState.lastLoaded && !_kasperState.firstCards) { try { window.svKasperHold?.(); } catch (e) {} }
         _kasperRenderTab();
         // Paint every subtab's count from whatever state we already have (review
         // comes straight from the entry cache), then fetch the rest in the
@@ -690,8 +685,11 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
                 ? new Map(parsed.smmByClient)
                 : new Map();
             _kasperState.sxrRepairs = Array.isArray(parsed.sxrRepairs) ? parsed.sxrRepairs : [];
-            _kasperState.lastLoaded = stale ? 0 : parsed.savedAt;
-            _kasperState.oldList = !stale && items.length > 0 && Date.now() - parsed.savedAt > KASPER_PRESS_SAFE_MS;
+            const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches
+                && (!window.__svAlfredBoard || window.__svRocioBoard);
+            _kasperState.lastLoaded = stale || (desktop && !items.length) ? 0 : parsed.savedAt;
+            _kasperState.oldList = !stale && items.length > 0
+                && (desktop || Date.now() - parsed.savedAt > KASPER_PRESS_SAFE_MS);
         } catch (e) { /* corrupt cache — ignore */ }
     }
 
@@ -1372,9 +1370,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         const footHtml = (metaHtml || reassign) ? `<div class="cc-updated">${metaHtml}${reassign}</div>` : '';
         return `<div class="cc-row" data-cc-id="${_ccEscAttr(r.id)}">
             <div class="cc-platform"><strong>${_ccEsc(_ccPlatformLabel(r.platform))}</strong>${statusChip ? `<span>${statusChip}</span>` : ''}</div>
-            <div class="cc-handle"><code>${r.handle ? _ccEsc(r.handle) : 'no handle'}</code>${r.handle ? `<button class="cc-mini" type="button" title="Copy handle" aria-label="Copy handle" onclick="_ccCopyText(${_jsAttrArg(r.handle)}, 'Handle copied')">${CC_ICON_COPY}</button>` : ''}</div>
-            <div class="cc-secret"><code>${pass}</code>${hasPw ? `<button class="cc-mini${revealed ? ' is-active' : ''}" type="button" title="${revealed ? 'Hide password' : 'Reveal password'}" aria-label="${revealed ? 'Hide password' : 'Reveal password'}" onclick="_ccReveal(${idArg}, ${scopeArg})">${revealed ? CC_ICON_EYE_OFF : CC_ICON_EYE}</button><button class="cc-mini" type="button" title="Copy password" aria-label="Copy password" onclick="_ccCopyPassword(${idArg}, ${scopeArg})">${CC_ICON_COPY}</button>` : ''}</div>
-            <div class="cc-row-actions">${r.status === 'needs_review' ? `<button class="cc-mini" type="button" title="Mark reviewed" aria-label="Mark reviewed" onclick="_ccMarkReviewed(${idArg}, ${scopeArg})">${CC_ICON_CHECK}</button>` : ''}<button class="cc-mini" type="button" title="History" aria-label="History" onclick="_ccOpenHistory(${idArg})">${CC_ICON_HISTORY}</button><button class="cc-mini" type="button" title="Edit" aria-label="Edit" onclick="_ccOpenEdit(${idArg}, ${scopeArg})">${CC_ICON_EDIT}</button><button class="cc-mini" type="button" title="Archive" aria-label="Archive" onclick="_ccArchive(${idArg}, ${scopeArg})">${CC_ICON_ARCHIVE}</button></div>
+            <div class="cc-handle"><code>${r.handle ? _ccEsc(r.handle) : 'no handle'}</code>${r.handle ? `<button class="cc-mini" type="button" data-tip="Copy handle" aria-label="Copy handle" onclick="_ccCopyText(${_jsAttrArg(r.handle)}, 'Handle copied')">${CC_ICON_COPY}</button>` : ''}</div>
+            <div class="cc-secret"><code>${pass}</code>${hasPw ? `<button class="cc-mini${revealed ? ' is-active' : ''}" type="button" data-tip="${revealed ? 'Hide password' : 'Reveal password'}" aria-label="${revealed ? 'Hide password' : 'Reveal password'}" onclick="_ccReveal(${idArg}, ${scopeArg})">${revealed ? CC_ICON_EYE_OFF : CC_ICON_EYE}</button><button class="cc-mini" type="button" data-tip="Copy password" aria-label="Copy password" onclick="_ccCopyPassword(${idArg}, ${scopeArg})">${CC_ICON_COPY}</button>` : ''}</div>
+            <div class="cc-row-actions">${r.status === 'needs_review' ? `<button class="cc-mini" type="button" data-tip="Mark reviewed" aria-label="Mark reviewed" onclick="_ccMarkReviewed(${idArg}, ${scopeArg})">${CC_ICON_CHECK}</button>` : ''}<button class="cc-mini" type="button" data-tip="History" aria-label="History" onclick="_ccOpenHistory(${idArg})">${CC_ICON_HISTORY}</button><button class="cc-mini" type="button" data-tip="Edit" aria-label="Edit" onclick="_ccOpenEdit(${idArg}, ${scopeArg})">${CC_ICON_EDIT}</button><button class="cc-mini" type="button" data-tip="Archive" aria-label="Archive" onclick="_ccArchive(${idArg}, ${scopeArg})">${CC_ICON_ARCHIVE}</button></div>
             ${footHtml}
         </div>`;
     }
@@ -1448,7 +1446,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
                     <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client')}</div>
                     <div class="cc-field"><label>Platform</label>${_ccSelectHtml('ccEditPlatform', _ccSelectItemsFromValues(platformItems), platformValue, 'Choose platform')}</div>
                     <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr((row && row.handle) || '')}" placeholder="@client"></div>
-                    <div class="cc-field full"><label>Password</label><div class="cc-password-wrap"><input id="ccEditPassword" type="password" value="${_ccEscAttr((row && row.password) || '')}" placeholder="Password"><button class="cc-pass-toggle" type="button" title="Show password" aria-label="Show password" aria-pressed="false" onclick="_ccTogglePasswordField('ccEditPassword', this)">${CC_ICON_EYE}</button></div></div>
+                    <div class="cc-field full"><label>Password</label><div class="cc-password-wrap"><input id="ccEditPassword" type="password" value="${_ccEscAttr((row && row.password) || '')}" placeholder="Password"><button class="cc-pass-toggle" type="button" data-tip="Show password" aria-label="Show password" aria-pressed="false" onclick="_ccTogglePasswordField('ccEditPassword', this)">${CC_ICON_EYE}</button></div></div>
                     <div class="cc-field full"><label>Notes</label><textarea id="ccEditNotes" placeholder="2FA, backup codes, login quirks…">${_ccEsc((row && row.notes) || '')}</textarea></div>
                 </div>
             </div>
@@ -2352,7 +2350,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
             <div class="kasper-toolbar">
                 <div class="ked-meta-week" id="kfilmTitle">Filming Plans</div>
                 <div class="ked-toolbar-actions">
-                    <button type="button" class="ked-info-btn" id="kfilmInfoBtn" onclick="_filmsToggleInfo()" aria-label="About this view" title="About this view">
+                    <button type="button" class="ked-info-btn" id="kfilmInfoBtn" onclick="_filmsToggleInfo()" aria-label="About this view" data-tip="About this view">
                         <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="5.5"/><path d="M7 9.7V6.4M7 4.5v.05"/></svg>
                     </button>
                     <button type="button" class="kasper-refresh-btn" id="kfilmRefresh" onclick="_kasperLoadFilming(true)">
@@ -2517,8 +2515,8 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
                     const has = r.months && r.months.has(mk);
                     const cls = has ? 'kfilm-cell kfilm-cell--on' : 'kfilm-cell';
                     const inner = has && r.docUrl
-                        ? `<a href="${_calEscAttr(r.docUrl)}" target="_blank" rel="noopener" title="${_calEscAttr(_filmsMonthLong(mk))}">${_filmsMonthShort(mk)}</a>`
-                        : `<span title="${_calEscAttr(_filmsMonthLong(mk))}">${_filmsMonthShort(mk)}</span>`;
+                        ? `<a href="${_calEscAttr(r.docUrl)}" target="_blank" rel="noopener" data-tip="${_calEscAttr(_filmsMonthLong(mk))}">${_filmsMonthShort(mk)}</a>`
+                        : `<span data-tip="${_calEscAttr(_filmsMonthLong(mk))}">${_filmsMonthShort(mk)}</span>`;
                     return `<div class="${cls}">${inner}</div>`;
                 }).join('');
                 const note = r.notes ? `<div class="kfilm-note">${_calEsc(r.notes)}</div>` : '';

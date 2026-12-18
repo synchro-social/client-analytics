@@ -22,7 +22,7 @@ const { CLIENT, STAFF, open, inS, sleep } = require('./fixtures/review-stage-fix
 const failures = [];
 function expect(v, m) { if (!v) { failures.push(m); console.error('FAIL  ' + m); } else console.log('  ok  ' + m); }
 const KASPER = { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true };
-const part = p => '.pn-d[data-pd="' + p + '"]';
+const part = p => '.rv-row[data-pd="' + p + '"]';
 const card = t => t.state.cards.find(c => c.id === 'rs1');
 // Writes as the server applied them: one per request id, and never a reconcile read. The page resends a save it
 // could not confirm with the SAME request id (the server treats that as one save), and after a reload it also asks the

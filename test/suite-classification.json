@@ -23,6 +23,7 @@
     "people-pictures.js",
     "inbox-in-chunks.js",
     "no-sending-words.js",
+    "no-native-tooltips.js",
     "msg-count-write-on-change.js",
     "fixture-desktop-exact-replay.js",
     "browser-guards-wired.js",
@@ -2704,6 +2705,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (docs/syncview-design/tests/lost-work-lib.js: one fictional card whose Video and Thumbnail are linked to Production deliverables), no hosted credentials and no live data. Checks the staff Notes composer: the linked Video is team only, picking Caption shows the eye button for writing to the client at once with the draft kept, and picking Video again takes it away.",
       "reproduce": "node test/notes-caption-composer-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "review-first-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Repository Playwright and Chromium. Local desktop fixtures hold the identity, full list and ordering replies. No credentials.",
+      "reproduce": "node test/review-first-card-browser.js",
+      "ci": "representative"
+    },
+    {
+      "file": "review-stage-kit-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Repository Playwright and Chromium with local review fixtures. Checks one-off changes, bot assignment checks, explicit kit confirmation, refusal recovery and local video drafts without external delivery.",
+      "reproduce": "node test/review-stage-kit-browser.js",
       "ci": "representative"
     },
     {

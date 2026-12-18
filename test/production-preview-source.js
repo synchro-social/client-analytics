@@ -81,7 +81,7 @@ check('Production preview block exists before init()', !!prodBlock);
 check('promoted Linear mirror nav is always mounted', !!navProd && !/display\s*:\s*none/.test(navProd) && !/navProd\.style\.display/.test(index));
 check('staff-identity and Production mount code no longer hide the promoted nav', !/getElementById\('navProd'\)[\s\S]{0,140}\.style\.display/.test(index));
 check('visible order is Analytics then Linear mirror then Submit', index.indexOf('id="navHome"') < index.indexOf('id="navProd"') && index.indexOf('id="navProd"') < index.indexOf('id="navLinear"'));
-check('Linear mirror keeps production id, clean path, and nav key', /href="\/synclinear"/.test(navProd) && /navTo\('production'\)/.test(navProd) && />\s*SyncLinear\s*<\/a>$/.test(navProd) && /title="SyncLinear"/.test(navProd) && /aria-label="SyncLinear"/.test(navProd));
+check('Linear mirror keeps production id, clean path, and nav key', /href="\/synclinear"/.test(navProd) && /navTo\('production'\)/.test(navProd) && />\s*SyncLinear\s*<\/a>$/.test(navProd) && /data-tip="SyncLinear"/.test(navProd) && /aria-label="SyncLinear"/.test(navProd));
 check('Submit keeps linear id, clean path, and nav key', /href="\/submit"/.test(navLinear) && /navTo\('linear'\)/.test(navLinear) && />\s*Submit\s*<\/a>$/.test(navLinear));
 check('the mirror tab carries its own icon and not the Submit one', navProd.includes(synclinearIcon) && !navProd.includes(submitIcon));
 check('Submit carries its own icon and not the mirror one', navLinear.includes(submitIcon) && !navLinear.includes(synclinearIcon));
@@ -245,7 +245,7 @@ check('topbar has no New issue button (only draft recovery) plus the F95 freshne
   && !/<button class="prod-tab" type="button" onclick="_prodRefresh\(\)">Refresh<\/button>/.test(prodBlock));
 check('visible write and creation affordances are guarded without scaffold pills',
   /data-prod-disabled="composer"/.test(prodBlock)
-  && /function _prodCreateTopbarButton\(clientSlug, team\)[\s\S]*?gate[\s\S]*?disabled title=/.test(prodBlock)
+  && /function _prodCreateTopbarButton\(clientSlug, team\)[\s\S]*?gate[\s\S]*?disabled aria-description="' \+ _calEscAttr\(gate\) \+ '" data-prod-tip="' \+ _calEscAttr\(gate\)/.test(prodBlock)
   && !/data-prod-disabled="detail-controls"/.test(prodBlock)
   && !/data-prod-disabled="project-controls"/.test(prodBlock)
   && !/Controls disabled|prod-disabled-pill/.test(prodBlock));

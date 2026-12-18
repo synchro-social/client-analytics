@@ -38,10 +38,10 @@ const _svSaveIndApply = new Function('return (' + grabFunc('_svSaveIndApply') + 
 {
   const el = fakeEl();
   _svSaveIndApply(el, 'saved', 'Saved on device — will sync');
-  check('saved accepts an optional tooltip (Samples-Old "Saved on device")', el._attrs['title'] === 'Saved on device — will sync' && el._classes.has('is-saved'));
+  check('saved accepts an optional tooltip (Samples-Old "Saved on device")', el._attrs['data-tip'] === 'Saved on device — will sync' && el._classes.has('is-saved'));
   const el2 = fakeEl();
   _svSaveIndApply(el2, 'saved');
-  check('saved with no message clears the tooltip', el2._attrs['title'] === undefined && el2._classes.has('is-saved'));
+  check('saved with no message clears the tooltip', el2._attrs['data-tip'] === undefined && el2._classes.has('is-saved'));
 }
 
 // ── Samples New (SXR) ────────────────────────────────────────────────────────

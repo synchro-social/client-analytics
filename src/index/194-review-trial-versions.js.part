@@ -305,7 +305,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
             const re = _trvNoteRe(cur.letter);
             const last = (m.thread || []).filter(t => t.part === 'video' && t.change && re.test(t.text)).slice(-1)[0];
             const q = String(cur.change_note || '') || (last ? last.text.replace(re, '') : '');
-            return '<span class="dst chg"><span class="ck chg">' + TRV_BACK + '</span>Change asked on ' + _trvW(m) + L + _trvPartWord(cur) + '</span>' + (q ? '<span class="dq" title="' + _calEscAttr(q) + '">' + _calEsc(q) + '</span>' : '');
+            return '<span class="dst chg"><span class="ck chg">' + TRV_BACK + '</span>Change asked on ' + _trvW(m) + L + _trvPartWord(cur) + '</span>' + (q ? '<span class="dq" data-tip="' + _calEscAttr(q) + '">' + _calEsc(q) + '</span>' : '');
         }
         if (partSt === 'ok') return '';
         if (cur.status === 'change asked') return '';
@@ -549,7 +549,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const vs = m.trial.versions, stage = _trvStage(mode), cur = _trvCurOf(m, mode);
         const busy = _trvBusy.has(m.id) ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '';
         const upd = _trvUpdatingHtml(m, mode);
-        const cok = _trvClientOk(cur, stage) ? '<span class="trv-cok" title="The client approved ' + _trvW(m) + _calEscAttr(cur.letter) + '">Client approved</span>' : '';
+        const cok = _trvClientOk(cur, stage) ? '<span class="trv-cok" data-tip="The client approved ' + _trvW(m) + _calEscAttr(cur.letter) + '">Client approved</span>' : '';
         if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + upd + svTrialReviewFieldsHtml(m, mode);
         if (_trvTabs(m)) return '<div class="trv trv-under trs-under">' + _trvTabsHtml(m, mode, 'data-trv-go') + cok + busy + '</div>' + upd;
         const dots = vs.map(v => {
@@ -968,28 +968,28 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
             // V4: each tile shows its version's own thumbnail (else the card's poster, as before).
             const vp = own ? _trvPicOf(m, v) : '';
             const vposter = vp ? TRV_PLAY + _trvImg(vp, '') : poster;
-            const dropBtn = v.on_card && !_trvNextLive(vs, v.letter) ? '' : '<button type="button" class="trk-ic" data-trk-drop="' + l + '" title="Drop this version" aria-label="Drop ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_DROP + '</button>';
+            const dropBtn = v.on_card && !_trvNextLive(vs, v.letter) ? '' : '<button type="button" class="trk-ic" data-trk-drop="' + l + '" data-tip="Drop this version" aria-label="Drop ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_DROP + '</button>';
             // The client said "Not this one": the team sees it and drops the version (owner, 2026-10-28).
             const acts = v.client_pass_at && v.status === 'waiting'
-                ? '<span class="trk-lab" data-l="passed" title="The client dropped this version">Client dropped</span>' + dropBtn
+                ? '<span class="trk-lab" data-l="passed" data-tip="The client dropped this version">Client dropped</span>' + dropBtn
                 : a === 'wait'
                 ? '<button type="button" class="trk-ok" data-trk-ok="' + l + '" aria-label="Approve ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>Approve</button>'
-                    + '<button type="button" class="trk-ic" data-trk-chg="' + l + '" title="Ask for a change" aria-label="Ask for a change to ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_BACK + '</button>'
+                    + '<button type="button" class="trk-ic" data-trk-chg="' + l + '" data-tip="Ask for a change" aria-label="Ask for a change to ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_BACK + '</button>'
                     + dropBtn
                 // A version the SMM has not looked at is with the team, never "change asked" (follow-up, 2026-10-28).
                 : '<span class="trk-lab" data-l="' + (a === 'ok' ? 'approved' : a === 'team' ? 'team' : 'change') + '">' + (a === 'ok' ? 'approved' : a === 'team' ? 'with the team' : 'change asked') + '</span>';
             actsOf[v.letter] = acts;
             return '<div class="trk-v' + (v === cur ? ' cur' : '') + '"><button type="button" class="trk-go" data-trk-go="' + l + '" aria-label="Put ' + _trvW(m) + l + ' on stage"' + (v === cur ? ' aria-current="true"' : '') + '>'
                 + '<span class="trk-pic">' + vposter + '</span><span class="trk-nm"><span class="trk-n">' + _trvW(m) + l + '</span>'
-                + (_trvClientOk(v, stage) ? '<span class="trv-cok" title="The client approved ' + _trvW(m) + l + '">Client approved</span>' : '') + '</span></button><div class="trk-acts">' + acts + '</div></div>';
+                + (_trvClientOk(v, stage) ? '<span class="trv-cok" data-tip="The client approved ' + _trvW(m) + l + '">Client approved</span>' : '') + '</span></button><div class="trk-acts">' + acts + '</div></div>';
         }).join('');
         // Version tabs: the segmented control, then the selected version's own Approve, change and drop beside it.
         if (_trvTabs(m)) return '<div class="trk trs-k"><div class="trs-row">' + _trvTabsHtml(m, mode, 'data-trk-go')
             + '<div class="trk-acts trs-acts">' + (actsOf[cur.letter] || '') + '</div>'
-            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" title="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
+            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
             + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div></div>';
         return '<div class="trk" role="group" aria-label="Versions of this video"><div class="trk-h"><span class="trk-t"><span class="trv-tag trk-tag">Trial</span> ' + vs.length + ' versions</span>'
-            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" title="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
+            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
             + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div><div class="trk-g">' + tiles + '</div>' + svTrialReviewFieldsHtml(m, mode) + '</div>';
     }
     // The tiles' placeholders, drawn at once in their place while the card's trial read is not in (one line, three tiles).

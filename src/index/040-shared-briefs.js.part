@@ -250,7 +250,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
             btn.setAttribute('aria-checked', next === 'dark' ? 'true' : 'false');
             btn.setAttribute('aria-label', next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-            btn.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+            btn.dataset.tip = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
         }
         const label = document.getElementById('themeToggleLabel');
         const state = document.getElementById('themeToggleState');
@@ -271,7 +271,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             btn.setAttribute('aria-pressed', next === 'classic' ? 'true' : 'false');
             btn.setAttribute('aria-checked', next === 'classic' ? 'true' : 'false');
             btn.setAttribute('aria-label', next === 'classic' ? 'Use the new status colors' : 'Use the old status colors');
-            btn.title = next === 'classic' ? 'Use the new status colors' : 'Use the old status colors';
+            btn.dataset.tip = next === 'classic' ? 'Use the new status colors' : 'Use the old status colors';
         }
         const state = document.getElementById('statusPaletteToggleState');
         if (state) state.textContent = next === 'classic' ? 'On' : 'Off';
@@ -1749,6 +1749,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             let clients=clientEntryRun?(mirror&&mirror.clients):(staff&&staff.clients);
             if(!clients&&!clientEntryRun){const saved=_analyticsCacheRead();clients=saved&&Array.isArray(saved.clients)&&saved.clients.length?saved.clients:null;}
             if(!clients)throw new Error('analytics_roster_unavailable');
+            // The staff response already supplied the complete client list. A desktop review
+            // can use those names without waiting for unrelated numbers from the Metrics sheet.
+            // Leave the overview, its cache and the normal merge below alone. Never release
+            // this early from a saved fallback, a client link or an empty response.
+            if (!clientEntryRun && staff && Array.isArray(staff.clients) && typeof window !== 'undefined'
+                && (!window.__svAlfredBoard || window.__svRocioBoard)
+                && window.matchMedia?.('(min-width: 1024px)').matches
+                && (currentNav === 'kasper' || document.documentElement.classList.contains('sv-kboot'))) {
+                const names = staff.clients.map(row => String(row?.client_name || '').trim()).filter(Boolean);
+                if (names.length) wlMergeClientsFromSheet(names);
+            }
             const mr=await fetch(METRICS_URL,requestOpts);
             if(!mr.ok)throw new Error('analytics_essentials_http');
             const metricsText=await mr.text();
@@ -2265,7 +2276,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 ${tabBar}
                 <div class="brief-tab-header-right">
                     ${dateSelector}
-                    <button class="brief-info-btn" onclick="this.closest('.brief-wrap').toggleAttribute('data-show-info')" title="Brief info"><span>i</span></button>
+                    <button class="brief-info-btn" onclick="this.closest('.brief-wrap').toggleAttribute('data-show-info')" aria-label="Brief info" data-tip="Brief info"><span>i</span></button>
                 </div>
             </div>
             <div class="brief-info-panel">${infoChips}<span class="brief-meta-subtle">${data.clientName||name} · ${briefDate}</span></div>

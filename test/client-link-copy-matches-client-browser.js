@@ -69,14 +69,14 @@ const parse = s => { try { const u = new URL(s); return { c: u.searchParams.get(
     console.log('--- Calendar: copy on A, switch to B, copy, paste ---');
     let t = await open(browser, origin, {});
     await t.page.evaluate(() => { _calToggleKebab({stopPropagation(){}}); });
-    await t.page.click('.cal-kebab-item[title^="Copy the client link"]');
+    await t.page.click('.cal-kebab-item[data-tip^="Copy the client link"]');
     await sleep(400);
     let got = parse(await t.pasted());
     expect(got.c === A.name && got.t === tokenFor(A.slug), 'Calendar: first copy is the first client link');
     await t.page.evaluate(n => svSharedClientPick(n), B.name);
     await sleep(600);
     await t.page.evaluate(() => { _calToggleKebab({stopPropagation(){}}); });
-    await t.page.click('.cal-kebab-item[title^="Copy the client link"]');
+    await t.page.click('.cal-kebab-item[data-tip^="Copy the client link"]');
     await sleep(400);
     got = parse(await t.pasted());
     expect(got.c === B.name && got.t === tokenFor(B.slug), 'Calendar: second copy, pasted, is the second client link (' + got.c + ')');
@@ -135,7 +135,7 @@ const parse = s => { try { const u = new URL(s); return { c: u.searchParams.get(
       navigator.clipboard.writeText = text => window.__tap ? wt(text) : refuse();
     });
     await t.page.evaluate(() => { _calToggleKebab({stopPropagation(){}}); });
-    await t.page.click('.cal-kebab-item[title^="Copy the client link"]');
+    await t.page.click('.cal-kebab-item[data-tip^="Copy the client link"]');
     await sleep(1200);
     got = parse(await t.pasted());
     expect(got.c === A.name && got.t === tokenFor(A.slug), 'Calendar: the FIRST tap copies the link even though issuing it takes time (' + got.c + ')');

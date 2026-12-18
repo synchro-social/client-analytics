@@ -21,7 +21,7 @@ ok(preview.length > 0, 'Calendar month/week preview is present');
 // tooltip) through linkRow, which escapes the address for the href and the title, and leaves an empty field out.
 ok(
   /linkRow\('Thumbnail', p\.thumbnail_url, 'Open thumbnail'\)/.test(preview)
-    && /href="\$\{_calEscAttr\(v\)\}" target="_blank" rel="noopener" title="\$\{_calEscAttr\(v\)\}"/.test(preview),
+    && /href="\$\{_calEscAttr\(v\)\}" target="_blank" rel="noopener" data-tip="\$\{_calEscAttr\(v\)\}"/.test(preview),
   'Calendar month/week preview shows thumbnail_url through the safe clickable-link renderer'
 );
 ok(

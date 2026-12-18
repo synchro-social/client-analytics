@@ -124,13 +124,13 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const rows = links.map((v, i) => {
             const isUrl = /^https?:\/\//i.test(v);
             const removeBtn = links.length > 1
-                ? `<button class="tpl-set-remove" onclick="_tplRemoveLink(${_jsAttrArg(name)}, '${field}', ${i})" title="Remove this link"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`
+                ? `<button class="tpl-set-remove" onclick="_tplRemoveLink(${_jsAttrArg(name)}, '${field}', ${i})" aria-label="Remove this link" data-tip="Remove this link"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`
                 : '';
             return `<div class="tpl-link-set-row" data-tpl-link-index="${i}">
                 <div class="tpl-link-row">
                     <input class="tpl-input" type="url" data-tpl-link-set="${i}"
                            value="${_tplEsc(v)}" placeholder="${_tplEsc(placeholder || 'https://…')}" />
-                    <a class="tpl-link-open${isUrl ? '' : ' disabled'}" href="${isUrl ? _tplEsc(v) : '#'}" target="_blank" rel="noopener" title="Open link" data-tpl-link-open="${i}">${_TPL_LINK_ICON}</a>
+                    <a class="tpl-link-open${isUrl ? '' : ' disabled'}" href="${isUrl ? _tplEsc(v) : '#'}" target="_blank" rel="noopener" aria-label="Open link" data-tip="Open link" data-tpl-link-open="${i}">${_TPL_LINK_ICON}</a>
                 </div>
                 ${removeBtn}
             </div>`;
@@ -427,7 +427,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 
     function renderOnboardingInbox(){
       _obvInjectStyles();
-      const top = `<div class="obv-wrap"><div class="obv-head"><div class="obv-inbox-title">Onboarding</div><button class="obv-refresh" onclick="_obvRefresh()" title="Refresh">↻</button></div>`;
+      const top = `<div class="obv-wrap"><div class="obv-head"><div class="obv-inbox-title">Onboarding</div><button class="obv-refresh" onclick="_obvRefresh()" data-tip="Refresh">↻</button></div>`;
       if (_obvSelected){
         const sub = (_obvSubs||[]).find(s=>s.id===_obvSelected);
         return top + (sub ? _obvDetail(sub, { contact:true, creds: _obvMode==='full' }) : `<div class="obv-empty">Submission not found.</div>`) + `</div>`;
@@ -448,7 +448,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
           + `<div class="obv-group-nomatch" style="display:none;">No matches in this section.</div></div>`;
         const search = `<div class="obv-search"><div class="search-bar-pill">`
           + `<input class="search-bar-input" id="obvSearchInput" type="text" placeholder="Search onboarding…" oninput="_obvFilter()" onkeydown="if(event.key==='Escape'){this.value='';_obvFilter();this.blur();}" autocomplete="off" value="${_obvEsc(_obvQuery||'')}">`
-          + `<button class="search-bar-icon" onclick="var i=document.getElementById('obvSearchInput'); if(i) i.focus();" title="Search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`
+          + `<button class="search-bar-icon" onclick="var i=document.getElementById('obvSearchInput'); if(i) i.focus();" aria-label="Search" data-tip="Search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`
           + `</div></div>`;
         body = warn + search + `<div id="obvNoMatch" class="obv-empty" style="display:none;">No clients match your search.</div>`
           + group('Standard onboarding', std) + group('AI avatar onboarding', aiSubs) + group('Old forms', legacy);
@@ -508,7 +508,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       const hl = (a.thumbnail_highlight === true || a.thumbnail_highlight === 'true');
       const src = OBV_TF + font + '-' + style + (hl ? '-hl' : '') + '.jpg';
       const label = (OBV_THUMB_FONT[font]||font) + ' · ' + (OBV_THUMB_TSTYLE[style]||style) + (hl ? ' · Highlight' : '');
-      return '<a class="obv-thumb" href="'+_obvEsc(src)+'" target="_blank" rel="noopener" title="Open full size">'
+      return '<a class="obv-thumb" href="'+_obvEsc(src)+'" target="_blank" rel="noopener" aria-label="Open full size" data-tip="Open full size">'
         + '<img src="'+_obvEsc(src)+'" alt="'+_obvEsc(label)+'" loading="lazy">'
         + '<span class="obv-thumb-cap">'+_obvEsc(label)+'</span></a>';
     }
@@ -774,7 +774,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                         oninput="_tplOnSearchInput()" onkeydown="_tplOnSearchKey(event)"
                         onfocus="_tplOnSearchFocus()" onclick="_tplOnSearchFocus()" autocomplete="off">
                     <div class="search-ghost-overlay" id="tplSearchGhost"></div>
-                    <button class="search-bar-icon" onclick="_tplOnSearchIconClick()" title="Search">
+                    <button class="search-bar-icon" onclick="_tplOnSearchIconClick()" aria-label="Search" data-tip="Search">
                         <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                     </button>
                 </div>
@@ -854,7 +854,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             if (_tplPinsEditMode) {
                 const rm = document.createElement('span');
                 rm.className = 'pin-remove';
-                rm.title = 'Remove';
+                rm.ariaLabel = rm.dataset.tip = 'Remove';
                 rm.textContent = '✕';
                 rm.onclick = (e) => { e.preventDefault(); e.stopPropagation(); _tplRemovePin(name); };
                 pill.appendChild(rm);
@@ -864,7 +864,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (pins.length >= 1) {
             const editBtn = document.createElement('button');
             editBtn.className = 'pin-edit-btn' + (_tplPinsEditMode ? ' active' : '');
-            editBtn.title = _tplPinsEditMode ? 'Done' : 'Edit pins';
+            editBtn.ariaLabel = editBtn.dataset.tip = _tplPinsEditMode ? 'Done' : 'Edit pins';
             editBtn.innerHTML = _tplPinsEditMode
                 ? '<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
                 : PEN_ICON_SVG;
@@ -882,7 +882,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (showAddBtn) {
             const addBtn = document.createElement('button');
             addBtn.className = 'pin-add-btn';
-            addBtn.title = 'Pin a client';
+            addBtn.dataset.tip = 'Pin a client';
             addBtn.innerHTML = PIN_ICON_SVG + ' Pin client <span style="opacity:0.6;font-size:0.68rem;">' + pins.length + '/' + TPL_MAX_PINS + '</span>';
             addBtn.onclick = _tplTogglePinSelector;
             addRow.appendChild(addBtn);
@@ -891,7 +891,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             dd.id = 'tplPinSelectorDropdown';
             const hdr = document.createElement('div');
             hdr.className = 'pin-selector-header';
-            hdr.innerHTML = '<span class="pin-selector-title">Pin a client</span><div style="display:flex;align-items:center;gap:8px;"><span class="pin-selector-count">' + pins.length + ' / ' + TPL_MAX_PINS + '</span><button style="background:none;border:none;cursor:pointer;color:var(--text-muted);display:inline-flex;align-items:center;padding:0;transition:color 0.13s;" id="tplPinDropCloseBtn" title="Close"><svg width="9" height="9" viewBox="0 0 10 10" fill="none"><line x1="1" y1="1" x2="9" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="9" y1="1" x2="1" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>';
+            hdr.innerHTML = '<span class="pin-selector-title">Pin a client</span><div style="display:flex;align-items:center;gap:8px;"><span class="pin-selector-count">' + pins.length + ' / ' + TPL_MAX_PINS + '</span><button style="background:none;border:none;cursor:pointer;color:var(--text-muted);display:inline-flex;align-items:center;padding:0;transition:color 0.13s;" id="tplPinDropCloseBtn" aria-label="Close" data-tip="Close"><svg width="9" height="9" viewBox="0 0 10 10" fill="none"><line x1="1" y1="1" x2="9" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="9" y1="1" x2="1" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>';
             dd.appendChild(hdr);
             const list = document.createElement('div');
             list.className = 'pin-selector-list';
@@ -1189,7 +1189,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             const html = _tplEsc(part)
                 .replace(/(^|\s)([a-z0-9]+)=/gi, (m, sp, k) => `${sp}<span class="tpl-brain-k">${k.charAt(0).toUpperCase() + k.slice(1)}</span> `)
                 .replace(/#[0-9a-fA-F]{3,8}\b/g, hex =>
-                `<button type="button" class="tpl-brain-swatch" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
+                `<button type="button" class="tpl-brain-swatch" aria-label="Copy color ${hex}" data-tip="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
             return `<span class="tpl-brain-chip">${html}</span>`;
         }).join('');
     }
@@ -1281,7 +1281,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             const k = i > 0 ? part.slice(0, i).trim() : '';
             const v = i > 0 ? part.slice(i + 1).trim() : part;
             const val = _tplEsc(v).replace(/#[0-9a-fA-F]{3,8}\b/g, hex =>
-                `<button type="button" class="tpl-brain-swatch" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
+                `<button type="button" class="tpl-brain-swatch" aria-label="Copy color ${hex}" data-tip="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
             return `<div class="tpl-spec-item"><span class="tpl-spec-k">${_tplEsc(k ? k.charAt(0).toUpperCase() + k.slice(1) : '')}</span><span class="tpl-spec-v">${val}</span></div>`;
         }).join('');
         return `<div class="tpl-spec-list">${rows}</div>`;
@@ -1335,7 +1335,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const ico = `<span class="tpl-link-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TPL_LINK_ICONS[icon] || ''}</svg></span>`;
         if (!links.length) return `<div class="tpl-lrow empty">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right"><button type="button" class="tpl-link-add" onclick="setTemplatesEditMode(true)">Add link</button><span class="tpl-not-set" hidden>Not set</span></span></div>`;
         if (links.length === 1) return `<a class="tpl-lrow" href="${_tplEscAttr(links[0])}" target="_blank" rel="noopener">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right">${_tplEsc(_tplLinkHost(links[0]))}${_TPL_ROW_ARROW}</span></a>`;
-        const nums = `<span class="tpl-link-nums">${links.map((v, i) => `<a class="tpl-view-link" href="${_tplEscAttr(v)}" target="_blank" rel="noopener" title="${_tplEscAttr(_tplLinkHost(v))}">${i + 1}</a>`).join('')}</span>`;
+        const nums = `<span class="tpl-link-nums">${links.map((v, i) => `<a class="tpl-view-link" href="${_tplEscAttr(v)}" target="_blank" rel="noopener" data-tip="${_tplEscAttr(_tplLinkHost(v))}">${i + 1}</a>`).join('')}</span>`;
         if (links.length <= TPL_LINKS_INLINE) return `<div class="tpl-lrow">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right">${nums}${_tplEsc(_tplLinkHost(links[0]))}</span></div>`;
         // Too many to sit on one line: a count that opens a wrapped grid under the row.
         const open = _tplLinkRowOpen === label;
@@ -1431,7 +1431,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         return `<div class="tpl-brain-card${f.status === 'written' ? '' : ' empty'}">
             <div class="tpl-brain-head"><span class="tpl-brain-title">${_tplEsc(f.heading)}</span><span class="tpl-brain-metas">${meta}</span></div>
             ${f.body ? `<div class="tpl-brain-body">${_tplBrainProse(f.body)}</div>` : ''}
-            ${f.source ? `<div class="tpl-brain-source" title="${_tplEscAttr(f.source)}">Source: ${_tplEsc(f.source.split(';')[0].split('/').pop())}${f.source.includes(';') ? ' and more' : ''}</div>` : ''}
+            ${f.source ? `<div class="tpl-brain-source" data-tip="${_tplEscAttr(f.source)}">Source: ${_tplEsc(f.source.split(';')[0].split('/').pop())}${f.source.includes(';') ? ' and more' : ''}</div>` : ''}
             ${_tplBrainChangeBox(name, f)}
         </div>`;
     }
@@ -1470,7 +1470,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const m = /\s*\((starting point:[^)]*)\)\s*$/i.exec(t);
         if (m) { note = m[1].charAt(0).toUpperCase() + m[1].slice(1); t = t.slice(0, m.index); }
         // Colour codes become swatches only in plain text, never inside a link.
-        const swatch = hex => `<button type="button" class="tpl-brief-hex" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`;
+        const swatch = hex => `<button type="button" class="tpl-brief-hex" aria-label="Copy color ${hex}" data-tip="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`;
         const html = t.split(/(https?:\/\/[^\s<]+)/).map((part, i) => i % 2
             ? _tplBrainInline(part)
             : _tplBrainInline(part).replace(/(^|[^&\w])(#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b)/g, (m, pre, hex) => pre + swatch(hex))).join('');
@@ -1637,7 +1637,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             ${written.map(f => _tplBrainCard(name, f)).join('') || '<div class="tpl-brain-empty-note">Nothing written here yet.</div>'}
             ${empty.length ? `<details class="tpl-brain-missing"><summary>${empty.length} not written yet</summary>${empty.map(f => _tplBrainCard(name, f)).join('')}</details>` : ''}`;
         if (hasBrief) return `<div class="tpl-section tpl-brain">
-            <div class="tpl-brief-titlerow"><div class="tpl-section-title">Editor brief</div><span class="tpl-copy-wrap"><button type="button" class="tpl-copy-btn" onclick="tplBriefCopyAll(this)" title="Copy the whole brief as plain text, to paste into Claude">Copy</button><span class="tpl-copy-note" role="status" aria-live="polite"></span></span></div>
+            <div class="tpl-brief-titlerow"><div class="tpl-section-title">Editor brief</div><span class="tpl-copy-wrap"><button type="button" class="tpl-copy-btn" onclick="tplBriefCopyAll(this)" data-tip="Copy the whole brief as plain text, to paste into Claude">Copy</button><span class="tpl-copy-note" role="status" aria-live="polite"></span></span></div>
             ${_tplBriefView(name, b)}
             ${_tplAudienceView(name, b)}
             <div class="tpl-brain-add">${_tplBrainChangeBox(name, null)}</div>
@@ -1660,7 +1660,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         return _calSocialLinksFor(name).map(l => {
             const p = CAL_PLATFORM_BY_KEY[l.key] || {};
             const lbl = p.label || l.key;
-            return `<a class="tpl-social-link" data-platform="${_tplEscAttr(l.key)}" href="${_tplEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" title="Open ${_tplEscAttr(lbl)} (${_tplEscAttr(l.sub)})">`
+            return `<a class="tpl-social-link" data-platform="${_tplEscAttr(l.key)}" href="${_tplEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${_tplEscAttr(lbl)} (${_tplEscAttr(l.sub)})" data-tip="Open ${_tplEscAttr(lbl)} (${_tplEscAttr(l.sub)})">`
                 + `<span class="cal-client-link-ico" style="color:${p.color || 'var(--text-secondary)'}">${p.icon || ''}</span>`
                 + `<span class="cal-client-link-name">${_tplEsc(lbl)}</span>`
                 + `<span class="cal-client-link-ext" aria-hidden="true">${_mrExternalLink}</span></a>`;
@@ -1749,7 +1749,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // new tab. Shown only when a matching onboarding record exists (by slug).
         _obvEnsureSlugIndex();
         const obBtn = _obvHasOnboarding(name)
-            ? `<button class="tpl-ob-btn" onclick="_obvOpenStandalone('${_tplEsc(wlNormalizeClient(name))}')" title="Open this client’s onboarding">Onboarding <span class="tpl-ob-arrow">↗</span></button>`
+            ? `<button class="tpl-ob-btn" onclick="_obvOpenStandalone('${_tplEsc(wlNormalizeClient(name))}')" data-tip="Open this client’s onboarding">Onboarding <span class="tpl-ob-arrow">↗</span></button>`
             : '';
 
         return `<div class="tpl-view${isEdit?' editing':''}">
@@ -2389,7 +2389,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 <div class="search-bar-wrap">
                     <div class="search-bar-pill">
                         <input class="search-bar-input" id="fpSearchInput" type="text" placeholder="Search clients..." value="${_tplEscAttr(_fpQuery)}" oninput="_fpSetQuery(this.value)" autocomplete="off">
-                        <button class="search-bar-icon" onclick="document.getElementById('fpSearchInput')?.focus()" title="Search">
+                        <button class="search-bar-icon" onclick="document.getElementById('fpSearchInput')?.focus()" aria-label="Search" data-tip="Search">
                             <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                         </button>
                     </div>

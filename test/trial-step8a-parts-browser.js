@@ -16,7 +16,7 @@ const path = require('node:path');
 const PW = require('playwright');
 const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, TOKEN, STAFF, cards, open, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, TOKEN, STAFF, cards, open, sleep, inS, openReviewMenu, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 let passed = 0;
 const failures = [];
@@ -132,10 +132,23 @@ const TITLE = cards('smm')[0].name;
       // Kasper: Redo only on the video row of a v2 card; keyed by the version on screen.
       const vk = [ver('A', ALL), ver('B', allP(stamped('smm'))), ver('C', allP(stamped('smm')))];
       t = await board({ mode: 'kasper', cardStatus: 'Kasper Approval', versions: vk, width });
+      const shared = width >= 1360;
+      if (shared) {
+        // Wide cards now show one part's controls. Check each part, even inside its closed menu.
+        for (const key of ['graphic', 'caption']) {
+          await pickReviewPart(t.page, key);
+          ok(!(await inS(t.page, '[data-redo]').count()), label + ': no Redo for the trial ' + key);
+        }
+        await pickReviewPart(t.page, 'video');
+        await openReviewMenu(t.page, 'more');
+      }
       v = await look(t);
       ok(v.redo.length && v.redo.every((k) => k === 'video'), `${label} Kasper: Redo shows on the video row only (${JSON.stringify(v.redo)})`);
       if (v.redo.length) {
-        const r = () => t.page.evaluate(() => document.getElementById('svReviewStage').shadowRoot.querySelector('[data-redo="video"]').click());
+        const r = async () => {
+          if (shared) await openReviewMenu(t.page, 'more');
+          await inS(t.page, '[data-redo="video"]').click();
+        };
         await r(); await sleep(400);
         // The page moves to the other version before the second press.
         await t.page.evaluate(() => { const rr = document.getElementById('svReviewStage').shadowRoot; const b = [...rr.querySelectorAll('.trs-s, [data-trk-go]')].find((x) => x.getAttribute('aria-pressed') !== 'true' && /C/.test(x.textContent || '')); if (b) b.click(); });

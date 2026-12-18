@@ -104,6 +104,8 @@ async function recordRefresh(browser, origin, opt) {
         + src.slice(src.indexOf('function _svRsBootSkeletonHtml'), src.indexOf('function _svClientVerifySkeletonHtml')) + 'return _svRsBootSkeletonHtml();');
       const built = norm(fn());
       expect(staticCopy.length > 500 && built === staticCopy, 'the first markup and the script draw the same review-shaped loading screen');
+      expect(shell.includes('<symbol id="svReviewPicture"') && (built.match(/href="#svReviewPicture"/g) || []).length === 6,
+        'all six loading previews keep their picture icon when the script takes over');
     }
 
     // ---------- dark saved, switch on: dark from the first frame, never the old page ----------

@@ -218,11 +218,14 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         try {
             if (list === PARTS && !isClient && LAZY.reviewstage && document.documentElement.classList.contains('sv-kboot')
                 && self.matchMedia('(min-width: 1024px)').matches) {
-                var review = document.createElement('link');
-                review.rel = 'preload';
-                review.as = 'script';
-                review.href = '/' + LAZY.reviewstage;
-                document.head.appendChild(review);
+                [LAZY.reviewstage, LAZY.kasper].forEach(function (file) {
+                    if (!file) return;
+                    var review = document.createElement('link');
+                    review.rel = 'preload';
+                    review.as = 'script';
+                    review.href = '/' + file;
+                    document.head.appendChild(review);
+                });
             }
         } catch (e) {}
         for (var i = 0; i < list.length; i++) document.write('<script src="/' + list[i] + '"><\\/script>');

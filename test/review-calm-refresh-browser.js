@@ -24,7 +24,7 @@ const WATCH = `(() => {
   window.__w = { adds: {} };
   const mo = new MutationObserver(ms => ms.forEach(m => {
     if (!m.addedNodes.length && !m.removedNodes.length) return;
-    const where = m.target.closest ? m.target.closest('#chat, #l2note, #l2a, .pn-d, #drow, #stepper, #side, #sdate, #skList, #qlList') : null;
+    const where = m.target.closest ? m.target.closest('#chat, #l2note, #l2a, #l2bar, #drow, #stepper, #side, #sdate, #skList, #qlList') : null;
     if (!where) return;
     const k = where.id || where.className;
     window.__w.adds[k] = (window.__w.adds[k] || 0) + m.addedNodes.length + m.removedNodes.length;
@@ -93,6 +93,19 @@ const WATCH = `(() => {
       let after = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot, ts = r.getElementById('tscroll'); return { l: r.getElementById('skList').scrollLeft, chat: ts ? ts.scrollTop : 0, w: window.__w.adds }; });
       expect(after.l === before.l && after.chat === before.chat, width + ': nothing new: the strip and the conversation keep their place');
       expect(Object.keys(after.w).length === 0, width + ': nothing new: no nodes written into the page (' + JSON.stringify(after.w) + ')');
+      if (width === 1440) {
+        const ready = await t.page.evaluate(() => {
+          const r = document.getElementById('svReviewStage').shadowRoot;
+          const [photo, missing] = r.querySelectorAll('#skList .si img[data-loaded]');
+          if (!photo || !missing) return false;
+          missing.dispatchEvent(new Event('error'));
+          const chip = photo.closest('.chipp');
+          chip.focus({ preventScroll: true });
+          window.__held = { chip, photo, missing };
+          return missing.hidden && !missing.hasAttribute('data-loaded') && getComputedStyle(missing.nextElementSibling).display !== 'none';
+        });
+        expect(ready, 'the image hint returns after a queue picture fails');
+      }
       // Someone changes another post: the strip may change, but the card on stage, its buttons and the conversation stay.
       t.state.cards[t.state.cards.length - 1].name = 'Renamed by someone';
       t.state.cards[t.state.cards.length - 1].updated_at = new Date().toISOString();
@@ -103,6 +116,16 @@ const WATCH = `(() => {
       const touched = Object.keys(after.w).filter(k => k !== 'skList');
       expect(touched.length === 0, width + ': a change elsewhere: the card on stage, its buttons and the conversation are not redrawn (' + JSON.stringify(after.w) + ')');
       expect((after.w.skList || 0) > 0 && after.w.skList <= 4, width + ': a change elsewhere: only the changed card in the strip is replaced (' + (after.w.skList || 0) + ' nodes)');
+      if (width === 1440) {
+        const kept = await t.page.evaluate(() => {
+          const r = document.getElementById('svReviewStage').shadowRoot;
+          const { chip, photo, missing } = window.__held || {};
+          if (!chip?.isConnected || !photo.isConnected || !missing.isConnected || !missing.hidden || r.activeElement !== chip) return false;
+          missing.dispatchEvent(new Event('load'));
+          return !missing.hidden && missing.dataset.loaded === '1' && r.getElementById('skList').textContent.includes('Renamed by someone');
+        });
+        expect(kept, 'the changed title lands while focus and both unaffected images survive the redraw');
+      }
       expect(t.errors.length === 0, width + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

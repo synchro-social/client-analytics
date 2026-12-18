@@ -76,7 +76,7 @@ const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.ge
         console.log('     saves: ' + t.sampleSaves.length + ', status: ' + t.sample.video_status);
         expect(tw.some(n => n.body === words && n.is_tweak), 'the sample saved Kasper\'s change request "' + words + '"');
         expect(t.sample.video_status === 'Tweaks Needed', 'the sample\'s video is at Tweaks Needed (' + t.sample.video_status + ')');
-        const after = await R(t.page, (r) => { const d = r.querySelector('.pn-d[data-pd="video"]'); return d ? d.innerText.replace(/\s+/g, ' ') : r.querySelector('#rsApp').innerText.slice(0, 300); });
+        const after = await R(t.page, (r) => { const d = r.querySelector('.rv-row[data-pd="video"]'); return d ? d.innerText.replace(/\s+/g, ' ') : r.querySelector('#rsApp').innerText.slice(0, 300); });
         console.log('     after: ' + after.slice(0, 200));
       }
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');

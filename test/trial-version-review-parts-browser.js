@@ -20,7 +20,7 @@ const path = require('node:path');
 const PW = require('playwright');
 const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, TOKEN, STAFF, open, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, TOKEN, STAFF, open, inS, waitNew, sleep, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 let passed = 0;
 const failures = [];
@@ -214,6 +214,7 @@ const PNG = require('node:fs').readFileSync(require('node:path').join(__dirname,
     // Kasper's second layout shows every part and the tabs at once, so the tab can change while a part's box is open.
     t = await start('kasper', true, { layout2: true });
     await inS(t.page, '.trs [data-trk-go="C"]').click(); await sleep(900);
+    await pickReviewPart(t.page, 'graphic');
     await inS(t.page, '[data-chg="graphic"]').first().click(); await sleep(500);
     await inS(t.page, '#ta').first().fill('Less contrast, please.');
     await inS(t.page, '.trs [data-trk-go="B"]').click(); await sleep(700);

@@ -99,7 +99,7 @@ for (const name of ['_calReviewPanelHtml', '_sxrReviewPanelHtml']) {
 const UPDATER_FNS = ['_calReviewOnDraftInput', '_sxrReviewOnDraftInput', '_sxrKasperOnDraftInput', '_kasperOnPanelDraftInput'];
 for (const name of UPDATER_FNS) {
   const body = grabFunc(name);
-  ok(/b\.title = .*REVIEW_APPROVE_DRAFT_TITLE.*getAttribute\('data-idle-title'\)/.test(body),
+  ok(/b\.dataset\.tip = .*REVIEW_APPROVE_DRAFT_TITLE.*getAttribute\('data-idle-title'\)/.test(body),
     name + ' sets the draft title while typing, and reads data-idle-title back on clear -- never reconstructs it');
 }
 
@@ -110,7 +110,7 @@ for (const name of UPDATER_FNS) {
   const dom = {};
   function makeEl(tag) {
     const el = {
-      tagName: tag, attrs: {}, children: [], disabled: false, title: '',
+      tagName: tag, attrs: {}, children: [], disabled: false, dataset: {},
       classList: { list: [], add(c) { this.list.push(c); }, contains(c) { return this.list.includes(c); } },
       setAttribute(k, v) { this.attrs[k] = String(v); },
       getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
@@ -128,10 +128,10 @@ for (const name of UPDATER_FNS) {
   // would parse into: a panel containing the main + alt segments.
   const panel = makeEl('div');
   const main = makeEl('button'); main.classList.add('cal-review-approve-btn'); main.classList.add('cal-review-approve-main');
-  main.setAttribute('data-idle-title', ''); main.title = '';
+  main.setAttribute('data-idle-title', ''); main.dataset.tip = '';
   const alt = makeEl('button'); alt.classList.add('cal-review-approve-alt');
   const idleAltTitle = 'Approve & send to Kasper instead';
-  alt.setAttribute('data-idle-title', idleAltTitle); alt.title = idleAltTitle;
+  alt.setAttribute('data-idle-title', idleAltTitle); alt.dataset.tip = idleAltTitle;
   panel.children.push(main, alt);
 
   const state = { drafts: {}, saving: {} };
@@ -141,20 +141,20 @@ for (const name of UPDATER_FNS) {
   function applyDraftState(nowHasDraft) {
     panel.querySelectorAll('.cal-review-approve-btn, .cal-review-approve-alt').forEach(b => {
       b.disabled = nowHasDraft || !!state.saving[key];
-      b.title = nowHasDraft ? TITLE : (b.getAttribute('data-idle-title') || '');
+      b.dataset.tip = nowHasDraft ? TITLE : (b.getAttribute('data-idle-title') || '');
     });
   }
 
   applyDraftState(false);
-  ok(alt.title === idleAltTitle && main.title === '',
+  ok(alt.dataset.tip === idleAltTitle && main.dataset.tip === '',
     'before typing: alt keeps its routing hint, main has none -- matches render');
 
   applyDraftState(true);
-  ok(main.title === TITLE && alt.title === TITLE && main.disabled && alt.disabled,
+  ok(main.dataset.tip === TITLE && alt.dataset.tip === TITLE && main.disabled && alt.disabled,
     'mid-typing: BOTH segments explain the draft and are disabled');
 
   applyDraftState(false);
-  ok(alt.title === idleAltTitle && main.title === '' && !main.disabled && !alt.disabled,
+  ok(alt.dataset.tip === idleAltTitle && main.dataset.tip === '' && !main.disabled && !alt.disabled,
     'after clearing: the alt segment routing hint is back verbatim, not blank -- '
     + 'this is the exact regression a naive `title = \'\'` reset would cause');
 }

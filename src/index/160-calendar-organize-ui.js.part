@@ -311,7 +311,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             ? `<button type="button" class="cal-sf-x" id="calCardStatusClearX" onclick="onCalCardStatusClear()" aria-label="Clear status filter" data-tip="Clear status filter"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></button>`
             : '';
         return `<div class="cal-month-filter cal-status-filter${x ? ' has-x' : ''}" id="calCardStatusWrap">
-            <button type="button" class="dropdown-trigger${on ? ' is-filtered' : ''}" id="calCardStatusBtn" onclick="_calToggleCardStatusMenu(event)" title="Show or hide cards by their overall status" aria-haspopup="menu" aria-expanded="false">
+            <button type="button" class="dropdown-trigger${on ? ' is-filtered' : ''}" id="calCardStatusBtn" onclick="_calToggleCardStatusMenu(event)" aria-label="Show or hide cards by their overall status" data-tip="Show or hide cards by their overall status" aria-haspopup="menu" aria-expanded="false">
                 ${ico}<span class="cal-org-trigger-txt">${_calEsc(_calCardStatusSummary())}</span>${chev}
             </button>
             <div class="dropdown-menu cal-sf-menu" id="calCardStatusMenu" role="menu" aria-label="Filter cards by status">
@@ -509,7 +509,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
        Candidates only include cards this viewer could otherwise see (status
        filter + client-link visibility), so the chip never points at a card
        the current view couldn't show anyway. Returns plain-text messages
-       (they land in a title attribute, not innerHTML). */
+       (they land in a data-tip attribute). */
     function _calHiddenMonthWarnings() {
         if (!calState.client || calState.view !== 'organizer') return [];
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
@@ -667,13 +667,13 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const items = links.map(l => {
             const p = CAL_PLATFORM_BY_KEY[l.key] || {};
             const lbl = p.label || l.key;
-            return `<a class="cal-client-link-item" href="${_calEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" onclick="_calCloseClientLinks()" title="Open ${_calEscAttr(lbl)}">`
+            return `<a class="cal-client-link-item" href="${_calEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" onclick="_calCloseClientLinks()" aria-label="Open ${_calEscAttr(lbl)}" data-tip="Open ${_calEscAttr(lbl)}">`
                 + `<span class="cal-client-link-ico" style="color:${p.color || 'var(--text-secondary)'}">${p.icon || ''}</span>`
                 + `<span class="cal-client-link-txt"><span class="cal-client-link-name">${_calEsc(lbl)}</span><span class="cal-client-link-sub">${_calEsc(l.sub)}</span></span>`
                 + `<span class="cal-client-link-ext" aria-hidden="true">${_mrExternalLink}</span></a>`;
         }).join('');
         return `<div class="cal-client-links" id="calClientLinksWrap" data-client="${_calEscAttr(calState.client || '')}">
-            <button type="button" class="dropdown-trigger" id="calClientLinksBtn" onclick="_calToggleClientLinks(event)" title="Open this client's social profiles" aria-haspopup="true" aria-expanded="false" aria-label="Open this client's social profiles">${globe}${chev}</button>
+            <button type="button" class="dropdown-trigger" id="calClientLinksBtn" onclick="_calToggleClientLinks(event)" data-tip="Open this client's social profiles" aria-haspopup="true" aria-expanded="false" aria-label="Open this client's social profiles">${globe}${chev}</button>
             <div class="dropdown-menu" id="calClientLinksMenu" role="menu"><div class="cal-client-links-head">Open profiles</div>${items}</div>
         </div>`;
     }
@@ -754,9 +754,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : `<div class="cal-tabs" id="calTabs"></div>`;
         const kebabHtml = (calState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
-                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" title="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
+                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" data-tip="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="calKebabMenu" hidden>
-                        <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" title="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
+                        <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" aria-label="Copy the client link for this calendar" data-tip="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div class="cal-kebab-sep" role="separator"></div>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenCaptionPromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.6l2 2L6 12l-2.6.6L4 10z"/></svg>Caption prompt</button>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenThumbTitlePromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M4.5 10.5h7M4.5 8h4"/></svg>Thumbnail title prompt</button>
@@ -778,7 +778,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         </div>
                         <div data-staff-capability="restore-archived"${_syncviewStaffCan('restore-archived') ? '' : ' hidden'}>
                             <div class="cal-kebab-sep" role="separator"></div>
-                            <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_arxOpen('cal')" title="Archived cards. Restore one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1"/><path d="M3 6v6.2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.4 9h3.2"/></svg>Archived cards</button>
+                            <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_arxOpen('cal')" aria-label="Archived cards. Restore one." data-tip="Archived cards. Restore one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1"/><path d="M3 6v6.2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.4 9h3.2"/></svg>Archived cards</button>
                         </div>
                     </div>
                 </div>`
@@ -787,10 +787,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Keep both Sheet-only controls mounted across Review/Month/Week. A shell
         // first built in another view can then reveal them without a rebuild.
         const selectBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
+            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" aria-label="Pick several cards to color, mark posted or archive" data-tip="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
+            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" aria-label="Write captions for several cards" data-tip="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
         const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week' };
         // The client link gets the client approval queue ('review'); the SMM
@@ -817,7 +817,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                     ${_calCardStatusHtml()}
                     ${_calClientLinksHtml()}
                     ${pickerShell ? '' : toggleHtml}
-                    <div class="cal-zoom" id="calZoomCtl" title="Card size">
+                    <div class="cal-zoom" id="calZoomCtl" data-tip="Card size">
                         <svg class="cal-zoom-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
                         <button type="button" id="calZoomOut" onclick="calZoom(-1)" aria-label="Zoom out"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
                         <button type="button" id="calZoomIn" onclick="calZoom(1)" aria-label="Zoom in"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="7" y1="3" x2="7" y2="11"/><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
@@ -825,7 +825,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 </div>
                 <div class="cal-toolbar-right">
                     <span class="cal-refreshing" id="calRefreshing" hidden><span class="cal-refresh-spin"></span>Refreshing…</span>
-                    <span class="cal-stale-notice" id="calStaleNotice" hidden onclick="loadCalendarPosts({skipCache:true})" title="Click to retry">Couldn't refresh — retry</span>
+                    <span class="cal-stale-notice" id="calStaleNotice" hidden onclick="loadCalendarPosts({skipCache:true})" data-tip="Click to retry">Couldn't refresh — retry</span>
                     ${selectBtnHtml}
                     ${bulkCapBtnHtml}
                     ${kebabHtml}
@@ -889,7 +889,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const client = surface === 'samples' ? sxrState.client : calState.client;
         if (!client) return '';
         const bell = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 11.2V7.4a4.4 4.4 0 0 1 8.8 0v3.8l1.1 1.4H2.5z"/><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0"/></svg>';
-        return `<button type="button" class="notify-client-btn" id="${surface === 'samples' ? 'sxr' : 'cal'}NotifyClientBtn" data-staff-capability="notify-client"${_syncviewStaffCan('notify-client') ? '' : ' hidden'} onclick="notifyClientOpen('${surface}')" title="Send ${_calEscAttr(client)} one Slack alert that new ${surface === 'samples' ? 'samples are' : 'content is'} ready for review" aria-haspopup="dialog">${bell}<span>Notify client</span></button>`;
+        return `<button type="button" class="notify-client-btn" id="${surface === 'samples' ? 'sxr' : 'cal'}NotifyClientBtn" data-staff-capability="notify-client"${_syncviewStaffCan('notify-client') ? '' : ' hidden'} onclick="notifyClientOpen('${surface}')" data-tip="Send ${_calEscAttr(client)} one Slack alert that new ${surface === 'samples' ? 'samples are' : 'content is'} ready for review" aria-haspopup="dialog">${bell}<span>Notify client</span></button>`;
     }
     function _notifyClientErrorText(code, status) {
         switch (String(code || '')) {
@@ -1403,7 +1403,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const isActive = name === active;
             return `<button type="button" class="cal-tab${isActive ? ' active' : ''}" style="--tab-h:${_calClientHue(name)}" data-cal-tab="${_calEscAttr(name)}" onclick="onCalTabClick(${_jsAttrArg(name)})">
                 <span class="cal-tab-name">${_calEsc(name)}</span>
-                <span class="cal-tab-x" onclick="event.stopPropagation();onCalTabRemove(${_jsAttrArg(name)})" title="Close this client’s tab"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></span>
+                <span class="cal-tab-x" onclick="event.stopPropagation();onCalTabRemove(${_jsAttrArg(name)})" data-tip="Close this client’s tab"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></span>
             </button>`;
         }).join('');
         const plusSvg = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><line x1="2.5" y1="8" x2="13.5" y2="8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
@@ -1413,7 +1413,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             + `<div class="cal-tabs-scroll" id="calTabsScroll" onscroll="_calUpdateTabScroll('calTabsScroll')">${tabHtml}</div>`
             + `<button type="button" class="cal-tab-scroll-btn right" tabindex="-1" aria-label="Scroll clients right" onclick="_calTabScrollBy('calTabsScroll',1)">${_calChevron(1)}</button>`
             + `<div class="cal-tab-add-wrap" id="calTabAddWrap">
-                <button type="button" class="${addBtnCls}" onclick="onCalTabAddClick(event)" title="Add client">${addBtnLabel}</button>
+                <button type="button" class="${addBtnCls}" onclick="onCalTabAddClick(event)" data-tip="Add client">${addBtnLabel}</button>
                 <div class="cal-tab-search" id="calTabSearchPanel" hidden>
                     <div class="wl-client-search">
                         <input type="text" class="wl-client-search-input" id="calClientSearchInput" placeholder="Search clients…" autocomplete="off">
@@ -1596,7 +1596,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const isPinned = pins.includes(name);
             return `<div class="wl-client-search-result is-pin-row" data-cal-pick="${_calEscAttr(name)}">
                 <span>${_calEsc(name)}</span>
-                <button type="button" class="wl-client-search-pin${isPinned ? ' pinned' : ''}" data-cal-pin="${_calEscAttr(name)}" title="${isPinned ? 'Unpin' : 'Pin'}">${isPinned ? '★' : '☆'}</button>
+                <button type="button" class="wl-client-search-pin${isPinned ? ' pinned' : ''}" data-cal-pin="${_calEscAttr(name)}" aria-label="${isPinned ? 'Unpin' : 'Pin'}" data-tip="${isPinned ? 'Unpin' : 'Pin'}">${isPinned ? '★' : '☆'}</button>
             </div>`;
         };
         let html = '';
@@ -2170,12 +2170,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // the strip. Caption sizing runs again on return. The first time
         // a long caption comes into view it can reveal Show more after
         // the watch starts. An open or changed control still counts.
-        // A tooltip temporarily removes the native title. Check its original
-        // value at reuse time so a real change still discards the old Sheet.
+        // Check the original hint at reuse time so a changed control discards the old Sheet.
         const titles = new Map();
         const changed = records => records.some(r => {
             if (r.type !== 'attributes') return true;
-            if (r.attributeName === 'title') {
+            if (r.attributeName === 'data-tip') {
                 if (!titles.has(r.target)) titles.set(r.target, r.oldValue);
                 return false;
             }
@@ -2205,7 +2204,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calDropRecentSheet();
         if (changed || last.strip.isConnected !== connected || last.client !== calState.client ||
             last.owner !== _calSheetOwner(parts) || last.html !== parts.html) return null;
-        for (const [el, title] of last.titles) if (el.getAttribute('title') !== title) return null;
+        for (const [el, title] of last.titles) if (el.getAttribute('data-tip') !== title) return null;
         // A field's value can change without a mutation (e.g. autofill).
         for (const root of [last.strip, last.hidden?.fragment]) {
             if (!root) continue;
@@ -2243,7 +2242,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (!item.key || old.has(item.key) || _calPatchKey(card) !== item.key) return false;
             old.set(item.key, { card, html: item.html });
         }
-        const header = /^<div class="cal-card cal-card-edit(?<current> cal-card-current)?(?<fixed>(?: cal-card-posted)?" data-pid="[^"]+") draggable="(?<drag>true|false)">\s*<span class="cal-card-grip(?<locked> is-locked)?" title="(?<title>[^"&<>]+)">/;
+        const header = /^<div class="cal-card cal-card-edit(?<current> cal-card-current)?(?<fixed>(?: cal-card-posted)?" data-pid="[^"]+") draggable="(?<drag>true|false)">\s*<span class="cal-card-grip(?<locked> is-locked)?" data-tip="(?<title>[^"&<>]+)">/;
         for (const item of parts.items) {
             const prev = old.get(item.key);
             if (!prev || (prev.card.parentNode !== strip && prev.card.parentNode !== hidden?.fragment)) return false;
@@ -2266,7 +2265,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 card.classList.toggle('cal-card-current', current);
                 card.draggable = drag;
                 grip.classList.toggle('is-locked', locked);
-                grip.title = title;
+                grip.dataset.tip = title;
             }
             if (card.parentNode !== strip || card.nextElementSibling !== next) {
                 if (card.isConnected && strip.moveBefore) strip.moveBefore(card, next);
@@ -3537,7 +3536,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (clientHideInProgress && !_CAL_CLIENT_READY_STATES.has(cs)) return '';
             const slug = _calStatusSlug(cs);
             const label = COMP_LABELS[c] + ': ' + _calCompStatusLabel(p, c, cs);
-            return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" title="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
+            return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" data-tip="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
         }).join('');
     }
 
@@ -3630,7 +3629,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         </div>`;
     }
     function _calMiniDriveWarnHtml() {
-        return `<div class="cal-mini-drive-warn" title="Thumbnail won’t load. Share the Google Drive thumbnails folder with &quot;Anyone with the link&quot;."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>`;
+        return `<div class="cal-mini-drive-warn" data-tip="Thumbnail won’t load. Share the Google Drive thumbnails folder with &quot;Anyone with the link&quot;."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>`;
     }
     /* Host of a pasted link, tolerating a missing scheme (f.io/abc → f.io). */
     function _calLinkHost(url) {
@@ -3827,13 +3826,13 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calMiniLinkBadgeHtml(cls, kind, info) {
         const meta = _calOpenCardMeta(kind);
         const note = svCarouselMiniNote(info);
-        return `<span class="${cls} is-frame${note ? ' has-share-note' : ''}" title="${_calEscAttr(note || meta.tip)}">${meta.badge}</span>`;
+        return `<span class="${cls} is-frame${note ? ' has-share-note' : ''}" data-tip="${_calEscAttr(note || meta.tip)}">${meta.badge}</span>`;
     }
     function _calThumbFrameHtml(openUrl, kind) {
         const meta = _calOpenCardMeta(kind);
         const host = _calLinkHost(openUrl) || (kind === 'folder' ? 'folder' : 'frame.io');
         const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><path d="M9.5 2.5H13.5V6.5"/><path d="M13.5 2.5L7.5 8.5"/></svg>`;
-        return `<a class="cal-thumb-frame" href="${_calEscAttr(openUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="${_calEscAttr(meta.title)}">
+        return `<a class="cal-thumb-frame" href="${_calEscAttr(openUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="${_calEscAttr(meta.title)}" data-tip="${_calEscAttr(meta.title)}">
             <span class="cal-thumb-frame-badge">${meta.badge}</span>
             <span class="cal-thumb-frame-cta">${arrow}${_calEsc(meta.cta)}</span>
             <span class="cal-thumb-frame-host">${_calEsc(host)} · opens in a new tab</span>
@@ -3852,7 +3851,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const host = _calLinkHost(openUrl) || (kind === 'folder' ? 'folder' : 'frame.io');
         const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><path d="M9.5 2.5H13.5V6.5"/><path d="M13.5 2.5L7.5 8.5"/></svg>`;
         const cls = variant === 'hero' ? 'cal-review-frame is-hero' : 'cal-review-frame';
-        return `<a class="${cls}" href="${_calEscAttr(openUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="${_calEscAttr(meta.title)}">
+        return `<a class="${cls}" href="${_calEscAttr(openUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="${_calEscAttr(meta.title)}" data-tip="${_calEscAttr(meta.title)}">
             <span class="cal-review-frame-badge">${meta.badge}</span>
             <span class="cal-review-frame-cta">${arrow}${_calEsc(meta.cta)}</span>
             <span class="cal-review-frame-host">${_calEsc(host)} · opens in a new tab</span>
@@ -3998,7 +3997,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const cls = 'thumb-compare-trigger' + (compact ? ' is-compact' : '') + (isLinkAction ? ' is-link-action cal-link-folder' : '');
         const label = 'Compare old and new thumbnail';
         const text = isLinkAction ? '' : '<span>Compare</span>';
-        return `<button type="button" class="${cls}" data-thumb-compare-surface="${_calEscAttr(surface)}" data-thumb-compare-client="${_calEscAttr(client)}" data-thumb-compare-pid="${_calEscAttr(post.id)}" onclick="_thumbCompareOpen(event,this.dataset.thumbCompareSurface,this.dataset.thumbComparePid)" title="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}">${_thumbCompareIconSvg()}${text}</button>`;
+        return `<button type="button" class="${cls}" data-thumb-compare-surface="${_calEscAttr(surface)}" data-thumb-compare-client="${_calEscAttr(client)}" data-thumb-compare-pid="${_calEscAttr(post.id)}" onclick="_thumbCompareOpen(event,this.dataset.thumbCompareSurface,this.dataset.thumbComparePid)" data-tip="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}">${_thumbCompareIconSvg()}${text}</button>`;
     }
     function _thumbCompareSlotHtml(surface, post, compact, placement) {
         // Keep an invisible placeholder during Tweaks Needed so a focused-field
@@ -4387,10 +4386,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             ? (hiddenByFilter
                 ? `<div class="cal-filter-empty"><div class="cal-filter-empty-title">${_calEsc(filterEmptyTitle)}</div><div class="cal-filter-empty-sub"><button type="button" class="cal-link" onclick="onCalClearFilters()">Clear filters</button> to see ${calState.posts.length} other post${calState.posts.length === 1 ? '' : 's'}.</div></div>`
                 : (canAddCard
-                    ? `<button class="cal-card-add cal-card-add-hero" type="button" onclick="addCalBlankCard()" title="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}<span>${_isClientLink ? 'Suggest a post' : 'Create Post'}</span></button>`
+                    ? `<button class="cal-card-add cal-card-add-hero" type="button" onclick="addCalBlankCard()" data-tip="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}<span>${_isClientLink ? 'Suggest a post' : 'Create Post'}</span></button>`
                     : `<div class="cal-filter-empty"><div class="cal-filter-empty-title">No posts to show yet</div><div class="cal-filter-empty-sub">Finished posts will appear here.</div></div>`))
             : (canAddCard
-                ? `<button class="cal-card-add" type="button" onclick="addCalBlankCard()" title="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}</button>`
+                ? `<button class="cal-card-add" type="button" onclick="addCalBlankCard()" aria-label="${_isClientLink ? 'Suggest a post' : 'Create a new card'}" data-tip="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}</button>`
                 : '');
         const separateSelection = _calUsesSheetSelection();
         const selectBar = separateSelection ? '' : _calSelectionBarHtml();
@@ -4468,7 +4467,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 // the layout for the SMM to fill in later. Thumbnail keeps no
                 // placeholder — the actual thumbnail image carries that slot.
                 if (!showEmptyPlaceholder || isThumb) return '';
-                return `<div class="cal-link-field cal-link-ro cal-link-empty cal-link-${kind}" title="Your manager will add the ${label.toLowerCase()} link.">
+                return `<div class="cal-link-field cal-link-ro cal-link-empty cal-link-${kind}" data-tip="Your manager will add the ${label.toLowerCase()} link.">
                     <span class="cal-link-pill-open">${extIco}<span class="cal-link-label">${label} (coming soon)</span></span>
                 </div>`;
             }
@@ -4496,10 +4495,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const trialSwitch = isThumb ? '' : svTrialSwitchHtml(pid, post);
         if (v) {
             return `<div class="cal-link-field has-link cal-link-${kind}" data-pid-wrap="${pid}" data-fld-wrap="${fld}">
-                <button type="button" class="cal-link-pill-open" onclick="_calOpenLink('${pid}','${fld}')" title="Open link">${extIco}<span class="cal-link-label">${label}</span></button>
+                <button type="button" class="cal-link-pill-open" onclick="_calOpenLink('${pid}','${fld}')" data-tip="Open link">${extIco}<span class="cal-link-label">${label}</span></button>
                 ${trialSwitch}
                 ${compareSlot}
-                <button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink('${pid}','${fld}')" title="Edit link">${pencil}</button>
+                <button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink('${pid}','${fld}')" aria-label="Edit link" data-tip="Edit link">${pencil}</button>
                 ${input}
             </div>`;
         }
@@ -4603,10 +4602,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                and an escape hatch nothing can reach is not an escape hatch. */
             if (sealed) {
                 const cross = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
-                return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_calLinearClear('${pid}','${which}')" title="Remove this ${label} link">${cross}</button>`;
+                return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_calLinearClear('${pid}','${which}')" aria-label="Remove this ${label} link" data-tip="Remove this ${label} link">${cross}</button>`;
             }
             const pencil = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.6l2 2L6 12l-2.6.6L4 10z"/></svg>`;
-            return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_calLinearEdit('${pid}','${which}')" title="Change the linked ${label}">${pencil}</button>`;
+            return `<button class="cal-linear-btn cal-linear-btn-linked${compCls}" type="button" onclick="_calLinearEdit('${pid}','${which}')" aria-label="Change the linked ${label}" data-tip="Change the linked ${label}">${pencil}</button>`;
         }
         // An EMPTY sealed slot renders nothing at all -- not a greyed button,
         // not the orange warn. Under SyncView authority an unlinked Linear slot
@@ -4619,7 +4618,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // which left the graphic slot in default gray and made it easy to
         // miss that the thumbnail was unlinked from its Linear sub-issue.
         const warn = !_calIsBlankId(pid) ? ' cal-linear-btn-warn' : '';
-        return `<button class="cal-linear-btn${warn}${compCls}" type="button" onclick="_calLinearEdit('${pid}','${which}')" title="Link a Linear ${label}">${_calLinearSvg()}</button>`;
+        return `<button class="cal-linear-btn${warn}${compCls}" type="button" onclick="_calLinearEdit('${pid}','${which}')" aria-label="Link a Linear ${label}" data-tip="Link a Linear ${label}">${_calLinearSvg()}</button>`;
     }
     /* Video (top) + graphic (bottom) Linear sub-issue controls, stacked at the
        bottom-right of the thumbnail box. stopPropagation keeps their link/edit
@@ -4650,7 +4649,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const label = which === 'graphic' ? 'graphic sub-issue' : 'video sub-issue';
         const href = svRoute.fast('/?prod=1&d=' + encodeURIComponent(id) + svRoute.cardOrigin('calendar', calClientSlug(calState.client), p.id));
         _calWireWorkCard();
-        return `<a class="cal-linear-btn cal-prod-btn cal-linear-btn-${which}" href="${_calEscAttr(href)}" target="_blank" rel="noopener" data-deliverable-id="${_calEscAttr(id)}" title="${_calProdBtnTip(which)}" aria-label="Open the ${label} in SyncLinear">${_calProdBtnIconSvg(which)}</a>`;
+        return `<a class="cal-linear-btn cal-prod-btn cal-linear-btn-${which}" href="${_calEscAttr(href)}" target="_blank" rel="noopener" data-deliverable-id="${_calEscAttr(id)}" data-tip="${_calProdBtnTip(which)}" aria-label="Open the ${label} in SyncLinear">${_calProdBtnIconSvg(which)}</a>`;
     }
     /* The two Production buttons in the pile used to share one "open in a new
        tab" arrow, so only the outline colour told them apart (owner,
@@ -4712,7 +4711,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const plus = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>`;
         return `<button class="cal-linear-btn cal-fill-btn cal-linear-btn-${target}" type="button"`
             + ` onclick="_calFillComponent('${_calEscAttr(pid)}','${target}')"`
-            + ` title="No ${label} yet. Add it to the same batch as its ${target === 'graphic' ? 'video' : 'thumbnail'}"`
+            + ` data-tip="No ${label} yet. Add it to the same batch as its ${target === 'graphic' ? 'video' : 'thumbnail'}"`
             + ` aria-label="Add the missing ${label} to this post">${plus}</button>`;
     }
     /* The request id is DETERMINISTIC in the card and team, and that is the
@@ -4965,7 +4964,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Always the folder glyph: the button opens a list of files and
         // folders, so it must not read as "open this image".
         const tip = 'Files: filming plan, raw footage, Frame folder, thumbnail';
-        return `<button type="button" class="cal-linear-btn cal-frame-btn cal-files-btn" data-files-pid="${_calEscAttr(pid)}" onclick="_calToggleFilesMenu(this, event)" aria-haspopup="menu" aria-expanded="false" title="${_calEscAttr(tip)}" aria-label="${_calEscAttr(tip)}">${_calFolderMarkSvg()}</button>`;
+        return `<button type="button" class="cal-linear-btn cal-frame-btn cal-files-btn" data-files-pid="${_calEscAttr(pid)}" onclick="_calToggleFilesMenu(this, event)" aria-haspopup="menu" aria-expanded="false" data-tip="${_calEscAttr(tip)}" aria-label="${_calEscAttr(tip)}">${_calFolderMarkSvg()}</button>`;
     }
     /* The filming plans list lives in the on-demand Templates area. Load it
        once per session, quietly (staff sign-in already present, never a
@@ -5001,7 +5000,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const I = _CAL_FILES_ICONS;
         const origin = { frame: entry.urlFrom || '', raw: entry.rawFrom || '' };
         const items = rows.map(([k, label, url]) => url
-            ? `<a class="dropdown-item cal-files-item" role="menuitem" data-files-kind="${k}" href="${_calEscAttr(url)}" target="_blank" rel="noopener" onclick="_calCloseFilesMenu()"${origin[k] ? ` title="${_calEscAttr('Latest saved folder: ' + origin[k])}"` : ''}>${I[k]}<span>${label}${origin[k] ? `<span class="cal-files-from"> · ${_calEsc(origin[k])}</span>` : ''}</span>${I.ext}</a>`
+            ? `<a class="dropdown-item cal-files-item" role="menuitem" data-files-kind="${k}" href="${_calEscAttr(url)}" target="_blank" rel="noopener" onclick="_calCloseFilesMenu()"${origin[k] ? ` data-tip="${_calEscAttr('Latest saved folder: ' + origin[k])}"` : ''}>${I[k]}<span>${label}${origin[k] ? `<span class="cal-files-from"> · ${_calEsc(origin[k])}</span>` : ''}</span>${I.ext}</a>`
             : `<span class="dropdown-item cal-files-item is-missing" role="menuitem" aria-disabled="true" tabindex="-1" data-files-kind="${k}">${I[k]}<span>${label}</span><span class="cal-files-miss">not linked yet</span></span>`).join('');
         return `<div class="cal-org-sec">Files</div>${items}`;
     }
@@ -5313,7 +5312,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!ro && !_isClientLink && _calTitlePillShown(p) && !_calHasYtField(p)) {
             const ts = _calNormStatus(p.title_status || 'In Progress');
             const slug = _calStatusSlug(ts);
-            titleSq = `<button type="button" class="cal-title-status-sq cal-fld-status-${slug}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" title="YouTube title: ${_calEscAttr(_calStatusLabel(ts))}" aria-label="YouTube title status: ${_calEscAttr(_calStatusLabel(ts))}"></button>`;
+            titleSq = `<button type="button" class="cal-title-status-sq cal-fld-status-${slug}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" data-tip="YouTube title: ${_calEscAttr(_calStatusLabel(ts))}" aria-label="YouTube title status: ${_calEscAttr(_calStatusLabel(ts))}"></button>`;
             // The title is the one review component with no pill in the
             // sub-status row -- that row maps CAL_COMPONENTS, which deliberately
             // excludes it (see CAL_REVIEW_COMPONENTS). Without this the URGENT

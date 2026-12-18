@@ -8,13 +8,10 @@
  *     top with the list button, one part at a time under a step bar, Finish reviewing on a row of its own);
  *   - flag on: one always-visible list on the left (thumbnail, title, client, the status bubbles, the count at the
  *     top, its own scroll, the current card marked, Up / Down / Home / End move through it);
- *   - every part of the card on stage together, each with its own Approve and Ask for a change; a vertical video puts
- *     them side by side, a wide one puts the video across the top and the others below it, decided from the video's
- *     real shape (then the thumbnail's);
- *   - Finish reviewing and Close card at the top right of the card, no row of their own, with the card's title and its
- *     date line at the top left of that row (round 2, 2026-10-20), and a tooltip on Close card;
- *   - one compact row of buttons per part: Tweaks are on Frame left, Approve centred, Ask for a change right;
- *   - Undo on an approved part's row (the toast's own Undo), the editors' bell, no scroll jump on With the editors;
+ *   - every preview remains visible. A single row acts on the selected part in both orientations.
+ *   - progress and card actions at the top right. Finish appears when all answers have saved.
+ *   - keyboard and pointer access to the part picker, the secondary choices and Close card.
+ *   - Undo for the selected part, the editors' bell and no scroll jump on With the editors.
  *   - the saves are the old page's: approve, ask for a change, change my mind, finish, close.
  * EASEL_SHOTS=<dir> also writes screenshots (fixture data only).
  */
@@ -22,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, inS, waitNew, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const SHOTS = process.env.EASEL_SHOTS || '';
 const failures = [];
@@ -49,9 +46,13 @@ function look(page) {
     const q = s => r.querySelector(s);
     const panes = {};
     r.querySelectorAll('#l2g .pn').forEach(p => {
-      const k = p.dataset.part, m = p.querySelector('.pn-m'), d = p.querySelector('.pn-d');
+      const k = p.dataset.part, m = p.querySelector('.pn-m'), d = q('#l2bar .rv-row');
       const media = m.querySelector('.rs-fv:not([hidden]) .fv-player, .player.rs-novid, .bigthumb, .tcard');
-      panes[k] = { m: box(m), d: box(d), media: box(media), mediaVisible: vis(media), approve: !!d.querySelector('[data-ok="' + k + '"]'), okBox: box(d.querySelector('[data-ok="' + k + '"]')), askBox: box(d.querySelector('[data-chg="' + k + '"]')), frameBox: box(d.querySelector('[data-frame="' + k + '"]')), askName: ((d.querySelector('[data-chg="' + k + '"]') || { getAttribute() { return ''; } }).getAttribute('aria-label') || ''), approveVisible: vis(d.querySelector('[data-ok="' + k + '"]')), ask: !!d.querySelector('[data-chg="' + k + '"]'), askVisible: vis(d.querySelector('[data-chg="' + k + '"]')), text: d.textContent.replace(/\s+/g, ' ').trim() };
+      const mark = q('.rv-tabs [data-pick="' + k + '"]'), own = d && d.dataset.pd === k;
+      const ok = q('[data-ok="' + k + '"]'), ask = q('[data-chg="' + k + '"]'), frame = q('[data-frame="' + k + '"]');
+      panes[k] = { m: box(m), d: box(d), media: box(media), mediaVisible: vis(media), approve: vis(ok), okBox: box(ok),
+        askBox: box(ask), frameBox: box(frame), askName: ask?.innerText, approveVisible: vis(ok), askVisible: vis(ask),
+        state: mark?.getAttribute('aria-label') || '', text: own ? d.innerText : '' };
     });
     const rows = Array.from(r.querySelectorAll('#qlList [data-id]')).map(b => ({
       id: b.dataset.id, cur: b.getAttribute('aria-current') === 'true', title: (b.querySelector('.cn') || {}).textContent || '',
@@ -65,7 +66,8 @@ function look(page) {
       l2: !!q('.rs.l2'), strip: !!q('#strip'), qBtn: !!q('#qBtn'), qPanel: !!q('#qPanel'), stepper: !!q('#stepper'), drow: !!q('#drow'), drow2: !!q('.drow2'),
       ql: vis(q('#ql')), qlBox: box(q('#ql')), count: (q('#qlHead') || {}).textContent || '', rows, list: list ? { sh: list.scrollHeight, ch: list.clientHeight, top: list.scrollTop, oy: getComputedStyle(list).overflowY } : null,
       heading: (q('#side h2') || {}).textContent || '', panes, orient: g ? (g.classList.contains('l2-land') ? 'land' : g.classList.contains('l2-port') ? 'port' : '') : '',
-      finish: box(q('#finishBtn')), close: box(q('#closeBtn')), finishText: (q('#finishBtn') || {}).textContent || '', finishDisabled: q('#finishBtn') ? q('#finishBtn').disabled : null,
+      progress: box(q('.rv-count')), close: box(q('[data-rpop="card"]')), finish: box(q('#finishBtn')),
+      finishText: (q('#finishBtn') || q('.rv-count'))?.innerText || '', finishDisabled: !vis(q('#finishBtn')) || q('#finishBtn').disabled,
       act: box(act), card: box(q('.card')), sdate: box(q('#sdate')), h2: box(q('#side h2')), l2h: box(q('.l2h')), closeTip: (q('#closeTip') || {}).textContent || '', closeDesc: (q('#closeBtn') || { getAttribute() { return ''; } }).getAttribute('aria-describedby'), stage: box(q('#stage')), chat: box(q('#chat')),
       focus: r.activeElement && r.activeElement.dataset ? r.activeElement.dataset.id || '' : '',
       css: Array.from(r.querySelectorAll('style')).map(s => s.textContent).join('').includes('.ql-h{'),
@@ -132,40 +134,41 @@ async function titles(page) { return (await look(page)).heading; }
     // all parts together
     const keys = Object.keys(L.panes);
     expect(keys.join(',') === 'video,graphic,caption', 'every part of the card is on stage (' + keys.join(',') + ')');
-    expect(keys.every(k => L.panes[k].mediaVisible && L.panes[k].approveVisible && L.panes[k].askVisible), 'each part is visible with its own Approve and Ask for a change');
+    expect(keys.every(k => L.panes[k].mediaVisible) && L.panes.video.approveVisible && L.panes.video.askVisible &&
+      await inS(t.page, '#l2bar [data-ok]').count() === 1 && await inS(t.page, '#l2bar [data-chg]').count() === 1, 'all parts visible, one shared decision row');
     expect(L.panes.video.askVisible && !!(await inS(t.page, '[data-frame="video"]').count()), 'Tweaks are on Frame sits with the video');
     expect(L.orient === 'port' && L.panes.video.m.x < L.panes.graphic.m.x && L.panes.graphic.m.x < L.panes.caption.m.x, 'a vertical video: the parts side by side (' + L.orient + ')');
-    expect(Math.abs(L.panes.video.m.y - L.panes.graphic.m.y) < 2 && Math.abs(L.panes.graphic.d.y - L.panes.caption.d.y) < 2 && Math.abs(L.panes.video.d.y - L.panes.caption.d.y) < 2, 'the buttons of the three parts line up on one row');
+    expect(Math.abs(L.panes.video.m.y - L.panes.graphic.m.y) < 2 && keys.every(k => L.panes[k].m.b <= L.panes[k].d.y), 'every part lines up above the shared row');
+    const aligned = l => ['graphic', 'caption'].every(k =>
+      ['w', 'h', 'y'].every(dim => Math.abs(l.panes[k].media[dim] - l.panes.video.media[dim]) <= 1));
+    expect(aligned(L), 'all three portrait frames have equal width, height and top edge');
     expect(L.panes.video.media.h > 430, 'the video is bigger than the old 385 px (' + Math.round(L.panes.video.media.h) + ' px tall)');
-    // Finish and Close
-    expect(!!L.finish && !!L.close && L.close.x > L.finish.x, 'Finish reviewing and Close card are both there, Close to the right of Finish');
-    expect(Math.abs((L.finish.y + L.finish.h / 2) - (L.close.y + L.close.h / 2)) < 2 && L.finish.y < L.panes.video.m.y, 'they share one row, at the top of the card, above the parts');
-    expect(L.card.r - L.close.r < 40 && L.close.r <= L.card.r, 'aligned to the right edge of the card (' + Math.round(L.card.r - L.close.r) + ' px from it)');
-    expect(/0 of 3/.test(L.finishText.replace(/\s+/g, ' ')) && L.finishDisabled === true, 'Finish reviewing reads 0 of 3 and waits');
+    expect(L.progress && L.close && L.progress.r < L.close.x && !L.finish, 'progress and card menu share the header while Finish waits');
+    expect(Math.abs((L.progress.y + L.progress.h / 2) - (L.close.y + L.close.h / 2)) < 2 && L.close.y < L.panes.video.m.y, 'aligned above the parts');
+    expect(L.card.r - L.close.r < 40 && L.close.r <= L.card.r, 'aligned to the right edge of the card');
+    expect(/0 of 3/.test(L.finishText) && L.finishDisabled && await inS(t.page, '#approveTogether').isVisible(), '0 of 3, with a single whole-card approval');
     // round 2: the card's title in the panel's header, one compact row of buttons per part, the tooltip
     expect(L.h2 && L.sdate && L.l2h && L.h2.y >= L.l2h.y - 1 && L.sdate.y >= L.h2.b - 2 && L.sdate.y - L.h2.b < 12, 'the title is at the top left of the panel header with the date and round line just below it');
-    expect(L.h2.x < L.finish.x && L.h2.y < L.panes.video.m.y && L.h2.b <= L.panes.video.m.y && !(await inS(t.page, '.stage > .side').count()), 'the title is in the panel\'s own top row, not on a row above the panel');
+    expect(L.h2.x < L.progress.x && L.h2.y < L.panes.video.m.y && L.h2.b <= L.panes.video.m.y && !(await inS(t.page, '.stage > .side').count()), 'the title is in the panel\'s own top row, not on a row above the panel');
     expect(/Back after tweaks|First review/.test(await inS(t.page, '#sdate').textContent()) && L.sdate.h < 24, 'the date and round text is one small line');
     for (const k of keys) {
-      const P = L.panes[k];
-      expect(P.okBox && P.askBox && P.askName === 'Ask for a change' && P.askBox.x > P.okBox.r - 1, k + ': Approve is left of Ask for a change, which keeps its name');
-      expect(Math.abs((P.okBox.y + P.okBox.h / 2) - (P.askBox.y + P.askBox.h / 2)) < 4 && P.d.h < 60, k + ': both are on ONE compact row (' + Math.round(P.d.h) + ' px tall)');
-      const mid = (P.okBox.x + P.okBox.r) / 2, pm = (P.d.x + P.d.r) / 2;
-      expect(Math.abs(mid - pm) < 8, k + ': Approve is centred under its preview (' + Math.round(mid - pm) + ' px off)');
+      await pickReviewPart(t.page, k);
+      const P = (await look(t.page)).panes[k];
+      expect(P.okBox && P.askBox && P.askName === 'Request change' && P.askBox.r < P.okBox.x, k + ': request then approve');
+      expect(Math.abs(P.okBox.y - P.askBox.y) <= 1 && P.d.h < 60 && P.okBox.h === 38, k + ': both on one compact row');
+      expect(Math.abs(P.okBox.r - P.d.r) < 2, k + ': approve aligned to the right of the row');
+      expect(k === 'video' ? P.frameBox && P.frameBox.r <= P.askBox.x && P.frameBox.y === P.okBox.y : !P.frameBox, k + ': Frame is specific to video');
     }
-    expect(L.panes.video.frameBox && L.panes.video.frameBox.r <= L.panes.video.okBox.x + 1 && Math.abs((L.panes.video.frameBox.y + L.panes.video.frameBox.h / 2) - (L.panes.video.okBox.y + L.panes.video.okBox.h / 2)) < 4, 'the video\'s row reads Tweaks are on Frame, Approve, Ask for a change, left to right');
-    expect(!L.panes.graphic.frameBox && !L.panes.caption.frameBox, 'a part with no Frame link keeps Approve centred anyway');
+    await pickReviewPart(t.page, 'video');
+    await openReviewMenu(t.page, 'card');
     expect(L.closeDesc === 'closeTip' && /without approving or changing anything/.test(L.closeTip), 'Close card has a description: ' + L.closeTip);
-    expect(await inS(t.page, '#closeTip').evaluate(e => getComputedStyle(e).visibility === 'hidden'), 'the tooltip is hidden until hover or focus');
     await inS(t.page, '#closeBtn').hover();
-    await sleep(700);
-    expect(await inS(t.page, '#closeTip').evaluate(e => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e).opacity === '1'), 'hovering Close card shows the tooltip');
-    await t.page.mouse.move(5, 5);
-    await inS(t.page, '#closeBtn').focus();
-    await t.page.keyboard.press('Shift+Tab'); await t.page.keyboard.press('Tab');
-    await sleep(700);
-    expect(await inS(t.page, '#closeTip').evaluate(e => getComputedStyle(e).visibility === 'visible'), 'keyboard focus on Close card shows it too');
-    await inS(t.page, '#closeBtn').evaluate(e => e.blur());
+    expect(await inS(t.page, '#closeTip').isVisible(), 'Close explanation visible at the point of use');
+    await t.page.keyboard.press('Escape');
+    expect(!await inS(t.page, '#closeTip').isVisible() && await inS(t.page, '[data-rpop="card"]').evaluate(e => e.getRootNode().activeElement === e), 'Escape returns to the card menu button');
+    await t.page.keyboard.press('Enter');
+    expect(await inS(t.page, '#closeBtn').evaluate(e => e.getRootNode().activeElement === e) && await inS(t.page, '#closeTip').isVisible(), 'keyboard opening focuses Close with its explanation');
+    await t.page.keyboard.press('Escape');
     // the caption box's scrollbar (global, every review page): the thin rounded themed one, not the system's with arrows
     const sb = await inS(t.page, '.tc-main').first().evaluate(e => ({ sw: getComputedStyle(e).scrollbarWidth, w: getComputedStyle(e, '::-webkit-scrollbar').width, btn: getComputedStyle(e, '::-webkit-scrollbar-button').display, rad: getComputedStyle(e, '::-webkit-scrollbar-thumb').borderRadius }));
     expect(sb.sw === 'auto' && sb.w === '8px' && sb.btn === 'none' && parseFloat(sb.rad) > 20, 'the caption box scrollbar is the thin rounded one with no arrow buttons, and the standard scrollbar-width that would bring the system bar back is not set (' + JSON.stringify(sb) + ')');
@@ -199,23 +202,28 @@ async function titles(page) { return (await look(page)).heading; }
     expect(rapid.every(p => p.kept), 'each selected row stays connected and becomes the only list entry in the tab order');
     expect(rapid.every(p => p.visits <= 2), 'other cards are checked at most once for selection and once for display (' + rapid.map(p => p.visits) + ')');
     expect(t.state.writeAttempts === 0, 'rapid picks alone do not send any decisions');
-    const arrow = inS(t.page, '[data-menu="video"]');
-    const menuItem = inS(t.page, '[data-alt="aat"]');
+    const arrow = inS(t.page, '[data-rpop="more"]');
+    const menuItem = inS(t.page, '[data-alt="aat"]'), redo = inS(t.page, '[data-redo]');
     const focused = locator => locator.evaluate(b => b.getRootNode().activeElement === b);
     await arrow.click();
-    expect(await focused(menuItem), 'opening the approval menu focuses its option');
+    expect(await focused(redo), 'opening More focuses Redo');
+    await t.page.keyboard.press('ArrowDown');
+    expect(await focused(menuItem), 'Down focuses Approve after tweaks');
     await t.page.keyboard.press('Escape');
-    expect(!await menuItem.count() && await focused(arrow), 'Escape closes the menu and returns to the video arrow');
-    await arrow.press('ArrowDown');
-    expect(await menuItem.count() === 1 && await focused(menuItem), 'Down opens the menu from the keyboard');
-    await inS(t.page, '[data-menu="caption"]').click();
-    expect(await menuItem.count() === 1 && await menuItem.getAttribute('data-for') === 'caption', 'only the latest approval menu stays open');
+    expect(!await menuItem.isVisible() && await focused(arrow), 'Escape closes More and returns to its trigger');
+    await arrow.press('ArrowUp');
+    expect(await menuItem.isVisible() && await focused(menuItem), 'Up opens the last option from the keyboard');
+    await pickReviewPart(t.page, 'caption');
+    await arrow.click();
+    expect(await menuItem.count() === 1 && await menuItem.getAttribute('data-for') === 'caption', 'only the selected part owns the option');
     await t.page.keyboard.press('Tab');
-    expect(!await menuItem.count(), 'Tab leaves the menu');
+    expect(!await menuItem.isVisible(), 'Tab leaves the menu');
     await arrow.click();
     await inS(t.page, '#side h2').click();
-    expect(!await menuItem.count() && !t.state.writeAttempts, 'a click away dismisses the menu without answering');
+    expect(!await menuItem.isVisible() && !t.state.writeAttempts, 'a click away dismisses without answering');
     await inS(t.page, '#qlList [data-id="' + second.id + '"]').click();
+    await inS(t.page, '#qlList [data-id="' + second.id + '"][aria-current="true"]').waitFor();
+    expect(!await inS(t.page, '#approveTogether').count(), 'an unlinked video cannot offer the approval shortcut');
     await sleep(700);
     L = await look(t.page);
     expect(L.heading.endsWith(second.title) && L.rows.find(r => r.cur).id === second.id, 'a click on a row opens that card and marks it (' + L.heading + ')');
@@ -244,7 +252,7 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(700);
     L = await look(t.page);
     expect(L.rows.find(r => r.cur).id === L.rows[0].id, 'Home opens the first card');
-    expect(L.rows.every(r => !r.cur || r.id === L.rows[0].id) && L.finishText.indexOf('0 of 3') > 0, 'the first card is on stage again, nothing answered');
+    expect(L.rows.every(r => !r.cur || r.id === L.rows[0].id) && L.finishText.includes('0 of 3'), 'the first card is on stage again, nothing answered');
     await shot(t, 'list-1440');
     expect(t.errors.length === 0, 'vertical, 1440: no page errors (' + t.errors.join(' | ') + ')');
 
@@ -257,17 +265,19 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(900);
     L = await look(t.page);
     expect(/Approved/.test(L.panes.video.text) && /1 of 3/.test(L.finishText.replace(/\s+/g, ' ')), 'the approved video stays on stage, reads Approved, and Finish counts it (' + L.finishText.replace(/\s+/g, ' ').trim() + ')');
-    expect(L.panes.graphic.approve && L.panes.caption.approve && L.heading.indexOf('first second') > 0, 'the other parts still wait and the stage did not move to another part');
+    expect([L.panes.graphic, L.panes.caption].every(p => /Waiting/.test(p.state)) && L.heading.indexOf('first second') > 0, 'the other parts still wait and the same card stays on stage');
     // ask for a change on the thumbnail only: the box opens inside that part
     n0 = t.state.upserts.length;
+    await pickReviewPart(t.page, 'graphic');
     await inS(t.page, '[data-chg="graphic"]').click();
     await sleep(400);
     L = await look(t.page);
     const ta = await inS(t.page, '#ta').boundingBox();
-    expect(ta && ta.x >= L.panes.graphic.d.x - 4 && ta.x + ta.width <= L.panes.graphic.d.r + 4, 'Ask for a change opens its box inside the thumbnail\'s part');
+    expect(ta && ta.x >= L.panes.graphic.d.x - 4 && ta.x + ta.width <= L.panes.graphic.d.r + 4, 'Request change opens in the shared row for the thumbnail');
     await inS(t.page, '#cmpCancel').click();
     await sleep(500);
     expect(t.state.upserts.length === n0, 'Cancel saves nothing');
+    await pickReviewPart(t.page, 'graphic');
     await inS(t.page, '[data-chg="graphic"]').click();
     await inS(t.page, '#ta').fill('Make the title bigger, please.');
     await inS(t.page, '#sendBtn').click();
@@ -283,9 +293,10 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(500);
     L = await look(t.page);
     expect(/Change asked/.test(L.panes.graphic.text), 'the thumbnail reads Change asked');
-    expect(!L.panes.video.approve && L.panes.video.mediaVisible && L.panes.graphic.approve === false && L.panes.caption.approve, 'the approved video keeps its picture; the thumbnail asked a change, the caption still waits');
+    expect(!L.panes.video.approve && L.panes.video.mediaVisible && !L.panes.graphic.approve && /Waiting/.test(L.panes.caption.state), 'approved picture stays, thumbnail sent back, caption waiting');
     // the caption
     n0 = t.state.upserts.length;
+    await pickReviewPart(t.page, 'caption');
     await inS(t.page, '[data-ok="caption"]').click();
     for (let i = 0; i < 80 && !t.state.upserts.slice(n0).some(u => u.caption_status === 'Client Approval'); i++) { await answerConfirm(t.page); await sleep(100); }
     expect(t.state.upserts.slice(n0).some(u => u.caption_status === 'Client Approval'), 'Approve the caption saves it');
@@ -299,10 +310,18 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.heading !== before && L.rows.length === 6, 'Finish reviewing moves on to the next card and the list loses one (' + L.rows.length + ' left)');
     expect(/^6/.test(L.count.trim()), 'the count at the top follows (' + L.count.trim() + ')');
     // Close card
+    await openReviewMenu(t.page, 'card');
     await inS(t.page, '#closeBtn').click();
     await sleep(1200);
     L = await look(t.page);
     expect(L.rows.length === 5, 'Close card closes the card on stage (' + L.rows.length + ' left)');
+    const presses = await t.page.evaluate(() => JSON.parse(localStorage.getItem('syncview_review_counts_v1') || '{}'));
+    const totals = Object.values(presses)[0] || {};
+    expect(Object.keys(presses).length === 1 && /^\d{4}-\d\d-\d\d$/.test(Object.keys(presses)[0]) &&
+      Object.entries(totals).every(([k, v]) => /^review\.(card|video|graphic|caption)\.\w+\.automated$/.test(k) && Number.isInteger(v)) &&
+      totals['review.card.finishChanges.automated'] === 1 && totals['review.card.close.automated'] === 1 &&
+      totals['review.graphic.request.automated'] === 1 && totals['review.caption.approve.automated'] === 1,
+      'counts contain only a day, board, part, action, channel and totals, including Finish and Close');
     expect(t.errors.length === 0, 'saves: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 
@@ -327,8 +346,10 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.panes.video && L.panes.video.approve && !/Approved/.test(L.panes.video.text) && /^0|0 of 3/.test(L.finishText.replace(/\s+/g, ' ').trim().replace('Finish reviewing ', '')), 'the video is back to waiting for its answer: Approve is there again, Finish counts 0 of 3 (' + L.finishText.replace(/\s+/g, ' ').trim() + ')');
     expect(!(await inS(t.page, '[data-undo]').count()), 'the Undo button is gone after it is used');
     // two approvals inside one toast window: each Undo is its own decision's
+    await pickReviewPart(t.page, 'graphic');
     await inS(t.page, '[data-ok="graphic"]').click();
     for (let i = 0; i < 80 && !(await inS(t.page, '[data-undo="graphic"]').count()); i++) { await answerConfirm(t.page); await sleep(100); }
+    await pickReviewPart(t.page, 'caption');
     await inS(t.page, '[data-ok="caption"]').click();
     for (let i = 0; i < 80 && !t.state.upserts.some(u => u.id === 'rs1' && u.caption_status === 'Client Approval'); i++) { await answerConfirm(t.page); await sleep(100); }
     await inS(t.page, '[data-undo="caption"]').waitFor({ timeout: 8000 });
@@ -340,7 +361,8 @@ async function titles(page) { return (await look(page)).heading; }
     const card = t.state.cards.find(c => c.id === 'rs1');
     expect(card.caption_status === 'Kasper Approval' && card.graphic_status === 'Client Approval', 'Undo on the second part reverted the second part only; the first stays approved (' + card.graphic_status + ' / ' + card.caption_status + ')');
     L = await look(t.page);
-    expect(L.panes.caption && L.panes.caption.approve && /Approved/.test(L.panes.graphic.text), 'the caption is waiting again and the thumbnail still reads Approved');
+    expect(L.panes.caption && L.panes.caption.approve && /Approved/.test(L.panes.graphic.state), 'the caption is waiting again and the thumbnail still reads Approved');
+    await pickReviewPart(t.page, 'caption');
     await inS(t.page, '[data-ok="caption"]').click();
     for (let i = 0; i < 80 && !(await inS(t.page, '[data-undo="caption"]').count()); i++) { await answerConfirm(t.page); await sleep(100); }
     // and with nobody pressing it, it goes when the toast does
@@ -392,10 +414,21 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(500);
     expect(await inS(t.page, '[data-ping]').count() === 2 && await inS(t.page, '[data-ping].sent').count() === 0 && !(await inS(t.page, '[data-ping]').first().isDisabled()), 'cancelling the confirmation leaves the bell active, not marked sent');
     // a refusal (the dispatcher puts its button back to URGENT) is retryable too
-    await t.page.evaluate(() => { window._kasperSendUrgentSlack = function (e, id) { window.__pings.push(id); const b = e.currentTarget; b.disabled = true; b.textContent = 'Sending\u2026'; setTimeout(() => { b.disabled = false; b.textContent = 'URGENT'; }, 200); }; });
+    // Keep the mocked request open until we have inspected it. A timer can finish before
+    // Playwright's click returns, especially on a busy machine.
+    await t.page.evaluate(() => {
+      window._kasperSendUrgentSlack = function (e, id) {
+        window.__pings.push(id);
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = 'Sending\u2026';
+        window.__refusePing = () => { b.disabled = false; b.textContent = 'URGENT'; };
+      };
+    });
     await inS(t.page, '[data-ping]').first().click();
-    await sleep(80);
+    await t.page.waitForFunction(() => typeof window.__refusePing === 'function', null, { timeout: 4000 });
     expect(await inS(t.page, '[data-ping]').first().isDisabled() && await inS(t.page, '[data-ping].sent').count() === 0, 'while it sends the bell waits');
+    await t.page.evaluate(() => window.__refusePing());
     await sleep(500);
     expect(!(await inS(t.page, '[data-ping]').first().isDisabled()) && await inS(t.page, '[data-ping].sent').count() === 0, 'a refused or failed send leaves the bell active to try again');
     // success: the dispatcher marks its button sent
@@ -437,9 +470,13 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.orient === 'land', 'a wide video: the stacked layout');
     expect(L.panes.video.m.w > L.panes.graphic.m.w * 1.8 && L.panes.video.m.b <= L.panes.graphic.m.y + 1, 'the video is across the top, the thumbnail below it');
     expect(L.panes.graphic.m.x < L.panes.caption.m.x && Math.abs(L.panes.graphic.m.y - L.panes.caption.m.y) < 2, 'the thumbnail and the caption sit side by side under the video');
-    expect(Object.keys(L.panes).every(k => L.panes[k].approveVisible && L.panes[k].askVisible && L.panes[k].mediaVisible), 'every part still shows with its own buttons');
+    for (const k of Object.keys(L.panes)) {
+      await pickReviewPart(t.page, k);
+      const panel = (await look(t.page)).panes[k];
+      expect(panel.approveVisible && panel.askVisible && panel.mediaVisible, 'wide video, select ' + k + ' for its actions');
+    }
     expect(L.panes.video.media.w > 480 && L.panes.video.media.h > 335, 'the video is big and bigger than the old 309 px (' + Math.round(L.panes.video.media.w) + ' x ' + Math.round(L.panes.video.media.h) + ')');
-    expect(!!L.finish && L.finish.y < L.panes.video.m.y && L.card.r - L.close.r < 40, 'Finish reviewing and Close card are still at the top right');
+    expect(!!L.progress && L.progress.y < L.panes.video.m.y && L.card.r - L.close.r < 40, 'progress and the card menu stay at the top right');
     await shot(t, 'landscape-1440');
     expect(t.errors.length === 0, 'wide, 1440: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
@@ -467,6 +504,7 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.orient === 'port', 'no player: the vertical thumbnail decides, vertical');
     await t.ctx.close();
     t = await openKasper(browser, origin, { layout2: true, width: 1440, height: 900, youtube: true, thumbs: 'l', orient: 'l' });
+    expect(!await inS(t.page, '#approveTogether').count(), 'no shortcut with the fourth title part');
     await sleep(800);
     L = await look(t.page);
     expect(L.orient === 'land' && Object.keys(L.panes).length === 4, 'a YouTube card: four parts, the video across the top (' + Object.keys(L.panes).join(',') + ')');
@@ -478,24 +516,23 @@ async function titles(page) { return (await look(page)).heading; }
     const oneLine = page => page.evaluate(() => {
       const r = document.getElementById('svReviewStage').shadowRoot;
       const out = [];
-      r.querySelectorAll('#l2g .pn-d').forEach(d => {
+      r.querySelectorAll('#l2bar .rv-row').forEach(d => {
         const pr = d.getBoundingClientRect();
         d.querySelectorAll('[data-ok],[data-chg],[data-frame]').forEach(b => {
           const k = b.hasAttribute('data-ok') ? 'approve' : b.hasAttribute('data-chg') ? 'ask' : 'frame';
           const bb = b.getBoundingClientRect();
-          const span = Array.from(b.querySelectorAll('.lf,.ls')).find(x => getComputedStyle(x).display !== 'none');
-          let lines = 0, spill = false;
-          if (span) {
-            const rg = document.createRange(); rg.selectNodeContents(span);
-            lines = new Set(Array.from(rg.getClientRects()).map(q => Math.round(q.top))).size;
-            spill = span.getBoundingClientRect().right > bb.right + 1 || span.getBoundingClientRect().left < bb.left - 1;
-          }
-          out.push({ part: d.dataset.pd, k, w: Math.round(bb.width), h: Math.round(bb.height), lines, iconOnly: !span, spill, inRow: bb.x >= pr.x - 1 && bb.right <= pr.right + 1, aria: b.getAttribute('aria-label') || '', mid: (bb.x + bb.right) / 2, pmid: (pr.x + pr.right) / 2 });
+          const text = Array.from(b.childNodes).find(n => n.nodeType === 3 && n.textContent.trim());
+          const rg = document.createRange();
+          if (text) rg.selectNodeContents(text);
+          const lines = text ? new Set(Array.from(rg.getClientRects()).map(q => Math.round(q.top))).size : 0;
+          const spill = !text || rg.getBoundingClientRect().right > bb.right + 1 || rg.getBoundingClientRect().left < bb.left - 1;
+          out.push({ part: d.dataset.pd, k, w: Math.round(bb.width), h: Math.round(bb.height), lines, iconOnly: !text, spill,
+            inRow: bb.x >= pr.x - 1 && bb.right <= pr.right + 1, aria: b.getAttribute('aria-label') || b.innerText, end: pr.right - bb.right });
         });
       });
       return out;
     });
-    const FULL = { approve: /^(Approve the (video|thumbnail|caption)|Approved)/, ask: /^(Ask for a change|Change asked)$/, frame: /^Tweaks are on Frame$/ };
+    const FULL = { approve: /^(Approve (video|thumbnail|caption)|Approved)/, ask: /^Request change$/, frame: /^Tweaks are on Frame$/ };
     for (const [w, h] of [[1440, 900], [1920, 1080]]) {
       t = await openKasper(browser, origin, { layout2: true, width: w, height: h });
       const row3 = t.state.cards.find(c => c.id === 'rs3');
@@ -505,14 +542,18 @@ async function titles(page) { return (await look(page)).heading; }
       for (const [label, id, parts] of [['three parts', 'rs1', 3], ['two parts', 'rs2', 2], ['one part', 'rs3', 1]]) {
         await inS(t.page, '#qlList [data-id="' + id + '"]').click();
         await sleep(1500);
-        const B = await oneLine(t.page);
+        const B = [];
+        for (const key of Object.keys((await look(t.page)).panes)) {
+          await pickReviewPart(t.page, key);
+          B.push(...await oneLine(t.page));
+        }
         const tag = w + 'x' + h + ', ' + label;
         expect(new Set(B.map(x => x.part)).size === parts, tag + ': ' + parts + ' part row(s) (' + B.length + ' buttons)');
-        expect(B.every(x => x.iconOnly || (x.lines === 1 && !x.spill)), tag + ': every visible label is on one line and inside its button (' + B.filter(x => !x.iconOnly && (x.lines !== 1 || x.spill)).map(x => x.part + '/' + x.k + ' ' + x.lines).join(', ') + ')');
+        expect(B.every(x => !x.iconOnly && x.lines === 1 && !x.spill), tag + ': every visible label is on one line and inside its button (' + B.filter(x => !x.iconOnly && (x.lines !== 1 || x.spill)).map(x => x.part + '/' + x.k + ' ' + x.lines).join(', ') + ')');
         expect(B.every(x => x.iconOnly ? x.w <= 40 : x.h < 60), tag + ': no button grew tall');
         expect(B.every(x => FULL[x.k].test(x.aria)), tag + ': the long text is always the accessible name (' + B.map(x => x.aria).join(' | ') + ')');
         expect(B.every(x => x.inRow), tag + ': every button stays inside its part\'s row');
-        expect(B.filter(x => x.k === 'approve').every(x => Math.abs(x.mid - x.pmid) < 10), tag + ': Approve stays centred');
+        expect(B.filter(x => x.k === 'approve').every(x => Math.abs(x.end) < 2), tag + ': Approve stays right aligned');
       }
       expect(t.errors.length === 0, w + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
@@ -523,7 +564,7 @@ async function titles(page) { return (await look(page)).heading; }
       console.log('--- ' + w + ' x ' + h + (dark ? ' dark' : '') + ' ---');
       t = await openKasper(browser, origin, { layout2: true, width: w, height: h, dark });
       L = await look(t.page);
-      expect(L.l2 && L.ql && Object.keys(L.panes).every(k => L.panes[k].mediaVisible && L.panes[k].approveVisible), w + (dark ? ' dark' : '') + ': the second layout shows every part');
+      expect(L.l2 && L.ql && Object.keys(L.panes).every(k => L.panes[k].mediaVisible) && aligned(L) && L.panes.video.approveVisible, w + (dark ? ' dark' : '') + ': aligned previews and a single action row');
       expect(Object.keys(L.panes).every(k => L.panes[k].d.r <= L.card.r + 1 && L.panes[k].m.r <= L.card.r + 1) && L.pageScroll.w <= L.pageScroll.cw, w + (dark ? ' dark' : '') + ': nothing runs out of the card, no sideways scroll');
       await shot(t, 'portrait-' + w + (dark ? '-dark' : ''));
       if (w === 1920) {
@@ -567,6 +608,7 @@ async function titles(page) { return (await look(page)).heading; }
       await t.page.evaluate(async () => { await _kasperLoadReview(true); });
       await sleep(1800);
       L = await look(t.page);
+      if (kind === 'tweaks') { await pickReviewPart(t.page, 'graphic'); L = await look(t.page); }
       const g = L.panes.graphic;
       const fin = L.finishText.replace(/\s+/g, ' ');
       if (kind === 'removed') {
@@ -576,6 +618,87 @@ async function titles(page) { return (await look(page)).heading; }
         expect(!!g && /Change asked/.test(g.text) && !/Approved/.test(g.text), 'tweaks: the thumbnail shows its true state, not Approved (' + (g && g.text) + ')');
       }
       expect(t.errors.length === 0, kind + ': no page errors');
+      await t.ctx.close();
+    }
+    // The shortcut drives the real per-part writers. No confirmation, second submission or automatic Finish.
+    for (const [id, label, parts] of [['rs1', 'Approve all 3', ['video', 'graphic', 'caption']], ['rs2', 'Approve both', ['video', 'caption']]]) {
+      t = await openKasper(browser, origin, { layout2: true, width: 1920, height: 934, project: true, linkSecondVideo: true });
+      if (id !== 'rs1') await inS(t.page, '#qlList [data-id="' + id + '"]').click();
+      const all = inS(t.page, '#approveTogether');
+      await all.waitFor({ state: 'visible', timeout: 5000 });
+      if (id === 'rs1') {
+        const tab = inS(t.page, '.rv-tabs [data-pick="video"]');
+        await tab.focus();
+        await t.page.keyboard.press('ArrowRight');
+        expect(await inS(t.page, '.rv-tabs [data-pick="graphic"]').evaluate(b => b.matches(':focus') && b.getAttribute('aria-pressed') === 'true')
+          && await inS(t.page, '[data-ok="graphic"]').isVisible(), 'keyboard picks the thumbnail with its own approval');
+        await t.page.keyboard.press('ArrowLeft');
+        expect(await tab.evaluate(b => b.matches(':focus')) && !t.state.writeAttempts, 'moving between parts does not save');
+        await inS(t.page, '[data-chg="video"]').click();
+        await inS(t.page, '#ta').fill('An unsent draft');
+        expect(!await all.count(), 'never approve everything while composing a change');
+        await inS(t.page, '#cmpCancel').click();
+      }
+      const remaining = () => inS(t.page, '#qlHead .num').innerText().then(Number);
+      const initial = await remaining();
+      expect((await all.innerText()).trim() === label, label + ' spells out exactly how many');
+      t.state.writeDelay = 180;
+      await all.evaluate(b => { b.click(); b.click(); });
+      expect(!await all.isVisible() && await inS(t.page, '#l2bar').evaluate(b => b.inert), label + ' blocks a second press during a write');
+      const c = t.state.cards.find(p => p.id === id);
+      for (let j = 0; j < 180 && !parts.every(k => c[k + '_status'] === 'Client Approval'); j++) await sleep(100);
+      await sleep(800);
+      const updates = t.state.upserts.filter(u => u.id === id);
+      const statuses = t.state.gateway.map(raw => JSON.parse(raw)).filter(b => b.operation === 'status' && !b.reconcile_only);
+      const counts = await t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('syncview_review_counts_v1') || '{}'))[0] || {});
+      expect(Object.keys(counts).length === 1 && counts['review.card.' + (parts.length === 2 ? 'both' : 'all') + '.automated'] === 1,
+        label + ' counts just the one press, no per-part presses');
+      expect(parts.every(k => c[k + '_status'] === 'Client Approval') && !c.kasper_finished_at, label + ' saves each waiting part and no finish');
+      expect(updates.length === parts.length && updates.every((u, i) => u[parts[i] + '_status'] === 'Client Approval') &&
+        statuses.length === (id === 'rs1' ? 2 : 1) && new Set(statuses.map(b => b.id)).size === statuses.length, label + ' writes in order exactly once per part');
+      expect(!t.errors.length && await inS(t.page, '#moveOn').isVisible(), label + ' leaves the existing success receipt and waits for the reviewer');
+      const tab = await t.page.locator('[data-kasper-count="review"]').first().textContent();
+      expect(initial > 0 && await remaining() === initial - 1 && Number(tab) === initial - 1, label + ' excludes the receipt from both pending counts');
+      await t.ctx.close();
+    }
+    // Failure on the second linked part, before it commits. The successful video stands. The caption waits.
+    t = await openKasper(browser, origin, { layout2: true, width: 1360, project: true });
+    let refused = 0;
+    await t.page.route('**/functions/v1/production-write*', route => {
+      const r = route.request(), b = r.method() === 'POST' && r.postDataJSON();
+      if (!refused && b && b.operation === 'status' && b.id === t.state.cards[0].graphic_deliverable_id && !b.reconcile_only) {
+        refused++;
+        return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
+          body: JSON.stringify({ ok: false, error: 'fixture_refused', message: 'The fixture refused this save.' }) });
+      }
+      return route.fallback();
+    });
+    await inS(t.page, '#approveTogether').click();
+    const retry = inS(t.page, '#l2bar [data-retry="graphic"]');
+    await retry.waitFor({ state: 'visible', timeout: 14000 });
+    const partial = t.state.cards[0];
+    expect(refused === 1 && partial.video_status === 'Client Approval' && partial.graphic_status === 'Kasper Approval' &&
+      partial.caption_status === 'Kasper Approval' && !await inS(t.page, '#approveTogether, #finishBtn').count(), 'refusal leaves the video alone, marks the thumbnail, never tries the caption');
+    await retry.click();
+    for (let j = 0; j < 100 && partial.graphic_status !== 'Client Approval'; j++) await sleep(100);
+    await sleep(800);
+    expect(partial.graphic_status === 'Client Approval' && partial.caption_status === 'Kasper Approval' &&
+      t.state.upserts.filter(u => u.video_status === 'Client Approval').length === 1 && !t.errors.length, 'Try again only retries the refused part');
+    await t.ctx.close();
+
+    // Switching while the first write is pending, or a material edit after the first press, cancels the remaining work.
+    for (const change of ['switch', 'edit']) {
+      t = await openKasper(browser, origin, { layout2: true, width: 1440, project: true });
+      t.state.gatewayDelay = 850;
+      await inS(t.page, '#approveTogether').click();
+      if (change === 'switch') await inS(t.page, '#qlList [data-id="rs2"]').click();
+      else await t.page.evaluate(() => { _kasperState.items.find(x => x.post.id === 'rs1').post.caption = 'Changed during review'; });
+      const c = t.state.cards[0];
+      for (let j = 0; j < 130 && c.video_status !== 'Client Approval'; j++) await sleep(100);
+      await sleep(1700);
+      expect(c.video_status === 'Client Approval' && c.graphic_status === 'Kasper Approval' && c.caption_status === 'Kasper Approval'
+        && t.state.gateway.filter(g => JSON.parse(g).operation === 'status').length === 1 && t.state.upserts.every(u => u.id === 'rs1') &&
+        !t.errors.length, change + ' during approval stops before the second write');
       await t.ctx.close();
     }
   } catch (e) {

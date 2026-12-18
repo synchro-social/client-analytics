@@ -2,35 +2,9 @@ import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
-    /* ──────────────────────────────────────────────────────────────────
-       Global styled tooltip — replaces every browser-native title popup
-       with the dark pill used for the Collaborative mode "i" icon.
-
-       Why: native tooltips are ugly, inconsistent across OSes, can't be
-       styled, and have a long mystery delay. The dark pill matches the
-       rest of the app's design language and renders identically on
-       every machine.
-
-       How it works:
-       - On mouseover the handler walks up from e.target until it finds
-         an element with `title` or `data-tip` and isn't opted out.
-       - It removes the `title` attribute while the custom tip is shown
-         so the browser's native popup never appears alongside it (and
-         restores the title on mouseout so screen readers and any
-         future hover still see the same text).
-       - Positions a single shared tip element (portaled to <body>) above
-         the trigger, flips below when it would go off-screen, and the
-         arrow tracks the trigger horizontally so a tip near the edge
-         still points at the right element.
-
-       Opt-out is intentional and easy:
-       - Add `data-no-tip` to any element (or wrap an area in it).
-       - Form fields (input / textarea / select / option), SVG <title>
-         elements, and contenteditable areas are skipped automatically.
-       - Elements with no title/data-tip content are skipped (so empty
-         tooltips never paint a stub).
-
-       Custom tooltips can use data-no-tip on the surrounding area. */
+    /* One shared tip for data-tip controls. Listen inside the review stage too.
+       Events between its own buttons never reach the document. Keep accessible
+       names on the controls and never put a native tooltip back on mouseout. */
     (function setupGlobalTooltip() {
         'use strict';
         const SHOW_DELAY_MS = 0;   // instant — matches the snappy feel of the old editor tooltip
@@ -38,22 +12,16 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         const TIP_ID = 'globalTooltip';
         let tipEl = null;
         let activeTarget = null;
-        let savedTitle = null;
         let savedDescribedBy;
+        let explained = false;
         let showTimer = 0;
         let touchTapStartedActive = false;
         let touchPinnedTarget = null;
         let lastPointerType = '';
-        /* A press hides the tip and keeps the target's own title off until the pointer leaves it (OPEN_REPAIRS 686,
-           Sidney, 3 Nov: "we need to fix the whole hover system"). Restoring it at once let the browser's native
-           tooltip appear under the still pointer, over the menu the press had just opened. */
+        // Keep a pressed control quiet until the pointer leaves, including
+        // when closing a menu returns focus to the trigger.
         let pressedTarget = null;
-        let pressedTitle = null;
-        function releasePressed() {
-            if (pressedTarget && pressedTitle !== null && !pressedTarget.hasAttribute('title')) pressedTarget.setAttribute('title', pressedTitle);
-            pressedTarget = null;
-            pressedTitle = null;
-        }
+        function releasePressed() { pressedTarget = null; }
         // A trigger whose own menu or popup is open shows no tip over it (the status pills mark it aria-expanded).
         function popupOpen(el) {
             return !!(el && el.getAttribute && el.getAttribute('aria-expanded') === 'true');
@@ -74,8 +42,12 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         }
 
         function getTipText(el) {
-            const t = (el.getAttribute('data-tip') || el.getAttribute('title') || '');
-            return t.trim();
+            return (el.getAttribute('data-tip') || '').trim();
+        }
+
+        function focusedElement() {
+            const el = document.activeElement;
+            return el?.shadowRoot?.activeElement || el;
         }
 
         function isOptedOut(el) {
@@ -88,34 +60,31 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             if (el.hasAttribute('data-no-tip')) return true;
             // Check ancestors too so a custom tooltip never doubles up.
             if (el.closest && el.closest('[data-no-tip]')) return true;
-            // Production preview owns its artifact-style tooltip layer through
-            // data-prod-tip; the global title tooltip would double-paint there.
-            if (el.closest && el.closest('.prod-view, .prod-layer, .prod-tip, .prod-toast, .prod-cmd-bd')) return true;
-            const tag = el.tagName;
-            // Form fields: title may be used for HTML5 validation messages
-            // or accessibility hints — leave them alone.
-            // A cut-off title box that is being edited shows no tip over the text being typed (a click focuses it, and focus-visible matches a text box then).
-            if (el.hasAttribute('data-sv-field-tip') && el === document.activeElement) return true;
-            // The one exception is a title box that is cut off: it carries its full text as data-tip (not title).
-            if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') && !el.hasAttribute('data-sv-field-tip')) return true;
-            // SVG <title> is a child node read by assistive tech, never
-            // an interactive trigger.
-            if (tag === 'TITLE') return true;
+            if (el.closest?.('[data-prod-tip], .cal-kebab-info-wrap, .closew')) return true;
+            // Do not obscure a field while someone edits it.
+            if (el.matches('input, textarea, select, option') && el === focusedElement()) return true;
             if (el.isContentEditable) return true;
             return false;
         }
 
         function findBearer(start) {
-            let el = start;
-            while (el && el !== document.body) {
-                if (el.nodeType === 1 && !isOptedOut(el) && getTipText(el)) return el;
-                el = el.parentElement;
+            let bearer = null;
+            // Also retire hints injected by older or external markup. Check
+            // parents even after finding a child so a native hint cannot leak.
+            for (let el = start; el?.nodeType === 1; el = el.parentElement || el.getRootNode().host) {
+                if (el.hasAttribute('title')) {
+                    const hint = el.getAttribute('title');
+                    el.removeAttribute('title');
+                    if (hint && !el.hasAttribute('data-tip') && !el.hasAttribute('data-prod-tip')) {
+                        el.setAttribute('data-tip', hint);
+                        if (!el.hasAttribute('aria-label') && !el.textContent.trim() && el.matches('button, a, input, iframe')) el.setAttribute('aria-label', hint);
+                    }
+                }
+                if (!bearer && el.hasAttribute('data-tip') && !isOptedOut(el) && getTipText(el)) bearer = el;
             }
-            return null;
+            return start?.closest?.('[data-no-tip], [data-prod-tip], .cal-kebab-info-wrap, .closew') ? null : bearer;
         }
 
-        // The browser tooltip hush below asks which element this layer would paint a tip for.
-        window.svGlobalTipBearer = findBearer;
         // When the keyboard opens a menu, retire its trigger's tip before
         // measuring the menu. Waiting for focusout needs a second layout.
         window.svDismissTriggerTip = trigger => {
@@ -155,7 +124,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             // Never cover the text field someone is typing in (a label hovered
             // while the field above it has focus): take the other side when
             // that one is clear of it.
-            const typing = document.activeElement;
+            const typing = focusedElement();
             const field = typing && typing !== target && !target.contains(typing)
                 && (typing.tagName === 'INPUT' || typing.tagName === 'TEXTAREA') ? typing.getBoundingClientRect() : null;
             const covers = t => !!field && t < field.bottom && t + tipRect.height > field.top
@@ -178,30 +147,28 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         }
 
         function show(target) {
-            if (!target || target === activeTarget) return;
+            if (!target?.isConnected || target === activeTarget || target === pressedTarget || isOptedOut(target)) return;
             if (popupOpen(target)) return;
             hide();
             const text = getTipText(target);
             if (!text) return;
             activeTarget = target;
-            // Suppress the browser's native popup by temporarily peeling
-            // the title attribute off. Restored on hide so a11y / future
-            // hovers keep their text.
-            if (target.hasAttribute('title')) {
-                savedTitle = target.getAttribute('title');
-                target.removeAttribute('title');
-            }
             const el = ensureTipEl();
             el.textContent = text;
             el.dataset.labelExplainer = target.hasAttribute('data-sv-explain') ? 'true' : 'false';
             // The body is behind a modal dialog, even with a high z-index.
-            const host = target.hasAttribute('data-sv-explain') && target.closest('dialog[open]');
+            const host = target.closest('dialog[open]');
             (host || document.body).appendChild(el);
             if (target.hasAttribute('data-sv-explain')) {
                 savedDescribedBy = target.getAttribute('aria-describedby');
                 const ids = String(savedDescribedBy || '').split(/\s+/).filter(Boolean);
                 if (!ids.includes(TIP_ID)) ids.push(TIP_ID);
                 target.setAttribute('aria-describedby', ids.join(' '));
+            } else if (keyboardFocus(target) && !target.hasAttribute('aria-description')
+                    && !target.hasAttribute('aria-describedby') && target.getAttribute('aria-label') !== text) {
+                // A document ID cannot describe a control across a shadow boundary.
+                target.setAttribute('aria-description', text);
+                explained = true;
             }
             position(el, target);
         }
@@ -209,11 +176,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         function hide(pressed) {
             if (showTimer) { clearTimeout(showTimer); showTimer = 0; }
             if (!activeTarget) return;
-            if (savedTitle !== null) {
-                // A press keeps the title off until the pointer leaves (releasePressed); any other hide restores it.
-                if (pressed) { releasePressed(); pressedTarget = activeTarget; pressedTitle = savedTitle; }
-                else activeTarget.setAttribute('title', savedTitle);
-                savedTitle = null;
+            if (pressed) pressedTarget = activeTarget;
+            if (explained) {
+                if (activeTarget.getAttribute('aria-description') === tipEl?.textContent) activeTarget.removeAttribute('aria-description');
+                explained = false;
             }
             if (savedDescribedBy !== undefined) {
                 if (savedDescribedBy === null) activeTarget.removeAttribute('aria-describedby');
@@ -225,10 +191,11 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             touchPinnedTarget = null;
         }
 
-        document.addEventListener('mouseover', function (e) {
+        function mouseOver(e) {
             // Garbage-collect: if the active trigger has been removed from
             // the DOM by a re-render, drop the stale tip silently.
-            if (activeTarget && !document.contains(activeTarget)) hide();
+            if (activeTarget && !activeTarget.isConnected) hide();
+            updateTruncatedText(e.target);
             const bearer = findBearer(e.target);
             if (!bearer) return;
             if (bearer.hasAttribute('data-sv-explain') && isNoHoverDevice()) return;
@@ -240,9 +207,9 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             }
             if (showTimer) clearTimeout(showTimer);
             showTimer = setTimeout(function () { show(bearer); }, SHOW_DELAY_MS);
-        }, true);
+        }
 
-        document.addEventListener('mouseout', function (e) {
+        function mouseOut(e) {
             if (pressedTarget && !(e.relatedTarget && pressedTarget.contains(e.relatedTarget))) releasePressed();
             if (!activeTarget && !showTimer) return;
             if (touchPinnedTarget && activeTarget === touchPinnedTarget) return;
@@ -250,36 +217,62 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             // Moving inside the bearer (e.g., over its icon child) is
             // not a leave — keep the tip showing.
             if (activeTarget && next && activeTarget.contains(next)) return;
-            // Same idea for the queued show: the trigger we were about to
-            // show is what e.target leads to, but if the cursor is still
-            // inside the trigger area, don't cancel.
-            const stillInsideBearer = activeTarget && next && next === activeTarget;
-            if (stillInsideBearer) return;
             hide();
-        }, true);
+        }
 
-        // Keyboard and touch users receive the same supplemental explanation
-        // when a focusable help trigger gains focus. Essential validation copy
-        // remains visible in the form; these tips only remove repetitive noise.
-        document.addEventListener('focusin', function (e) {
+        // Refresh on the very first entry. Production already supplies its
+        // own full text at render time. Only remove tips this helper owns.
+        function updateTruncatedText(target) {
+            const el = target.closest?.('.cal-fld-name, .wl-now-card-name, .workload-day-card-name, .workload-popover-item-title, .workload-weekend-row-title, .workload-day-card-chip-name');
+            if (!el) return;
+            const field = el.matches('input, textarea');
+            const text = (field ? el.value : el.textContent) || '';
+            if (el.scrollWidth > el.clientWidth + 1 && text.trim() && !(field && el === focusedElement())) {
+                if (el.dataset.tip !== text) el.dataset.tip = text;
+                if (!el.dataset.svCutTitle) el.dataset.svCutTitle = '1';
+            } else if (el.dataset.svCutTitle) {
+                delete el.dataset.tip;
+                delete el.dataset.svCutTitle;
+            }
+        }
+        function focusIn(e) {
+            if (e.target.dataset?.svCutTitle && e.target.matches('input, textarea')) {
+                updateTruncatedText(e.target);
+                if (activeTarget === e.target) hide();
+            }
             const bearer = findBearer(e.target);
             if (!bearer) return;
             if (!bearer.hasAttribute('data-sv-explain') && !keyboardFocus(e.target)) return;
             show(bearer);
-        }, true);
-        document.addEventListener('focusout', function (e) {
+        }
+        function focusOut(e) {
             if (!activeTarget) return;
             const next = e.relatedTarget;
             if (next && activeTarget.contains(next)) return;
             hide();
-        }, true);
+        }
+
+        const roots = new WeakSet();
+        function bindRoot(root) {
+            if (!root || roots.has(root)) return;
+            roots.add(root);
+            for (const [type, handler] of Object.entries({ mouseover: mouseOver, mouseout: mouseOut, focusin: focusIn, focusout: focusOut })) {
+                root.addEventListener(type, e => {
+                    if (!roots.has(e.target?.shadowRoot)) handler(e);
+                }, true);
+            }
+            if (root !== document) root.addEventListener('scroll', viewportChange, true);
+        }
+        window.svBindTipRoot = bindRoot;
+        bindRoot(document);
+        bindRoot(document.getElementById('svReviewStage')?.shadowRoot);
 
         // Explainable labels opt into touch pinning. The pointer-down snapshot
         // lets a second tap toggle the current explanation without making the
         // first tap disappear after focusin. Preventing the label's default
         // click keeps a help tap from opening or changing its form control.
         document.addEventListener('pointerdown', function (e) {
-            const bearer = findBearer(e.target);
+            const bearer = findBearer(e.composedPath()[0]);
             lastPointerType = String(e.pointerType || (isNoHoverDevice() ? 'touch' : 'mouse'));
             if (lastPointerType === 'touch' && bearer && bearer.hasAttribute('data-sv-explain')) {
                 touchTapStartedActive = bearer === touchPinnedTarget
@@ -295,7 +288,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 || (!lastPointerType && isNoHoverDevice());
             lastPointerType = '';
             if (!touchClick) return;
-            const bearer = findBearer(e.target);
+            const bearer = findBearer(e.composedPath()[0]);
             if (!bearer || !bearer.hasAttribute('data-sv-explain')) return;
             e.preventDefault();
             if (touchTapStartedActive) {
@@ -304,7 +297,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 return;
             }
             touchTapStartedActive = false;
-            if (document.activeElement !== bearer) {
+            if (focusedElement() !== bearer) {
                 try { bearer.focus({ preventScroll: true }); } catch (_) { bearer.focus(); }
             }
             if (bearer !== activeTarget) show(bearer);
@@ -316,8 +309,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             // Focusing an off-screen help control can itself scroll the page.
             // Keep keyboard help attached to its focused trigger; ordinary
             // hover tips still dismiss as soon as their viewport moves.
-            const focusInside = activeTarget && (document.activeElement === activeTarget
-                || activeTarget.contains(document.activeElement));
+            const focusInside = activeTarget?.isConnected && activeTarget.contains(focusedElement());
             if (focusInside && tipEl && tipEl.parentNode) position(tipEl, activeTarget);
             else hide();
         }
@@ -326,10 +318,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         // Viewport changes preserve only a keyboard-focused explanation.
         document.addEventListener('mousedown', function (e) {
             if (activeTarget && activeTarget.hasAttribute('data-sv-explain')
-                && activeTarget.contains(e.target) && lastPointerType === 'touch') return;
+                && activeTarget.contains(e.composedPath()[0]) && lastPointerType === 'touch') return;
             hide(true);
         }, true);
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); }, true);
         window.addEventListener('scroll', viewportChange, true);
         window.addEventListener('resize', viewportChange);
         // When the page is hidden (tab switch) drop the tip so it
@@ -752,104 +744,5 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             e.stopPropagation();
             if (chip === dpTriggerEl || chip.getAttribute('aria-expanded') === 'true') { close(true); return; }
             open(chip);
-        }, true);
-    })();
-
-    /* Full title on hover. A card title that does not fit is cut off, and the only way to read
-       the rest was to open the card and scroll sideways. On hover, a title that is actually
-       cut gets its full text as a tooltip; a title that fits gets none. Works for the Calendar
-       and Samples cards (the editable title box, and the light resting copy of it), Production
-       cards and the Workload cards. */
-    (function setupTruncatedTitleHover() {
-        'use strict';
-        const SEL = '.cal-fld-name, .prod-card-title, .prod-title, .prod-parent-title, .wl-now-card-name, .workload-day-card-name, .workload-popover-item-title, .workload-weekend-row-title, .workload-day-card-chip-name';
-        document.addEventListener('mouseover', function (e) {
-            const t = e.target;
-            const el = t && t.closest ? t.closest(SEL) : null;
-            if (!el) return;
-            const text = ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? el.value : el.textContent) || '';
-            const cut = el.scrollWidth > el.clientWidth + 1;
-            /* A title box (an input) cannot carry the shared tooltip through `title`: the shared layer leaves every form
-               field's own title alone, so the browser's slow plain tooltip showed. It gets the full text as data-tip
-               instead, which the shared layer paints at once in the app's own style. */
-            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-                if (el.hasAttribute('title')) el.removeAttribute('title');
-                if (cut && text.trim() && el !== document.activeElement) {
-                    if (el.getAttribute('data-tip') !== text) {
-                        el.setAttribute('data-tip', text);
-                        el.setAttribute('data-sv-field-tip', '1');
-                        // The shared layer already looked at this hover, before the text was there. Ask it to look again.
-                        el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-                    }
-                } else if (el.hasAttribute('data-sv-field-tip')) {
-                    el.removeAttribute('data-tip');
-                    el.removeAttribute('data-sv-field-tip');
-                }
-                if (cut) el.dataset.svCutTitle = '1'; else delete el.dataset.svCutTitle;
-                return;
-            }
-            if (cut && text.trim()) { if (el.getAttribute('title') !== text) el.setAttribute('title', text); }
-            else if (el.hasAttribute('title') && el.dataset.svCutTitle !== undefined) el.removeAttribute('title');
-            if (cut) el.dataset.svCutTitle = '1'; else delete el.dataset.svCutTitle;
-        }, true);
-        // Typing in a title shows no tooltip over it.
-        document.addEventListener('focusin', function (e) {
-            const el = e.target;
-            if (el && el.hasAttribute && el.hasAttribute('data-sv-field-tip')) { el.removeAttribute('data-tip'); el.removeAttribute('data-sv-field-tip'); }
-        }, true);
-    })();
-
-    /* One tip per hover, never two (Sidney, 15 Dec: "I don't want any browser-hover repetition").
-       The browser paints its own plain tooltip from the NEAREST `title` on the hovered element or any parent.
-       The shared layer above already takes the title off the one element it paints for, but two cases kept a
-       browser tooltip on screen next to a styled one:
-         1. A styled tip from another layer (Production's data-prod-tip, the review
-            page's Close card tip) on an element that also carries `title`: the shared layer stays out of those
-            areas, so nobody took the title off (the batch page's "Missing" label showed both).
-         2. A styled tip on one element inside a parent that has its own `title`: the shared layer painted the
-            inner tip and the browser painted the parent's title.
-       While the pointer is over such an element, every `title` on it and its parents is set aside, except the one
-       the shared layer manages itself, and all are put back the moment the pointer leaves. Where no styled tip
-       shows, the browser tooltip is the only one and is left alone. */
-    (function setupNativeTitleHush() {
-        'use strict';
-        const CUSTOM_TIP_SEL = '[data-prod-tip], .cal-kebab-info-wrap, .closew';
-        const hushed = [];
-        function customTip(target) {
-            const el = target.closest ? target.closest(CUSTOM_TIP_SEL) : null;
-            if (!el) return null;
-            if (el.hasAttribute('data-prod-tip')) {
-                // Production paints its tip only on its own page, and not behind an open menu or dialog.
-                if (!document.getElementById('prodRoot')) return null;
-                const layer = document.getElementById('prodLayer');
-                if (layer && layer.innerHTML && !layer.contains(el)) return null;
-            }
-            return el;
-        }
-        function restore() {
-            while (hushed.length) {
-                const h = hushed.pop();
-                if (!h.el.hasAttribute('title')) h.el.setAttribute('title', h.title);
-            }
-        }
-        document.addEventListener('mouseover', function (e) {
-            restore();
-            const target = e.target;
-            if (!target || target.nodeType !== 1) return;
-            const custom = customTip(target);
-            const bearer = custom ? null : (window.svGlobalTipBearer ? window.svGlobalTipBearer(target) : null);
-            if (!custom && !bearer) return;
-            for (let el = target; el && el.nodeType === 1; el = el.parentElement) {
-                if (el === bearer || el.tagName === 'TITLE') continue;
-                const title = el.getAttribute('title');
-                if (title === null) continue;
-                hushed.push({ el, title });
-                el.removeAttribute('title');
-            }
-        }, true);
-        document.addEventListener('mouseout', function (e) {
-            if (!hushed.length) return;
-            // Moving onto a child keeps the same parents; the next mouseover works the set out again either way.
-            restore();
         }, true);
     })();

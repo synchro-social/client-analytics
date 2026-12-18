@@ -193,7 +193,7 @@ ok(context._prodCanWrite(video, 'status') === false, 'missing verified staff ide
 const deniedAttrs = context._prodWriteGateAttrs(video, 'due', { tip: 'Set due date' });
 ok(deniedAttrs.includes('data-prod-write="off"')
   && deniedAttrs.includes('aria-disabled="true"')
-  && deniedAttrs.includes('title="Sign in with your staff account to edit."')
+  && deniedAttrs.includes('aria-description="Sign in with your staff account to edit."')
   && deniedAttrs.includes('data-prod-tip="Sign in with your staff account to edit."'),
 'signed-out controls expose the exact staff sign-in lock to styling, accessibility, and tooltips');
 context.identity = { role: 'smm', member: { team: null } };
@@ -201,7 +201,7 @@ context._prodState.authority.video = 'syncview';
 const allowedAttrs = context._prodWriteGateAttrs(video, 'assignee', { title: 'Alex Editor', tip: 'Assignee: Alex Editor' });
 ok(allowedAttrs.includes('data-prod-write="on"')
   && allowedAttrs.includes('aria-disabled="false"')
-  && allowedAttrs.includes('title="Alex Editor"')
+  && allowedAttrs.includes('aria-description="Alex Editor"')
   && allowedAttrs.includes('data-prod-tip="Assignee: Alex Editor"'),
 'writable controls preserve their allowed-state title and tooltip copy');
 

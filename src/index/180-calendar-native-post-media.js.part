@@ -1743,8 +1743,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const elapsed = job.status === 'running' && !job.cancelRequested
                 ? ' <span data-capgen-elapsed="' + _calEscAttr(pid) + '">' + _calCapJobElapsed(job) + '</span>' : '';
             const xBtn = job.cancelRequested ? '' :
-                '<button type="button" class="cal-cap-gen-x" onclick="_calCancelCaptionJob(\'' + pid + '\')" title="Stop writing captions"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
-            return '<button type="button" class="cal-cap-gen is-busy" disabled title="' + _calEscAttr(CAL_CAPGEN_BUSY_TIP) + '"><span class="cal-cap-gen-spin"></span><span>' + label + elapsed + '</span></button>' + xBtn;
+                '<button type="button" class="cal-cap-gen-x" onclick="_calCancelCaptionJob(\'' + pid + '\')" aria-label="Stop writing captions" data-tip="Stop writing captions"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
+            return '<button type="button" class="cal-cap-gen is-busy" disabled aria-label="' + _calEscAttr(CAL_CAPGEN_BUSY_TIP) + '" data-tip="' + _calEscAttr(CAL_CAPGEN_BUSY_TIP) + '"><span class="cal-cap-gen-spin"></span><span>' + label + elapsed + '</span></button>' + xBtn;
         }
         const url = _calCapLiveAssetUrl(pid, p, mountedCard);
         const hasVideo = !!url && /f\.io|frame\.io/i.test(url);
@@ -1752,8 +1752,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // Function path only: Generate opens the box (platform, call to action, note and a transcript, optional with a video).
         const ef = !blank && _calCaptionRouteShown(calState.client) === 'ef';
         const can = !blank && (hasVideo || ef);
-        const title = !can ? ' disabled title="Add a video Frame link first"'
-            : (!hasVideo ? ' title="No video linked: paste the transcript and the caption is written from it"' : '');
+        const title = !can ? ' disabled data-tip="Add a video Frame link first"'
+            : (!hasVideo ? ' data-tip="No video linked: paste the transcript and the caption is written from it"' : '');
         const gen = '<button type="button" class="cal-cap-gen" onclick="_calCaptionGenerateClick(\'' + pid + '\')"' + title + '><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg><span>Generate</span></button>';
         return gen;
     }
@@ -2797,12 +2797,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const ea = _calEscAttr(p.id);
         const label = 'Regenerate with a note';
         return '<span class="cal-cap-tools" data-captools="' + ea + '">' +
-            (redo ? '<button type="button" class="cal-cap-redo-open" title="' + label + '" aria-label="' + label + '" onclick="event.stopPropagation();_calOpenRedoPopup(\'' + ea + '\')">' +
+            (redo ? '<button type="button" class="cal-cap-redo-open" data-tip="' + label + '" aria-label="' + label + '" onclick="event.stopPropagation();_calOpenRedoPopup(\'' + ea + '\')">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.7-3.9"/><path d="M13.6 2.2v3.2h-3.2"/></svg></button>' : '') +
-            (hist ? '<button type="button" class="cal-cap-redo-open cal-cap-hist-open" title="Caption history" aria-label="Caption history" onclick="event.stopPropagation();_calOpenCaptionHistory(\'' + ea + '\')">' + CAL_CAPH_ICONS.history + '</button>' : '') +
-            (alt ? '<button type="button" class="cal-cap-redo-open cal-altcap-add" title="Add an alternate caption for another platform. It is approved together with the main one." aria-label="Add alternate caption" onclick="event.stopPropagation();_calCapTabAddMenu(event,\'' + ea + '\',this)">' +
+            (hist ? '<button type="button" class="cal-cap-redo-open cal-cap-hist-open" data-tip="Caption history" aria-label="Caption history" onclick="event.stopPropagation();_calOpenCaptionHistory(\'' + ea + '\')">' + CAL_CAPH_ICONS.history + '</button>' : '') +
+            (alt ? '<button type="button" class="cal-cap-redo-open cal-altcap-add" data-tip="Add an alternate caption for another platform. It is approved together with the main one." aria-label="Add alternate caption" onclick="event.stopPropagation();_calCapTabAddMenu(event,\'' + ea + '\',this)">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="2.6"/><path d="M8 4.8v6.4M4.8 8h6.4"/></svg></button>' : '') +
-            (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open cal-cap-copy-end" title="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
+            (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open cal-cap-copy-end" data-tip="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>' : '') +
             '</span>';
     }
@@ -2817,8 +2817,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const old = btn.dataset.old || btn.innerHTML;
             btn.dataset.old = old;
             btn.innerHTML = ok ? tick : old;
-            btn.title = ok ? 'Copied' : 'Your browser blocked copying';
-            setTimeout(() => { btn.innerHTML = old; btn.title = 'Copy caption'; }, 1500);
+            btn.dataset.tip = ok ? 'Copied' : 'Your browser blocked copying';
+            setTimeout(() => { btn.innerHTML = old; btn.dataset.tip = 'Copy caption'; }, 1500);
         };
         const fallback = () => {
             try {
@@ -3194,7 +3194,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const steps = '<div class="caph-steps" role="tablist" aria-label="Versions, oldest first" onkeydown="_calCapHistStepKey(event)">' + vs.map((x, i) => {
                 const k = CAL_CAPH_KINDS[x.kind] || CAL_CAPH_KINDS.saved;
                 const who = x.kind === 'backfill' ? '' : (x.actor || '');
-                return '<button type="button" class="caph-step" role="tab" aria-selected="' + (i === sel) + '" tabindex="' + (i === sel ? '0' : '-1') + '" title="' + _calEscAttr(k[1]) + '" onclick="_calCapHistPick(' + i + ')">' +
+                return '<button type="button" class="caph-step" role="tab" aria-selected="' + (i === sel) + '" tabindex="' + (i === sel ? '0' : '-1') + '" aria-label="' + _calEscAttr(k[1]) + '" data-tip="' + _calEscAttr(k[1]) + '" onclick="_calCapHistPick(' + i + ')">' +
                     '<span class="caph-sd">' + CAL_CAPH_ICONS[k[2]] + '</span><span class="caph-sl">' + _calEsc(k[0]) + '</span>' +
                     '<span class="caph-sw">' + _calEsc((who ? who + ' · ' : '') + _calCapHistWhen(x.at)) + '</span>' +
                     (i === last ? '<span class="caph-now">Now</span>' : '') + '</button>';
@@ -4002,7 +4002,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const cls = 'cal-status-' + s.toLowerCase().replace(/\s+/g, '-');
         // The title keeps the words readable where a narrow Week column or Month cell cuts the badge to "APPR..."
         // (OPEN_REPAIRS 715).
-        return `<span class="cal-status ${cls}" title="${_calEsc(s)}">${_calEsc(s)}</span>`;
+        return `<span class="cal-status ${cls}" data-tip="${_calEsc(s)}">${_calEsc(s)}</span>`;
     }
     /* Phone Calendar (staff, and client links): runs of consecutive empty days become one slim line
        ("Thu 1 to Fri 2 · Nothing scheduled"). Every day keeps its own element and
@@ -4050,7 +4050,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const posted = String(p.status || '').toLowerCase() === 'posted' ? ' is-posted' : '';
         const canDrag = _calCanDragCards();
         const drag = canDrag ? ` draggable="true" data-cal-move="${id}"` : '';
-        const grip = canDrag ? `<span class="cal-move-grip" title="Drag to another day">${_calGripSvg()}</span>` : '';
+        const grip = canDrag ? `<span class="cal-move-grip" data-tip="Drag to another day">${_calGripSvg()}</span>` : '';
         const ribbonComp = _calTweakRibbonComp(p);
         const ribbonAttr = ribbonComp ? ` data-tweak-comp="${ribbonComp}"` : '';
         // Colour dot shows on the client view too — but only when the SMM has
@@ -4059,9 +4059,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const colorAttr = color ? ` data-color="${color}"` : '';
         // On the client view, explain the corner dot on hover; the SMM already
         // knows what its own batch colours mean, so it's client-only.
-        const colorTitle = (_isClientLink && color) ? ' title="Color tag. Shows which batch this card is in."' : '';
+        const colorTitle = (_isClientLink && color) ? ' data-tip="Color tag. Shows which batch this card is in."' : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
+        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" data-tip="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
@@ -4136,7 +4136,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const kind = _calEsc(r.kind || 'Other');
         const title = String(r.title || '').trim();
         const drag = edit ? ` draggable="true" data-cal-ph-move="${id}"` : '';
-        const tag = edit ? ` role="button" tabindex="0" data-cal-ph-edit="${id}" title="Click to edit. Drag to another day."` : '';
+        const tag = edit ? ` role="button" tabindex="0" data-cal-ph-edit="${id}" data-tip="Click to edit. Drag to another day."` : '';
         return `<div class="cal-ph${week ? ' cal-ph-week' : ''}${edit ? ' is-editable' : ''}" data-cal-ph="${id}"${drag}${tag}>
             <span class="cal-ph-kind">${kind}</span>
             <span class="cal-ph-art"><span>PLACEHOLDER</span></span>
@@ -4144,7 +4144,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         </div>`;
     }
     function _calPhAddBtnHtml(iso) {
-        return _calPhCanEdit() ? `<button type="button" class="cal-ph-add" data-cal-ph-add="${iso}" title="Add a placeholder to this day" aria-label="Add a placeholder to this day">+</button>` : '';
+        return _calPhCanEdit() ? `<button type="button" class="cal-ph-add" data-cal-ph-add="${iso}" data-tip="Add a placeholder to this day" aria-label="Add a placeholder to this day">+</button>` : '';
     }
     let _calPhPop = null;
     function _calPhClosePop() { if (_calPhPop) { _calPhPop.remove(); _calPhPop = null; } }
@@ -4322,9 +4322,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month" aria-label="Previous month">‹</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
                 <div class="cal-month-label">${_calEsc(monthLabel)}</div>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" title="Next month" aria-label="Next month">›</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4528,9 +4528,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" title="Previous week" aria-label="Previous week">‹</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
                 <div class="cal-month-label">${_calEsc(rangeLabel)}</div>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" title="Next week" aria-label="Next week">›</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4560,14 +4560,14 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                                 const posted = String(p.status || '').toLowerCase() === 'posted' ? ' is-posted' : '';
                                 const wCanDrag = _calCanDragCards();
                                 const drag = wCanDrag ? ` draggable="true" data-cal-move="${id}"` : '';
-                                const grip = wCanDrag ? `<span class="cal-move-grip" title="Drag to another day">${_calGripSvg()}</span>` : '';
+                                const grip = wCanDrag ? `<span class="cal-move-grip" data-tip="Drag to another day">${_calGripSvg()}</span>` : '';
                                 const ribbonComp = _calTweakRibbonComp(p);
                                 const ribbonAttr = ribbonComp ? ` data-tweak-comp="${ribbonComp}"` : '';
                                 // Colour dot shows on the client view too — but only when the
                                 // SMM has tagged the card (no colour, no dot). Passive / read-only.
                                 const wColor = _calPostColor(p);
                                 const wColorAttr = wColor ? ` data-color="${wColor}"` : '';
-                                const wColorTitle = (_isClientLink && wColor) ? ' title="Color tag. Shows which batch this card is in."' : '';
+                                const wColorTitle = (_isClientLink && wColor) ? ' data-tip="Color tag. Shows which batch this card is in."' : '';
                                 const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
                                 return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
                             }).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
@@ -4931,8 +4931,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         } else if (job && job.status === 'error') {
             picks = '<div class="cal-yt-picks is-error"><div class="cal-yt-picks-head"><span>' + _calEsc(job.error || 'Could not write titles. Try again.') + '</span><button type="button" class="cal-yt-picks-x" aria-label="Close" onclick="_calYtPicksClose(event,\'' + q + '\')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div></div>';
         }
-        return '<button type="button" class="cal-cap-gen cal-yt-gen" onclick="_calYtGenerate(event,\'' + q + '\')" title="Write YouTube title choices from the video">' + _calYtSparkIco + '<span>Generate</span></button>' +
-            '<button type="button" class="cal-cap-redo-open cal-yt-regen" onclick="_calYtGenerate(event,\'' + q + '\')" title="Write new YouTube title choices" aria-label="Write new YouTube title choices"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button>' +
+        return '<button type="button" class="cal-cap-gen cal-yt-gen" onclick="_calYtGenerate(event,\'' + q + '\')" aria-label="Write YouTube title choices from the video" data-tip="Write YouTube title choices from the video">' + _calYtSparkIco + '<span>Generate</span></button>' +
+            '<button type="button" class="cal-cap-redo-open cal-yt-regen" onclick="_calYtGenerate(event,\'' + q + '\')" data-tip="Write new YouTube title choices" aria-label="Write new YouTube title choices"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button>' +
             picks;
     }
     function _calYtGenRefresh(pid) {

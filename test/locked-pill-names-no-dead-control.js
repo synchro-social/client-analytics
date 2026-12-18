@@ -69,7 +69,7 @@ ok(!/[Rr]eload/.test(text),
 const uses = INDEX.match(/_calEscAttr\(WRITE_UI_NO_WORK_ITEM_TEXT\)/g) || [];
 ok(uses.length === 2,
   'both the calendar and the samples pill render it (' + uses.length + ' sites), from one constant rather than two literals');
-ok(!/disabled title="Link a Linear sub-issue first"/.test(INDEX),
+ok(!/disabled (?:title|data-tip)="Link a Linear sub-issue first"/.test(INDEX),
   'and no inline copy of the retired sentence survives on either surface');
 ok(/_calStatusToggleMenu[\s\S]{0,200}WRITE_UI_NO_WORK_ITEM_TEXT/.test(INDEX)
   && /_sxrStatusToggleMenu[\s\S]{0,200}WRITE_UI_NO_WORK_ITEM_TEXT/.test(INDEX),
@@ -83,7 +83,7 @@ ok(/_calStatusToggleMenu[\s\S]{0,200}WRITE_UI_NO_WORK_ITEM_TEXT/.test(INDEX)
 
 ok(/const lock = \(c !== 'caption' && c !== 'title' && !_calCompLinked\(p, c\)\) \? ' is-locked' : '';/.test(INDEX),
   'the lock predicate is unchanged -- the sentence was stale, the lock never was');
-ok(/\$\{lock \? ` disabled title=/.test(INDEX),
+ok(/\$\{lock \? ` disabled data-tip=/.test(INDEX),
   'and a locked pill is still genuinely disabled, not merely labelled');
 
 /* ---- 4. The comments stopped re-seeding the retired claim ---------------- */

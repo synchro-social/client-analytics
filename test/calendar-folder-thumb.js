@@ -186,7 +186,7 @@ const NOSCHEME_FOLDER  = 'drive.google.com/drive/folders/zzz999';
         /_calReviewFrameHtml\(openUrl, 'hero', linkKind\)/.test(INDEX));
   // Kasper queue zoom anchor opens in a new tab with a kind-aware title.
   check('Kasper zoom anchor title is kind-aware',
-        /title="\$\{_calEscAttr\(_calOpenCardMeta\(thumbInfo\.frameKind\)\.title\)\}"/.test(INDEX));
+        /data-tip="\$\{_calEscAttr\(_calOpenCardMeta\(thumbInfo\.frameKind\)\.title\)\}"/.test(INDEX));
 })();
 
 console.log(failures === 0

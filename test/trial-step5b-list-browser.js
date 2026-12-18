@@ -104,7 +104,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   };
   const rowWords = (page, id) => page.evaluate((x) => {
     const n = document.querySelector('.prod-row[data-prod-row="' + x + '"] .trl-prod-roww');
-    return n ? { text: [...n.querySelectorAll('.trl-prod-w')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '), tip: n.getAttribute('title'), shown: !!n.offsetParent } : null;
+    return n ? { text: [...n.querySelectorAll('.trl-prod-w')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '), tip: n.getAttribute('data-prod-tip'),
+      label: n.getAttribute('aria-label'), native: n.hasAttribute('title'), shown: !!n.offsetParent } : null;
   }, id);
   const props = (page) => page.evaluate(() => {
     const b = document.querySelector('[data-prod-detail-card="properties"] [data-prod-prop="status"]');
@@ -122,6 +123,13 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const rw = await rowWords(page, 'del_vid_1');
     ok(rw && rw.text === 'A OK / B Tweaks / C Trial / D Tweaks', `${label}: the list row shows each version's least-advanced status (${rw && rw.text})`);
     ok(rw && /^Trial · 4 versions: A · Approved, B · Tweaks Needed, C · Trial, D · Tweaks Needed$/.test(rw.tip || ''), `${label}: the row says it in full words on hover and to a screen reader (${rw && rw.tip})`);
+    ok(rw && rw.label === rw.tip && !rw.native, label + ': the full label matches the branded hint without a browser title');
+    if (w >= 960) {
+      await page.locator('.prod-row[data-prod-row="del_vid_1"] .trl-prod-roww').hover();
+      const hint = page.locator('#prodTip.show');
+      await hint.waitFor({ state: 'visible', timeout: 5000 });
+      ok((await hint.textContent()) === rw.tip, label + ': hovering the row shows the full trial status in the shared hint');
+    }
     if (w < 600) {
       const more = await page.evaluate(() => { const n = document.querySelector('.prod-row[data-prod-row="del_vid_1"] .trl-prod-more'); return n && n.offsetParent ? n.textContent.trim() : ''; });
       ok(more === '+2', `${label}: a phone row shows two versions and "+2" (${more})`);

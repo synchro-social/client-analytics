@@ -58,7 +58,10 @@ const IN_PAGE = ({ pairs, tones }) => {
       const chk = document.querySelector('.client-link-verify-card');
       const host = document.getElementById('svReviewStage'); const sr = host && host.shadowRoot; const app = sr && sr.getElementById('rsApp');
       const page = !!(host && host.offsetHeight && app && app.offsetHeight && ((sr.getElementById('stepper') && sr.getElementById('stepper').children.length) || sr.querySelector('.rc-card')));
-      window.__fpLog.push({ dark: de.getAttribute('data-theme') === 'dark', veil: !!document.getElementById('svRsBootVeil'), oldShown,
+      const icon = sel => b && Array.from(b.querySelectorAll(sel)).filter(e => e.getBoundingClientRect().width).length;
+      window.__fpLog.push({ themeIcon: icon('.sv-rs-boot-theme svg'), play: icon('.sv-rs-boot-video svg'),
+        shimmer: !!b && getComputedStyle(b.querySelector('.sv-rs-boot-video'), '::after').animationName === 'sv-shimmer-sweep',
+        dark: de.getAttribute('data-theme') === 'dark', veil: !!document.getElementById('svRsBootVeil'), oldShown,
         check: !!chk && chk.getBoundingClientRect().height > 0 && getComputedStyle(chk).display !== 'none', boot: !!b, page, empty: de.classList.contains('sv-rs-paint-empty') });
       if (b) {
         const o = {};
@@ -174,6 +177,10 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
   const loaded = await t.page.evaluate(pairs => {
     const sr = document.getElementById('svReviewStage').shadowRoot; const o = {};
     for (const [k, , sel] of pairs) { const e = sr.querySelector(sel); if (e) { const b = e.getBoundingClientRect(); o[k] = [b.x, b.y, b.width, b.height].map(Math.round); } }
+    const parts = sr.querySelector('.chipp.cur .cd.ct');
+    o.allLabels = !!parts && parts.scrollWidth <= parts.clientWidth + 1;
+    o.corners = ['#rsTabs', '.chipp.cur', '#stepper button', '#drow button', '.fv-player .fv-play']
+      .every(sel => sr.querySelector(sel) && getComputedStyle(sr.querySelector(sel)).borderRadius === '7px');
     return o;
   }, PAIRS.concat(BARS, EMPTY_PAIRS, EMPTY_BARS));
   await t.ctx.close();
@@ -196,6 +203,16 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
       expect(r.log.some(f => f.veil), name + ': the review-shaped loading screen shows while the page loads');
       expect(!r.log.some(f => f.oldShown), name + ': the old review list never shows before the new page');
       expect(await r.t.page.evaluate(() => localStorage.getItem('syncview_theme') === 'dark'), name + ': the saved theme is still dark');
+      await r.t.ctx.close();
+    }
+    {
+      const r = await visit(browser, origin, { dark: true, name: 'damaged-paint', width: 1440, height: 900,
+        seed: { syncview_rs_paint_v1: '{', 'sv-rs-on-clients': HINT(true) } });
+      // The static frame comes first. The veil is the later handoff to the loaded client page.
+      const first = firstShown(r.log);
+      expect(first?.boot && first.play && first.themeIcon && first.shimmer && r.log.some(f => f.veil)
+        && r.log.every(f => f.dark && !f.oldShown) && !bright(r.lum),
+        'a malformed paint list does not hide the other valid theme and layout hint');
       await r.t.ctx.close();
     }
     {
@@ -260,6 +277,8 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
       const name = 'first-' + w;
       console.log('--- a first visit, nothing remembered, ' + w + 'x' + h + ' ---');
       const r = await visit(browser, origin, { width: w, height: h, name, flagDelay: 1800 });
+      expect(r.log.filter(f => f.boot).every(f => f.themeIcon === 1 && f.play === 1 && f.shimmer),
+        name + ': one theme icon, play mark and animated media from the first frame through the handoff');
       expect(!!firstShown(r.log) && firstShown(r.log).boot, name + ': the review page\'s shape is the first thing on screen (' + JSON.stringify(firstShown(r.log)) + ')');
       expect(!r.log.some(f => f.check), name + ': the small check card never shows');
       expect(!r.log.some(f => f.oldShown), name + ': the old calendar\'s loader and list never show');
@@ -348,6 +367,10 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
           console.log('--- shape, ' + tag + ' ---');
           const { boot, loaded, tone } = await shapeOf(browser, origin, dark, w, h, empty);
           expect(!!boot, tag + ': the loading screen was on screen');
+          if (!empty && w > 860) {
+            expect(loaded.corners, tag + ': the tabs, queue, step, play and review controls use the status bar corners');
+            expect(loaded.allLabels, tag + ': all three part names fit in the selected post');
+          }
           const pairs = empty ? PAIRS.filter(p => COMMON.includes(p[0])).concat(EMPTY_PAIRS) : PAIRS;
           const bars = empty ? BARS.slice(0, 1).concat(EMPTY_BARS) : BARS;
           for (const [k] of pairs) {

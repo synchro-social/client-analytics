@@ -191,7 +191,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         if (label && label.textContent !== nextLabel) { label.textContent = nextLabel; requestAnimationFrame(() => _navPillSync(false)); }
         if (badge) {
             badge.setAttribute('data-sv-current', cur || '');
-            badge.title = cur || 'Pick a client';
+            badge.dataset.tip = cur || 'Pick a client';
             badge.setAttribute('aria-label', cur ? 'Client: ' + cur + '. Change client' : 'Pick a client');
             badge.classList.toggle('has-client', !!cur);
             if (cur) badge.style.setProperty('--sv-client-h', String(_svClientHue(cur)));
@@ -338,7 +338,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         if (desktop && layout === box._svLayout && box.firstElementChild &&
             (!flat.length || _svHighlightClient(input, box))) return;
         const control = keepChoice && box.contains(document.activeElement) ? document.activeElement : null;
-        const forgetBtn = n => `<button type="button" class="sv-client-forget" data-sv-forget="${_calEscAttr(n)}" aria-label="Remove ${_calEscAttr(n)} from recent" title="Remove from recent"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
+        const forgetBtn = n => `<button type="button" class="sv-client-forget" data-sv-forget="${_calEscAttr(n)}" aria-label="Remove ${_calEscAttr(n)} from recent" data-tip="Remove from recent"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
         let html = '';
         let idx = 0;
         const ids = [];

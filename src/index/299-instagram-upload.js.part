@@ -458,7 +458,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
                     <input type="checkbox" data-ig-trv="${_igEsc(v.letter)}" ${tv.off[v.letter] && !went ? '' : 'checked'} ${off || went ? 'disabled' : ''}>
                     ${thumb ? `<img class="ig-trv-thumb" src="${_igEsc(thumb)}" alt="" loading="lazy">` : '<span class="ig-trv-thumb" aria-hidden="true"></span>'}
                     <span class="ig-trv-text"><strong>${_igTrialW()}${_igEsc(v.letter)}</strong><span class="ig-trv-cap">${cap ? _igEsc(cap.split('\n')[0]) : 'No caption'}</span></span>
-                    ${r.state ? `<span class="ig-trv-state${r.state === 'failed' ? ' is-failed' : ''}" title="${_igEsc(r.message || '')}">${label[r.state] || ''}</span>` : ''}
+                    ${r.state ? `<span class="ig-trv-state${r.state === 'failed' ? ' is-failed' : ''}" data-tip="${_igEsc(r.message || '')}">${label[r.state] || ''}</span>` : ''}
                 </label>${r.state === 'failed' && r.message ? `<div class="tk-queue-error ig-trv-why">${_igEsc(r.message)}</div>` : ''}`;
         }).join('');
         return `<div class="ig-trv" id="igTrialVersions">
@@ -1138,9 +1138,9 @@ import { svTrialListShared } from './189-trial-reels-card.js';
                     ${_igCarouselPreviewHtml(it, (it.isVideo ? 'Video ' : 'Image ') + (i + 1))}
                     <div class="tk-photo-badge">${i + 1}${it.isVideo ? ' · Video' : ''}</div>
                     <div class="tk-photo-actions">
-                        <button type="button" class="tk-photo-btn" data-ig-car-idx="${i}" data-action="move-earlier" ${(i === 0 || igState.submitting) ? 'disabled' : ''} title="Move earlier" aria-label="Move item ${i + 1} earlier">&larr;</button>
-                        <button type="button" class="tk-photo-btn" data-ig-car-idx="${i}" data-action="move-later" ${(i === items.length - 1 || igState.submitting) ? 'disabled' : ''} title="Move later" aria-label="Move item ${i + 1} later">&rarr;</button>
-                        <button type="button" class="tk-photo-btn tk-photo-btn-remove" data-ig-car-idx="${i}" data-action="remove" ${off} title="Remove" aria-label="Remove item ${i + 1}">&times;</button>
+                        <button type="button" class="tk-photo-btn" data-ig-car-idx="${i}" data-action="move-earlier" ${(i === 0 || igState.submitting) ? 'disabled' : ''} data-tip="Move earlier" aria-label="Move item ${i + 1} earlier">&larr;</button>
+                        <button type="button" class="tk-photo-btn" data-ig-car-idx="${i}" data-action="move-later" ${(i === items.length - 1 || igState.submitting) ? 'disabled' : ''} data-tip="Move later" aria-label="Move item ${i + 1} later">&rarr;</button>
+                        <button type="button" class="tk-photo-btn tk-photo-btn-remove" data-ig-car-idx="${i}" data-action="remove" ${off} data-tip="Remove" aria-label="Remove item ${i + 1}">&times;</button>
                     </div>
                 </div>`).join('')}
             </div>` : '';
@@ -2113,7 +2113,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         if (!pick || !pick.sorted.ask) return '';
         const s = pick.sorted;
         const list = s.ask === 'cover' ? s.images : s.videos;
-        return `<div class="tk-drop-pick" id="${prefix}DropPick" role="group" aria-label="${_igEsc(s.askText)}"><div class="tk-step-note">${_igEsc(s.askText)}</div><div class="tk-drop-pick-list">${list.map((e, i) => `<button type="button" class="tk-mini-btn tk-drop-pick-btn" data-${prefix}-drop-pick="${i}" title="${_igEsc(e.path)}" ${disabled ? 'disabled' : ''}>${_igEsc(e.path.split('/').pop())}</button>`).join('')}</div></div>`;
+        return `<div class="tk-drop-pick" id="${prefix}DropPick" role="group" aria-label="${_igEsc(s.askText)}"><div class="tk-step-note">${_igEsc(s.askText)}</div><div class="tk-drop-pick-list">${list.map((e, i) => `<button type="button" class="tk-mini-btn tk-drop-pick-btn" data-${prefix}-drop-pick="${i}" data-tip="${_igEsc(e.path)}" ${disabled ? 'disabled' : ''}>${_igEsc(e.path.split('/').pop())}</button>`).join('')}</div></div>`;
     }
     function svDropNoteHtml(prefix, note) {
         return note ? `<div class="tk-step-note tk-drop-note" id="${prefix}DropNote" role="status">${_igEsc(note)}</div>` : '';

@@ -114,6 +114,42 @@ function harness(opts = {}) {
   });
   // ---- the roster switch: the client list never comes from the Sheet ----
   const DB_CLIENTS = [{ client_name: 'Database Client' }];
+  // The actual roster has landed. Keep the numbers pending to observe precisely which
+  // consumers can proceed, including on a first visit before the board has mounted.
+  for (const [label, opts, expectEarly] of [
+    ['main board', {}, true],
+    ['graphics board', { internal: true, graphics: true }, true],
+    ['opening cover', { cover: true, other: true }, true],
+    ['other staff page', { other: true }, false],
+    ['internal board', { internal: true }, false],
+    ['narrow screen', { narrow: true }, false],
+    ['saved names only', { fallback: true }, false],
+    ['missing names', { empty: true }, false],
+    ['client link', { link: true }, false],
+  ]) {
+    const rows = [{ client_name: 'Example One' }, { client_name: 'Example Two' }];
+    const h = harness({ roster: true, staff: opts.fallback ? null : { metrics: null, clients: opts.empty ? [] : rows },
+      mirror: opts.link ? { clients: rows.slice(0, 1) } : null });
+    const before = h.snapshot(), merges = [];
+    h.ctx.window = { __svAlfredBoard: opts.internal, __svRocioBoard: opts.graphics,
+      matchMedia: q => ({ matches: !opts.narrow && q === '(min-width: 1024px)' }) };
+    h.ctx.currentNav = opts.other ? 'calendar' : 'kasper';
+    h.ctx.document = { documentElement: { classList: { contains: k => opts.cover && k === 'sv-kboot' } } };
+    h.ctx.wlMergeClientsFromSheet = names => merges.push(plain(names));
+    h.replies.metrics.beforeText = () => {
+      check(label + ' while the numbers are still loading', () => {
+        assert.deepStrictEqual(merges, expectEarly ? [rows.map(r => r.client_name)] : []);
+        assert.deepStrictEqual(h.snapshot(), before);
+        assert.strictEqual(h.writes.length, 0);
+      });
+    };
+    await h.ctx.fetchEssentials(opts.link ? run : null);
+    assert.deepStrictEqual(h.calls, ['metrics']);
+    assert.strictEqual(h.ctx._analyticsLiveEssentials, true);
+    assert.strictEqual(h.writes.length, opts.link ? 0 : 1);
+    assert.strictEqual(merges.length, expectEarly ? 2 : 1);
+    if (expectEarly) assert.deepStrictEqual(merges[1], merges[0]);
+  }
   const rStaff = harness({ roster: true, staff: { metrics: null, clients: DB_CLIENTS } });
   await rStaff.ctx.fetchEssentials();
   check('roster on, stale staff numbers: Metrics from the Sheet, clients from the database, roster tab never read', () => {

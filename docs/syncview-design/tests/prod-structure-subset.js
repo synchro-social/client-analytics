@@ -528,7 +528,7 @@ async function assertNoWriteRequests(requests) {
     await expectExactCount(page, '.prod-side .prod-brand', 0, 'sidebar SyncView wordmark removed');
     await expectExactCount(page, '.prod-side .prod-preview-chip', 0, 'sidebar authority badge removed');
     await expectExactCount(page, '.prod-topbar [data-prod-create-trigger]', 0, 'no New issue button in the topbar');
-    if (!(await page.locator('.prod-search-btn[title*="Search"]').count())) throw new Error('Search command button missing');
+    if (!(await page.locator('.prod-search-btn[data-prod-tip*="Search"]').count())) throw new Error('Search command button missing');
     await expectExactCount(page, '.prod-topbar [data-prod-disabled="favorite-view"], .prod-topbar [data-prod-disabled="favorite-issue"], .prod-topbar [data-prod-disabled="favorite-project"], .prod-topbar [data-prod-disabled="notifications"]', 0, 'fake topbar favorite/notification controls');
     await page.keyboard.press('Slash');
     await expectCount(page, '.prod-cmd .prod-cmd-input', 1, 'Slash opens command palette');
@@ -815,7 +815,7 @@ async function assertNoWriteRequests(requests) {
        causes, so the check is that each says which — and that none of them
        borrows the preview sentence. */
     const contextReasons = await page.locator('.prod-pop [data-prod-disabled^="context-"]')
-      .evaluateAll(els => els.map(el => el.getAttribute('title') || ''));
+      .evaluateAll(els => els.map(el => el.getAttribute('data-prod-tip') || ''));
     if (contextReasons.length < 3) {
       throw new Error('row context disabled mutation items expected at least 3, saw ' + contextReasons.length);
     }
@@ -907,7 +907,7 @@ async function assertNoWriteRequests(requests) {
     });
     if (!commentRowsAreBodyFirst) throw new Error('Comment rows should render author and body');
     const composer = page.locator('[data-prod-disabled="composer"]');
-    if (!(await composer.count()) || (await composer.first().getAttribute('title')) !== lockedWriteState.commentGate) {
+    if (!(await composer.count()) || (await composer.first().getAttribute('data-prod-tip')) !== lockedWriteState.commentGate) {
       throw new Error('Linear-authoritative composer did not expose its lock reason');
     }
     await page.locator('[data-prod-disabled="composer"]').click();

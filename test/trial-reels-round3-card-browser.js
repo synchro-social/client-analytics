@@ -112,7 +112,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
   const state = page => page.evaluate(() => { const s = [...document.querySelectorAll('.cal-link-post.trl-main')].find(n => n.offsetParent); return s ? s.innerText.replace(/\s+/g, ' ').trim() : ''; });
   const rowsOf = page => page.evaluate(() => [...document.querySelectorAll('.trl-list .trl-v')].filter(n => n.offsetParent).map(n => {
     const lab = n.querySelector('.trl-lab, .sv-dropped-note');
-    return { t: n.innerText.replace(/\s+/g, ' ').trim(), lab: lab ? lab.textContent.trim() : '', title: lab ? lab.getAttribute('data-tip') || lab.getAttribute('title') || '' : '',  // the pill's hover text sits in data-tip since OPEN_REPAIRS 686
+    return { t: n.innerText.replace(/\s+/g, ' ').trim(), lab: lab ? lab.textContent.trim() : '', title: lab ? lab.getAttribute('data-tip') || '' : '',  // the pill's hover text sits in data-tip since OPEN_REPAIRS 686
       radius: lab ? parseFloat(getComputedStyle(lab).borderTopLeftRadius) : 0, add: n.classList.contains('trl-add') };
   }));
   const lists = page => page.evaluate(() => { const c = [...document.querySelectorAll('#calView .cal-card')].find(n => n.offsetParent && n.querySelector('.cal-link-post.trl-main')); return c ? c.querySelectorAll('.trl-list').length : -1; });
@@ -245,7 +245,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
       const u0 = S.upserts.length;
       const row = await page.$$('.trl-list .trl-v');
       await row[2].hover();
-      await page.click('.trl-list .trl-v:nth-child(3) .trl-ico[title="New cut ready"]');
+      await page.click('.trl-list .trl-v:nth-child(3) .trl-ico[data-tip="New cut ready"]');
       await page.waitForFunction(() => true, null, { timeout: 100 }).catch(() => {});
       await sleep(2500);
       const moved = S.upserts.slice(u0).some(u => u.post && u.post.video_status === 'For SMM Approval') || vid.status === 'smm_approval';
@@ -300,7 +300,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
         const r = n.getBoundingClientRect(), rr = row.getBoundingClientRect();
         const lh = parseFloat(getComputedStyle(n).lineHeight) || parseFloat(getComputedStyle(n).fontSize) * 1.2;
         return { t: n.innerText.replace(/\s+/g, ' ').trim(), cut, inside: r.right <= rr.right + 1 && r.left >= rr.left - 1, rowCut: row.scrollWidth > row.clientWidth + 1,
-          lines: Math.round(r.height / lh), title: (n.closest('[title]') || {}).title || '', aria: (n.closest('button') || {}).getAttribute ? n.closest('button').getAttribute('aria-label') || '' : '' };
+          lines: Math.round(r.height / lh), title: (n.closest('[data-tip]') || {}).dataset?.tip || '', aria: (n.closest('button') || {}).getAttribute ? n.closest('button').getAttribute('aria-label') || '' : '' };
       });
       ok(st && /0\/2/.test(st.t) && /1 (dropped|dropped by the client)$/.test(st.t) && !st.cut && st.inside && !st.rowCut,
         `${w}: the collapsed row says the client's drop, none of it cut (${JSON.stringify(st)})`);
@@ -338,7 +338,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
       Object.assign(T.versions[2], { status: 'dropped' });                                                 // C dropped by the team
       const page = await open(1440, 900, 'light');
       const row = await state(page);
-      ok(/Video · 2\b/.test(row) && /1\/1\b/.test(row) && /1 dropped\b/.test(row) && /1 of 1 approved, 1 dropped by the client/.test(await page.evaluate(() => (document.querySelector('.cal-link-post.trl-main .cal-link-pill-open') || {}).title || '')), `counts: the collapsed row counts the live versions on both sides and says the client's drop ("${row}")`);
+      ok(/Video · 2\b/.test(row) && /1\/1\b/.test(row) && /1 dropped\b/.test(row) && /1 of 1 approved, 1 dropped by the client/.test(await page.evaluate(() => (document.querySelector('.cal-link-post.trl-main .cal-link-pill-open') || {}).dataset?.tip || '')), `counts: the collapsed row counts the live versions on both sides and says the client's drop ("${row}")`);
       await openList(page);
       T.addDelay = 1500;
       await page.click('.trl-list .trl-add button');

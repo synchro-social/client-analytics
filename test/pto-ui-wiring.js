@@ -338,7 +338,7 @@ ok(/key === 'Escape'/.test(calKeydown) && /_ptoCalClearDay\(here \? here\.getAtt
 ok(/pto-people-bar/.test(calPeopleGrid) && /<button type="button" class="pto-people-bar/.test(calPeopleGrid)
   && /aria-label="' \+ _ptoAttr\(label\)/.test(calPeopleGrid) && /_ptoCalPickDay\(/.test(calPeopleGrid),
   'every by-person leave is one focusable bar, so its hover tooltip has a keyboard and touch equal');
-ok(/aria-current="date"/.test(calMonthGrid) && /aria-hidden="true" title=/.test(calMonthGrid),
+ok(/aria-current="date"/.test(calMonthGrid) && /aria-hidden="true" data-tip=/.test(calMonthGrid),
   'today is announced as the current date and its chips are not read twice');
 ok(/input\[data-pto-decision-note\]'\) \|\| card\.querySelector\('button\.approve/.test(calReview),
   'Review request lands on the decision note, never on the irreversible Approve button');
