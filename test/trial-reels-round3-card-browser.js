@@ -227,7 +227,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
       // Per-version routing (Sidney, 2026-10-29): the one nobody has looked at yet is "with SMM".
       ok(lab('A') === 'with Kasper' && lab('B') === 'with client' && lab('C') === 'with SMM', `stages ${theme}: A says "with Kasper", B "with client", C "with SMM" (${lab('A')} | ${lab('B')} | ${lab('C')})`);
       ok(bg('with Kasper') && bg('with SMM') && new Set([bg('with Kasper'), bg('with client'), bg('with SMM')]).size === 3, `stages ${theme}: each has its own colour (${col.join(' | ')})`);
-      ok(/SMM: approved · Kasper: waiting/.test((R.find(r => /^Video A/.test(r.t)) || {}).dataset?.tip || ''), `stages ${theme}: A's hover still says who said what`);
+      ok(/SMM: approved · Kasper: waiting/.test((R.find(r => /^Video A/.test(r.t)) || {}).title || ''), `stages ${theme}: A's hover still says who said what`);
       await shot(page, 'r3-stages-' + theme);
       await page.close();
     }
@@ -264,7 +264,7 @@ const SHOTS = process.env.TRIAL_R3_SHOTS || '';
       const R = await rowsOf(page);
       const lab = l => (R.find(r => new RegExp('^Video ' + l).test(r.t)) || {}).lab;
       ok(lab('B') === 'link not found' && lab('A') === 'with client' && T.calls.some(c => c.action === 'read' && c.probe === true && c.post_id === 'p_t1'), `dead link: B says "link not found", A keeps its state, after one sharing check of the card (${lab('A')} | ${lab('B')})`);
-      ok(/does not open a video/.test((R.find(r => /^Video B/.test(r.t)) || {}).dataset?.tip || ''), 'dead link: its hover says what to do');
+      ok(/does not open a video/.test((R.find(r => /^Video B/.test(r.t)) || {}).title || ''), 'dead link: its hover says what to do');
       const n = T.calls.filter(c => c.probe).length;
       await page.click('.cal-link-post .trl-chev'); await sleep(200); await page.click('.cal-link-post .trl-chev'); await sleep(400);
       ok(T.calls.filter(c => c.probe).length === n, `dead link: closing and opening the list again checks nothing more (${T.calls.filter(c => c.probe).length - n} more)`);

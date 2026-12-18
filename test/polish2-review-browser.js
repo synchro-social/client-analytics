@@ -74,17 +74,29 @@ async function kasperTips(engine, name, origin) {
     await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
     await t.page.evaluate(client => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([client]); } catch (e) {} navTo('kasper'); }, F.CLIENT);
     await F.waitNew(t);
-    await F.inS(t.page, '.b-redo').first().waitFor({ timeout: 20000 });
+    await F.openReviewMenu(t.page, 'more');
+    const redo = F.inS(t.page, '.b-redo').first();
+    await redo.waitFor({ timeout: 20000 });
+    await redo.hover();
+    const globalTip = t.page.locator('#globalTooltip');
+    await globalTip.waitFor();
+    expect((await globalTip.textContent()) === (await redo.getAttribute('data-tip')) &&
+      await redo.getAttribute('title') === null, 'Redo uses the styled tooltip in More');
     const tips = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const one = s => { const b = Array.from(r.querySelectorAll(s)).find(x => x.getClientRects().length); return b ? { title: b.getAttribute('data-tip') || '', text: b.textContent.trim() } : null; }; return { redo: one('.b-redo'), ask: one('.b-ask[data-chg]') }; });
-    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Ask for/.test(tips.ask.text), 'both buttons are there with the words they had (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
+    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Request change/.test(tips.ask.text), 'More has Redo, the main row has Request change (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
     expect(tips.redo && /nothing to write/i.test(tips.redo.title) && /general note/.test(tips.redo.title), 'Redo\'s tooltip says it sends a general note with nothing to write ("' + (tips.redo && tips.redo.title) + '")');
-    expect(tips.ask && /you write what to change/.test(tips.ask.title), 'Ask for a change\'s tooltip says you write what to change ("' + (tips.ask && tips.ask.title) + '")');
+    expect(tips.ask && /^You write what to change on the video/.test(tips.ask.title), 'Ask for a change\'s tooltip says you write what to change ("' + (tips.ask && tips.ask.title) + '")');
+    await t.page.keyboard.press('Escape');
+    const ask = F.inS(t.page, '.b-ask[data-chg]').first();
+    await ask.hover();
+    await globalTip.waitFor();
+    expect((await globalTip.textContent()) === tips.ask.title && await ask.getAttribute('title') === null, 'the request shows its own styled hint');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
     // A client's link is as it was: no tooltip on its Ask for a change at full width.
     const c = await F.openClient(browser, origin, { flags: 'on', polish: true, tab: 'review', width: 1440, height: 900 });
     await F.waitNew(c); await F.sleep(600);
-    const clientTitle = await c.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('.b-ask[data-chg]'); return b ? b.getAttribute('data-tip') : 'no button'; });
+    const clientTitle = await c.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('.b-ask[data-chg]'); return b ? b.getAttribute('data-tip') ?? b.getAttribute('title') : 'no button'; });
     expect(clientTitle === null, 'a client\'s Ask for a change is unchanged (tooltip: ' + clientTitle + ')');
     await c.ctx.close();
   } finally { await browser.close(); }

@@ -60,7 +60,7 @@ async function run(browser, origin) {
     await menu.click();
     await redo.locator('small').hover();
     await tip.waitFor();
-    assert.match(await tip.textContent(), /No note needed/);
+    assert.match(await tip.textContent(), /Nothing to write/);
     assert.equal(await redo.getAttribute('title'), null);
     assert.equal(await page.locator('[role="tooltip"]:visible').count(), 1);
     await menu.hover();
@@ -69,7 +69,7 @@ async function run(browser, origin) {
     await menu.press('ArrowDown');
     assert(await redo.evaluate(el => el.matches(':focus')));
     await tip.waitFor();
-    assert.match(await tip.textContent(), /No note needed/);
+    assert.match(await tip.textContent(), /Nothing to write/);
     await page.keyboard.press('Escape');
     await tip.waitFor({ state: 'hidden' });
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');

@@ -98,7 +98,7 @@ async function shots(browser, origin) {
           rows: rows.length, bubbles: r.querySelectorAll('#chat .bub').length,
           names: heads.map(b => b.textContent + (b.dataset.tip ? '(' + b.dataset.tip + ')' : '')),
           words: words.map(w => w.textContent + '|' + (w.dataset.tip ? 'hover' : '') + '|' + getComputedStyle(w).backgroundColor + '|' + getComputedStyle(w).borderRadius),
-          times: times.map(x => x.textContent + '|' + (x.title ? 'hover' : '')),
+          times: times.map(x => x.textContent + '|' + (x.dataset.tip ? 'hover' : '')),
           days, chatText: r.getElementById('tscroll').innerText,
         };
       });

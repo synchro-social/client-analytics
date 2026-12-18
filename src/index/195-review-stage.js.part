@@ -1311,7 +1311,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (x.key !== 'video' && _rsCur() && _rsCur().trial && svTrialReviewPartView(_rsCur(), R.mode)) return '';
         const armed = _rsRedoArmed(_rsCur(), x.key), word = armed ? 'Send redo?' : 'Redo';
         if (R.l2) return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" role="menuitem" data-redo="' + x.key
-            + '" aria-label="' + word + '" data-tip="No note needed. Choose Redo again within 4 seconds to send it back."' + _rsBusyAttr(busy, false)
+            + '" aria-label="' + word + '" data-tip="Nothing to write. Choose Redo twice within 4 seconds to send a general note."' + _rsBusyAttr(busy, false)
             + '>' + RS_BAN + '<span>' + word + '<small>' + (armed ? 'Choose again to confirm.' : 'Send back for a fresh take.') + '</small></span></button>';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
             + ' data-tip="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
@@ -3527,7 +3527,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         if (R.l2) {
-            const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="Describe a change to the '
+            const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="You write what to change on the '
                 + n + '"' + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
             return left + request + approve;
         }
