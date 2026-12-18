@@ -89,6 +89,7 @@ async function open(browser, origin, opt) {
     for (let i = 0; i < opt.extraCards; i++) state.cards.push({ id: 'rx' + i, client: SLUG, name: 'Extra post ' + (i + 1), status: S, order_index: 40 + i, updated_at: '2026-10-10T12:00:00.000Z', scheduled_date: '2026-12-' + String(1 + (i % 27)).padStart(2, '0'), video_status: S, graphic_status: S, caption_status: S, asset_url: FRAME, thumbnail_url: POSTER.p, caption: 'An extra fixture caption.', video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [] });
   }
   if (opt.linkedParts) state.cards.forEach(c => { c.graphic_deliverable_id = 'fixture_graphic_' + c.id; });
+  if (opt.linkSecondVideo) state.cards[1].video_deliverable_id = 'fixture_video_rs2';
   if (opt.youtube) { state.cards[0].platforms = 'youtube'; state.cards[0].title_status = opt.stage === 'kasper' ? 'Kasper Approval' : 'Client Approval'; state.cards[0].title_tweaks = '[]'; }
   if (opt.nativeReceipts && !state.nativeRows) {
     state.nativeRows = {};
@@ -362,4 +363,21 @@ async function openCmt(page, scope) {
   if (await inS(page, pre + '#cmtBtn').count()) return;
   if (await inS(page, pre + '#cmtMenuBtn').count()) { await inS(page, pre + '#cmtMenuBtn').click(); await sleep(80); }
 }
-module.exports = { openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };
+// Exercise the same visible control a reviewer uses, including the compact part picker.
+async function openReviewMenu(page, name) {
+  const opener = inS(page, '[data-rpop="' + name + '"]');
+  if (await opener.getAttribute('aria-expanded') !== 'true') await opener.click();
+  await inS(page, '#rsPop-' + name).waitFor({ state: 'visible' });
+}
+async function pickReviewPart(page, key) {
+  const row = inS(page, '#l2bar [data-pd="' + key + '"]');
+  if (await row.isVisible()) return;
+  const tab = inS(page, '.rv-tabs [data-pick="' + key + '"]');
+  if (await tab.isVisible()) await tab.click();
+  else {
+    await openReviewMenu(page, 'parts');
+    await inS(page, '#rsPop-parts [data-pick="' + key + '"]').click();
+  }
+  await row.waitFor({ state: 'visible', timeout: 4000 });
+}
+module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };

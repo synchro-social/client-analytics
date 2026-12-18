@@ -34,7 +34,7 @@ const SHOTS = process.env.LAYOUT_GUARD_SHOTS || '';
 const WIDTHS = FULL ? [1280, 1366, 1440, 1536, 1600, 1920, 2560] : [1280, 1366, 1440, 1536, 1600, 1920, 2560];
 const ZOOMS = FULL ? [1, 1.1, 1.25, 1.5] : [1, 1.25, 1.5];
 const THEMES = FULL ? [false, true] : [false];
-const POPUPS = ['.apmenu', '.kasper-more-menu', '.sv-tip', '#globalTooltip', '.cal-comments-overlay', '#svThumbZoom'];
+const POPUPS = ['.rv-menu', '.apmenu', '.kasper-more-menu', '.sv-tip', '#globalTooltip', '.cal-comments-overlay', '#svThumbZoom'];
 const failures = [];
 let engine = '';
 let checks = 0;
@@ -146,11 +146,12 @@ async function runKasper(type, origin) {
           await sleep(250);
         }
         // The Approve menu open on the video (its items cover the page under them, never each other).
-        const opened = await shadow(t.page, r => { const b = r.querySelector('.pn-d[data-pd="video"] [data-menu], .dec [data-menu]'); if (b && b.offsetParent) { b.click(); return true; } return false; });
+        const opened = await shadow(t.page, r => { const b = r.querySelector('.rv-row[data-pd="video"] [data-rpop="more"], .dec [data-menu]'); if (b && b.offsetParent) { b.click(); return true; } return false; });
+        if (s.width >= 1360 && orient === 'p') expect(opened, where + ', More opens for the video');
         if (opened) {
           await sleep(250);
           judge(where + ', Approve menu open', await scan(t.page));
-          await shadow(t.page, r => { const s = r.querySelector('.split.open .sarr'); if (s) s.click(); });
+          await shadow(t.page, r => { const s = r.querySelector('.rv-row [data-rpop="more"][aria-expanded="true"], .split.open .sarr'); if (s) s.click(); });
           await sleep(150);
         }
       }

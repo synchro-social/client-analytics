@@ -10,7 +10,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { SLUG, CLIENT, FRAME, STAFF, open, openClient, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const { SLUG, CLIENT, FRAME, STAFF, open, openClient, inS, sleep, pickReviewPart, openReviewMenu } = require('./fixtures/review-stage-fixture.js');
 
 const NOTE = "Not there yet, and there's no one thing to fix. Take a fresh look, find what's holding it back, and bring back a stronger cut.";
 const failures = [];
@@ -64,6 +64,10 @@ async function openOnStage(t, name) {
 
 async function sendRedo(t, which, part, label) {
   const before = writes(t);
+  if (await inS(t.page, '#l2bar').isVisible()) {
+    await pickReviewPart(t.page, part);
+    await openReviewMenu(t.page, 'more');
+  }
   const b0 = await redoOf(t.page, part);
   expect(!!b0 && !b0.disabled && /^Redo$/.test(b0.label), label + ': the ' + part + ' shows an enabled Redo (' + JSON.stringify(b0 && b0.label) + ')');
   if (!b0) return;
@@ -93,23 +97,29 @@ async function runEngine(type, origin) {
   {
     const t = await openKasper(type, origin, {});
     try {
-      const parts = await R(t.page, r => [...r.querySelectorAll('[data-redo]')].map(b => b.dataset.redo));
-      expect(['video', 'graphic', 'caption'].every(k => parts.includes(k)), 'second layout: a Redo on every part (' + parts.join(', ') + ')');
-      // One row per part (the second layout's rule): Redo sits on Approve's row and overlaps no other button.
+      // Same action for each part, only one More menu, including the compact picker at laptop width.
       for (const w of [1440, 1920]) {
         await t.page.setViewportSize({ width: w, height: 900 }); await sleep(500);
-        const rows = await R(t.page, r => [...r.querySelectorAll('.pn-d')].map(d => {
-          const bs = [...d.querySelectorAll('.dec button:not([hidden])')].filter(b => b.offsetParent && !b.closest('.menu') && !b.classList.contains('sarr')).map(b => { const q = b.getBoundingClientRect(); return { k: b.dataset.redo ? 'redo' : b.dataset.ok ? 'ok' : b.dataset.chg ? 'ask' : b.dataset.frame ? 'frame' : b.className, x: q.left, r: q.right, y: q.top + q.height / 2, w: q.width }; });
-          return { part: d.dataset.pd, bs, pr: d.getBoundingClientRect().right, px: d.getBoundingClientRect().left };
-        }));
-        for (const row of rows) {
-          const redo = row.bs.find(b => b.k === 'redo'), ok = row.bs.find(b => b.k === 'ok');
-          const sorted = row.bs.filter(b => b.w > 0).sort((a, b) => a.x - b.x);
-          const overlap = sorted.some((b, i) => i && b.x < sorted[i - 1].r - 0.5);
-          expect(redo && ok && Math.abs(redo.y - ok.y) < 4 && !overlap && redo.x >= row.px - 0.5 && redo.r <= row.pr + 0.5, w + ' second layout, ' + row.part + ': Redo is on Approve\'s row, inside the part, overlapping nothing (' + sorted.map(b => b.k + ' ' + Math.round(b.x) + '-' + Math.round(b.r)).join(', ') + ')');
+        for (const part of ['video', 'graphic', 'caption']) {
+          await pickReviewPart(t.page, part);
+          await openReviewMenu(t.page, 'more');
+          const row = await R(t.page, r => {
+            const d = r.querySelector('.rv-row');
+            const box = e => e.getBoundingClientRect().toJSON();
+            const bs = [...d.querySelectorAll('button')].filter(b => b.offsetParent && !b.closest('.rv-menu')).map(box).sort((a, b) => a.x - b.x);
+            const more = d.querySelector('[data-rpop="more"]'), rd = d.querySelector('[data-redo]');
+            return { part: rd.dataset.redo, count: r.querySelectorAll('[data-redo]').length, redo: box(rd), more: box(more),
+              approve: box(d.querySelector('[data-ok]')), bounds: box(d), overlap: bs.some((b, i) => i && b.x < bs[i - 1].right - 0.5) };
+          });
+          expect(row.count === 1 && row.part === part && row.redo.width >= 24 && row.redo.height >= 24 &&
+            row.redo.bottom <= row.more.top && row.redo.x >= row.bounds.left - 0.5 && row.redo.right <= row.bounds.right + 0.5 &&
+            Math.abs(row.more.y - row.approve.y) < 4 && !row.overlap, w + ' second layout, ' + part + ': only its own Redo opens above the shared row, no overlaps');
+          await t.page.keyboard.press('Escape');
         }
       }
       await t.page.setViewportSize({ width: 1440, height: 900 }); await sleep(500);
+      await pickReviewPart(t.page, 'graphic');
+      await openReviewMenu(t.page, 'more');
       const before = writes(t);
       await inS(t.page, '[data-redo="graphic"]').first().click();
       await sleep(600);
@@ -127,7 +137,14 @@ async function runEngine(type, origin) {
     const t = await openKasper(type, origin, {});
     try {
       const before = writes(t);
-      await inS(t.page, '[data-redo="caption"]').first().focus();
+      await pickReviewPart(t.page, 'caption');
+      const more = inS(t.page, '[data-rpop="more"]');
+      await more.focus(); await t.page.keyboard.press('ArrowDown');
+      await t.page.keyboard.press('Enter');
+      await t.page.keyboard.press('Escape');
+      expect(await more.evaluate(b => b.matches(':focus') && b.getAttribute('aria-expanded') === 'false'), 'Escape returns to More');
+      await t.page.keyboard.press('ArrowDown');
+      expect(!(await redoOf(t.page, 'caption')).armed && !notesOn(t, 'card', 'caption').length, 'leaving More cancels an armed Redo');
       await t.page.keyboard.press('Enter'); await sleep(500);
       const st = await R(t.page, r => { const a = r.activeElement; return { armed: !!(r.querySelector('[data-redo="caption"]') || {}).classList?.contains('armed'), focused: !!(a && a.dataset && a.dataset.redo === 'caption') }; });
       expect(st.armed && st.focused && writes(t) === before, 'keyboard: Enter arms Redo, focus stays on it, nothing is sent (' + JSON.stringify(st) + ')');

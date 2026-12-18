@@ -1,6 +1,7 @@
 import { showConfirm, showNotify, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
-import { _calFlushCardSave } from './170-calendar-links-status.js';
+import { _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
@@ -1091,9 +1092,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.l2 .l2t .side{display:block;padding:0;min-width:0}
 .rs.l2 .l2t .side .sd-t h2{font-size:1.2rem;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rs.l2 .sdate{position:static;height:auto;max-width:none;min-width:0;padding:0 2px;overflow:hidden;font-size:.74rem;white-space:nowrap}
-.closew{position:relative;display:inline-flex}
-.closew .tip{position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:236px;padding:9px 11px;border-radius:10px;background:var(--text-primary);color:var(--surface-raised);font-size:.74rem;font-weight:600;line-height:1.4;text-align:left;box-shadow:var(--shadow-md);opacity:0;visibility:hidden;transform:translateY(-3px);transition:opacity .14s,transform .14s,visibility 0s .14s;pointer-events:none}
-.closew:hover .tip,.closew:focus-within .tip{opacity:1;visibility:visible;transform:none;transition:opacity .14s .3s,transform .14s .3s,visibility 0s .3s}
 .b-undo{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;margin-left:auto;border-radius:8px;font-size:.76rem;font-weight:700;color:var(--ok-ink);transition:background .14s}
 .b-undo svg{width:12px;height:12px}
 .b-undo:hover,.b-undo:focus-visible{background:var(--okb)}
@@ -1105,46 +1103,64 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 #l2note .elsew{margin:0}
 .rs.l2 .l2g{flex:1 1 auto;min-height:0;display:grid;column-gap:16px;row-gap:10px;transition:opacity .16s var(--ease)}
 .rs.l2 .l2g.swap{opacity:0}
-.rs.l2 .l2g.l2-port{grid-template-columns:var(--l2cols,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto}
-.rs.l2 .l2g.l2-land{grid-template-columns:repeat(var(--l2c,2),minmax(0,1fr));grid-template-rows:minmax(0,2fr) auto minmax(0,1fr) auto}
+.rs.l2 .l2g.l2-port{grid-template-columns:var(--l2cols,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.rs.l2 .l2g.l2-land{grid-template-columns:repeat(var(--l2c,2),minmax(0,1fr));grid-template-rows:minmax(0,2fr) minmax(0,1fr)}
 .pn{display:contents}
 .pn-m{min-width:0;min-height:0}
-.pn-d{min-width:0}
 .l2-port .pn-m{grid-column:var(--c);grid-row:1}
-.l2-port .pn-d{grid-column:var(--c);grid-row:2}
 .l2-land .pn-video .pn-m{grid-column:1/-1;grid-row:1}
-.l2-land .pn-video .pn-d{grid-column:1/-1;grid-row:2}
-.l2-land .pn:not(.pn-video) .pn-m{grid-column:var(--o);grid-row:3}
-.l2-land .pn:not(.pn-video) .pn-d{grid-column:var(--o);grid-row:4}
-.pn-d .dwrap{justify-content:stretch}
-.pn-d .dec{justify-content:flex-start;width:100%;gap:6px}
-.pn-d .dst{white-space:normal}
-.pn-d{container-type:inline-size}
-/* One compact row per part: Tweaks are on Frame left, Approve centred (with its caret), Ask for a change right. */
-.pn-d .dec:has(>.b-ask){display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;justify-content:normal;column-gap:8px;flex-wrap:nowrap}
-.pn-d .dec:has(>.b-ask)>.b-frame,.pn-d .dec:has(>.b-ask)>.dl{grid-column:1;grid-row:1;justify-self:start}
-.pn-d .dec:has(>.b-ask)>.split{grid-column:2;grid-row:1;justify-self:center}
-.pn-d .dec:has(>.b-ask)>.b-ask{grid-column:3;grid-row:1;justify-self:end}
-.pn-d .split>.b-ok{height:auto;min-height:38px;padding:5px 42px 5px 12px;font-size:.8rem;line-height:1.15;text-align:left;white-space:nowrap}
-.pn-d .split>.sarr{width:32px}
-.pn-d .b-ask,.pn-d .b-frame,.pn-d .b-redo{height:auto;min-height:38px;padding:5px 8px;font-size:.74rem;line-height:1.15;text-align:center;white-space:nowrap;justify-content:center}
-.pn-d .ls{display:none}
-/* Every label stays on ONE line (owner feedback 2026-10-20): where the part's column is too narrow for the long labels
-   the short ones show, and where even those do not fit, Frame and Ask for a change shrink to their icons. The long text
-   is always the button's accessible name (aria-label) and its tooltip. */
-@container (max-width:460px){.pn-d .lf{display:none}.pn-d .ls{display:inline}.pn-d .dec:has(>.b-ask){column-gap:5px}.pn-d .b-ask svg,.pn-d .b-frame svg,.pn-d .b-redo svg{display:none}.pn-d .split>.b-ok{padding:4px 34px 4px 10px;font-size:.78rem}.pn-d .split>.sarr{width:28px}.pn-d .b-ask,.pn-d .b-frame,.pn-d .b-redo{padding:4px 5px;font-size:.72rem}.pn-d .split>.b-ok svg{display:none}}
-@container (max-width:300px){.pn-d .dec:has(>.b-ask){grid-template-columns:34px minmax(0,1fr) 34px}.pn-d .b-ask,.pn-d .b-frame{width:34px;padding:0}.pn-d .b-ask .ls,.pn-d .b-frame .ls{display:none}.pn-d .b-ask svg,.pn-d .b-frame svg{display:block;width:15px;height:15px}.pn-d .split{justify-self:stretch}.pn-d .split>.b-ok{width:100%}.pn-d .dec:has(>.dl>.b-frame){grid-template-columns:72px minmax(0,1fr) 72px}.pn-d .b-redo{width:34px;padding:0}.pn-d .b-redo .ls{display:none}.pn-d .b-redo svg{display:block;width:15px;height:15px}}
-/* The video's row carries TWO buttons on its left (Tweaks are on Frame and Redo, since #2588), so it needs its compact
-   steps earlier than the other parts' rows (Layoutpass, OPEN_REPAIRS 714): Sidney saw "RedApprove" at 1920 with 125%
-   Windows scaling (1536 CSS px), where the side column shrank below its two buttons and Redo slid under Approve. The
-   side columns above never shrink below their buttons (minmax(max-content,1fr)), so a row that cannot fit pushes
-   Approve off centre instead of overlapping it; these steps keep it fitting at every width the layout is offered. */
-@container (max-width:600px){.pn-d .dec:has(>.dl>.b-frame) .lf{display:none}.pn-d .dec:has(>.dl>.b-frame) .ls{display:inline}.pn-d .dec:has(>.dl>.b-frame){column-gap:5px}.pn-d .dec:has(>.dl>.b-frame) :is(.b-ask,.b-frame,.b-redo)>svg{display:none}.pn-d .dec:has(>.dl>.b-frame) :is(.b-ask,.b-frame,.b-redo){padding:4px 5px;font-size:.72rem}.pn-d .dec:has(>.dl>.b-frame) .split>.b-ok{padding:4px 34px 4px 10px;font-size:.78rem}.pn-d .dec:has(>.dl>.b-frame) .split>.b-ok svg{display:none}.pn-d .dec:has(>.dl>.b-frame) .split>.sarr{width:28px}}
-@container (max-width:380px){.pn-d .dec:has(>.dl>.b-frame){grid-template-columns:72px minmax(0,1fr) 72px}.pn-d .dec:has(>.dl>.b-frame) :is(.b-ask,.b-frame,.b-redo){width:34px;padding:0}.pn-d .dec:has(>.dl>.b-frame) :is(.b-ask,.b-frame,.b-redo) .ls{display:none}.pn-d .dec:has(>.dl>.b-frame) :is(.b-ask,.b-frame,.b-redo)>svg{display:block;width:15px;height:15px}.pn-d .dec:has(>.dl>.b-frame) .split{justify-self:stretch}.pn-d .dec:has(>.dl>.b-frame) .split>.b-ok{width:100%}}
-.pn-d .b-ok:not(.split>.b-ok){white-space:normal;text-align:left;line-height:1.15;height:auto;min-height:38px;font-size:.8rem}
-.pn-d .dwrap .compose{width:100%}
-.pn-d .cmp-foot{flex-wrap:wrap}
-.pn-d .elsew{margin:0 0 6px}
+.l2-land .pn:not(.pn-video) .pn-m{grid-column:var(--o);grid-row:2}
+.rs.l2 :is(button:not(.fv-play),.mpill,.chipp,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag){border-radius:7px}
+#l2bar{flex:none;min-width:0;container-type:inline-size}
+#l2bar:empty{display:none}
+.rv-row,.rv-tabs,.rv-only,.rv-row .dec,.rv-pop button,.rv-part,.rv-all,.rv-toggle{display:flex;align-items:center;gap:7px;min-width:0}
+.rv-row{justify-content:space-between;min-height:40px}
+.rv-row .dwrap{flex:1;justify-content:flex-end}
+.rv-row .dec{justify-content:flex-end;min-height:38px;flex-wrap:nowrap;animation:none}
+.rv-row .compose{width:100%;max-width:none}
+.rv-row .cmp-foot{flex-wrap:wrap}
+.rv-row .ls,.rv-parts{display:none}
+.rv-row .pdot{width:8px;height:8px;border-radius:3px}
+.rv-row .dq{min-width:0;max-width:22cqw}
+.rv-tabs,.rv-only,.rv-count,.rv-pop{flex:none;white-space:nowrap}
+.rv-only{font-size:.86rem;font-weight:700}
+.rv-count{font-size:.8rem;color:var(--text-secondary);padding:0 6px}
+.rv-tabs{gap:3px}
+.rv-row button:is(.rv-part,.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)),.l2a :is(.rv-toggle,.rv-all,.finish){height:38px;justify-content:center;white-space:nowrap;line-height:1.3;gap:7px;padding:0 12px;color:var(--text-primary);font-size:.84rem;font-weight:650;letter-spacing:-.012em;border:1px solid transparent;border-radius:7px}
+.rv-row .b-ask,.l2a button.rv-toggle{background:var(--white);border-color:var(--border);box-shadow:inset 0 0 0 1px var(--border)}
+.rv-row .rv-pop button.rv-toggle,.rv-row .rv-tabs button.rv-part,.l2a button.rv-toggle{color:var(--text-secondary)}
+.rv-row button:is(.rv-toggle,.rv-part,.b-frame,.b-ask):hover,.l2a .rv-toggle:hover,.rv-menu button:hover,.rv-menu button:focus-visible,.rv-pop .rv-toggle[aria-expanded=true]{background:var(--fill-hover);color:var(--text-primary)}
+.rv-row .rv-tabs button.rv-part[aria-pressed=true],.rv-row .rv-parts>button.rv-toggle{background:var(--text-primary);color:var(--white)}
+.rv-row .rv-part.ok svg{color:var(--ok-ink)}
+.rv-row .rv-part[aria-pressed=true] svg{color:inherit}
+.rv-row .b-frame svg,.rv-part.chg svg{color:var(--warn-solid-bg)}
+.rv-row button.b-ok:not(.cp-morph),.l2a button.finish{background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);font-weight:750;box-shadow:none}
+.rv-row button.b-ok:not(.cp-morph):hover,.l2a button.finish:hover{filter:brightness(.94)}
+.l2a button.rv-all{background:color-mix(in srgb,var(--ok-solid-bg) 10%,transparent);color:var(--ok-solid-deep-bg);border-color:color-mix(in srgb,var(--ok-solid-bg) 42%,transparent)}
+.l2a button.rv-all:hover{background:color-mix(in srgb,var(--ok-solid-bg) 19%,transparent)}
+.rv-row svg,.l2a svg{width:16px;height:16px;flex:none}
+.rv-pop{position:relative}
+.l2a .rv-toggle{width:38px;padding:0}
+.l2a .rv-toggle svg{width:21px;height:21px}
+.rv-menu{position:absolute;z-index:42;bottom:calc(100% + 8px);left:0;width:268px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-md);max-height:min(320px,55vh);overflow:auto;white-space:normal}
+.rv-card .rv-menu{top:calc(100% + 8px);bottom:auto;right:0;left:auto}
+.rv-parts .rv-menu{width:196px}
+.rv-label{display:block;color:var(--text-secondary);font-size:.72rem;padding:6px 10px;font-weight:650}
+.rv-menu button,.rv-row .rv-menu .rv-part{height:auto;min-height:38px;justify-content:flex-start;width:100%;gap:10px;text-align:left;padding:9px 10px;font-size:.84rem;font-weight:650;line-height:1.3;white-space:normal}
+.rv-menu button small{display:block;font-size:.76rem;color:var(--text-secondary);line-height:1.36;margin-top:3px;font-weight:500}
+.rv-menu :is(.btn-scrap,.b-redo):not(.armed){color:var(--err-solid-bg)}
+.rv-menu .armed small{color:inherit}
+.rv-menu button[aria-checked=true]{background:var(--fill)}
+@container (max-width:915px){
+  .rv-row .rv-tabs{display:none}
+  .rv-row .rv-parts{display:block}
+  .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){font-size:.8rem;gap:6px;padding:0 9px}
+}
+@container (max-width:755px){
+  .rv-row,.rv-row .dec{gap:4px}
+  .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){padding:0 8px;font-size:.78rem}
+  .rv-row .b-ask svg,.rv-row .b-frame svg{display:none}
+}
 .rs.l2 .tc-text{font-size:.96rem;line-height:1.55}
 .rs.l2 .tcard.wc{padding:18px 18px 14px;gap:10px}
 .rs.l2 .l2g.l2-port .tcard.wc{width:100cqw}
@@ -1275,6 +1291,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // A v2 trial card: Redo only on the video row (a version's thumbnail or caption takes Ask for a change).
         if (x.key !== 'video' && _rsCur() && _rsCur().trial && svTrialReviewPartView(_rsCur(), R.mode)) return '';
         const armed = _rsRedoArmed(_rsCur(), x.key), word = armed ? 'Send redo?' : 'Redo';
+        if (R.l2) return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" role="menuitem" data-redo="' + x.key
+            + '" aria-label="' + word + '" data-tip="No note needed. Choose Redo again within 4 seconds to send it back."' + _rsBusyAttr(busy, false)
+            + '>' + RS_BAN + '<span>' + word + '<small>' + (armed ? 'Choose again to confirm.' : 'Send back for a fresh take.') + '</small></span></button>';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
             + ' title="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
     }
@@ -1530,7 +1549,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return ids;
     }
     // The last action pressed on each part this visit: names a save's failure, and finds the saves still running.
-    function _rsActed(m, comp, act) { const S = R.S; (S.lastAct || (S.lastAct = {}))[m.id + '|' + comp] = act; _rsInflightTrack(m, comp, act); }
+    function _rsActed(m, comp, act) { const S = R.S; if (S.batchNotice?.id === m.id) S.batchNotice = null; (S.lastAct || (S.lastAct = {}))[m.id + '|' + comp] = act; _rsInflightTrack(m, comp, act); }
     // A save's error as a code: the code the sentence carries, else what the sentence says happened.
     function _rsErrCode(err) {
         const t = String(err || ''), c = /\(code: ([A-Za-z0-9_]+)\)/.exec(t);
@@ -2219,7 +2238,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 + '<section class="theatre" id="theatre" aria-label="Review this post"><div class="card">'
                 + '<div class="l2h"><div class="l2t"><aside class="side" id="side" aria-label="This post"></aside><div class="sdate" id="sdate"></div></div><div class="l2a" id="l2a"></div></div>'
                 + '<div class="flash" id="flash" role="status"></div>'
-                + '<div id="l2note"></div><div id="l2trv"></div><div class="l2g" id="l2g"></div>'
+                + '<div id="l2note"></div><div id="l2trv"></div><div class="l2g" id="l2g"></div><div id="l2bar"></div>'
                 + '</div></section>'
                 + '<aside class="chat" id="chat" aria-label="Conversation"></aside>'
                 + '<section class="recap" id="recap" hidden></section>'
@@ -2379,6 +2398,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.root.addEventListener('click', (e) => {
             R.pressing = false;
             if (R.S.menu && !e.target.closest('.split')) _rsCloseApprovalMenu();
+            if (R.S.pop && !e.target.closest('.rv-pop')) _rsDismissPop(false);
             if (R.S.cmtMenu && !e.target.closest('.csplit')) _rsCmtMenu(false);
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
@@ -2409,6 +2429,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 window.visualViewport.addEventListener('resize', _rsRevealField);
             }
             document.addEventListener('pointerdown', (e) => {
+                if (R.S && R.S.pop && !e.composedPath().some(n => n.classList && n.classList.contains('rv-pop'))) _rsDismissPop(false);
                 if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose();
                 if (R.S && R.S.cmtMenu && _rsDesktopReview() && !e.composedPath().some(n => n.id === 'cmtMenuBtn' || n.id === 'cmtBtn')) _rsCmtMenu(false);
                 if (R.S && R.S.menu && _rsDesktopReview() && !e.composedPath().includes(R.host)) _rsCloseApprovalMenu();
@@ -3396,6 +3417,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         // The Alfred board: one approve (to Kasper), no Approve after tweaks.
         if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to ' + window.__svBoardNext() : 'Approve to ' + window.__svBoardNext()) + '</button>';
+        if (R.l2) {
+            const saving = busy === 'ok' || busy === 'aat';
+            return '<button class="b-ok' + (saving ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, saving) + '>'
+                + (saving ? RS_SPIN : RI.check) + (saving ? label : trialWord || 'Approve ' + n) + '</button>';
+        }
         const menu = open ? _rsApprovalChoice(k) : '';
         const on = busy === 'ok' || busy === 'client' || busy === 'aat';
         return '<div class="split' + (open ? ' open' : '') + (on ? ' busy' : '') + '"><button class="b-ok' + (on ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsLblAttr(label) + _rsBusyAttr(busy, on) + '>' + (on ? RS_SPIN : RI.check) + _rsLbl(label, on ? 'Approved' : 'Approve') + '</button><button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" title="' + (R.mode === 'smm' ? 'Approve to client' : 'Approve after tweaks') + '"' + (busy ? ' disabled' : '') + '>' + RI.down + '</button>' + menu + '</div>';
@@ -3470,13 +3496,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
            here, naming the version on stage. */
         const tiles = R.l2 && x.key === 'video' && R.mode === 'kasper' && !!svTrialReviewTilesHtml(_rsCur(), R.mode);
         const on = tiles ? ': ' + svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : '';
-        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + '" type="button" data-frame="' + x.key + '"' + _rsBusyAttr(busy, fr) + ' title="Your notes are in Frame.io: sends the change without typing"' + _rsLblAttr('Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + _rsLbl('Tweaks are on Frame' + on, 'Frame tweaks' + (tiles ? ' · Video ' + svTrialReviewLetter(_rsCur(), R.mode) : '')) + '</button>' : '';
-        const redo = _rsRedoHtml(x, busy), left = R.l2 && redo ? '<span class="dl">' + frame + redo + '</span>' : frame + redo;
+        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + '" type="button" data-frame="' + x.key + '"' + _rsBusyAttr(busy, fr) + ' title="Your notes are in Frame.io: sends the change without typing"' + _rsLblAttr('Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
+        const redo = _rsRedoHtml(x, busy), left = R.l2 ? _rsReviewMore(x, busy, redo, !tiles) + frame : frame + redo;
         if (tiles) return left;
         const pass = x.key === 'video' && svTrialReviewCanPass(_rsCur(), R.mode)
             ? '<button class="b-ask b-pass" type="button" data-pass="video" title="You do not want this version: the team takes it out"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Not this one</button>' : '';
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
+        if (R.l2) {
+            const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="Describe a change to the '
+                + n + '"' + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN + 'Sending…' : RI.back + 'Request change') + '</button>';
+            return left + request + approve;
+        }
         const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
         const edit = _rsEditRowBtn(x, busy);
         return approve + '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>'
@@ -3551,8 +3582,194 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsScrapHtml(m, sending) {
         if (!_rsScrapOffered(m)) return '';
         const armed = _rsScrapArmed(m);
+        if (R.l2) return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" role="menuitem" aria-label="' + (armed ? 'Scrap it?' : 'Scrap clip') + '" id="scrapBtn"' + (sending ? ' disabled' : '')
+            + '>' + RS_SCRAP_ICO + '<span>' + (armed ? 'Scrap it?' : 'Scrap clip') + '<small>' + (armed ? 'Choose again to confirm.' : 'Mark all parts N/A and tell the team.') + '</small></span></button>';
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
             + ' title="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+    }
+    /* One row for the selected part, one menu for the card. Keep the player and the text scroll
+       position when switching. A kept part can be selected even after it has left the live queue. */
+    const RS_CARD_DOTS = _rsSv('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>');
+    const RS_ACTION_LAYER = 'review-actions';
+    function _rsReviewPop(name, label, face, items, disabled) {
+        const open = !disabled && R.S.pop === name && R.S.popCard === R.S.curId;
+        const id = 'rsPop-' + name;
+        return '<div class="rv-pop rv-' + name + '"><button type="button" class="rv-toggle" data-rpop="' + name
+            + '" aria-label="' + _re(label) + '" aria-haspopup="menu" aria-controls="' + id + '" aria-expanded="' + open + '"'
+            + (disabled ? ' disabled' : '') + '>' + face + '</button>'
+            + '<div class="rv-menu" id="' + id + '" role="menu" aria-label="' + _re(label) + '"' + (open ? '' : ' hidden') + '>' + items + '</div></div>';
+    }
+    function _rsPopTrigger() {
+        return R.root && R.root.querySelector('[data-rpop][aria-expanded="true"]');
+    }
+    function _rsDismissPop(focus) {
+        const trigger = _rsPopTrigger(), reset = R.S && (R.S.redoArm || R.S.scrapArm);
+        if (R.S) { R.S.pop = ''; R.S.popCard = ''; R.S.redoArm = null; R.S.scrapArm = null; }
+        svLayerRelease(RS_ACTION_LAYER);
+        if (!trigger) return;
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.nextElementSibling.hidden = true;
+        // An abandoned second press never survives Escape, moving to another part or reopening the menu.
+        if (reset && R.l2 && R.S && R.S.curId) _rsL2Decide();
+        if (focus) R.root.querySelector('[data-rpop="' + trigger.dataset.rpop + '"]')?.focus({ preventScroll: true });
+    }
+    function _rsShowPop(trigger, last) {
+        const which = trigger.dataset.rpop;
+        _rsDismissPop(false);
+        if (!trigger.isConnected) trigger = R.root.querySelector('[data-rpop="' + which + '"]');
+        if (!trigger || trigger.disabled) return;
+        const name = trigger.dataset.rpop, id = R.S.curId, panel = trigger.nextElementSibling;
+        R.S.pop = name; R.S.popCard = id;
+        trigger.setAttribute('aria-expanded', 'true');
+        panel.hidden = false;
+        // The document sees the shadow host on an inside click. The stage handles its own outside clicks.
+        svLayerOpen({
+            key: RS_ACTION_LAYER, region: () => _rsPopTrigger()?.parentElement,
+            opener: () => R.root && R.root.querySelector('[data-rpop="' + name + '"]'),
+            isOpen: () => !!(R.S && R.S.curId === id && _rsPopTrigger()),
+            alsoInside: target => target === R.host, close: reason => _rsDismissPop(reason === 'escape')
+        });
+        const rows = panel.querySelectorAll('button:not(:disabled)');
+        if (rows.length) rows[last ? rows.length - 1 : 0].focus({ preventScroll: true });
+    }
+    function _rsPopKeys(e) {
+        const box = e.target.closest && e.target.closest('.rv-pop');
+        if (!box || e.altKey || e.ctrlKey || e.metaKey) return false;
+        const b = box.querySelector('[data-rpop]');
+        const items = Array.from(box.querySelectorAll('.rv-menu button:not(:disabled)'));
+        if (e.key === 'Escape' && R.S.pop) { e.preventDefault(); _rsDismissPop(true); return true; }
+        if (e.key === 'Tab') {
+            if (R.S.pop) _rsDismissPop(true);
+            return true;
+        }
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return false;
+        e.preventDefault();
+        if (e.target === b) _rsShowPop(b, e.key === 'ArrowUp' || e.key === 'End');
+        else if (items.length) {
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+                : (items.indexOf(e.target) + items.length + (e.key === 'ArrowUp' ? -1 : 1)) % items.length;
+            items[next].focus({ preventScroll: true });
+        }
+        return true;
+    }
+    function _rsReviewPick(key, focus) {
+        const S = R.S, m = _rsL2M();
+        if (!m || !m.parts.some(x => x.key === key) || m.gone) return;
+        if (S.note.part && S.note.where === 'stage') { _rsFocusTa(); return; }
+        _rsDismissPop(false);
+        S.choice = { id: m.id, key };
+        S.step = key;
+        _rsL2Decide();
+        if (focus) {
+            const tab = R.root.querySelector('.rv-tabs [data-pick="' + key + '"]');
+            const dest = tab && tab.offsetWidth ? tab : R.root.querySelector('[data-rpop="parts"]');
+            if (dest) dest.focus({ preventScroll: true });
+        }
+    }
+    function _rsReviewBindings(root) {
+        root.querySelectorAll('[data-rpop]').forEach(b => b.addEventListener('click', () => {
+            if (b.getAttribute('aria-expanded') === 'true') _rsDismissPop(true);
+            else _rsShowPop(b);
+        }));
+        root.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => _rsReviewPick(b.dataset.pick, true)));
+    }
+    function _rsReviewParts(m, x) {
+        const sel = x.key;
+        const face = p => (_rsSaving(m, p.key) ? RS_SPIN : _rsError(m, p.key) ? RI.back :
+            p.st === 'ok' ? RI.check : p.st === 'chg' || p.st === 'tweak' ? RI.back : _rsDot(p.key)) + RS_PART[p.key];
+        if (m.parts.length === 1) return '<span class="rv-only">' + face(x) + '</span>';
+        const buttons = menu => m.parts.map(p => {
+            const state = _rsSaving(m, p.key) ? 'Saving' : _rsError(m, p.key) ? 'Not saved' : p.st === 'ok' ? 'Approved' :
+                p.st === 'chg' || p.st === 'tweak' ? 'Change requested' : 'Waiting';
+            return '<button type="button" data-pick="' + p.key + '" aria-label="' + RS_PART[p.key] + ', ' + state + '" class="rv-part' + _rsStCls(p)
+                + '" ' + (menu ? 'role="menuitemradio" aria-checked="' : 'aria-pressed="') + (sel === p.key) + '">' + face(p) + '</button>';
+        }).join('');
+        return '<div class="rv-tabs" role="group" aria-label="Part to review">' + buttons(false) + '</div>'
+            + _rsReviewPop('parts', 'Choose part, ' + RS_PART[sel], face(x) + RI.down, buttons(true), false);
+    }
+    function _rsReviewMore(x, busy, redo, allowAfter) {
+        const k = x.key;
+        const after = allowAfter && !window.__svAlfredBoard ? '<button type="button" role="menuitem" data-alt="aat" data-for="' + k + '">'
+            + RI.aat + '<span>Approve after tweaks<small>Skip my next review after the fix.</small></span></button>' : '';
+        if (!redo && !after) return '';
+        return _rsReviewPop('more', 'More actions for the ' + _rsLname(k), 'More' + RI.down,
+            '<span class="rv-label">' + RS_PART[k] + '</span>' + redo + after, !!busy);
+    }
+    // A shortcut for untouched, ordinary cards on this board only. Each visible part goes through its
+    // own existing writer. No aggregate write, implicit retry or automatic Finish.
+    function _rsBatchShape(m) {
+        return JSON.stringify([m.id, m.parts.map(p => p.key), m.post.asset_url, m.post.graphic_url,
+            m.post.thumbnail_url, m.post.video_url, m.post.video_deliverable_id, m.post.graphic_deliverable_id,
+            m.post.caption, m.caption, m.ytitle, m.title, m.post.client]);
+    }
+    function _rsBatchReady(m, saved) {
+        if (!R.l2 || R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || window.__svAlfredBoard
+                || !m.item || R.S.batchNotice?.id === m.id || !R.kparts?.fresh || _kasperState.oldList || _kasperState.error || _kasperState.rosterPending
+                || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)
+                || R.S.note.part || R.S.note.text.trim() || R.S.editing || R.S.redoArm || R.S.scrapArm
+                || m.parts.length < 2 || m.parts.length > 3) return false;
+        const keys = m.parts.map(p => p.key);
+        if (Object.keys(RS_PART).some(k => _rsSaving(m, k) || _rsError(m, k) || m.item._calCopyPending?.[k]
+                || (_calNormStatus(m.post[k + '_status']) === 'Kasper Approval' && !keys.includes(k)))) return false;
+        return m.parts.every((p, i) => {
+            if (i < saved) return p.st === 'ok' && _calNormStatus(m.post[p.key + '_status']) === 'Client Approval';
+            return ['video', 'graphic', 'caption'].includes(p.key) && p.st === 'wait' && !p.kept
+                && (p.key === 'caption' || !!m.post[p.key + '_deliverable_id'])
+                && !R.S.acted.has(m.id + '|' + p.key) && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
+        });
+    }
+    async function _rsApproveTogether(rendered, shape, stamp) {
+        const S = R.S, id = rendered.id;
+        if (S.batch || S.curId !== id || _rsHeldForFreshList(rendered)) return;
+        const job = { id };
+        S.batch = job; S.batchNotice = null;
+        const here = () => R.S === S && S.batch === job && S.curId === id && !R.host.hidden && R.l2 && R.mode === 'kasper';
+        let part = '', stopped = '';
+        try {
+            for (let i = 0; i < rendered.parts.length; i++) {
+                if (!here()) return;
+                const m = _rsL2M();
+                if (!_rsBatchReady(m, i) || m.id !== id || _rsBatchShape(m) !== shape
+                        || (i === 0 && m.post.updated_at !== stamp) || _kasperState.freshUnpainted) {
+                    stopped = 'Review paused. Check the remaining parts individually.';
+                    break;
+                }
+                part = m.parts[i].key;
+                S.choice = { id, key: part };
+                const save = _rsApprove(m, part);
+                if (!save) { stopped = 'Review paused. Check this part.'; break; }
+                await save;
+                if (!here()) return;
+                const current = _rsModelById(id);
+                if (m.item._errors?.[part] || m.item._saving?.[part] || m.item._calCopyPending?.[part]
+                        || _calNormStatus(m.post[part + '_status']) !== 'Client Approval'
+                        || (current && current.item !== m.item)) {
+                    stopped = m.item._errors?.[part] ? RS_PART[part] + ' did not save. Review paused.' : 'Review paused. Check the card before continuing.';
+                    break;
+                }
+            }
+        } catch (e) {
+            stopped = 'Review paused. Check what saved before continuing.';
+        } finally {
+            if (here()) {
+                S.batch = null;
+                if (stopped) S.batchNotice = { id, message: stopped };
+                _rsRender({ force: true });
+            } else if (S.batch === job) S.batch = null;
+        }
+    }
+    function _rsReviewHeader(m, sending, done, total, all) {
+        sending = sending || R.S.batch?.id === m.id;
+        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(RS_CLOSE_TIP) + '</small></span></button>';
+        const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
+            '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, sending), sending);
+        const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
+            : total > 1 ? '<span class="rv-count num" role="status">' + done + ' of ' + total + ' reviewed</span>' : '';
+        const together = !sending && !R.S.batch && _rsBatchReady(m, 0)
+            ? '<button class="rv-all" id="approveTogether" type="button">' + RI.check + (total === 2 ? 'Approve both' : 'Approve all ' + total) + '</button>' : '';
+        const finished = all && !sending && total > 0 && !m.parts.some(x => _rsError(m, x.key));
+        const finish = '<button class="finish" type="button" id="finishBtn">' + RI.check + 'Finish reviewing</button>';
+        return (finished ? finish : progress + together) + menu;
     }
     function _rsFinishHtml(m) {
         const S = R.S, parts = m.parts, left = parts.filter(p => p.st === 'wait').length;
@@ -3564,20 +3781,25 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // A trial card counts its versions in place of the video (plan section 5, Probe E5).
         const tc = svTrialReviewCount(m, R.mode), vid = parts.find(p => p.key === 'video');
         const done = (parts.length - left) - (tc && vid && vid.st !== 'wait' ? 1 : 0) + (tc ? tc.done : 0), total = parts.length - (tc && vid ? 1 : 0) + (tc ? tc.total : 0);
-        return (R.l2 ? '' : svTrialReviewAllHtml(m, R.mode))
+        if (R.l2) return _rsReviewHeader(m, sending, done, total, all);
+        return svTrialReviewAllHtml(m, R.mode)
             + _rsScrapHtml(m, sending)
             + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml('Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
-            + (R.mode === 'kasper' && !m.gone ? (R.l2
-                ? '<span class="closew"><button class="btn-quiet" type="button" id="closeBtn" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>Close card</button><span class="tip" id="closeTip" role="tooltip">' + RS_CLOSE_TIP + '</span></span>'
-                : '<button class="btn-quiet" type="button" id="closeBtn"' + (sending ? ' disabled' : '') + '>Close card</button>') : '');
+            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (sending ? ' disabled' : '') + '>Close card</button>' : '');
     }
     function _rsBindFinish(m, root) {
+        const together = root.querySelector('#approveTogether');
+        if (together) {
+            const shape = _rsBatchShape(m), stamp = m.post.updated_at;
+            together.addEventListener('click', () => _rsApproveTogether(m, shape, stamp));
+        }
         const fb = root.querySelector('#finishBtn'); if (fb) fb.addEventListener('click', _rsFinish);
         const sb = root.querySelector('#scrapBtn'); if (sb) sb.addEventListener('click', () => {
             const cur = _rsModelById(m.id) || m;
             if (!_rsScrapOffered(cur) || sb.disabled) return;
             if (_rsScrapArmed(cur)) {
                 R.S.scrapArm = null;
+                if (R.l2) _rsDismissPop(false);
                 const S0 = R.S;
                 Promise.resolve(window._kasperScrapClip(cur.id)).then(ok => {
                     if (R.S !== S0) return;
@@ -3596,10 +3818,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             }
             const S0 = R.S, id = cur.id;
             const refocus = () => { if (!R.root || R.root.activeElement) return; const nb = R.root.querySelector('#scrapBtn'); if (nb) nb.focus({ preventScroll: true }); };
-            R.S.scrapArm = { id, until: Date.now() + RS_SCRAP_ARM_MS };
+            const arm = R.S.scrapArm = { id, until: Date.now() + RS_SCRAP_ARM_MS };
             _rsRender({ force: true });
             refocus();
-            setTimeout(() => { if (R.S === S0 && S0.scrapArm && S0.scrapArm.id === id) { S0.scrapArm = null; _rsRender({ force: true }); refocus(); } }, RS_SCRAP_ARM_MS);
+            setTimeout(() => { if (R.S === S0 && S0.scrapArm === arm) { S0.scrapArm = null; _rsRender({ force: true }); refocus(); } }, RS_SCRAP_ARM_MS);
         });
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
@@ -3654,6 +3876,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.cp) el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('pointerdown', () => { S.cpW = b.offsetWidth; try { _writeUiRefreshAuthority(); } catch (e) {} }));
         const bindChoice = b => b.addEventListener('click', (e) => {
             e.stopPropagation(); S.menu = '';
+            if (R.l2) _rsDismissPop(false);
             if (b.dataset.alt === 'client') _rsApprove(cur(), b.dataset.for, 'client');
             else _rsStartChange(b.dataset.for, 'stage', true);
         });
@@ -3681,14 +3904,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.querySelectorAll('[data-redo]').forEach(b => b.addEventListener('click', () => {
             const c = cur(), k = b.dataset.redo;
             if (!c || b.disabled) return;
-            if (_rsRedoArmed(c, k)) { const l = R.S.redoArm.letter; R.S.redoArm = null; _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
+            if (_rsRedoArmed(c, k)) { const l = R.S.redoArm.letter; R.S.redoArm = null; if (R.l2) _rsDismissPop(false); _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
             const key = _rsRedoKey(c, k), S0 = R.S;
             // The redraw replaces the button: focus goes to its replacement, so a second Enter or Space confirms (Codex on #2588).
             const refocus = () => { if (!R.root || R.root.activeElement || (document.activeElement && document.activeElement !== document.body && document.activeElement !== R.host)) return; const nb = R.root.querySelector('[data-redo="' + k + '"]'); if (nb) nb.focus({ preventScroll: true }); };
-            R.S.redoArm = { key, letter: _rsRedoLetter(c), until: Date.now() + RS_REDO_ARM_MS };
+            const arm = R.S.redoArm = { key, letter: _rsRedoLetter(c), until: Date.now() + RS_REDO_ARM_MS };
             _rsRender({ force: true });
             refocus();
-            setTimeout(() => { if (R.S === S0 && S0.redoArm && S0.redoArm.key === key) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
+            setTimeout(() => { if (R.S === S0 && S0.redoArm === arm) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
         }));
         el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
         el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
@@ -4419,6 +4642,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             _rsRender({ force: true });
             return;
         }
+        if (R.l2 && !R.S.batch && R.S.curId === m.id) R.S.choice = { id: m.id, key: comp };
         _rsActed(m, comp, 'approve');
         R.S.saved = null;
         delete R.S.editErrors[m.id + '|' + comp];   // an earlier refused caption edit must not stand in for this save's own result
@@ -4426,10 +4650,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.S.pressed[m.id + '|' + comp] = how === 'client' ? 'client' : 'ok';
         R.S.actAt[m.id + '|' + comp] = Date.now();
         R.S.acted.add(m.id + '|' + comp); R.S.menu = '';
+        let approval;
         if (R.mode === 'client') window._calReviewApprove(m.id, comp);
         else if (R.mode === 'smm') svCalReviewApproveKeeping(m.id, comp, how === 'client' ? 'client' : 'kasper', comp === 'video' ? svTrialReviewOpenChanges(m) : null);
         else if (m.sample) window._sxrKasperApproveComp(m.id, comp);
-        else window._kasperApproveComp(m.id, comp, 'client');
+        else approval = window._kasperApproveComp(m.id, comp, 'client');
         if (R.mode === 'kasper' && R.l2) _rsL2UndoArm(m.id, comp);
         // Polish, round 2 (owner: "approve still feels slow"): the check shows at the click, not when the server answers
         // (1.5 to 3 s live on a linked part). A refusal takes it back: the buttons return with the reason (_rsWatch).
@@ -4438,6 +4663,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsWatch(m, comp, RS_PART[comp] + (R.mode === 'smm' ? ' approved to ' + (how === 'client' ? 'the client' : 'Kasper') : ' approved, saved'), R.mode === 'client' || R.cp ? 'ok' : '');
         _rsAdvance(m, comp);
         if (comp === 'video' && svTrialReviewFieldsOn(fresh)) _rsTrialCoverParts(m.id, how);
+        return approval;
     }
     /* V4 (plan combined.md row V4): one Approve on a version covers its parts. Once the function says this reviewer's stage
        is done and today's approve on the video has gone, the card's thumbnail and caption parts still waiting for this
@@ -4990,9 +5216,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const all = _rsAll();
         const m = all.find(x => x.id === id);
         if (!m) return;
+        // Stop after the in-flight write even if the reviewer comes straight back.
+        R.S.batch = null;
         _rsSwap(() => {
             _rsStashDraft();
-            Object.assign(R.S, { curId: id, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
+            Object.assign(R.S, { curId: id, choice: null, batch: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
             R.S.step = _rsFirstStep(m);
             _rsRestoreDraft(m);
         });
@@ -5043,6 +5271,21 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsTT = setTimeout(() => t.classList.remove('on'), 6000);
     }
     function _rsKeys(e) {
+        // Holding Enter on a menu opener or the first press can never confirm its replacement.
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button') && R.mode === 'kasper') {
+            e.preventDefault();
+            return;
+        }
+        if (R.l2 && _rsPopKeys(e)) return;
+        if (R.l2 && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest && e.target.closest('.rv-tabs')
+                && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+            const keys = _rsL2M().parts.map(p => p.key);
+            const i = keys.indexOf(e.target.dataset.pick);
+            e.preventDefault();
+            _rsReviewPick(keys[e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1 :
+                (i + keys.length + (e.key === 'ArrowRight' ? 1 : -1)) % keys.length], true);
+            return;
+        }
         const tag = (e.target && e.target.tagName || '').toLowerCase();
         if (e.key === 'Escape') {
             if (R.S.qOpen) { _rsQueueClose(); const bb = _rsQ('qBtn'); if (bb) bb.focus({ preventScroll: true }); return; }
@@ -5053,7 +5296,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         if (R.S.qOpen && _rsDesktopReview()) { _rsQueueKey(e); return; }
         if (R.l2) {
-            // Kasper's second layout has no steps: Up and Down move through the list on the left.
+            // Up and Down still move through the list on the left.
             if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest && e.target.closest('#qlList')) _rsL2ListKey(e);
             return;
         }
@@ -5071,9 +5314,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        Behind review_stage_kasper_layout2 (188), wide screens only. Everything that SAVES is the code above, unchanged:
        the same buttons, handlers, notes, undo and reload notice. Only what is drawn differs:
          - the strip and the "Waiting for your review" dropdown become one always-visible list on the left;
-         - every part of the card is on stage at once (video, thumbnail, caption), each with its own buttons;
+         - every part of the card is on stage at once (video, thumbnail, caption), with a shared row for the chosen part;
          - a vertical video puts the parts side by side, a wide one puts the video on top and the other parts below;
-         - Finish reviewing and Close card sit at the top right of the card, not in a row of their own. */
+         - card actions sit beside the progress count. Finish reviewing appears once everything is answered. */
     /* A part Kasper approves leaves the card's list of parts (the old page's step bar loses it too). With every part on
        stage that would pull the picture out from under him, so this layout keeps each part it has shown for this card:
        an approved one stays, read only, marked Approved, and Finish reviewing counts it. */
@@ -5214,7 +5457,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 : kind === 'thumb'
                     ? '<div class="bigthumb" id="bigthumb"><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
                     : '<div class="tcard" id="tcard-' + k + '"></div>';
-            return '<section class="pn pn-' + kind + '" data-part="' + k + '" style="' + _rsPv(k) + ';--c:' + (i + 1) + ';--o:' + (kind === 'video' ? 1 : other) + '" aria-label="' + RS_PART[k] + '"><div class="pn-m view k-' + kind + '"' + (kind === 'video' ? ' id="view"' : '') + '><div class="mbox">' + inner + '</div></div><div class="pn-d" data-pd="' + k + '"></div></section>';
+            return '<section class="pn pn-' + kind + '" data-part="' + k + '" style="' + _rsPv(k) + ';--c:' + (i + 1) + ';--o:' + (kind === 'video' ? 1 : other) + '" aria-label="' + RS_PART[k] + '"><div class="pn-m view k-' + kind + '"' + (kind === 'video' ? ' id="view"' : '') + '><div class="mbox">' + inner + '</div></div></section>';
         }).join('');
     }
     // Portrait video: the parts side by side. Landscape: the video across the top, the others below it. The video's own
@@ -5334,38 +5577,47 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!m || !g) return;
         const S = R.S, noteEl = _rsQ('l2note'), act = _rsQ('l2a');
         const card = _rsElsewhere(m, null) || (!m.parts.length ? 'Your team took this post back to work on it.' : '');
-        if (_rsCalm(noteEl, card ? '<div class="elsew" role="status" id="elsew"><span>' + _re(card) + '</span>' + (m.gone || !m.parts.length ? '<button class="mv" type="button" id="moveOn">Next post</button>' : '') + '</div>' : '', m)) {
+        const paused = S.batchNotice?.id === m.id ? '<div class="elsew" role="alert">' + _re(S.batchNotice.message) + '</div>' : '';
+        if (_rsCalm(noteEl, card ? '<div class="elsew" role="status" id="elsew"><span>' + _re(card) + '</span>' + (m.gone || !m.parts.length ? '<button class="mv" type="button" id="moveOn">Next post</button>' : '') + '</div>' : paused, m)) {
             const mv = _rsQ('moveOn'); if (mv) mv.addEventListener('click', () => _rsMoveOn(_rsModelById(m.id) || m));
         }
-        const slots = Array.from(g.querySelectorAll('.pn-d'));
-        if (m.gone) {
-            // Words typed on the stage stay on screen: the conversation's box takes them (review of #2207).
+        const bar = _rsQ('l2bar');
+        if (m.gone || !m.parts.length) {
             if (S.note.part && S.note.where === 'stage') { S.note.where = 'chat'; _rsChat(m); }
-            slots.forEach(el => { _rsCalm(el, '', m); });
+            _rsCalm(bar, '', m);
             _rsCalm(act, '', m);
             return;
         }
         const active = _rsActive(m);
-        m.parts.forEach(x => {
-            const el = g.querySelector('.pn-d[data-pd="' + x.key + '"]');
-            if (!el) return;
-            if (!active || x.kept) {
-                // Polish (round 3): a part he just approved leaves his list at once; it shows the check for a moment first.
-                const ck = m.id + '|' + x.key, ok = R.cp && x.kept && x.st === 'ok' && !x.dec ? S.cpOk[ck] || 0 : 0;
-                const dec = ok && Date.now() - ok < RS_CP_CHECK_MS ? '<div class="dec cp-checking">' + _rsCpMorph(x, ok) + '</div>'
-                    : '<div class="dec' + (x.st === 'ok' ? ' is-ok' + (ok ? ' cp-settle' : '') : ' is-chg') + '">' + _rsInactiveD(m, x) + (x.kept && x.st === 'ok' ? _rsL2UndoHtml(m, x) : '') + '</div>';
-                if (_rsCalm(el, '<div class="dwrap">' + dec + '</div>', m)) _rsL2BindUndo(el);
-                return;
-            }
-            const elsew = card ? '' : _rsElsewhere(m, x);
-            const note = elsew ? '<div class="elsew" role="status"><span>' + _re(elsew) + '</span></div>' : '';
+        const pick = S.note.part && S.note.where === 'stage' ? S.note.part : S.choice && S.choice.id === m.id ? S.choice.key : S.step;
+        const x = m.parts.find(p => p.key === pick) || m.parts.find(p => p.st === 'wait') || m.parts[0];
+        if (S.pop && S.popCard !== m.id) _rsDismissPop(false);
+        // Only the controls change on a pick. A status is still selectable, including its own timed Undo.
+        let answer;
+        if (!active || x.kept) {
+            const ck = m.id + '|' + x.key, ok = R.cp && x.kept && x.st === 'ok' && !x.dec ? S.cpOk[ck] || 0 : 0;
+            answer = ok && Date.now() - ok < RS_CP_CHECK_MS ? '<div class="dec cp-checking">' + _rsCpMorph(x, ok) + '</div>'
+                : '<div class="dec' + (x.st === 'ok' ? ' is-ok' + (ok ? ' cp-settle' : '') : ' is-chg') + '">' + _rsInactiveD(m, x)
+                + (x.kept && x.st === 'ok' ? _rsL2UndoHtml(m, x) : '') + '</div>';
+        } else {
             const ad = _rsActiveD(m, x);
-            if (!_rsCalm(el, note + '<div class="dwrap">' + (ad.d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '">' + ad.d + '</div>') + '</div>' + _rsSaveIssue(m, x.key, x.key), m)) return;
-            _rsBindDecide(m, el);
-            if (ad.d === null) _rsBindComposer(el);
-        });
-        if (active) { if (_rsCalm(act, _rsFinishHtml(m), m)) _rsBindFinish(m, act); }
-        else if (_rsCalm(act, '<span class="held">' + RI.clock + _re(m.note) + '</span>' + _rsPingHtml(m), m)) _rsBindPing(m, act);
+            answer = ad.d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '">' + ad.d + '</div>';
+        }
+        const writing = S.note.part === x.key && S.note.where === 'stage';
+        const parts = writing ? '' : _rsReviewParts(m, x);
+        const elsew = !card && active && !x.kept && _rsElsewhere(m, x);
+        const note = elsew ? '<div class="elsew" role="status"><span>' + _re(elsew) + '</span></div>' : '';
+        const html = note + '<div class="rv-row" data-pd="' + x.key + '">' + parts + '<div class="dwrap">' + answer + '</div></div>' + _rsSaveIssues(m, x.key);
+        bar.inert = S.batch?.id === m.id;
+        if (_rsCalm(bar, html, m)) {
+            _rsReviewBindings(bar);
+            _rsBindDecide(m, bar);
+            _rsL2BindUndo(bar);
+            if (writing) _rsBindComposer(bar);
+        }
+        if (active) {
+            if (_rsCalm(act, _rsFinishHtml(m), m)) { _rsBindFinish(m, act); _rsReviewBindings(act); }
+        } else if (_rsCalm(act, '<span class="held">' + RI.clock + _re(m.note) + '</span>' + _rsPingHtml(m), m)) _rsBindPing(m, act);
     }
     /* Trial reels (194, decision 4): every version side by side over the parts, each with Approve, change and drop. */
     function _rsL2Trial(m) {
@@ -5427,7 +5679,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsRender();
     }
     function _rsKasperHide() {
-        if (R.host && R.mode === 'kasper') { R.host.hidden = true; _rsStageOff(); }
+        if (R.host && R.mode === 'kasper') { if (R.S) R.S.batch = null; R.host.hidden = true; _rsStageOff(); }
     }
     // The player's own switch (frame_viewer_clients) arriving, or changing, draws the stage again.
     window.addEventListener('sv-frame-switch', () => { if (R.host && !R.host.hidden && R.S) _rsRender(); });

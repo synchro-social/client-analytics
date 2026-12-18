@@ -8,7 +8,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { SLUG, CLIENT, STAFF, open, openClient, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const { SLUG, CLIENT, STAFF, open, openClient, inS, sleep, openReviewMenu } = require('./fixtures/review-stage-fixture.js');
 
 const NOTE = 'Kasper scrapped this clip.';
 const failures = [];
@@ -30,8 +30,8 @@ const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.ge
 const scrapOf = page => R(page, r => {
   const b = r.querySelector('#scrapBtn');
   if (!b) return null;
-  const q = b.getBoundingClientRect(), f = r.querySelector('#finishBtn') && r.querySelector('#finishBtn').getBoundingClientRect();
-  return { label: b.textContent.replace(/\s+/g, ' ').trim(), armed: b.classList.contains('armed'), disabled: b.disabled, x: q.x, r: q.right, y: q.y, w: q.width, h: q.height, vw: innerWidth, finishX: f ? f.x : null, finishY: f ? f.y : null };
+  const q = b.getBoundingClientRect(), close = r.querySelector('#closeBtn')?.getBoundingClientRect();
+  return { label: b.getAttribute('aria-label') || b.textContent.replace(/\s+/g, ' ').trim(), armed: b.classList.contains('armed'), disabled: b.disabled, x: q.x, r: q.right, y: q.y, w: q.width, h: q.height, vw: innerWidth, closeBottom: close?.bottom, closeX: close?.x };
 });
 const card = t => t.state.cards.find(c => c.id === 'rs1');
 const notes = t => ['video', 'graphic', 'caption'].flatMap(p => JSON.parse(card(t)[p + '_tweaks'] || '[]').filter(n => String(n.body || '').includes(NOTE)).map(n => Object.assign({ part: p }, n)));
@@ -41,10 +41,12 @@ async function runEngine(type, origin) {
   {
     const t = await openKasper(type, origin, {});
     try {
+      expect(!await inS(t.page, '#scrapBtn').isVisible(), 'Scrap is out of the ordinary approval path');
+      await openReviewMenu(t.page, 'card');
       const b0 = await scrapOf(t.page);
-      expect(!!b0 && /^Scrap clip$/.test(b0.label) && !b0.armed && !b0.disabled, 'Scrap clip shows in the top bar (' + JSON.stringify(b0 && b0.label) + ')');
+      expect(!!b0 && /^Scrap clip$/.test(b0.label) && !b0.armed && !b0.disabled, 'Scrap clip shows in the card menu (' + JSON.stringify(b0 && b0.label) + ')');
       expect(b0 && b0.x >= 0 && b0.r <= b0.vw + 0.5 && b0.h >= 24, 'it sits inside the window and is big enough to press');
-      expect(b0 && b0.finishX !== null && b0.r <= b0.finishX + 0.5 && Math.abs(b0.y - b0.finishY) < 20, 'it sits left of Finish reviewing on the same bar');
+      expect(b0 && b0.closeBottom > 0 && b0.y >= b0.closeBottom && Math.abs(b0.x - b0.closeX) < 2, 'it sits under Close card with no overlap');
       const before = writes(t);
       await inS(t.page, '#scrapBtn').first().click();
       await sleep(700);
@@ -100,7 +102,12 @@ async function runEngine(type, origin) {
     const t = await openKasper(type, origin, {});
     try {
       const before = writes(t);
-      await inS(t.page, '#scrapBtn').first().focus();
+      const menu = inS(t.page, '[data-rpop="card"]');
+      await menu.focus(); await t.page.keyboard.press('ArrowUp');
+      await t.page.keyboard.press('Enter'); await t.page.keyboard.press('Escape');
+      expect(await menu.evaluate(b => b.matches(':focus') && b.getAttribute('aria-expanded') === 'false'), 'Escape returns to the card menu');
+      await t.page.keyboard.press('ArrowUp');
+      expect(!(await scrapOf(t.page)).armed && !notes(t).length, 'leaving the menu disarms Scrap');
       await t.page.keyboard.press('Enter'); await sleep(500);
       const st = await R(t.page, r => { const a = r.activeElement; return { armed: r.querySelector('#scrapBtn').classList.contains('armed'), focused: !!(a && a.id === 'scrapBtn') }; });
       expect(st.armed && st.focused && writes(t) === before, 'keyboard: Enter arms it, focus stays, nothing is written (' + JSON.stringify(st) + ')');
