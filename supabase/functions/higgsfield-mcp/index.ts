@@ -40,10 +40,10 @@ import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
 import { writerIdentity } from "./calendaridentity.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
-import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
+import { ACTION_NAMES as STUDIO_ACTION_NAMES, actionArgs, actionName, CARD_ACTIONS, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
-import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
+import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
@@ -1548,8 +1548,8 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
     return THUMBNAIL_WORKFLOW;
   }
   if (name === "clients") return await listClients(db());
-  if (name === "client_filming_plan") return await filmingPlan(db(), String(args.client || ""), String(args.month || ""));
-  if (name === "client_style") return await clientStyle(db(), String(args.client || ""));
+  if (name === "client_filming_plan") return await withClientCard(db(), String(args.client || ""), await filmingPlan(db(), String(args.client || ""), String(args.month || "")));
+  if (name === "client_style") return await withClientCard(db(), String(args.client || ""), await clientStyle(db(), String(args.client || "")));
   // The Advisor rides on client_brain's topic text. Only a personal link whose row says so may read it.
   if (name === "client_brain" && parseAdvisorTopic(String(args.topic || ""))) {
     if (!(await advisorOk())) return ADVISOR_REFUSAL;
@@ -1575,7 +1575,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "import_file") return await importFile(String(args.link || "").trim());
   if (name === "voice_cleanup") return await voiceCleanup(args, voiceDeps(author));
 
-  if (name === "studio_profile") return await studioProfile(db(), String(args.client || ""));
+  if (name === "studio_profile") return await withClientCard(db(), String(args.client || "").replace(/\s+older notes\s*$/i, ""), await studioProfile(db(), String(args.client || "")));
   if (name === "studio_profile_save") return await studioProfileSave(db(), String(args.client || ""), args.profile, args.replace === true, author);
   if (name === "studio_transcribe") return await studioTranscribe(args, transcribeDeps(author));
   // The filming plan pipeline is only for the people on fp_settings
@@ -1599,7 +1599,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2504,6 +2504,20 @@ function askerFor(member: string, who: unknown): Asker {
 }
 
 // Tweak work with no profile save after it: say so at the top of the next reply for that client.
+// The client's short card in front of studio_action answers that work on one client.
+async function withActionCard(client: ReturnType<typeof db>, args: JsonMap, answer: string): Promise<string> {
+  const inner = actionArgs(args.args);
+  if (!CARD_ACTIONS.includes(actionName(args.action))) return answer;
+  return await withClientCard(client, String(inner.client || ""), answer);
+}
+
+// studio_action hook_brief: the brain, the saved hook look and the company hook rules in one answer.
+async function hookBriefDeps(a: JsonMap): Promise<string> {
+  const client = String(a.client || "");
+  const look = await savedProfileText(db(), client);
+  return await hookBrief(db(), client, String(a.video || ""), look);
+}
+
 async function withPendingSaveNote(member: string, args: JsonMap, text: string): Promise<string> {
   try {
     const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
