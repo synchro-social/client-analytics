@@ -1775,13 +1775,19 @@ function trialDeps(author: string, member = "", teamLink = false) {
     // the same call SyncView's button makes, under the member's own name (as calendar_trial_only does).
     newCut: async (q: { client: string; post_id: string; letter: string; by_bot: boolean }) => {
       if (!roleKey || !supabaseUrl || teamLink) return { ok: false, error: "no SyncView key here" };
+      // The same gates as every other card write from here (calendar_trial_only).
+      if (!(await calendarEditDeps(member || author, teamLink).allowed())) return { ok: false, error: "calendar editing is off for this member" };
+      // The card's own client slug (the log's client text may be spelled differently).
+      const { data: cardRow, error: cardErr } = await db().from("calendar_posts").select("client").eq("id", q.post_id).limit(1);
+      if (cardErr || !cardRow || !cardRow[0]) return { ok: false, error: "card not found" };
+      const slug = String((cardRow[0] as JsonMap).client || "");
       const actor = String(member || author || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { ok: false, error: "no name to save under" };
       const who = await calendarWriter(member || author, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },
-        body: JSON.stringify({ action: "version_new_cut", client: q.client, post_id: q.post_id, letter: q.letter, part: "video", ...(q.by_bot ? { by: "trial_bot" } : {}) }),
+        body: JSON.stringify({ action: "version_new_cut", client: slug, post_id: q.post_id, letter: q.letter, part: "video", ...(q.by_bot ? { by: "trial_bot" } : {}) }),
         signal: AbortSignal.timeout(25000),
       });
       const j = await r.json().catch(() => ({})) as JsonMap;
