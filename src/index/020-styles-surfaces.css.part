@@ -10387,6 +10387,11 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     /* Match the list, stage and conversation in 195. The devices with a page header keep that header. */
     html:is(.sv-kboot,.sv-kpre) .sv-kcurtain { display: flex; flex-direction: column; position: fixed; z-index: 1100; inset: 0 0 0 52px; padding: 14px 20px 14px 8px; background: var(--bg); opacity: 1; transition: opacity .18s ease-out; pointer-events: none; }
     html.sv-kboot.sv-kboot-out .sv-kcurtain { opacity: 0; }
+    /* The stage mounts next to the old placeholder, outside its automatic fade.
+       Fade the actual content once as the cover lifts, including an empty queue. */
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+        html.sv-kboot-out #svReviewStage { animation: sv-fade-in var(--sv-fade-in-dur) var(--sv-fade-in-ease) both; }
+    }
     html:is(.sv-kboot,.sv-kpre):not(.sv-kboot-out) #mainWrap { visibility: hidden; }
     html.sv-kbar .sv-kcurtain { inset: 60px 0 0; padding: 50px 32px 14px; }
     html.sv-rocio-board .sv-kcurtain { padding-top: 32px; }
