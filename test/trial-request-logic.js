@@ -52,6 +52,21 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(bt === 'New SyncView trial request r1: Fixture Client, 4 versions of https://f.io/a, card p_t1, asked by Test Person.', 'the bot text names the request (' + bt + ')');
   ok(L.botText({ id: 'r2', client: 'Fixture Client', video_link: 'https://f.io/a' }) === 'New SyncView trial request r2: Fixture Client, 3 versions of https://f.io/a.', 'the bot text without card or name');
   ok(L.botOutcome(200) === 'sent' && L.botOutcome(429) === 'daily_cap' && L.botOutcome(500) === 'status_500', 'the bot call outcome for the log');
+  // Change notes wake the trial bot (18 Dec 2026).
+  const V = (o) => Object.assign({ id: '00000000-0000-0000-0000-00000000000b', letter: 'B', status: 'change asked', post_id: 'p_t1', change_part: null, change_at: '2026-12-18T10:05:00Z' }, o);
+  ok(L.changeWanted(V({})) === '', 'a change asked on B wakes the bot');
+  ok(L.changeWanted(V({ status: 'waiting' })) === 'not_change_asked' && L.changeWanted(null) === 'not_change_asked', 'only a change asked');
+  ok(L.changeWanted(V({ letter: 'A' })) === 'version_a', 'version A is the editor\'s video');
+  ok(L.changeWanted(V({ change_part: 'thumbnail' })) === 'thumbnail_only' && L.changeWanted(V({ change_part: 'video' })) === '', 'a thumbnail-only change is not the trial bot\'s');
+  ok(L.changeWanted(V({ post_id: '' })) === 'no_card', 'no card, no wake');
+  const C = V({ id: '00000000-0000-0000-0000-00000000000c', letter: 'C', change_at: '2026-12-18T10:07:00Z' });
+  ok(L.wokenBy(C, [V({}), C]) === 'B', 'C asked 2 minutes after B: B already woke the bot');
+  ok(L.wokenBy(V({}), [V({}), C]) === null, 'B, the first, wakes it');
+  ok(L.wokenBy(C, [V({ change_at: '2026-12-18T09:50:00Z' }), C]) === null, 'more than 10 minutes later: a new wake');
+  ok(L.wokenBy(C, [V({ change_part: 'thumbnail' }), C]) === null, 'a thumbnail change on B never woke it');
+  const ct = L.changeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 3', letter: 'B', by: 'kasper', note: 'a calmer hook' });
+  ok(ct === 'Trial reel change asked on card p_t1: Fixture Client, Video 3, version B (asked by kasper): "a calmer hook". Do the CHANGE JOB: every version of this card with a change asked.', 'the change wake text (' + ct + ')');
+  ok(!L.ACTIONS.includes(L.WAKE_ACTION), 'change_wake is never a browser action');
   console.log('\ntrial-request-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
