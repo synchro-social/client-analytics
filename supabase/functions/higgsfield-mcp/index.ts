@@ -1793,6 +1793,12 @@ function trialDeps(author: string, member = "", teamLink = false) {
       const j = await r.json().catch(() => ({})) as JsonMap;
       return { ok: r.ok && j.ok === true, error: j.error ? String(j.error) : r.ok ? undefined : "status " + r.status };
     },
+    // The card's client slug, by its id (trialreels.mjs saves a card's versions under it). Null when there is no such card.
+    cardClient: async (postId: string) => {
+      const { data, error } = await db().from("calendar_posts").select("client").eq("id", postId).limit(1);
+      if (error) throw fail("read the card", error);
+      return (data && data[0] && String((data[0] as JsonMap).client || "")) || null;
+    },
     insert: async (rows: JsonMap[]) => {
       let { error } = await db().from("studio_trial_versions").insert(rows);
       // post_id and deliverable_id arrive with SyncView's migration; either merge order is safe.

@@ -109,6 +109,15 @@ export async function trialReels(deps, args) {
       if (c.error) return "Refused, nothing logged: " + c.error + ".";
       clean.push(c.replace ? { ...c.row, __replace: true } : c.row);
     }
+    // A version on a card belongs to that card: trial-reels reads it by the card (post_id) and the client's slug, so a
+    // row with the display name or a free-text batch never showed on the card (live test, 18 Dec). The card decides both.
+    const slugs = new Map();
+    for (const r of clean.filter((x) => x.post_id)) {
+      if (!slugs.has(r.post_id)) slugs.set(r.post_id, typeof deps.cardClient === "function" ? await deps.cardClient(r.post_id) : null);
+      const slug = slugs.get(r.post_id);
+      if (!slug) return `Refused, nothing logged: version ${r.letter}: no SyncView card found for post_id ${r.post_id}. Check the card id (review_notes shows it).`;
+      r.client = slug; r.batch = r.post_id;
+    }
     const seen = new Set(clean.map((r) => r.client.toLowerCase() + "|" + r.batch + "|" + r.video + "|" + r.letter));
     if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video.";
     const swaps = [];

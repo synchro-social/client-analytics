@@ -17,6 +17,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const key = (r) => [r.client, r.batch, r.video, r.letter].join('|');
   const deps = (missing) => () => ({
     author: 'Ana',
+    cardClient: async (id) => (/^p_gone/.test(id) ? null : T),
     insert: async (rows) => {
       if (missing) return { missing: true };
       if (rows.some((r) => table.some((t) => key(t) === key(r)))) return { duplicate: true };
@@ -247,6 +248,19 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.ok(/^Logged 1 version.*: D/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BA', video: '7', letter: 'D', post_id: P, hook: 'h3' }] })), 'A not added twice');
     assert.strictEqual(table.filter((t) => t.post_id === P && t.letter === 'A').length, 1);
     assert.ok(/^Logged 1 version.*: B/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BA', video: '8', letter: 'B', hook: 'h4' }] })), 'no card, no A');
+  }
+  // A card's versions are saved under the card's own client slug and post_id, whatever name and batch the row carries.
+  {
+    const P = 'p_slug';
+    const slugDeps = () => ({ ...deps(false)(), cardClient: async (id) => (id === P ? 'fixture_slug' : null) });
+    const out = await sa.studioAction({ trials: slugDeps }, 'trial reels', { step: 'log', rows: [{ client: 'Display Name', batch: 'free text', video: '15', letter: 'A', post_id: P }, { client: 'Display Name', batch: 'free text', video: '15', letter: 'B', post_id: P, hook: 'h' }] });
+    assert.ok(/^Logged 2 versions/.test(out), out);
+    const mine = table.filter((t) => t.post_id === P);
+    assert.strictEqual(mine.length, 2, 'one A only');
+    assert.ok(mine.every((t) => t.client === 'fixture_slug' && t.batch === P), 'slug and card id used');
+    const gone = await sa.studioAction({ trials: slugDeps }, 'trial reels', { step: 'log', rows: [{ client: 'Display Name', batch: 'x', video: '1', letter: 'B', post_id: 'p_gone', hook: 'h' }] });
+    assert.ok(/^Refused, nothing logged: .*no SyncView card/.test(gone), gone);
+    assert.strictEqual(table.filter((t) => t.post_id === 'p_gone').length, 0, 'nothing saved');
   }
   const tr = fs.readFileSync(path.join(dir, '..', 'trial-reels', 'index.ts'), 'utf8');
   assert.ok(/new cut by the trial bot/.test(tr), 'trial-reels writes the trial bot ledger line');
