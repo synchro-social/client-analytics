@@ -10448,6 +10448,14 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     .sv-kc-title { height: 34px; display: flex; align-items: center; gap: 18px; }
     .sv-kc-title span { margin: 0; }
     .sv-kc-foot { min-height: 101px; align-items: flex-start; justify-content: center; }
+    /* On smaller desktop windows the date can occupy a separate line above three steps.
+       Below 1024 px a second line also holds the video request and approval. */
+    @media (min-width: 861px) and (max-width: 1160px) {
+        html:not(.sv-rocio-board) .sv-kc-title { height: 61px; }
+    }
+    @media (min-width: 861px) and (max-width: 1023px) {
+        html:not(.sv-rocio-board) .sv-kc-foot { min-height: 147px; align-items: center; padding-bottom: 18px; }
+    }
     html:not(.sv-rocio-board) .sv-kc-preview:not(:first-child) { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1240px) {

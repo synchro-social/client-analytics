@@ -86,7 +86,7 @@ async function hardRefresh(browser, origin, o) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    for (const [w, h] of [[1440, 900], [1280, 800], [1359, 800], [1360, 800]]) {
+    for (const [w, h] of [[1440, 900], [1280, 800], [1359, 800], [1360, 800], [1024, 768], [960, 842]]) {
       console.log('--- hard refresh on #kasper, ' + w + ' x ' + h + ' ---');
       const t = await hardRefresh(browser, origin, { width: w, height: h });
       const F = await t.page.evaluate(() => window.__frames);

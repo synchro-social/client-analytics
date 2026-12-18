@@ -1078,6 +1078,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 #rsApp :is(button:not(.sarr,.carr,.cp-morph),.tabs,.mpill,.badge,.qb,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag,.tochip,.flash,.stp,.sd,.chipp){border-radius:7px}
 #rsApp :is(.sarr,.carr){border-radius:0 7px 7px 0}
 }
+/* When the four step controls wrap, keep Request and Approve beside each other. */
+@media (min-width:861px) and (max-width:1023px){
+  .rs.in-kasper .dec:has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
+}
 @media (min-width:1024px) and (max-width:1100px){
   .rs.in-kasper .dec :is(.b-frame,.b-ask,.b-redo,.b-ok){font-size:.8rem;gap:5px;padding-inline:8px}
   .rs.in-kasper .dec .split .b-ok{padding-right:46px}
@@ -3639,7 +3643,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     const RS_CLOSE_TIP = 'Hides this card from your list, on every device, without approving or changing anything. It comes back if someone writes on it.';
     /* Scrap clip (Sidney, 2026-12-08): Kasper's whole-card "I do not want this clip". Like Redo it cannot be unsent, so the
        first press only arms it in place ("Scrap it?") and the second, within RS_SCRAP_ARM_MS, scraps: one team-only
-       note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Kasper's second layout only,
+       note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Available
        on a Calendar post (not a sample, a trial card or the Alfred board, which does not scrap), in both of his layouts. */
     const RS_SCRAP_ARM_MS = 4000;
     const RS_SCRAP_ICO = _rsSv('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 2);
