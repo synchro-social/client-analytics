@@ -38288,3 +38288,11 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 ## 837. [2026-12-18 UTC, branch] Fewer calendar runs: drafts and already-tested merges skip the checks
 Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 15:56 UTC. New job `gate` in calendar-unit-tests.yml: a draft pull request runs nothing (marking it ready runs the checks), and a push to main whose tree equals the tree of the merged pull request head, which had a green `calendar-ci-result`, runs nothing again. Fails safe: any error or doubt runs everything. Batching rule added to docs/ops/HOW_WE_SHIP.md. Undo: revert the merge.
+
+## 838. [2026-12-18 UTC, branch] Desktop review boards, loading frames and style requests
+
+- The first HTML drew empty panels and square stand-ins before the review script could draw the controls. The desktop frame now has inline icons and animated placeholders that respect reduced motion. Staff and client frames reserve the space the queue, previews and messages will use. A second read after a brief empty result no longer flashes an all clear. Incomplete reads offer a retry.
+- One row follows the selected part on wide staff boards. Three portrait previews share the same dimensions. A long caption scrolls inside its frame. Card controls stay separate. Approve both and Approve all 3 use the existing saves one by one on eligible main-board posts and stop on a refusal or changed part. Finish reviewing, Close card, Redo and Scrap clip keep their existing rules.
+- A graphic kit request checks the bot assignment twice, names the client before confirmation and sends the existing prefixed request. A video kit rule saves only as a browser draft. Applying that rule still needs video service support. No service, database or live setting changes.
+- Branded controls use the shared hints on hover and focus. A source check rejects browser title hints. Daily local counts keep the control and part without card references, names or note text.
+- Offline browser checks cover startup, the shared controls, the decision and retry paths, both kit choices, blocked storage and changed ownership. The preview and production still require the usual review before shipping.
