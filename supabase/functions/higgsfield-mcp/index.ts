@@ -1783,7 +1783,7 @@ function trialDeps(author: string, member = "", teamLink = false) {
       const slug = String((cardRow[0] as JsonMap).client || "");
       const actor = String(member || author || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { ok: false, error: "no name to save under" };
-      const who = await calendarWriter(member || author, teamLink, roleKey);
+      const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },

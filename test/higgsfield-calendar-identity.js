@@ -23,10 +23,10 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.deepStrictEqual(writerIdentity({ ...base, member: 'constructor', setting: {} }), dflt, 'no inherited keys');
   assert.deepStrictEqual(writerIdentity({ ...base, member: '__proto__', setting: {} }), dflt);
 
-  // The three writers use it; review_decide does not.
+  // The four writers use it (the trial bot's new cut too); review_decide does not.
   const src = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
-  assert.strictEqual((src.match(/await calendarWriter\(member, teamLink, roleKey\)/g) || []).length, 3);
-  assert.strictEqual((src.match(/"x-syncview-key": who\.key/g) || []).length, 3);
+  assert.strictEqual((src.match(/await calendarWriter\(member, teamLink, roleKey\)/g) || []).length, 4);
+  assert.strictEqual((src.match(/"x-syncview-key": who\.key/g) || []).length, 4);
   const rd = src.slice(src.indexOf('function reviewDecideDeps'));
   assert.ok(!/calendarWriter|who\.key/.test(rd.slice(0, rd.indexOf('\nfunction ', 10) > 0 ? rd.indexOf('\nfunction ', 10) : rd.length)), 'review_decide stays on the SMM key');
   console.log('higgsfield-calendar-identity: ok');
