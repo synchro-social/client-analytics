@@ -148,6 +148,20 @@ export function wokenBy(v, siblings) {
   }
   return null;
 }
+// Who asked and what they wrote: on a v2 card the change sits in parts.<part>.change, and change_note stays empty.
+export function changeOf(v) {
+  const top = { by: clean(v && v.change_by, 40), note: clean(v && v.change_note, 300) };
+  if (top.note) return top;
+  const parts = v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts) ? v.parts : null;
+  if (!parts) return top;
+  const want = clean(v.change_part, 20).toLowerCase();
+  const order = [want, "video", ...Object.keys(parts)].filter((k, i, a) => k && a.indexOf(k) === i);
+  for (const k of order) {
+    const c = parts[k] && parts[k].change;
+    if (c && typeof c === "object" && clean(c.note, 300)) return { by: top.by || clean(c.by, 40), note: clean(c.note, 300) };
+  }
+  return top;
+}
 export function changeText({ postId, client, cardName, letter, by, note }) {
   return clean("Trial reel change asked on card " + (clean(postId, 120) || "(no card)") + ": " + (clean(client, 80) || "unknown client") + ", "
     + (clean(cardName, 200) || "untitled card") + ", version " + (clean(letter, 1) || "?") + (clean(by, 40) ? " (asked by " + clean(by, 40) + ")" : "")

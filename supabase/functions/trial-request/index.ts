@@ -18,7 +18,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
-import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, changeText, changeWanted, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, WAKE_ACTION, withoutPostId, wokenBy } from "./logic.mjs";
+import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, changeOf, changeText, changeWanted, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, WAKE_ACTION, withoutPostId, wokenBy } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -114,7 +114,7 @@ async function changeWake(req: Request, body: JsonMap): Promise<Response> {
   const id = clean(body.version_id, 60);
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ ok: false, error: "version_id_required" }, 400);
   const skip = (reason: string) => { console.log(JSON.stringify({ fn: FN, event: "change_skipped", reason, id })); return json({ ok: true, skipped: reason }); };
-  const { data: v } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_by,change_note,change_at").eq("id", id).maybeSingle();
+  const { data: v } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_by,change_note,change_at,parts").eq("id", id).maybeSingle();
   const why = changeWanted(v);
   if (why) return skip(why);
   const ver = v as JsonMap;
@@ -126,7 +126,7 @@ async function changeWake(req: Request, body: JsonMap): Promise<Response> {
   const first = wokenBy(ver, (sibs || []) as JsonMap[]);
   if (first) return skip("card_woken_by_" + first);
   const text = changeText({ postId, client: await clientName(supabase, slug), cardName: clean((card as JsonMap).name, 200), letter: clean(ver.letter, 1),
-    by: clean(ver.change_by, 40), note: clean(ver.change_note, 300) });
+    ...changeOf(ver) });
   const outcome = await postToBot(text, id);
   console.log(JSON.stringify({ fn: FN, event: "change_bot_" + outcome, id, post_id: postId, letter: clean(ver.letter, 1) }));
   return json({ ok: true, bot: outcome });

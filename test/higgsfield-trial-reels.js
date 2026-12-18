@@ -229,13 +229,24 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     // A refused restart says so, and the swap stands.
     const out2 = await cut(withCut(false, false));
     assert.ok(/NOT restarted on the card: C \(swap_in_progress/.test(out2), 'refusal reported: ' + out2);
-    assert.strictEqual(calls[1].by_bot, false, 'not the trial bot without its claim');
+    assert.strictEqual(calls[1].by_bot, true, 'the studio log marks its new cut as the trial bot\'s even with no open claim (live test, 18 Dec)');
     // A version not on a card, or a retry of a still-waiting version, is not restarted.
     const before = calls.length;
     table.find((t) => t.id === '00000000-0000-0000-0000-0000000008c1').status = 'waiting';
     table.find((t) => t.id === '00000000-0000-0000-0000-0000000008c1').member = 'Ana';
     assert.ok(!/restarted/i.test(await cut(withCut(true, true))), 'own retry: no restart');
     assert.strictEqual(calls.length, before, 'no call on a retry');
+  }
+  // Versions logged from B on, on a card with no A yet, log A (the card's own video) first.
+  {
+    const P = 'p_noa';
+    const out = await run({ step: 'log', rows: [{ client: T, batch: 'BA', video: '7', letter: 'B', post_id: P, hook: 'h1' }, { client: T, batch: 'BA', video: '7', letter: 'C', post_id: P, hook: 'h2' }] });
+    assert.ok(/^Logged 3 versions .*: A, B, C/.test(out), 'A logged first: ' + out);
+    const a = table.find((t) => t.post_id === P && t.letter === 'A');
+    assert.ok(a && a.hook === null && a.hook_type === 'original' && a.status === 'waiting', 'A is the card video as made');
+    assert.ok(/^Logged 1 version.*: D/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BA', video: '7', letter: 'D', post_id: P, hook: 'h3' }] })), 'A not added twice');
+    assert.strictEqual(table.filter((t) => t.post_id === P && t.letter === 'A').length, 1);
+    assert.ok(/^Logged 1 version.*: B/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BA', video: '8', letter: 'B', hook: 'h4' }] })), 'no card, no A');
   }
   const tr = fs.readFileSync(path.join(dir, '..', 'trial-reels', 'index.ts'), 'utf8');
   assert.ok(/new cut by the trial bot/.test(tr), 'trial-reels writes the trial bot ledger line');
