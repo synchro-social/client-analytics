@@ -105,13 +105,13 @@
         function retryControls() {
             document.querySelectorAll('#calStaleNotice, #sxrStaleNotice').forEach(el => {
                 if (retries.has(el)) return;
-                const attrs = ['role', 'tabindex', 'title'].map(key => [key, el.getAttribute(key)]);
+                const attrs = ['role', 'tabindex', 'data-tip'].map(key => [key, el.getAttribute(key)]);
                 const key = event => {
                     if (event.key !== 'Enter' && event.key !== ' ') return;
                     event.preventDefault(); el.click();
                 };
                 retries.set(el, { attrs, key });
-                el.setAttribute('role', 'button'); el.tabIndex = 0; el.title = 'Tap to retry';
+                el.setAttribute('role', 'button'); el.tabIndex = 0; el.dataset.tip = 'Tap to retry';
                 el.addEventListener('keydown', key);
             });
         }
