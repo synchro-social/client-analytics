@@ -149,10 +149,14 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(redoAt > runBody.indexOf('await checkCancel(job);', runBody.indexOf('writeCaption(job')) && redoAt < runBody.indexOf('await savedCaption(job)') && redoAt < runBody.indexOf('saveCaption(job)'), 'a redo returns before the card is read or saved: it never writes to the card');
   ok(/if \(job\.redo \|\| job\.version\) \{[^}]*patchJob\(job, \{ status: "done", stage: "done", caption: job\.caption \}\);\s*return;/.test(runBody), 'a redo ends with the new caption on the job row');
   ok(/failureUpdate\(job\.jobId, msg, job\.redo \|\| job\.version \? "" : job\.caption\)/.test(runBody), 'a failed redo hands back no caption (the page would otherwise save it)');
-  ok(!/extras|titles|parseModelOutput|extrasFrom/.test(HANDLER.replace(/^\/\/.*$/gm, '')), 'the generator writes no extras and parses no titles');
+  // The YouTube title mode (17 Dec 2026, runTitles) is the one place titles are written, one per line in the caption
+  // column of its own job row; the caption path still writes no extras and parses no titles.
+  const captionPath = HANDLER.replace(/^\/\/.*$/gm, '').replace(/async function runTitles[\s\S]*?\n\}\n/, '');
+  ok(!/extras|parseModelOutput|extrasFrom/.test(HANDLER.replace(/^\/\/.*$/gm, '')), 'the generator writes no extras');
+  ok(!/titlesFromReply\(|job\.titles/.test(captionPath), 'the caption path parses no titles');
   // The kept words: written by a Generate, read by a later redo for the same post, never sent to a page.
   ok(/from\("caption_jobs"\)\.update\(\{ transcript: kept, transcript_asset: assetKey\(job\.assetUrl\) \}\)\.eq\("job_id", job\.jobId\)/.test(HANDLER), 'a Generate keeps the video\'s words (or the pasted ones) on its job row');
-  ok(/from\("caption_jobs"\)\.select\("transcript"\)\s*\.eq\("client", job\.client\)\.eq\("post_id", job\.postId\)\.eq\("transcript_asset", assetKey\(job\.assetUrl\)\)\.neq\("job_id", job\.jobId\)[\s\S]{0,140}\.order\("updated_at", \{ ascending: false \}\)\.limit\(1\)/.test(HANDLER), 'a redo reads the newest kept transcript for the same post AND the same video link (a replaced video never gets the old words)');
+  ok(/from\("caption_jobs"\)\.select\("transcript"\)\s*\.eq\("client", job\.client\)\.in\("post_id", \[job\.postId, job\.postId \+ YT_JOB_SUFFIX\]\)\.eq\("transcript_asset", assetKey\(job\.assetUrl\)\)\.neq\("job_id", job\.jobId\)[\s\S]{0,140}\.order\("updated_at", \{ ascending: false \}\)\.limit\(1\)/.test(HANDLER), 'a redo reads the newest kept transcript for the same post (its caption or YouTube title runs) AND the same video link (a replaced video never gets the old words)');
   const redoBranch = runBody.slice(runBody.indexOf('job.mode === "redo"'), runBody.indexOf('checkBudget(job);'));
   ok(/videoTranscript = await latestTranscript\(job\);\s*if \(!videoTranscript && job\.assetUrl\) \{\s*videoTranscript = await transcribeVideo\(job\);\s*await keepTranscript\(job, videoTranscript\);/.test(redoBranch), 'with none kept and a video link, the redo transcribes the video (and keeps the words)');
   ok(/const accepted = acceptReply\(first, !!job\.redo\);\s*if \(!accepted\.ok\) throw new Error\(accepted\.error\);/.test(HANDLER) && HANDLER.indexOf('acceptReply(first') < HANDLER.indexOf('job.caption = await writeCaption'), 'a chat reply throws before any caption is set on the job');

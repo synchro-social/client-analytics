@@ -187,5 +187,20 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/contents\/clients\/\$\{folder\}\/dreams\.md/.test(HANDLER) && /Dreamt by the brain \(our read of this client, not facts/.test(HANDLER), 'the caption writer reads dreams.md, labelled as dreamt, not facts');
   ok(/filter\(\(s\) => \/\^\(audience\|voice\)\/i/.test(HANDLER), 'only the Audience and Voice dream sections reach the caption writer');
 
+  // --- YouTube title mode (17 Dec 2026): three choices on the job row, never saved to the card
+  const tr = L.parseTitleRequest({ target: 'youtube_title', client: 'c', postId: 'p', assetUrl: 'https://drive.google.com/x', caption: ' Cap ' });
+  ok(tr.ok && tr.assetUrl === '' && tr.caption === 'Cap', 'a title request keeps only a Frame.io link and the caption as context');
+  ok(L.parseTitleRequest({ client: 'c', postId: 'p' }).ok, 'a title request needs no video or transcript up front (the kept transcript is looked up)');
+  ok(!L.parseTitleRequest({ client: 'c' }).ok && !L.parseTitleRequest({ postId: 'p' }).ok, 'client and post are required');
+  eq(L.titlesFromReply('1. "Why rest heals"\n2) Peace is not suppression\n- peace is not suppression\n\nTitle: Three signs\nFour').titles,
+    ['Why rest heals', 'Peace is not suppression', 'Three signs'], 'numbering, bullets, quotes and labels go; repeats go; at most three');
+  ok(!L.titlesFromReply('x'.repeat(101)).ok, 'a title over 100 characters is dropped');
+  ok(!L.titlesFromReply('Sure! Here are three titles:\nA\nB').ok, 'a chatty reply is refused whole');
+  const tm = L.buildTitleMessages({ prompt: '', voice: { text: 'warm' }, videoTranscript: 'words', pastedTranscript: '', caption: 'cap', note: '', rules: 'R' });
+  ok(tm.user.startsWith('YouTube Title Writer') && tm.user.includes('<transcript>') && tm.user.includes('<current_caption>') && tm.system.includes('warm'), 'the title prompt: default, transcript, caption, voice');
+  ok(/if \(job\.target === "youtube_title"\) \{ await runTitles\(job\); return; \}/.test(HANDLER), 'a title run takes its own path');
+  ok(!/runTitles[\s\S]{0,2500}saveCaption\(/.test(HANDLER.slice(HANDLER.indexOf('async function runTitles'), HANDLER.indexOf('async function run(job'))), 'a title run never saves to the card');
+  ok(/rowPostId = String\(parsed\.postId\) \+ \(isTitle \? YT_JOB_SUFFIX : ""\)/.test(HANDLER), 'a title run has its own job row post id, so it never blocks a caption run');
+
   console.log(`caption-generate-source: ${checks} checks passed ✅`);
 })().catch((e) => { console.error(e); process.exit(1); });
