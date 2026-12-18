@@ -92,7 +92,7 @@ const CLIP = fs.readFileSync(path.join(__dirname, 'fixtures', 'frameio-viewer-cl
       sw: !!sw, inFoot: !!(sw && sw.closest('.fv-stage-foot')), inBar: !!(sw && sw.closest('.trl-notes-bar')),
       letters: sw ? [...sw.querySelectorAll('.cal-cm-aud-btn')].map(b => b.textContent.trim()).join('') : '',
       active: sw ? ((sw.querySelector('.is-active') || {}).textContent || '').trim() : '',
-      sub: ((modal.querySelector('.cal-comments-head-text p') || {}).textContent || '').trim(),
+      sub: ((modal.querySelector('.cal-comments-head-text h3') || {}).textContent || '').trim(),
       tag: [...modal.querySelectorAll('.cal-comments-head .trl-notes-tag')].filter(n => n.getClientRects().length).map(n => n.textContent.trim()).join('|'),
       trials: ((modal.querySelector('.cal-comments-head') || {}).innerText || '').split(/\s+/).filter(w => /^trial$/i.test(w)).length,
       topic: topic ? topic.textContent.trim() : '',

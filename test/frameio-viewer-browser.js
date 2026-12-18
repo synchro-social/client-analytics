@@ -236,7 +236,7 @@ const viewShape = page => page.evaluate(() => {
   const ovl = document.getElementById('calCommentsOverlay');
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; };
   return { open: !!(ovl && ovl.classList.contains('open')), video: !!(shell && shell.hasAttribute('data-video')), stageShown: !!(stage && !stage.hidden && stage.getBoundingClientRect().width > 0),
-    stage: r(stage), modal: r(modal), shell: r(shell), title: (modal && modal.querySelector('h3') || {}).textContent || '', overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 };
+    stage: r(stage), modal: r(modal), shell: r(shell), title: (modal && modal.querySelector('h3') || {}).textContent || '', head: !!(modal && modal.querySelector('.cal-comments-head')), overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
 const videoInfo = page => page.evaluate(() => { const v = document.querySelector('#calNotesStage .fv-video'); return v ? { has: true, paused: v.paused, t: v.currentTime, muted: v.muted, src: v.getAttribute('src') || '', ready: v.readyState } : { has: false }; });
 // The notes list, as a person reads it: one entry per row, top to bottom.
@@ -262,7 +262,8 @@ async function checkOneView(page, tag, device, opts) {
   const phone = device.viewport.width < 768;
   if (phone) expect(v.stage.y + v.stage.h <= v.modal.y + 2 && v.stage.w >= device.viewport.width - 2, `${tag}: on a phone the video is on top and the notes below it (video ${v.stage.y}+${v.stage.h}, notes from ${v.modal.y})`);
   else expect(v.stage.x + v.stage.w <= v.modal.x + 2 && Math.abs(v.stage.y - v.modal.y) <= 2, `${tag}: the player is on the left and the notes on the right (player ${v.stage.x}..${v.stage.x + v.stage.w}, notes from ${v.modal.x})`);
-  expect(/Notes|Resolved/.test(v.title), `${tag}: the right side is the card's Notes (${v.title})`);
+  // Since PR 100 (18 Dec 2026) the Notes head's title is the post's name, not the word "Notes".
+  expect(v.head && v.title.trim().length > 0, `${tag}: the right side is the card's Notes (${v.title})`);
   expect(!v.overflowX, `${tag}: nothing runs off the screen`);
   if (!(opts && opts.skipPlayCheck)) {
     await sleep(1200);
