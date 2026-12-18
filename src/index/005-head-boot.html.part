@@ -12,7 +12,7 @@
             var de = document.documentElement;
             var q = new URLSearchParams(svRoute.search());
             // On a streamed document let the browser wait for the inline drawing, never a bundle or a data read.
-            function firstFrame(id) {
+            var firstFrame = function (id) {
                 try {
                     var link = document.createElement('link');
                     link.rel = 'expect';
@@ -20,7 +20,7 @@
                     link.href = '#' + id;
                     document.head.appendChild(link);
                 } catch (e) {}
-            }
+            };
             if (q.has('c')) {
                 // A client query owns the document from its first frame, even
                 // when c is empty/malformed. The strict entry preflight later
