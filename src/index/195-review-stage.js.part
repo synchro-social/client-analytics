@@ -4100,8 +4100,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         try { return !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); } catch (e) { return false; }
     }
     /* Request scope. A kit is always an explicit choice, never inferred from what someone typed.
-       Item drafts stay on their card and part. A saved video style draft belongs to the reviewer and
-       the client, on this browser only, until the edit bot can accept lasting changes. */
+       Item drafts stay on their card and part. A video kit rule is kept on this browser (30 days, per reviewer
+       and client) until it is sent, and is cleared once the request lands. */
     const RS_KIT_WORDS = /kit\s+change\s*:/i;
     const RS_GRAPHIC_OWNER = '57641ba5-d73a-4221-bdf2-aba28bc21101'; // Machine account from graphic-bot-wake/logic.mjs.
     function _rsKitKind(m, k) {
@@ -4150,13 +4150,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsKitComposer(m, kit) {
         const graphic = kit.kind === 'graphic', check = !!kit.review, who = '<strong>' + _re(kit.client) + '</strong>';
         const why = graphic ? 'Remake this thumbnail and use the new rule for future thumbnails for ' + who + '.'
-            : 'Save a style rule for ' + who + ' on this browser for 30 days. The video bot cannot apply it yet.';
+            : 'Redo this video and use the new rule for future videos for ' + who + '.';
         const placeholder = graphic ? 'What should every thumbnail do from now on?' : 'What should future videos do differently?';
         const body = check ? '<p class="rv-confirm" tabindex="-1" id="kitSummary">' + _re(kit.review) + '</p>'
             : '<div class="ta-wrap"><textarea class="cta" id="kitText" rows="2" placeholder="' + placeholder + '" aria-label="' + placeholder + '">' + _re(kit.text) + '</textarea></div>';
-        const label = graphic ? (check ? 'Send kit change' : 'Review kit change') : 'Save video kit draft';
+        const label = check ? 'Send kit change' : 'Review kit change';
         return '<div class="compose chg rv-kit" id="compose"><div class="cbox">'
-            + (check ? '<strong class="rv-kit-title">Change the graphic kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(kit.kind, true))
+            + (check ? '<strong class="rv-kit-title">Change the ' + kit.kind + ' kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(kit.kind, true))
             + '<div class="rv-help">' + why + '</div>' + body
             + '<div class="cmp-foot"><span class="esc" role="status" id="kitStatus">' + _re(kit.message || '') + '</span><div class="btns">'
             + (graphic ? '' : '<button type="button" class="btn-quiet" id="kitClear"' + (kit.stored ? '' : ' hidden') + '>Delete saved draft</button>')
@@ -4224,26 +4224,23 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         kit.button = b.textContent;
         if (!m) return tell('This card changed. Reopen the request. Nothing was sent.');
         if (RS_KIT_WORDS.test(kit.text)) return tell('Write just the rule. Remove “KIT CHANGE:” from this box.');
-        if (kit.kind === 'video') {
-            if (kit.stored !== _rsStaffDraft(kit.key, true)) return tell('The saved draft changed. Copy your words and reopen the request.');
-            const command = 'KIT CHANGE: ' + kit.text.trim();
-            const ok = _rsStaffDraft(kit.key, true, command);
-            if (ok) { _rsCountPress('kitDraft', 'video'); kit.stored = command; const clear = _rsQ('kitClear'); if (clear) clear.hidden = false; }
-            return tell(ok ? 'Draft saved on this browser. Nothing sent.' : 'Could not save here. Copy your words before leaving.');
-        }
+        const video = kit.kind === 'video', comp = video ? 'video' : 'graphic';
+        if (video && kit.stored !== _rsStaffDraft(kit.key, true)) return tell('The saved draft changed. Copy your words and reopen the request.');
         if (_rsHeldForFreshList(m) || !R.kparts?.fresh) return tell('Wait for the board to refresh, then review the request again.');
         kit.pending = true; b.disabled = true; b.textContent = 'Checking…';
         const text = kit.text.trim();
-        const owner = await _rsGraphicOwner(m).catch(() => '');
+        // Only a thumbnail has an assigned owner to check; a video request goes on the card's video part.
+        const owner = video ? 'video' : await _rsGraphicOwner(m).catch(() => '');
         const cur = _rsKitTarget(kit);
         if (kit.text.trim() !== text) return tell('The rule changed. Review the new wording before sending.');
         if (!cur || cur.post.updated_at !== kit.stamp || _rsHeldForFreshList(cur)
-                || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, 'graphic') || R.S.batch
-                || !cur.parts.some(p => p.key === 'graphic' && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
-            return tell('This thumbnail changed. Reopen the request. Nothing was sent.');
+                || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, comp) || R.S.batch
+                || !cur.parts.some(p => p.key === comp && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
+            return tell('This ' + (video ? 'video' : 'thumbnail') + ' changed. Reopen the request. Nothing was sent.');
         }
         if (!owner) return tell('Could not verify this thumbnail belongs to the graphics bot. Nothing was sent.');
         if (!kit.review) {
+            if (video) { const ok = _rsStaffDraft(kit.key, true, 'KIT CHANGE: ' + text); if (ok) kit.stored = 'KIT CHANGE: ' + text; }
             Object.assign(kit, { pending: false, review: text, owner, message: '' });
             _rsRender({ force: true });
             _rsQ('kitSummary')?.focus({ preventScroll: true });
@@ -4251,8 +4248,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const where = R.S.note.where;
         R.S.note = _rsBlankNote();
-        _rsCountPress('kitRequest', 'graphic');
-        _rsSendChange(cur, 'graphic', 'KIT CHANGE: ' + text, { where, kit });
+        _rsCountPress('kitRequest', comp);
+        _rsSendChange(cur, comp, 'KIT CHANGE: ' + text, { where, kit });
     }
     function _rsBindScope(root) {
         const note = R.S.note, kit = note.kit, q = id => root.querySelector('#' + id);
@@ -4903,9 +4900,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     if (S.curId === m.id && S.step !== comp && !S.note.part && !S.editing) { S.step = comp; _rsPersistCur(); }
                 }
                 delete S.slow[key]; delete S.pressed[key];
-                if (kit && !_rsError(cur, comp) && !m.item._errors?.[comp] && m.post.graphic_status === 'Tweaks Needed') {
-                    _rsStaffDraft(kit.key, false, '');
-                    S.told[key] = 'Kit change requested for this thumbnail and future thumbnails.';
+                if (kit && !_rsError(cur, comp) && !m.item._errors?.[comp] && (cur.post || m.post)[comp + '_status'] === 'Tweaks Needed') {
+                    _rsStaffDraft(kit.key, kit.kind === 'video', '');
+                    S.told[key] = comp === 'video' ? 'Kit change requested for this video and future videos.' : 'Kit change requested for this thumbnail and future thumbnails.';
                     _rsToast(m.item._calCopyPending?.[comp] ? 'Kit request saved. The Calendar copy is pending.' : 'Kit change requested');
                 }
                 if (!_rsError(cur, comp) && landed) { delete S.retry[key]; delete S.retryText[key]; if (done) _rsFlash(done, comp, m.id, true); }
@@ -5093,13 +5090,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (!cur) return;
             if (opts.kit) {
                 // A refused instruction must be checked again and confirmed on the original card.
-                if (R.S.curId !== m.id || _rsSaving(cur, comp) || cur.post[comp + '_status'] !== 'Rocio Approval'
-                        || _rsStaffDraftKey(cur, comp, 'graphic') !== opts.kit.key) {
-                    _rsToast('Refresh and check this thumbnail before trying again.');
+                if (R.S.curId !== m.id || _rsSaving(cur, comp) || (comp === 'graphic' && cur.post[comp + '_status'] !== 'Rocio Approval')
+                        || _rsStaffDraftKey(cur, comp, opts.kit.kind) !== opts.kit.key) {
+                    _rsToast('Refresh and check this ' + (comp === 'video' ? 'video' : 'thumbnail') + ' before trying again.');
                     return;
                 }
                 _rsStartChange(comp, 'stage');
-                _rsOpenKit(cur, 'graphic', opts.kit.text);
+                _rsOpenKit(cur, opts.kit.kind, opts.kit.text);
                 return;
             }
             _rsSendChange(cur, comp, text, Object.assign({}, opts, { where: '' }));
