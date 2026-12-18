@@ -53,7 +53,7 @@ const ACCT = 'aaaaaaaa-0000-4000-8000-000000000002', FILE = 'dddddddd-0000-4000-
   assert(ACTION_NAMES.includes('frame_comment'));
   assert(/^Not allowed/.test(await studioAction({ frameWrite: () => mk({ allowed: async () => false }) }, 'frame-comment', { video: 'x', text: 'y' })));
   const index = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
-  assert(/frameWrite: \(\) => frameWriteDeps\(member, isTeamLink\(member\)\)/.test(index));
+  assert(/frameWrite: \(\) => frameWriteDeps\(member, isTeamLink\(member\)(, \(\) => frameAccessFor\([^)]*\))?\)/.test(index));
   assert(/"https:\/\/api\.frame\.io\/v4" \+ path, \{ method: "POST"/.test(index));
   assert(!/method:\s*['"](POST|PUT|PATCH|DELETE)['"]/.test(fs.readFileSync(path.join(dir, '..', 'frameio-view', 'logic.mjs'), 'utf8').replace(/method: 'POST', headers: \{ 'x-broker-key'/, '')));
   console.log('frame comment: ok');

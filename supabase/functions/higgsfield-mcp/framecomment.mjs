@@ -22,7 +22,7 @@ export function parseSeconds(raw) {
 
 export async function frameComment(deps, args) {
   const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: posting on Frame.io is only for Sidney and Kasper's own links. Nothing was posted.";
+  if (!(await deps.allowed())) return "Not allowed: Frame.io is not switched on for this link or this name. Nothing was posted.";
   const link = clean(a.video);
   if (!link) return "Give video: the Frame.io link to the video (the card's latest_edit). Nothing was posted.";
   const body = clean(a.text);
