@@ -363,7 +363,7 @@ async function keepTranscript(job: Job, text: string) {
 // different video link (the card's video was replaced), or it cannot be read).
 async function latestTranscript(job: Job): Promise<string> {
   const { data, error } = await job.db.from("caption_jobs").select("transcript")
-    .eq("client", job.client).eq("post_id", job.postId).eq("transcript_asset", assetKey(job.assetUrl)).neq("job_id", job.jobId)
+    .eq("client", job.client).in("post_id", [job.postId, job.postId + YT_JOB_SUFFIX]).eq("transcript_asset", assetKey(job.assetUrl)).neq("job_id", job.jobId)
     .not("transcript", "is", null).neq("transcript", "").order("updated_at", { ascending: false }).limit(1);
   if (error) {
     console.warn("[caption-generate] kept transcript read failed", error.code || "");
@@ -401,6 +401,7 @@ async function runTitles(job: Job) {
   if (!words && job.assetUrl) {
     if (!env("REPLICATE_API_TOKEN")) throw new Error("Video transcription is not set up yet. Generate the caption from a pasted transcript first.");
     words = await transcribeVideo(job);
+    await keepTranscript(job, words);   // kept on this row too, so a later caption or title run reuses it
   }
   if (!words && !job.transcript && !clean(job.context)) throw new Error(NO_WORDS);
   checkBudget(job);
