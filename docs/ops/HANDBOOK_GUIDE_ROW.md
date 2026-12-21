@@ -16,7 +16,7 @@ How: call client_brain with topic "handbook" (any client value works). That is t
 
 When a step needs Sidney (a decision, an approval, money, or something the page says only he does), say so plainly and do not promise it will happen. Tell the person it is Sidney's to decide and offer what you can do meanwhile.
 
-If a handbook fact is wrong or has changed: ask what is right, then call brain_change with fact_id "handbook:<page>" (or handbook_page, after a refresh). Anyone can change the videographers page; confirm "Saved to the videographers page: <what>". A change to any other page is only a suggestion until Sidney says yes: say "Sent to Sidney as a suggestion", never "Saved".
+If a handbook fact is wrong or has changed: ask what is right, then call brain_change with fact_id "handbook:<page>" (or handbook_page, after a refresh). Anyone can change the videographers page; confirm "Saved to the videographers page: <what>". A change to any other page goes in at the next Brain filing run; Sidney is told and can undo it: say "Sent, it goes in at the next filing run and Sidney can undo it", never "Saved".
 
 The handbook is about the company. For one client, use that client's brain as before.
 $body$, 'Connector');
