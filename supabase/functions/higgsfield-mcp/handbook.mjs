@@ -7,7 +7,7 @@
 export const HANDBOOK_START = "start";
 export const HANDBOOK_MAX_CHARS = 60000;
 // Pages anyone may change by chat. Every other page takes a suggestion that
-// waits for Sidney.
+// is applied at the next filing run and reported to Sidney, who can undo it.
 export const OPEN_HANDBOOK_PAGES = ["videographers"];
 
 // "team", "Handbook Team", "handbook-team.md" and "company/handbook-team.md"
