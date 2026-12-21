@@ -7,7 +7,7 @@
 // the activity log names the person. Personal links ignore "who" and keep
 // their own name.
 
-import { RECAP_MARK, isRecapSave } from "./recap.mjs";
+import { RECAP_MARK, isRecapSave, sameClient } from "./recap.mjs";
 import { planLogSummary } from "./planlog.mjs";
 
 export const TEAM_NAME = "Team";
@@ -226,21 +226,40 @@ export function outcomeOf(tool, text) {
   return { ok: true };
 }
 
-// Work that should end with a saved look: a tweak run through review_notes.
-const WORK_TOOL = (r) => r.tool === "studio_action" && /^\[review_notes\]/.test(String(r.summary || ""));
+// Work that should end with a saved look: a tweak run through review_notes. A review bot has nothing to save.
+const WORK_TOOL = (r) => r.ok !== false && r.tool === "studio_action" && /^\[review_notes\]/.test(String(r.summary || "")) && !/\bbot\b/i.test(String(r.who || r.member_name || ""));
 const SAVE_TOOL = (r) => r.tool === "studio_profile_save" && r.ok === true;
 
-// Rows are one person's recent calls for one client, oldest first. Returns a
-// plain-English note when tweak work was done and no save followed it, else "".
-export function pendingSaveNote(rows, clientName = "this client") {
-  let waiting = false;
+// How far back an unsaved review is still asked for, and how old it must be first, so a review
+// that is still going on (several review_notes calls in one chat) is not told it forgot.
+export const SAVE_OWED_HOURS = 72;
+export const SAVE_OWED_QUIET_MINUTES = 30;
+
+// Rows are recent calls, oldest first; with a client name in a row, only this client's rows count.
+// Returns a plain-English note when tweak work was done and no save followed it, else "".
+export function pendingSaveNote(rows, clientName = "this client", now = Date.now()) {
+  let waiting = null;
   for (const r of Array.isArray(rows) ? rows : []) {
-    if (WORK_TOOL(r)) waiting = true;
-    else if (SAVE_TOOL(r)) waiting = false;
+    if (r.client !== undefined && !sameClient(r.client, clientName)) continue;
+    if (WORK_TOOL(r)) waiting = r;
+    else if (SAVE_TOOL(r)) waiting = null;
   }
-  return waiting
-    ? `SAVE STILL MISSING for ${clientName}: earlier in this period tweak work was done on this client but no video profile save went through afterwards. Before anything else, call studio_profile_save with what that work taught you (even one line: the fix and why), and tell the person it was saved.\n\n`
-    : "";
+  if (!waiting || now - Date.parse(waiting.created_at || 0) < SAVE_OWED_QUIET_MINUTES * 60000) return "";
+  return `SAVE STILL MISSING for ${clientName}: before you do anything else, the last review for this client was not saved. Save what was approved with studio_profile_save now, without asking, and say it in one line. If this chat does not show what was approved, ask the person in one line.\n\n`;
+}
+
+// Put the note at the very top of an answer. A JSON object keeps parsing: it becomes the first field, save_owed.
+export function withSaveOwed(text, note) {
+  const s = String(text == null ? "" : text);
+  if (!note) return s;
+  if (!/^\s*\{/.test(s)) return note + s;
+  try {
+    const j = JSON.parse(s);
+    if (j.ok === false) return s;
+    return JSON.stringify({ save_owed: note.trim(), ...j }, null, 2);
+  } catch (_e) {
+    return s;
+  }
 }
 
 // Write one row. Whatever the write does (throws, rejects, returns an error),
