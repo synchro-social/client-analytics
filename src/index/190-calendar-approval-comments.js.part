@@ -46,12 +46,13 @@ import {
   _calShowApprovedAfterTweaks, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve } from './185-client-review-queue.js';
-import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
+import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
+import { svNoteAct, svNoteActsFailureHtml, svNoteActsIdle, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
@@ -788,7 +789,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     Promise.resolve(_calNotesWarm(pid)).catch(() => false).then(() => {
                         delete closing[key];
                         if (_prodCanonicalCommentGate(post, comp).status === 'crosswalk_unresolved') {
-                            showNotify('Notes are still loading', 'Nothing was changed. Try again in a moment.');
+                            showNotify('Not saved yet', 'Nothing was changed. Press it again.');
                             return;
                         }
                         const was = _calKeepTweakLetters;
@@ -908,7 +909,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calCanonicalCrosswalkPending(post, comp) {
         if (_isClientLink || !post || !_prodCrosswalkInFlight(post)) return false;
         if (!_writeUiNativeId(post, comp)) return false;
-        showNotify('Notes are still loading', 'Nothing was changed. Try again in a moment.');
+        showNotify('Not saved yet', 'Nothing was changed. Press it again.');
         return true;
     }
     /* OPEN_REPAIRS 639: a press this page drops because the same action on the same part is still saving. The buttons
@@ -2434,6 +2435,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             await new Promise(r => setTimeout(r, 100));
         }
     }
+    async function _calWaitNotesReady(pid, commentId) {
+        for (const until = Date.now() + 10000; !_isClientLink && Date.now() < until;) {
+            const post = calState.posts.find(p => p.id === pid);
+            if (!post) return;
+            const gate = _prodCanonicalCommentGate(post, _calFindCompForCommentId(post, commentId));
+            if (gate.status === 'error' || !_calCommentSendPending(post, gate)) return;
+            await new Promise(r => setTimeout(r, 100));
+        }
+    }
     /* Send (or re-send) one waiting note. Never awaited by a click. */
     function _noteOutboxSend(id) {
         const first = _noteOutboxGet(id);
@@ -3498,7 +3508,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     <div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _calCaptionEditBodyHtml(c)}${editedTag}${attachments}</div>
                     ${_noteOutboxStatusHtml(c)}
                 </div>
-                ${c._outbox ? '' : _calCommentActionsHtml(c, isReply, !c.canonical || (!post._calCommentActionBusy && _prodCanonicalCommentGate(post, comp || c.component).ready))}
+                ${c._outbox ? '' : _calCommentActionsHtml(c, isReply)}
             </div>`;
         };
 
@@ -3559,12 +3569,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const histBtn = resolvedCount
             ? `<button class="cal-comments-hist${_calShowResolved ? ' is-active' : ''}" type="button" onclick="_calToggleShowResolved()" data-tip="${_calShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_calShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>`
             : '';
-        const actionFailure = post._canonicalCommentActionError
+        const actionFailure = (post._canonicalCommentActionError
             ? _writeUiCommentActionFailureHtml(
                 post._canonicalCommentActionError,
                 '_writeUiRetryCardCommentAction(\'calendar\',' + _jsAttrArg(pid) + ')'
             )
-            : '';
+            : '') + svNoteActsFailureHtml('calendar', pid);
 
         /* The conversation opens at its newest message and stays there while new ones arrive, unless the reader has
            scrolled up (Settle, 2026-10-18). Every redraw (the notes read landing, the Frame.io comments, a send) used to
@@ -3671,32 +3681,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // SMM can delete anything; the client can only delete their own.
         return _calCommentRole() === 'smm' || c.role === 'client';
     }
-    /* Releases the "a note action is saving" hold on the card. The hold is a flag on the card object, but a save
-       that runs while it is up (the notes save after Mark done, a status change) puts a fresh copy of the card on
-       screen, flag and all. Clearing only the object the action started on left that copy held for good: every
-       note button on the card greyed out as "Notes are still loading" until a reload (owner, 14 Dec 2026, after a
-       Mark done that moved a thumbnail to Kasper Approval). So the card on screen now is released too. */
-    function _calReleaseCommentBusy(post) {
-        if (!post) return;
-        post._calCommentActionBusy = false;
-        const posts = (typeof calState !== 'undefined' && calState && Array.isArray(calState.posts)) ? calState.posts : [];
-        posts.forEach(p => { if (p && p !== post && p.id === post.id) p._calCommentActionBusy = false; });
-    }
     function _calCanResolveComment() {
         // Only the SMM resolves threads — the client never marks anything done.
         return _calCommentRole() === 'smm';
     }
-    /* `threadReady` is false while this card's comment thread (the canonical
-       store) is still loading. The write path refuses every lifecycle action in
-       that window (canonical_comment_read_required): the refusal log showed
-       real people clicking Edit, Reply or Mark done before the thread landed
-       and getting a "reload" message for a click the page had offered them.
-       So the buttons are drawn disabled until the read lands; the modal
-       re-renders when it does. Legacy (non-canonical) comments are unaffected. */
-    function _calCommentActionsHtml(c, isReply, threadReady = true) {
+    /* The buttons are never switched off: a click made while the card's notes are still being read, or while another
+       note is saving, is taken and shown at once, and saved behind it (196). */
+    function _calCommentActionsHtml(c, isReply) {
         if (c.deleted) return '';
-        const wait = threadReady ? '' : ' disabled aria-disabled="true"';
-        const waitTitle = title => threadReady ? title : 'Notes are still loading';
         const replyIco  = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5L1.5 8L5 11.5M1.5 8h7a4 4 0 0 1 4 4"/></svg>`;
         const checkIco  = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
         const undoIco   = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5L2 7l3.5 3.5M2 7h7a3.5 3.5 0 0 1 0 7"/></svg>`;
@@ -3704,21 +3696,21 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Replies share the parent thread's "done" state — only the root gets
         // the resolve toggle, and only the SMM ever sees that toggle.
         const rootId = isReply ? c.parent_id : c.id;
-        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginReply(${_jsAttrArg(rootId)})" data-tip="${waitTitle('Reply')}">${replyIco}<span>Reply</span></button>`;
+        const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button" onclick="_calBeginReply(${_jsAttrArg(rootId)})" data-tip="Reply">${replyIco}<span>Reply</span></button>`;
         const editBtn = c.canonical && c.can_edit
-            ? `<button class="cal-cm-action" type="button"${wait} onclick="_calBeginCommentEdit(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Edit')}"><span>Edit</span></button>`
+            ? `<button class="cal-cm-action" type="button" onclick="_calBeginCommentEdit(${_jsAttrArg(c.id)})" data-tip="Edit"><span>Edit</span></button>`
             : '';
         // Resolve toggle is only meaningful on a change-request (tweak). A plain
         // comment is a conversation, not a task, so it gets no "Mark done".
         const canResolve = c.canonical ? c.can_resolve : (_calCanResolveComment() && _calMsgIsTweak(c));
         const doneBtn  = (!isReply && canResolve)
             ? (c.done
-                ? `<button class="cal-cm-action is-done-on" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Reopen')}">${undoIco}<span>Reopen</span></button>`
-                : `<button class="cal-cm-action" type="button"${wait} onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Mark thread done')}">${checkIco}<span>Mark done</span></button>`)
+                ? `<button class="cal-cm-action is-done-on" type="button" onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>`
+                : `<button class="cal-cm-action" type="button" onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="Mark thread done">${checkIco}<span>Mark done</span></button>`)
             : '';
         const canDelete = c.canonical ? c.can_delete : _calCanDeleteComment(c);
         const delBtn = canDelete
-            ? `<button class="cal-cm-action is-danger" type="button"${wait} onclick="_calDeleteComment(${_jsAttrArg(c.id)})" data-tip="${waitTitle('Delete')}">${trashIco}<span>Delete</span></button>`
+            ? `<button class="cal-cm-action is-danger" type="button" onclick="_calDeleteComment(${_jsAttrArg(c.id)})" data-tip="Delete">${trashIco}<span>Delete</span></button>`
             : '';
         if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
         return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
@@ -4015,7 +4007,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (!parentId && (comp === 'video' || svTrialNotesFilter(post))) body = svTrialNotesBody(post, body, comp);
         const gate = _prodCanonicalCommentGate(post, comp);
         if (((gate.linked && !gate.ready) || _calCommentSendPending(post, gate)) && !_calNotesStillLoading(post, gate)) {
-            showNotify('Notes are still loading', 'Retry the canonical thread before sending.');
+            showNotify('Note not sent yet', 'Your words are still in the box. Press Send again.');
             return;
         }
         const role = _calCommentRole();
@@ -4076,8 +4068,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 : _calComposeCompOf(post, _calComposeComp));
         const canonicalGate = _prodCanonicalCommentGate(post, comp);
         if ((canonicalGate.linked && !canonicalGate.ready) || _calCommentSendPending(post, canonicalGate)) {
-            if (o.background) throw new Error('The notes were still loading.');
-            showNotify('Notes are still loading', 'Retry the canonical thread before sending.');
+            if (o.background) throw new Error('The notes could not be read.');
+            showNotify('Note not sent yet', 'Your words are still in the box. Press Send again.');
             return false;
         }
         const arr = comp === 'video'
@@ -4237,12 +4229,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         return 'video';
     }
     async function _calSaveCommentEdit(pid, commentId, body, retryCursor) {
+        // An edit starts from the saved version of the note: after what is on its way for it, and once the notes are read.
+        await svNoteActsIdle('calendar', pid);
+        await _calWaitNotesReady(pid, commentId);
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return false;
         const comp = _calFindCompForCommentId(post, commentId);
         const target = _calCommentsFor(post, comp).find(c => c && c.id === commentId);
         const gate = _prodCanonicalCommentGate(post, comp);
-        if (!target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) return false;
+        if (!target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) {
+            showNotify('Edit not saved yet', 'Your words are still in the box. Press Save again.');
+            return false;
+        }
         const receipt = await _writeUiCommitCardCommentLifecycle(
             'calendar', post, comp, target, 'edit', body, retryCursor
         );
@@ -4267,109 +4265,56 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         });
         return false;
     }
+    // Everything on screen that shows this card's notes: the badge on the card and, when it is open, the panel.
+    function _calRedrawNotes(pid) {
+        _calRefreshCommentsBtn(pid);
+        if (_calOpenCommentsPid !== pid) return;
+        _calCaptureModalDrafts();
+        _calRenderCommentsModal({ keepFocus: true });
+    }
+    /* Done, reopened or deleted on the card's own copy of its notes, for a card whose notes live there. act is
+       { kind: 'done', done } or { kind: 'delete' }. Every change bumps the note's own clock, so it wins over any
+       older copy another browser holds. A delete marks the note and its replies deleted instead of dropping them: a
+       later merge cannot tell "deleted" from "not seen yet", and would bring a dropped note back. */
+    function _calNoteOnCard(post, comp, id, act) {
+        const at = new Date().toISOString();
+        const list = (comp === 'video'
+            ? (Array.isArray(post.comments) ? post.comments : _calLoadComments(post))
+            : _calCommentsFor(post, comp)).map(c => {
+            if (!c) return c;
+            if (act.kind === 'delete') return c.id === id || c.parent_id === id ? Object.assign({}, c, { deleted: true, updated_at: at }) : c;
+            return c.id === id ? Object.assign({}, c, { done: act.done, done_at: act.done ? at : '', done_by: act.done ? _calCurrentAuthor() : '', updated_at: at }) : c;
+        });
+        _calSetCommentsFor(post, comp, list);
+        if (comp === 'video') post.comments = list;
+        _calPendingEdits[post.id] = Object.assign(_calPendingEdits[post.id] || {}, { [comp + '_tweaks']: _calStringifyComments(list) });
+        _calWatchNoteSave(post.id);
+        _calUpdateCardStatusDisplay(post.id);
+        _calRedrawNotes(post.id);
+    }
     function _calToggleCommentDone(rootId) {
         const pid = _calOpenCommentsPid;
         if (!pid) return;
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
         const comp = _calFindCompForCommentId(post, rootId);
-        const list = comp === 'video'
-            ? (Array.isArray(post.comments) ? post.comments.slice() : _calLoadComments(post))
-            : _calCommentsFor(post, comp).slice();
-        const root = list.find(c => c.id === rootId && !c.parent_id);
+        // As the person sees it: a click still on its way counts.
+        const root = svNoteActsView('calendar', pid, _calCommentsFor(post, comp)).find(c => c && c.id === rootId && !c.parent_id);
         if (!root) return;
-        const wasDone = !!root.done;
         // Resolving the LAST open SMM change-request routes the component onward
         // (client or Kasper) — the SMM must pick which FIRST. Defer the WHOLE
         // resolution (mark-done + status flip) until they confirm in the chooser,
         // so the comment doesn't vanish before the choice and Cancel can't
-        // silently swallow it (nothing is applied on cancel). Count the OTHER
-        // still-open change-requests, with this root excluded.
-        const otherOpen = list.filter(c => !c.parent_id && !c.done && !c.deleted && _calMsgIsTweak(c) && c.id !== rootId).length;
-        const deferToChooser = !wasDone && _calCommentRole() === 'smm' && otherOpen === 0;
-        const canonicalGate = _prodCanonicalCommentGate(post, comp);
-        /* An old-style note (id c_..., only in the card's *_tweaks text) has no native row yet, so the native resolve
-           has nothing to address: it needs the row's version and timestamp and died before any request, leaving Mark
-           done silently doing nothing. Such a note takes the card's own copy path below, which saves and redraws. */
-        if (canonicalGate.linked && root.canonical) {
-            if (deferToChooser) {
-                _calResolveLastTweak(pid, comp, rootId);
-                return;
-            }
-            /* Owner repro 2026-09-25: Mark done saved, but the panel kept
-               showing the thread open until the card-notes save that follows
-               (_writeUiPersistCanonicalCommentProjection awaits it) finished,
-               so a second click raced the refresh and was refused
-               (canonical_comment_read_required). Now the card's actions stay
-               disabled while this one is in flight, the thread is re-read and
-               the panel redrawn the moment the write lands, and only then does
-               the slower notes save run. */
-            // The busy mark lives on the card itself: its comment actions render
-            // disabled until this mark done / reopen settles.
-            if (post._calCommentActionBusy) return;
-            post._calCommentActionBusy = true;
-            // Show the new state now; the save below confirms or undoes it.
-            post._calShownDone = Object.assign({}, post._calShownDone, { [rootId]: !wasDone });
-            _calRefreshCommentsBtn(pid);
-            _calCaptureModalDrafts();
-            _calRenderCommentsModal();
-            const done = () => {
-                _calReleaseCommentBusy(post);
-                if (post._calShownDone) delete post._calShownDone[rootId];
-                _calRefreshCommentsBtn(pid);
-                if (_calOpenCommentsPid === pid) { _calCaptureModalDrafts(); _calRenderCommentsModal(); }
-            };
-            _writeUiCommitCardCommentLifecycle('calendar', post, comp, root, wasDone ? 'unresolve' : 'resolve')
-                .then(async receipt => {
-                    if (receipt) {
-                        try {
-                            await _prodComments.readCanonical(_writeUiNativeId(post, comp), { replace: true });
-                            await _prodProjectCanonicalCardComments('calendar', post.id);
-                        } catch (e) {}
-                    }
-                    done();
-                    if (receipt) _writeUiPersistCanonicalCommentProjection('calendar', post, comp);
-                }, done);
-            return;
-        }
-
-        if (_calCanonicalCrosswalkPending(post, comp)) return;
-        // Flip the comment's done state (data only).
-        const mutate = () => {
-            if (wasDone) { root.done = false; root.done_at = ''; root.done_by = ''; }
-            else { root.done = true; root.done_at = new Date().toISOString(); root.done_by = _calCurrentAuthor(); }
-            // Bump the per-comment merge clock so this resolution change wins over
-            // any stale copy another browser holds (cross-surface comment merge).
-            root.updated_at = new Date().toISOString();
-            _calSetCommentsFor(post, comp, list);
-            if (comp === 'video') post.comments = list;
-            _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, { [comp + '_tweaks']: _calStringifyComments(list) });
-        };
-        // Persist + refresh the modal/card after a mutation.
-        const refresh = () => {
-            _calWatchNoteSave(pid);
-            _calRefreshCommentsBtn(pid);
-            _calUpdateCardStatusDisplay(pid);
-            _calCaptureModalDrafts();
-            _calRenderCommentsModal();
-            // Re-rendering rebuilds the feed and resets its scroll to the top. Keep
-            // it pinned to the bottom (where the action happened and the composer
-            // lives) — mirrors the post-send behaviour in _calSubmitComposer.
-            setTimeout(() => {
-                const feed = document.getElementById('calCommentsFeed');
-                if (feed) feed.scrollTop = feed.scrollHeight;
-            }, 0);
-        };
-
-        if (deferToChooser) {
-            // Chooser first; the resolve (mark-done) + status flip + refresh happen
-            // only on a route pick. Closing leaves the comment exactly as it was
-            // (open) — the chooser owns the mark-done so cancel can't half-apply.
+        // silently swallow it (nothing is applied on cancel).
+        if (!root.done && _calCommentRole() === 'smm' && !_calOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) {
             _calResolveLastTweak(pid, comp, rootId);
             return;
         }
-        mutate();
-        refresh();
+        _calSetNoteDone(post, comp, root, !root.done);
+    }
+    function _calSetNoteDone(post, comp, root, done, sentOn) {
+        if (svNoteActsTake('calendar', post, comp, root)) svNoteAct('calendar', post.id, comp, _writeUiNativeId(post, comp), root, { kind: 'done', done, sentOn: !!sentOn });
+        else _calNoteOnCard(post, comp, root.id, { kind: 'done', done });
     }
 
     /* Delete a comment. SMM can delete anything; the client can only
@@ -4397,49 +4342,25 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             : isRoot
                 ? "This deletes the message and every reply in this thread. This can't be undone."
                 : "Delete this reply? This can't be undone.";
-        const run = async () => {
-            const canonicalGate = _prodCanonicalCommentGate(post, comp);
-            if (canonicalGate.linked) {
-                const receipt = await _writeUiCommitCardCommentLifecycle('calendar', post, comp, target, 'delete');
-                if (receipt) await _writeUiPersistCanonicalCommentProjection('calendar', post, comp);
-                // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
-                if (receipt) svTrialChangeWithdraw(post, comp, target);
-                if (postId && svRsCalOn()) svRsCalSync();
+        const run = () => {
+            if (svNoteActsTake('calendar', post, comp, target)) {
+                svNoteAct('calendar', pid, comp, _writeUiNativeId(post, comp), target, { kind: 'delete' });
                 return;
             }
-            if (_calCanonicalCrosswalkPending(post, comp)) return;
-            // Soft-delete (tombstone) instead of dropping the comment. A bare
-            // removal can be resurrected by any later merge that still carries
-            // the live copy (a laggy background poll, the save echo, or the
-            // other surface's row) — a union can't tell "deleted" from "not
-            // yet seen". A tombstone carries a fresh updated_at, so newer-wins
-            // keeps it dead everywhere; render/count filters hide it.
-            const _delAt = new Date().toISOString();
-            const next = arr.map(c => (
-                (c.id === commentId || c.parent_id === commentId)
-                    ? Object.assign({}, c, { deleted: true, updated_at: _delAt })
-                    : c
-            ));
-            _calSetCommentsFor(post, comp, next);
-            if (comp === 'video') post.comments = next;
-            _calV2Log('COMMENT delete →', pid, '| comp:', comp, '| id:', commentId, '| live before/after:', arr.filter(c => !c.deleted).length, '→', next.filter(c => !c.deleted).length);
-            const fieldKey = comp + '_tweaks';
-            _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, { [fieldKey]: _calStringifyComments(next) });
+            // The board may have been refreshed while the question was open: the card as it is now.
+            const live = calState.posts.find(p => p.id === pid) || post;
+            _calV2Log('COMMENT delete →', pid, '| comp:', comp, '| id:', commentId);
             // Deleting a tweak just deletes it — it must NOT open the
             // resolve-destination chooser ("where to go next?"). That modal is
             // only for an explicit resolve/mark-done (see _calToggleCommentDone).
             // The component's status is left untouched here; the SMM moves it via
             // the status pill when ready.
-            _calWatchNoteSave(pid);
-            _calRefreshCommentsBtn(pid);
-            _calUpdateCardStatusDisplay(pid);
-            _calCaptureModalDrafts();
-            _calRenderCommentsModal();
+            _calNoteOnCard(live, comp, commentId, { kind: 'delete' });
             if (postId && svRsCalOn()) svRsCalSync();
             // OPEN_REPAIRS 690: the Production copy the client's add made goes too.
-            _writeUiClientFrontDoorDelete('calendar', post, comp, target);
+            _writeUiClientFrontDoorDelete('calendar', live, comp, target);
             // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
-            svTrialChangeWithdraw(post, comp, target);
+            svTrialChangeWithdraw(live, comp, target);
         };
         if (confirmed === true) run();
         else showConfirm('Delete tweak?', msg, run, 'Delete');
@@ -4473,7 +4394,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        can't be silently hidden by a resolve. */
     function _calOpenTweaksForComp(post, comp) {
         if (!post) return [];
-        const list = _calCommentsFor(post, comp);
+        const list = svNoteActsView('calendar', post.id, _calCommentsFor(post, comp));
         if (!Array.isArray(list)) return [];
         return list.filter(c => c && !c.parent_id && !c.deleted && !c.done && _calMsgIsTweak(c) && !_calTweakKept(c));
     }
@@ -4500,7 +4421,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (_prodCanonicalCommentGate(post, comp).status === 'crosswalk_unresolved' && _writeUiNativeId(post, comp)) {
             Promise.resolve(_calNotesWarm(pid)).catch(() => false).then(() => {
                 if (_prodCanonicalCommentGate(post, comp).status === 'crosswalk_unresolved') {
-                    showNotify('Notes are still loading', 'Nothing was changed. Try again in a moment.');
+                    showNotify('Not saved yet', 'Nothing was changed. Press it again.');
                     return;
                 }
                 svCalResolveVersionTweaks(pid, comp, letters);
@@ -4600,7 +4521,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             recommend: _calResolveDestRecommend(post, comp),
             reason: _calResolveDestReason(post, comp),
             openTweaks: root ? [root] : [],
-            onChoose: async function onChoose(destPick, ids) {
+            onChoose: function onChoose(destPick, ids) {
                 /* Refuse BEFORE anything is resolved. _calApplyAutoStatus below
                    now returns false for an empty component, and its callers
                    ignore the return -- so without this the thread would close,
@@ -4616,59 +4537,17 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         return;
                     }
                 }
-                // Resolve only on a pick (closing never reaches here), THEN flip
-                // the sub-status — unless the SMM chose "don't change the status"
-                // (dest 'stay'), in which case it's a plain mark-done, no routing.
+                /* Resolve only on a pick (closing never reaches here), then the sub-status, unless the SMM chose
+                   "don't change the status" ('stay'). Both show at once and save by themselves: the notes through
+                   the note actions (196), the status like any status picked on the card. */
+                const live = calState.posts.find(p => p.id === pid) || post;
                 const chosen = (ids && ids.length) ? ids : [rootId];
-                const canonicalGate = _prodCanonicalCommentGate(post, comp);
-                if (canonicalGate.linked) {
-                    // Hold this card's note buttons until the saves answer, as Mark done does: the note already
-                    // shows done, and a Reopen click now would act on the stored (still open) note.
-                    if (post._calCommentActionBusy) return;
-                    post._calCommentActionBusy = true;
-                    /* Show the result at once (owner, 3 Dec 2026): the notes read as done and the card shows the
-                       status just picked, while the saves below run in the same order as before (resolve first,
-                       then the status). Display only: a refused save puts the old state back on screen. */
-                    post._calShownDone = Object.assign({}, post._calShownDone, ...chosen.map(id => ({ [id]: true })));
-                    if (destPick !== 'stay' && typeof _calOptimisticStatusShow === 'function') {
-                        _calOptimisticStatusShow(pid, comp, _calAutoResolveDestStatus(destPick));
-                    }
-                    _calRefreshCommentsBtn(pid);
-                    _calCaptureModalDrafts();
-                    _calRenderCommentsModal();
-                    const undoShown = () => {
-                        _calReleaseCommentBusy(post);
-                        if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
-                        _calUpdateCardStatusDisplay(pid);
-                        _calRefreshCommentsBtn(pid);
-                        if (_calOpenCommentsPid === pid) { _calCaptureModalDrafts(); _calRenderCommentsModal(); }
-                    };
-                    for (const id of chosen) {
-                        const comment = _calCommentsFor(post, comp).find(row => row && row.id === id);
-                        if (!comment) continue;
-                        let receipt = null;
-                        try {
-                            receipt = await _writeUiCommitCardCommentLifecycle(
-                                'calendar', post, comp, comment, 'resolve', undefined,
-                                { resolveDestination: destPick }
-                            );
-                        } catch (e) { receipt = null; }
-                        if (!receipt) { undoShown(); return; }
-                    }
-                    if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
-                } else {
-                    if (_calCanonicalCrosswalkPending(post, comp)) return;
-                    _calResolveTweaksDone(post, comp, chosen);
-                }
-                if (destPick !== 'stay') _calApplyAutoStatus(pid, 'smm_resolved_last', comp, destPick);
-                if (canonicalGate.linked) {
-                    try { await _writeUiPersistCanonicalCommentProjection('calendar', post, comp); }
-                    finally { _calReleaseCommentBusy(post); }
-                } else _calWatchNoteSave(pid);
-                _calRefreshCommentsBtn(pid);
+                const rows = _calOpenTweaksForComp(live, comp).filter(c => chosen.includes(c.id));
+                const moved = destPick !== 'stay' && _calApplyAutoStatus(pid, 'smm_resolved_last', comp, destPick);
+                rows.forEach(c => _calSetNoteDone(live, comp, c, true, moved));
+                if (moved) _calWatchNoteSave(pid);
                 _calUpdateCardStatusDisplay(pid);
-                _calCaptureModalDrafts();
-                _calRenderCommentsModal();
+                _calRedrawNotes(pid);
             }
         });
     }
@@ -4737,39 +4616,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     /* Refresh just the status chip/dropdown on a card without re-rendering
        the whole calendar — used after an auto-status change so the card
        behind the tweaks modal updates immediately. */
-    /* The card's status label shows the status the person just picked while its save is on the way. It changes the
-       label only: the stored status moves when the save path applies it, and the next _calUpdateCardStatusDisplay
-       (after the save, or after a refusal) shows the stored value again. */
-    function _calOptimisticStatusShow(pid, comp, nextSub) {
-        const post = calState.posts.find(p => p.id === pid);
-        if (!post || !comp || !nextSub) return;
-        if (post.status === 'Posted' || post.status === 'Scheduled' || svTrialRouted(post)) return;
-        // Same refusals as _calApplyAutoStatus: never show a status the save will not apply.
-        if (post[comp + '_status'] === nextSub || _calReviewBlockReason(post, comp, nextSub)) return;
-        if ((comp === 'video' || comp === 'graphic') && !_calCompLinked(post, comp) && _writeUiUnlinkedStatusRefused(comp)) return;
-        const preview = Object.assign({}, post, { [comp + '_status']: nextSub });
-        const overall = computeOverallStatus(preview);
-        const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
-        const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
-        if (wrap) {
-            wrap.setAttribute('data-val', overall);
-            const lbl = wrap.querySelector('.cal-fld-status-label');
-            if (lbl) lbl.textContent = _calStatusLabel(overall);
-        }
-        /* The part's own pill too (live check 7 Dec: the overall label was shown at once, but the Video
-           pill still read Tweaks Needed for about 4 s, until the save landed). Only the visible pill
-           changes; data-val stays the stored status, and a failed save puts both back through
-           _calUpdateCardStatusDisplay. */
-        const subWrap = document.querySelector(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${comp}"]`);
-        const trigger = subWrap && subWrap.querySelector('.cal-fld-substatus-trigger');
-        if (trigger) {
-            const shown = _calPillDisplayStatus(preview, comp, _calNormStatus(nextSub));
-            Array.from(trigger.classList).forEach(cls => { if (cls.startsWith('cal-fld-status-')) trigger.classList.remove(cls); });
-            trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
-            const labelEl = trigger.querySelector('.cal-fld-substatus-label');
-            if (labelEl) labelEl.textContent = labelEl.dataset.tip = _calCompStatusLabel(preview, comp, shown);
-        }
-    }
     function _calUpdateCardStatusDisplay(pid, onlyChanged = false) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
@@ -4935,7 +4781,7 @@ export {
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
   _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
   _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
-  _calMintCommentId, _calOpenCommentsPid, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
+  _calMintCommentId, _calNoteOnCard, _calOpenCommentsPid, _calRedrawNotes, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,

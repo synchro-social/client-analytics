@@ -1,0 +1,400 @@
+import { showToast } from './040-shared-briefs.js';
+import {
+  _prodCommentProvenanceKey, _prodCrosswalkInFlight, _writeUiGatewayError, _writeUiGatewayWithRepair,
+  _writeUiIntentId, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiReportFailure, _writeUiTeam
+} from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, calState } from './130-calendar-model-cache.js';
+import { _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _writeUiCommentActionFailureHtml, _writeUiPersistCanonicalCommentProjection } from './140-calendar-legacy-outbox.js';
+import { svRsCalOn, svRsCalSync } from './188-review-stage-switch.js';
+import { svTrialChangeWithdraw } from './189-trial-reels-card.js';
+import { _calNoteOnCard, _calOpenCommentsPid, _calRedrawNotes } from './190-calendar-approval-comments.js';
+import { _prodCanonicalCommentGate, _prodComments, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
+import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
+import { sxrState } from './270-samples-model.js';
+import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes } from './280-samples-cards-notes.js';
+    /* NOTE ACTIONS: Mark done, Reopen and Delete on a note are done the moment they are clicked (owner, 21 Dec 2026:
+       "I want things to be immediate, I don't want things to be loading").
+
+       Until now a click was sent straight to the server and the buttons were switched off whenever that could not
+       work yet: while the card's notes were being read, and on the whole card while one Mark done saved. So a click
+       could be lost, and "done" was kept on the card object, which every background refresh replaces. Nine earlier
+       fixes each closed one such moment (OPEN_REPAIRS 325, 414, 431, 637, 755 to 757, 762, 792).
+
+       Now the click is written down here first, and the page shows it from here:
+
+       - ONE ENTRY PER NOTE, in this file's own map (not on the card) and in this browser's storage, so neither a
+         refresh of the board nor a closed page can lose it. The views lay the entries over the stored notes
+         (svNoteActsView); no save path ever reads that overlay.
+       - THE SAVE RUNS BEHIND IT, one at a time per card, and retries by itself. Clicking again only changes what the
+         entry wants; the save follows until the server holds the last thing picked.
+       - A STALE COPY CANNOT UNDO IT. After the save, the overlay stays until the note on screen is at least as new
+         as the one the server confirmed.
+       - ONLY A REAL REFUSAL TAKES IT BACK, and then it is said: in the Notes panel with Retry, or in a toast if the
+         panel is closed.
+
+       Staff only. A client link has no Mark done, and its Delete keeps its own path. */
+    const NOTE_ACTS_KEY = 'sv-note-actions-v1';
+    const NOTE_ACTS_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+    const NOTE_ACTS_HOLD_MS = 60 * 1000;          // how long a confirmed entry may cover an older copy of the note
+    const NOTE_ACTS_OTHER_TAB_MS = 30 * 1000;     // an entry another tab touched this recently is that tab's to save
+    const NOTE_ACTS_ANSWER_MS = 45 * 1000;        // no answer for this long counts as a dropped connection
+    const NOTE_ACTS_TICK_MS = 4000;
+    const NOTE_ACTS_RETRY_MS = [400, 900, 1800, 3500, 7000, 12000, 20000, 20000];
+    const NOTE_ACTS_REREAD = ['canonical_comment_read_required', 'comment_cas_required', 'write_conflict', 'idempotency_conflict', 'save_in_flight'];
+    const _noteActs = new Map();
+    const _noteActRuns = new Map();
+    let _noteActsLoaded = false;
+    let _noteActsTimer = 0;
+
+    const _noteActKey = (surface, pid, id) => [surface, pid, id].join('|');
+    const _noteActWait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    function _noteActsStored() {
+        try {
+            const all = JSON.parse(localStorage.getItem(NOTE_ACTS_KEY) || '{}');
+            return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+        } catch (e) { return {}; }
+    }
+    function _noteActsStore(change) {
+        try {
+            const all = _noteActsStored();
+            change(all);
+            if (Object.keys(all).length) localStorage.setItem(NOTE_ACTS_KEY, JSON.stringify(all));
+            else localStorage.removeItem(NOTE_ACTS_KEY);
+        } catch (e) {}
+    }
+    function _noteActKeep(e) {
+        e.beat = Date.now();
+        _noteActsStore(all => { all[e.key] = e; });
+    }
+    function _noteActForget(e) { _noteActsStore(all => { delete all[e.key]; }); }
+    // What an earlier visit (or another tab) left unfinished. Read once, before the first note is drawn.
+    function _noteActsLoad() {
+        if (_noteActsLoaded || _isClientLink) return;
+        _noteActsLoaded = true;
+        const now = Date.now();
+        Object.values(_noteActsStored()).forEach(e => {
+            if (!e || !e.key || _noteActs.has(e.key)) return;
+            if (now - Number(e.at || 0) > NOTE_ACTS_MAX_AGE_MS) { _noteActForget(e); return; }
+            _noteActs.set(e.key, Object.assign(e, { resumed: true }));
+        });
+        if (_noteActs.size) _noteActsArm();
+    }
+    const _noteActMine = e => !e.owner || e.owner === _writeUiPrincipalKey();
+    function _noteActIs(e, c) {
+        const id = String(c.id || '');
+        if (id === e.id || (e.serverId && id === e.serverId) || String(c.native_comment_id || '') === e.id) return true;
+        // The page's own copy of a note and the saved one can carry different ids: same words, same instant.
+        return (!e.canonical || !c.canonical) && !!e.mark && _prodCommentProvenanceKey(c) === e.mark;
+    }
+    // The confirmed entry has done its job once the note on screen is at least as new as what the server confirmed.
+    function _noteActCaughtUp(e, c) {
+        if (e.savedVersion && Number(c.version)) return Number(c.version) >= e.savedVersion;
+        const at = Date.parse(String(c.canonical_updated_at || c.row_updated_at || c.updated_at || ''));
+        return Number.isFinite(at) && at >= (Date.parse(e.savedRowAt || '') || e.at);
+    }
+    /* The notes as the person left them: the stored list with every action still on its way laid over it. */
+    function svNoteActsView(surface, pid, list) {
+        _noteActsLoad();
+        if (!_noteActs.size || !Array.isArray(list)) return list;
+        const now = Date.now();
+        const entries = [..._noteActs.values()].filter(e => {
+            if (e.surface !== surface || e.pid !== String(pid) || e.state === 'failed' || !_noteActMine(e)) return false;
+            if (e.state !== 'saved' || now - e.savedAt < NOTE_ACTS_HOLD_MS) return true;
+            _noteActs.delete(e.key);
+            return false;
+        });
+        if (!entries.length) return list;
+        return list.map(c => {
+            const e = c && entries.find(x => _noteActIs(x, c));
+            if (!e || (e.state !== 'waiting' && _noteActCaughtUp(e, c))) return c;
+            if (e.kind === 'delete') return c.deleted ? c : Object.assign({}, c, { deleted: true });
+            return !!c.done === e.done ? c : Object.assign({}, c, { done: e.done }, e.done ? null : { resolved_at: '', resolved_by_name: '', done_at: '', done_by: '' });
+        });
+    }
+    // The card's link was not looked up yet, or the look up failed: not an answer.
+    const _noteActUnknown = gate => gate.status === 'crosswalk_unresolved' || gate.status === 'crosswalk_error';
+    /* Does this note go through here? Not when the card is already known to keep its notes on the card itself: that
+       save is made on the spot, as before. A card nobody has looked up yet is taken, and looked up behind the click. */
+    function svNoteActsTake(surface, post, comp, comment) {
+        if (_isClientLink || !post || !comment || !_writeUiNativeId(post, comp)) return false;
+        const gate = _prodCanonicalCommentGate(post, comp);
+        if (!gate.linked) return _noteActUnknown(gate) || _prodCrosswalkInFlight(post);
+        return !gate.ready || !!comment.canonical;
+    }
+    /* The click. what: { kind: 'done', done: true|false, sentOn } or { kind: 'delete' }. Never awaited. */
+    function svNoteAct(surface, pid, comp, nativeId, comment, what) {
+        _noteActsLoad();
+        const key = _noteActKey(surface, pid, comment.id);
+        const old = _noteActs.get(key);
+        const known = old && old.savedVersion > Number(comment.version || 0) ? old : null;
+        const e = Object.assign({
+            key, surface, pid: String(pid), comp: comp || '', id: String(comment.id), nativeId: String(nativeId),
+            serverId: known ? known.serverId : '', canonical: surface === 'prod' || !!comment.canonical,
+            mark: _prodCommentProvenanceKey(comment), body: String(comment.body || ''), parent_id: comment.parent_id || null,
+            version: known ? known.savedVersion : Number(comment.version) || 0,
+            rowAt: known ? known.savedRowAt : String(comment.canonical_updated_at || comment.row_updated_at || '')
+        }, old && old.state === 'waiting' ? old : null, { sentOn: false }, what, {
+            owner: _writeUiPrincipalKey(), at: Date.now(), state: 'waiting', seq: (old && old.seq || 0) + 1
+        });
+        // The running save holds the old object: it is updated in place so that it sees the new wish.
+        if (old && old.state === 'waiting') _noteActs.set(key, Object.assign(old, e, { resumed: false }));
+        else _noteActs.set(key, e);
+        _noteActKeep(_noteActs.get(key));
+        _noteActRedraw(e);
+        _noteActsRun(surface, String(pid));
+        _noteActsArm();
+    }
+    function _noteActPost(e) {
+        const state = e.surface === 'calendar' ? calState : e.surface === 'sxr' ? sxrState : null;
+        return state && Array.isArray(state.posts) ? state.posts.find(p => p && String(p.id) === e.pid) || null : null;
+    }
+    function _noteActRedraw(e) {
+        if (e.surface === 'prod') { if (document.getElementById('prodRoot')) _prodRender(); return; }
+        if (!_noteActPost(e)) return;
+        if (e.surface === 'sxr') { _sxrRedrawNotes(e.pid); return; }
+        _calRedrawNotes(e.pid);
+        if (svRsCalOn()) svRsCalSync();
+    }
+    // One save at a time per card, in click order. Resolves when nothing of this card is on its way any more.
+    function _noteActsRun(surface, pid) {
+        const lane = surface + '|' + pid;
+        if (_noteActRuns.has(lane)) return _noteActRuns.get(lane);
+        const own = state => [..._noteActs.values()].filter(e => e.surface === surface && e.pid === pid && e.state === state && _noteActFree(e));
+        const run = (async () => {
+            const held = new Set();
+            for (;;) {
+                const next = own('waiting').filter(e => !held.has(e)).sort((a, b) => a.at - b.at)[0];
+                if (next) { if (await _noteActSave(next) === 'held') held.add(next); continue; }
+                const copy = own('copy').filter(e => !held.has(e));
+                if (!copy.length) return;
+                await _noteActsCopy(surface, copy);
+                copy.forEach(e => { if (e.state === 'copy') held.add(e); });
+            }
+        })().catch(error => { try { console.warn('[SyncView] note actions', error); } catch (e) {} })
+            .finally(() => { _noteActRuns.delete(lane); });
+        _noteActRuns.set(lane, run);
+        return run;
+    }
+    // An unfinished entry read from storage may still be running in another tab.
+    function _noteActFree(e) {
+        if (!e.resumed || Date.now() - Number(e.beat || 0) > NOTE_ACTS_OTHER_TAB_MS) return true;
+        return false;
+    }
+    async function _noteActSave(e) {
+        let cursor = !e.resumed && e.canonical && e.version && e.rowAt ? { id: e.serverId || e.id, version: e.version, row_updated_at: e.rowAt } : null;
+        for (let tries = 0; ;) {
+            const seq = e.seq;
+            const owner = _writeUiPrincipalKey();
+            // Someone else is signed in here now, or nobody: it waits for the person who clicked.
+            if (e.owner && e.owner !== owner) return 'held';
+            if (!e.owner) e.owner = owner;
+            _noteActKeep(e);
+            let out = null, error = null;
+            try {
+                let timer = 0;
+                out = await Promise.race([
+                    _noteActTry(e, cursor),
+                    new Promise((ok, no) => { timer = setTimeout(() => no(_writeUiGatewayError(0, 'no_answer')), NOTE_ACTS_ANSWER_MS); })
+                ]).finally(() => clearTimeout(timer));
+            } catch (err) { error = err || new Error('write_failed'); }
+            if (out === 'held') return 'held';
+            if (out && out.row) {
+                e.serverId = String(out.row.id || e.id);
+                e.version = e.savedVersion = Number(out.row.version) || 0;
+                e.rowAt = e.savedRowAt = String(out.row.row_updated_at || out.row.updated_at || '');
+                e.canonical = true;
+                e.resumed = false;
+            }
+            // Clicked again meanwhile: carry on from what the server just confirmed.
+            if (e.seq !== seq) { cursor = out && out.row && e.version && e.rowAt ? { id: e.serverId, version: e.version, row_updated_at: e.rowAt } : null; tries = 0; continue; }
+            if (out && out.drop) { _noteActs.delete(e.key); _noteActForget(e); _noteActRedraw(e); return ''; }
+            if (out) {
+                e.state = 'copy'; e.savedAt = Date.now(); e.onCard = !!out.card;
+                _noteActKeep(e);
+                return '';
+            }
+            cursor = null;
+            const status = Number(error.status || 0), code = String(error.code || '');
+            if (status === 401 || code === 'credentials_required') {
+                // The sign-in form opens; the entry stays and is saved once the same person is back.
+                _writeUiReportFailure(e.surface === 'prod' ? 'production' : e.surface, 'comment', error, _noteActIds(e));
+                return 'held';
+            }
+            const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+            const again = offline || !status || status === 408 || status === 425 || status === 429 || status >= 500 || NOTE_ACTS_REREAD.includes(code);
+            if (!again || tries >= NOTE_ACTS_RETRY_MS.length) { _noteActFail(e, error); return ''; }
+            await _noteActWait(offline ? 3000 : NOTE_ACTS_RETRY_MS[tries]);
+            if (!offline) tries++;
+        }
+    }
+    /* One try. cursor: the version of the note the person was looking at, sent as it is so most saves are one
+       request; without it (a retry, a conflict, an earlier visit) the thread is read again first. */
+    async function _noteActTry(e, cursor) {
+        const { kind, done } = e;
+        if (!e.canonical) {
+            // A note only the card's own copy is known of: which store holds it is decided by the card's link.
+            const lane = await _noteActLane(e);
+            if (lane === 'held') return 'held';
+            if (lane === 'card') return { card: true };
+        }
+        let row = cursor;
+        if (!row) {
+            row = await _noteActRow(e);
+            if (!row) {
+                const post = _noteActPost(e);
+                if (!e.canonical || (post && await _noteActLane(e) === 'card')) return { card: true };
+                throw _writeUiGatewayError(404, 'comment_not_found');
+            }
+            const isDone = kind === 'delete' ? !!row.deleted : !!row.done === done;
+            if (isDone) return { row };
+            // Left over from an earlier visit, and someone changed the note since: theirs is the newer word.
+            if (e.resumed && (e.version ? Number(row.version) !== e.version : Date.parse(row.row_updated_at || '') > e.at)) return { drop: true };
+            if (row.deleted) throw _writeUiGatewayError(404, 'comment_not_found');
+            if (kind === 'delete' ? !row.can_delete : !row.can_resolve) throw _writeUiGatewayError(403, 'comment_forbidden');
+            // Delete removes words for good, so never words the person has not seen.
+            if (kind === 'delete' && String(row.body || '') !== e.body) {
+                // Retry, once the new words are on screen, means these.
+                e.body = String(row.body || '');
+                throw _writeUiGatewayError(409, 'comment_changed');
+            }
+        }
+        const action = kind === 'delete' ? 'delete' : done ? 'resolve' : 'unresolve';
+        const surface = e.surface === 'prod' ? 'production' : e.surface;
+        const requestId = _writeUiIntentId(surface, 'comment-' + action, [e.nativeId, row.id, row.version, row.row_updated_at]);
+        // The same request, asked again, must be the same request to the byte: its time is kept with its id.
+        if (!e.send || e.send.id !== requestId) { e.send = { id: requestId, at: new Date().toISOString() }; _noteActKeep(e); }
+        const receipt = await _writeUiGatewayWithRepair({
+            surface, operation: 'comment', team: _writeUiTeam(e.comp), nativeId: e.nativeId,
+            sourceEditedAt: e.send.at, requestId,
+            comment: { action, id: String(row.id), expected_version: Number(row.version), expected_updated_at: String(row.row_updated_at) }
+        }, null);
+        const saved = receipt && receipt.comment;
+        if (saved) _prodComments.adopt(e.nativeId, saved);
+        return { row: Object.assign({ id: row.id }, saved || {}) };
+    }
+    async function _noteActRow(e) {
+        // SyncLinear draws this very thread, so it is refreshed there, never emptied.
+        const thread = await _prodComments.readCanonical(e.nativeId, { replace: e.surface !== 'prod' });
+        const status = thread && thread.status;
+        if (status === 'signin') throw _writeUiGatewayError(401, 'credentials_required');
+        if (status === 'forbidden') throw _writeUiGatewayError(403, 'comment_forbidden');
+        if (status !== 'ready' || thread.refreshing || thread.refreshError || thread.moreError || thread.hasMore) throw _writeUiGatewayError(503, 'canonical_comment_read_required');
+        const rows = _prodComments.rows(e.nativeId);
+        const byId = rows.find(r => String(r.id) === (e.serverId || e.id)) || rows.find(r => String(r.native_comment_id || '') === e.id);
+        if (byId || e.canonical) return byId || null;
+        const same = rows.filter(r => _prodCommentProvenanceKey(r) === e.mark);
+        return same.length === 1 ? same[0] : null;
+    }
+    async function _noteActLane(e) {
+        const gateNow = () => {
+            const post = _noteActPost(e);
+            return post ? { post, gate: _prodCanonicalCommentGate(post, e.comp) } : null;
+        };
+        const open = g => _noteActUnknown(g.gate) || _prodCrosswalkInFlight(g.post) || (g.gate.linked && !g.gate.ready);
+        let g = gateNow();
+        if (g && open(g)) {
+            await _prodProjectCanonicalCardComments(e.surface, e.pid);
+            g = gateNow();
+            if (g && open(g)) throw _writeUiGatewayError(503, 'canonical_comment_read_required');
+        }
+        if (!g) return 'held';
+        return g.gate.linked ? 'thread' : 'card';
+    }
+    /* The server has it. The card keeps its own copy of its notes (what the board and the client's page paint first),
+       so that is brought up to date too, once for everything just saved on the card. */
+    async function _noteActsCopy(surface, entries) {
+        const finish = e => {
+            if (e.state !== 'copy' || _noteActs.get(e.key) !== e) return;   // clicked again meanwhile
+            e.state = 'saved'; e.savedAt = Date.now();
+            _noteActForget(e);
+        };
+        if (surface === 'prod') { entries.forEach(finish); _prodComments.refresh(entries[0].nativeId); return; }
+        // Another client's board is open: the copy is made when this card is back on screen.
+        if (!_noteActPost(entries[0])) return;
+        const threads = entries.filter(e => !e.onCard);
+        if (threads.length) await Promise.resolve(_prodProjectCanonicalCardComments(surface, entries[0].pid)).catch(() => false);
+        const stored = surface === 'calendar' ? _calCommentsFor : _sxrCommentsFor;
+        const comps = new Set();
+        for (const e of entries) {
+            const post = _noteActPost(e);
+            if (!post || e.state !== 'copy' || _noteActs.get(e.key) !== e) continue;
+            const here = (stored(post, e.comp) || []).find(c => c && _noteActIs(e, c));
+            const right = here && (e.kind === 'delete' ? !!here.deleted : !!here.done === e.done);
+            if (e.onCard || (here && !right && !_prodCanonicalCommentGate(post, e.comp).linked)) (surface === 'calendar' ? _calNoteOnCard : _sxrNoteOnCard)(post, e.comp, here && here.id || e.id, e);
+            else if (right) comps.add(e.comp);
+            else if (here && (e.copies = (e.copies || 0) + 1) < 5) { _noteActKeep(e); continue; }   // an older read: next round
+            // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
+            if (e.kind === 'delete') _noteActTrialWithdraw(surface, post, e);
+            finish(e);
+        }
+        for (const comp of comps) {
+            const post = _noteActPost(entries[0]);
+            if (post) await _writeUiPersistCanonicalCommentProjection(surface, post, comp);
+        }
+        _noteActRedraw(entries[0]);
+    }
+    function _noteActTrialWithdraw(surface, post, e) {
+        if (surface === 'calendar') svTrialChangeWithdraw(post, e.comp, { id: e.serverId || e.id, parent_id: e.parent_id, body: e.body });
+    }
+    const _noteActIds = e => ({ card: e.surface === 'prod' ? '' : e.pid, id: e.nativeId, component: e.comp, comment: e.serverId || e.id, action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve' });
+    function _noteActFail(e, error) {
+        e.state = 'failed';
+        e.error = String(error.code || error.message || 'write_failed');
+        _noteActForget(e);
+        _writeUiRecordFailure(e.surface === 'prod' ? 'production' : e.surface, 'comment', error, _noteActIds(e));
+        _noteActRedraw(e);
+        if (e.error === 'comment_changed' && e.surface !== 'prod' && _noteActPost(e)) Promise.resolve(_prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {});
+        const openPid = e.surface === 'calendar' ? _calOpenCommentsPid : e.surface === 'sxr' ? _sxrOpenCommentsPid : '';
+        if (e.surface !== 'prod' && String(openPid || '') === e.pid) return;
+        if (e.surface === 'prod' && _noteActOnScreen(e.pid)) return;
+        const post = _noteActPost(e);
+        const what = e.kind === 'delete' ? 'A note was not deleted' : e.done ? 'A note was not marked done' : 'A note was not reopened';
+        showToast(what + (post && post.name ? ' on "' + post.name + '"' : ''), { actionLabel: 'Retry', duration: 12000, onAction: () => svNoteActRetry(e.key) });
+    }
+    const _noteActOnScreen = pid => [...document.querySelectorAll('[data-note-acts]')].some(el => el.dataset.noteActs === pid);
+    // The line above the notes for an action the server refused, with Retry. Empty when there is none.
+    function svNoteActsFailureHtml(surface, pid) {
+        const own = [..._noteActs.values()].filter(e => e.surface === surface && e.pid === String(pid));
+        return (surface === 'prod' ? '<span hidden data-note-acts="' + _calEscAttr(String(pid)) + '"></span>' : '')
+            + own.filter(e => e.state === 'failed').map(e => _writeUiCommentActionFailureHtml(
+                { action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve', message: e.error, sentOn: !!e.sentOn },
+                'svNoteActRetry(' + _jsAttrArg(e.key) + ')')).join('');
+    }
+    function svNoteActRetry(key) {
+        const e = _noteActs.get(key);
+        if (!e || e.state !== 'failed') return;
+        Object.assign(e, { state: 'waiting', seq: e.seq + 1, at: Date.now(), error: '', version: 0, rowAt: '', send: null, resumed: false });
+        _noteActKeep(e);
+        _noteActRedraw(e);
+        _noteActsRun(e.surface, e.pid);
+        _noteActsArm();
+    }
+    // Resolves once nothing on this card is on its way: an edit of a note must start from its saved version.
+    function svNoteActsIdle(surface, pid) { return _noteActRuns.get(surface + '|' + String(pid)) || Promise.resolve(); }
+    // Entries that could not run yet (another person signed in, their card not on screen, a closed page) are tried again.
+    function _noteActsArm() { if (!_noteActsTimer) _noteActsTimer = setTimeout(_noteActsTick, NOTE_ACTS_TICK_MS); }
+    function _noteActsTick() {
+        _noteActsTimer = 0;
+        const stored = _noteActsStored();
+        let open = false;
+        [..._noteActs.values()].forEach(e => {
+            if (e.state !== 'waiting' && e.state !== 'copy') return;
+            if (e.resumed && !_noteActRuns.has(e.surface + '|' + e.pid)) {
+                const now = stored[e.key];
+                // The other tab finished it.
+                if (!now) { e.state = 'saved'; e.savedAt = Date.now(); return; }
+                e.beat = now.beat;
+            }
+            open = true;
+            if (_noteActMine(e) && _noteActFree(e)) _noteActsRun(e.surface, e.pid);
+        });
+        if (open) _noteActsArm();
+    }
+    // A page that goes away hands its unfinished entries to the next one at once.
+    window.addEventListener('pagehide', () => {
+        if (!_noteActs.size) return;
+        _noteActsStore(all => { _noteActs.forEach(e => { if (all[e.key] && !e.resumed) all[e.key].beat = 0; }); });
+    });
+    setTimeout(() => { _noteActsLoad(); if (_noteActs.size) _noteActsTick(); }, 1500);
+export { svNoteAct, svNoteActsFailureHtml, svNoteActsIdle, svNoteActsTake, svNoteActsView };
