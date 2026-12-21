@@ -1,7 +1,7 @@
 import { showToast } from './040-shared-briefs.js';
 import {
   _prodCommentProvenanceKey, _prodCrosswalkInFlight, _writeUiGatewayError, _writeUiGatewayWithRepair,
-  _writeUiIntentId, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiReportFailure, _writeUiTeam
+  _writeUiIntentId, _writeUiLegacyResumeOwner, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiReportFailure, _writeUiTeam
 } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calEscAttr, _jsAttrArg } from './131-core-html.js';
@@ -43,7 +43,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
     const NOTE_ACTS_COPY_MS = 10 * 1000;          // the card's own copy may not hold up the next click for longer
     const NOTE_ACTS_TICK_MS = 4000;
     const NOTE_ACTS_RETRY_MS = [400, 900, 1800, 3500, 7000, 12000, 20000, 20000];
-    const NOTE_ACTS_REREAD = ['canonical_comment_read_required', 'comment_cas_required', 'write_conflict', 'idempotency_conflict', 'save_in_flight'];
+    const NOTE_ACTS_REREAD = ['canonical_comment_read_required', 'comment_cas_required', 'write_conflict', 'idempotency_conflict', 'save_in_flight', 'legacy_resume_lease_revoked'];
     const _noteActs = new Map();
     const _noteActRuns = new Map();
     let _noteActsLoaded = false;
@@ -219,9 +219,9 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             if (_noteActNewer(other, e)) { Object.assign(e, other, { resumed: true }); _noteActRedraw(e); return 'held'; }
             if (!e.owner) e.owner = owner;
             _noteActKeep(e);
-            // A try that was given up on, or that a newer click overtook, must not write any more.
+            // A try that was given up on, that a newer click overtook, or whose person signed out must not write any more.
             const turn = { over: false };
-            const live = () => { if (turn.over || e.seq !== seq) throw Object.assign(new Error('overtaken'), { network: true }); };
+            const live = () => { if (turn.over || e.seq !== seq || _writeUiPrincipalKey() !== owner) throw Object.assign(new Error('overtaken'), { network: true }); };
             const fresh = !cursor;
             let out = null, error = null;
             try {
@@ -312,6 +312,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         const receipt = await _writeUiGatewayWithRepair({
             surface, operation: 'comment', team: _writeUiTeam(e.comp), nativeId: e.nativeId,
             sourceEditedAt: e.send.at, requestId,
+            legacyResumeOwner: _writeUiLegacyResumeOwner(),   // the gateway sends it as this person or not at all
             comment: { action, id: String(row.id), expected_version: Number(row.version), expected_updated_at: String(row.row_updated_at) }
         }, null);
         const saved = receipt && receipt.comment;

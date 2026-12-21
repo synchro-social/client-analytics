@@ -261,6 +261,27 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       await w.settle();
       assert.equal(w.stored('n1'), 'done', at('back on screen, it is saved'));
     }
+    { // Someone else signs in while the thread is being read for a retry: nothing is sent in their name.
+      const w = makeWorld({ surface });
+      const read = w.ctx._prodComments.readCanonical;
+      let reading, go;
+      const started = new Promise(r => { reading = r; });
+      w.ctx._prodComments.readCanonical = async (...a) => { reading(); await new Promise(r => { go = r; }); return read(...a); };
+      w.server.failures.push({ network: true });
+      w.toggle('n1');
+      await started;
+      w.owner = 'staff-2';
+      go();
+      await wait(60);
+      assert.equal(w.server.sent.length, 1, at('the next person signed in sends nothing of it'));
+      assert.equal(w.saved('n1'), 'open');
+      w.ctx._prodComments.readCanonical = read;
+      w.owner = 'staff-1';
+      w.tick();
+      await w.settle();
+      assert.equal(w.saved('n1'), 'done', at('it is saved once its own person is back'));
+      assert.equal([...new Set(w.sentAs)].join(), 'staff-1');
+    }
     { // An edit waits for its own note only, and not for ever.
       const w = makeWorld({ surface });
       w.server.hold = new Promise(() => {});

@@ -50,7 +50,7 @@ function makeWorld({ surface = 'calendar', link = 'ready', notes = [{ id: 'n1' }
     calState: surface === 'calendar' ? board : { posts: [] }, sxrState: surface === 'sxr' ? board : { posts: [] },
     _isClientLink: false, _calOpenCommentsPid: null, _sxrOpenCommentsPid: null, _calPendingEdits: {}, _sxrPendingEdits: {},
     svRsCalOn: () => false, svRsCalSync() {}, svTrialChangeWithdraw() {}, _prodRender() {},
-    _writeUiPrincipalKey: () => s.owner, _writeUiTeam: () => 'video', _writeUiNativeId: q => q.video_deliverable_id,
+    _writeUiPrincipalKey: () => s.owner, _writeUiLegacyResumeOwner: () => (s.owner ? { principal: s.owner } : null), _writeUiTeam: () => 'video', _writeUiNativeId: q => q.video_deliverable_id,
     _writeUiIntentId: (a, b, parts) => [a, b].concat(parts).join(':'),
     _writeUiGatewayError: (status, code) => Object.assign(new Error(code), { status, code }),
     _writeUiReportFailure: (a, b, error) => s.recorded.push('report:' + error.code), _writeUiRecordFailure: (a, b, error) => s.recorded.push(error.code || error.message),
@@ -70,7 +70,8 @@ function makeWorld({ surface = 'calendar', link = 'ready', notes = [{ id: 'n1' }
       readCanonical: async () => { await wait(1); thread = serverRows(); return { status: 'ready', hasMore: false }; },
       rows: () => thread, adopt() {}, refresh() {},
     },
-    _writeUiGatewayWithRepair: async ({ comment, requestId }) => {
+    _writeUiGatewayWithRepair: async ({ comment, requestId, legacyResumeOwner }) => {
+      s.sentAs = (s.sentAs || []).concat(legacyResumeOwner && legacyResumeOwner.principal);
       server.busy++; server.most = Math.max(server.most, server.busy);
       server.sent.push(comment.action + ' ' + comment.id);
       s.requestIds = (s.requestIds || []).concat(requestId);
