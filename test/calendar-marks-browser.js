@@ -8,6 +8,7 @@
  *   3. Month and Week: a day with a label shows it, clicking a day header opens the box, Save sends day_label_set with
  *      the date and text, Remove sends it empty;
  *   4. a failed save puts the label back and shows a notice;
+ *   3b. a week that slides keeps its labels and badges through the redraw, so nothing jumps up and down;
  *   5. the client link: with clients off it sees nothing; with clients on it sees badges and labels, can add a day
  *      label, and has no promo switch.
  * Nothing is ever written for real.
@@ -144,6 +145,17 @@ const count = (page, sel) => page.locator(sel).count();
       ok(await page.locator('.cal-week-col [data-sv-mark="day"]').count() >= 1, 'Week shows day chips');
       // card height unchanged by the badge: it is an overlay
       ok(await page.evaluate(() => { const b = document.querySelector('.cal-week-card [data-sv-mark="badge"]'); return !!b && getComputedStyle(b).position === 'absolute'; }), 'the badge is an overlay, so no card is taller');
+      // The wheel redraws the week when it comes to rest. The marks must be back before that redraw is painted.
+      const redraw = await page.evaluate(() => new Promise(done => requestAnimationFrame(async () => {
+        const tops = () => Object.fromEntries([...document.querySelectorAll('.cal-week-card')].map(c => [c.dataset.previewPost, c.offsetTop]));
+        const promos = () => document.querySelectorAll('.cal-week-card [data-sv-mark="badge"]').length;
+        const a = { tops: tops(), promos: promos() };
+        calWeekShiftDays(1);
+        await Promise.resolve(); await Promise.resolve();
+        done([a, { tops: tops(), promos: promos() }]);
+      })));
+      ok(Object.keys(redraw[0].tops).length > 0, 'the week has cards to compare across the redraw');
+      assert.deepEqual(redraw[1], redraw[0], 'sliding the week keeps every card at its height and every promo badge, with no frame in between'); checks++;
       ok(!errors.length, 'no page errors (staff): ' + errors.join('|'));
       await ctx.close();
     }
