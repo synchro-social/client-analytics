@@ -38304,3 +38304,7 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - Not offered once a part is Scheduled or Posted, because N/A would not take the post off the platform. Not offered on a card running trial versions, whose status belongs to the versions.
 - Cards with all three parts N/A are hidden from client links in Collaborative mode too, so clips Kasper scrapped disappear there as well.
 - Known limits: the work item's own status does not change (same as 789), and a card with neither a video nor a thumbnail work item gets the note but no Slack ping. A carousel or thumbnail-only card sends the note to its thumbnail work item.
+
+## 840. [2026-12-21 UTC, branch] Scrap clip on the client's Month and Week
+
+- Follows 839. On a client's Month and Week a small bin shows when the mouse is over a card, and the box a card opens has Scrap clip at the bottom, so it works on phones too. Both use 839's question, note and save, and the card leaves Month and Week once it is scrapped. Same limits as 839: not on Scheduled, Posted or trial-version cards.
