@@ -11,7 +11,7 @@ import { findClientFolder, parseAudience, parseBrainFacts } from "../brain/parse
 import { b64, MAX_CHANGE_CHARS, changePath, recordChange } from "../brain/change.mjs";
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { handbookChangeReply, handbookChangeText, handbookPagesIn, handbookPageName, handbookPath, handbookReply } from "./handbook.mjs";
-import { brainView, sideFileNote, sideFileView, sidePointers, sideTopic } from "./brainview.mjs";
+import { SIDE_FILES, brainView, foundNothing, missedTopicRow, parsePendingSave, sideFileNote, sideFileView, sidePointers, sideTopic } from "./brainview.mjs";
 import { briefCard, hookBriefText, putCard } from "./briefcard.mjs";
 import { outcomeOf } from "./who.mjs";
 import { checkQuestionId, markAnswered, questionFor, reopenQuestion } from "./questions.mjs";
@@ -163,9 +163,10 @@ export async function clientStyle(db: SupabaseClient, client: string): Promise<s
 
 // The client files client_brain reads, in this order after brief.md. money.md,
 // history.md (old notes moved out of the live facts) and everything under
-// inputs/ are never read here: this fixed list is the only way in. The one
-// exception is the side files (call-notes, editor-spec, history), opened only
-// on their own topic in clientBrain (brainview.mjs, sideFileView).
+// inputs/ are never in it. Two exceptions, both in clientBrain: the side files
+// (call-notes, editor-spec, history), opened on their own topic or when a topic
+// is nowhere in these files; and this client's own saves nobody filed yet
+// (pendingSaves), where one that mentions money or a password is never shown.
 const BRAIN_FILES = ["identity", "voice", "editing", "relationship"];
 
 export async function brainFolder(slug: string, name: string): Promise<{ folder?: string; folders: string[]; error?: string }> {
@@ -179,8 +180,7 @@ export async function brainFolder(slug: string, name: string): Promise<{ folder?
 // One client's brain: focus.md first (what the content is focused on right
 // now; always sent whole), then brief.md and every written fact of identity,
 // voice, editing, relationship and audience in full, each with its fact id,
-// when it all fits; when it does not, the brief in full and each fact's first
-// paragraph. With a topic (a fact id, heading words or a file name) the
+// when it all fits; when it does not, the longest facts are shortened. With a topic (a fact id, heading words or a file name) the
 // matching facts come in full. Nothing is cut silently: what does not fit is
 // named (brainview.mjs).
 // asker (optional): who this call is for and how to read and write the offer
@@ -190,6 +190,8 @@ export type Asker = {
   member: string;
   who: string;
   teamLink: boolean;
+  automated?: boolean;
+  recordMiss?: (row: Record<string, unknown>) => void;
   offeredSince: (sinceIso: string) => Promise<string[]>;
   recordOffer: (row: Record<string, unknown>) => Promise<void>;
 };
@@ -205,6 +207,55 @@ async function readQuestionsFile(folder: string): Promise<{ text: string; sha: s
   const bin = atob(String(j.content || "").replace(/\s+/g, ""));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return { text: new TextDecoder().decode(bytes), sha: String(j.sha || "") };
+}
+
+// The change files saved for exactly this client's folder, oldest first, or null when
+// they cannot be listed. The directory holds thousands of files and the contents listing
+// stops at 1000 (oldest first), which hides the newest; the tree listing has no such limit.
+export async function changeFileNames(folder: string, ref: string): Promise<string[] | null> {
+  let all: string[] | null = null;
+  const t = await gh(`git/trees/${ref}:inputs/syncview-changes`, false);
+  if (t.ok) {
+    const tj = await t.json();
+    if (Array.isArray(tj?.tree) && !tj.truncated) all = tj.tree.map((x: { path: string }) => x.path);
+  }
+  if (!all) {
+    const d = await gh(`contents/inputs/syncview-changes?ref=${ref}`, false);
+    if (d.status === 404) return [];
+    if (!d.ok) return null;
+    all = (await d.json()).map((x: { name: string }) => x.name);
+  }
+  // <date>-<folder>-<8 hex>.md: the folder part must be exactly this client's.
+  return (all as string[]).filter((n: string) => /^\d{4}-\d{2}-\d{2}-(.+)-[0-9a-f]{8}\.md$/.exec(n)?.[1] === folder).sort();
+}
+
+// The saves for this client that have no line in the brain's change log yet (the
+// brain's own scripts/unfiled_changes.py uses the same test). A change file is never
+// edited, so its text is kept. Any failure says so in the answer, never an error.
+const PENDING_FILES_MAX = 40;
+const changeTexts = new Map<string, string>();
+async function pendingSaves(folder: string): Promise<{ saves: unknown[]; failed?: boolean }> {
+  try {
+    const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
+    const [names, log] = await Promise.all([changeFileNames(folder, ref), gh(`contents/PROPOSALS/syncview-changes-log.md?ref=${ref}`, true)]);
+    if (!names) return { saves: [], failed: true };
+    if (!names.length) return { saves: [] };
+    if (!log.ok) return { saves: [], failed: true };
+    const filed = await log.text();
+    const open = names.filter((n) => !filed.includes(`inputs/syncview-changes/${n}`)).slice(-PENDING_FILES_MAX);
+    const saves = await Promise.all(open.map(async (n) => {
+      if (!changeTexts.has(n)) {
+        const r = await gh(`contents/inputs/syncview-changes/${n}?ref=${ref}`, true);
+        if (!r.ok) throw new Error(String(r.status));
+        if (changeTexts.size > 500) changeTexts.clear();
+        changeTexts.set(n, await r.text());
+      }
+      return parsePendingSave(changeTexts.get(n), folder);
+    }));
+    return { saves: saves.filter(Boolean) };
+  } catch (_e) {
+    return { saves: [], failed: true };
+  }
 }
 
 export async function clientBrain(db: SupabaseClient, client: string, topic = "", asker?: Asker): Promise<string> {
@@ -236,12 +287,17 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
     // A client without history.md still answers the topic "history" the old way (a fact headed History).
     if (!text.trim() && side.file !== "history") return `${p.client_name} has no ${side.file}.md in the Synchro Brain.`;
   }
+  const sideFactsOf = (text: string, file: string) => parseBrainFacts(text, file).filter((f: { status: string; body: string }) => f.status === "written" && f.body);
+  // A topic the brain could not answer is counted (hf_activity), never in the way of the answer.
+  const counted = (text: string, asked: string) => {
+    if (asker?.recordMiss && foundNothing(text, p.client_name, asked)) asker.recordMiss(missedTopicRow({ member: asker.member, who: asker.who, folder: where.folder, topic }));
+    return text;
+  };
   if (side && sideText.trim()) {
-    const text = sideText;
-    const sideFacts = parseBrainFacts(text, side.file).filter((f: { status: string; body: string }) => f.status === "written" && f.body);
-    return sideFileView({ name: p.client_name, file: side.file, facts: sideFacts, text, filter: side.filter });
+    return counted(sideFileView({ name: p.client_name, file: side.file, facts: sideFactsOf(sideText, side.file), text: sideText, filter: side.filter }), side.filter);
   }
   let brief: string, audience: string, focus: string, dreams: string, texts: string[];
+  const pendingRead = pendingSaves(where.folder);
   try {
     [brief, audience, focus, dreams, ...texts] = await Promise.all([read("brief"), read("audience"), read("focus"), read("dreams"), ...BRAIN_FILES.map(read)]);
   } catch (e) {
@@ -253,7 +309,19 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
     ...BRAIN_FILES.flatMap((f, i) => parseBrainFacts(texts[i], f)),
     ...parseAudience(audience),
   ].filter((f: { status: string; body: string }) => f.status === "written" && f.body);
-  let view = brainView({ name: p.client_name, brief, focus: focusFacts, facts, topic, dreams });
+  const parts = { name: p.client_name, brief, focus: focusFacts, facts, topic, dreams, pending: await pendingRead };
+  let view = brainView(parts);
+  // Nothing in the main files: look inside the side files too (older notes, call notes, specs).
+  if (foundNothing(view, p.client_name, topic)) {
+    try {
+      const names = Object.keys(SIDE_FILES);
+      const sideTexts = await Promise.all(names.map(read));
+      view = brainView({ ...parts, side: names.flatMap((f, i) => sideFactsOf(sideTexts[i], f)) });
+    } catch (_e) {
+      return `${view}\n\nThe older notes and call notes could not be read just now, so they were not searched.`;
+    }
+    counted(view, topic);
+  }
   // On the overview, say which side files exist when the main files point at one.
   // One extra directory listing, only when something points; a failure just leaves the line out.
   if (!String(topic || "").trim()) {
@@ -271,7 +339,7 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
   // A question rides only on the overview (no topic), at most one per call.
   if (!asker || String(topic || "").trim()) return view;
   const note = await questionFor(
-    { member: asker.member, who: asker.who, teamLink: asker.teamLink, folder: where.folder, clientName: p.client_name },
+    { member: asker.member, who: asker.who, teamLink: asker.teamLink, automated: asker.automated === true, folder: where.folder, clientName: p.client_name },
     {
       readQuestions: async () => (await readQuestionsFile(where.folder as string)).text,
       offeredSince: asker.offeredSince,

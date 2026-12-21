@@ -59,6 +59,15 @@ export function questionPerson(member, who, teamLink) {
   return { name, role: "team" };
 }
 
+// Is an automated reader asking, not a person who could answer? A link named as
+// a bot always is. On a personal link, so is a call without the one-line summary
+// Claude passes when a person asked for something: the agents on that link leave
+// it out. The shared Team link names a person each time, so it is never one.
+export function automatedReader({ member, teamLink, summary }) {
+  if (/\bbot\b/i.test(String(member || ""))) return true;
+  return !teamLink && !String(summary || "").trim();
+}
+
 export function asksFor(role) {
   if (role === "kasper") return ["kasper", "team"];
   if (role === "team") return ["team"];
@@ -145,7 +154,8 @@ export function markAnswered(text, id, answeredLine) {
 //   recordOffer(row): writes the hf_activity row
 // Any failure reading the file or the log offers nothing: the weekly limit
 // cannot be checked, so no question is better than a repeated one.
-export async function questionFor({ member, who, teamLink, folder, clientName, now = null }, deps) {
+export async function questionFor({ member, who, teamLink, automated = false, folder, clientName, now = null }, deps) {
+  if (automated) return "";
   const person = questionPerson(member, who, teamLink);
   if (!asksFor(person.role).length || !folder) return "";
   let questions;

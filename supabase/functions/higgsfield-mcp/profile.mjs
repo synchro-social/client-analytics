@@ -69,6 +69,11 @@ const SECRET = /\b(?:password|passwd|api[_ -]?key|secret|token)\b\s*[:=]|\b(?:sk
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
+// Text the team's readers must not be shown before a person has filed it.
+export function hasMoneyOrSecret(text) {
+  return MONEY.test(String(text || "")) || SECRET.test(String(text || ""));
+}
+
 // Check a profile (or a partial one) the caller sent. Returns a list of plain
 // problems; empty means fine.
 export function profileProblems(p) {

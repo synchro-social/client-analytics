@@ -220,3 +220,12 @@ Same change: a Brain write that loses a race (409) is sent again up to 3 times; 
 
 ## Several edit bot runs worked the same video card at once: a lock per run (21 Dec 2026)
 Design note. The bot's claim was only the card's status, so when a person set a card back to Tweaks Needed mid run (or two wakes came together) a second run started: one video got 7 Frame versions, and three wakes in the same minutes all took the first card. `studio_action edit_bot_queue`, `edit_bot_claim` and `edit_bot_finish` (`editbot.mjs`) now keep a lock row per card in `robot_state` (robot `edit-bot`), taken atomically and tied to a run id. A silent run can be taken over after 2 hours. Finish hands back tweak notes that arrived mid run before it writes anything, and leaves a card a person moved on alone. Rule: a card's status is something people change, so never use it alone as a lock.
+
+## The Brain answered "nothing" for things it knew (21 Dec 2026)
+Asked for by the Brain lane. Five changes to `client_brain`:
+- **One character too many cut every fact.** A brain just over 60,000 characters came back with every fact shortened to its first paragraph. Now only the longest facts are shortened, one by one, until the rest fits (`shortenToFit` in `brainview.mjs`). Measured on the live brains: most of the long ones now lose the tail of one fact instead of all of them.
+- **A topic only matched headings.** When no heading or id matches, the text of the facts is searched, then the older notes, call notes and exact specs, and the matching paragraphs come back with their fact ids.
+- **A save was invisible until someone filed it**, often for days. Saves with no line in the brain's change log now show as "The team added this on <date>, not filed yet". Nobody has checked those words, so one that mentions money, a password or a key only says that it waits.
+- **A topic that finds nothing** writes a row in `hf_activity` (tool `brain_topic_missed`, the topic in `summary`), so we can count what the brain cannot answer.
+- **Open questions went to readers that cannot answer.** 126 of 159 offers went to one personal link, 90 of those from calls without the one-line summary Claude passes when a person asks. A link named as a bot, and a personal-link call without a summary, no longer get a question.
+Rule to keep: list `inputs/syncview-changes` only through `changeFileNames` (`clientinfo.ts`). The plain folder listing stops at 1000 files, oldest first, and the folder passed that, so it hides exactly the newest saves.
