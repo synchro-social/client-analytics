@@ -2738,7 +2738,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const tabs = _rsQ('rsTabs'), b = tabs && tabs.querySelector('[data-tab="trials"]');
         if (b && b.hidden === !!on) b.hidden = !on;
     }
-    window.svRsTrialsTab = svRsTrialsTab;
     function _rsHeader() {
         svRsTrialsTab(svTrialsTabShown());
         const n = _rsQ('rsName');
@@ -6164,4 +6163,4 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const again = () => { if (R.host && !R.host.hidden && R.mode === 'kasper' && R.kparts && (R.l2 || svRsKasperLayout2On())) _rsKasperDraw(R.kparts); };
         if (mq.addEventListener) mq.addEventListener('change', again); else if (mq.addListener) mq.addListener(again);
     } catch (e) {}
-    svAreaRegister('reviewstage', { cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });
+    svAreaRegister('reviewstage', { trialsTab: svRsTrialsTab, cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });

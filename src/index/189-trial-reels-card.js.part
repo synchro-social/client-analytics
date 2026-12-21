@@ -1,4 +1,4 @@
-import { hideToast, showConfirm, showNotify, showToast } from './040-shared-briefs.js';
+import { hideToast, showConfirm, showNotify, showToast, svAreaApi } from './040-shared-briefs.js';
 import { svFocusKeep, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
@@ -326,7 +326,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialsTabSync() {
         const on = svTrialsTabShown();
         document.querySelectorAll('.cal-view-btn[data-cal-view="trials"]').forEach(b => { if (b.hidden === on) b.hidden = !on; });
-        if (typeof window.svRsTrialsTab === 'function') window.svRsTrialsTab(on);
+        // The review page loads on demand: before that there is nothing to tell, its header asks svTrialsTabShown itself.
+        const rs = svAreaApi('reviewstage');
+        if (rs) rs.trialsTab(on);
     }
 
     /* The hover card of the client's tag (Sidney, 7 Dec 2026): one small card that says what a Trial reel and a Trial only
