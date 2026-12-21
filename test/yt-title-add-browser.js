@@ -111,6 +111,17 @@ const cards = [
     await card('c5').locator('[data-conflict-theirs]').click();
     assert.equal(await card('c5').locator('[data-fld="youtube_title"]').inputValue(), 'Colleague title');
 
+    // "Keep mine" takes both away, theirs included.
+    Object.assign(cards.find(c => c.id === 'c5'), { youtube_title: 'Third title', title_status: 'Client Approval' });
+    await tab('c5').click();
+    await x('c5').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c5').locator('[data-conflict-mine]').click();
+    await page.waitForFunction(() => !_calPendingEdits.c5 && !_calSaveInFlight.c5 && !_calSaveTimers.c5);
+    const last = cards.find(c => c.id === 'c5');
+    assert.deepEqual([last.youtube_title, last.title_status], ['', ''], 'keeping the removal clears the text and the review status');
+
     // Platforms decide who can have a title, and the card follows at once.
     await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'instagram'));
     assert.equal(await tab('c1').count(), 0);
