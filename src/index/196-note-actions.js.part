@@ -72,8 +72,11 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             const other = all[e.key];
             if (!_noteActNewer(other, e)) { all[e.key] = e; return; }
             // It does learn what was saved here, so that our own save is not taken for someone else's change.
-            if (other.owner === e.owner && e.savedVersion > Number(other.version || 0)) Object.assign(other, { serverId: e.serverId, canonical: true, version: e.savedVersion, rowAt: e.savedRowAt });
+            _noteActTell(other, e);
         });
+    }
+    function _noteActTell(other, e) {
+        if (other.owner === e.owner && e.savedVersion > Number(other.version || 0)) Object.assign(other, { serverId: e.serverId, canonical: true, version: e.savedVersion, rowAt: e.savedRowAt });
     }
     const _noteActNewer = (stored, e) => !!stored && Number(stored.at) > Number(e.at);
     function _noteActForget(e) { _noteActsStore(all => { if (!_noteActNewer(all[e.key], e)) delete all[e.key]; }); }
@@ -91,7 +94,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         _noteActsLoaded = true;
         Object.values(_noteActsStored()).forEach(e => {
             if (!e || !e.key || _noteActs.has(e.key)) return;
-            _noteActs.set(e.key, Object.assign(e, { resumed: true }));
+            _noteActs.set(e.key, Object.assign(e, { resumed: true, asked: false }));
         });
         if (_noteActs.size) _noteActsArm();
     }
@@ -234,7 +237,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             }
             // Clicked again meanwhile: carry on from what the server just confirmed.
             if (e.seq !== seq) { cursor = out && out.row && e.version && e.rowAt && (e.kind !== 'delete' || e.savedBody === e.body) ? { id: e.serverId, version: e.version, row_updated_at: e.rowAt } : null; tries = 0; continue; }
-            if (out && out.drop) { _noteActDrop(e, out.why); return ''; }
+            if (out && out.drop) { _noteActDrop(e, out.why); _noteActReread(e); return ''; }
             if (out) {
                 e.state = 'copy'; e.savedAt = Date.now(); e.onCard = !!out.card;
                 e.late = _noteActLate(e); e.resumed = false;
@@ -252,7 +255,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             if (error.wordsChanged) {
                 _writeUiRecordFailure(e.surface === 'prod' ? 'production' : e.surface, 'comment', error, _noteActIds(e));
                 _noteActDrop(e, 'A note was not deleted' + _noteActWhere(e) + ': someone changed its words. Read it again, then delete it if you still want to');
-                if (e.surface !== 'prod' && _noteActPost(e)) Promise.resolve(_prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {});
+                _noteActReread(e);
                 return '';
             }
             const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -389,6 +392,10 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         const what = e.kind === 'delete' ? 'deleted' : e.done ? 'marked done' : 'reopened';
         showToast(why || 'A note was not ' + what + _noteActWhere(e) + ': someone changed it after your click', { duration: 12000 });
     }
+    // What someone else did to the note is shown, not only told.
+    function _noteActReread(e) {
+        if (e.surface !== 'prod' && _noteActPost(e)) Promise.resolve(_prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {});
+    }
     const _noteActWhere = e => { const post = _noteActPost(e); return post && post.name ? ' on "' + post.name + '"' : ''; };
     const _noteActIds = e => ({ card: e.surface === 'prod' ? '' : e.pid, id: e.nativeId, component: e.comp, comment: e.serverId || e.id, action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve' });
     function _noteActFail(e, error) {
@@ -442,6 +449,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         Object.values(stored).forEach(theirs => {
             const mine = theirs && theirs.key ? _noteActs.get(theirs.key) : theirs;
             if (!theirs || !theirs.key || (mine && (mine.state === 'waiting' || !_noteActNewer(theirs, mine)))) return;
+            if (mine) _noteActTell(theirs, mine);
             _noteActs.set(theirs.key, Object.assign({}, theirs, { resumed: true }));
             _noteActRedraw(theirs);
         });
@@ -465,7 +473,8 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
                 Object.assign(e, _noteActNewer(now, e) ? now : { beat: now.beat }, { resumed: true });
             }
             open = true;
-            if (_noteActMine(e) && _noteActFree(e)) _noteActsRun(e.surface, e.pid);
+            if (!_noteActMine(e)) e.asked = false;   // signed out meanwhile: a refusal after signing in is said again
+            else if (_noteActFree(e)) _noteActsRun(e.surface, e.pid);
         });
         if (open) _noteActsArm();
     }

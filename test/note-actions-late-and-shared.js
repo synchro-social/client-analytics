@@ -203,6 +203,18 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       await a.settle();
       assert.equal(a.saved('n1') + a.shown('n1'), 'openopen', at('the click of a tab that closed is still saved'));
       assert.equal(a.toasts.length, 0, at('and not taken for someone else\'s change'));
+      // The same, when ours was finished before the other tab, still on the older copy, was clicked and closed.
+      const c = makeWorld({ surface });
+      c.toggle('n1');
+      const left = JSON.parse(c.store[KEY]);
+      await c.settle();
+      await wait(3);
+      Object.values(left).forEach(e => { e.at = Date.now(); e.kind = 'delete'; e.beat = 0; e.send = null; });
+      c.store[KEY] = JSON.stringify(left);
+      c.tick();
+      await c.settle();
+      assert.equal(c.saved('n1'), 'deleted', at('a click on the older copy in a tab that closed is saved too'));
+      assert.equal(c.toasts.length, 0);
     }
     { // A teammate deleted the note: said once, no Retry that can never work.
       const w = makeWorld({ surface });
@@ -211,6 +223,8 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       await w.settle();
       assert.equal(w.failure(), '');
       assert.match(w.toasts[0].t, /was deleted by someone else/);
+      await wait(10);
+      assert.equal(w.shown('n1'), 'deleted', at('and the note goes from the screen'));
     }
     { // Signed out: the sign-in form is asked for once.
       const w = makeWorld({ surface });
@@ -220,6 +234,13 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       w.toggle('n1');
       await wait(200);
       assert.equal(w.recorded.length, 1, at('one sign-in form, not one per try'));
+      w.owner = '';
+      w.tick();
+      await wait(20);
+      w.owner = 'staff-1';
+      w.tick();
+      await wait(60);
+      assert.equal(w.recorded.length, 2, at('refused again after signing in: asked again'));
       out = false;
       w.tick();
       await w.settle();
