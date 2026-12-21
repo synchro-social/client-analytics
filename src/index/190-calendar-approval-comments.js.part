@@ -56,7 +56,7 @@ import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-on
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
-import { svNoteAct, svNoteActsFailureHtml, svNoteActsIdle, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
+import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
@@ -2525,15 +2525,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             await new Promise(r => setTimeout(r, 100));
         }
     }
-    async function _calWaitNotesReady(pid, commentId) {
-        for (const until = Date.now() + 10000; !_isClientLink && Date.now() < until;) {
-            const post = calState.posts.find(p => p.id === pid);
-            if (!post) return;
-            const gate = _prodCanonicalCommentGate(post, _calFindCompForCommentId(post, commentId));
-            if (gate.status === 'error' || !_calCommentSendPending(post, gate)) return;
-            await new Promise(r => setTimeout(r, 100));
-        }
-    }
     /* Send (or re-send) one waiting note. Never awaited by a click. */
     function _noteOutboxSend(id) {
         const first = _noteOutboxGet(id);
@@ -4320,14 +4311,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     async function _calSaveCommentEdit(pid, commentId, body, retryCursor) {
         // An edit starts from the saved version of the note: after what is on its way for it, and once the notes are read.
-        await svNoteActsIdle('calendar', pid);
-        await _calWaitNotesReady(pid, commentId);
+        const ready = _isClientLink || await svNoteActsEditReady('calendar', pid, commentId, () => {
+            const p = calState.posts.find(x => x.id === pid);
+            const g = p && _prodCanonicalCommentGate(p, _calFindCompForCommentId(p, commentId));
+            return !g || g.status === 'error' || !_calCommentSendPending(p, g);
+        });
         const post = calState.posts.find(p => p.id === pid);
-        if (!post) return false;
+        // Cancelled, or another note is being edited by now.
+        if (!post || (_calOpenCommentsPid === pid && _calEditTarget !== commentId)) return false;
         const comp = _calFindCompForCommentId(post, commentId);
         const target = _calCommentsFor(post, comp).find(c => c && c.id === commentId);
         const gate = _prodCanonicalCommentGate(post, comp);
-        if (!target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) {
+        if (!ready || !target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) {
             showNotify('Edit not saved yet', 'Your words are still in the box. Press Save again.');
             return false;
         }

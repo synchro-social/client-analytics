@@ -110,7 +110,7 @@ function makeWorld({ surface = 'calendar', link = 'ready', notes = [{ id: 'n1' }
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(ENGINE + '\n' + NAMES[surface].map(lift).join('\n')
-    + '\nthis.engine = { svNoteActsView, svNoteActsFailureHtml, svNoteActRetry, svNoteActsIdle, acts: _noteActs };', ctx);
+    + '\nthis.engine = { svNoteActsView, svNoteActsFailureHtml, svNoteActRetry, svNoteActsEditReady, tick: _noteActsTick, acts: _noteActs };', ctx);
   return Object.assign(s, {
     ctx, post, board, store,
     // What the person sees.
@@ -120,6 +120,15 @@ function makeWorld({ surface = 'calendar', link = 'ready', notes = [{ id: 'n1' }
     toggle: id => ctx[p + 'ToggleCommentDone'](id),
     remove: id => { ctx[p + 'DeleteComment'](id); return s.confirm(); },
     failure: () => ctx.engine.svNoteActsFailureHtml(surface, 'card-1'),
+    entry: () => [...ctx.engine.acts.values()][0],
+    // As if the clicks were made this much earlier, here and in the browser's storage.
+    age: ms => {
+      ctx.engine.acts.forEach(e => { e.at -= ms; });
+      const all = JSON.parse(store['sv-note-actions-v1'] || '{}');
+      Object.values(all).forEach(e => { e.at -= ms; });
+      store['sv-note-actions-v1'] = JSON.stringify(all);
+    },
+    tick: () => ctx.engine.tick(),
     retry: () => ctx.engine.svNoteActRetry([...ctx.engine.acts.values()].find(e => e.state === 'failed').key),
     // A background refresh: a new copy of the card, with the notes as the server had them at some earlier moment.
     refresh: rows => { board.posts[0] = Object.assign({}, board.posts[0]); list = rows; },

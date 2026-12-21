@@ -1,8 +1,8 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svNoteAct, svNoteActsFailureHtml, svNoteActsIdle, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
+import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
-import {
+import { _prodCrosswalkInFlight,
   _prodCommentAddRoutesLegacy, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
   _writeUiAdoptReplayStatus, _writeUiAppendRepairRef, _writeUiBindRepairAck,
   _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
@@ -2168,13 +2168,21 @@ import {
         return 'video';
     }
     async function _sxrSaveCommentEdit(pid, commentId, body, retryCursor) {
-        await svNoteActsIdle('sxr', pid);
+        // See the calendar twin.
+        const ready = _isClientLink || await svNoteActsEditReady('sxr', pid, commentId, () => {
+            const p = sxrState.posts.find(x => x.id === pid);
+            const g = p && _prodCanonicalCommentGate(p, _sxrFindCompForCommentId(p, commentId));
+            return !g || g.status === 'error' || !((g.linked && !g.ready) || _prodCrosswalkInFlight(p));
+        });
         const post = sxrState.posts.find(p => p.id === pid);
-        if (!post) return false;
+        if (!post || (_sxrOpenCommentsPid === pid && _sxrEditTarget !== commentId)) return false;
         const comp = _sxrFindCompForCommentId(post, commentId);
         const target = _sxrCommentsForAction(post, comp).find(c => c && c.id === commentId);
         const gate = _prodCanonicalCommentGate(post, comp);
-        if (!target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) return false;
+        if (!ready || !target || !target.canonical || !target.can_edit || !gate.linked || !gate.ready) {
+            showNotify('Edit not saved yet', 'Your words are still in the box. Press Save again.');
+            return false;
+        }
         const receipt = await _writeUiCommitCardCommentLifecycle(
             'sxr', post, comp, target, 'edit', body, retryCursor
         );

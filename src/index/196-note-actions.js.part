@@ -36,6 +36,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
        Staff only. A client link has no Mark done, and its Delete keeps its own path. */
     const NOTE_ACTS_KEY = 'sv-note-actions-v1';
     const NOTE_ACTS_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+    const NOTE_ACTS_LATE_MS = 60 * 1000;          // a click older than this no longer wins over what someone else did since
     const NOTE_ACTS_HOLD_MS = 60 * 1000;          // how long a confirmed entry may cover an older copy of the note
     const NOTE_ACTS_OTHER_TAB_MS = 30 * 1000;     // an entry another tab touched this recently is that tab's to save
     const NOTE_ACTS_ANSWER_MS = 45 * 1000;        // no answer for this long counts as a dropped connection
@@ -65,17 +66,19 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
     }
     function _noteActKeep(e) {
         e.beat = Date.now();
-        _noteActsStore(all => { all[e.key] = e; });
+        // A newer click on this note, made in another tab, is that tab's to keep and to clear.
+        _noteActsStore(all => { if (!_noteActNewer(all[e.key], e)) all[e.key] = e; });
     }
-    function _noteActForget(e) { _noteActsStore(all => { delete all[e.key]; }); }
+    const _noteActNewer = (stored, e) => !!stored && Number(stored.at) > Number(e.at);
+    function _noteActForget(e) { _noteActsStore(all => { if (!_noteActNewer(all[e.key], e)) delete all[e.key]; }); }
+    // An earlier visit's click, or one that waited long (no connection, signed out).
+    const _noteActLate = e => !!e.resumed || Date.now() - e.at > NOTE_ACTS_LATE_MS;
     // What an earlier visit (or another tab) left unfinished. Read once, before the first note is drawn.
     function _noteActsLoad() {
         if (_noteActsLoaded || _isClientLink) return;
         _noteActsLoaded = true;
-        const now = Date.now();
         Object.values(_noteActsStored()).forEach(e => {
             if (!e || !e.key || _noteActs.has(e.key)) return;
-            if (now - Number(e.at || 0) > NOTE_ACTS_MAX_AGE_MS) { _noteActForget(e); return; }
             _noteActs.set(e.key, Object.assign(e, { resumed: true }));
         });
         if (_noteActs.size) _noteActsArm();
@@ -99,7 +102,12 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         if (!_noteActs.size || !Array.isArray(list)) return list;
         const now = Date.now();
         const entries = [..._noteActs.values()].filter(e => {
-            if (e.surface !== surface || e.pid !== String(pid) || e.state === 'failed' || !_noteActMine(e)) return false;
+            if (e.surface !== surface || e.pid !== String(pid) || !_noteActMine(e)) return false;
+            if (e.state === 'failed') {
+                // It happened some other way meanwhile: nothing left to say.
+                if (list.some(c => c && _noteActIs(e, c) && (e.kind === 'delete' ? !!c.deleted : !!c.done === e.done))) _noteActs.delete(e.key);
+                return false;
+            }
             if (e.state !== 'saved' || now - e.savedAt < NOTE_ACTS_HOLD_MS) return true;
             _noteActs.delete(e.key);
             return false;
@@ -134,7 +142,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             mark: _prodCommentProvenanceKey(comment), body: String(comment.body || ''), parent_id: comment.parent_id || null,
             version: known ? known.savedVersion : Number(comment.version) || 0,
             rowAt: known ? known.savedRowAt : String(comment.canonical_updated_at || comment.row_updated_at || '')
-        }, old && old.state === 'waiting' ? old : null, { sentOn: false }, what, {
+        }, known && what.kind === 'delete' && known.savedBody !== String(comment.body || '') ? { version: 0, rowAt: '' } : null, old && old.state === 'waiting' ? old : null, { sentOn: false }, what, {
             owner: _writeUiPrincipalKey(), at: Date.now(), state: 'waiting', seq: (old && old.seq || 0) + 1
         });
         // The running save holds the old object: it is updated in place so that it sees the new wish.
@@ -188,6 +196,9 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             const owner = _writeUiPrincipalKey();
             // Someone else is signed in here now, or nobody: it waits for the person who clicked.
             if (e.owner && e.owner !== owner) return 'held';
+            // Clicked again in another tab: that is the last word, and that tab saves it (or this one, once it is gone).
+            const other = _noteActsStored()[e.key];
+            if (_noteActNewer(other, e)) { Object.assign(e, other, { resumed: true }); _noteActRedraw(e); return 'held'; }
             if (!e.owner) e.owner = owner;
             _noteActKeep(e);
             let out = null, error = null;
@@ -203,14 +214,15 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
                 e.serverId = String(out.row.id || e.id);
                 e.version = e.savedVersion = Number(out.row.version) || 0;
                 e.rowAt = e.savedRowAt = String(out.row.row_updated_at || out.row.updated_at || '');
+                e.savedBody = out.row.body == null ? null : String(out.row.body);
                 e.canonical = true;
-                e.resumed = false;
             }
             // Clicked again meanwhile: carry on from what the server just confirmed.
-            if (e.seq !== seq) { cursor = out && out.row && e.version && e.rowAt ? { id: e.serverId, version: e.version, row_updated_at: e.rowAt } : null; tries = 0; continue; }
-            if (out && out.drop) { _noteActs.delete(e.key); _noteActForget(e); _noteActRedraw(e); return ''; }
+            if (e.seq !== seq) { cursor = out && out.row && e.version && e.rowAt && (e.kind !== 'delete' || e.savedBody === e.body) ? { id: e.serverId, version: e.version, row_updated_at: e.rowAt } : null; tries = 0; continue; }
+            if (out && out.drop) { _noteActDrop(e); return ''; }
             if (out) {
                 e.state = 'copy'; e.savedAt = Date.now(); e.onCard = !!out.card;
+                e.late = _noteActLate(e); e.resumed = false;
                 _noteActKeep(e);
                 return '';
             }
@@ -235,7 +247,8 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         if (!e.canonical) {
             // A note only the card's own copy is known of: which store holds it is decided by the card's link.
             const lane = await _noteActLane(e);
-            if (lane === 'held') return 'held';
+            // Its card is not on screen (another client's board is open), but its thread may still know it.
+            if (lane === 'held' && !await _noteActRow(e).catch(() => null)) return 'held';
             if (lane === 'card') return { card: true };
         }
         let row = cursor;
@@ -248,8 +261,10 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             }
             const isDone = kind === 'delete' ? !!row.deleted : !!row.done === done;
             if (isDone) return { row };
-            // Left over from an earlier visit, and someone changed the note since: theirs is the newer word.
-            if (e.resumed && (e.version ? Number(row.version) !== e.version : Date.parse(row.row_updated_at || '') > e.at)) return { drop: true };
+            // A click that waited long, and someone changed the note since: theirs is the newer word. A change this
+            // page made itself (its answer was lost, or the page closed before it came) is not someone else's.
+            const ours = e.send && e.send.from && Number(row.version) === e.send.from + 1 && (e.send.kind === 'delete' ? !!row.deleted : !!row.done === e.send.done);
+            if (_noteActLate(e) && !ours && (e.version ? Number(row.version) !== e.version : Date.parse(row.row_updated_at || '') > e.at)) return { drop: true };
             if (row.deleted) throw _writeUiGatewayError(404, 'entity_not_found');
             if (kind === 'delete' ? !row.can_delete : !row.can_resolve) throw _writeUiGatewayError(403, 'comment_forbidden');
             // Delete removes words for good, so never words the person has not seen.
@@ -263,7 +278,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         const surface = e.surface === 'prod' ? 'production' : e.surface;
         const requestId = _writeUiIntentId(surface, 'comment-' + action, [e.nativeId, row.id, row.version, row.row_updated_at]);
         // The same request, asked again, must be the same request to the byte: its time is kept with its id.
-        if (!e.send || e.send.id !== requestId) { e.send = { id: requestId, at: new Date().toISOString() }; _noteActKeep(e); }
+        if (!e.send || e.send.id !== requestId) { e.send = { id: requestId, at: new Date().toISOString(), from: Number(row.version), kind, done }; _noteActKeep(e); }
         const receipt = await _writeUiGatewayWithRepair({
             surface, operation: 'comment', team: _writeUiTeam(e.comp), nativeId: e.nativeId,
             sourceEditedAt: e.send.at, requestId,
@@ -321,9 +336,10 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             if (!post || e.state !== 'copy' || _noteActs.get(e.key) !== e) continue;
             const here = (stored(post, e.comp) || []).find(c => c && _noteActIs(e, c));
             const right = here && (e.kind === 'delete' ? !!here.deleted : !!here.done === e.done);
+            if (e.onCard && e.late && here && !right && Date.parse(here.updated_at || '') > e.at) { _noteActDrop(e); continue; }
             if (e.onCard || (here && !right && !_prodCanonicalCommentGate(post, e.comp).linked)) (surface === 'calendar' ? _calNoteOnCard : _sxrNoteOnCard)(post, e.comp, here && here.id || e.id, e);
             else if (right) comps.add(e.comp);
-            else if (here && (e.copies = (e.copies || 0) + 1) < 5) { _noteActKeep(e); continue; }   // an older read: next round
+            else if (here && (e.copies = (e.copies || 0) + 1) < 15) { _noteActKeep(e); continue; }   // an older read: next round
             // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
             if (e.kind === 'delete') _noteActTrialWithdraw(surface, post, e);
             finish(e);
@@ -337,6 +353,16 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
     function _noteActTrialWithdraw(surface, post, e) {
         if (surface === 'calendar') svTrialChangeWithdraw(post, e.comp, { id: e.serverId || e.id, parent_id: e.parent_id, body: e.body });
     }
+    // The click no longer counts: it is taken back, and the person is told.
+    function _noteActDrop(e, why) {
+        _noteActs.delete(e.key);
+        _noteActForget(e);
+        _noteActRedraw(e);
+        if (!_noteActMine(e)) return;
+        const what = e.kind === 'delete' ? 'deleted' : e.done ? 'marked done' : 'reopened';
+        showToast(why || 'A note was not ' + what + _noteActWhere(e) + ': someone changed it after your click', { duration: 12000 });
+    }
+    const _noteActWhere = e => { const post = _noteActPost(e); return post && post.name ? ' on "' + post.name + '"' : ''; };
     const _noteActIds = e => ({ card: e.surface === 'prod' ? '' : e.pid, id: e.nativeId, component: e.comp, comment: e.serverId || e.id, action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve' });
     function _noteActFail(e, error) {
         e.state = 'failed';
@@ -348,14 +374,13 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         const openPid = e.surface === 'calendar' ? _calOpenCommentsPid : e.surface === 'sxr' ? _sxrOpenCommentsPid : '';
         if (e.surface !== 'prod' && String(openPid || '') === e.pid) return;
         if (e.surface === 'prod' && _noteActOnScreen(e.pid)) return;
-        const post = _noteActPost(e);
         const what = e.kind === 'delete' ? 'A note was not deleted' : e.done ? 'A note was not marked done' : 'A note was not reopened';
-        showToast(what + (post && post.name ? ' on "' + post.name + '"' : ''), { actionLabel: 'Retry', duration: 12000, onAction: () => svNoteActRetry(e.key) });
+        showToast(what + _noteActWhere(e), { actionLabel: 'Retry', duration: 12000, onAction: () => svNoteActRetry(e.key) });
     }
     const _noteActOnScreen = pid => [...document.querySelectorAll('[data-note-acts]')].some(el => el.dataset.noteActs === pid);
     // The line above the notes for an action the server refused, with Retry. Empty when there is none.
     function svNoteActsFailureHtml(surface, pid) {
-        const own = [..._noteActs.values()].filter(e => e.surface === surface && e.pid === String(pid));
+        const own = [..._noteActs.values()].filter(e => e.surface === surface && e.pid === String(pid) && _noteActMine(e));
         return (surface === 'prod' ? '<span hidden data-note-acts="' + _calEscAttr(String(pid)) + '"></span>' : '')
             + own.filter(e => e.state === 'failed').map(e => _writeUiCommentActionFailureHtml(
                 { action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve', message: e.error, sentOn: !!e.sentOn },
@@ -370,8 +395,16 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         _noteActsRun(e.surface, e.pid);
         _noteActsArm();
     }
-    // Resolves once nothing on this card is on its way: an edit of a note must start from its saved version.
-    function svNoteActsIdle(surface, pid) { return _noteActRuns.get(surface + '|' + String(pid)) || Promise.resolve(); }
+    /* An edit starts from the saved version of its note, so it waits (10 s at most) for what is on its way for that
+       note and for the card's notes to be read. False: not yet, the words stay in the box. */
+    async function svNoteActsEditReady(surface, pid, id, notesReady) {
+        for (const until = Date.now() + 10000; ;) {
+            const busy = [..._noteActs.values()].some(e => e.surface === surface && e.pid === String(pid) && e.state === 'waiting' && _noteActIs(e, { id, canonical: true }));
+            if (!busy && notesReady()) return true;
+            if (Date.now() >= until) return false;
+            await _noteActWait(100);
+        }
+    }
     // Entries that could not run yet (another person signed in, their card not on screen, a closed page) are tried again.
     function _noteActsArm() { if (!_noteActsTimer) _noteActsTimer = setTimeout(_noteActsTick, NOTE_ACTS_TICK_MS); }
     function _noteActsTick() {
@@ -380,11 +413,22 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         let open = false;
         [..._noteActs.values()].forEach(e => {
             if (e.state !== 'waiting' && e.state !== 'copy') return;
+            if (Date.now() - e.at > NOTE_ACTS_MAX_AGE_MS && !_noteActRuns.has(e.surface + '|' + e.pid)) {
+                if (e.state === 'waiting') _noteActDrop(e, 'A note change' + _noteActWhere(e) + ' could not be saved in 12 hours and was taken back');
+                else { _noteActs.delete(e.key); _noteActForget(e); }
+                return;
+            }
             if (e.resumed && !_noteActRuns.has(e.surface + '|' + e.pid)) {
                 const now = stored[e.key];
-                // The other tab finished it.
-                if (!now) { e.state = 'saved'; e.savedAt = Date.now(); return; }
-                e.beat = now.beat;
+                // The other tab finished it, or was refused: the note is read again, and shown as it is.
+                if (!now) {
+                    e.state = 'saved'; e.savedAt = Date.now();
+                    Promise.resolve(e.surface === 'prod' ? _prodComments.readCanonical(e.nativeId, {}) : _prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {})
+                        .then(() => { if (_noteActs.get(e.key) === e && e.state === 'saved') { _noteActs.delete(e.key); _noteActRedraw(e); } });
+                    return;
+                }
+                // Clicked again there meanwhile: that is the wish now.
+                Object.assign(e, _noteActNewer(now, e) ? now : { beat: now.beat }, { resumed: true });
             }
             open = true;
             if (_noteActMine(e) && _noteActFree(e)) _noteActsRun(e.surface, e.pid);
@@ -397,4 +441,4 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         _noteActsStore(all => { _noteActs.forEach(e => { if (all[e.key] && !e.resumed) all[e.key].beat = 0; }); });
     });
     setTimeout(() => { _noteActsLoad(); if (_noteActs.size) _noteActsTick(); }, 1500);
-export { svNoteAct, svNoteActsFailureHtml, svNoteActsIdle, svNoteActsTake, svNoteActsView };
+export { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView };

@@ -276,7 +276,6 @@ const EXCLUDED = {
     svNoteActsTake: 'the shared routing question of the note actions (196), checked above for both surfaces',
     _noteActLane: 'the same question asked again behind the click, once the link has been looked up; one function for both surfaces',
     _noteActsCopy: 'brings the card\'s own copy up to date after a save; one function for both surfaces',
-    _calWaitNotesReady: 'an edit waits here until the notes are read, before _calSaveCommentEdit, the family member that gates',
     _sxrDeleteComment: 'staff deletes are checked above (NOTE_ACTIONS); its own gate call serves a client link, which on Samples reads the thread itself',
     _prodCanonicalCommentGate: 'the gate itself',
     _noteReviewGoesToGateway: 'routing choice for the review-page note; the Calendar review page has no Samples twin',
