@@ -2607,8 +2607,9 @@ async function saveOwedNote(clientArg: string, text: string): Promise<string> {
     const client = clientArg.replace(/\s+older notes\s*$/i, "").trim();
     if (!client || /^(Could not|Refused|Which client)/i.test(text.trim())) return text;
     const since = new Date(Date.now() - SAVE_OWED_HOURS * 3600 * 1000).toISOString();
-    const { data } = await db().from("hf_activity").select("member_name,who,tool,summary,ok,client,created_at").in("tool", ["studio_action", "studio_profile_save"]).not("client", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(1000);
-    return withSaveOwed(text, pendingSaveNote([...(data || [])].reverse(), client));
+    // Every page, so other clients' traffic never pushes this client's review out of the result.
+    const { data, error } = await readAllPages((from: number, to: number) => db().from("hf_activity").select("member_name,who,tool,summary,ok,client,created_at").in("tool", ["studio_action", "studio_profile_save"]).not("client", "is", null).gte("created_at", since).order("created_at").order("id").range(from, to));
+    return error ? text : withSaveOwed(text, pendingSaveNote(data || [], client));
   } catch (_e) {
     return text;
   }
