@@ -1,3 +1,4 @@
+import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
@@ -3337,6 +3338,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
         calState.view = v;
+        if (!calState.embedded) svUsageOpen('calendar', v);
         // The review→Sheet focus override only applies while you're on the
         // Sheet you jumped to; drop it the moment you navigate elsewhere.
         if (v !== 'organizer') calState.focusPid = null;

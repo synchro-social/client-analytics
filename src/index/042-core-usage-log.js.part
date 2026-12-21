@@ -1,0 +1,129 @@
+import { CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* HOW THE TEAM USES SYNCVIEW (owner request, 2026-12-21; docs/ops/STAFF_USAGE.md).
+
+       One row per page or tab a signed-in staff member opens, with how long it took to show, and one row when a part
+       waiting at For SMM Approval is approved or sent back, with the tab it was done from (Review or Sheet). Sent to the
+       `staff-usage` function, which works out who it is from the staff key.
+
+       Never on a client link, never for a test robot (navigator.webdriver), and never a client name, card or typed
+       word: only the page, the tab, a time and fixed words. Fire-and-forget: nothing waits for it, nothing is shown if
+       it fails, and no caller can be broken by it (every entry point swallows its own errors). `var`, because the first
+       navTo can run on an early boot path. */
+    var _svUsage = { cur: null, queue: [], timer: 0, tries: 0, who: '', first: true, bootUnfair: document.visibilityState === 'hidden' };
+    const SV_USAGE_MAX_MS = 60000;      // still loading after a minute: recorded without a time
+    const SV_USAGE_QUEUE_MAX = 40;
+    function _svUsageOff() {
+        try { return _isClientLink || navigator.webdriver === true; } catch (e) { return true; }
+    }
+    // A loading skeleton the person can see (every page draws skeletons while it loads).
+    function _svUsageLoading() {
+        const content = document.getElementById('content');
+        if (!content || !content.firstElementChild) return true;
+        for (const el of document.body.querySelectorAll('[class*="skeleton"],[class*="skel-"],[class*="-skel"]')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
+                && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return true;
+        }
+        return false;
+    }
+    function _svUsageSettle(open, ms) {
+        if (open.done) return;
+        open.done = true;
+        clearInterval(open.poll);
+        _svUsagePush({
+            kind: 'open', page: open.page, tab: open.tab, at: open.at, first: open.first,
+            ms: ms == null || open.unfair ? null : Math.round(ms)
+        });
+    }
+    /* A page (tab '') or a page's tab was opened. The page is named first and its tab once it is known, so a tab that
+       arrives for an open page without one fills it in; the same place again is not a second visit. */
+    function svUsageOpen(page, tab) {
+        try {
+            if (_svUsageOff() || !page) return;
+            page = String(page); tab = String(tab || '');
+            const cur = _svUsage.cur;
+            if (cur && cur.page === page) {
+                if (!tab || cur.tab === tab) return;
+                if (!cur.tab && !cur.done) { cur.tab = tab; return; }
+            }
+            if (cur) _svUsageSettle(cur, null);   // left before it finished loading
+            const first = _svUsage.first;
+            _svUsage.first = false;
+            // The first page counts from the moment the address was opened, the rest from the click.
+            const open = { page, tab, first, at: new Date().toISOString(), start: first ? 0 : performance.now(), clear: 0, unfair: first && _svUsage.bootUnfair, done: false };
+            _svUsage.cur = open;
+            const look = () => {
+                try {
+                    const now = performance.now();
+                    // Time in a hidden browser tab, or spent signing in, is not the page being slow.
+                    if (document.visibilityState === 'hidden' || !_syncviewStaffIdentityForHeaders() && document.getElementById('staffIdentityOverlay')) open.unfair = true;
+                    if (now - open.start > SV_USAGE_MAX_MS) { _svUsageSettle(open, null); return; }
+                    if (_svUsageLoading()) { open.clear = 0; return; }
+                    if (!open.clear) open.clear = now;
+                    // Loaded once nothing has been loading for a moment; the time is when that began.
+                    else if (now - open.clear >= 400) _svUsageSettle(open, open.clear - open.start);
+                } catch (e) { _svUsageSettle(open, null); }
+            };
+            open.poll = setInterval(look, 100);
+        } catch (e) {}
+    }
+    // The sign-in card opened: the time until the first page is the person signing in, not the page being slow.
+    function svUsageSigningIn() {
+        try { _svUsage.bootUnfair = true; } catch (e) {}
+    }
+    /* A part left For SMM Approval by a person's press: approved (sent on) or sent back. `from` and `to` are statuses. */
+    function svUsageDecision(from, to, part, page, tab) {
+        try {
+            if (_svUsageOff() || String(from || '').trim().toLowerCase() !== 'for smm approval') return;
+            const word = String(to || '').trim().toLowerCase();
+            const decision = word === 'tweaks needed' ? 'changes'
+                : ['alfred review', 'kasper approval', 'client approval', 'approved', 'scheduled', 'posted'].includes(word) ? 'approve' : '';
+            if (!decision) return;
+            _svUsagePush({ kind: 'decision', page: String(page || ''), tab: String(tab || ''), at: new Date().toISOString(), decision, part: String(part || '') });
+        } catch (e) {}
+    }
+    // What is waiting belongs to the person who did it: somebody else signing in drops it.
+    function _svUsageIdentity() {
+        const ident = _syncviewStaffIdentityForHeaders();
+        if (!ident || !ident.key || !ident.member) return null;
+        const who = String(ident.member.id);
+        if (_svUsage.who && _svUsage.who !== who) _svUsage.queue = [];
+        _svUsage.who = who;
+        return ident;
+    }
+    function _svUsagePush(row) {
+        _svUsageIdentity();
+        _svUsage.queue.push(row);
+        if (_svUsage.queue.length > SV_USAGE_QUEUE_MAX) _svUsage.queue.shift();
+        _svUsageLater();
+    }
+    function _svUsageLater() {
+        if (!_svUsage.timer) _svUsage.timer = setTimeout(() => { _svUsage.timer = 0; _svUsageSend(); }, 4000);
+    }
+    function _svUsageSend() {
+        try {
+            if (!_svUsage.queue.length) return;
+            const ident = _svUsageIdentity();
+            if (!_svUsage.queue.length) return;
+            if (!ident) {   // sign-in still being checked: a few more tries, then forget
+                if (++_svUsage.tries < 10) _svUsageLater(); else _svUsage.queue = [];
+                return;
+            }
+            _svUsage.tries = 0;
+            const events = _svUsage.queue.splice(0);
+            fetch(CAL_SUPABASE_URL + '/functions/v1/staff-usage', {
+                method: 'POST', credentials: 'omit', keepalive: true,
+                headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
+                body: JSON.stringify({ member_id: ident.member.id, device: innerWidth < 768 ? 'phone' : 'computer', events })
+            }).catch(() => {});
+        } catch (e) {}
+    }
+    // Hidden is often the last a phone tells us, so what is waiting goes then. Before the first page it also spoils its time.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') { _svUsage.bootUnfair = true; _svUsageSend(); }
+    });
+    window.addEventListener('pagehide', () => {
+        try { if (_svUsage.cur) _svUsageSettle(_svUsage.cur, null); _svUsageSend(); } catch (e) {}
+    });
+export { svUsageDecision, svUsageOpen, svUsageSigningIn };

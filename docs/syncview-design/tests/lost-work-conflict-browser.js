@@ -18,7 +18,7 @@
  *         bridge bumping updated_at after the person's own write
  *   T4  other writer changed a DIFFERENT field, or the same value -> NO notice
  *   T5  offline and slow reads                                 -> save behaves as before
- *   T6  Create Post left open while its batch moved (OPEN_REPAIRS 843)
+ *   T6  Create Post left open while its batch moved (OPEN_REPAIRS 844)
  *         only the clock moved, or a different named post landed -> goes through by itself, once
  *         the same name, an unnamed post after another post, a renamed batch -> stops and says so;
  *         the next press in the same window works
