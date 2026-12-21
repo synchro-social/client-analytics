@@ -1181,6 +1181,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .l2a button.rv-all{background:color-mix(in srgb,var(--ok-solid-bg) 10%,transparent);color:var(--ok-solid-deep-bg);border-color:color-mix(in srgb,var(--ok-solid-bg) 42%,transparent)}
 .l2a button.rv-all:hover{background:color-mix(in srgb,var(--ok-solid-bg) 19%,transparent)}
 .rv-row svg,.l2a svg{width:16px;height:16px;flex:none}
+.rv-row .apgrp{display:inline-flex;align-items:center;flex-shrink:0}
+.rv-row .apgrp .apl{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:7px 0 0 7px;background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);font-size:.84rem;font-weight:750;letter-spacing:-.012em;opacity:.92;white-space:nowrap}
+.rv-row .apgrp button.b-ok:not(.cp-morph){border-radius:0;box-shadow:inset 1px 0 0 rgba(0,0,0,.28)}
+.rv-row .apgrp button.b-ok:not(.cp-morph):last-child{border-radius:0 7px 7px 0}
 .rv-pop{position:relative}
 .l2a .rv-toggle{width:38px;padding:0}
 .l2a .rv-toggle svg{width:21px;height:21px}
@@ -1197,10 +1201,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
   .rv-row .rv-tabs{display:none}
   .rv-row .rv-parts{display:block}
   .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){font-size:.8rem;gap:6px;padding:0 9px}
+  .rv-row .apgrp .apl{font-size:.8rem;gap:6px;padding:0 9px}
 }
 @container (max-width:755px){
   .rv-row,.rv-row .dec{gap:4px}
   .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){padding:0 8px;font-size:.78rem}
+  .rv-row .apgrp .apl{padding:0 8px;font-size:.78rem}
+  .rv-row .apgrp .apl svg{display:none}
   .rv-row .b-ask svg,.rv-row .b-frame svg{display:none}
 }
 .rs.l2 .tc-text{font-size:.96rem;line-height:1.55}
@@ -3512,6 +3519,16 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to ' + window.__svBoardNext() : 'Approve to ' + window.__svBoardNext()) + '</button>';
         if (R.l2) {
             const saving = busy === 'ok' || busy === 'aat';
+            /* Kasper's page, parts still waiting: "Approve | Video | All" in one block (Sidney, 21 Dec 2026, replacing the
+               separate "Approve both" at the top right). The word Approve is said once; the part button is the usual single
+               approve, All takes every waiting part in turn (_rsApproveTogether). The shape and stamp are taken at draw time
+               so a card that changed since is refused, as the old button did. */
+            const cm = R.mode === 'kasper' && !busy && !R.S.batch ? _rsCur() : null;
+            if (cm && _rsBatchReady(cm, 0)) {
+                return '<div class="apgrp"><span class="apl">' + RI.check + 'Approve</span>'
+                    + '<button class="b-ok" type="button" data-ok="' + k + '" aria-label="' + _re('Approve ' + n) + '">' + _re(n.charAt(0).toUpperCase() + n.slice(1)) + '</button>'
+                    + '<button class="b-ok" type="button" id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(cm)) + '" data-stamp="' + _re(String(cm.post.updated_at || '')) + '" aria-label="' + _re('Approve all ' + cm.parts.length + ' parts') + '">All</button></div>';
+            }
             return '<button class="b-ok' + (saving ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, saving) + '>'
                 + (saving ? RS_SPIN : RI.check) + (saving ? label : trialWord || 'Approve ' + n) + '</button>';
         }
@@ -3883,8 +3900,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, sending), sending);
         const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
             : total > 1 ? '<span class="rv-count num" role="status">' + done + ' of ' + total + ' reviewed</span>' : '';
-        const together = !sending && !R.S.batch && _rsBatchReady(m, 0)
-            ? '<button class="rv-all" id="approveTogether" type="button">' + RI.check + (total === 2 ? 'Approve both' : 'Approve all ' + total) + '</button>' : '';
+        // The approve-everything shortcut now sits in the bottom bar as "Approve | Video | All" (_rsSplit).
+        const together = '';
         const finished = all && !sending && total > 0 && !m.parts.some(x => _rsError(m, x.key));
         const finish = '<button class="finish" type="button" id="finishBtn">' + RI.check + 'Finish reviewing</button>';
         return (finished ? finish : progress + together) + menu;
@@ -3990,6 +4007,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S;
         // A button that stays across refreshes (_rsCalm) keeps its handler, so the post is looked up when it is pressed, never held from when the button was drawn: a refresh replaces the post's objects.
         const cur = () => _rsModelById(m.id) || m;
+        el.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+            // Shape and stamp were set when the button was drawn; a kept button keeps both with its handler.
+            _rsApproveTogether(cur(), b.dataset.shape, b.dataset.stamp);
+        }));
         el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => {
             _rsCountPress('approve', b.dataset.ok);
             _rsApprove(cur(), b.dataset.ok, R.mode === 'smm' ? 'kasper' : '');

@@ -50,7 +50,7 @@ function look(page) {
       const media = m.querySelector('.rs-fv:not([hidden]) .fv-player, .player.rs-novid, .bigthumb, .tcard');
       const mark = q('.rv-tabs [data-pick="' + k + '"]'), own = d && d.dataset.pd === k;
       const ok = q('[data-ok="' + k + '"]'), ask = q('[data-chg="' + k + '"]'), frame = q('[data-frame="' + k + '"]');
-      panes[k] = { m: box(m), d: box(d), media: box(media), mediaVisible: vis(media), approve: vis(ok), okBox: box(ok),
+      panes[k] = { m: box(m), d: box(d), media: box(media), mediaVisible: vis(media), approve: vis(ok), okBox: box(ok), okEdge: box(ok && (ok.closest('.apgrp') || ok)),
         askBox: box(ask), frameBox: box(frame), askName: ask?.innerText, approveVisible: vis(ok), askVisible: vis(ask),
         state: mark?.getAttribute('aria-label') || '', text: own ? d.innerText : '' };
     });
@@ -156,7 +156,7 @@ async function titles(page) { return (await look(page)).heading; }
       const P = (await look(t.page)).panes[k];
       expect(P.okBox && P.askBox && P.askName === 'Request change' && P.askBox.r < P.okBox.x, k + ': request then approve');
       expect(Math.abs(P.okBox.y - P.askBox.y) <= 1 && P.d.h < 60 && P.okBox.h === 38, k + ': both on one compact row');
-      expect(Math.abs(P.okBox.r - P.d.r) < 2, k + ': approve aligned to the right of the row');
+      expect(Math.abs(P.okEdge.r - P.d.r) < 2, k + ': approve aligned to the right of the row');
       expect(k === 'video' ? P.frameBox && P.frameBox.r <= P.askBox.x && P.frameBox.y === P.okBox.y : !P.frameBox, k + ': Frame is specific to video');
     }
     await pickReviewPart(t.page, 'video');
@@ -527,7 +527,7 @@ async function titles(page) { return (await look(page)).heading; }
           const lines = text ? new Set(Array.from(rg.getClientRects()).map(q => Math.round(q.top))).size : 0;
           const spill = !text || rg.getBoundingClientRect().right > bb.right + 1 || rg.getBoundingClientRect().left < bb.left - 1;
           out.push({ part: d.dataset.pd, k, w: Math.round(bb.width), h: Math.round(bb.height), lines, iconOnly: !text, spill,
-            inRow: bb.x >= pr.x - 1 && bb.right <= pr.right + 1, aria: b.getAttribute('aria-label') || b.innerText, end: pr.right - bb.right });
+            inRow: bb.x >= pr.x - 1 && bb.right <= pr.right + 1, aria: b.getAttribute('aria-label') || b.innerText, end: pr.right - (b.closest('.apgrp') || b).getBoundingClientRect().right });
         });
       });
       return out;
@@ -621,7 +621,7 @@ async function titles(page) { return (await look(page)).heading; }
       await t.ctx.close();
     }
     // The shortcut drives the real per-part writers. No confirmation, second submission or automatic Finish.
-    for (const [id, label, parts] of [['rs1', 'Approve all 3', ['video', 'graphic', 'caption']], ['rs2', 'Approve both', ['video', 'caption']]]) {
+    for (const [id, label, parts] of [['rs1', 'Approve all 3 parts', ['video', 'graphic', 'caption']], ['rs2', 'Approve all 2 parts', ['video', 'caption']]]) {
       t = await openKasper(browser, origin, { layout2: true, width: 1920, height: 934, project: true, linkSecondVideo: true });
       if (id !== 'rs1') await inS(t.page, '#qlList [data-id="' + id + '"]').click();
       const all = inS(t.page, '#approveTogether');
@@ -641,7 +641,7 @@ async function titles(page) { return (await look(page)).heading; }
       }
       const remaining = () => inS(t.page, '#qlHead .num').innerText().then(Number);
       const initial = await remaining();
-      expect((await all.innerText()).trim() === label, label + ' spells out exactly how many');
+      expect((await all.innerText()).trim() === 'All' && await all.getAttribute('aria-label') === label, label + ': the button says All and its label spells out how many');
       t.state.writeDelay = 180;
       await all.evaluate(b => { b.click(); b.click(); });
       expect(!await all.isVisible() && await inS(t.page, '#l2bar').evaluate(b => b.inert), label + ' blocks a second press during a write');
