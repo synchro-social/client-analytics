@@ -30,7 +30,7 @@ function measure(page) {
     const sl = r.getElementById('skList');
     const cur = sl.querySelector('.chipp.cur');
     const L = box(sl), C = cur ? box(cur) : null;
-    const tabs = Array.from(r.querySelectorAll('#rsTabs .cal-view-btn')).map(b => {
+    const tabs = Array.from(r.querySelectorAll('#rsTabs .cal-view-btn:not([hidden])')).map(b => {
       const B = box(b);
       const kids = Array.from(b.querySelectorAll('*')).map(box);
       const rng = document.createRange(); rng.selectNodeContents(b); const T = rng.getBoundingClientRect();
@@ -64,6 +64,12 @@ function measure(page) {
         await sleep(900);
         let M = await measure(t.page);
         expect(!M.overlap && M.tabs.every(x => x.inside), label + ': every tab\'s words and count sit inside its own button, none overlap (' + JSON.stringify(M.tabs.map(x => [x.tab, Math.round(x.left), Math.round(x.right), x.inside])) + ')');
+        // The fifth tab, Trials, is hidden until the client has a trial reel (21 Dec 2026): the same rule with it showing.
+        await t.page.evaluate(() => { document.getElementById('svReviewStage').shadowRoot.querySelector('#rsTabs [data-tab="trials"]').hidden = false; });
+        const M5 = await measure(t.page);
+        expect(M5.tabs.length === 5 && !M5.overlap && !M5.sideways && M5.tabs.every(x => x.inside && x.left >= 0 && x.right <= w), label + ': the same with the Trials tab showing (' + JSON.stringify(M5.tabs.map(x => [x.tab, Math.round(x.left), Math.round(x.right), x.inside])) + ', sideways ' + M5.sideways + ')');
+        if (process.env.STRIP_SHOTS) await t.page.screenshot({ path: process.env.STRIP_SHOTS + '/five-' + w + (dark ? '-dark' : '') + '.png' });
+        await t.page.evaluate(() => { document.getElementById('svReviewStage').shadowRoot.querySelector('#rsTabs [data-tab="trials"]').hidden = true; });
         expect(M.stepIn, label + ': the open step is inside the step bar (' + M.step + ' in ' + M.stepper + ')');
         // Open the last step the way the page does when the first two are already answered (a click with no scroll).
         await t.page.evaluate(() => document.getElementById('svReviewStage').shadowRoot.querySelector('.stp[data-step="caption"]').click());

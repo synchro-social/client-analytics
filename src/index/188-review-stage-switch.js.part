@@ -321,7 +321,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
        Analytics / Content Calendar toggle and the old calendar bar step aside, the pill toggle and the sun/moon
        button stay in one place, and the old bar's own tools (Organize and the card size) move into a fixed slot of
        that header on Sheet, Month and Week. The page has no frame around it, and there is no Analytics at all. */
-    const RS_CLIENT_TABS = ['review', 'organizer', 'month', 'week'];
+    const RS_CLIENT_TABS = ['review', 'organizer', 'month', 'week', 'trials'];
     function svRsClientFull() {
         // A failed card read keeps the page: the header stays and the calendar's own error and retry show under it.
         if (!_isClientLink || !calState || !calState.client) return false;

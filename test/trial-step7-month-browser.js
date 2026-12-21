@@ -152,14 +152,21 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(!(await marks(page)), `${label}: after a winner Month shows an ordinary card, no dots`);
     await page.close();
   }
-  // 8 Dec 2026 (Sidney): a trial only card says so on its Month and Week tile, with several versions and with one.
+  // 21 Dec 2026 (Sidney): a trial only card is off Month and Week; its tile in the Trials tab says Trial only (8 Dec), with
+  // several versions and with one.
   for (const n of [3, 1]) {
     T.winner = null; T.n = n; T.trialOnly = true;
-    for (const v of ['month', 'week']) {
+    for (const v of ['month', 'week', 'trials']) {
       const page = await open(1440, 900);
       await toView(page, v);
+      if (v !== 'trials') {
+        const there = await page.evaluate(() => document.querySelectorAll('#calBody [data-preview-post="p_t1"]').length);
+        ok(there === 0, `a trial only card with ${n} version(s) is not on ${v} (${there})`);
+        await page.close();
+        continue;
+      }
       const tag = await page.evaluate(() => { const t = document.querySelector('.trl-only-tag'); return t ? t.textContent.trim() : null; });
-      ok(tag === 'Trial only', `trial only tile on ${v} with ${n} version(s) says Trial only (${tag})`);
+      ok(tag === 'Trial only', `trial only tile in the Trials tab with ${n} version(s) says Trial only (${tag})`);
       await page.close();
     }
   }

@@ -3097,6 +3097,14 @@
       "ci": "representative"
     },
     {
+      "file": "trials-tab-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. The Trials tab on the client link and the staff Calendar: trial only cards leave the Sheet, Month and Week, a trial that also goes to the feed stays in both, the client's labels on unapproved posts, the folded undated list, a slow and a failed trial read; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trials-tab-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step7-month-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

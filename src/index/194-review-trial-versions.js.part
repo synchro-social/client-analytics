@@ -1,7 +1,7 @@
 import { showNotify, svBusyHtml } from './040-shared-briefs.js';
-import { calClientSlug } from './130-calendar-model-cache.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _calDeriveThumb } from './160-calendar-organize-ui.js';
+import { _calDeriveThumb, _calRenderBody } from './160-calendar-organize-ui.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialAttachBack, svTrialCall, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange } from './189-trial-reels-card.js';
@@ -66,13 +66,16 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         // are retried with backoff on a 429 or a lost connection (svTrialRead, OPEN_REPAIRS 631).
         const read = !_isClientLink && !e.at ? svTrialListShared(slug, false) : svTrialRead({ action: 'list', client: slug, post_id: '' });
         if (!e.at && !e.started) { e.started = Date.now(); setTimeout(_trvRepaint, TRV_HOLD_MS + 20); }
-        let lost = false;
+        let lost = false, moved = false;
         e.promise = read
-            .then(json => { e.cards = (json && json.cards) || {}; e.failedAt = 0; _trvFlush(slug); })
+            .then(json => { const cards = (json && json.cards) || {}; moved = JSON.stringify(cards) !== JSON.stringify(e.cards); e.cards = cards; e.failedAt = 0; _trvFlush(slug); })
             // Keep what was read; a page never hides versions on a read it could not make. A refused or lost read does
             // not count as read either: the client is asked again after TRV_FAIL_COOL_MS (OPEN_REPAIRS 631).
             .catch(err => { if (err && err.transient) { lost = true; e.failedAt = Date.now(); } })
-            .finally(() => { if (!lost) e.at = Date.now(); e.promise = null; _trvRepaint(); _trvBadge(); });
+            .finally(() => { if (!lost) e.at = Date.now(); e.promise = null; _trvRepaint(); _trvBadge();
+                // The client's Month, Week and Trials name a waiting card from this read too (190 _calWaitsOn): drawn again when it moved.
+                if (moved && _isClientLink && ['month', 'week', 'trials'].includes(calState.view)) { try { _calRenderBody({ preserveScroll: true }); } catch (err) {} }
+            });
         return e.promise;
     }
     const _trvLive = v => v.status !== 'dropped';
