@@ -1,0 +1,311 @@
+// studio_action "work_items" (read) and "card_edit" (change): the Production work items behind a client's cards (the
+// video, the thumbnail and so on), by the same writes the SyncView Production page makes, through production-write.
+//   assignee      assign, or unassign ("unassigned")
+//   status        move to another status
+//   due           set or clear the due date
+//   title         rename
+//   description   the brief
+//   labels        add, remove or set
+//   links         the finished file, the raw footage folder, the delivery folder
+// Not here, on purpose: comments on a card (kept out by the owner), creating a card (Production refuses it; posts are made
+// from the Calendar's Create Post) and archiving or restoring (a Calendar card write, a separate piece).
+//
+// Safety, in order: a switch (fp_settings key card_edit_enabled, off when false), at most MAX_ITEMS items a call, a
+// preview of old and new values that saves nothing, and a save only when the same call is repeated with confirm true and
+// the preview's check code (so every item must still read as it did in the preview). The gateway's own rules and its
+// conflict answer stay in force: a conflict is reported, never forced. Every saved item comes back with an undo list that
+// puts the old values back in one call.
+//
+// Plain JavaScript with no Deno parts, so a unit test can run it. deps:
+//   allowed()           -> true or false
+//   findClient(query)   -> { plan?: { client_slug, client_name }, choices?: string[] }
+//   items(slug)         -> the client's work item rows { id, team, kind, title, status, assignee_id, due_date, updated_at, batch_id, card_id }
+//   item(id)            -> one full row (adds brief, file_url, client_slug) or null
+//   batch(id)           -> { id, updated_at, footage_folder_url, delivery_folder_url } or null
+//   members()           -> team_members rows { id, name, role, team, active }
+//   labels(slug, id)    -> { status, json } from production-write labels_read
+//   post(body)          -> { status, json } for a POST to production-write
+//   id()                -> a short random id
+//   record(row)         -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
+import { checkCode } from "./calendaredit.mjs";
+import { nameOfTitle, renameTitle } from "../_shared/title-name-rule.mjs";
+
+const clean = (v) => String(v == null ? "" : v).trim();
+export const MAX_ITEMS = 25;
+export const MAX_BRIEF = 8000;
+export const MAX_TITLE = 200;
+
+// Kept equal to DELIVERABLE_STATUSES in production-write/policy.mjs (a test pins them together).
+export const STATUSES = ["triage", "backlog", "todo", "in_progress", "smm_approval", "alfred_review", "rocio_approval", "kasper_approval", "client_approval", "tweak", "approved", "scheduled", "posted", "canceled", "duplicate"];
+const STATUS_LABEL = { triage: "Triage", backlog: "Backlog", todo: "To do", in_progress: "In progress", smm_approval: "SMM approval", alfred_review: "Alfred review", rocio_approval: "Rocio approval", kasper_approval: "Kasper approval", client_approval: "Client approval", tweak: "Tweaks needed", approved: "Approved", scheduled: "Scheduled", posted: "Posted", canceled: "Canceled", duplicate: "Duplicate" };
+const STATUS_ALIAS = { tweaks: "tweak", tweaks_needed: "tweak", tweak_needed: "tweak", to_do: "todo", inprogress: "in_progress", cancelled: "canceled" };
+export const statusLabel = (s) => STATUS_LABEL[s] || clean(s) || "none";
+export function statusKey(raw) {
+  const k = clean(raw).toLowerCase().replace(/[\s-]+/g, "_");
+  const key = STATUS_ALIAS[k] || k;
+  return STATUSES.includes(key) ? key : "";
+}
+const NONE = new Set(["unassigned", "none", "nobody", "no one", "no-one", "clear", "off", ""]);
+const LINK_SLOTS = { final_file: { op: "attachment", label: "Finished file" }, raw_footage: { op: "batch_asset", slot: "raw_footage", col: "footage_folder_url", label: "Raw footage folder" }, delivery_folder: { op: "batch_asset", slot: "delivery_folder", col: "delivery_folder_url", label: "Delivery folder" } };
+const cut = (t, n) => { const x = clean(t).replace(/\s+/g, " "); return x.length > n ? x.slice(0, n) + "..." : x; };
+const day = (v) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(clean(v)); return m ? m[1] : ""; };
+
+// Plain words for the writer's refusal codes.
+const CODE_TEXT = {
+  write_conflict: "someone changed this card first; read it again and retry",
+  operation_forbidden: "SyncView does not allow this change on that card",
+  assignee_role_incompatible: "that person's role does not fit this kind of work",
+  assignee_out_of_scope: "that person is not an eligible assignee for this card's team",
+  assignee_scope_forbidden: "SyncView does not allow changing who this is assigned to",
+  invalid_artifact_url: "that link is not one SyncView accepts for this slot",
+  cas_required: "the card's version was missing; read it again and retry",
+  team_is_linear_authoritative: "this team is read-only in SyncView right now",
+};
+const why = (r) => { const c = clean(r && r.error); return CODE_TEXT[c] ? `${CODE_TEXT[c]} (${c})` : c || "no answer"; };
+
+const personName = (members, id) => { const m = (members || []).find((x) => clean(x.id) === clean(id)); return m ? clean(m.name) : id ? "(someone not on the roster)" : "Unassigned"; };
+
+// The work items of one client, so the right id can be picked for card_edit. Read only.
+export async function workItems(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (!(await deps.allowed())) return "Not allowed: card editing is switched off.";
+  const query = clean(a.client);
+  if (!query) return "Give the client's name.";
+  const found = await deps.findClient(query);
+  if (!found.plan) return `Which client? ${found.choices && found.choices.length ? "Options: " + found.choices.join(", ") : "No match."}`;
+  const slug = found.plan.client_slug;
+  const [rows, members] = await Promise.all([deps.items(slug), deps.members()]);
+  const wantStatus = clean(a.status) ? statusKey(a.status) : "";
+  if (clean(a.status) && !wantStatus) return `status must be one of: ${STATUSES.join(", ")}.`;
+  const who = clean(a.assignee).toLowerCase();
+  const kind = clean(a.kind).toLowerCase();
+  const team = clean(a.team).toLowerCase();
+  let list = (rows || []).filter((r) => (!wantStatus || clean(r.status) === wantStatus) && (!kind || clean(r.kind).toLowerCase() === kind) && (!team || clean(r.team).toLowerCase() === team));
+  if (who) list = list.filter((r) => (NONE.has(who) ? !clean(r.assignee_id) : personName(members, r.assignee_id).toLowerCase().includes(who)));
+  const total = list.length;
+  const limit = Math.max(1, Math.min(100, Number(a.limit) || 40));
+  const offset = Math.max(0, Number(a.offset) || 0);
+  list = list.slice(offset, offset + limit);
+  const teams = new Set((rows || []).map((r) => clean(r.team)).filter(Boolean));
+  return JSON.stringify({
+    client: found.plan.client_name || slug,
+    total,
+    shown: list.length,
+    next_offset: offset + list.length < total ? offset + list.length : null,
+    items: list.map((r) => ({ id: r.id, title: clean(r.title), kind: clean(r.kind), team: clean(r.team), status: statusLabel(clean(r.status)), assignee: personName(members, r.assignee_id), due: day(r.due_date) || null, card_id: clean(r.card_id) || null })),
+    people: (members || []).filter((m) => m.active === true && teams.has(clean(m.team))).map((m) => ({ name: clean(m.name), team: clean(m.team), role: clean(m.role) })),
+    statuses: STATUSES.map((s) => STATUS_LABEL[s]),
+  }, null, 2);
+}
+
+function pickPerson(members, raw, team) {
+  const q = clean(raw).toLowerCase();
+  if (NONE.has(q)) return { id: "" };
+  const pool = (members || []).filter((m) => m.active === true && clean(m.team).toLowerCase() === clean(team).toLowerCase());
+  const exact = pool.filter((m) => clean(m.name).toLowerCase() === q);
+  const hits = exact.length ? exact : pool.filter((m) => clean(m.name).toLowerCase().split(/\s+/)[0] === q);
+  if (hits.length === 1) return { id: clean(hits[0].id), name: clean(hits[0].name) };
+  if (!hits.length) return { error: `nobody called "${clean(raw)}" on the ${team} team. Active: ${pool.map((m) => clean(m.name)).join(", ") || "none"}` };
+  return { error: `"${clean(raw)}" matches more than one person (${hits.map((m) => clean(m.name)).join(", ")}); use the full name` };
+}
+
+// One item's plan: the steps to run (each a gateway change) plus text for the preview, or an error.
+async function planItem(deps, ask, members) {
+  const id = clean(ask && ask.id);
+  if (!id) return { error: "every entry needs the work item's id (from work_items)" };
+  const row = await deps.item(id);
+  if (!row) return { id, error: "no such work item" };
+  const steps = [];
+  const lines = [];
+  const warn = [];
+  const undo = { id };
+  const fields = ["assignee", "status", "due", "title", "description", "labels", "links"].filter((k) => ask[k] !== undefined);
+  if (!fields.length) return { id, error: "nothing to change (give assignee, status, due, title, description, labels or links)" };
+
+  if (ask.assignee !== undefined) {
+    const p = pickPerson(members, ask.assignee, row.team);
+    if (p.error) return { id, error: p.error };
+    if (p.id !== clean(row.assignee_id)) {
+      steps.push({ op: "assignee", set: { assignee_id: p.id } });
+      lines.push(`Assigned to: ${personName(members, row.assignee_id)} -> ${p.id ? p.name : "Unassigned"}`);
+      undo.assignee = clean(row.assignee_id) ? personName(members, row.assignee_id) : "unassigned";
+    }
+  }
+  if (ask.status !== undefined) {
+    const s = statusKey(ask.status);
+    if (!s) return { id, error: `"${clean(ask.status)}" is not a status. Use one of: ${STATUSES.map((x) => STATUS_LABEL[x]).join(", ")}` };
+    if (s !== clean(row.status)) {
+      steps.push({ op: "status", set: { status: s }, expected_status: clean(row.status) });
+      lines.push(`Status: ${statusLabel(clean(row.status))} -> ${statusLabel(s)}`);
+      undo.status = clean(row.status);
+      if (s === "tweak") warn.push("Tweaks needed can send the video on to the Edit Bot");
+      if (s === "client_approval") warn.push("the client can see and act on it at Client approval");
+      if (["approved", "scheduled", "posted"].includes(s)) warn.push(`${statusLabel(s)} is a finished state`);
+    }
+  }
+  if (ask.due !== undefined) {
+    const raw = clean(ask.due);
+    const d = NONE.has(raw.toLowerCase()) ? "" : day(raw);
+    if (raw && !NONE.has(raw.toLowerCase()) && !d) return { id, error: `"${raw}" is not a date (use 2026-12-24, or "clear")` };
+    if (d !== day(row.due_date)) {
+      steps.push({ op: "due", set: { due_date: d } });
+      lines.push(`Due: ${day(row.due_date) || "none"} -> ${d || "none"}`);
+      undo.due = day(row.due_date) || "clear";
+    }
+  }
+  if (ask.title !== undefined) {
+    // production-write takes the NAME part and builds the title (Video 3 + "final" = "Video 3 \u2014 final"), by the shared
+    // rule: we preview the title it will make, and the undo sends the old name back (empty for a bare "Video 3").
+    const r = renameTitle(row.title, ask.title);
+    if (!r.ok) return { id, error: `that name cannot be used (${r.reason})` };
+    if (r.changed) {
+      steps.push({ op: "title", set: { name: String(ask.title) } });
+      lines.push(`Title: "${cut(row.title, 80)}" -> "${cut(r.title, 80)}"`);
+      undo.title = nameOfTitle(row.title);
+    }
+  }
+  if (ask.description !== undefined) {
+    const t = String(ask.description == null ? "" : ask.description);
+    if (t.length > MAX_BRIEF) return { id, error: `the brief is longer than ${MAX_BRIEF} characters` };
+    if (t.trim() !== clean(row.brief)) {
+      steps.push({ op: "description", set: { description: t } });
+      lines.push(`Brief: "${cut(row.brief, 100)}" -> "${cut(t, 100)}"`);
+      undo.description = String(row.brief == null ? "" : row.brief);
+    }
+  }
+  if (ask.labels !== undefined) {
+    const L = ask.labels && typeof ask.labels === "object" && !Array.isArray(ask.labels) ? ask.labels : null;
+    if (!L || !(Array.isArray(L.add) || Array.isArray(L.remove) || Array.isArray(L.set))) return { id, error: "labels must be { add: [names], remove: [names] } or { set: [names] }" };
+    const r = await deps.labels(clean(row.client_slug), id);
+    const j = (r && r.json) || {};
+    if (!r || r.status < 200 || r.status >= 300 || j.ok !== true || !Array.isArray(j.catalog)) return { id, error: `could not read the label list (${why(j)})` };
+    const nameOf = (e) => clean(e.name || e.label || e.title);
+    const byName = new Map(j.catalog.map((e) => [nameOf(e).toLowerCase(), e]));
+    const cur = new Set((j.selected_label_ids || []).map(clean));
+    const find = (n) => byName.get(clean(n).toLowerCase());
+    for (const n of [...(L.add || []), ...(L.remove || []), ...(L.set || [])]) if (!find(n)) return { id, error: `no label called "${clean(n)}". Labels: ${j.catalog.map(nameOf).filter(Boolean).join(", ")}` };
+    let next = L.set ? new Set(L.set.map((n) => clean(find(n).id))) : new Set(cur);
+    for (const n of L.add || []) next.add(clean(find(n).id));
+    for (const n of L.remove || []) next.delete(clean(find(n).id));
+    const same = next.size === cur.size && [...next].every((x) => cur.has(x));
+    if (!same) {
+      const nm = (set) => [...set].map((x) => nameOf(j.catalog.find((e) => clean(e.id) === x) || {}) || x).sort().join(", ") || "none";
+      steps.push({ op: "labels", set: { label_ids: [...next], ...(j.catalog_version ? { catalog_version: j.catalog_version } : {}) } });
+      lines.push(`Labels: ${nm(cur)} -> ${nm(next)}`);
+      undo.labels = { set: [...cur].map((x) => nameOf(j.catalog.find((e) => clean(e.id) === x) || {}) || x) };
+    }
+  }
+  if (ask.links !== undefined) {
+    const L = ask.links && typeof ask.links === "object" && !Array.isArray(ask.links) ? ask.links : null;
+    if (!L) return { id, error: "links must be { final_file, raw_footage, delivery_folder } with a web address (or \"clear\") for each you change" };
+    let batch = null;
+    undo.links = {};
+    for (const key of Object.keys(L)) {
+      const slot = LINK_SLOTS[key];
+      if (!slot) return { id, error: `links has no "${key}". Use final_file, raw_footage or delivery_folder` };
+      const raw = clean(L[key]);
+      const url = NONE.has(raw.toLowerCase()) ? "" : raw;
+      if (url && !/^https:\/\/\S+$/i.test(url)) return { id, error: `${slot.label}: give a full https:// address, or "clear"` };
+      if (slot.op === "attachment") {
+        if (url !== clean(row.file_url)) {
+          steps.push({ op: "attachment", set: { file_url: url } });
+          lines.push(`${slot.label}: ${cut(row.file_url, 70) || "none"} -> ${cut(url, 70) || "none"}`);
+          undo.links[key] = clean(row.file_url) || "clear";
+        }
+      } else {
+        batch = batch || (clean(row.batch_id) ? await deps.batch(clean(row.batch_id)) : null);
+        if (!batch) return { id, error: `${slot.label}: this work item has no post folder row to hold it` };
+        const old = clean(batch[slot.col]);
+        if (url !== old) {
+          steps.push({ op: "batch_asset", entity: "batch", target: clean(batch.id), batchUpdated: clean(batch.updated_at), set: { slot: slot.slot, url } });
+          lines.push(`${slot.label}: ${cut(old, 70) || "none"} -> ${cut(url, 70) || "none"} (shared by every part of the post)`);
+          undo.links[key] = old || "clear";
+        }
+      }
+    }
+    if (!Object.keys(undo.links).length) delete undo.links;
+  }
+  if (!steps.length) return { id, row, steps, lines: ["No change: it already reads that way"], warn, undo: null, unchanged: true };
+  return { id, row, steps, lines, warn, undo };
+}
+
+function checkParts(plans) {
+  return plans.map((p) => [p.id, p.row && p.row.updated_at, p.row && p.row.status, p.row && p.row.assignee_id, p.row && p.row.due_date, p.row && p.row.title, p.row && String(p.row.brief || "").length, p.row && p.row.file_url, p.steps.map((s) => [s.op, s.set, s.batchUpdated])]);
+}
+
+export async function cardEdit(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (!(await deps.allowed())) return { saved: false, error: "Not allowed: card editing is switched off. Nothing was saved." };
+  const query = clean(a.client);
+  if (!query) return { saved: false, error: "Give the client's name. Nothing was saved." };
+  const asks = Array.isArray(a.changes) ? a.changes : [];
+  if (!asks.length) return { saved: false, error: "Give changes: a list of { id, assignee, status, due, title, description, labels, links } (id from work_items; give only what you change). Nothing was saved." };
+  if (asks.length > MAX_ITEMS) return { saved: false, error: `At most ${MAX_ITEMS} items per call (you gave ${asks.length}). Nothing was saved.` };
+  const found = await deps.findClient(query);
+  if (!found.plan) return { saved: false, error: `Which client? ${found.choices && found.choices.length ? "Options: " + found.choices.join(", ") : "No match."} Nothing was saved.` };
+  const slug = found.plan.client_slug;
+  const members = await deps.members();
+  const plans = [];
+  const seen = new Set();
+  const problems = [];
+  for (const ask of asks) {
+    const id = clean(ask && ask.id);
+    if (id && seen.has(id)) return { saved: false, error: `Item ${id} is listed twice. Nothing was saved.` };
+    seen.add(id);
+    const p = await planItem(deps, ask || {}, members);
+    if (p.row && clean(p.row.client_slug) !== slug) { problems.push({ id, error: "that work item belongs to a different client" }); continue; }
+    if (p.error) problems.push({ id: p.id || id, error: p.error }); else plans.push(p);
+  }
+  if (problems.length) return { saved: false, error: "Nothing was saved: " + problems.length + " of " + asks.length + " could not be planned. Fix these and ask again.", problems };
+  const real = plans.filter((p) => !p.unchanged);
+  const check = checkCode(checkParts(real));
+  const preview = plans.map((p) => ({ id: p.id, title: cut(p.row.title, 80), changes: p.lines, ...(p.warn.length ? { warning: p.warn.join("; ") } : {}) }));
+  if (a.confirm !== true) {
+    if (!real.length) return { saved: false, preview, note: "Nothing would change." };
+    return { saved: false, preview, check, next: `Nothing is saved yet. To save these ${real.length} item(s), repeat the same call with confirm true and check "${check}".` };
+  }
+  if (!real.length) return { saved: false, note: "Nothing to change: every item already reads that way." };
+  if (clean(a.check) !== check) return { saved: false, error: "The check code does not match: an item changed since the preview, or the call is different. Nothing was saved. Preview again.", preview, check };
+
+  const results = [];
+  let okItems = 0;
+  const undoList = [];
+  const batchClock = new Map(); // the latest version of each post folder row, so two folder writes do not conflict with each other
+  for (const p of real) {
+    const out = { id: p.id, title: cut(p.row.title, 80), steps: [], saved: true };
+    let updated = clean(p.row.updated_at);
+    for (const s of p.steps) {
+      const body = s.op === "batch_asset"
+        ? { operation: "batch_asset", surface: "production", entity: "batch", id: s.target, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: batchClock.get(s.target) || s.batchUpdated, ...s.set }
+        : { operation: s.op, surface: "production", entity: "deliverable", id: p.id, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: updated, ...(s.expected_status ? { expected_status: s.expected_status } : {}), ...s.set };
+      let r;
+      try { r = await deps.post(body); } catch (e) { r = { status: 0, json: { error: clean(e && e.message) || "no answer" } }; }
+      const j = (r && r.json) || {};
+      const ok = r && r.status >= 200 && r.status < 300 && j.ok === true && j.native_committed === true;
+      out.steps.push({ change: s.op === "batch_asset" ? s.set.slot : s.op, ok, ...(ok ? {} : { error: why(j) }) });
+      if (!ok) { out.saved = false; out.stopped = "The later changes for this item were not tried."; break; }
+      if (s.op === "batch_asset") {
+        let t = clean(j.batch && j.batch.updated_at);
+        if (!t) { const b = await deps.batch(s.target); t = clean(b && b.updated_at); }
+        if (t) batchClock.set(s.target, t);
+        continue;
+      }
+      if (j.row && clean(j.row.updated_at)) updated = clean(j.row.updated_at);
+      else { const again = await deps.item(p.id); if (again) updated = clean(again.updated_at); }
+    }
+    if (out.saved) okItems++;
+    else if (out.steps.some((x) => x.ok)) out.partly = "Some changes for this item did save; see steps.";
+    if (out.steps.some((x) => x.ok) && p.undo) undoList.push(p.undo);
+    results.push(out);
+  }
+  const summary = real.map((p, i) => `${cut(p.row.title, 40)}: ${p.lines.join("; ")}${results[i].saved ? "" : " (FAILED)"}`).join(" | ");
+  if (typeof deps.record === "function") { try { await deps.record({ client: slug, summary: `[card_edit] ${summary}`.slice(0, 3000), ok: okItems === real.length }); } catch (_e) { /* the log never breaks the answer */ } }
+  return {
+    saved: okItems === real.length,
+    items_saved: okItems,
+    items_failed: real.length - okItems,
+    results,
+    saved_as: "SyncView shows these changes under the review bot's name; SyncMate's activity log records who asked.",
+    ...(undoList.length ? { undo: { changes: undoList, how: "To put it back, call card_edit with this changes list (preview first, then confirm). Status moves back only if SyncView allows that move." } } : {}),
+  };
+}

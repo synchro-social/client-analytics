@@ -1600,7 +1600,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2444,6 +2444,63 @@ function reviewDecideDeps(member: string) {
       });
       return { status: r.status, json: await r.json().catch(() => ({})) };
     },
+  };
+}
+
+// studio_action "work_items" and "card_edit" (cardedit.mjs): Production work item changes through production-write with the
+// SMM role key, written as the review bot's roster row (production-write only takes a person on the roster, and an editor's
+// own row would not fit the SMM key). Open to the whole team, by the same rule as Frame (frameAccessFor); the asking person
+// stays in hf_activity. fp_settings key card_edit_enabled switches it off when its value is false (or "off"); no row means on.
+async function cardEditOn(): Promise<boolean> {
+  try {
+    const v = await fpSetting("card_edit_enabled");
+    const x = v && typeof v === "object" && !Array.isArray(v) && "enabled" in (v as JsonMap) ? (v as JsonMap).enabled : v;
+    return !(x === false || (typeof x === "string" && /^(off|false|no|0)$/i.test(x.trim())));
+  } catch (_e) { return false; }
+}
+
+function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<boolean>) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  const ITEM = "id,client_slug,team,kind,title,brief,status,assignee_id,due_date,file_url,batch_id,card_id,updated_at";
+  const call = async (body: JsonMap) => {
+    const actor = String(await fpSetting("review_bot_actor") || "").trim();
+    if (!actor) return { status: 503, json: { ok: false, error: "review_bot_actor is not set" } };
+    const r = await fetch(supabaseUrl + "/functions/v1/production-write", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-source": "calendar", "x-syncview-traffic": "automation" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+    });
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  };
+  return {
+    allowed: async () => !!roleKey && (await cardEditOn()) && (await allowedFor()),
+    findClient: (q: string) => findClient(db(), q),
+    items: async (slug: string) => {
+      const { data, error } = await db().from("deliverables").select("id,team,kind,title,status,assignee_id,due_date,card_id,updated_at").eq("client_slug", slug).order("created_at", { ascending: false }).limit(1000);
+      if (error) throw new Error(`Could not read the work items: ${error.message}`);
+      return data || [];
+    },
+    item: async (id: string) => {
+      const { data, error } = await db().from("deliverables").select(ITEM).eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the work item: ${error.message}`);
+      return data;
+    },
+    batch: async (id: string) => {
+      const { data, error } = await db().from("batches").select("id,updated_at,footage_folder_url,delivery_folder_url").eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the post folders: ${error.message}`);
+      return data;
+    },
+    members: async () => {
+      const { data, error } = await db().from("team_members").select("id,name,role,team,active").limit(500);
+      if (error) throw new Error(`Could not read the team: ${error.message}`);
+      return data || [];
+    },
+    labels: (slug: string, id: string) => call({ action: "labels_read", surface: "production", id, client_slug: slug }),
+    post: (body: JsonMap) => call(body),
+    id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
+    record: async (row: JsonMap) => { await writeActivity({ member_name: member, who: typeof who === "string" ? who.slice(0, 40) : null, tool: "card_edit", client: row.client, summary: String(row.summary || "").slice(0, 3000), ok: row.ok === true, error: row.ok === true ? null : "not all saved" }); },
   };
 }
 
