@@ -33,7 +33,7 @@ export async function vault(deps, actionName, args) {
   // The vault only knows clients by their slug. People type the normal name, so when the vault does not know the
   // client, look the name up and ask once more. A name it already knows is never changed.
   if (NOT_KNOWN.test(got.why || "") && typeof deps.findClient === "function") {
-    const fix = await withSlug(deps, body, actionName === "vault_delete");
+    const fix = await withSlug(deps, body, WRITES.has(actionName));
     if (fix.ask) return fix.ask;
     if (fix.body) got = await send(deps, pass, fix.body);
   }
@@ -44,10 +44,12 @@ export async function vault(deps, actionName, args) {
 
 // The vault's own words when the client part of a call is not a slug it has.
 const NOT_KNOWN = /unknown client slug|need client and area|bad path/i;
+// These change a client's files, so they only follow a full match of the name.
+const WRITES = new Set(["vault_save", "vault_upload_link", "vault_link_videos", "vault_delete"]);
 const squash = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // { body } with the client's slug in place of the name, { ask } when several clients fit, {} when nothing better is known.
-// A delete only follows a full match of the name, never a partial one.
+// exactOnly: a partial name is asked about, never followed.
 async function withSlug(deps, body, exactOnly) {
   const path = /^clients\/([^/]+)\/(.+)$/.exec(String(body.path || ""));
   const typed = String(body.client || (path && path[1]) || "").trim();
@@ -55,7 +57,7 @@ async function withSlug(deps, body, exactOnly) {
   let hit;
   try { hit = await deps.findClient(typed); } catch { return {}; }
   if (!hit || !hit.slug) return hit && hit.choices && hit.choices.length ? { ask: `Which client? Options: ${hit.choices.join(", ")}` } : {};
-  if (exactOnly && squash(typed) !== squash(hit.slug) && squash(typed) !== squash(hit.name)) return {};
+  if (exactOnly && squash(typed) !== squash(hit.slug) && squash(typed) !== squash(hit.name)) return { ask: `Which client? "${typed.slice(0, 60)}" is not a full name. Did you mean ${hit.name}? Nothing was changed; call again with the full name.` };
   if (hit.slug === typed) return {};
   return { body: { ...body, ...(body.client ? { client: hit.slug } : {}), ...(path ? { path: `clients/${hit.slug}/${path[2]}` } : {}) } };
 }
