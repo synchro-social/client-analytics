@@ -50,8 +50,11 @@ import {
   _calShowApprovedAfterTweaks, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve } from './185-client-review-queue.js';
-import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
-import { _isClientLink } from './260-production-refresh-boot.js';
+import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments, _prodSendWaitingComment } from './230-production-create-comments.js';
+import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
+import { _prodState } from './210-production-state-writes.js';
+import { sxrState } from './270-samples-model.js';
+import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
@@ -2357,6 +2360,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         id = String(id || '');
         if (!id || _isClientLink) return '';
         if (_calStaffNames) return _calStaffNames.get(id) || '';
+        // Your own note says your name from the first moment, before the roster is read.
+        try {
+            const me = (_syncviewStaffIdentityForHeaders() || {}).member;
+            if (me && String(me.id) === id && me.name) { _calStaffNamesRead(); return String(me.name); }
+        } catch (e) {}
+        _calStaffNamesRead();
+        return '';
+    }
+    function _calStaffNamesRead() {
         if (!_calStaffNamesLoading) {
             _calStaffNamesLoading = true;
             Promise.resolve().then(() => _syncviewStaffRoster()).then(rows => {
@@ -2364,7 +2376,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 try { window.dispatchEvent(new Event('sv-staff-names')); } catch (e) {}
             }).catch(() => { _calStaffNamesLoading = false; });
         }
-        return '';
     }
     function _calNoteAuthorName(c, fallback) {
         c = c || {};
@@ -2410,7 +2421,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     const _noteOutboxChains = new Map();
     function _noteOutboxOwner() {
         try {
-            if (_isClientLink) return 'client:' + calClientSlug(calState.client);
+            if (_isClientLink) return 'client:' + calClientSlug(calState.client || (sxrState && sxrState.client));
             return 'staff:' + (_calCurrentAuthorId() || _calCurrentAuthor() || '');
         } catch (e) { return ''; }
     }
@@ -2504,6 +2515,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
         try { _calReviewRepaintCard(pid); } catch (e) {}
         try { _calRefreshCommentsBtn(pid); } catch (e) {}
+        try { if (_sxrOpenCommentsPid === pid) _sxrRedrawNotes(pid); } catch (e) {}
+        try { if (String(_prodState.openId || '') === pid && document.getElementById('prodRoot')) _prodRender(); } catch (e) {}
         try { window.dispatchEvent(new CustomEvent('sv-note-outbox', { detail: { pid } })); } catch (e) {}
     }
     /* Staff: the card's comments are linked to production. A client link: the
@@ -2552,7 +2565,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                    id it already has. The card-row-only save left it with no
                    production row, so the note showed in review but not in Notes,
                    and typing it again there made a second copy under a new id. */
-                if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
+                if (entry.surface === 'prod') ok = await _prodSendWaitingComment(entry);
+                else if (entry.surface === 'sxr') ok = await _sxrSendWaitingNote(entry);
+                else if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
                 else {
                     if (entry.surface === 'msg' && typeof window._msgBeforeNoteSend === 'function') await window._msgBeforeNoteSend(entry);
                     await _calWaitNotesLoaded(pid, entry);
@@ -2569,7 +2584,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 }
             } catch (e) { ok = false; error = _writeUiFailureSentence(e); }
             if (!ok && !error) {
-                const post = calState.posts.find(p => p.id === pid);
+                const post = (entry.surface === 'sxr' ? sxrState : calState).posts.find(p => p.id === pid);
                 error = (post && post._saveError) || 'It did not reach the server.';
             }
             if (ok) {
