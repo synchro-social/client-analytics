@@ -253,12 +253,17 @@ async function openClientMonth(browser, origin, { width, height }) {
       await carPill.locator('.cal-status-approved').waitFor({ timeout: 10000 });
       ok(await carPill.locator('.cal-status-approved').count() === 1, 'staff: an approved carousel shows Approved on Month');
       ok(await page.locator('.cal-month-pill', { hasText: 'Plain picture no video' }).locator('.cal-status').count() === 0, 'staff: a plain card still owing its video shows no badge');
+      // The fixture cards sit on fixed days of the month, so open Week on the week that holds them (a Week view
+      // that opens on today's week finds nothing when today is past the 13th; it failed on 21 Dec 2026).
+      const openFixtureWeek = () => page.evaluate(iso => { calState.weekCursor = _calIsoMondayOf(new Date(iso + 'T12:00:00')); _calRenderBody(); }, monthDay(10));
       await setApproved('week');
+      await openFixtureWeek();
       await page.waitForSelector('.cal-week-card', { timeout: 10000 });
       for (let i = 0; i < 6 && !await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).count(); i++) { await page.locator('.cal-nav-btn').last().click().catch(() => {}); await page.waitForTimeout(200); }
       await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).locator('.cal-status-approved').waitFor({ timeout: 10000 });
       ok(true, 'staff: an approved carousel shows Approved on Week');
       await setView('week');
+      await openFixtureWeek();
       await page.waitForSelector('.cal-week-card', { timeout: 10000 });
       for (let i = 0; i < 6 && !await page.locator('.cal-week-card-thumb .sv-car-mini').count(); i++) { await page.locator('.cal-nav-btn').last().click().catch(() => {}); await page.waitForTimeout(200); }
       ok(await page.locator('.cal-week-card-thumb .sv-car-mini').count() >= 1, 'staff: Week shows the count chip');
