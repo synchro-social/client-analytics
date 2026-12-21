@@ -1379,6 +1379,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const TRL_SHORT = { 'In Progress': 'In prog.', 'For SMM Approval': 'SMM', 'Kasper Approval': 'Kasper', 'Client Approval': 'Client', 'Tweaks Needed': 'Tweaks', 'Approved': 'OK',
         'on trial': 'Trial', 'dropped': 'Dropped', 'lost': 'Not chosen', 'winner': 'Winner', 'no clear winner': 'No winner' };
     const TRL_PART_NAME = { video: 'video', thumbnail: 'thumbnail', caption: 'caption' };
+    /* A Posted card reads Posted on its parts, as a normal card does (Juani, 21 Dec 2026). A version's own word stops at
+       Approved (Posted is the card's), so this is how the part reads only: nothing is stored. A version on trial keeps
+       its own word, "Trial", and a dropped version stays as it was. */
+    const _trlPartPosted = (post, v, word) => word === 'Approved' && !!post && String(post.video_status || '') === 'Posted'
+        && !['dropped', 'lost', 'winner', 'on trial'].includes(v.status);
     function _trlV2CardOn(post, shape) {
         return !!post && !_isClientLink && _trlTabsOn(post, shape) && shape.rules === 'v2' && svTrialRouted(post);
     }
@@ -1823,10 +1828,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Juan, 25 Nov: a version out on trial reads "Trial", in a colour of its own, where an approved part read
             // "Approved" and looked like a post that had not started (the menu still sets the real status).
             const onTrial = sel.status === 'on trial' && word === 'Approved';
-            const shown = onTrial ? 'Trial' : word;
+            const posted = _trlPartPosted(post, sel, word);
+            const shown = onTrial ? 'Trial' : posted ? 'Posted' : word;
             const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({}, sel, { card_status: word })) && !['dropped', 'lost', 'winner'].includes(sel.status);
             const urgent = pingOnPill && word === 'Kasper Approval';
-            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(word)) + '"'
+            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(shown)) + '"'
                 + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
                 + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
                 + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
@@ -1840,8 +1846,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const cells = TRL_PARTS.map(([part, label]) => {
                 const word = _trlPartWord(v, part), borrowed = _trlInherits(shape, v, part);
                 const onTrial = v.status === 'on trial' && word === 'Approved';
-                return '<td data-l="' + _calEscAttr(onTrial ? 'on-trial' : _calStatusSlug(word)) + '" data-tip="' + _calEscAttr(label + ': ' + (onTrial ? 'Trial' : word) + (borrowed ? ' (follows Version A)' : '')) + '">'
-                    + _calEsc(onTrial ? 'Trial' : (TRL_SHORT[word] || word)) + (borrowed ? '<span class="trl-grid-a">·A</span>' : '') + '</td>';
+                const shown = onTrial ? 'Trial' : _trlPartPosted(post, v, word) ? 'Posted' : word;
+                return '<td data-l="' + _calEscAttr(onTrial ? 'on-trial' : _calStatusSlug(shown)) + '" data-tip="' + _calEscAttr(label + ': ' + shown + (borrowed ? ' (follows Version A)' : '')) + '">'
+                    + _calEsc(onTrial ? 'Trial' : (TRL_SHORT[shown] || shown)) + (borrowed ? '<span class="trl-grid-a">·A</span>' : '') + '</td>';
             }).join('');
             const life = v.client_pass_at ? 'Client: not this one' : v.status === 'on trial' ? 'Trial' : '';
             const vl = _calEscAttr(v.letter);
@@ -3603,9 +3610,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const link = _trlCmpLink(post, shape, v);
         const bars = TRL_PARTS.map(([part, label, dot]) => {
             const word = _trlPartWord(v, part), onTrial = v.status === 'on trial' && word === 'Approved';
-            return '<div class="cal-fld-substatus-wrap trl-part"><span class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(word)) + '">'
+            const shown = onTrial ? 'Trial' : _trlPartPosted(post, v, word) ? 'Posted' : word;
+            return '<div class="cal-fld-substatus-wrap trl-part"><span class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(shown)) + '">'
                 + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
-                + '<span class="cal-fld-substatus-label">' + _calEsc(onTrial ? 'Trial' : word) + '</span></span></div>';
+                + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></span></div>';
         }).join('');
         return '<section class="trl-cmp-col" data-version="' + _calEscAttr(v.id || v.letter) + '" aria-label="Version ' + l + '">'
             + '<div class="trl-cmp-h" data-tone="' + _calEscAttr(tone) + '"><i class="trl-tab-d"></i><b>Version ' + _calEsc(v.letter) + '</b>'
