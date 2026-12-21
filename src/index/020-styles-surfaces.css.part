@@ -2743,6 +2743,17 @@
             font: inherit; font-size: 0.75rem; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; transition: background 0.12s, color 0.12s; }
         .cal-card-scrap > svg { width: 13px; height: 13px; flex: 0 0 auto; }
         .cal-card-scrap:hover { background: var(--dn); color: var(--err-solid-fg); }
+        /* Client's Month and Week: a small bin on hover; without a mouse the card's own box carries Scrap clip. */
+        .cal-mini-scrap { display: none; }
+        @media (hover: hover) and (pointer: fine) {
+            .cal-mini-scrap { position: absolute; top: 6px; right: 6px; z-index: 4; width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+                background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-secondary); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+            :is(.cal-month-pill, .cal-week-card):hover .cal-mini-scrap { opacity: 1; }
+            .cal-mini-scrap:hover { background: var(--dn); color: var(--err-solid-fg); }
+        }
+        .cal-mini-scrap > svg, .cal-preview-scrap > svg { width: 14px; height: 14px; flex: 0 0 auto; }
+        .cal-preview-foot .cal-preview-scrap { margin-right: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+        .cal-preview-foot:has(.cal-preview-scrap) .cal-btn { white-space: nowrap; }
         .cal-card-scrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-del:hover { background: var(--dn); color: var(--err-solid-fg); }
 
@@ -5917,6 +5928,7 @@
             html.boot-client .cal-tab-view .cal-preview-val a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; overflow-wrap: anywhere; }
             html.boot-client .cal-tab-view .cal-preview-foot { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
             html.boot-client .cal-tab-view .cal-preview-foot .cal-btn-primary { grid-column: 1 / -1; }
+            html.boot-client .cal-tab-view .cal-preview-foot .cal-preview-scrap { margin-right: 0; }
             html.boot-client .cal-tab-view .cal-comments-close,
             html.boot-client .cal-tab-view .cal-comments-send,
             html.boot-client .cal-tab-view .cal-comments-hist,

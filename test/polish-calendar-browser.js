@@ -310,7 +310,7 @@ async function previewKeys(page, source, label) {
     const client = await openClient(browser, origin, { flags: 'on', polish: true, unscheduled: 'approved', width: 1280, height: 800 });
     await client.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length);
     await client.page.evaluate(() => onCalViewChange('month'));
-    // The list starts folded on every screen since 21 Dec 2026 (OPEN_REPAIRS 840): opened once, it stays open below.
+    // The list starts folded on every screen since 21 Dec 2026 (OPEN_REPAIRS 841): opened once, it stays open below.
     await client.page.locator('.cal-notyet-tog').click();
     const picture = client.page.locator('.cal-notyet-list [data-preview-post="ru1"] img');
     await picture.scrollIntoViewIfNeeded();

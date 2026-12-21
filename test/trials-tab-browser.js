@@ -34,10 +34,12 @@ const cards = () => [
   card('p_only_undated', 'Only undated', 0, 'In Progress'), card('p_both', 'Trial and feed', 15, 'Client Approval'), card('p_ended', 'Ended trial', 16, 'Approved'),
   card('p_only_won', 'Only with winner', 17, 'Approved'), card('p_only_end', 'Only ended', 18, 'Approved'), card('p_only_scrap', 'Only scrapped', 19, 'N/A'),
   card('p_undated', 'Plain undated', 0, 'In Progress'), { id: 'p_cal_settings', client: SLUG, caption: JSON.stringify({ collab_mode: true }) }];
+// Clients answer a version, not the card: `asks` is one whose video waits on the client (its waits, as trial-reels answers).
+const asks = letter => Object.assign(v(letter, 'waiting'), { ready: true, waits: { smm: false, kasper: false, client: true }, parts: { video: 'Client Approval' } });
 const v = (letter, status) => ({ letter, status: status || 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
-const shape = extra => Object.assign({ enabled: true, winner_letter: null, versions: [v('A'), v('B')] }, extra);
-const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [v('A')] }), p_only_done: shape({ trial_only: true }),
-  p_only_undated: shape({ trial_only: true }), p_both: shape(), p_ended: shape({ trial_closed: true }),
+const shape = extra => Object.assign({ enabled: true, rules: 'v2', winner_letter: null, versions: [v('A'), v('B')] }, extra);
+const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [asks('A')] }), p_only_done: shape({ trial_only: true }),
+  p_only_undated: shape({ trial_only: true }), p_both: shape({ versions: [asks('A'), v('B')] }), p_ended: shape({ trial_closed: true }),
   p_only_won: shape({ trial_only: true, winner_letter: 'A', versions: [v('A', 'winner'), v('B')] }), p_only_end: shape({ trial_only: true, trial_closed: true }),
   p_only_scrap: shape({ trial_only: true }) });   // every part N/A: a client never sees it, not in Trials either (839)
 
@@ -51,6 +53,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await t.ctx.route('**/functions/v1/trial-reels', async route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
       const b = JSON.parse(route.request().postData() || '{}');
+      if (T.lags && T.lags.length && b.action === 'list') await sleep(T.lags.shift());
       if (T.delay) await sleep(T.delay);
       if (T.fail) return route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: '{"ok":false,"error":"fixture"}' });
       const body = b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map(c => [c, { cards: T.cards }])) }
@@ -107,6 +110,9 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
       L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
     ok(await t.page.evaluate(() => { const a = [...document.querySelectorAll('#calBody .cal-trials .cal-status')]; return a.length > 0 && a.every(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) <= e.offsetHeight / 3); }), L + ' trials: no label is a pill shape');
+    // The scrap bin (840) keeps its own rule here: a card running trial versions never has it.
+    const bins = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-mini-scrap')].map(e => e.closest('[data-preview-post]').dataset.previewPost).join(','));
+    ok(!/p_both|p_only_ok|p_only_wait|p_only_done|p_only_undated/.test(bins), L + ' trials: no scrap bin on a running trial (' + bins + ')');
     ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
     await shot(t, 'trials-' + width + '-' + flags);
     await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
@@ -126,6 +132,19 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
       T.fail = false; T.delay = 0;
     }
     ok(!t.errors.length, L + ': no page errors ' + t.errors.join(' | '));
+    await t.ctx.close();
+  }
+
+  // Month open while the review page's own read of the trials is the last to arrive: the label follows the versions, not the
+  // card's older status (review of PR 127).
+  {
+    T.lags = [300, 3000];
+    const state = cards(); state.find(c => c.id === 'p_both').video_status = state.find(c => c.id === 'p_both').graphic_status = state.find(c => c.id === 'p_both').caption_status = 'In Progress';
+    const t = await visit({ width: 1440, height: 900, flags: 'on', state: { cards: state, upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
+    await go(t, 'month'); await sleep(4500);
+    const said = await t.page.evaluate(() => { const e = document.querySelector('#calBody [data-preview-post="p_both"] .cal-status'); return e ? e.textContent : ''; });
+    ok(/Needs your OK/i.test(said) && !T.lags.length, 'client month, the review read last: a waiting version says Needs your OK (' + said + ')');
+    T.lags = [];
     await t.ctx.close();
   }
 
