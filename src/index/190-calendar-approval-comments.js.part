@@ -1051,6 +1051,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const sts = ['video', 'graphic', 'caption'].map(c => _calNormStatus(post[c + '_status'] || ''));
         return !sts.some(s => s === 'Scheduled' || s === 'Posted') && !_calClientScrapped(post);
     }
+    // The Month and Week shortcut, shown on hover. The mini card is itself a button, so this is a mouse-only span; keyboards
+    // and touch screens use Scrap clip in the box the card opens (openCalPreview).
+    const CLIENT_SCRAP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+    function _calClientScrapMiniHtml(p) {
+        return _calClientScrapOffered(p)
+            ? `<span class="cal-mini-scrap" aria-hidden="true" data-tip="Scrap this clip: you do not want it" onclick="event.stopPropagation();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}</span>` : '';
+    }
     function _calClientScrapAsk(pid, done) {
         if (!_calClientScrapOffered(calState.posts.find(p => p.id === pid))) return;
         showConfirm('Scrap this clip?',
@@ -1728,7 +1735,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 </div>
             </div>
             <div class="cal-preview-foot">
-                <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>
+                ${_calClientScrapOffered(p)
+                    ? `<button class="cal-btn cal-btn-secondary cal-preview-scrap" onclick="closeCalPreview();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}Scrap clip</button>`
+                    : '<button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>'}
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview();openCalComments('${_calEscAttr(p.id)}')">Notes${_calOpenCommentCount(p) ? ` · ${_calOpenCommentCount(p)} open` : ''}</button>
                 <button class="cal-btn cal-btn-primary" onclick="editInOrganizerFromPreview('${_calEscAttr(p.id)}')">Open in Sheet</button>
             </div>
@@ -5019,6 +5028,7 @@ function _calCaptionEditBodyHtml(c) {
         editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
+  _calClientScrapMiniHtml,
   _calClientScrapOffered,
   closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,

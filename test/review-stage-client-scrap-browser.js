@@ -90,6 +90,33 @@ async function run(browser, origin) {
     expect(left === 3, 'sheet: the scrapped card has left the Sheet (' + left + ' left)');
     await t.page.context().close();
   }
+  for (const [view, width] of [['month', 1440], ['week', 1440], ['month', 390]]) {
+    const label = view + ' ' + width;
+    console.log('--- ' + label + ' ---');
+    const today = new Date().toLocaleDateString('en-CA');
+    const t = await openBoard(browser, origin, { width, height: 900 }, st => {
+      st.cards.forEach(c => { if (c.id === 'rf1' || c.id === 'rf2') c.scheduled_date = today; });
+      const p = st.cards.find(c => c.id === 'rf2'); p.status = p.video_status = p.graphic_status = p.caption_status = 'Posted';
+    });
+    await t.page.evaluate(v => onCalViewChange(v), view); await sleep(1500);
+    const mini = id => t.page.locator('[data-preview-post="' + id + '"]').first();
+    expect(await mini('rf1').count() === 1 && await mini('rf2').locator('.cal-mini-scrap').count() === 0, label + ': a posted card has no bin');
+    const box = () => t.page.evaluate(() => document.querySelector('#calPreviewOverlay').classList.contains('open'));
+    if (width > 600) {
+      const bin = mini('rf1').locator('.cal-mini-scrap');
+      expect(await bin.evaluate(e => getComputedStyle(e).opacity) === '0', label + ': the bin is hidden until the mouse is on the card');
+      await mini('rf1').hover(); await sleep(300);
+      expect(await bin.evaluate(e => getComputedStyle(e).opacity) === '1', label + ': and shows on hover');
+      await checkScrap(t, label, 'rf1', async () => { await mini('rf1').hover(); await bin.click(); });
+      expect(!await box(), label + ': the bin does not open the card');
+    } else {
+      await checkScrap(t, label, 'rf1', async () => { await t.page.evaluate(() => openCalPreview('rf1')); await sleep(300); await t.page.locator('.cal-preview-scrap').click(); });
+      await t.page.evaluate(() => openCalPreview('rf2')); await sleep(300);
+      expect(await t.page.locator('.cal-preview-scrap').count() === 0, label + ': a posted card\'s box has no Scrap clip');
+    }
+    expect(await mini('rf1').count() === 0, label + ': the scrapped card has left it');
+    await t.page.context().close();
+  }
   console.log('--- A refused save puts the card back ---');
   {
     const t = await openBoard(browser, origin, { width: 1440, height: 900 }, st => { st.cards.find(c => c.id === 'rf1').video_deliverable_id = ''; });
