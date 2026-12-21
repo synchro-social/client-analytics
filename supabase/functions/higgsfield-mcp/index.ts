@@ -1603,7 +1603,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2892,6 +2892,7 @@ function graphicBotDeps() {
     // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
     setItem: async (id: string, from: string[], patch: JsonMap, seenStatusAt?: string) => {
       let q = db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from);
+import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
       if (seenStatusAt) q = q.eq("status_at", seenStatusAt);   // retaking a stale claim: only if nobody retook it since
       const { data, error } = await q.select(COLS);
       if (error) throw fail("update the work item", error);
@@ -2912,6 +2913,70 @@ function graphicBotDeps() {
       const path = `${safe(slug)}/thumbnails/${safe(cardId)}/${Date.now()}.png`;
       const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType: "image/png", upsert: false });
       return error ? null : path;
+    },
+  };
+}
+// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" (editbot.mjs): the Claude edit bot. Writes only work
+// items assigned to Editor Bot, their calendar card, and its own lock rows in robot_state.
+function editBotDeps() {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at,due_date,file_url";
+  const ROBOT = "edit-bot";
+  return {
+    now: () => Date.now(),
+    newRunId: () => crypto.randomUUID(),
+    item: async (id: string) => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("id", id).maybeSingle();
+      if (error) throw fail("read the work item", error);
+      return data;
+    },
+    openItems: async () => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("kind", "video").eq("assignee_id", EDITOR_BOT_ID).in("status", EDIT_OPEN).limit(200);
+      if (error) throw fail("read the bot's cards", error);
+      return data || [];
+    },
+    card: async (id: string) => {
+      const { data } = await db().from("calendar_posts").select("id,name,asset_url").eq("id", id).maybeSingle();
+      return data;
+    },
+    clientName: async (slug: string) => {
+      const { data } = await db().from("clients").select("display_name").eq("slug", slug).maybeSingle();
+      return String((data as JsonMap | null)?.display_name || slug);
+    },
+    tweakNotes: async (deliverableId: string, since: string) => {
+      const { data, error } = await db().from("production_comments").select("body,author_name,created_at").eq("deliverable_id", deliverableId)
+        .eq("component", "video").eq("is_tweak", true).is("deleted_at", null).is("resolved_at", null).gt("created_at", since)
+        .order("created_at", { ascending: true }).limit(20);
+      if (error) throw fail("read the tweak notes", error);
+      return (data || []) as JsonMap[];
+    },
+    // Guarded: only changes the row while it is still the bot's video in one of the expected statuses.
+    setItem: async (id: string, from: string[], patch: JsonMap) => {
+      const { data, error } = await db().from("deliverables").update(patch).eq("id", id).eq("kind", "video").eq("assignee_id", EDITOR_BOT_ID).in("status", from).select(COLS);
+      if (error) throw fail("update the work item", error);
+      return (data && data[0]) || null;
+    },
+    setCard: async (id: string, patch: JsonMap) => {
+      const { error } = await db().from("calendar_posts").update(patch).eq("id", id);
+      if (error) throw fail("update the calendar card", error);
+    },
+    locks: async (ids: string[]) => {
+      const { data, error } = await db().from("robot_state").select("key,value").eq("robot", ROBOT).in("key", ids);
+      if (error) throw fail("read the bot's locks", error);
+      return Object.fromEntries(((data || []) as JsonMap[]).map((r) => [String(r.key), r.value]));
+    },
+    // Atomic: the first lock is an insert (the primary key lets one run win), a later one an update that still sees the old run.
+    takeLock: async (id: string, value: JsonMap, seenRunId: string | null) => {
+      const updated_at = new Date().toISOString();
+      if (!seenRunId) {
+        const { error } = await db().from("robot_state").insert({ robot: ROBOT, key: id, value, updated_at });
+        if (error && error.code === "23505") return false;
+        if (error) throw fail("lock the card", error);
+        return true;
+      }
+      const { data, error } = await db().from("robot_state").update({ value, updated_at }).eq("robot", ROBOT).eq("key", id).eq("value->>run_id", seenRunId).select("key");
+      if (error) throw fail("lock the card", error);
+      return !!(data && data.length);
     },
   };
 }
