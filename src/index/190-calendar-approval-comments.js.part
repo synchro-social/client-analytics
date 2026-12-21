@@ -4,6 +4,7 @@ import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyO
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
+  _calTitleEngaged,
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
   _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
@@ -11,6 +12,7 @@ import {
   _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus, _calYtTitleOf, _calTitleCardEligible
 } from './120-calendar-flags-write-repair.js';
 import {
+  _calSaveInFlight,
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
   _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
@@ -30,6 +32,7 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
+  _calIsBlankId, _calClientScrapped,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
@@ -37,6 +40,7 @@ import {
   _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
+  _calForgetUnsent,
   _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
@@ -1030,6 +1034,92 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             else _calReviewRepaintCard(pid);
             if (typeof onSaved === 'function') onSaved();
         });
+    }
+
+    /* CLIENT SCRAP CLIP (owner, 2026-12-21: a client asked for a way to delete what they do not want). After a confirm box,
+       the same two writes Kasper's scrap makes (_kasperScrapClip): the plain note "Client scrapped this clip." on the video
+       (on the thumbnail when only that part has a work item, as on a carousel), which is what pings the team in Slack, then ONE row save that sets the video, thumbnail and caption to N/A. A work
+       item has no N/A, so its own status does not move (the same as any N/A today, OPEN_REPAIRS 789).
+       Not offered once a part is Scheduled or Posted: N/A would not take the post off the platform. Every other
+       card the client can see can go, also one still in progress in Collaborative mode. */
+    const CLIENT_SCRAP_NOTE = 'Client scrapped this clip.';
+    // The note's id for a card whose scrap failed: pressing again re-sends that same note, never a second one.
+    const _calClientScrapNotes = new Map();
+    function _calClientScrapOffered(post) {
+        // A card running trial versions keeps its status with the versions (189), so it is not scrapped here, as on Kasper's page.
+        if (!_isClientLink || !post || _calIsBlankId(post.id) || svTrialRouted(post)) return false;
+        const sts = ['video', 'graphic', 'caption'].map(c => _calNormStatus(post[c + '_status'] || ''));
+        return !sts.some(s => s === 'Scheduled' || s === 'Posted') && !_calClientScrapped(post);
+    }
+    function _calClientScrapAsk(pid, done) {
+        if (!_calClientScrapOffered(calState.posts.find(p => p.id === pid))) return;
+        showConfirm('Scrap this clip?',
+            'The video, thumbnail and caption will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
+            () => { _calClientScrapClip(pid).then(ok => { if (typeof done === 'function') done(ok); }); }, 'Yes, scrap it');
+    }
+    async function _calClientScrapClip(pid) {
+        const post = calState.posts.find(p => p.id === pid);
+        // Asked again here: the card may have moved on while the box was open.
+        if (svTrialRouted(post) || !_calClientScrapOffered(post)) { showNotify('This clip cannot be scrapped now', 'It changed while you were deciding. Please message your team.'); return false; }
+        // A YouTube title under review goes too, or the scrapped clip would stay in the client's queue for it.
+        const comps = ['video', 'graphic', 'caption'].concat(_calTitleEngaged(post) ? ['title'] : []), saving = _calReviewState.saving, keys = comps.map(c => pid + '|' + c);
+        if (keys.some(k => saving[k]) || _calSaveInFlight[pid]) {
+            _calReportDropped('calendar_double_click', pid, 'video');
+            showNotify('Still saving', 'Your last change to this post is still being saved. Try again in a moment.');
+            return false;
+        }
+        keys.forEach(k => { saving[k] = true; });
+        _calReviewRepaintCard(pid);
+        const held = _calClientScrapNotes.get(pid), now = new Date().toISOString();
+        const on = held ? held.on : (!post.video_deliverable_id && post.graphic_deliverable_id ? 'graphic' : 'video');
+        const note = held ? held.note : {
+            id: _calMintCommentId(), parent_id: null, author: _calCurrentAuthor(), role: 'client', is_tweak: false,
+            round: _calNextTweakRound(post, on), audience: 'client', body: CLIENT_SCRAP_NOTE,
+            created_at: now, updated_at: now, done: false, done_at: '', done_by: ''
+        };
+        _calClientScrapNotes.set(pid, { note, on });
+        let ok = false, moved = false;
+        try {
+            await _calPostLinearComment(_calLinearUrlFor(post, on), CLIENT_SCRAP_NOTE, note.author, {
+                post, component: on, comment: note, audience: 'client', isTweak: false, round: note.round
+            });
+            // Read again: a background refresh can replace the card while the note is on its way.
+            const cur = calState.posts.find(p => p.id === pid);
+            if (!cur) throw new Error('This card is not loaded.');
+            // Asked once more: the team may have scheduled or posted it while the note was sending.
+            if (!_calClientScrapOffered(cur)) { moved = true; throw new Error('The card changed while the note was sending.'); }
+            const was = _calCommentsFor(cur, on).slice(), list = was.filter(c => c && c.id !== note.id).concat(note);
+            // The save builds the notes it sends from the card's own thread, so the note goes there first.
+            _calSetCommentsFor(cur, on, list);
+            if (on === 'video') cur.comments = list;
+            const edits = { [on + '_tweaks']: _calStringifyComments(list) };
+            const next = Object.assign({}, cur);
+            comps.forEach(c => { next[c + '_status'] = edits[c + '_status'] = 'N/A'; });
+            next.status = edits.status = computeOverallStatus(next);
+            _calClearStaleApprovals(next, edits);
+            comps.forEach(c => _calMarkLocalStatus(pid, c));
+            // The save itself puts the statuses on the card, and takes them back off when it is refused.
+            _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, edits);
+            await _calFlushCardSave(pid);
+            const after = calState.posts.find(p => p.id === pid);
+            ok = !!after && !(after._saveError && !/^Not saved yet: /.test(String(after._saveError)));
+            if (!ok && after) {
+                // The person is told below and presses again; nothing scraps the clip later behind their back.
+                delete after._calFailedIntent; delete after._calFailedIntentLabel; delete after._saveError;
+                _calForgetUnsent(pid, pid, edits);
+                _calSetCommentsFor(after, on, was);
+                if (on === 'video') after.comments = was;
+            }
+            if (ok) _calClientScrapNotes.delete(pid);
+        } catch (e) {
+            _writeUiRecordFailure('calendar', 'comment', e, { card: String(pid), component: on });
+        }
+        keys.forEach(k => { saving[k] = false; });
+        if (ok) { _calReviewRemoveCard(pid); showToast('Clip scrapped.'); }
+        else if (moved) showNotify('The clip was not scrapped', 'It was scheduled, posted or changed in the meantime. Please message your team.');
+        else showNotify('The clip was not scrapped', 'We could not save it. Check your connection and try again.');
+        _calRenderBody({ preserveScroll: true });
+        return ok;
     }
 
     /* Leave a plain comment from a review panel — a conversation message that
@@ -4919,16 +5009,17 @@ function _calCaptionEditBodyHtml(c) {
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calBeginCommentEdit, _calBeginReply, _calCloseSendMenu, _calComposerPrimarySend, _calDeleteComment,
-        _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput, _calOnComposerKey,
-        _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
-        _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp, _calSetComposeIsTweak,
-        _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
-        _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,
-        _noteOutboxRetryRequest, closeCalComments, closeCalPreview, editInOrganizerFromPreview,
-        openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
+        _calBeginCommentEdit, _calBeginReply, _calClientScrapAsk, _calCloseSendMenu, _calComposerPrimarySend,
+        _calDeleteComment, _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput,
+        _calOnComposerKey, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput,
+        _calReviewOpenInSheet, _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp,
+        _calSetComposeIsTweak, _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience,
+        _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard,
+        _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview,
+        editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
+  _calClientScrapOffered,
   closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
