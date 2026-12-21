@@ -38318,3 +38318,11 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - When the last change request is resolved with a destination, the status now goes through the ordinary status path at once instead of after the resolve. If the resolve is then refused, the message says the card itself was already sent on.
 - Client links: a note whose stored copy carried `can_resolve` from a staff read showed the client a Mark done button that did nothing. The button is gone and the click is refused, on the Calendar and Samples. Otherwise unchanged. No function, table or live setting changed. Undo: revert the merge.
 - `notes-mark-done-instant-browser.js` drives real clicks on the three surfaces: slow and lost server, click as Notes opens, fast clicks, closing the panel, board refreshes mid-save, a refusal, a reload, two people, offline. 26 of its checks fail on the code before this change. The engine is also run without a browser through `test/helpers/note-actions-world.js`.
+
+## 842. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
+
+- Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.
+- Both now use the Calendar's note outbox: the comment is written down in this browser first, drawn at once, sent one at a time per person, retried on a network failure or a 5xx, 408 or 429 with the same request id, and picked up again after a closed page for up to 12 hours. A refusal shows "Not sent" with Retry in the thread. The box is free straight away; a double press within 1.5 seconds sends once.
+- A person's own name is drawn at once instead of appearing after the staff list has been read. Opening an edit puts the cursor at the end of the text.
+- Known limit: editing a comment in SyncLinear still waits for the server. No function, table or live setting changed. Undo: revert the merge.
+- `comments-instant-send-browser.js` drives both surfaces in a real browser with a slow, failing and refusing server.
