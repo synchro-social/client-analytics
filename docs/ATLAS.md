@@ -874,7 +874,7 @@ Double click the video to fill the screen. Double click again to return to the s
 
 **Review the whole card**
 - **Checking latest version…** means the desktop board has shown a saved card or a first selection from the server while it checks all the cards. You can read or watch. Wait for the message to clear before deciding. A press while it is showing will ask you to check again and will never go through later by itself.
-- On a fresh, eligible main-board card, **Approve both** or **Approve all 3** saves the displayed parts in order. Any refusal or change stops the sequence. Already saved answers stay saved. Check the remaining parts individually. Trials, samples, cards with a decision or a draft in progress and the two other boards keep separate decisions.
+- On a fresh, eligible main-board card, the bottom bar reads **Approve | Video | All** (the middle word follows the part on screen). **All** saves every waiting part in order; it is not shown when only one part is left. Any refusal or change stops the sequence. Already saved answers stay saved. Check the remaining parts individually. Trials, samples, cards with a decision or a draft in progress and the two other boards keep separate decisions.
 - **Finish reviewing** becomes available once each required answer has saved. It records completion and moves on without approving anything else. If the approved card has already left the queue, use **Next post**.
 - **Close card** is in **Card actions** on the wide layout. It hides the main-board card across devices until a new message arrives. On the other two boards it hides the card only on this screen. Neither action changes an answer.
 - **Ping editor** sends the editor a Slack ping.

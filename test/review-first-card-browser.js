@@ -63,7 +63,13 @@ async function exercise(browser, origin, graphic) {
   });
   const blocked = async () => {
     await inS(page, '[data-k-checking]').waitFor();
-    assert.equal(await inS(page, '#approveTogether').count(), 0);
+    // The full button is there from the first paint, and All saves nothing until the list is checked.
+    assert.equal(await inS(page, '#approveTogether').count(), graphic ? 0 : 1, 'All is drawn with the first card');
+    if (!graphic) {
+      await inS(page, '#approveTogether').click();
+      await page.getByText(/checking what changed/i).first().waitFor({ state: 'visible' });
+      assert.equal(state.writeAttempts, 0, 'All is held while the list is checked');
+    }
     await inS(page, '[data-ok="' + part + '"]').first().click();
     await page.getByText(/checking what changed/i).first().waitFor({ state: 'visible' });
     assert.equal(state.writeAttempts, 0);
