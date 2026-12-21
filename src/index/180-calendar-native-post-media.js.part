@@ -40,6 +40,7 @@ import {
 import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
+  _calClientScrapped,
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
   _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
@@ -4309,7 +4310,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (hideUnready && !_calIsClientReady(p)) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);
@@ -4454,7 +4455,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
        carries no data-cal-day. Staff keep their own tray above. Hidden when there is nothing to show. */
     function _calClientUndatedPosts(hideUnready) {
         if (!_isClientLink) return [];
-        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calIsClientReady(p)));
+        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calIsClientReady(p)));
     }
     /* The list folds behind one "Not scheduled yet (N)" row that opens it, so Month and Week start with the calendar
        instead of every undated post (on a phone since 2026-10-31, owner's yes, session Linkpolish; on every screen since
@@ -4551,7 +4552,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (hideUnready && !_calIsClientReady(p)) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);

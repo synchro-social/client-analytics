@@ -32,13 +32,14 @@ const cards = () => [
   card('p_ok', 'Plain approved', 10, 'Approved'), card('p_wait', 'Plain waiting', 11, 'Client Approval'), card('p_work', 'Plain in work', 12, 'In Progress'),
   card('p_only_ok', 'Only approved', 13, 'Approved'), card('p_only_wait', 'Only waiting', 14, 'Client Approval'), card('p_only_done', 'Only posted', 9, 'Posted'),
   card('p_only_undated', 'Only undated', 0, 'In Progress'), card('p_both', 'Trial and feed', 15, 'Client Approval'), card('p_ended', 'Ended trial', 16, 'Approved'),
-  card('p_only_won', 'Only with winner', 17, 'Approved'), card('p_only_end', 'Only ended', 18, 'Approved'),
+  card('p_only_won', 'Only with winner', 17, 'Approved'), card('p_only_end', 'Only ended', 18, 'Approved'), card('p_only_scrap', 'Only scrapped', 19, 'N/A'),
   card('p_undated', 'Plain undated', 0, 'In Progress'), { id: 'p_cal_settings', client: SLUG, caption: JSON.stringify({ collab_mode: true }) }];
 const v = (letter, status) => ({ letter, status: status || 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
 const shape = extra => Object.assign({ enabled: true, winner_letter: null, versions: [v('A'), v('B')] }, extra);
 const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [v('A')] }), p_only_done: shape({ trial_only: true }),
   p_only_undated: shape({ trial_only: true }), p_both: shape(), p_ended: shape({ trial_closed: true }),
-  p_only_won: shape({ trial_only: true, winner_letter: 'A', versions: [v('A', 'winner'), v('B')] }), p_only_end: shape({ trial_only: true, trial_closed: true }) });
+  p_only_won: shape({ trial_only: true, winner_letter: 'A', versions: [v('A', 'winner'), v('B')] }), p_only_end: shape({ trial_only: true, trial_closed: true }),
+  p_only_scrap: shape({ trial_only: true }) });   // every part N/A: a client never sees it, not in Trials either (839)
 
 (async () => {
   const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;

@@ -26,7 +26,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const READS = new Set(['review_notes', 'watch_order', 'calendar_summary', 'calendar_read', 'work_items', 'graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish', 'graphic_kit', 'graphic_kit_history',
     'review_queue', 'save_gaps', 'plan_log_report', 'guide_history', 'tool_history', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_plan',
     'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report',
-    'vault_everything', 'vault_list', 'vault_read', 'vault_download_link', 'vault_usage']);
+    'vault_everything', 'vault_list', 'vault_read', 'vault_download_link', 'vault_usage', 'storage_report']);
   for (const a of sa.ACTION_NAMES) {
     const writes = /_save$/.test(a) || /_upload/.test(a) || /_undo$/.test(a) || /^(vault_(delete|link_videos)|review_decide|plan_log|calendar_(move|caption|placeholder|day_label|trial_only)|card_edit|frame_(comment|version|finish))$/.test(a);
     const expected = who.WHO_REQUIRED_ACTIONS.has(a);

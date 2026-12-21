@@ -2736,6 +2736,14 @@
             font-size: 1.1rem; line-height: 1; opacity: 0; transition: opacity 0.15s, background 0.12s, color 0.12s;
             display: inline-flex; align-items: center; justify-content: center; }
         .cal-card:hover .cal-card-del { opacity: 1; }
+        /* The client's Scrap clip (2026-12-21): top right of the card, always visible (clients have no hover on a phone),
+           the status bars' corners, no taller card (it floats over the preview). */
+        .cal-card-scrap { position: absolute; top: 8px; right: 8px; z-index: 4; height: 28px; padding: 0 9px; border-radius: 9px; border: 0;
+            background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-secondary); cursor: pointer;
+            font: inherit; font-size: 0.75rem; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; transition: background 0.12s, color 0.12s; }
+        .cal-card-scrap > svg { width: 13px; height: 13px; flex: 0 0 auto; }
+        .cal-card-scrap:hover { background: var(--dn); color: var(--err-solid-fg); }
+        .cal-card-scrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-del:hover { background: var(--dn); color: var(--err-solid-fg); }
 
         /* Add-card — small subtle square, vertically centred in the strip */

@@ -6,7 +6,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
-import { _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
+import { _calClientScrapOffered, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
@@ -373,6 +373,10 @@ svg{display:block;flex-shrink:0}
 .btn-scrap.armed{color:var(--err-solid-fg);background:var(--err-solid-bg);box-shadow:0 0 0 3px color-mix(in srgb,var(--err-solid-bg) 22%,transparent)}
 .btn-scrap:focus-visible{outline:2px solid var(--err-solid-bg);outline-offset:2px}
 .btn-scrap:disabled{opacity:.5;cursor:default}
+.card>.cscrap{position:absolute;right:14px;top:12px;z-index:3}
+.card>.cscrap[hidden]{display:none}
+.card.cs-on.sd-stack>.sdate{min-height:34px}
+.card.cs-on.sd-stack>.sdate[hidden]{display:flex}
 .flash{position:absolute;right:14px;top:13px;z-index:4;transform:translateY(-4px);display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 8px;border-radius:99px;background:var(--flash-bg);color:var(--flash-fg);font-size:.76rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);white-space:nowrap}
 .flash.on{opacity:1;transform:none}
 .flash .tk{width:18px;height:18px;border-radius:50%;background:var(--tl-ok);color:var(--tl-ok-fg);display:inline-flex;align-items:center;justify-content:center}
@@ -1045,6 +1049,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.in-kasper .stage .sd-t h2{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .rs.in-kasper .sdate{max-width:100%;overflow:visible;flex-wrap:wrap}
 .sdate{position:static;height:auto;padding:0 4px}
+.card.cs-on>.sdate{min-height:34px}.card.cs-on>.sdate[hidden]{display:flex}.card>.cscrap{top:5px;right:10px}
 .stepper{overflow-x:auto;justify-content:flex-start}
 .stepper .stp{flex-shrink:0;min-height:44px}
 .rs button,.rs a,.rs summary{min-height:44px!important;min-width:44px!important}
@@ -2580,15 +2585,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* The date sits at the card's top left and the step pills are centred across the whole card, so on a narrow card
        (Kasper's one-at-a-time page at 125% or 150% zoom) "1 Video" landed on "First review" (Layoutpass, OPEN_REPAIRS
        714). Where the two cannot share the line, the date takes its own line above the pills. Desktop only: a phone
-       already stacks them. Measured from the drawn pills and date, so any round, ping or label length is covered. */
+       already stacks them. Measured from the drawn pills and date, so any round, ping or label length is covered.
+       The client's Scrap clip sits on the same row at the right, so it is measured too (`cs-on` keeps its row's height). */
     function _rsDateFit() {
         const sd = _rsQ('sdate'), st = _rsQ('stepper'), card = sd && sd.closest('.card');
         if (!card || !st || !st.firstElementChild || R.l2) return;
         let stack = false;
-        if (!sd.hidden && sd.textContent.trim() && window.matchMedia && window.matchMedia('(min-width:861px)').matches) {
+        const sc = card.querySelector('#cScrapBtn'), scW = sc && !sc.hidden ? sc.getBoundingClientRect().width : 0;
+        const sdW = !sd.hidden && sd.textContent.trim() ? sd.getBoundingClientRect().width : 0;
+        if ((sdW || scW) && window.matchMedia && window.matchMedia('(min-width:861px)').matches) {
             const a = st.firstElementChild.getBoundingClientRect(), b = st.lastElementChild.getBoundingClientRect();
             const c = card.getBoundingClientRect(), pills = b.right - a.left;
-            stack = 18 + sd.getBoundingClientRect().width + 12 > (c.width - pills) / 2;
+            stack = 18 + Math.max(sdW, scW) + 12 > (c.width - pills) / 2;
         }
         if (card.classList.contains('sd-stack') !== stack) card.classList.toggle('sd-stack', stack);
     }
@@ -2618,6 +2626,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsQ('skList').innerHTML = Array.from({ length: 6 }, () => '<span class="chipp skc" aria-hidden="true"><span class="sl"><span class="si"><span class="si-art sk-b">' + RI.picture + '</span></span></span><span class="cx">' + B('120px') + B('34px', '6px') + '</span></span>').join('');
         _rsQ('side').innerHTML = '<div class="sd-t"><h2>' + B('340px', '.8em', '8px', ';display:inline-block;vertical-align:middle;max-width:70vw') + '</h2></div>';
         const d = _rsQ('sdate'); d.hidden = false; d.innerHTML = RI.cal + '<span>' + T('64px') + '</span>';
+        // The client's card keeps the row Scrap clip will take, so nothing moves when the card arrives.
+        if (R.mode === 'client') d.closest('.card').classList.add('cs-on');
         _rsQ('stepper').innerHTML = [0, 1, 2].map(i => (i ? '<li class="ln" aria-hidden="true"></li>' : '') + '<li><span class="stp skp" aria-hidden="true"><span class="sd"></span>' + B('28px', '9px') + '</span></li>').join('');
         const v = _rsQ('view');
         if (!_rsQ('skMedia')) v.insertAdjacentHTML('beforeend', '<i class="sk-b skm" id="skMedia" aria-hidden="true">' + RI.play + '</i>');
@@ -3051,6 +3061,29 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             : e.key === 'ArrowDown' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at - 1);
         if (rows[to]) rows[to].focus();
     }
+    /* The client's Scrap clip (Sidney, 2026-12-21): top right of the card, on the date's row, so the card is no taller.
+       One press opens the confirm box (_calClientScrapAsk); the save is _calClientScrapClip, one row write that sets
+       the three parts to N/A and leaves a note for the team. Client page only, never on Kasper's, the SMM's or Alfred's. */
+    function _rsClientScrap(m) {
+        if (R.mode !== 'client') return;
+        const card = _rsQ('sdate') && _rsQ('sdate').closest('.card');
+        if (!card) return;
+        let b = card.querySelector('#cScrapBtn');
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button'; b.id = 'cScrapBtn'; b.className = 'btn-scrap cscrap';
+            b.setAttribute('aria-label', 'Scrap this clip');
+            b.innerHTML = RS_SCRAP_ICO + 'Scrap clip';
+            b.addEventListener('click', () => { const id = R.S && R.S.curId; if (!id || b.disabled) return;
+                // Saved: the card has left the list, so the board moves on to the next post.
+                window._calClientScrapAsk(id, ok => { if (!ok || !R.S || R.S.curId !== id) return; const cur = _rsModelById(id); if (cur) _rsMoveOn(cur); });
+            });
+            card.appendChild(b);
+        }
+        b.hidden = !m || !!m.sample || !!m.trial || !!m.gone || !_calClientScrapOffered(m.post);
+        b.disabled = !!m && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+        if (card.classList.contains('cs-on') === b.hidden) { card.classList.toggle('cs-on', !b.hidden); _rsFitSoon(); }
+    }
     function _rsSide(m) {
         const d = _rsQ('sdate');
         if (R.mode === 'kasper') {
@@ -3068,6 +3101,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         _rsCalm(d, m.date ? RI.cal + _re(m.date) : '', m);
         d.hidden = !m.date;
+        _rsClientScrap(m);
     }
     function _rsWriting(x) { return R.S.note.part === x.key; }
     function _rsStCls(x) { if (_rsWriting(x)) return ' wr'; if (x.st === 'ok') return ' ok'; if (x.st === 'chg' || x.st === 'tweak') return ' chg'; return ''; }

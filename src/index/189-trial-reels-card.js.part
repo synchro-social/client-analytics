@@ -6,7 +6,7 @@ import { _calIsCollabOn, _calPendingEdits, calClientSlug, calState } from './130
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
-import { _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
+import { _calClientScrapped, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
   _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
@@ -321,7 +321,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svTrialsTabPosts() {
         const hideUnready = _isClientLink && !_calIsCollabOn();
-        return (calState.posts || []).filter(p => svTrialKind(p) && !(hideUnready && !_calIsClientReady(p)));
+        return (calState.posts || []).filter(p => svTrialKind(p) && !_calClientScrapped(p) && !(hideUnready && !_calIsClientReady(p)));
     }
     // The tab's button is in the toolbar from the start, hidden until there is something behind it.
     function svTrialsTabSync() {
