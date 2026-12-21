@@ -38,8 +38,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
   assert.ok(h.handbookChangeText('videographers', ' new number ').includes('Anyone may change this page') && h.handbookChangeText('videographers', 'x').endsWith('\n\nx'), 'videographers: apply');
   const other = h.handbookChangeText('team', 'x');
-  assert.ok(/do not apply it until he says yes/.test(other), 'other pages: a suggestion that waits for Sidney');
-  assert.ok(/Sidney has to say yes/.test(h.handbookChangeReply('team', true)) && !/Saved/.test(h.handbookChangeReply('team', true).replace('instead of "Saved"', '')), 'other pages: reply is a suggestion');
+  assert.ok(/without waiting for approval/.test(other) && /tell Sidney/.test(other), 'other pages: applied, and Sidney is told');
+  assert.ok(/next Brain filing run/.test(h.handbookChangeReply('team', true)) && /can undo it/.test(h.handbookChangeReply('team', true)), 'other pages: reply says it goes in and can be undone');
   assert.ok(/next Brain filing run for the handbook page "videographers"/.test(h.handbookChangeReply('videographers', true)), 'videographers: filed');
 
   // Wiring.
@@ -60,5 +60,5 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const guide = read('docs/ops/HANDBOOK_GUIDE_ROW.md');
   assert.ok(/'handbook'/.test(guide) && /needs Sidney|Sidney's to decide/.test(guide), 'guide row text exists');
 
-  console.log('higgsfield-handbook: page names safe, reads and filings stay on company/handbook pages, videographers open, others wait for Sidney ✅');
+  console.log('higgsfield-handbook: page names safe, reads and filings stay on company/handbook pages, videographers open, others apply and Sidney is told ✅');
 })().catch((e) => { console.error(e); process.exit(1); });

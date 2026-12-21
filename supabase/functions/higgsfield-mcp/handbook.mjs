@@ -7,7 +7,7 @@
 export const HANDBOOK_START = "start";
 export const HANDBOOK_MAX_CHARS = 60000;
 // Pages anyone may change by chat. Every other page takes a suggestion that
-// waits for Sidney.
+// is applied at the next filing run and reported to Sidney, who can undo it.
 export const OPEN_HANDBOOK_PAGES = ["videographers"];
 
 // "team", "Handbook Team", "handbook-team.md" and "company/handbook-team.md"
@@ -64,7 +64,7 @@ export const handbookOpen = (page) => OPEN_HANDBOOK_PAGES.includes(page);
 export function handbookChangeText(page, whatChanged) {
   const line = handbookOpen(page)
     ? `HANDBOOK PAGE ${handbookPath(page)}. Anyone may change this page by chat (Sidney's decision, 2026-10-28), so apply it.`
-    : `HANDBOOK PAGE ${handbookPath(page)}. A suggestion only: this page changes with Sidney's OK, so do not apply it until he says yes.`;
+    : `HANDBOOK PAGE ${handbookPath(page)}. Apply it at this filing run without waiting for approval, then tell Sidney in the daily report so he can undo it (Sidney's decision, 2026-12-21).`;
   return `${line}\n\n${String(whatChanged || "").trim()}`;
 }
 
@@ -72,5 +72,5 @@ export function handbookChangeReply(page, filed) {
   if (!filed) return "";
   return handbookOpen(page)
     ? `Sent. It waits for the next Brain filing run for the handbook page "${page}".`
-    : `Sent as a suggestion for the handbook page "${page}". Sidney has to say yes before it goes in; say that instead of "Saved".`;
+    : `Sent. It goes into the handbook page "${page}" at the next Brain filing run; Sidney is told and can undo it. Say that instead of "Saved".`;
 }
