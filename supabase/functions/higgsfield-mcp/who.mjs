@@ -208,6 +208,7 @@ export const FAILURE_OPENINGS = [
   "The Synchro Brain is not connected", "Skipped:", "Stopped:", "Something went wrong",
   "Transcription is not switched on", "That WAV is compressed",
   "No guide called", "The filming plan is only", "Tell me your first name first", "Which batch?",
+  "The Client Vault said no",
 ];
 const LINE_TOOLS = new Set(["check_job", "check_video", "check_jobs", "wait_for_job", "run_recipe"]);
 
