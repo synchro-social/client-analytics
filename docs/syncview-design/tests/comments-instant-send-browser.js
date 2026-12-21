@@ -17,6 +17,8 @@
  *   N SyncLinear: a slow read that left before the save never takes the saved comment away again
  *   O Messages: two quick replies to two clients are both saved, once
  *   P Samples: a half-written note survives a reply, the caret stays put, and a second note left behind says so
+ *   Q Samples and Calendar: a double press on a reply never sends the half-written note as well
+ *   R Messages: left mid-send, a saved reply is never called not sent; one that did not go says so; a hung save frees the rest
  *   L SyncLinear: cancelling an edit while it saves leaves the next words alone
  *
  * The mock server takes 1.5 s, so "at once" cannot pass by luck.
@@ -378,38 +380,43 @@ const N = async () => {
     ok(!page.errors.length, 'N: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
-const O = async () => {
-  const two = 'secondclient';
+const TWO = 'secondclient';
+const inbox = async () => {
+  const two = TWO;
   const mine = { role: 'smm', audience: 'internal', is_tweak: false, round: null };
   const { S, page, net } = await world([row('n1', 'Root one', { ...mine, native_comment_id: 'n1' }), row('n2', 'Root two', { ...mine, native_comment_id: 'n2', deliverable_id: 'del_vid_2' })]);
+  S.cards.push({ ...JSON.parse(JSON.stringify(S.cards[0])), id: 'p_t2', client: two, name: 'Second card', video_deliverable_id: 'del_vid_2', graphic_deliverable_id: '' });
+  S.deliv.push({ ...S.deliv[0], id: 'del_vid_2', identifier: 'VID-T2', client_slug: two, card_id: 'p_t2' });
+  const J = (r, b) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) }).catch(() => {});
+  const pass = r => r.request().method() === 'OPTIONS';
+  await S.ctx.route('**/rest/v1/clients*', r => r.request().method() === 'GET' ? J(r, [SLUG, two].map(s => ({ slug: s, display_name: s, active: true, kind: 'test', linear_project_ids: [{ id: 'proj1' }] }))) : r.fallback());
+  await S.ctx.route(/rest\/v1\/syncview_runtime_flags/, r => {
+    if (pass(r)) return r.fallback();
+    const keys = (new URL(r.request().url()).searchParams.get('key') || '').replace(/^in\.\(|\)$/g, '').replace(/^eq\./, '').split(',');
+    return J(r, keys.filter(k => !/client_comment_gateway_enabled|calendar_card_write_clients/.test(k)).map(k => ({ key: k, value: k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: [SLUG, two] } : { enabled: false } })));
+  });
+  await S.ctx.route(/rest\/v1\/calendar_posts/, r => { if (pass(r)) return r.fallback(); const u = decodeURIComponent(r.request().url()); return J(r, S.cards.filter(c => u.includes(c.client) || !/client/.test(u)).map(c => ({ ...c }))); });
+  const conversations = () => ['p_t1', 'p_t2'].map((p, i) => {
+    const messages = S.comments.filter(c => c.deliverable_id === (i ? 'del_vid_2' : 'del_vid_1')).map(c => ({ id: c.native_comment_id, parent_id: c.parent_id || null, root_id: c.parent_id || c.native_comment_id, author: 'Someone', author_member_id: 'm7', role: 'smm', audience: 'internal', is_tweak: false, component: 'video', body: c.body, created_at: c.created_at }));
+    const last = messages[messages.length - 1];
+    return { post_id: p, client_slug: i ? two : SLUG, client_name: i ? two : SLUG, title: p, thumbnail_url: '', asset_url: '', status: 'In Progress', messages, last_at: last.created_at, last_author: last.author, last_author_member_id: 'm7', last_role: 'smm', last_body: last.body, unread: 0 };
+  });
+  await S.ctx.route('**/functions/v1/production-comments{,?*}', r => {
+    let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+    const action = b.action || new URL(r.request().url()).searchParams.get('action') || '';
+    if (pass(r) || !/^inbox/.test(action)) return r.fallback();
+    return J(r, action === 'inbox' ? { ok: true, scope: 'all', conversations: conversations() } : { ok: true, post_id: b.post_id, last_read_at: '2026-12-20T00:00:00.000Z' });
+  });
+  await S.openCalendar(page); await page.evaluate(() => navTo('messages'));
+  await page.waitForFunction(() => _msgState.loaded && _msgState.conversations.length > 1, null, { timeout: 15000 });
+  const reply = async (p, words) => { await page.evaluate(p => _msgOpen(p), p); await page.waitForSelector('#msgReplyBox'); await page.fill('#msgReplyBox', words); await page.click('#msgPage .cal-cm-send'); };
+  const state = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sv-note-outbox-v1') || '{}')).map(e => e.body + ':' + e.state));
+  return { S, page, net, reply, state };
+};
+const O = async () => {
+  const { S, page, net, reply, state } = await inbox();
   try {
-    S.cards.push({ ...JSON.parse(JSON.stringify(S.cards[0])), id: 'p_t2', client: two, name: 'Second card', video_deliverable_id: 'del_vid_2', graphic_deliverable_id: '' });
-    S.deliv.push({ ...S.deliv[0], id: 'del_vid_2', identifier: 'VID-T2', client_slug: two, card_id: 'p_t2' });
-    const J = (r, b) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) }).catch(() => {});
-    const pass = r => r.request().method() === 'OPTIONS';
-    await S.ctx.route('**/rest/v1/clients*', r => r.request().method() === 'GET' ? J(r, [SLUG, two].map(s => ({ slug: s, display_name: s, active: true, kind: 'test', linear_project_ids: [{ id: 'proj1' }] }))) : r.fallback());
-    await S.ctx.route(/rest\/v1\/syncview_runtime_flags/, r => {
-      if (pass(r)) return r.fallback();
-      const keys = (new URL(r.request().url()).searchParams.get('key') || '').replace(/^in\.\(|\)$/g, '').replace(/^eq\./, '').split(',');
-      return J(r, keys.filter(k => !/client_comment_gateway_enabled|calendar_card_write_clients/.test(k)).map(k => ({ key: k, value: k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: [SLUG, two] } : { enabled: false } })));
-    });
-    await S.ctx.route(/rest\/v1\/calendar_posts/, r => { if (pass(r)) return r.fallback(); const u = decodeURIComponent(r.request().url()); return J(r, S.cards.filter(c => u.includes(c.client) || !/client/.test(u)).map(c => ({ ...c }))); });
-    const conversations = () => ['p_t1', 'p_t2'].map((p, i) => {
-      const messages = S.comments.filter(c => c.deliverable_id === (i ? 'del_vid_2' : 'del_vid_1')).map(c => ({ id: c.native_comment_id, parent_id: c.parent_id || null, root_id: c.parent_id || c.native_comment_id, author: 'Someone', author_member_id: 'm7', role: 'smm', audience: 'internal', is_tweak: false, component: 'video', body: c.body, created_at: c.created_at }));
-      const last = messages[messages.length - 1];
-      return { post_id: p, client_slug: i ? two : SLUG, client_name: i ? two : SLUG, title: p, thumbnail_url: '', asset_url: '', status: 'In Progress', messages, last_at: last.created_at, last_author: last.author, last_author_member_id: 'm7', last_role: 'smm', last_body: last.body, unread: 0 };
-    });
-    await S.ctx.route('**/functions/v1/production-comments{,?*}', r => {
-      let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
-      const action = b.action || new URL(r.request().url()).searchParams.get('action') || '';
-      if (pass(r) || !/^inbox/.test(action)) return r.fallback();
-      return J(r, action === 'inbox' ? { ok: true, scope: 'all', conversations: conversations() } : { ok: true, post_id: b.post_id, last_read_at: '2026-12-20T00:00:00.000Z' });
-    });
-    await S.openCalendar(page); await page.evaluate(() => navTo('messages'));
-    await page.waitForFunction(() => _msgState.loaded && _msgState.conversations.length > 1, null, { timeout: 15000 });
-    const reply = async (p, words) => { await page.evaluate(p => _msgOpen(p), p); await page.waitForSelector('#msgReplyBox'); await page.fill('#msgReplyBox', words); await page.click('#msgPage .cal-cm-send'); };
     await reply('p_t1', 'Reply A'); await sleep(1500); await reply('p_t2', 'Reply B');
-    const state = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sv-note-outbox-v1') || '{}')).map(e => e.body + ':' + e.state));
     ok(await until(async () => { const s = await state(); return saved(S, 'Reply A') === 1 && saved(S, 'Reply B') === 1 && !s.some(x => /sending|failed/.test(x)); }), 'O: Messages: both are saved ' + JSON.stringify(await state()));
     ok(net.sent.length === 2, 'O: Messages: each went once ' + net.sent.join(', '));
     const on = id => { const u = S.upserts.filter(x => x.post.id === id); return JSON.stringify(u); };
@@ -436,9 +443,55 @@ const P = async () => {
     ok(!page.errors.length, 'P: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
+const toasts = page => page.evaluate(() => { window.__toasts = []; new MutationObserver(all => all.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('sv-toast')) window.__toasts.push(n.textContent); }))).observe(document.body, { childList: true, subtree: true }); });
+const Q = async () => {
+  const twice = async (page, box) => { await page.keyboard.type('A reply'); await page.press(box, 'Enter'); await sleep(120); await page.press(box, 'Enter'); };
+  { const { S, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+    try {
+      await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(1000);
+      await page.click(SB); await page.keyboard.type('Half a note');
+      await page.evaluate(() => [...document.querySelectorAll('#sxrCommentsFeed .cal-cm-action')].find(b => /Reply/.test(b.textContent)).click());
+      await twice(page, SB); await sleep(2500);
+      ok(saved(S, 'A reply') === 1 && saved(S, 'Half a note') === 0 && await page.evaluate(s => document.querySelector(s).value, SB) === 'Half a note', 'Q: Samples: Enter twice sends the reply once and keeps the half-written note');
+      await page.press(SB, 'Enter'); ok(await until(() => saved(S, 'Half a note') === 1), 'Q: Samples: a press after that sends the note');
+      ok(!page.errors.length, 'Q: no page error ' + page.errors.join(' | '));
+    } finally { await S.close(); } }
+  { const { S, page } = await world([row('n1', 'Card note', { role: 'smm', audience: 'internal', is_tweak: false, round: null })]);
+    try {
+      const box = '#calCommentComposer';
+      await S.openCalendar(page); await page.evaluate(() => openCalComments('p_t1')); await page.waitForSelector(box); await sleep(1500);
+      await page.click(box); await page.keyboard.type('Half a note');
+      await page.evaluate(() => [...document.querySelectorAll('#calCommentsFeed button')].find(b => /Reply/.test(b.textContent)).click());
+      await twice(page, box); await sleep(2500);
+      ok(saved(S, 'A reply') === 1 && saved(S, 'Half a note') === 0, 'Q: Calendar: Enter twice sends the reply once, not the half-written note');
+      ok(!page.errors.length, 'Q: no page error ' + page.errors.join(' | '));
+    } finally { await S.close(); } }
+};
+const R = async () => {
+  { const { S, page, reply, state } = await inbox();
+    try {
+      await toasts(page);
+      await reply('p_t2', 'Left behind'); await sleep(800);
+      await page.evaluate(s => { navTo('calendar'); onCalClientChange(s); }, SLUG);
+      await until(() => saved(S, 'Left behind') === 1); await sleep(2500);
+      ok(!(await state()).some(x => /failed/.test(x)) && !(await page.evaluate(() => window.__toasts)).some(t => /not sent/i.test(t)), 'R: Messages left mid-send: a saved reply is not called not sent ' + JSON.stringify(await state()));
+      await page.evaluate(() => navTo('messages')); await sleep(600); await page.evaluate(() => _msgOpen('p_t2'));
+      ok(await until(async () => !(await state()).length && S.upserts.some(u => u.post.id === 'p_t2' && /Left behind/.test(JSON.stringify(u)))), 'R: Messages: opened again, the card gets its own copy and nothing is left waiting ' + JSON.stringify(await state()));
+      ok(saved(S, 'Left behind') === 1, 'R: Messages: saved once');
+      ok(!page.errors.length, 'R: no page error ' + page.errors.join(' | '));
+    } finally { await S.close(); } }
+  { const { S, page, reply } = await inbox();
+    try {
+      let held = 0;
+      await S.ctx.route('**/functions/v1/production-write', r => /Hung/.test(r.request().postData() || '') ? void (held++) : r.fallback());
+      await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 3000 : ms, ...a); });
+      await reply('p_t1', 'Hung'); await sleep(1500); await reply('p_t2', 'After it');
+      ok(await until(() => saved(S, 'After it') === 1), 'R: Messages: a save that never answers does not hold the other conversations (' + held + ' held)');
+    } finally { await S.close(); } }
+};
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R }).filter(([k]) => !only || only.includes(k));
   // Side by side: each has its own server, browser and mock backend.
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('comments-instant-send-browser: ' + failures + ' failed'); process.exit(1); }

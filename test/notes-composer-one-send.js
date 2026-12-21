@@ -67,6 +67,7 @@ function build(P) {
     const _noteOutboxPut = e => { env.queued.push(e); return e; };
     const _noteOutboxSend = id => { env.sent.push(id); return Promise.resolve(true); };
     const showNotify = () => {};
+    const _noteIsDoublePress = () => false, _noteBackInBoxSet = () => {};   // a real double press: comments-instant-send-browser.js, case Q
     const document = { getElementById: () => null };
     const setTimeout = () => 0;
     const sessionStorage = { removeItem() {} };

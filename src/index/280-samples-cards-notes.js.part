@@ -42,7 +42,7 @@ import { _svSaveIndApply } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calWireDragEdgeScroll, _calWireShiftScroll, _notesGetSeen, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
+import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability, _syncviewClientEntrySlug, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
 import {
@@ -1982,7 +1982,7 @@ import {
         /* Notes on their way, or not sent. One the server's thread holds has arrived. One that is only in this page's
            copy of the card keeps its mark: a refused card save leaves the note there, which is no proof it was saved. */
         _noteOutboxFor(pid, e => e.surface === 'sxr').forEach(e => {
-            const mine = c => c && (String(c.id) === e.id || String(c.native_comment_id || '') === e.id);
+            const mine = c => c && (String(c.id) === e.id || String(c.native_comment_id || '') === e.id || (e.server_id && String(c.id) === e.server_id));
             const here = compThreads.flatMap(t => t.list).find(mine);
             if (here && here.canonical && e.state === 'failed' && !e.cut) { _noteOutboxDrop(e.id); return; }
             const c = _noteOutboxAsComment(_noteOutboxResume(e));
@@ -2155,7 +2155,7 @@ import {
         const body = (_sxrEditTarget
             ? (_sxrEditDrafts[_sxrEditTarget] || '')
             : _sxrReplyTarget ? (_sxrReplyDrafts[_sxrReplyTarget] || '') : (_sxrRootDraft || '')).trim();
-        if (!body) return;
+        if (!body || (!_sxrEditTarget && !_sxrReplyTarget && _noteIsDoublePress(body))) return;
         if (_sxrEditTarget) {
             const editId = _sxrEditTarget;
             if (!await _sxrSaveCommentEdit(pid, editId, body)) return;
@@ -2182,7 +2182,7 @@ import {
             is_tweak: isTweak, round: isTweak ? _sxrNextTweakRound(post, comp) : undefined,
             created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
         });
-        if (parentId) { delete _sxrReplyDrafts[parentId]; _sxrReplyDraftsPersist(pid); }
+        if (parentId) { delete _sxrReplyDrafts[parentId]; _sxrReplyDraftsPersist(pid); _noteBackInBoxSet(_sxrRootDraft); }
         else { _sxrRootDraft = ''; try { sessionStorage.removeItem('sv_sxrNoteDraft_' + pid); } catch (e) {} }
         _sxrReplyTarget = null;
         const box = document.getElementById('sxrCommentComposer');
