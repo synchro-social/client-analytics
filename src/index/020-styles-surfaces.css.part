@@ -1475,6 +1475,13 @@
         .thumb-compare-trigger.is-compact { width: 32px; height: 32px; padding: 0; justify-content: center; border: 1px solid var(--border); background: transparent; }
         .thumb-compare-trigger.is-compact svg { width: 15px; height: 15px; }
         .thumb-compare-trigger.is-compact span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .thumb-refresh-arrow { padding: 3px 2px; }
+        .thumb-refresh-arrow svg { width: 12px; height: 12px; }
+        .thumb-refresh-menu { position: fixed; z-index: 365; min-width: 160px; padding: 4px; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--surface, var(--bg)); box-shadow: 0 10px 30px var(--sv-shadow-rgba-0-0-0-0_55); display: flex; flex-direction: column; }
+        .thumb-refresh-menu button { border: 0; background: transparent; color: var(--text-primary); font-family: inherit; font-size: 0.8rem;
+            text-align: left; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+        .thumb-refresh-menu button:hover, .thumb-refresh-menu button:focus-visible { background: var(--bg); outline: none; }
         .thumb-compare-overlay { position: fixed; inset: 0; z-index: 360; display: none; align-items: center; justify-content: center; padding: 22px;
             background: var(--sv-bg-rgba-0-0-0-0_55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
         .thumb-compare-overlay.open { display: flex; }

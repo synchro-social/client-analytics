@@ -3989,15 +3989,96 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         ].join('|');
     }
     function _thumbCompareButtonHtml(surface, post, compact, placement) {
-        if (!_thumbCompareEligiblePost(post)) return '';
         const client = _thumbCompareClient(surface);
-        const known = _thumbCompareKnown.get(_thumbCompareKey(surface, client, post.id));
-        if (!known || known.available !== true || known.version !== _thumbCompareVersion(post)) return '';
+        const known = _thumbCompareKnown.get(_thumbCompareKey(surface, client, post && post.id));
+        const available = _thumbCompareEligiblePost(post) && !!known && known.available === true && known.version === _thumbCompareVersion(post);
         const isLinkAction = placement === 'link';
-        const cls = 'thumb-compare-trigger' + (compact ? ' is-compact' : '') + (isLinkAction ? ' is-link-action cal-link-folder' : '');
-        const label = 'Compare old and new thumbnail';
-        const text = isLinkAction ? '' : '<span>Compare</span>';
-        return `<button type="button" class="${cls}" data-thumb-compare-surface="${_calEscAttr(surface)}" data-thumb-compare-client="${_calEscAttr(client)}" data-thumb-compare-pid="${_calEscAttr(post.id)}" onclick="_thumbCompareOpen(event,this.dataset.thumbCompareSurface,this.dataset.thumbComparePid)" data-tip="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}">${_thumbCompareIconSvg()}${text}</button>`;
+        const canRefresh = isLinkAction && !_isClientLink && _thumbCompareWatchedPost(post);
+        if (!available && !canRefresh) return '';
+        let html = '';
+        if (available) {
+            const cls = 'thumb-compare-trigger' + (compact ? ' is-compact' : '') + (isLinkAction ? ' is-link-action cal-link-folder' : '');
+            const label = 'Compare old and new thumbnail';
+            const text = isLinkAction ? '' : '<span>Compare</span>';
+            html += `<button type="button" class="${cls}" data-thumb-compare-surface="${_calEscAttr(surface)}" data-thumb-compare-client="${_calEscAttr(client)}" data-thumb-compare-pid="${_calEscAttr(post.id)}" onclick="_thumbCompareOpen(event,this.dataset.thumbCompareSurface,this.dataset.thumbComparePid)" data-tip="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}">${_thumbCompareIconSvg()}${text}</button>`;
+        }
+        if (canRefresh) {
+            // One small arrow next to the compare icon: Compare old and new, or Refresh image.
+            html += `<button type="button" class="thumb-compare-trigger thumb-refresh-arrow is-link-action cal-link-folder" data-thumb-compare-surface="${_calEscAttr(surface)}" data-thumb-compare-pid="${_calEscAttr(post.id)}" data-compare-available="${available ? '1' : '0'}" onclick="_thumbRefreshMenuToggle(event,this.dataset.thumbCompareSurface,this.dataset.thumbComparePid,this.dataset.compareAvailable==='1')" data-tip="Thumbnail options" aria-label="Thumbnail options" aria-haspopup="menu"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>`;
+        }
+        return html;
+    }
+    function _thumbRefreshMenuClose() {
+        document.getElementById('thumbRefreshMenu')?.remove();
+        document.removeEventListener('click', _thumbRefreshMenuOutside, true);
+        document.removeEventListener('keydown', _thumbRefreshMenuKey, true);
+    }
+    function _thumbRefreshMenuOutside(e) {
+        const menu = document.getElementById('thumbRefreshMenu');
+        if (menu && !menu.contains(e.target)) _thumbRefreshMenuClose();
+    }
+    function _thumbRefreshMenuKey(e) { if (e.key === 'Escape') _thumbRefreshMenuClose(); }
+    function _thumbRefreshMenuToggle(event, surface, pid, compareAvailable) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const wasOpen = !!document.getElementById('thumbRefreshMenu');
+        _thumbRefreshMenuClose();
+        if (wasOpen) return;
+        surface = surface === 'samples' ? 'samples' : 'calendar';
+        const btn = event && (event.currentTarget || event.target.closest('.thumb-refresh-arrow'));
+        if (!btn) return;
+        const menu = document.createElement('div');
+        menu.id = 'thumbRefreshMenu';
+        menu.className = 'thumb-refresh-menu';
+        menu.setAttribute('role', 'menu');
+        const item = (label, action) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = label;
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); _thumbRefreshMenuClose(); action(ev); });
+            menu.appendChild(b);
+        };
+        if (compareAvailable) item('Compare old and new', ev => _thumbCompareOpen(ev, surface, pid));
+        item('Refresh image', () => _thumbRefreshNow(surface, pid));
+        document.body.appendChild(menu);
+        const r = btn.getBoundingClientRect();
+        const w = menu.offsetWidth || 170;
+        menu.style.top = (r.bottom + 4) + 'px';
+        menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+        document.addEventListener('click', _thumbRefreshMenuOutside, true);
+        document.addEventListener('keydown', _thumbRefreshMenuKey, true);
+        menu.querySelector('button')?.focus();
+    }
+    // Ask Drive right now whether this card's thumbnail file has a new version, then
+    // reload the picture. The background watcher does the same about once an hour.
+    async function _thumbRefreshNow(surface, pid) {
+        surface = surface === 'samples' ? 'samples' : 'calendar';
+        const client = _thumbCompareClient(surface);
+        const post = _thumbCompareFindPost(surface, pid);
+        if (!client || !post) return;
+        if (!_syncviewStaffIdentityForHeaders()) { showToast('Sign in as staff to refresh the image.'); return; }
+        showToast('Checking Drive for a new version…');
+        try {
+            const headers = _syncviewEfHeaders({
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'apikey': CAL_SUPABASE_ANON_KEY,
+                'Authorization': 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                'X-Syncview-Source': 'thumbnail-refresh'
+            }, THUMBNAIL_REVISION_READ_EF_URL);
+            const response = await fetch(THUMBNAIL_REVISION_READ_EF_URL, {
+                method: 'POST', headers, cache: 'no-store',
+                body: JSON.stringify({ surface, client, mode: 'refresh', source_id: String(pid) })
+            });
+            const json = await response.json().catch(() => null);
+            if (!response.ok || !json || json.ok !== true) throw new Error('refresh failed');
+            if (json.changed && json.thumb_rev) post.thumb_rev = String(json.thumb_rev);
+            // Reload the picture itself too, so a stale copy cached in the browser is dropped.
+            if (surface === 'calendar' && typeof _calForceThumbRefresh === 'function') _calForceThumbRefresh(pid);
+            _thumbCompareRefreshSlots(surface, client);
+            _thumbCompareScheduleAvailability(surface);
+            showToast(json.changed ? 'New version found. Image updated.' : 'Image reloaded. Drive has no newer version.');
+        } catch (e) {
+            showToast('Could not check Drive. Try again in a moment.');
+        }
     }
     function _thumbCompareSlotHtml(surface, post, compact, placement) {
         // Keep an invisible placeholder during Tweaks Needed so a focused-field
@@ -5531,10 +5612,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calOnThumbImgError, _calOpenLink, _calPhoneCloseMenu, _calPhoneOpenMenu, _calTabScrollBy,
         _calToggleCardStatusMenu, _calToggleClientLinks, _calToggleFilesMenu, _calToggleImportActions,
         _calToggleKebab, _calToggleMonthWarnPop, _calUpdateTabScroll, _thumbCompareClose,
-        _thumbCompareImgError, _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn, calZoom,
-        notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode, onCalCardStatusToggle, onCalClearFilters,
-        onCalMonthFilterChange, onCalSortModeToggle, onCalStatusFilterChange, onCalTabAddClick, onCalTabClick,
-        onCalTabRemove, onCalViewChange
+        _thumbCompareImgError, _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn,
+        _thumbRefreshMenuToggle, calZoom, notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode,
+        onCalCardStatusToggle, onCalClearFilters, onCalMonthFilterChange, onCalSortModeToggle,
+        onCalStatusFilterChange, onCalTabAddClick, onCalTabClick, onCalTabRemove, onCalViewChange
     });
 export {
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,

@@ -47,7 +47,7 @@ check('focused-field deferred refresh keeps history-only icon state truthful',
   /_thumbCompareVersion\(old\) !== _thumbCompareVersion\(post\)[\s\S]*comparisonChanged = true/.test(refreshChangedCards) &&
   /if \(comparisonChanged\)[\s\S]*_thumbCompareRefreshSlots\(surface, client\)[\s\S]*_thumbCompareScheduleAvailability\(surface\)/.test(refreshChangedCards));
 check('unknown, unavailable, and stale-version icons remain hidden',
-  /!known \|\| known\.available !== true \|\| known\.version !== _thumbCompareVersion\(post\)[\s\S]*return ''/.test(buttonHtml) &&
+  /known\.available === true && known\.version === _thumbCompareVersion\(post\)[\s\S]*if \(!available && !canRefresh\) return ''/.test(buttonHtml) &&
   /thumbnail_url[\s\S]*thumb_rev[\s\S]*graphic_status/.test(grabFunc('_thumbCompareVersion')));
 check('availability is one bounded ID-only batch, never a signed-image prefetch',
   /offset \+= 50/.test(discover) &&
@@ -93,6 +93,13 @@ check('mobile comparison stacks previous and current vertically',
 check('comparison images use only short-lived URLs returned by the exact reader',
   /return String\(entry\.url \|\| entry\.media_url \|\| ''\)/.test(INDEX) &&
   !/_thumbCompareImageUrl[\s\S]{0,500}googleusercontent\.com/.test(INDEX));
+
+check('refresh option: staff-only arrow menu asks the reader to check Drive now for this one card',
+  /canRefresh = isLinkAction && !_isClientLink/.test(buttonHtml) &&
+  /mode: 'refresh', source_id: String\(pid\)/.test(grabFunc('_thumbRefreshNow')) &&
+  /_calForceThumbRefresh\(pid\)/.test(grabFunc('_thumbRefreshNow')));
+check('reader refresh mode runs the single-card scan and rotates through the existing path',
+  /refreshMode[\s\S]*scanPendingThumbnailRevisions\([\s\S]*sourceId[\s\S]*limit: 5/.test(fs.readFileSync(path.resolve(__dirname, '..', 'supabase/functions/thumbnail-revision-read/index.ts'), 'utf8')));
 
 console.log(failures === 0
   ? '\nAll thumbnail comparison UI checks passed.'
