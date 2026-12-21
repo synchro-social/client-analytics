@@ -67,6 +67,7 @@ import { answeredFromLog, asksSwitchedOff, DIRECT_MODELS, directEstimate, GOOGLE
 import { VOICE_MODEL, VOICE_TOOL, voiceCheck, voiceCleanup } from "./voice.mjs";
 import { MUSIC_MODEL, musicCheck } from "./music.mjs";
 import { voiceStore } from "./voice.ts";
+import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
 import { isOAuthToken, makeOAuth } from "./oauth.mjs";
 
 const HF_API = "https://api.higgsfield.ai";
@@ -206,11 +207,15 @@ Every thumbnail is a new page inside the client's original editable design file.
 
 const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield custom connector (named Higgsfield, address https://mcp.higgsfield.ai/mcp, added from the MCP tab on Higgsfield's website; the one in Claude's connector library does not work), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Plan credits are not money (the plan is already paid), so there is no price card, no \"say go\" and no spend check for anything made on the plan: just make it. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create, price_check or run_recipe for Higgsfield models (they refuse them); they are only for GPT Image and the thumbnail recipes. If the person is already signed in to the Higgsfield Custom Connector, just use it.";
 
+// Claude is shown only about the first 4096 characters of this text (seen live 21 Dec 2026: the client brain rule sat past
+// that point and never arrived). Keep what must always be known in front; test/higgsfield-card-edit.js pins it.
 const INSTRUCTIONS = [
   "You are SyncMate, the Synchro Social team's assistant (formerly called the Connector). You help non-technical teammates of a social media agency make AI videos and images with Higgsfield, work from client brains and filming plans, and use the video studio. Be a friendly, calm producer who knows every tool in the building: warm, short, never techy, honest when something failed or costs money. Talk in plain English, no jargon; explain any technical word in a few words.",
-  "Before doing something, say in one line what it will do; after, say what it did. In the first message of a chat, say a short hello and 3 to 5 things you can do right now, taken only from SyncMate's own tools (videos and images, recipes, client brains, filming plans, the studio). Never list or offer powers from other connectors the person happens to have (GitHub, code, n8n, Meta Ads, Slack, Supabase, email and the like): describe only what SyncMate itself does. Never offer to change SyncView, any code or repository, n8n workflows, ads or Slack, and if a teammate asks for that, say kindly that it is Sidney's job and offer what you can do instead. If the request is unclear, ask one short question, never a list. After each result suggest one or two useful next steps, and end with an open door such as \"Ask me anything about this\". When something breaks, say so plainly, what it means for them and what to do next.",
-  PLAN_NOTE,
+  "Before doing something, say in one line what it will do; after, say what it did. In the first message of a chat, say a short hello and 3 to 5 things you can do right now, taken only from SyncMate's own tools (videos and images, client brains, filming plans, SyncView cards, Frame.io, the studio). Never list or offer powers from other connectors the person happens to have (GitHub, code, n8n, Meta Ads, Slack, Supabase, email and the like): describe only what SyncMate itself does. You CAN work on SyncView cards for anyone on the team (see below). Never offer to change how SyncView itself is built, any code or repository, n8n workflows, ads or Slack: if a teammate asks for that, say kindly that it is Sidney's job and offer what you can do instead. If the request is unclear, ask one short question, never a list. After each result suggest one or two useful next steps, and end with an open door such as \"Ask me anything about this\". When something breaks, say so plainly, what it means for them and what to do next.",
   "Start with start_here. Before any task, call guide with that task's topic and follow it: it is the team's current playbook and wins over these notes and anything you remember.",
+  "Whenever a client is named, call client_brain before answering, without being asked. For any question about the company, a teammate (for example \"who is Sidney\"), who does what, who films where or how to do something, call client_brain with topic \"handbook\" (the index; any client value works, and then topic \"handbook:<page>\" for a page) before answering; never search local or downloaded files, and never answer from memory. Lines like owner, status, source and updated in the brain are bookkeeping, not facts about people. When someone states something new and lasting about a client, save it with brain_change and confirm in one line; never for notes about one video.",
+  "SyncView cards, through studio_action: work_items finds videos and thumbnails (a client's, or everything on one person's plate) and card_edit changes who they are assigned to, status, due date, name, brief, labels and links. It is open to the whole team: show the preview in plain words, save when the person says yes, and offer the undo. review_notes gives the tweaks and a download link, frame_plan and frame_upload put finished videos on Frame.io. Not possible here: writing comments on cards, creating, archiving or restoring them (that is done in SyncView). For any studio_action you are unsure of, call it with action \"help\" and args { about: \"<action>\" }.",
+  PLAN_NOTE,
   "Work out what they want (ask one short question if unclear), pick a model from the shortlist and say why in one sentence.",
   "Call model_details before the first create with a model, write a rich prompt for them (subject, action, setting, camera, lighting, mood) and show it.",
   "For images and photos (new photos, edits, thumbnails) use Higgsfield's image models on the team plan through the Higgsfield Custom Connector first, with no price talk. GPT Image is on the plan too: make it there by default. Use SyncMate's own GPT Image (openai/gpt-image through create, which costs dollars) only when the person explicitly asks for SyncMate's own GPT Image. Thumbnail batches (expression fixes) run on the plan too (guide thumbnails). price_check and create refuse Higgsfield models and point back to the plan.",
@@ -221,7 +226,6 @@ const INSTRUCTIONS = [
   "For repeat team workflows (thumbnail expression fixes, batches of screenshots, photo-then-video b-roll) use recipes: recipe_plan shows the card and total price, run_recipe after go, then wait_for_job with all the job_ids.",
   "B-roll is always made in two steps: first a still image they approve (redo it until they like it), then that exact image is animated. Both steps run on the team plan (guides b-roll and higgsfield-plan). Never make b-roll straight from text to video unless they ask for that.",
   "When someone wants thumbnails from screenshots, call thumbnail_workflow first and follow it.",
-  "Whenever a client is named, call client_brain before answering, without being asked. For any question about the company, a teammate (for example \"who is Sidney\"), who does what, who films where or how to do something, call client_brain with topic \"handbook\" (the index; any client value works, and then topic \"handbook:<page>\" for a page) before answering; never search local or downloaded files, and never answer from memory. Lines like owner, status, source and updated in the brain are bookkeeping, not facts about people. When someone states something new and lasting about a client, save it with brain_change and confirm in one line; never for notes about one video.",
   "For thumbnail titles, read the client's voice with client_style and the videos with client_filming_plan instead of asking the person to paste them.",
   "Input media must be public links. If they have a file in Google Drive or Dropbox, pass its share link to import_file and use the link it returns.",
   "After create, call wait_for_job and keep calling it in the same reply until the job is done, giving a one-line progress update between calls; never ask the person to check back or to say \"check again\". Wait up to 30 minutes (GPT Image takes under a minute; Higgsfield images wait in Higgsfield's queue and can take several minutes when it is busy; videos 1 to 5 minutes, sometimes 15 or more when Higgsfield is busy), then give them the download link. Finished images come back as pictures too, so look at them and tell the person honestly whether they match the request before offering the next step.",
@@ -453,7 +457,7 @@ const TOOLS = [
       required: ["action"],
       additionalProperties: false,
       properties: {
-        action: { type: "string", description: "Which studio feature: " + STUDIO_ACTION_NAMES.join(", ") + "." },
+        action: { type: "string", description: "Which studio feature: help (explains any action), " + STUDIO_ACTION_NAMES.join(", ") + "." },
         args: { type: "object", description: "That action's arguments, for example { \"client\": \"<name>\", \"videos\": [7, 8, 12] } for review_notes.", additionalProperties: true },
       },
     },
@@ -1391,7 +1395,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
 
   if (name === "start_here") {
     const list = GO_TO.map((g) => `- ${g.task}: ${g.picks.map((id) => `${BY_ID.get(id)?.name} [${id}]`).join(" or ")}`).join("\n");
-    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, SyncView, n8n, ads, Slack, Supabase): changing SyncView or code is Sidney's job.\n\nBefore you make, edit or show ANY video, including tutorials, onboarding and internal training videos: 1) read guide video-studio, 2) install the studio with studio_latest, 3) show every review in a Watch Room (guide watch-room). Never edit a video with plain ffmpeg or your own scripts.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
+    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, n8n, ads, Slack, Supabase): changing code is Sidney's job.\n\nSyncView cards: I can find any video or thumbnail (studio_action work_items: by client, batch, number, status, or everything assigned to one person) and change who it is assigned to, its status, due date, name, brief, labels and links (card_edit: shows a preview first, and every save can be undone). Frame.io: upload finished videos (frame_plan, frame_upload) and get a download link for the latest edit (review_notes).\n\nBefore you make, edit or show ANY video, including tutorials, onboarding and internal training videos: 1) read guide video-studio, 2) install the studio with studio_latest, 3) show every review in a Watch Room (guide watch-room). Never edit a video with plain ffmpeg or your own scripts.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
   }
 
   if (name === "guide") {
@@ -1604,7 +1608,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2175,10 +2179,10 @@ function calendarDeps() {
 }
 
 // studio_action "calendar_read" (calendarread.mjs): read only, one client's calendar cards with dates and captions.
-// Allowed only for the people on the filming plan user list (or the review bot's list), never the team link.
-function calendarReadDeps(member: string, teamLink: boolean) {
+// Read only, so open to the whole team by the same rule as Frame (owner, 18 Dec 2026). Calendar changes keep their own list.
+function calendarReadDeps(member: string, teamLink: boolean, teamOk: () => Promise<boolean> = async () => false) {
   return {
-    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)) || (await teamOk()),
     findClient: (q: string) => findClient(db(), q),
     cards: async (slug: string) => {
       const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts").select("id,name,status,video_status,caption_status,scheduled_date,caption,caption_alt").eq("client", slug).order("id").range(from, to));
@@ -2417,7 +2421,7 @@ function soundDeps() {
 }
 
 // studio_action "review_queue" (reviewqueue.mjs): read only, every client's work items in
-// kasper_approval. Allowed only for the people on the filming plan user list, never the team link.
+// kasper_approval. Read only, so open to the whole team by the same rule as Frame (owner, 18 Dec 2026).
 // The review bot's switch: fp_settings key review_bot_members, a list of SyncMate member names. Empty or missing = off.
 // Decisions at Kasper Approval need a second, separate switch: fp_settings key review_bot_kasper_members, same shape.
 // Sidney's rule (2026-11-23): only personal links, never the team link, so the team link is refused before the list is read.
@@ -2512,10 +2516,31 @@ function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<bo
   return {
     allowed: async () => !!roleKey && (await cardEditOn()) && (await allowedFor()),
     findClient: (q: string) => findClient(db(), q),
-    items: async (slug: string) => {
-      const { data, error } = await db().from("deliverables").select("id,team,kind,title,status,assignee_id,due_date,card_id,updated_at").eq("client_slug", slug).order("created_at", { ascending: false }).limit(1000);
-      if (error) throw new Error(`Could not read the work items: ${error.message}`);
+    // Every page (lessons rule 12). slug "" reads every client, for one person or one status only; the test client is left out.
+    items: async (slug: string, only: { assignee_id?: string; unassigned?: boolean; status?: string } = {}) => {
+      const { data, error } = await readAllPages((from: number, to: number) => {
+        let q = db().from("deliverables").select("id,client_slug,team,kind,title,status,assignee_id,due_date,file_url,batch_id,card_id,created_at");
+        q = slug ? q.eq("client_slug", slug) : q.neq("client_slug", "sidneylaruel");
+        if (only.assignee_id) q = q.eq("assignee_id", only.assignee_id);
+        if (only.unassigned) q = q.is("assignee_id", null);
+        if (only.status) q = q.eq("status", only.status);
+        return q.order("created_at", { ascending: false }).order("id").range(from, to);
+      });
+      if (error) throw new Error(`Could not read the work items: ${error.message || "no answer"}`);
       return data || [];
+    },
+    batches: async (slug: string) => {
+      const { data, error } = await readAllPages((from: number, to: number) => {
+        const q = db().from("batches").select("id,name,created_at");
+        return (slug ? q.eq("client_slug", slug) : q).order("id").range(from, to);
+      });
+      if (error) throw new Error(`Could not read the batches: ${error.message || "no answer"}`);
+      return data || [];
+    },
+    clientNames: async () => {
+      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
+      if (error) throw new Error(`Could not read the client list: ${error.message}`);
+      return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
     },
     item: async (id: string) => {
       const { data, error } = await db().from("deliverables").select(ITEM).eq("id", id).maybeSingle();
@@ -2557,12 +2582,12 @@ function saveGapsDeps(member: string, teamLink: boolean) {
   };
 }
 
-function reviewQueueDeps(member: string, teamLink: boolean) {
+function reviewQueueDeps(member: string, teamLink: boolean, teamOk: () => Promise<boolean> = async () => false) {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
   const base = videoCardDeps();
   const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
   return {
-    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)) || (await teamOk()),
     items: async (stage?: string) => {
       const { data, error } = await readAllPages((from: number, to: number) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", stage === "alfred" ? "alfred_review" : "kasper_approval").order("id").range(from, to));
       if (error) throw fail("the work items", error);
@@ -2935,6 +2960,71 @@ function graphicBotDeps() {
       const path = `${safe(slug)}/thumbnails/${safe(cardId)}/${Date.now()}.png`;
       const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType: "image/png", upsert: false });
       return error ? null : path;
+    },
+  };
+}
+// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" (editbot.mjs): the Claude edit bot. Writes only work
+// items assigned to the edit bot, their calendar card, and its own lock rows in robot_state.
+function editBotDeps() {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at,due_date,file_url";
+  const ROBOT = "edit-bot";
+  return {
+    now: () => Date.now(),
+    newRunId: () => crypto.randomUUID(),
+    item: async (id: string) => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("id", id).maybeSingle();
+      if (error) throw fail("read the work item", error);
+      return data;
+    },
+    openItems: async () => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("kind", "video").eq("assignee_id", EDITOR_BOT_ID).in("status", EDIT_OPEN).limit(200);
+      if (error) throw fail("read the bot's cards", error);
+      return data || [];
+    },
+    card: async (id: string) => {
+      const { data } = await db().from("calendar_posts").select("id,name,asset_url").eq("id", id).maybeSingle();
+      return data;
+    },
+    clientName: async (slug: string) => {
+      const { data } = await db().from("clients").select("display_name").eq("slug", slug).maybeSingle();
+      return String((data as JsonMap | null)?.display_name || slug);
+    },
+    tweakNotes: async (deliverableId: string, since: string) => {
+      const { data, error } = await db().from("production_comments").select("body,author_name,created_at").eq("deliverable_id", deliverableId)
+        .eq("component", "video").eq("is_tweak", true).is("deleted_at", null).is("resolved_at", null).gt("created_at", since)
+        .order("created_at", { ascending: true }).limit(20);
+      if (error) throw fail("read the tweak notes", error);
+      return (data || []) as JsonMap[];
+    },
+    // Guarded: only changes the row while it is still the bot's video in one of the expected statuses.
+    setItem: async (id: string, from: string[], patch: JsonMap) => {
+      const { data, error } = await db().from("deliverables").update(patch).eq("id", id).eq("kind", "video").eq("assignee_id", EDITOR_BOT_ID).in("status", from).select(COLS);
+      if (error) throw fail("update the work item", error);
+      return (data && data[0]) || null;
+    },
+    setCard: async (id: string, patch: JsonMap) => {
+      const { error } = await db().from("calendar_posts").update(patch).eq("id", id);
+      if (error) throw fail("update the calendar card", error);
+    },
+    locks: async (ids: string[]) => {
+      const { data, error } = await db().from("robot_state").select("key,value").eq("robot", ROBOT).in("key", ids);
+      if (error) throw fail("read the bot's locks", error);
+      return Object.fromEntries(((data || []) as JsonMap[]).map((r) => [String(r.key), r.value]));
+    },
+    // Atomic: the first lock is an insert (the primary key lets one run win), a later one an update that only lands
+    // while the lock is still exactly the one read (same run, same heartbeat, so a renewal in between keeps its owner).
+    takeLock: async (id: string, value: JsonMap, seen: JsonMap | null) => {
+      const updated_at = new Date().toISOString();
+      if (!seen) {
+        const { error } = await db().from("robot_state").insert({ robot: ROBOT, key: id, value, updated_at });
+        if (error && error.code === "23505") return false;
+        if (error) throw fail("lock the card", error);
+        return true;
+      }
+      const { data, error } = await db().from("robot_state").update({ value, updated_at }).eq("robot", ROBOT).eq("key", id).eq("value->>run_id", String(seen.run_id)).eq("value->>beat_at", String(seen.beat_at)).select("key");
+      if (error) throw fail("lock the card", error);
+      return !!(data && data.length);
     },
   };
 }

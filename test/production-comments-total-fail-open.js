@@ -285,7 +285,7 @@ async function call(extra = {}) {
      */
     const INDEX = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     const moduleStart = INDEX.indexOf('const _prodComments = (() => {');
-    const apiLine = INDEX.indexOf('return { clear, ensure, refresh, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };', moduleStart);
+    const apiLine = INDEX.indexOf('return { clear, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };', moduleStart);
     const moduleEnd = INDEX.indexOf('})();', apiLine);
     assert.ok(moduleStart > 0 && apiLine > moduleStart && moduleEnd > apiLine, 'could not locate the comments module');
     const MODULE = INDEX.slice(moduleStart, moduleEnd + '})();'.length);
@@ -316,6 +316,7 @@ async function call(extra = {}) {
       _isClientLink: false,
       _prodIssue: () => null,
       _prodRender: () => {},
+      _prodWaitingCommentsHTML: () => '',   // comments still on their way (OPEN_REPAIRS 843), none here
       _prodState: { quietIds: new Set() },
       _prodClientCommentSurfaceKey: surface => JSON.stringify(surface || null),
       _syncviewEfHeaders: () => ({ 'content-type': 'application/json' }),

@@ -217,6 +217,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Roll the wheel over **Week** to slide through days. In **Month**, hold Shift while scrolling to move between months. Browser zoom leaves the dates alone. Tab skips the days beyond the sides of the grid. On desktop the view tabs and date buttons stay in reach when you scroll. The arrows start you at the top of the new period. On either view use Enter or Space repeatedly on **Previous** or **Next**. **Today** returns to this week or month and brings today into view on the month grid.
   - Click a post's name in **Month** or **Week** for a preview. The picture and text scroll together. **Close**, **Notes** and **Open in Sheet** stay at the bottom. Tab and Shift+Tab stay inside the preview. Escape returns to the post.
   - On desktop, clicking the active **Month** or **Week** button keeps your place. Use **Today** to return to the current date.
+- **Trials (staff and clients, since 21 Dec 2026):** a fifth tab that shows only for a client with a trial reel. It lists the trials without dates, grouped as waiting for the client, in progress, approved and posted.
+  - A card marked **Trial only** lives here and leaves the Sheet, Month, Week and the undated list. To edit it, click it and choose **Open in Sheet**. When you mark a card Trial only on the Sheet, it stays there until you leave the Sheet.
+  - A trial that also goes to the feed shows on the calendar and in Trials. A trial with a winner is an ordinary post again, and so is an ended trial, unless it is marked Trial only: that one stays in Trials, as it never goes to the feed. Turn Trial only off and the card is back on the calendar.
   - On the staff desktop calendar, drag a post onto a date to schedule it. Escape or switching away cancels the drag. If someone changes the date while you carry the post, the calendar keeps their date and tells you what happened. Check the new date before trying again.
   - A card link or **Open in Sheet** can show you a post your saved filters hide. Choosing a month, content or status filter on desktop applies it to every post again, including the one you opened.
 - **Toolbar (Sheet view):**
@@ -246,7 +249,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Every field is read only on the Sheet.
 - **On, the client also sees:**
   - Posts still being worked on, with their in-progress status pills.
-  - The unscheduled posts.
+  - The unscheduled posts, folded behind one **Not scheduled yet** row on Month and Week. Click it to open them.
+  - A label on every Month and Week post that is not approved yet: **Needs your OK** when it waits on them, otherwise **In progress**.
   - A **Suggest a post** button. It adds a calendar card without creating any sub-issues. On a computer, start typing the name as soon as you click. Enter saves it and takes you to the caption. Leaving the field also saves the name. You can start another suggestion while the first one saves. Escape closes an empty suggestion.
   - They can edit the **caption** on existing cards. Name, date, call to action, links and statuses stay locked.
   - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Alfred Review, Rocio Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)

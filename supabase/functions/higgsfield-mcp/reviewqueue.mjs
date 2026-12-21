@@ -1,7 +1,7 @@
 // studio_action "review_queue": everything waiting on Kasper's approval (or Alfred's review), across
 // every client, from SyncView. Read only; nothing is written (index.ts writes the
-// usual one activity row per call). Only people on the filming plan user list
-// (Sidney and Kasper) may use it, never the shared team link.
+// usual one activity row per call). Open to every active link, and to
+// the shared team link with a first name.
 //
 // Plain JavaScript with no Deno parts, so a unit test can run it. deps:
 //   allowed()          -> true or false
@@ -127,7 +127,7 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
 
 export async function reviewQueue(deps, args) {
   const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: the approval list is only for Sidney and Kasper's own links. Nothing was read.";
+  if (!(await deps.allowed())) return "Not allowed: this link is not active, or the shared team link was used without a first name (who). Nothing was read.";
   const stage = stageOf(a);
   const who = WHO[stage];
   const v = await videoQueue(deps, a, stage);
