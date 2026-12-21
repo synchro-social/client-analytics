@@ -3394,8 +3394,32 @@
         .cal-unscheduled.cal-unscheduled-top, .cal-notyet.cal-unscheduled-top { margin-top: 0; margin-bottom: 14px; }
         .cal-unscheduled-h, .cal-notyet-h { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
         .cal-notyet-h { margin-top: 0; }
-        /* The phone's fold-away row for the client's "Not scheduled yet" list (CLIENT-PHONE below); no other screen draws it. */
-        .cal-notyet-tog { display: none; }
+        /* The client's "Not scheduled yet" list folds behind one row, so the calendar comes first. A phone has its own
+           sizes for it (CLIENT-PHONE below). */
+        .cal-notyet-h { display: none; }
+        .cal-notyet { padding: 0; }
+        .cal-notyet-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; margin: 0; padding: 0 16px; border: 0; border-radius: 11px; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+        .cal-notyet-tog:focus-visible { outline: 2px solid var(--focus-ring, var(--text-primary)); outline-offset: -2px; }
+        .cal-notyet-n { margin-left: 4px; color: var(--text-muted); }
+        .cal-notyet-chev { flex: none; color: var(--text-secondary); transition: transform 0.2s cubic-bezier(.2,.7,.2,1); }
+        .cal-notyet.is-open .cal-notyet-chev { transform: rotate(180deg); }
+        .cal-notyet:not(.is-open) .cal-notyet-list { display: none; }
+        .cal-notyet.is-open .cal-notyet-list { padding: 4px 16px 14px; }
+        /* Trials tab: the trial reels in one list, no dates */
+        .cal-view-btn[hidden] { display: none; }
+        .cal-trials-intro { margin: 2px 2px 14px; font-size: 0.86rem; line-height: 1.45; color: var(--text-secondary); }
+        .cal-trials-sec { margin-bottom: 14px; padding: 14px 16px 16px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; }
+        .cal-trials-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .cal-trials-h { margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-primary); }
+        .cal-trials-h span { margin-left: 4px; font-weight: 600; color: var(--text-muted); }
+        .cal-trials-sub { margin: 2px 0 12px; font-size: 0.8rem; color: var(--text-secondary); }
+        #calView .cal-trials .cal-today-btn { flex: none; border-radius: 10px; }
+        #calView .cal-trials-list .cal-month-pill .cal-status, html.boot-client #calView :is(.cal-month-pill, .cal-week-card) .cal-status { border-radius: 4px; }
+        .cal-trials-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+        @media (max-width: 767px) {
+            .cal-trials-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .cal-trials-list .cal-month-pill-meta .cal-status, .cal-notyet-list .cal-month-pill-meta .cal-status { padding: 2px 5px; letter-spacing: 0; }
+        }
         .cal-unscheduled-list, .cal-notyet-list { display: flex; flex-wrap: wrap; gap: 6px; }
 
         /* Week */
@@ -9584,7 +9608,7 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .cal-view-toggle [data-cal-view=organizer] { order:0; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .cal-view-toggle .thumb-calendar-view { order:1; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .cal-view-toggle [data-cal-view=smmreview] { order:2; }
- html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection=calendar] .cal-view-toggle :is([data-cal-view=month],[data-cal-view=week]) { display:none!important; }
+ html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection=calendar] .cal-view-toggle :is([data-cal-view=month],[data-cal-view=week],[data-cal-view=trials]) { display:none!important; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] :is(.thumb-collection-bar,.thumb-display) { display:flex;align-items:center;justify-content:space-between;gap:6px; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-collection-bar { padding:12px 0;font-size:14px; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-display { border:1px solid var(--border);border-radius:13px;padding:3px;background:var(--white); }

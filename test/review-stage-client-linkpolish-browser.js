@@ -11,7 +11,7 @@
  *                  "You can still change your mind" (the loading screen for that page is checked in
  *                  client-link-dark-first-paint-browser.js);
  *   notyet   (Q9)  on a phone Month and Week fold the undated posts behind one "Not scheduled yet (N)" row that opens
- *                  them (and closes them); at 1440 the list shows under its heading as before;
+ *                  them (and closes them); since 21 Dec 2026 a wide screen folds them the same way;
  *   words    (Q10) a refused save never says "account manager", only "your team";
  *   poster   (Q11) the help video's poster has nothing cut off at its edges and nothing where the player's play button
  *                  sits (the old one cut a chip off at its top edge).
@@ -126,7 +126,7 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
       }
     }
 
-    /* Q9: the undated posts fold behind one row on a phone. */
+    /* Q9: the undated posts fold behind one row, on a phone and (since 21 Dec 2026, Sidney) on a wide screen. */
     if (run('notyet')) {
       const undated = n => baseState(cards => { for (let i = 0; i < n; i++) cards.push({ id: 'ru' + i, client: F.SLUG, name: 'Undated idea ' + (i + 1), status: 'Approved', order_index: 60 + i, updated_at: '2026-10-10T12:00:00.000Z', scheduled_date: '', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', asset_url: F.FRAME, thumbnail_url: '', caption: 'No date yet.', video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [] }); });
       for (const [w, h] of [[390, 844], [320, 700], [1440, 900]]) {
@@ -148,9 +148,9 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
                 sideways: document.scrollingElement.scrollWidth > window.innerWidth + 1 };
             });
             const A = await M();
-            if (w < 800) {
+            {
               expect(/^Not scheduled yet 14$/.test(A.row) && !A.head && A.pills === 0 && A.exp === 'false', label + ': one closed "Not scheduled yet (14)" row, no tiles above the calendar (' + JSON.stringify(A) + ')');
-              expect(A.rowH >= 44 && A.gridTop - A.secBottom < 40, label + ': the row is a 44 px target and the calendar follows it straight away (' + A.rowH + ' px, gap ' + (A.gridTop - A.secBottom) + ')');
+              expect(A.rowH >= (w < 800 ? 44 : 40) && A.gridTop - A.secBottom < 40, label + ': the row is a full target and the calendar follows it straight away (' + A.rowH + ' px, gap ' + (A.gridTop - A.secBottom) + ')');
               if (!A.row) continue;   // main: no row to press (the failures above say so)
               await t.page.locator('.cal-notyet-tog').click(); await sleep(350);
               const B = await M();
@@ -158,8 +158,6 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
               await t.page.locator('.cal-notyet-tog').click(); await sleep(350);
               const C = await M();
               expect(C.pills === 0 && C.exp === 'false', label + ': and closes them again (' + C.pills + ')');
-            } else {
-              expect(!A.row && A.head && A.pills === 14, label + ': at 1440 the list shows under its heading, as before (' + JSON.stringify(A) + ')');
             }
           }
           await t.ctx.close();

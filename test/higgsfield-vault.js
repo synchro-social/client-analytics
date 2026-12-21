@@ -72,6 +72,16 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   let t = named('fixtureclient');
   assert.ok(/saved/.test(await sa.studioAction(t.deps, 'vault_save', { client: 'Fixture Client', area: 'context', name: 'a.md', text: 'x' })));
   assert.deepStrictEqual(t.sent.map((b) => b.client), ['Fixture Client', 'fixtureclient']);
+  // The vault has several ways of saying it does not know the client; each one is followed by the lookup.
+  for (const [name, error] of [['vault_link_videos', 'need client and shoot'], ['vault_list', 'need client and area (context, footage)']]) {
+    const sent = [];
+    const said = await sa.studioAction({ vault: () => ({
+      pass: async () => 'p', url: 'u', timeout: () => undefined,
+      findClient: async () => ({ slug: 'fixtureclient', name: 'Fixture Client', choices: [] }),
+      fetch: async (_u, init) => { const b = JSON.parse(init.body); sent.push(b.client); return b.client === 'fixtureclient' ? ok({ saved: 'yes' }) : { ok: false, status: 400, text: async () => JSON.stringify({ error }) }; },
+    }) }, name, { client: 'Fixture Client', area: 'context', shoot: 's', videos: ['1'] });
+    assert.ok(/saved/.test(said) && sent.length === 2, name + ' accepts the normal name');
+  }
   t = named('fixtureclient');
   assert.ok(/saved/.test(await sa.studioAction(t.deps, 'vault_read', { path: 'clients/fixture-client/context/a.md' })));
   assert.strictEqual(t.sent[1].path, 'clients/fixtureclient/context/a.md');

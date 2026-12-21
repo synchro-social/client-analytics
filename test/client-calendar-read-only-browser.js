@@ -346,6 +346,11 @@ const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption
         expect(ny.buttons, label + ': each post in the list is a button the keyboard can reach');
         expect(ny.drag === 0, label + ': the list has no drag handle, drop target, date control or input');
         const nyPill = t.page.locator('.cal-notyet .cal-month-pill').first();
+        // Since 21 Dec 2026 the list folds behind its row at every width (and stays open for the visit once opened).
+        if (!(await t.page.locator('.cal-notyet.is-open').count())) {
+          expect(!(await nyPill.isVisible()), label + ': the list starts folded');
+          await t.page.locator('.cal-notyet-tog').click();
+        }
         await nyPill.focus();
         expect(await nyPill.evaluate(e => document.activeElement === e), label + ': the post takes keyboard focus');
         const n1 = t.state.upserts.length;

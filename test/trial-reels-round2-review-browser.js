@@ -900,21 +900,30 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
     }
     // ---------- Dec 2026 (Sidney): a trial card says "Trial reel" to the client on Sheet, Month and Week, also when every
     // version is approved and nothing is left to review (the tag then has no count). ----------
-    // Trial only with ONE version (Sidney, 7 Dec 2026): the client still sees the tag on Sheet, Month and Week.
+    // 21 Dec 2026 (Sidney): a trial only card is off the client's Sheet, Month and Week, and the Trials tab holds it with
+    // its "Trial only" tag. Trials is read first, so an empty Sheet means "taken off", never "not painted yet".
+    const trialOnlyPlaces = async (t, texts, label, shots) => {
+      const see = async v => { await t.page.evaluate(x => onCalViewChange(x), v); await sleep(900); if (shots) await shots(v); };
+      const cards = () => t.page.evaluate(() => [...document.querySelectorAll('#calView .cal-card, #calView [data-preview-post="rs1"]')].filter(x => x.offsetParent && /rs1/.test(x.outerHTML)).length);
+      await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } });
+      await see('trials');
+      let got = [];
+      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-trials .cal-trial-tag')).length; i++) await sleep(150);
+      ok(got.includes('Trial only') && await cards() > 0, `${label}: the Trials tab says "Trial only" (${JSON.stringify(got)})`);
+      for (const [v, name] of [['organizer', 'the Sheet'], ['month', 'Month'], ['week', 'Week']]) {
+        await see(v);
+        const n = await cards(), at = await t.page.evaluate(() => calState.view);
+        ok(at === v && n === 0, `${label}: ${name} does not hold a trial only card (${at}, ${n})`);
+      }
+      await see('trials');
+    };
+    // With ONE version (Sidney, 7 Dec 2026) the tag shows too.
     for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('label'))) {
       const done = fresh().slice(0, 1).map(v => Object.assign(v, { status: 'approved', kasper_ok_at: '2026-10-27T08:30:00.000Z', client_ok_at: '2026-10-27T09:00:00.000Z' }));
       const t = await start('client', true, done, Object.assign({ beforeOpen: async t2 => { t2.T.trialOnly = true; } }, w < 600 ? { width: w, height: h, context: { hasTouch: true, isMobile: true } } : {}));
       await t.page.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { collab_mode: true }); onCalViewChange('organizer'); });
       const texts = sel => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(x => x.offsetParent).map(x => x.textContent.trim()), sel);
-      let got = [];
-      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-card .cal-trial-tag')).length; i++) await sleep(150);
-      ok(got.includes('Trial only'), `${label} one version: the Sheet says "Trial only" (${JSON.stringify(got)})`);
-      await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } onCalViewChange('month'); });
-      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-month-pill .cal-trial-tag')).length; i++) await sleep(150);
-      ok(got.includes('Trial only'), `${label} one version: Month says "Trial only" (${JSON.stringify(got)})`);
-      await t.page.evaluate(() => onCalViewChange('week'));
-      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-week-card .cal-trial-tag')).length; i++) await sleep(150);
-      ok(got.includes('Trial only'), `${label} one version: Week says "Trial only" (${JSON.stringify(got)})`);
+      await trialOnlyPlaces(t, texts, `${label} one version`);
       await t.ctx.close();
     }
     for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('label'))) {
@@ -924,26 +933,38 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         await theme(t, th);
         await t.page.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { collab_mode: true }); onCalViewChange('organizer'); });
         const texts = sel => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(x => x.offsetParent).map(x => x.textContent.trim()), sel);
+        if (only) {
+          await trialOnlyPlaces(t, texts, `${label} ${th}`, v => shot(t, `label-${v}-${label}-${th}-only`));
+          if (w > 600) {
+            await t.page.hover('#calView .cal-trials .cal-trial-tag'); await sleep(250);
+            const hv = await t.page.evaluate(() => { const h = document.querySelector('.trl-hover'); return h ? h.textContent : ''; });
+            ok(/Trial only.*not go to the feed/.test(hv), `${label} ${th}: hovering the Trials tag explains it (${hv.slice(0, 90)})`);
+            await shot(t, `hover-trials-${th}-only`);
+          }
+          ok(!t.errors.length, `${label} ${th} trial only label: no page errors (${t.errors.join(' | ')})`);
+          await t.ctx.close();
+          continue;
+        }
         let got = [];
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-card .cal-trial-tag')).length; i++) await sleep(150);
-        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: the Sheet says "Trial reel" on an all-approved trial card (${JSON.stringify(got)})`);
-        await shot(t, `label-sheet-${label}-${th}${only ? '-only' : ''}`);
+        ok(got.includes('Trial reel'), `${label} ${th}: the Sheet says "Trial reel" on an all-approved trial card (${JSON.stringify(got)})`);
+        await shot(t, `label-sheet-${label}-${th}`);
         if (w > 600) {
           await t.page.hover('#calView .cal-card .cal-trial-tag'); await sleep(250);
           const hv = await t.page.evaluate(() => { const h = document.querySelector('.trl-hover'); return h ? h.textContent : ''; });
-          ok(only ? /Trial only.*not go to the feed/.test(hv) : /Trial reel.*goes to the feed/.test(hv), `${label} ${th}: hovering the Sheet tag explains it (${hv.slice(0, 90)})`);
-          await shot(t, `hover-sheet-${th}${only ? '-only' : ''}`);
+          ok(/Trial reel.*goes to the feed/.test(hv), `${label} ${th}: hovering the Sheet tag explains it (${hv.slice(0, 90)})`);
+          await shot(t, `hover-sheet-${th}`);
           await t.page.mouse.move(5, 5);
         }
         await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } onCalViewChange('month'); });
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-month-pill .cal-trial-tag')).length; i++) await sleep(150);
-        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Month says "Trial reel" (${JSON.stringify(got)})`);
-        await shot(t, `label-month-${label}-${th}${only ? '-only' : ''}`);
+        ok(got.includes('Trial reel'), `${label} ${th}: Month says "Trial reel" (${JSON.stringify(got)})`);
+        await shot(t, `label-month-${label}-${th}`);
         await t.page.evaluate(() => onCalViewChange('week'));
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-week-card .cal-trial-tag')).length; i++) await sleep(150);
-        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Week says "Trial reel" (${JSON.stringify(got)})`);
-        await shot(t, `label-week-${label}-${th}${only ? '-only' : ''}`);
-        if (w > 600) { await t.page.hover('#calView .cal-week-card .cal-trial-tag'); await sleep(250); await shot(t, `hover-week-${th}${only ? '-only' : ''}`); await t.page.mouse.move(5, 5); }
+        ok(got.includes('Trial reel'), `${label} ${th}: Week says "Trial reel" (${JSON.stringify(got)})`);
+        await shot(t, `label-week-${label}-${th}`);
+        if (w > 600) { await t.page.hover('#calView .cal-week-card .cal-trial-tag'); await sleep(250); await shot(t, `hover-week-${th}`); await t.page.mouse.move(5, 5); }
         ok(!t.errors.length, `${label} ${th} label: no page errors (${t.errors.join(' | ')})`);
         await t.ctx.close();
       }
