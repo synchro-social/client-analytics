@@ -13,7 +13,7 @@ import { _calCommentsFor, _calSetCommentsFor, calClientSlug, calState } from './
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsView } from './196-note-actions.js';
-import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteOutboxAsComment, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
+import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
@@ -1398,9 +1398,10 @@ import {
             try {
                 const result = await _noteOutboxTry(entry, () => _prodCommentWrite(id, comment, entry.request_id, entry.created_at));
                 if (!result) return null;
-                if (result.comment) _noteOutboxSet(entry.id, { server_id: String(result.comment.id || '') });
+                const savedId = String(result.comment && result.comment.id || '');
+                if (savedId) _noteOutboxSet(entry.id, { server_id: savedId });
                 _prodComments.adopt(id, result.comment);
-                _prodComments.refresh(id);
+                _prodComments.reread(id);
                 return true;
             } catch (error) {
                 _writeUiRecordFailure('production', 'comment', error, { id: String(id), note_outbox: 1 });
@@ -1408,10 +1409,12 @@ import {
                 throw new Error(_prodWriteErrorText(error, _prodIssue(id), 'comment'));
             }
         }
-        // The comments still on their way, at the end of the thread.
+        // The comments still on their way, at the end of the thread. A saved one stays until the thread itself holds it.
         function _prodWaitingCommentsHTML(id, items) {
             const canSend = _prodCanWrite(_prodIssue(id), 'comment');
-            return _noteOutboxFor(String(id), e => e.surface === 'prod' && !(e.server_id && items.some(c => String(c.id) === e.server_id))).map(e => {
+            const shown = e => !!e.server_id && items.some(c => String(c.id) === e.server_id);
+            _noteOutboxFor(String(id), e => e.surface === 'prod' && e.state === 'sent' && shown(e)).forEach(e => _noteOutboxDrop(e.id));
+            return _noteOutboxFor(String(id), e => e.surface === 'prod' && !shown(e)).map(e => {
                 if (canSend) e = _noteOutboxResume(e);
                 const c = _noteOutboxAsComment(e);
                 const why = c._outbox === 'failed' && c._outboxError ? '<div class="prod-feedback-context">' + _calEsc(c._outboxError) + '</div>' : '';
@@ -2260,6 +2263,9 @@ import {
                 if (current && (current.status === 'loading' || current.refreshing)) return;
                 load(id, { force: true, refresh: true });
             }
+            /* After a save. A read already under way left before the comment was there: this one takes its place (the
+               older answer is then dropped), so the comment just saved cannot disappear again. */
+            function reread(id) { load(id, { force: true, refresh: true }); }
             function retry(id) {
                 states.delete(String(id || ''));
                 load(id, { force: true });
@@ -2341,7 +2347,7 @@ import {
                 const state = stateFor(id);
                 return state && Array.isArray(state.items) ? state.items : [];
             }
-            return { clear, ensure, refresh, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
+            return { clear, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
         })();
         function _prodCanonicalCardComment(row) {
             const c = _prodCommentNormalize(row);

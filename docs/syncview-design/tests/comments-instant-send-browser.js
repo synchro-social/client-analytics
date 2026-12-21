@@ -14,6 +14,9 @@
  *   J Samples: another client opened mid-send: no card is written under that client; the note goes on when reopened
  *   M Calendar: the same as J
  *   K Samples: a server that fails twice is retried; one refused with Notes closed says so; a page closed mid-send resumes
+ *   N SyncLinear: a slow read that left before the save never takes the saved comment away again
+ *   O Messages: two quick replies to two clients are both saved, once
+ *   P Samples: a half-written note survives a reply, the caret stays put, and a second note left behind says so
  *   L SyncLinear: cancelling an edit while it saves leaves the next words alone
  *
  * The mock server takes 1.5 s, so "at once" cannot pass by luck.
@@ -42,8 +45,12 @@ async function world(rows) {
   const net = { write: 1500, read: 0, fail: [], sent: [], keys: [] };
   await S.ctx.route('**/functions/v1/production-comments', async r => {
     if (r.request().method() === 'OPTIONS') return r.fallback();
-    if (net.read) await sleep(net.read);
-    return r.fallback();
+    if (!net.read) return r.fallback();
+    // As it was when it was asked: a slow read answers without what was saved meanwhile.
+    let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+    const then = S.comments.filter(c => !b.deliverable_id || c.deliverable_id === b.deliverable_id).map(c => ({ ...c, source_created_at: c.created_at, source_updated_at: c.updated_at }));
+    await sleep(net.read);
+    return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ comments: then, next_cursor: null, has_more: false, canonical_thread: true }) }).catch(() => {});
   });
   await S.ctx.route('**/functions/v1/production-write', async r => {
     let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
@@ -53,6 +60,7 @@ async function world(rows) {
     const send = (status, body) => r.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
     const f = net.fail.shift();
     if (f) return send(f, { ok: false, error: f === 403 ? 'comment_forbidden' : 'write_failed' });
+    if (net.write) await sleep(net.write);   // committed just before it answers
     const now = new Date().toISOString();
     let saved;
     if (c.action === 'edit') {
@@ -68,7 +76,6 @@ async function world(rows) {
         S.comments.push(saved);
       }
     }
-    if (net.write) await sleep(net.write);
     return send(200, { ok: true, native_committed: true, mirror_pending: false, comment: { ...saved } });
   });
   const page = await S.newPage();
@@ -356,9 +363,82 @@ const L = async () => {
     ok((await look(page)).box === 'Other long rewrite', 'L: SyncLinear: the next edit keeps its words ' + JSON.stringify(await look(page)));
   } finally { await S.close(); }
 };
+const N = async () => {
+  const { S, net, page } = await world([row('n1', 'Note one')]);
+  try {
+    await openItem(S, page); net.write = 600; net.read = 900;
+    await send(page, 'First'); await page.keyboard.type('Second'); await page.keyboard.press('Control+Enter');
+    await until(() => saved(S, 'Second')); let gone = 0;
+    for (let i = 0; i < 30; i++) { const v = (await look(page)).shown; if (count(v, 'First') !== 1 || count(v, 'Second') !== 1) gone++; await sleep(100); }
+    ok(!gone, 'N: two in a row with slow reads: both stay, once each (' + gone + ')');
+    await page.evaluate(() => { _prodComments.clear('del_vid_1'); _prodRender(); }); await sleep(100);
+    net.write = 100; await send(page, 'While loading'); await until(() => saved(S, 'While loading')); gone = 0;
+    for (let i = 0; i < 25; i++) { if (await page.evaluate(() => [...document.querySelectorAll('.prod-comment-body')].filter(x => x.textContent === 'While loading').length !== 1)) gone++; await sleep(100); }
+    ok(!gone, 'N: one sent while the thread loads: stays, once (' + gone + ')');
+    ok(!page.errors.length, 'N: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
+const O = async () => {
+  const two = 'secondclient';
+  const mine = { role: 'smm', audience: 'internal', is_tweak: false, round: null };
+  const { S, page, net } = await world([row('n1', 'Root one', { ...mine, native_comment_id: 'n1' }), row('n2', 'Root two', { ...mine, native_comment_id: 'n2', deliverable_id: 'del_vid_2' })]);
+  try {
+    S.cards.push({ ...JSON.parse(JSON.stringify(S.cards[0])), id: 'p_t2', client: two, name: 'Second card', video_deliverable_id: 'del_vid_2', graphic_deliverable_id: '' });
+    S.deliv.push({ ...S.deliv[0], id: 'del_vid_2', identifier: 'VID-T2', client_slug: two, card_id: 'p_t2' });
+    const J = (r, b) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) }).catch(() => {});
+    const pass = r => r.request().method() === 'OPTIONS';
+    await S.ctx.route('**/rest/v1/clients*', r => r.request().method() === 'GET' ? J(r, [SLUG, two].map(s => ({ slug: s, display_name: s, active: true, kind: 'test', linear_project_ids: [{ id: 'proj1' }] }))) : r.fallback());
+    await S.ctx.route(/rest\/v1\/syncview_runtime_flags/, r => {
+      if (pass(r)) return r.fallback();
+      const keys = (new URL(r.request().url()).searchParams.get('key') || '').replace(/^in\.\(|\)$/g, '').replace(/^eq\./, '').split(',');
+      return J(r, keys.filter(k => !/client_comment_gateway_enabled|calendar_card_write_clients/.test(k)).map(k => ({ key: k, value: k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: [SLUG, two] } : { enabled: false } })));
+    });
+    await S.ctx.route(/rest\/v1\/calendar_posts/, r => { if (pass(r)) return r.fallback(); const u = decodeURIComponent(r.request().url()); return J(r, S.cards.filter(c => u.includes(c.client) || !/client/.test(u)).map(c => ({ ...c }))); });
+    const conversations = () => ['p_t1', 'p_t2'].map((p, i) => {
+      const messages = S.comments.filter(c => c.deliverable_id === (i ? 'del_vid_2' : 'del_vid_1')).map(c => ({ id: c.native_comment_id, parent_id: c.parent_id || null, root_id: c.parent_id || c.native_comment_id, author: 'Someone', author_member_id: 'm7', role: 'smm', audience: 'internal', is_tweak: false, component: 'video', body: c.body, created_at: c.created_at }));
+      const last = messages[messages.length - 1];
+      return { post_id: p, client_slug: i ? two : SLUG, client_name: i ? two : SLUG, title: p, thumbnail_url: '', asset_url: '', status: 'In Progress', messages, last_at: last.created_at, last_author: last.author, last_author_member_id: 'm7', last_role: 'smm', last_body: last.body, unread: 0 };
+    });
+    await S.ctx.route('**/functions/v1/production-comments{,?*}', r => {
+      let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+      const action = b.action || new URL(r.request().url()).searchParams.get('action') || '';
+      if (pass(r) || !/^inbox/.test(action)) return r.fallback();
+      return J(r, action === 'inbox' ? { ok: true, scope: 'all', conversations: conversations() } : { ok: true, post_id: b.post_id, last_read_at: '2026-12-20T00:00:00.000Z' });
+    });
+    await S.openCalendar(page); await page.evaluate(() => navTo('messages'));
+    await page.waitForFunction(() => _msgState.loaded && _msgState.conversations.length > 1, null, { timeout: 15000 });
+    const reply = async (p, words) => { await page.evaluate(p => _msgOpen(p), p); await page.waitForSelector('#msgReplyBox'); await page.fill('#msgReplyBox', words); await page.click('#msgPage .cal-cm-send'); };
+    await reply('p_t1', 'Reply A'); await sleep(1500); await reply('p_t2', 'Reply B');
+    const state = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sv-note-outbox-v1') || '{}')).map(e => e.body + ':' + e.state));
+    ok(await until(async () => { const s = await state(); return saved(S, 'Reply A') === 1 && saved(S, 'Reply B') === 1 && !s.some(x => /sending|failed/.test(x)); }), 'O: Messages: both are saved ' + JSON.stringify(await state()));
+    ok(net.sent.length === 2, 'O: Messages: each went once ' + net.sent.join(', '));
+    const on = id => { const u = S.upserts.filter(x => x.post.id === id); return JSON.stringify(u); };
+    ok(await until(() => /Reply A/.test(on('p_t1')) && /Reply B/.test(on('p_t2')), 4000) && !/Reply B/.test(on('p_t1')) && !/Reply A/.test(on('p_t2')), 'O: Messages: each card got its own reply');
+    ok(!page.errors.length, 'O: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
+const P = async () => {
+  const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+  try {
+    await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(1000); net.write = 700;
+    await page.click(SB); await page.keyboard.type('Half a note');
+    await page.evaluate(() => [...document.querySelectorAll('#sxrCommentsFeed .cal-cm-action')].find(b => /Reply/.test(b.textContent)).click());
+    await page.keyboard.type('A reply'); await page.keyboard.press('Enter'); await sleep(60);
+    ok(await page.evaluate(s => document.querySelector(s).value, SB) === 'Half a note', 'P: Samples: the half-written note is back after a reply');
+    await page.evaluate(s => document.querySelector(s).setSelectionRange(4, 4), SB);
+    await until(() => saved(S, 'A reply') === 1); await sleep(600);
+    ok(await page.evaluate(s => document.querySelector(s).selectionStart, SB) === 4, 'P: Samples: the caret stays where it was');
+    net.write = 1500; await page.fill(SB, 'One'); await page.press(SB, 'Enter'); await page.fill(SB, 'Two'); await page.press(SB, 'Enter'); await sleep(200);
+    await page.evaluate(() => { closeSxrComments(); window.__mine = [sxrState.client, sxrState.posts]; sxrState.client = 'otherclient'; sxrState.posts = []; });
+    ok(await until(() => page.evaluate(() => /Not sent yet.*Two/.test((document.querySelector('.sv-toast') || {}).textContent || ''))), 'P: Samples: a second note left behind says so');
+    await page.evaluate(() => { [sxrState.client, sxrState.posts] = window.__mine; openSxrComments('sr_t1'); });
+    ok(await until(() => saved(S, 'One') === 1 && saved(S, 'Two') === 1), 'P: Samples: and goes when its notes are open again, once');
+    ok(!page.errors.length, 'P: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P }).filter(([k]) => !only || only.includes(k));
   // Side by side: each has its own server, browser and mock backend.
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('comments-instant-send-browser: ' + failures + ' failed'); process.exit(1); }

@@ -2502,9 +2502,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _noteOutboxFor(pid, filter) {
         const owner = _noteOutboxOwner();
         return Object.values(_noteOutboxRead())
-            // A confirmed Messages reply waits only for the inbox refresh.
+            // A confirmed Messages reply or SyncLinear comment waits only for the thread to be read again.
             .filter(e => e && e.pid === pid && e.owner === owner && (!filter || filter(e))
-                && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.at || 0) > 60000))
+                && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.sent_at || e.at || 0) > 60000))
             .map(e => (e.state === 'sending' && !_noteOutboxLive.has(e.id))
                 ? Object.assign({}, e, { state: 'failed', error: e.error || 'The page was closed before this was confirmed.' })
                 : e)
@@ -2588,8 +2588,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _noteOutboxLive.add(id);
         _noteOutboxSet(id, { state: 'sending', error: '', cut: 0 });
         const pid = first.pid;
-        const prev = _noteOutboxChains.get(pid) || Promise.resolve();
-        const run = prev.catch(() => {}).then(async () => {
+        // Messages opens each conversation's own client to send, so its sends go one at a time over all cards.
+        const lanes = first.surface === 'msg' ? [pid, 'msg'] : [pid];
+        const run = Promise.all(lanes.map(k => (_noteOutboxChains.get(k) || Promise.resolve()).catch(() => {}))).then(async () => {
             const entry = _noteOutboxGet(id);
             if (!entry) return false;
             let ok = false, error = '';
@@ -2603,7 +2604,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 else if (entry.surface === 'sxr') ok = await _sxrSendWaitingNote(entry);
                 else if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
                 else {
-                    // Messages opens each conversation's client for its send, so two quick replies can cross: the one cut off goes again.
+                    // A Messages reply cut off because the person opened another client meanwhile goes again.
                     for (let go = 0; go < 3; go++) {
                         if (entry.surface === 'msg' && typeof window._msgBeforeNoteSend === 'function') await window._msgBeforeNoteSend(entry);
                         await _calWaitNotesLoaded(pid, entry);
@@ -2611,7 +2612,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
                             id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true
                         });
-                        if (ok !== null || entry.surface !== 'msg' || !document.getElementById('msgPage')) break;
+                        if (ok !== null || entry.surface !== 'msg') break;
+                        if (go === 2 || !document.getElementById('msgPage')) { ok = false; break; }
                     }
                     const post = calState.posts.find(p => p.id === pid);
                     // A caption or title note lives only on the card row: its
@@ -2622,13 +2624,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     }
                 }
             } catch (e) { ok = false; error = _writeUiFailureSentence(e); }
-            if (ok === null) { _noteOutboxSet(id, { cut: 1 }); return false; }   // stopped, not refused: it goes on later
+            if (ok === null) {   // stopped, not refused: it goes on when its notes are open again
+                const kept = _noteOutboxSet(id, { cut: 1 });
+                if (kept && !kept.server_id && entry.surface !== 'prod' && _noteOutboxGet(id)) {
+                    showToast('Not sent yet: \u201c' + String(entry.body || '').slice(0, 60) + '\u201d. Open that card\u2019s notes again to send it.', { duration: 12000 });
+                }
+                return false;
+            }
             if (!ok && !error) {
                 const post = (entry.surface === 'sxr' ? sxrState : calState).posts.find(p => p.id === pid);
                 error = (post && post._saveError) || 'It did not reach the server.';
             }
             if (ok) {
-                if (entry.surface === 'msg') _noteOutboxSet(id, { state: 'sent', error: '' });
+                if (entry.surface === 'msg' || entry.surface === 'prod') _noteOutboxSet(id, { state: 'sent', error: '', sent_at: Date.now() });
                 else _noteOutboxDrop(id);
             } else {
                 _noteOutboxSet(id, { state: 'failed', error: String(error || '').slice(0, 300) });
@@ -2640,16 +2648,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 }
                 // Said out loud when its thread is no longer on screen; the thread itself keeps the words, with Retry.
                 const away = entry.surface === 'prod' ? !(document.getElementById('prodRoot') && _prodOpenRowId() === pid)
-                    : entry.surface === 'sxr' && _sxrOpenCommentsPid !== pid;
+                    : entry.surface === 'sxr' ? _sxrOpenCommentsPid !== pid : entry.surface === 'notes' && _calOpenCommentsPid !== pid;
                 if (away) showToast('Your comment was not sent: \u201c' + String(entry.body || '').slice(0, 60) + '\u201d', { actionLabel: 'Retry', duration: 12000, onAction: () => _noteOutboxRetry(id) });
             }
             return ok;
         }).finally(() => {
             _noteOutboxLive.delete(id);
-            if (_noteOutboxChains.get(pid) === run) _noteOutboxChains.delete(pid);
+            lanes.forEach(k => { if (_noteOutboxChains.get(k) === run) _noteOutboxChains.delete(k); });
             _noteOutboxRepaint(pid);
         });
-        _noteOutboxChains.set(pid, run);
+        lanes.forEach(k => _noteOutboxChains.set(k, run));
         _noteOutboxRepaint(pid);
         return run;
     }
@@ -4214,7 +4222,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     async function _calAppendComment(pid, parentId, body, opts) {
         const o = opts || {};
         const post = calState.posts.find(p => p.id === pid);
-        if (!post) { if (o.background) throw new Error('This card is not loaded.'); return; }
+        if (!post) return o.background ? null : undefined;   // another client is open: it goes on when this card is open again
         const slugAtStart = calClientSlug(calState.client);
         // Replies inherit the component of the parent thread so a reply to a
         // thumbnail tweak lands in graphic_tweaks (not video). A NEW root targets
@@ -4337,7 +4345,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
            So the note is added to the card's current list, read after the awaits, from the live card. */
         /* Another client is open by now: this card's own copy cannot be saved from here, it would be written under that
            client. The entry goes on when this card is open again (same id, so never twice). */
-        if (o.background && calClientSlug(calState.client) !== slugAtStart) return null;
+        if (o.background && calClientSlug(calState.client) !== slugAtStart) { if (nativeCommentCommitted) _noteOutboxSet(o.id, { server_id: serverId || o.id }); return null; }
         const livePost = calState.posts.find(p => p.id === pid) || post;
         const latest = comp === 'video'
             ? (Array.isArray(livePost.comments) ? livePost.comments.slice() : _calLoadComments(livePost))
