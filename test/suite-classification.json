@@ -2797,6 +2797,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-client-scrap-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally, no hosted credentials and no live data. The client's Scrap clip: top right of the Review board card and of each Sheet card; one press opens a confirm box and writes nothing, Cancel leaves the card, Yes writes one row (video, thumbnail and caption N/A, plus the note 'Client scrapped this clip.'); a refused save puts the card back; never on Kasper's page.",
+      "reproduce": "node test/review-stage-client-scrap-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "kasper-tweak-stall-recovery-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

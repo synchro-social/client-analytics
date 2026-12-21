@@ -6,7 +6,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
-import { _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
+import { _calClientScrapOffered, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
@@ -373,6 +373,8 @@ svg{display:block;flex-shrink:0}
 .btn-scrap.armed{color:var(--err-solid-fg);background:var(--err-solid-bg);box-shadow:0 0 0 3px color-mix(in srgb,var(--err-solid-bg) 22%,transparent)}
 .btn-scrap:focus-visible{outline:2px solid var(--err-solid-bg);outline-offset:2px}
 .btn-scrap:disabled{opacity:.5;cursor:default}
+.card>.cscrap{position:absolute;right:14px;top:12px;z-index:3}
+.card>.cscrap[hidden]{display:none}
 .flash{position:absolute;right:14px;top:13px;z-index:4;transform:translateY(-4px);display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 8px;border-radius:99px;background:var(--flash-bg);color:var(--flash-fg);font-size:.76rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);white-space:nowrap}
 .flash.on{opacity:1;transform:none}
 .flash .tk{width:18px;height:18px;border-radius:50%;background:var(--tl-ok);color:var(--tl-ok-fg);display:inline-flex;align-items:center;justify-content:center}
@@ -3020,6 +3022,28 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             : e.key === 'ArrowDown' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at - 1);
         if (rows[to]) rows[to].focus();
     }
+    /* The client's Scrap clip (Sidney, 2026-12-21): top right of the card, on the date's row, so the card is no taller.
+       One press opens the confirm box (_calClientScrapAsk); the save is _calClientScrapClip, one row write that sets
+       the three parts to N/A and leaves a note for the team. Client page only, never on Kasper's, the SMM's or Alfred's. */
+    function _rsClientScrap(m) {
+        if (R.mode !== 'client') return;
+        const card = _rsQ('sdate') && _rsQ('sdate').closest('.card');
+        if (!card) return;
+        let b = card.querySelector('#cScrapBtn');
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button'; b.id = 'cScrapBtn'; b.className = 'btn-scrap cscrap';
+            b.setAttribute('aria-label', 'Scrap this clip');
+            b.innerHTML = RS_SCRAP_ICO + 'Scrap clip';
+            b.addEventListener('click', () => { const id = R.S && R.S.curId; if (!id || b.disabled) return;
+                // Saved: the card has left the list, so the board moves on to the next post.
+                window._calClientScrapAsk(id, ok => { if (!ok || !R.S || R.S.curId !== id) return; const cur = _rsModelById(id); if (cur) _rsMoveOn(cur); });
+            });
+            card.appendChild(b);
+        }
+        b.hidden = !m || !!m.sample || !!m.trial || !!m.gone || !_calClientScrapOffered(m.post);
+        b.disabled = !!m && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+    }
     function _rsSide(m) {
         const d = _rsQ('sdate');
         if (R.mode === 'kasper') {
@@ -3037,6 +3061,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         _rsCalm(d, m.date ? RI.cal + _re(m.date) : '', m);
         d.hidden = !m.date;
+        _rsClientScrap(m);
     }
     function _rsWriting(x) { return R.S.note.part === x.key; }
     function _rsStCls(x) { if (_rsWriting(x)) return ' wr'; if (x.st === 'ok') return ' ok'; if (x.st === 'chg' || x.st === 'tweak') return ' chg'; return ''; }
