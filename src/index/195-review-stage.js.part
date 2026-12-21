@@ -7,6 +7,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
 import { _calClientScrapOffered, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
+import { svNoteActsView } from './196-note-actions.js';
 import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
@@ -1999,7 +2000,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         let list;
         try {
             if (item && item._sxr && typeof window._sxrCommentsFor === 'function') list = window._sxrCommentsFor(post, comp);
-            else list = mode === 'client' ? _calCommentsForView(post, comp) : _calCommentsFor(post, comp);
+            else list = mode === 'client' ? _calCommentsForView(post, comp) : svNoteActsView('calendar', post && post.id, _calCommentsFor(post, comp));
         } catch (e) { list = []; }
         return (Array.isArray(list) ? list : []).filter(c => c && !c.deleted && !c.hidden && String(c.body || '').trim());
     }

@@ -1,61 +1,50 @@
 'use strict';
-// Refusal-log triage 2026-09-25: real people clicked Edit, Reply or Mark done
-// on a Calendar comment before the card's canonical thread had loaded, and the
-// write path refused its own action (canonical_comment_read_required, 8 rows,
-// 2 people). The buttons must be drawn disabled until the thread is ready.
-// Executes the shipped _calCommentActionsHtml extracted from index.html.
+// Refusal-log triage 25 Sep 2026: real people clicked Reply or Mark done on a note before the card's thread had loaded,
+// and the write path refused its own action (canonical_comment_read_required). The first fix drew the buttons switched
+// off until the thread was read, which people met as a dead "Notes are still loading" button (owner, 14 and 21 Dec
+// 2026). Now the buttons always work: a click made while the notes are being read is shown at once, and the save itself
+// waits for the thread, so the refusal cannot come back either.
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { makeWorld } = require('./helpers/note-actions-world.js');
 
 const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const { extractFunction } = require('./helpers/extract-function.js');
 const extract = name => extractFunction(INDEX, name);
-const ctx = {
-  _jsAttrArg: v => JSON.stringify(String(v)),
-  _calCommentRole: () => 'smm',
-  _calMsgIsTweak: () => true,
-  _calCanDeleteComment: () => true,
-  _calCanResolveComment: () => true,
-};
-vm.createContext(ctx);
-vm.runInContext(extract('_calCommentActionsHtml'), ctx);
-
 const canonicalRoot = { id: 'c1', canonical: true, can_edit: true, can_resolve: true, can_delete: true, done: false };
 const buttons = html => html.match(/<button[^>]*>/g) || [];
-
-const loading = buttons(ctx._calCommentActionsHtml(canonicalRoot, false, false));
-assert.equal(loading.length, 4, 'reply, edit, mark done and delete are still drawn while loading');
-for (const b of loading) {
-  assert.match(b, /\sdisabled\b/, 'every action is disabled while the thread loads: ' + b);
-  assert.match(b, /data-tip="Notes are still loading"/, 'and says why');
+for (const p of ['_cal', '_sxr']) {
+  const ctx = { _jsAttrArg: v => JSON.stringify(String(v)), _sxrJsArg: v => JSON.stringify(String(v)) };
+  for (const n of ['CommentRole', 'MsgIsTweak', 'CanDeleteComment', 'CanResolveComment']) ctx[p + n] = () => n === 'CommentRole' ? 'smm' : true;
+  vm.createContext(ctx);
+  vm.runInContext(extract(p + 'CommentActionsHtml'), ctx);
+  for (const done of [false, true]) {
+    const drawn = buttons(ctx[p + 'CommentActionsHtml']({ ...canonicalRoot, done }, false, false));
+    assert(drawn.length >= 3, p + ': the note has its buttons');
+    for (const b of drawn) assert.doesNotMatch(b, /\sdisabled\b|loading/i, p + ': no button is ever switched off or says loading: ' + b);
+  }
+}
+for (const f of fs.readdirSync(path.join(__dirname, '..', 'src', 'index'))) {
+  if (f.endsWith('.part')) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'index', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /Notes are still loading/, f + ' tells nobody that notes are still loading');
 }
 
-const ready = buttons(ctx._calCommentActionsHtml(canonicalRoot, false, true));
-assert.equal(ready.length, 4);
-for (const b of ready) assert.doesNotMatch(b, /\sdisabled\b/, 'a loaded thread enables every action: ' + b);
-
-const done = buttons(ctx._calCommentActionsHtml({ ...canonicalRoot, done: true }, false, false));
-assert(done.some(b => /Notes are still loading/.test(b) && /disabled/.test(b)), 'Reopen waits too');
-
-const legacyDefault = buttons(ctx._calCommentActionsHtml({ id: 'l1', canonical: false, done: false }, false));
-assert(legacyDefault.length > 0 && legacyDefault.every(b => !/\sdisabled\b/.test(b)), 'the default (legacy comments) stays enabled');
-
-// A note still in the outbox (sending or not sent) has no actions yet.
-const call = INDEX.match(/\$\{(?:c\._outbox \? '' : )?_calCommentActionsHtml\(c, isReply, ([^\n]+)\)\}/);
-assert(call && /!c\.canonical \|\| \(!post\._calCommentActionBusy && _prodCanonicalCommentGate\(post, comp \|\| c\.component\)\.ready\)/.test(call[1]),
-  'the comment modal disables canonical actions while the thread loads OR an action on the card is in flight');
-
-// Owner repro 2026-09-25: Mark done saved but the panel only updated after the
-// slower notes save, so a second click was refused. The toggle must re-read the
-// thread and redraw BEFORE the notes save, and hold the card busy meanwhile.
-const toggle = extract('_calToggleCommentDone');
-const reread = toggle.indexOf('readCanonical(');
-const persist = toggle.indexOf('_writeUiPersistCanonicalCommentProjection(');
-assert(toggle.includes('if (post._calCommentActionBusy) return;'), 'a second Mark done while one is in flight is ignored');
-assert(toggle.includes('post._calCommentActionBusy = true'), 'the card is marked busy before the write');
-assert(reread > 0 && persist > reread, 'the thread is re-read and the panel redrawn before the notes save');
+(async () => {
+  for (const surface of ['calendar', 'sxr']) {
+    const w = makeWorld({ surface, link: 'unlooked' });
+    w.toggle('n1');
+    assert.equal(w.shown('n1'), 'done', surface + ': a click before the notes are read shows at once');
+    w.remove('n2');
+    assert.equal(w.shown('n2'), 'deleted');
+    await w.settle();
+    assert.equal(w.saved('n1') + ' ' + w.saved('n2'), 'done deleted', surface + ': and is saved on the thread, not only on the card');
+    assert.equal(w.stored('n1'), 'done');
+    assert.equal(w.failure(), '');
+  }
+  console.log('cal-comment-actions-wait-for-thread: a click never waits for the comment thread \u2705');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
 
 // Plain words for a stale-thread refusal, no code; other failures keep theirs.
 const failureHtml = extract('_writeUiCommentActionFailureHtml');
@@ -68,4 +57,3 @@ assert.doesNotMatch(stale, /canonical_comment_read_required|code:/, 'no technica
 assert.match(stale, /Retry/);
 const other = fctx._writeUiCommentActionFailureHtml({ action: 'resolve', message: 'comment_forbidden' }, 'retry()');
 assert.match(other, /That change to the note was not saved\. \(code: comment_forbidden\)/, 'other refusals keep their code for support');
-console.log('cal-comment-actions-wait-for-thread: actions wait for the comment thread ✅');

@@ -104,6 +104,8 @@ const REAL = [
   grabFunc('_calMsgIsTweak'),
   grabFunc('_calMsgAudience'),
   grabFunc('_calNextTweakRound'),
+  // Clicks still on their way (196) are covered in cal-mark-done-shows-at-once; there are none here.
+  'function svNoteActsView(surface, pid, list) { return list; }',
   grabFunc('_calCommentsForView'),
   grabFunc('_calCommentRole'),
   grabFunc('_calReviewComment'),

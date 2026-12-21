@@ -38,7 +38,7 @@ const cards = () => [
 const asks = letter => Object.assign(v(letter, 'waiting'), { ready: true, waits: { smm: false, kasper: false, client: true }, parts: { video: 'Client Approval' } });
 const v = (letter, status) => ({ letter, status: status || 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
 const shape = extra => Object.assign({ enabled: true, rules: 'v2', winner_letter: null, versions: [v('A'), v('B')] }, extra);
-const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [asks('A')] }), p_only_done: shape({ trial_only: true }),
+const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [asks('A')] }), p_only_done: shape({ trial_only: true, versions: [asks('A')] }),
   p_only_undated: shape({ trial_only: true }), p_both: shape({ versions: [asks('A'), v('B')] }), p_ended: shape({ trial_closed: true }),
   p_only_won: shape({ trial_only: true, winner_letter: 'A', versions: [v('A', 'winner'), v('B')] }), p_only_end: shape({ trial_only: true, trial_closed: true }),
   p_only_scrap: shape({ trial_only: true }) });   // every part N/A: a client never sees it, not in Trials either (839)
@@ -106,10 +106,13 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await tab.click(); await sleep(600);
     ok(await t.page.evaluate(() => calState.view) === 'trials', L + ': the tab opens the Trials view');
     const g = async k => names(t, '[data-trials="' + k + '"]');
-    ok(await g('wait') === 'p_both,p_only_wait' && await g('work') === 'p_only_undated' && await g('ready') === 'p_only_end,p_only_ok' && await g('posted') === 'p_only_done',
+    ok(await g('wait') === 'p_both' && await g('work') === 'p_only_undated,p_only_wait' && await g('ready') === 'p_only_end,p_only_ok' && await g('posted') === 'p_only_done',
       L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
     ok(await t.page.evaluate(() => { const a = [...document.querySelectorAll('#calBody .cal-trials .cal-status')]; return a.length > 0 && a.every(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) <= e.offsetHeight / 3); }), L + ' trials: no label is a pill shape');
+    // Clients do not review trials (Sidney, 8 Dec 2026): a Trial only card never asks for an OK, also when its version waits.
+    const asked = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials [data-preview-post]')].filter(e => /Needs your OK/i.test((e.querySelector('.cal-status') || {}).textContent || '')).map(e => e.dataset.previewPost).join(','));
+    ok(asked === 'p_both' && /^posted$/i.test(await label('p_only_done')), L + ' trials: only the trial that also goes to the feed asks for an OK (' + asked + '; posted card says ' + await label('p_only_done') + ')');
     // The scrap bin (840) keeps its own rule here: a card running trial versions never has it.
     const bins = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-mini-scrap')].map(e => e.closest('[data-preview-post]').dataset.previewPost).join(','));
     ok(!/p_both|p_only_ok|p_only_wait|p_only_done|p_only_undated/.test(bins), L + ' trials: no scrap bin on a running trial (' + bins + ')');

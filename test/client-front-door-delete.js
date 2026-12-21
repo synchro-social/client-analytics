@@ -250,8 +250,8 @@ function cutChain(text, start) {
   ok(/_prodClientCommentGatewayContext\(surface, post, component\)/.test(helper) && /if \(!context\) return null;/.test(helper),
     'page: sent only where the add could have gone through the front door');
   ok(/_writeUiReportFailure\(surface, 'comment', error/.test(helper), 'page: a refusal goes to the write-refusal log');
-  ok(/_writeUiClientFrontDoorDelete\('calendar', post, comp, target\)/.test(calendar)
-    && /_writeUiClientFrontDoorDelete\('sxr', post, comp, target\)/.test(samples),
+  ok(/_writeUiClientFrontDoorDelete\('calendar', live, comp, target\)/.test(calendar)
+    && /_writeUiClientFrontDoorDelete\('sxr', live, comp, target\)/.test(samples),
     'page: both the Calendar and the Samples delete call it, after the card tombstone');
 
   console.log('\nclient-front-door-delete: ' + passed + ' passed, ' + failures + ' failed');
