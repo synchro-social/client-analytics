@@ -88,6 +88,16 @@ async function until(fn, what, ms = 15000) {
     assert(posts.every(p => p.key && p.body.member_id === 'm1' && p.body.device === 'computer'));
     const text = JSON.stringify(posts.map(p => p.body));
     for (const word of [SLUG, 'p_t1', 'del_vid_1', 'Test card one', 'fictional', 'Browser Staff']) assert(!text.includes(word), 'a row carries "' + word + '"');
+    const before = posts.length;
+    await page.evaluate(() => {
+      svUsageDecision('For SMM Approval', 'Approved', 'title', 'calendar', 'organizer');
+      const was = _syncviewStaffIdentityForHeaders();
+      _syncviewStaffIdentitySave({ ...was, member: { ...was.member, id: 'm2' } });
+      svUsageDecision('For SMM Approval', 'Approved', 'caption', 'calendar', 'organizer');
+    });
+    await until(() => posts.length > before, 'the second person\'s row');
+    assert.deepEqual(posts.slice(before).map(p => [p.body.member_id, p.body.events.map(e => e.part)]), [['m2', ['caption']]]);
+    ok('what one person did is never sent under the next person to sign in');
     assert.deepEqual(page.errors, []);
     ok('no row carries the client, the card or its words');
   } finally { await S.close(); }

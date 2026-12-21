@@ -10,7 +10,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        word: only the page, the tab, a time and fixed words. Fire-and-forget: nothing waits for it, nothing is shown if
        it fails, and no caller can be broken by it (every entry point swallows its own errors). `var`, because the first
        navTo can run on an early boot path. */
-    var _svUsage = { cur: null, queue: [], timer: 0, tries: 0, first: true, bootUnfair: document.visibilityState === 'hidden' };
+    var _svUsage = { cur: null, queue: [], timer: 0, tries: 0, who: '', first: true, bootUnfair: document.visibilityState === 'hidden' };
     const SV_USAGE_MAX_MS = 60000;      // still loading after a minute: recorded without a time
     const SV_USAGE_QUEUE_MAX = 40;
     function _svUsageOff() {
@@ -83,7 +83,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _svUsagePush({ kind: 'decision', page: String(page || ''), tab: String(tab || ''), at: new Date().toISOString(), decision, part: String(part || '') });
         } catch (e) {}
     }
+    // What is waiting belongs to the person who did it: somebody else signing in drops it.
+    function _svUsageIdentity() {
+        const ident = _syncviewStaffIdentityForHeaders();
+        if (!ident || !ident.key || !ident.member) return null;
+        const who = String(ident.member.id);
+        if (_svUsage.who && _svUsage.who !== who) _svUsage.queue = [];
+        _svUsage.who = who;
+        return ident;
+    }
     function _svUsagePush(row) {
+        _svUsageIdentity();
         _svUsage.queue.push(row);
         if (_svUsage.queue.length > SV_USAGE_QUEUE_MAX) _svUsage.queue.shift();
         _svUsageLater();
@@ -94,8 +104,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _svUsageSend() {
         try {
             if (!_svUsage.queue.length) return;
-            const ident = _syncviewStaffIdentityForHeaders();
-            if (!ident || !ident.key || !ident.member) {   // sign-in still being checked: a few more tries, then forget
+            const ident = _svUsageIdentity();
+            if (!_svUsage.queue.length) return;
+            if (!ident) {   // sign-in still being checked: a few more tries, then forget
                 if (++_svUsage.tries < 10) _svUsageLater(); else _svUsage.queue = [];
                 return;
             }
