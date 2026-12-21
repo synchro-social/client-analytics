@@ -2442,6 +2442,21 @@ async function reviewBotOn(member: string): Promise<boolean> {
 }
 
 // studio_action "review_decide" (reviewdecide.mjs): saves through production-write with the SMM role key, from here.
+// The review bot's calls to SyncView's trial-reels function (trialreview.mjs): actions "waiting" and "answer", with the
+// SMM role key and the review bot's own roster name, like its other writes.
+async function trialReviewCall(body: JsonMap) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  const actor = String(await fpSetting("review_bot_actor") || "").trim();
+  if (!actor || !roleKey) return { status: 503, json: { ok: false, error: "the review bot's SyncView name or key is not set" } };
+  const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+  });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+}
 function reviewDecideDeps(member: string) {
   // production-write only accepts a person on the roster: the bot writes as one roster row whose name is in
   // fp_settings review_bot_actor (an SMM row, so the SMM role key fits). History then shows that name.
@@ -2451,6 +2466,7 @@ function reviewDecideDeps(member: string) {
   return {
     allowed: async () => !!roleKey && (await reviewBotOn(member)),
     allowedKasper: async () => !!roleKey && (await reviewBotKasperOn(member)),
+    trials: trialReviewCall,
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
     now: () => Date.now(),
     item: async (id: string) => {
@@ -2627,6 +2643,7 @@ function reviewQueueDeps(member: string, teamLink: boolean, teamOk: () => Promis
       return out;
     },
     frameio: base.frameio,
+    trials: trialReviewCall,
   };
 }
 
