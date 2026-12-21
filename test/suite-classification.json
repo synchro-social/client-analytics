@@ -2,6 +2,7 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "staff-usage.js",
     "safety-checks.js",
     "alfred-review-status-migration.js",
     "rocio-approval-status-migration.js",
@@ -2478,6 +2479,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright with Chromium and WebKit (TRIAL_RETRY_REQUIRE_WEBKIT=1 in CI); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js with trial versions, the trial-reels function answered by supabase/functions/trial-reels/logic.mjs), fictional client, card and versions, no hosted credentials and no live data. The client link: a thumbnail change on a trial version, sent keeping the part's status, whose first send is refused lands once when the line answers, its version-named text unchanged and the status kept (failed on main: refused for good as another change still being confirmed); a different change while another one's record waits is still refused.",
       "reproduce": "node test/trial-change-retry-browser.js (after repository Playwright setup; add WebKit for the Mac engine)",
+      "ci": "representative"
+    },
+    {
+      "file": "staff-usage-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; the shared staff-Calendar harness (docs/syncview-design/tests/lost-work-lib.js, fictional client, card and staff member), every backend call answered locally, no hosted credentials and no live data. The staff usage log (docs/ops/STAFF_USAGE.md).",
+      "reproduce": "node test/staff-usage-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

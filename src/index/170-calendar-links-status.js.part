@@ -1,3 +1,4 @@
+import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
@@ -521,6 +522,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             }
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             rememberPrior(_calPendingEdits[pid], key);
+            svUsageDecision(post[key], status, which, 'calendar', calState.view);
             post[key] = status;
             _calPendingEdits[pid][key] = status;
             // Title is independent of the overall card status — never fold it in.
@@ -547,6 +549,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             for (const c of movable) {
                 rememberPrior(_calPendingEdits[pid], c + '_status');
+                svUsageDecision(post[c + '_status'], status, c, 'calendar', calState.view);
                 post[c + '_status'] = status;
                 _calPendingEdits[pid][c + '_status'] = status;
             }
@@ -814,6 +817,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
             if (_calReviewBlockReason(post, c, status)) continue;
             _calNoteEditBase(pid, key, post[key]);
+            svUsageDecision(post[key], status, c, 'calendar', calState.view);
             post[key] = status;
             staged[key] = status;
             changed = true;

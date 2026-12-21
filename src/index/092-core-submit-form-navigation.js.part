@@ -1,3 +1,4 @@
+import { svUsageOpen } from './042-core-usage-log.js';
 import {
   _analyticsReleaseExtras, linearClientRows, linearProjects, showNotify, svArea, svAreaApi,
   svWithArea
@@ -660,6 +661,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         svStaffClearMove();
         if (page === 'home' && svStaffNoAnalytics()) { page = 'calendar'; svStaffMarkMove(''); }
         _syncviewSetCurrentNav(page);
+        svUsageOpen(page, '');   // the tab follows from the page itself (042)
         // Kasper's page has no SyncView bar, only the side panel (030 svKPageSync; Sidney, 2026-12-15).
         try { window.svKPageSync?.(page === 'kasper'); } catch (e) {}
         // Guarded: on a FULL localStorage (a heavy user whose caches filled the
