@@ -563,6 +563,7 @@ jobs:
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           [night] Caption helper (call to action, platform, note, title ideas, hashtags, redo; desktop and phone, light and dark)|node test/caption-helper-browser.js
+          The YouTube title is added to and removed from one card at a time (mocked)|node test/yt-title-add-browser.js
           Caption history (icon behind its switch, versions, highlights, put back with Undo; desktop and phone, light and dark)|node test/caption-history-browser.js
           Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js
           [night] One shared client follows the client tabs; team tabs and client links ignore it|node docs/syncview-design/tests/shared-client-browser.js
