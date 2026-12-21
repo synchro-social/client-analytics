@@ -1181,10 +1181,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .l2a button.rv-all{background:color-mix(in srgb,var(--ok-solid-bg) 10%,transparent);color:var(--ok-solid-deep-bg);border-color:color-mix(in srgb,var(--ok-solid-bg) 42%,transparent)}
 .l2a button.rv-all:hover{background:color-mix(in srgb,var(--ok-solid-bg) 19%,transparent)}
 .rv-row svg,.l2a svg{width:16px;height:16px;flex:none}
-.rv-row .apgrp{display:inline-flex;align-items:center;flex-shrink:0}
-.rv-row .apgrp .apl{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:7px 0 0 7px;background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);font-size:.84rem;font-weight:750;letter-spacing:-.012em;opacity:.92;white-space:nowrap}
-.rv-row .apgrp button.b-ok:not(.cp-morph){border-radius:0;box-shadow:inset 1px 0 0 rgba(0,0,0,.28)}
-.rv-row .apgrp button.b-ok:not(.cp-morph):last-child{border-radius:0 7px 7px 0}
+.rv-row .apgrp{display:inline-flex;align-items:center;flex-shrink:0;height:38px;padding-right:2px;border-radius:7px;background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg)}
+.rv-row .apgrp button.b-ok:not(.cp-morph){height:38px;padding:0 2px;gap:7px;border:0;border-radius:7px;background:none;box-shadow:none;filter:none;transform:none}
+.rv-row .apgrp button.b-ok:not(.cp-morph):first-child{padding-left:12px}
+.rv-row .apgrp .apc{display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:5px;background:color-mix(in srgb,var(--ok-solid-fg) 13%,transparent);transition:background .14s}
+.rv-row .apgrp .b-ok:first-child .apc{margin-left:3px}
+.rv-row .apgrp .b-ok:hover .apc{background:color-mix(in srgb,var(--ok-solid-fg) 25%,transparent)}
+.rv-row .apgrp .b-ok:active .apc{background:color-mix(in srgb,var(--ok-solid-fg) 32%,transparent)}
+.dec .dst.trv-wait{gap:7px}
+.dst.trv-wait .sk-b{height:38px;border-radius:7px}
+.sdn .sk-b{display:inline-block;width:92px;height:.8em;border-radius:5px;vertical-align:middle}
+.rs-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rv-pop{position:relative}
 .l2a .rv-toggle{width:38px;padding:0}
 .l2a .rv-toggle svg{width:21px;height:21px}
@@ -1201,13 +1208,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
   .rv-row .rv-tabs{display:none}
   .rv-row .rv-parts{display:block}
   .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){font-size:.8rem;gap:6px;padding:0 9px}
-  .rv-row .apgrp .apl{font-size:.8rem;gap:6px;padding:0 9px}
+  .rv-row .apgrp .apc{padding:0 9px}
 }
 @container (max-width:755px){
   .rv-row,.rv-row .dec{gap:4px}
   .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){padding:0 8px;font-size:.78rem}
-  .rv-row .apgrp .apl{padding:0 8px;font-size:.78rem}
-  .rv-row .apgrp .apl svg{display:none}
+  .rv-row .apgrp .apc{padding:0 7px}
+  .rv-row .apgrp .b-ok svg{display:none}
   .rv-row .b-ask svg,.rv-row .b-frame svg{display:none}
 }
 .rs.l2 .tc-text{font-size:.96rem;line-height:1.55}
@@ -3034,7 +3041,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // round ("Back after tweaks, round 3") and an urgent ping sit beside the date at the stage's top left.
             _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
             const checking = R.kparts?.fresh === false && !m.sample && window.matchMedia('(min-width: 1024px)').matches;
-            const extra = checking ? '<span class="sdn" data-k-checking role="status">Checking latest version…</span>'
+            const extra = checking ? '<span class="sdn" data-k-checking role="status"><i class="sk-b" aria-hidden="true"></i><span class="rs-say">Checking latest version</span></span>'
                 : (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
             _rsCalm(d, (m.date ? RI.cal + _re(m.date) : '') + extra, m);
             d.hidden = !m.date && !extra;
@@ -3520,14 +3527,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.l2) {
             const saving = busy === 'ok' || busy === 'aat';
             /* Kasper's page, parts still waiting: "Approve | Video | All" in one block (Sidney, 21 Dec 2026, replacing the
-               separate "Approve both" at the top right). The word Approve is said once; the part button is the usual single
-               approve, All takes every waiting part in turn (_rsApproveTogether). The shape and stamp are taken at draw time
+               separate "Approve both" at the top right). One green surface with two choices set into it. The word Approve is said once and belongs
+               to the part button, the usual single approve; All takes every waiting part in turn (_rsApproveTogether). The shape and stamp are taken at draw time
                so a card that changed since is refused, as the old button did. */
-            const cm = R.mode === 'kasper' && !busy && !R.S.batch ? _rsCur() : null;
+            const cm = R.mode === 'kasper' && !busy && !R.S.batch ? _rsL2M() : null;   // the retained layout model, the one the writer checks: a part approved on its own turns All off
             if (cm && _rsBatchReady(cm, 0)) {
-                return '<div class="apgrp"><span class="apl">' + RI.check + 'Approve</span>'
-                    + '<button class="b-ok" type="button" data-ok="' + k + '" aria-label="' + _re('Approve ' + n) + '">' + _re(n.charAt(0).toUpperCase() + n.slice(1)) + '</button>'
-                    + '<button class="b-ok" type="button" id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(cm)) + '" data-stamp="' + _re(String(cm.post.updated_at || '')) + '" aria-label="' + _re('Approve all ' + cm.parts.length + ' parts') + '">All</button></div>';
+                return '<div class="apgrp"><button class="b-ok" type="button" data-ok="' + k + '" aria-label="' + _re('Approve ' + n) + '">' + RI.check + 'Approve<span class="apc">' + _re(n.charAt(0).toUpperCase() + n.slice(1)) + '</span></button>'
+                    + '<button class="b-ok" type="button" id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(cm)) + '" data-stamp="' + _re(String(cm.post.updated_at || '')) + '" aria-label="' + _re('Approve all ' + cm.parts.length + ' parts') + '"><span class="apc">All</span></button></div>';
             }
             return '<button class="b-ok' + (saving ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, saving) + '>'
                 + (saving ? RS_SPIN : RI.check) + (saving ? label : trialWord || 'Approve ' + n) + '</button>';
@@ -3578,7 +3584,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
            keeps saying so. */
         // The card's trial read is not in yet (at most a moment, 194): the video's answer waits, so it never answers the
         // whole video of a trial card by mistake.
-        if (x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item)) return '<span class="dst trv-wait" role="status">' + (R.mode !== 'client' ? svBusyHtml('Loading…') : 'Loading…') + '</span>';
+        if (x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item)) return '<span class="dst trv-wait" role="status"><span class="rs-say">Loading</span>' + [110, 138, 190].map(w => '<i class="sk-b" aria-hidden="true" style="width:' + w + 'px"></i>').join('') + '</span>';   // grey buttons, never a loading word (Sidney, 21 Dec 2026)
         const behind = x.key === 'video' && x.st === 'wait' && svTrialReviewAnswered(_rsCur(), R.mode) && svTrialReviewBehind(_rsCur(), R.mode);
         const trialWord = x.key === 'video' && !behind ? svTrialReviewApproveWord(_rsCur(), R.mode) : '';
         if (behind && !busy) return '<span class="dst ok trv-behind"><span class="ck">' + RI.check + '</span>' + (R.mode === 'client' ? 'You approved every version' : 'Every version is approved') + '</span>'

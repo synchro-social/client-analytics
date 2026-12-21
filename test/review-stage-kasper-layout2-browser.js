@@ -661,6 +661,21 @@ async function titles(page) { return (await look(page)).heading; }
       expect(initial > 0 && await remaining() === initial - 1 && Number(tab) === initial - 1, label + ' excludes the receipt from both pending counts');
       await t.ctx.close();
     }
+    // One part approved by itself: All would be refused by its own writer, so it is not offered for the rest.
+    t = await openKasper(browser, origin, { layout2: true, width: 1440, project: true });
+    await inS(t.page, '#approveTogether').waitFor({ state: 'visible', timeout: 5000 });
+    await inS(t.page, '[data-ok="video"]').click();
+    for (let j = 0; j < 130 && t.state.cards[0].video_status !== 'Client Approval'; j++) await sleep(100);
+    await sleep(800);
+    await pickReviewPart(t.page, 'graphic');
+    expect(t.state.cards[0].video_status === 'Client Approval' && await inS(t.page, '[data-ok="graphic"]').isVisible()
+      && !await inS(t.page, '#approveTogether').count(), 'after a single approval the rest are answered one by one, with no All');
+    // While the card's trial read is out, the buttons are grey shapes and no loading word is on screen.
+    await t.page.evaluate(() => { window.svTrialReviewPending = () => true; });
+    await inS(t.page, '#qlList [data-id="rs2"]').click();
+    await inS(t.page, '.trv-wait').waitFor();
+    expect(await inS(t.page, '.trv-wait .sk-b').count() === 3 && (await inS(t.page, '.trv-wait .rs-say').boundingBox()).width <= 1, 'waiting shows a skeleton, not a word');
+    await t.ctx.close();
     // Failure on the second linked part, before it commits. The successful video stands. The caption waits.
     t = await openKasper(browser, origin, { layout2: true, width: 1360, project: true });
     let refused = 0;
