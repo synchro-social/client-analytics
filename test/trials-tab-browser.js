@@ -103,6 +103,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     ok(await g('wait') === 'p_both,p_only_wait' && await g('work') === 'p_only_undated' && await g('ready') === 'p_only_ok' && await g('posted') === 'p_only_done',
       L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
+    ok(await t.page.evaluate(() => { const a = [...document.querySelectorAll('#calBody .cal-trials .cal-status')]; return a.length > 0 && a.every(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) <= e.offsetHeight / 3); }), L + ' trials: no label is a pill shape');
     ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
     await shot(t, 'trials-' + width + '-' + flags);
     await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
