@@ -97,7 +97,7 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       w.remove('n1');
       await w.settle();
       assert.notEqual(w.saved('n1'), 'deleted', at('unread words are not deleted'));
-      assert.match(w.failure(), /FAILED delete write_conflict/, at('and the person is asked again'));
+      assert.match(w.toasts[0].t, /someone changed its words/, at('and the person is asked to read it again'));
     }
     { // A card that turns out to keep its notes on the card, changed by a teammate since an earlier visit's click.
       const a = makeWorld({ surface, link: 'unlooked' });
@@ -145,6 +145,100 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       w.refresh(w.rows());
       w.shown('n1');
       assert.equal(w.failure(), '', at('done by someone else, there is nothing left to report'));
+    }
+    { // The card's link is looked up for so long that the save is tried again; the first answer comes after Reopen.
+      const w = makeWorld({ surface, link: 'unlooked' });
+      const project = w.ctx._prodProjectCanonicalCardComments;
+      let first = true, answer;
+      w.ctx._prodProjectCanonicalCardComments = async (...a) => { if (first) { first = false; await new Promise(r => { answer = r; }); } return project(...a); };
+      w.toggle('n1');
+      await wait(480);
+      await w.settle();
+      assert.equal(w.saved('n1'), 'done');
+      w.refresh(w.rows());
+      w.toggle('n1');
+      await w.settle();
+      answer();
+      await wait(40);
+      assert.equal(w.saved('n1'), 'open', at('a try that was given up on does not write over the last click'));
+    }
+    { // The card's own copy never gets its answer: the next click is still saved.
+      const w = makeWorld({ surface });
+      w.ctx._writeUiPersistCanonicalCommentProjection = () => new Promise(() => {});
+      w.toggle('n1');
+      await wait(30);
+      w.toggle('n1');
+      await wait(250);
+      assert.equal(w.saved('n1'), 'open', at('a stuck copy does not hold up the next click'));
+    }
+    { // Marked done under the card's own id of the note, then reopened and deleted under the thread's id.
+      const w = makeWorld({ surface, link: 'unlooked' });
+      w.refresh(w.rows().map(r => Object.assign(r, { id: 'c_' + r.id, canonical: false, version: undefined })));
+      w.toggle('c_n1');
+      await w.settle();
+      assert.equal(w.saved('n1') + w.shown('n1'), 'donedone');
+      let release;
+      w.server.hold = new Promise(r => { release = r; });
+      w.toggle('n1');
+      assert.equal(w.shown('n1'), 'open', at('Reopen shows at once under the note\'s other id'));
+      release(); w.server.hold = null;
+      await w.settle();
+      assert.equal(w.saved('n1'), 'open');
+      w.server.hold = new Promise(() => {});
+      w.remove('n1');
+      assert.equal(w.shown('n1'), 'deleted', at('and so does Delete'));
+    }
+    { // Another tab's click arrives while ours is saving, and that tab closes: ours finishes it.
+      const a = makeWorld({ surface });
+      let release;
+      a.server.hold = new Promise(r => { release = r; });
+      a.toggle('n1');
+      await wait(3);
+      const all = JSON.parse(a.store[KEY]);
+      Object.values(all).forEach(e => { e.at += 5; e.done = false; e.seq++; e.beat = 0; e.send = null; });
+      a.store[KEY] = JSON.stringify(all);
+      release(); a.server.hold = null;
+      await wait(60);
+      a.tick();
+      await a.settle();
+      assert.equal(a.saved('n1') + a.shown('n1'), 'openopen', at('the click of a tab that closed is still saved'));
+      assert.equal(a.toasts.length, 0, at('and not taken for someone else\'s change'));
+    }
+    { // A teammate deleted the note: said once, no Retry that can never work.
+      const w = makeWorld({ surface });
+      w.server.change('n1', { deleted: true });
+      w.toggle('n1');
+      await w.settle();
+      assert.equal(w.failure(), '');
+      assert.match(w.toasts[0].t, /was deleted by someone else/);
+    }
+    { // Signed out: the sign-in form is asked for once.
+      const w = makeWorld({ surface });
+      const send = w.ctx._writeUiGatewayWithRepair;
+      let out = true;
+      w.ctx._writeUiGatewayWithRepair = async x => { if (out) throw Object.assign(new Error('x'), { status: 401, code: 'credentials_required' }); return send(x); };
+      w.toggle('n1');
+      await wait(200);
+      assert.equal(w.recorded.length, 1, at('one sign-in form, not one per try'));
+      out = false;
+      w.tick();
+      await w.settle();
+      assert.equal(w.saved('n1'), 'done');
+    }
+    { // The card left the screen before its notes were read: looked up less and less, saved when it is back.
+      const w = makeWorld({ surface, link: 'unlooked', notes: [{ id: 'n1', canonical: false }, { id: 'n2' }] });
+      w.state.linked = false;
+      let reads = 0;
+      const read = w.ctx._prodComments.readCanonical;
+      w.ctx._prodComments.readCanonical = async (...a) => { reads++; return read(...a); };
+      w.toggle('n1');
+      const posts = w.board.posts;
+      w.board.posts = [];
+      await wait(600);
+      assert(reads < 8, at('not read every few seconds for hours: ' + reads));
+      w.board.posts = posts;
+      await w.settle();
+      assert.equal(w.stored('n1'), 'done', at('back on screen, it is saved'));
     }
     { // An edit waits for its own note only, and not for ever.
       const w = makeWorld({ surface });

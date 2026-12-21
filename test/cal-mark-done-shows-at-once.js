@@ -94,7 +94,8 @@ const { makeWorld, wait } = require('./helpers/note-actions-world.js');
       x.remove('n2');
       await x.settle();
       assert.equal(x.saved('n2'), 'open', at('words changed by someone else meanwhile are never deleted unseen'));
-      assert.match(x.failure(), /FAILED delete write_conflict/);
+      assert.match(x.toasts[0].t, /someone changed its words/);
+      assert(!(x.toasts[0].o || {}).onAction, at('no Retry that would delete words still unread'));
     }
     { // The page closes before the save: the next page finishes it.
       const w = makeWorld({ surface });

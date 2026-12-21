@@ -4070,8 +4070,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (_calEditTarget) {
             const editId = _calEditTarget;
             if (!await _calSaveCommentEdit(pid, editId, body)) return;
+            if (_calEditTarget === editId) {
+                // Words typed while it was saving stay in the box, still to be saved.
+                _calCaptureModalDrafts();
+                if (String(_calEditDrafts[editId] || '').trim() !== body) { _calRenderCommentsModal(); return; }
+            }
             delete _calEditDrafts[editId];
-            _calEditTarget = null;
+            if (_calEditTarget === editId) _calEditTarget = null;
             _calRenderCommentsModal();
             return;
         }
@@ -4311,14 +4316,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     async function _calSaveCommentEdit(pid, commentId, body, retryCursor) {
         // An edit starts from the saved version of the note: after what is on its way for it, and once the notes are read.
+        let cancelled = false;
         const ready = _isClientLink || await svNoteActsEditReady('calendar', pid, commentId, () => {
+            if (_calOpenCommentsPid === pid && _calEditTarget !== commentId) cancelled = true;
             const p = calState.posts.find(x => x.id === pid);
             const g = p && _prodCanonicalCommentGate(p, _calFindCompForCommentId(p, commentId));
             return !g || g.status === 'error' || !_calCommentSendPending(p, g);
         });
         const post = calState.posts.find(p => p.id === pid);
         // Cancelled, or another note is being edited by now.
-        if (!post || (_calOpenCommentsPid === pid && _calEditTarget !== commentId)) return false;
+        if (!post || cancelled || (_calOpenCommentsPid === pid && _calEditTarget !== commentId)) return false;
         const comp = _calFindCompForCommentId(post, commentId);
         const target = _calCommentsFor(post, comp).find(c => c && c.id === commentId);
         const gate = _prodCanonicalCommentGate(post, comp);

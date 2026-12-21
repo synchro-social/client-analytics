@@ -2139,8 +2139,13 @@ import {
         if (_sxrEditTarget) {
             const editId = _sxrEditTarget;
             if (!await _sxrSaveCommentEdit(pid, editId, body)) return;
+            if (_sxrEditTarget === editId) {
+                // Words typed while it was saving stay in the box, still to be saved.
+                _sxrCaptureModalDrafts();
+                if (String(_sxrEditDrafts[editId] || '').trim() !== body) { _sxrRenderCommentsModal(); return; }
+            }
             delete _sxrEditDrafts[editId];
-            _sxrEditTarget = null;
+            if (_sxrEditTarget === editId) _sxrEditTarget = null;
             _sxrRenderCommentsModal();
             return;
         }
@@ -2169,13 +2174,15 @@ import {
     }
     async function _sxrSaveCommentEdit(pid, commentId, body, retryCursor) {
         // See the calendar twin.
+        let cancelled = false;
         const ready = _isClientLink || await svNoteActsEditReady('sxr', pid, commentId, () => {
+            if (_sxrOpenCommentsPid === pid && _sxrEditTarget !== commentId) cancelled = true;
             const p = sxrState.posts.find(x => x.id === pid);
             const g = p && _prodCanonicalCommentGate(p, _sxrFindCompForCommentId(p, commentId));
             return !g || g.status === 'error' || !((g.linked && !g.ready) || _prodCrosswalkInFlight(p));
         });
         const post = sxrState.posts.find(p => p.id === pid);
-        if (!post || (_sxrOpenCommentsPid === pid && _sxrEditTarget !== commentId)) return false;
+        if (!post || cancelled || (_sxrOpenCommentsPid === pid && _sxrEditTarget !== commentId)) return false;
         const comp = _sxrFindCompForCommentId(post, commentId);
         const target = _sxrCommentsForAction(post, comp).find(c => c && c.id === commentId);
         const gate = _prodCanonicalCommentGate(post, comp);
