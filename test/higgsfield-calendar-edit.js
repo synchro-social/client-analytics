@@ -81,14 +81,14 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.deepStrictEqual(writes.map((w) => w.post), [{ id: 'a', scheduled_date: '2026-12-12' }, { id: 'b', scheduled_date: '' }, { id: 'c', scheduled_date: '2026-12-30' }]);
   assert.ok(writes.every((w) => w.client === 'testclient' && w.comments_base_at === 't1'));
   assert.strictEqual(logs.length, 1);
-  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && logs[0].action === 'calendar_move' && logs[0].lines[0].includes('2026-12-10 -> 2026-12-12'), JSON.stringify(logs[0]));
+  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && logs[0].action === 'calendar_move' && logs[0].lines[0].includes('2026-12-10 -> 2026-12-12'), JSON.stringify(logs[0])); // fixed-date-ok: mocked rows, no calendar view opens
   // The undo is in the answer and in the log, and really puts the dates back.
-  assert.deepStrictEqual(r.undo.args, { client: 'Test Client', moves: [{ id: 'a', date: '2026-12-10' }, { id: 'b', date: '2026-12-20' }, { id: 'c', date: 'unscheduled' }] });
+  assert.deepStrictEqual(r.undo.args, { client: 'Test Client', moves: [{ id: 'a', date: '2026-12-10' }, { id: 'b', date: '2026-12-20' }, { id: 'c', date: 'unscheduled' }] }); // fixed-date-ok: mocked rows, no calendar view opens
   assert.deepStrictEqual(logs[0].undo, r.undo.args); assert.strictEqual(r.change_id, 'log1');
   const back = await m.calendarMove(deps, r.undo.args);
   assert.ok((await m.calendarMove(deps, { ...r.undo.args, confirm: true, check: back.check })).saved);
-  assert.ok(rows.a.scheduled_date === '2026-12-10' && rows.b.scheduled_date === '2026-12-20' && !rows.c.scheduled_date);
-  Object.assign(rows.a, { scheduled_date: '2026-12-12' });
+  assert.ok(rows.a.scheduled_date === '2026-12-10' && rows.b.scheduled_date === '2026-12-20' && !rows.c.scheduled_date); // fixed-date-ok: mocked rows, no calendar view opens
+  Object.assign(rows.a, { scheduled_date: '2026-12-12' }); // fixed-date-ok: mocked rows, no calendar view opens
 
   // Caption edit: preview, caption only, caption_status never sent, a cleared field is allowed.
   writes.length = 0;
@@ -98,6 +98,12 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   r = await m.calendarCaption(deps, { client: 'test', edits, confirm: true, check: r.check });
   assert.ok(r.saved && rows.a.caption === 'New A' && rows.b.caption_alt === '' && rows.b.caption === 'Old B');
   assert.deepStrictEqual(r.undo.args.edits, [{ id: 'a', caption: 'Old A' }, { id: 'b', caption_alt: 'Alt B' }], 'the undo holds the whole old text');
+  { const long = 'Line one\n\n' + 'word '.repeat(80) + 'THE END', edits = [{ id: 'c', caption: long }];
+    const pv = await m.calendarCaption(deps, { client: 'test', edits });
+    assert.ok(!pv.cards[0].includes('THE END'), 'the preview stays short');
+    await m.calendarCaption(deps, { client: 'test', edits, confirm: true, check: pv.check });
+    assert.ok(logs[logs.length - 1].lines[0].includes(long), 'the log keeps the whole new caption');
+    rows.c.caption = ''; }
   assert.deepStrictEqual(writes.map((w) => Object.keys(w.post)), [['id', 'caption'], ['id', 'caption_alt']]);
   assert.ok(/give caption/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a' }] })).error));
   assert.ok(/longer than/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a', caption: 'x'.repeat(m.MAX_CAPTION + 1) }] })).error));

@@ -80,8 +80,8 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(writes.every((w) => w.client === 'testclient'));
   assert.deepStrictEqual(Object.keys(writes[1]).sort(), ['action', 'client', 'id', 'scheduled_date', 'title']);
   assert.ok(ph.ph_aaaaaaaa.title === 'New title' && !ph.ph_bbbbbbbb);
-  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && /"Old title" -> "New title"/.test(logs[0].lines[1]) && /2026-12-20, Photo, "Second"/.test(logs[0].lines[2]));
-  assert.deepStrictEqual(r.undo.args.changes, [{ op: 'delete', id: r.results[0].id }, { op: 'update', id: 'ph_aaaaaaaa', title: 'Old title', kind: 'Reel', date: '2026-12-10' }, { op: 'create', title: 'Second', kind: 'Photo', date: '2026-12-20' }]);
+  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && /"Old title" -> "New title"/.test(logs[0].lines[1]) && /2026-12-20, Photo, "Second"/.test(logs[0].lines[2])); // fixed-date-ok: mocked rows, no calendar view opens
+  assert.deepStrictEqual(r.undo.args.changes, [{ op: 'delete', id: r.results[0].id }, { op: 'update', id: 'ph_aaaaaaaa', title: 'Old title', kind: 'Reel', date: '2026-12-10' }, { op: 'create', title: 'Second', kind: 'Photo', date: '2026-12-20' }]); // fixed-date-ok: mocked rows, no calendar view opens
   assert.ok((await bad(r.undo.args.changes)).preview, 'the undo is a valid call');
 
   // A card that changed after the preview is refused.
@@ -131,7 +131,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.deepStrictEqual(writes.map((w) => [w.action, w.date, w.label]), [['day_label_set', '2026-12-26', 'Shoot day'], ['day_label_set', '2026-12-25', '']]);
   assert.ok(labels['2026-12-26'] === 'Shoot day' && !labels['2026-12-25']);
   assert.ok(logs[0].state === 'saved' && logs[0].action === 'calendar_day_label');
-  assert.deepStrictEqual(logs[0].undo.labels, [{ date: '2026-12-26', label: 'clear' }, { date: '2026-12-25', label: 'Holiday' }]);
+  assert.deepStrictEqual(logs[0].undo.labels, [{ date: '2026-12-26', label: 'clear' }, { date: '2026-12-25', label: 'Holiday' }]); // fixed-date-ok: mocked rows, no calendar view opens
   failWith = 'marks_not_enabled';
   const pre4 = await L([{ date: '2026-12-28', label: 'Z' }]);
   r = await L([{ date: '2026-12-28', label: 'Z' }], { confirm: true, check: pre4.check });

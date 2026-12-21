@@ -187,6 +187,7 @@ async function planItem(deps, ask, members) {
   if (!row) return { id, error: "no such work item" };
   const steps = [];
   const lines = [];
+  const full = []; // the whole new value where the line above shortens it, for the change log (the undo has the whole old one)
   const warn = [];
   const undo = { id };
   const noUndo = [];
@@ -234,6 +235,7 @@ async function planItem(deps, ask, members) {
     if (r.changed) {
       steps.push({ op: "title", set: { name: String(ask.title) } });
       lines.push(`Title: "${cut(row.title, 80)}" -> "${cut(r.title, 80)}"`);
+      if (clean(r.title).length > 80) full.push(`whole new title: "${r.title}"`);
       undo.title = nameOfTitle(row.title);
     }
   }
@@ -243,6 +245,7 @@ async function planItem(deps, ask, members) {
     if (t.trim() !== clean(row.brief)) {
       steps.push({ op: "description", set: { description: t } });
       lines.push(`Brief: "${cut(row.brief, 100)}" -> "${cut(t, 100)}"`);
+      if (clean(t).length > 100) full.push(`whole new brief: "${t}"`);
       undo.description = String(row.brief == null ? "" : row.brief);
     }
   }
@@ -284,6 +287,7 @@ async function planItem(deps, ask, members) {
         if (url !== clean(row.file_url)) {
           steps.push({ op: "attachment", set: { file_url: url } });
           lines.push(`${slot.label}: ${cutLink(row.file_url) || "none"} -> ${cutLink(url)}`);
+          if (cutLink(url) !== url) full.push(`whole new ${slot.label}: ${url}`);
           if (clean(row.file_url)) undo.links[key] = clean(row.file_url);
           else { noUndo.push("the finished file link"); warn.push("there is no finished file yet, and SyncView can swap that link later but not empty it, so this part cannot be undone"); }
         }
@@ -294,6 +298,7 @@ async function planItem(deps, ask, members) {
         if (url !== old) {
           steps.push({ op: "batch_asset", entity: "batch", target: clean(batch.id), batchUpdated: clean(batch.updated_at), set: { slot: slot.slot, url } });
           lines.push(`${slot.label}: ${cutLink(old) || "none"} -> ${cutLink(url) || "none"} (shared by every part of the post)`);
+          if (cutLink(url) !== url) full.push(`whole new ${slot.label}: ${url}`);
           undo.links[key] = old || "clear";
         }
       }
@@ -304,7 +309,7 @@ async function planItem(deps, ask, members) {
   // The finished file goes first: a link SyncView cannot open then stops the item before anything else is saved, and a
   // thumbnail can be handed in and moved to an approval status in one call (that move needs the file to be there).
   steps.sort((x, y) => (y.op === "attachment") - (x.op === "attachment"));
-  return { id, row, steps, lines, warn, undo, noUndo };
+  return { id, row, steps, lines, full, warn, undo, noUndo };
 }
 
 function checkParts(plans) {
@@ -347,7 +352,7 @@ export async function cardEdit(deps, args) {
   if (!real.length) return { saved: false, note: "Nothing to change: every item already reads that way." };
   if (clean(a.check) !== check) return { saved: false, error: "The check code does not match: an item changed since the preview, or the call is different. Nothing was saved. Preview again.", preview, check };
 
-  const lines = real.map((p) => `${cut(p.row.title, 80)}: ${p.lines.join("; ")}`);
+  const lines = real.map((p) => `${cut(p.row.title, 80)}: ${[...p.lines, ...p.full].join("; ")}`);
   const change = await openChange(deps, { action: "card_edit", client: slug, lines, undo: { client: found.plan.client_name || slug, changes: real.map((p) => p.undo).filter(Boolean) } });
   if (change.error) return { saved: false, error: change.error };
   const results = [];

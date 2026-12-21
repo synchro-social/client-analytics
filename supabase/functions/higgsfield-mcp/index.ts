@@ -2646,7 +2646,7 @@ async function fpSetting(key: string): Promise<unknown> {
 function changeLogDeps(member: string, typed: unknown, bots = false) {
   let asked: Promise<{ name?: string; id?: string | null; error?: string }> | null = null;
   return {
-    person: () => asked ||= (async () => {
+    person: (): Promise<{ name?: string; id?: string | null; error?: string }> => asked ||= (async (): Promise<{ name?: string; id?: string | null; error?: string }> => {
       const { data, error } = await db().from("team_members").select("id,name,active").eq("active", true).limit(500);
       if (error) return { error: "SyncView's team list could not be read, so I can't log who made this change." };
       return matchPerson({ member, teamLink: isTeamLink(member), typed, members: data || [], bots });

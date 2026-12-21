@@ -102,13 +102,15 @@ async function prepare(deps, a, kind) {
   return { slug, name: found.plan.client_name, items, check };
 }
 
-function previewLines(kind, items) {
+// The preview shortens long captions; the change log keeps them whole, line breaks included.
+function previewLines(kind, items, whole = false) {
+  const show = (t) => (whole ? String(t == null ? "" : t) : cut(t, 200)) || "(empty)";
   return items.map((x, i) => {
     const label = clean(x.card.name) || x.id;
     const stage = bucketOf(x.card) === "scheduled" ? " [already Scheduled]" : "";
     if (!Object.keys(x.changed).length) return `${i + 1}. ${label} (${x.id}): no change, it already reads that way`;
     if (kind === "move") return `${i + 1}. ${label} (${x.id})${stage}: ${x.old.scheduled_date || "no date"} -> ${x.change.scheduled_date || "unscheduled"}`;
-    const parts = Object.keys(x.changed).map((f) => `${f}: "${cut(x.old[f], 200) || "(empty)"}" -> "${cut(x.change[f], 200) || "(empty)"}"`);
+    const parts = Object.keys(x.changed).map((f) => `${f}: "${show(x.old[f])}" -> "${show(x.change[f])}"`);
     return `${i + 1}. ${label} (${x.id}), caption ${clean(x.card.caption_status) || "no status"}: ${parts.join("; ")}`;
   });
 }
@@ -127,7 +129,7 @@ async function run(deps, a, kind) {
   if (!todo.length) return { saved: true, client: name, cards: lines, note: "Nothing needed saving." };
   const action = `calendar_${kind}`;
   const undoOf = (xs) => (xs.length ? { client: name, [kind === "move" ? "moves" : "edits"]: xs.map((x) => (kind === "move" ? { id: x.id, date: x.old.scheduled_date || "unscheduled" } : { id: x.id, ...Object.fromEntries(Object.keys(x.changed).map((f) => [f, x.old[f]])) })) } : null);
-  const change = await openChange(deps, { action, client: slug, lines, undo: undoOf(todo) });
+  const change = await openChange(deps, { action, client: slug, lines: previewLines(kind, items, true), undo: undoOf(todo) });
   if (change.error) return { saved: false, error: change.error };
   const results = [];
   const landed = new Set(); // saved, or maybe saved: what the undo must cover
