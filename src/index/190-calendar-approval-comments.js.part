@@ -3807,7 +3807,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             : '';
         // Resolve toggle is only meaningful on a change-request (tweak). A plain
         // comment is a conversation, not a task, so it gets no "Mark done".
-        const canResolve = c.canonical ? c.can_resolve : (_calCanResolveComment() && _calMsgIsTweak(c));
+        // can_resolve may have been saved on the card by a staff read: it never gives a client the button.
+        const canResolve = _calCanResolveComment() && (c.canonical ? c.can_resolve : _calMsgIsTweak(c));
         const doneBtn  = (!isReply && canResolve)
             ? (c.done
                 ? `<button class="cal-cm-action is-done-on" type="button" onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>`
@@ -4409,6 +4410,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calRedrawNotes(post.id);
     }
     function _calToggleCommentDone(rootId) {
+        if (!_calCanResolveComment()) return;
         const pid = _calOpenCommentsPid;
         if (!pid) return;
         const post = calState.posts.find(p => p.id === pid);
@@ -4422,7 +4424,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // resolution (mark-done + status flip) until they confirm in the chooser,
         // so the comment doesn't vanish before the choice and Cancel can't
         // silently swallow it (nothing is applied on cancel).
-        if (!root.done && _calCommentRole() === 'smm' && !_calOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) {
+        if (!root.done && !_calOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) {
             _calResolveLastTweak(pid, comp, rootId);
             return;
         }

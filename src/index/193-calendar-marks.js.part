@@ -271,12 +271,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         popOpen(iso, chip || head);
     }
 
+    const MARKS_GRID = '.cal-month-wrap, .cal-week-wrap, .cal-month-grid, .cal-week-viewport, .cal-month-cell, .cal-week-col';
+    function marksGridRedrawn(record) {
+        return Array.from(record.addedNodes).some(n => n.nodeType === 1 && n.matches(MARKS_GRID));
+    }
     function marksInit() {
         if (_obs || typeof MutationObserver === 'undefined') return;
-        _obs = new MutationObserver(() => {
+        _obs = new MutationObserver(records => {
             if (!document.getElementById('calView')) return;
             // Switch off for this viewer and nothing drawn: no work on redraws, only the quiet-period re-read.
             if (M.slug && M.slug === calClientSlug(calState.client) && !M.visible && !M.decorated) { marksLoad(false); return; }
+            // A redrawn date grid gets its marks back before it is painted. One frame later, the day label's
+            // line came back under every date and the whole week jumped up and down after each scroll.
+            if (M.visible && M.slug === calClientSlug(calState.client) && records.some(marksGridRedrawn)) {
+                if (_raf) cancelAnimationFrame(_raf);
+                marksDecorate();
+                return;
+            }
             marksSchedule();
         });
         _obs.observe(document.body, { childList: true, subtree: true });
