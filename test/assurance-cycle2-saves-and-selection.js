@@ -118,25 +118,26 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok((await run(['p2'])).join() === 'Some colors were not saved', 'Calendar: bulk colour with a failed save says some were not saved');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
-  // --- 6. SyncLinear: Resolve, Reopen or Delete that was never sent says so ---
+  // --- 6. SyncLinear: Resolve, Reopen or Delete can no longer be held back by another save ---
   try {
-    const env = { renders: 0, refreshed: 0, state: { lifecycleKey: '', lifecycleRequestId: '', error: '' } };
-    let answer;
-    new Function('env', 'pending', `
-      const _prodIssue = id => ({ id });
-      const _prodComments = { find: () => ({ id: 'c1', version: 1, row_updated_at: 'T' }), adopt: () => {}, refresh: () => { env.refreshed++; } };
-      const _prodCommentDraftFor = () => env.state;
-      const _prodWriteRequestId = () => 'req';
-      const _prodGatewayWrite = () => pending;
-      const _prodRender = () => { env.renders++; };
-      const _writeUiRecordFailure = () => {}, _prodWriteErrorText = () => 'refused';
+    const env = { acts: [], renders: 0, state: { error: '' } };
+    new Function('env', `
+      const _prodIssue = id => ({ id, team: 'video' });
+      const _prodComments = { find: () => ({ id: 'c1', version: 1, row_updated_at: 'T' }) };
+      const _prodCommentDraftFor = () => env.state, _prodCommentNormalize = c => c;
+      const _prodCanWrite = () => env.open;
+      const _prodRender = () => { env.renders++; }, _prodWriteErrorText = () => 'refused';
+      const svNoteAct = (surface, id, comp, nativeId, note, what) => env.acts.push([surface, id, comp, nativeId, note.id, what.kind, what.done].join(' '));
       ${lift('_prodCommentLifecycle')}
-      _prodCommentLifecycle('d1', 'c1', 'resolve');
-    `)(env, new Promise(resolve => { answer = resolve; }));
-    answer(null);
-    await tick(); await tick();
-    ok(/still saving/i.test(env.state.error) && env.renders === 1, 'SyncLinear: a comment action held back by another save shows a message');
-    ok(env.state.lifecycleKey === '', 'SyncLinear: and can be tried again');
+      env.click = _prodCommentLifecycle;
+    `)(env);
+    env.open = true;
+    env.click('d1', 'c1', 'resolve'); env.click('d1', 'c1', 'unresolve');
+    ok(env.acts.join() === 'prod d1 video d1 c1 done true,prod d1 video d1 c1 done false' && env.state.error === '',
+      'SyncLinear: every Resolve and Reopen is handed to the note actions, whatever else is saving');
+    env.open = false;
+    env.click('d1', 'c1', 'resolve');
+    ok(env.acts.length === 2 && env.state.error === 'refused' && env.renders === 1, 'SyncLinear: with writing switched off it says so and saves nothing');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
   // --- 7. Calendar "Add the missing video/thumbnail": no saved-copy write after a client switch

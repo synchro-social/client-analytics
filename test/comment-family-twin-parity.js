@@ -49,9 +49,15 @@ const FAMILY = [
     { op: 'render the composer', cal: '_calComposerHtml', sxr: '_sxrComposerHtml' },
     { op: 'add a comment', cal: '_calAppendComment', sxr: '_sxrAppendComment' },
     { op: 'edit a comment', cal: '_calSaveCommentEdit', sxr: '_sxrSaveCommentEdit' },
-    { op: 'resolve / unresolve', cal: '_calToggleCommentDone', sxr: '_sxrToggleCommentDone' },
+];
+
+/* Since 21 Dec 2026 these ask one shared question instead of each reading the gate: svNoteActsTake (196) decides from
+   the gate whether the note actions save this note on the thread, or whether it stays on the card's own copy. So the
+   twins must ask that question, about their own surface, and both must keep the card copy branch. */
+const NOTE_ACTIONS = [
+    { op: 'resolve / unresolve', cal: '_calSetNoteDone', sxr: '_sxrSetNoteDone', via: ['_calToggleCommentDone', '_sxrToggleCommentDone'] },
     { op: 'delete a comment', cal: '_calDeleteComment', sxr: '_sxrDeleteComment' },
-    { op: 'resolve the last tweak', cal: '_calResolveLastTweak', sxr: '_sxrResolveLastTweak' },
+    { op: 'resolve the last tweak', cal: '_calSetNoteDone', sxr: '_sxrSetNoteDone', via: ['_calResolveLastTweak', '_sxrResolveLastTweak'] },
 ];
 
 const GATE = /_prodCanonicalCommentGate\s*\(/;
@@ -242,6 +248,22 @@ for (const row of FAMILY) {
     ok(!b.roleHidden, `${row.op}: the Samples gate is not computed only for one role`);
 }
 
+for (const row of NOTE_ACTIONS) {
+    [['calendar', row.cal, row.via && row.via[0], '_calNoteOnCard'], ['sxr', row.sxr, row.via && row.via[1], '_sxrNoteOnCard']].forEach(([surface, name, via, onCard]) => {
+        const f = survey(name);
+        ok(!!f, `${row.op}: ${name} exists`);
+        if (!f) return;
+        ok(new RegExp("svNoteActsTake\\('" + surface + "', post, comp, ").test(f.raw) && new RegExp("svNoteAct\\('" + surface + "', ").test(f.raw),
+            `${row.op}: ${name} asks the shared question for its own surface and hands the note to the note actions`);
+        ok(f.body.includes(onCard + '('), `${row.op}: ${name} keeps the card copy for a card with no canonical thread`);
+        if (via) ok((survey(via) || { body: '' }).body.includes(name + '('), `${row.op}: ${via} goes through ${name}`);
+    });
+}
+{
+    const take = survey('svNoteActsTake');
+    ok(take && take.gate && take.linked && !take.roleHidden, 'the shared question itself reads the gate, for everyone');
+}
+
 /* ---- THE ROSTER ITSELF ------------------------------------------------- */
 
 /* A hand-written list of six pairs rots the moment someone adds a seventh
@@ -251,6 +273,11 @@ for (const row of FAMILY) {
    on an explicit, reasoned exclusion list. A new caller fails until somebody
    classifies it, which is the point. */
 const EXCLUDED = {
+    svNoteActsTake: 'the shared routing question of the note actions (196), checked above for both surfaces',
+    _noteActLane: 'the same question asked again behind the click, once the link has been looked up; one function for both surfaces',
+    _noteActsCopy: 'brings the card\'s own copy up to date after a save; one function for both surfaces',
+    _calWaitNotesReady: 'an edit waits here until the notes are read, before _calSaveCommentEdit, the family member that gates',
+    _sxrDeleteComment: 'staff deletes are checked above (NOTE_ACTIONS); its own gate call serves a client link, which on Samples reads the thread itself',
     _prodCanonicalCommentGate: 'the gate itself',
     _noteReviewGoesToGateway: 'routing choice for the review-page note; the Calendar review page has no Samples twin',
     _writeUiCardCommentLifecycle: 'shared write-UI plumbing, not a per-surface operation',
@@ -351,8 +378,7 @@ for (const row of FAMILY) {
    copy of a thread that had moved on canonically, with nothing anywhere to
    report it. That is the same shape as OPEN_REPAIRS 101 and it is why this is
    asserted rather than trusted. */
-const PROJECTORS = ['_calSaveCommentEdit', '_calToggleCommentDone',
-    '_calDeleteComment', '_calResolveLastTweak'];
+const PROJECTORS = ['_calSaveCommentEdit', '_noteActsCopy' /* resolve, reopen and delete, on both surfaces */];
 for (const name of PROJECTORS) {
     const f = survey(name);
     ok(f && /_writeUiPersistCanonicalCommentProjection/.test(f.body),

@@ -2771,7 +2771,7 @@ import {
            already been re-read, and trying again is the whole remedy. Say that
            in plain words and drop the code (owner repro 2026-09-25). */
         const stale = !rebased && failure.action !== 'edit'
-            && ['canonical_comment_read_required', 'comment_cas_required', 'write_conflict', 'comment_changed'].includes(code);
+            && ['canonical_comment_read_required', 'comment_cas_required', 'write_conflict'].includes(code);
         if (stale) {
             return '<div class="prod-comment-state is-error" role="alert">This note changed while you were looking at it. It\'s been refreshed; try again if needed.'
                 + ' <button type="button" class="prod-comment-state-action" onclick="' + retryOnclick

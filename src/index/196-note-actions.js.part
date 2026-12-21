@@ -195,7 +195,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
                 let timer = 0;
                 out = await Promise.race([
                     _noteActTry(e, cursor),
-                    new Promise((ok, no) => { timer = setTimeout(() => no(_writeUiGatewayError(0, 'no_answer')), NOTE_ACTS_ANSWER_MS); })
+                    new Promise((ok, no) => { timer = setTimeout(() => no(Object.assign(new Error('The save got no answer.'), { network: true })), NOTE_ACTS_ANSWER_MS); })
                 ]).finally(() => clearTimeout(timer));
             } catch (err) { error = err || new Error('write_failed'); }
             if (out === 'held') return 'held';
@@ -222,7 +222,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
                 return 'held';
             }
             const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-            const again = offline || !status || status === 408 || status === 425 || status === 429 || status >= 500 || NOTE_ACTS_REREAD.includes(code);
+            const again = offline || !status || status === 408 || status === 425 || status === 429 || status >= 500 || (NOTE_ACTS_REREAD.includes(code) && !error.wordsChanged);
             if (!again || tries >= NOTE_ACTS_RETRY_MS.length) { _noteActFail(e, error); return ''; }
             await _noteActWait(offline ? 3000 : NOTE_ACTS_RETRY_MS[tries]);
             if (!offline) tries++;
@@ -244,19 +244,19 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
             if (!row) {
                 const post = _noteActPost(e);
                 if (!e.canonical || (post && await _noteActLane(e) === 'card')) return { card: true };
-                throw _writeUiGatewayError(404, 'comment_not_found');
+                throw _writeUiGatewayError(404, 'entity_not_found');
             }
             const isDone = kind === 'delete' ? !!row.deleted : !!row.done === done;
             if (isDone) return { row };
             // Left over from an earlier visit, and someone changed the note since: theirs is the newer word.
             if (e.resumed && (e.version ? Number(row.version) !== e.version : Date.parse(row.row_updated_at || '') > e.at)) return { drop: true };
-            if (row.deleted) throw _writeUiGatewayError(404, 'comment_not_found');
+            if (row.deleted) throw _writeUiGatewayError(404, 'entity_not_found');
             if (kind === 'delete' ? !row.can_delete : !row.can_resolve) throw _writeUiGatewayError(403, 'comment_forbidden');
             // Delete removes words for good, so never words the person has not seen.
             if (kind === 'delete' && String(row.body || '') !== e.body) {
                 // Retry, once the new words are on screen, means these.
                 e.body = String(row.body || '');
-                throw _writeUiGatewayError(409, 'comment_changed');
+                throw Object.assign(_writeUiGatewayError(409, 'write_conflict'), { wordsChanged: true });
             }
         }
         const action = kind === 'delete' ? 'delete' : done ? 'resolve' : 'unresolve';
@@ -340,11 +340,11 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
     const _noteActIds = e => ({ card: e.surface === 'prod' ? '' : e.pid, id: e.nativeId, component: e.comp, comment: e.serverId || e.id, action: e.kind === 'delete' ? 'delete' : e.done ? 'resolve' : 'unresolve' });
     function _noteActFail(e, error) {
         e.state = 'failed';
-        e.error = String(error.code || error.message || 'write_failed');
+        e.error = String(error.code || (error.status ? error.message : 'network_failure') || 'write_failed');
         _noteActForget(e);
         _writeUiRecordFailure(e.surface === 'prod' ? 'production' : e.surface, 'comment', error, _noteActIds(e));
         _noteActRedraw(e);
-        if (e.error === 'comment_changed' && e.surface !== 'prod' && _noteActPost(e)) Promise.resolve(_prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {});
+        if (error.wordsChanged && e.surface !== 'prod' && _noteActPost(e)) Promise.resolve(_prodProjectCanonicalCardComments(e.surface, e.pid)).catch(() => {});
         const openPid = e.surface === 'calendar' ? _calOpenCommentsPid : e.surface === 'sxr' ? _sxrOpenCommentsPid : '';
         if (e.surface !== 'prod' && String(openPid || '') === e.pid) return;
         if (e.surface === 'prod' && _noteActOnScreen(e.pid)) return;

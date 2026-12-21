@@ -303,8 +303,8 @@ ok(/menu\.indexOf\('N\/A'\) >= 0/.test(noteFn),
    thread and moves nothing, silently. That is worse than the stranding it
    replaced, and it is what the owner asked to be checked. */
 for (const [fn, gate, resolve] of [
-  ['_calResolveLastTweak', '_calReviewBlockReason', '_calResolveTweaksDone'],
-  ['_sxrResolveLastTweak', '_sxrReviewBlockReason', '_sxrResolveTweaksDone'],
+  ['_calResolveLastTweak', '_calReviewBlockReason', '_calSetNoteDone'],
+  ['_sxrResolveLastTweak', '_sxrReviewBlockReason', '_sxrSetNoteDone'],
 ]) {
   ok(orderOk(fn, gate, resolve),
     fn + ' checks the content BEFORE it resolves the change-request — the auto-router returns false for an empty component and this caller ignores the return, so resolving first would close the thread and move nothing, with nobody told');
@@ -448,8 +448,8 @@ ok(staleAll.length === 0,
    replays a resolve from a durable journal, whose content can have been
    cleared since it was written. */
 const ROUTER_CALLERS = {
-  _calResolveLastTweak: ['_calReviewBlockReason', '_calResolveTweaksDone'],
-  _sxrResolveLastTweak: ['_sxrReviewBlockReason', '_sxrResolveTweaksDone'],
+  _calResolveLastTweak: ['_calReviewBlockReason', '_calSetNoteDone'],
+  _sxrResolveLastTweak: ['_sxrReviewBlockReason', '_sxrSetNoteDone'],
   _writeUiRetryCardCommentResolve: ['ReviewBlockReason', 'ApplyAutoStatus'],
   // The resolve-destination pick inside _calResolveLastTweak, a named function since the Send to Kasper anyway retry (8 Dec 2026).
   onChoose: ['_calReviewBlockReason', '_calApplyAutoStatus'],

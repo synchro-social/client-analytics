@@ -148,7 +148,7 @@ and SMM weekly reports.
 | `210-production-state-writes.js` | `_prodEnsureAssigneeOptions` | `PROD_WRITE_EF_URL` POST | read |  | Reads assignee options. |
 | `210-production-state-writes.js` | `_prodEnsureBatchFiles` | `PROD_WRITE_EF_URL` POST | read |  | Reads batch files. |
 | `210-production-state-writes.js` | `_prodEnsureLabels` | `PROD_WRITE_EF_URL` POST | read |  | Reads the label catalogue. |
-| `230-production-create-comments.js` | `_prodGatewayWrite` | `PROD_WRITE_EF_URL` POST | reports-in-callers | `via _prodRunPickerWrite`, `_prodRunLabelsWrite`, `_prodSubmitComment`, `_prodCommentLifecycle`, `_prodSaveDescription`, `_prodSaveAsset`, `_prodTitleEditCommit` | The Production gateway write (status, assignee, due, labels, comments, title, description). Recorded by each caller. |
+| `230-production-create-comments.js` | `_prodGatewayWrite` | `PROD_WRITE_EF_URL` POST | reports-in-callers | `via _prodRunPickerWrite`, `_prodRunLabelsWrite`, `_prodSubmitComment`, `_prodSaveDescription`, `_prodSaveAsset`, `_prodTitleEditCommit` | The Production gateway write (status, assignee, due, labels, comments, title, description). Recorded by each caller. |
 | `230-production-create-comments.js` | `_prodLoadCreateOptions` | `PROD_WRITE_EF_URL` POST | read |  | Reads the create options. |
 | `230-production-create-comments.js` | `_prodPostCreatePayload` | `PROD_WRITE_EF_URL` POST | reports-in-callers | `via _prodSubmitCreate` | Production create. Recorded as create by its callers. |
 | `230-production-create-comments.js` | `load` | `PROD_COMMENTS_EF_URL` POST | read |  | Reads comments. |
