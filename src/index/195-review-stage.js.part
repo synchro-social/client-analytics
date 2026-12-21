@@ -375,6 +375,8 @@ svg{display:block;flex-shrink:0}
 .btn-scrap:disabled{opacity:.5;cursor:default}
 .card>.cscrap{position:absolute;right:14px;top:12px;z-index:3}
 .card>.cscrap[hidden]{display:none}
+.card.cs-on.sd-stack>.sdate{min-height:34px}
+.card.cs-on.sd-stack>.sdate[hidden]{display:flex}
 .flash{position:absolute;right:14px;top:13px;z-index:4;transform:translateY(-4px);display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 8px;border-radius:99px;background:var(--flash-bg);color:var(--flash-fg);font-size:.76rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);white-space:nowrap}
 .flash.on{opacity:1;transform:none}
 .flash .tk{width:18px;height:18px;border-radius:50%;background:var(--tl-ok);color:var(--tl-ok-fg);display:inline-flex;align-items:center;justify-content:center}
@@ -1038,6 +1040,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.in-kasper .stage .sd-t h2{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .rs.in-kasper .sdate{max-width:100%;overflow:visible;flex-wrap:wrap}
 .sdate{position:static;height:auto;padding:0 4px}
+.card.cs-on>.sdate{min-height:34px}.card.cs-on>.sdate[hidden]{display:flex}.card>.cscrap{top:5px;right:10px}
 .stepper{overflow-x:auto;justify-content:flex-start}
 .stepper .stp{flex-shrink:0;min-height:44px}
 .rs button,.rs a,.rs summary{min-height:44px!important;min-width:44px!important}
@@ -2559,15 +2562,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* The date sits at the card's top left and the step pills are centred across the whole card, so on a narrow card
        (Kasper's one-at-a-time page at 125% or 150% zoom) "1 Video" landed on "First review" (Layoutpass, OPEN_REPAIRS
        714). Where the two cannot share the line, the date takes its own line above the pills. Desktop only: a phone
-       already stacks them. Measured from the drawn pills and date, so any round, ping or label length is covered. */
+       already stacks them. Measured from the drawn pills and date, so any round, ping or label length is covered.
+       The client's Scrap clip sits on the same row at the right, so it is measured too (`cs-on` keeps its row's height). */
     function _rsDateFit() {
         const sd = _rsQ('sdate'), st = _rsQ('stepper'), card = sd && sd.closest('.card');
         if (!card || !st || !st.firstElementChild || R.l2) return;
         let stack = false;
-        if (!sd.hidden && sd.textContent.trim() && window.matchMedia && window.matchMedia('(min-width:861px)').matches) {
+        const sc = card.querySelector('#cScrapBtn'), scW = sc && !sc.hidden ? sc.getBoundingClientRect().width : 0;
+        const sdW = !sd.hidden && sd.textContent.trim() ? sd.getBoundingClientRect().width : 0;
+        if ((sdW || scW) && window.matchMedia && window.matchMedia('(min-width:861px)').matches) {
             const a = st.firstElementChild.getBoundingClientRect(), b = st.lastElementChild.getBoundingClientRect();
             const c = card.getBoundingClientRect(), pills = b.right - a.left;
-            stack = 18 + sd.getBoundingClientRect().width + 12 > (c.width - pills) / 2;
+            stack = 18 + Math.max(sdW, scW) + 12 > (c.width - pills) / 2;
         }
         if (card.classList.contains('sd-stack') !== stack) card.classList.toggle('sd-stack', stack);
     }
@@ -2597,6 +2603,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsQ('skList').innerHTML = Array.from({ length: 6 }, () => '<span class="chipp skc" aria-hidden="true"><span class="sl"><span class="si"><span class="si-art sk-b">' + RI.picture + '</span></span></span><span class="cx">' + B('120px') + B('34px', '6px') + '</span></span>').join('');
         _rsQ('side').innerHTML = '<div class="sd-t"><h2>' + B('340px', '.8em', '8px', ';display:inline-block;vertical-align:middle;max-width:70vw') + '</h2></div>';
         const d = _rsQ('sdate'); d.hidden = false; d.innerHTML = RI.cal + '<span>' + T('64px') + '</span>';
+        // The client's card keeps the row Scrap clip will take, so nothing moves when the card arrives.
+        if (R.mode === 'client') d.closest('.card').classList.add('cs-on');
         _rsQ('stepper').innerHTML = [0, 1, 2].map(i => (i ? '<li class="ln" aria-hidden="true"></li>' : '') + '<li><span class="stp skp" aria-hidden="true"><span class="sd"></span>' + B('28px', '9px') + '</span></li>').join('');
         const v = _rsQ('view');
         if (!_rsQ('skMedia')) v.insertAdjacentHTML('beforeend', '<i class="sk-b skm" id="skMedia" aria-hidden="true">' + RI.play + '</i>');
@@ -3043,6 +3051,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         b.hidden = !m || !!m.sample || !!m.trial || !!m.gone || !_calClientScrapOffered(m.post);
         b.disabled = !!m && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+        if (card.classList.contains('cs-on') === b.hidden) { card.classList.toggle('cs-on', !b.hidden); _rsFitSoon(); }
     }
     function _rsSide(m) {
         const d = _rsQ('sdate');
