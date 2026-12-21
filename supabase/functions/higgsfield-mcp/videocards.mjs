@@ -328,7 +328,10 @@ export async function videoCards(deps, args) {
   }
   const missing = wanted.filter((n) => !chosen.some((v) => v.num === n));
   if (!chosen.length) {
-    return `Could not find ${wanted.length ? `video${wanted.length > 1 ? "s" : ""} ${wanted.join(", ")}` : "any videos"} for ${name}${clean(a.batch) ? ` in ${batchLabel(picked.list[0])}` : ""}. Check the numbers, or leave videos out to see the newest batch.`;
+    const from = clean(a.batch) ? picked.list[0] : allBatches.find((b) => videos.some((v) => v.batch === b && v.num !== null));
+    const nums = wanted.length ? [...new Set(videos.filter((v) => v.batch === from && v.num !== null).map((v) => v.num))].sort((x, y) => x - y) : [];
+    const has = nums.length ? ` ${from ? batchLabel(from) : "The Calendar"} has video${nums.length > 1 ? "s" : ""} ${nums.join(", ")}.` : "";
+    return `Could not find ${wanted.length ? `video${wanted.length > 1 ? "s" : ""} ${wanted.join(", ")}` : "any videos"} for ${name}${clean(a.batch) ? ` in ${batchLabel(picked.list[0])}` : ""}.${has} Check the numbers, or leave videos out to see the newest batch.`;
   }
 
   const comments = await deps.comments(chosen.map((v) => v.item && v.item.id).filter(Boolean));

@@ -164,13 +164,13 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     const h = harness({ file: wav({ seconds: 200 }) });
     const card = await v.voiceCleanup({ file: FILE, strength: 'strong' }, h.d);
     assert.ok(card.startsWith('Plan: voice clean-up (Auphonic)'), card);
-    assert.ok(/Strength: strong \(background noise removed fully/.test(card));
+    assert.ok(/Default: Auphonic preset: "Studio Voice Beta \(keep music\)"/.test(card) && /"strong" now means the same Studio Voice Beta preset/.test(card), card);
     assert.ok(/3\.3 minutes, 48000 Hz, stereo, 16-bit WAV/.test(card));
     assert.ok(/Price: nothing extra/.test(card), card);
     assert.ok(/Say go, or tell me what to change\./.test(card));
     assert.ok(/Team budget this month/.test(card));
     assert.strictEqual(h.calls.reserve.length, 0);
-    assert.ok(!h.calls.fetch.some((c) => c.url.startsWith('https://auphonic.com')), 'Auphonic is not called for a price card');
+    assert.ok(!h.calls.fetch.some((c) => c.url.startsWith('https://auphonic.com') && (c.init?.method || 'GET') !== 'GET'), 'nothing is started at Auphonic for a price card (read-only lookups only)');
     assert.strictEqual(who.outcomeOf('voice_cleanup', card).ok, true);
   }
 
@@ -302,7 +302,17 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.ok(/Could not check the Auphonic preset list/.test(await v.voiceCleanup({ file: FILE, go: true }, net.d)), 'a failed lookup is not silently replaced');
     const gentle = harness();
     await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, gentle.d);
-    assert.ok(!('preset' in JSON.parse(gentle.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body)), 'gentle stays noise only');
+    assert.strictEqual(JSON.parse(gentle.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body).preset, 'PresetUuidStudio22chars', 'gentle is the preset too (team rule)');
+    const noiseOnly = harness();
+    await v.voiceCleanup({ file: FILE, strength: 'gentle', options: { denoiseamount: 24 }, go: true }, noiseOnly.d);
+    assert.ok(!('preset' in JSON.parse(noiseOnly.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body)), 'explicit settings keep the old noise-only recipe');
+    const cr = harness();
+    const origFetch = cr.d.fetch;
+    cr.d.fetch = async (url, init) => String(url).endsWith('/user.json') ? resp(200, { json: { data: { credits: 3.456 } } }) : origFetch(url, init);
+    const card2 = await v.voiceCleanup({ file: FILE }, cr.d);
+    assert.ok(/Auphonic hours left in the account: 3\.5/.test(card2) && !/Running low/.test(card2), card2);
+    cr.d.fetch = async (url, init) => String(url).endsWith('/user.json') ? resp(200, { json: { data: { credits: 0.5 } } }) : origFetch(url, init);
+    assert.ok(/Running low/.test(await v.voiceCleanup({ file: FILE }, cr.d)));
   }
 
   // ---- Full flexibility: unknown plain settings pass through, presets can be listed ----
