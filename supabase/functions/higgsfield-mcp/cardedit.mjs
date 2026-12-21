@@ -32,7 +32,7 @@
 //   log                 -> who is asking and the change log (changelog.mjs)
 import { checkCode } from "./calendaredit.mjs";
 import { SYNCVIEW } from "./videocards.mjs";
-import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
+import { openChange, closeChange, personProblem, undoAnswer, maybeLanded } from "./changelog.mjs";
 import { nameOfTitle, renameTitle } from "../_shared/title-name-rule.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -357,6 +357,7 @@ export async function cardEdit(deps, args) {
   for (const p of real) {
     const out = { id: p.id, title: cut(p.row.title, 80), steps: [], saved: true };
     let updated = clean(p.row.updated_at);
+    const done = new Set(); // saved, or maybe saved: what the undo must cover
     for (const s of p.steps) {
       const body = s.op === "batch_asset"
         ? { operation: "batch_asset", surface: "production", entity: "batch", id: s.target, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: batchClock.get(s.target) || s.batchUpdated, ...s.set }
@@ -365,6 +366,7 @@ export async function cardEdit(deps, args) {
       try { r = await deps.post(body); } catch (e) { r = { status: 0, json: { error: clean(e && e.message) || "no answer" } }; }
       const j = (r && r.json) || {};
       const ok = r && r.status >= 200 && r.status < 300 && j.ok === true && j.native_committed === true;
+      if (ok || maybeLanded(r)) done.add(s.op === "batch_asset" ? s.set.slot : s.op === "attachment" ? "final_file" : s.op);
       out.steps.push({ change: s.op === "batch_asset" ? s.set.slot : s.op, ok, ...(ok ? {} : { error: why(j) }) });
       if (!ok) { out.saved = false; out.stopped = "The later changes for this item were not tried."; break; }
       if (s.op === "batch_asset") {
@@ -378,8 +380,7 @@ export async function cardEdit(deps, args) {
     }
     if (out.saved) okItems++;
     else if (out.steps.some((x) => x.ok)) out.partly = "Some changes for this item did save; see steps.";
-    // Undo only what was saved.
-    const done = new Set(p.steps.filter((_s, i) => out.steps[i] && out.steps[i].ok).map((s) => (s.op === "batch_asset" ? s.set.slot : s.op === "attachment" ? "final_file" : s.op)));
+    // Undo only what was saved or may have been.
     const undo = { id: p.id };
     for (const k of ["assignee", "status", "due", "title", "description", "labels"]) if (p.undo[k] !== undefined && done.has(k)) undo[k] = p.undo[k];
     const links = Object.fromEntries(Object.entries(p.undo.links || {}).filter(([k]) => done.has(k)));
@@ -403,6 +404,6 @@ export async function cardEdit(deps, args) {
     items_failed: real.length - okItems,
     results,
     saved_as: `SyncView shows these changes under the review bot's name; the change log records that ${change.person} asked.`,
-    ...undoAnswer("card_edit", undo, change.id),
+    ...undoAnswer("card_edit", undo, change.id, okItems !== real.length),
   };
 }

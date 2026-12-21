@@ -117,6 +117,22 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(r.saved === false && r.saved_count === 0 && r.stopped_at === 'a' && /Someone changed this card first/.test(r.results[0].error) && /not tried/.test(r.results[1].note), JSON.stringify(r));
   assert.strictEqual(writes.length, 1);
   assert.ok(logs[logs.length - 1].state === 'failed' && logs[logs.length - 1].undo === null && !r.undo);
+
+  // A save that lands but answers with an error (or no answer) keeps the old caption in the log and in the answer.
+  for (const answer of [{ status: 500, json: { ok: false, error: 'boom' } }, null]) {
+    const before = rows.a.caption;
+    const lost = { ...deps, write: async (body) => { Object.assign(rows[body.post.id], body.post); if (!answer) throw new Error('timeout'); return answer; } };
+    const edits = [{ id: 'a', caption: before + ' lost' }, { id: 'b', caption: 'never tried' }];
+    const pv = await m.calendarCaption(lost, { client: 'test', edits });
+    const out = await m.calendarCaption(lost, { client: 'test', edits, confirm: true, check: pv.check });
+    const row = logs[logs.length - 1];
+    assert.ok(out.saved === false && row.state === 'failed' && rows.a.caption === before + ' lost');
+    assert.deepStrictEqual(row.undo.edits, [{ id: 'a', caption: before }], 'the old caption is kept; the card never tried is not in the undo');
+    assert.deepStrictEqual(out.undo.args, row.undo); assert.ok(/Not every part was confirmed/.test(out.undo.how));
+    const back = await m.calendarCaption(deps, row.undo);
+    await m.calendarCaption(deps, { ...row.undo, confirm: true, check: back.check });
+    assert.strictEqual(rows.a.caption, before);
+  }
   conflictOn = '';
 
   // A write that answers OK but does not read back is not called saved.

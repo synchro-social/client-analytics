@@ -62,15 +62,20 @@ export async function openChange(deps, { action, client, lines, undo }) {
   }
 }
 
+// A write that did not report saved may still have landed (a timeout, a server error, a read back that failed), so its old
+// value stays in the undo. Only a clear refusal (a 4xx answer or a conflict) surely changed nothing.
+export const maybeLanded = (r) => (r && r.json && r.json.native_committed === true) || !(r && ((r.status >= 400 && r.status < 500 && r.status !== 408) || (r.json && r.json.conflict)));
+const UNSURE = " Not every part was confirmed as saved, so check in the preview what each one reads now, and leave out what never changed.";
+
 // After the writes. A failure here never changes the answer: the started row already holds the planned undo.
 export async function closeChange(deps, id, { saved, of, results, undo }) {
   try { await deps.log.finish(id, { state: saved === of ? "saved" : saved > 0 ? "partly" : "failed", results: results || null, undo: undo || null }); } catch (_e) { /* the started row stays */ }
 }
 
 // What the answer of a saving action adds.
-export const undoAnswer = (action, undo, id) => ({
+export const undoAnswer = (action, undo, id, unsure = false) => ({
   change_id: id,
-  ...(undo ? { undo: { action, args: undo, how: `To put it back, call ${action} with these args (preview first, then confirm). It also works later: change_history with id "${id}".` } } : {}),
+  ...(undo ? { undo: { action, args: undo, how: `To put it back, call ${action} with these args (preview first, then confirm). It also works later: change_history with id "${id}".${unsure ? UNSURE : ""}` } } : {}),
 });
 
 const MAX_LIST = 50;
@@ -82,7 +87,7 @@ export async function changeHistory(deps, args) {
     const r = /^[0-9a-f-]{36}$/i.test(id) ? await deps.one(id) : null;
     if (!r) return `No change with id "${id.slice(0, 40)}".`;
     return JSON.stringify({ id: r.id, when: r.created_at, by: r.person, through: r.link_name, action: r.action, client: r.client, state: r.state, changes: r.lines, results: r.results || undefined,
-      undo: r.undo ? { action: r.action, args: r.undo, how: `To put it back, call ${r.action} with these args: preview first, show the person, then confirm. If someone changed it again since, the preview shows what it reads now.` } : null,
+      undo: r.undo ? { action: r.action, args: r.undo, how: `To put it back, call ${r.action} with these args: preview first, show the person, then confirm. If someone changed it again since, the preview shows what it reads now.${r.state === "saved" ? "" : UNSURE}` } : null,
       ...(r.state === "started" ? { note: "This save was started but its end was never logged. Check in SyncView whether it landed." } : {}) }, null, 1);
   }
   let slug = "";

@@ -24,6 +24,10 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(m.matchPerson({ member: 'Kasper', teamLink: false, typed: 'Zoe', members }).name, 'Kasper', 'a personal link names itself, whatever is typed');
   assert.ok(/Bots/.test(m.matchPerson({ member: 'Helper Bot', teamLink: false, members }).error));
 
+  // Only a clear refusal surely changed nothing; everything else stays in the undo.
+  for (const r of [null, { status: 0 }, { status: 408 }, { status: 502, json: {} }, { status: 200, json: { ok: true } }, { status: 409, json: { native_committed: true } }]) assert.ok(m.maybeLanded(r), JSON.stringify(r));
+  for (const r of [{ status: 403, json: {} }, { status: 200, json: { ok: false, conflict: true } }]) assert.ok(!m.maybeLanded(r), JSON.stringify(r));
+
   // change_history: list, filters, one change with its undo call.
   const id = '11111111-2222-3333-4444-555555555555';
   const rows = [

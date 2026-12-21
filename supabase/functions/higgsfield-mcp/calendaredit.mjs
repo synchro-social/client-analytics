@@ -17,7 +17,7 @@
 //   write(body)        -> { status, json, actor } for a POST to calendar-card-write; actor says whose name it was saved under
 //   log                -> who is asking and the change log (changelog.mjs)
 import { bucketOf, dayOf } from "./calendarsummary.mjs";
-import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
+import { openChange, closeChange, personProblem, undoAnswer, maybeLanded } from "./changelog.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 export const MAX_CARDS = 10;
@@ -130,6 +130,7 @@ async function run(deps, a, kind) {
   const change = await openChange(deps, { action, client: slug, lines, undo: undoOf(todo) });
   if (change.error) return { saved: false, error: change.error };
   const results = [];
+  const landed = new Set(); // saved, or maybe saved: what the undo must cover
   let failed = null;
   let actor = "";
   for (const x of todo) {
@@ -138,6 +139,7 @@ async function run(deps, a, kind) {
     try { r = await deps.write({ client: slug, post: { id: x.id, ...x.changed }, comments_base_at: clean(x.card.updated_at) }); }
     catch (e) { r = { status: 0, json: { ok: false, error: clean(e && e.message) || "no answer" } }; }
     if (r && r.actor) actor = r.actor;
+    if (maybeLanded(r)) landed.add(x);
     const ok = r && r.status >= 200 && r.status < 300 && r.json && r.json.ok === true && !r.json.conflict;
     if (!ok) {
       const err = clean(r && r.json && (r.json.error || r.json.message)) || "no answer";
@@ -151,9 +153,9 @@ async function run(deps, a, kind) {
     if (!same && !failed) failed = { id: x.id };
   }
   const saved = results.filter((r) => r.saved).length;
-  const undo = undoOf(todo.filter((_x, i) => results[i].saved));
+  const undo = undoOf(todo.filter((x) => landed.has(x)));
   await closeChange(deps, change.id, { saved, of: todo.length, results, undo });
-  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, cards: lines, results, ...undoAnswer(action, undo, change.id), ...(failed ? { stopped_at: failed.id } : {}) };
+  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, cards: lines, results, ...undoAnswer(action, undo, change.id, saved !== todo.length), ...(failed ? { stopped_at: failed.id } : {}) };
 }
 
 export const calendarMove = (deps, args) => run(deps, args && typeof args === "object" ? args : {}, "move");

@@ -20,7 +20,7 @@
 //   log                   -> who is asking and the change log (changelog.mjs)
 import { dayOf } from "./calendarsummary.mjs";
 import { MAX_CARDS, checkCode } from "./calendaredit.mjs";
-import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
+import { openChange, closeChange, personProblem, undoAnswer, maybeLanded } from "./changelog.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 export const KINDS = ["Reel", "Carousel", "Talking head", "Podcast", "Photo", "Story", "Other"];
@@ -151,6 +151,7 @@ async function run(deps, a, kind) {
   const change = await openChange(deps, { action, client: slug, lines, undo: undoOf(name, todo, kind) });
   if (change.error) return { saved: false, error: change.error };
   const results = [];
+  const landed = new Set(); // saved, or maybe saved: what the undo must cover
   let failed = null;
   let actor = "";
   for (const x of todo) {
@@ -158,6 +159,7 @@ async function run(deps, a, kind) {
     let r;
     try { r = await deps.write(x.body); } catch (e) { r = { status: 0, json: { ok: false, error: clean(e && e.message) || "no answer" } }; }
     if (r && r.actor) actor = r.actor;
+    if (maybeLanded(r)) landed.add(x);
     const ok = r && r.status >= 200 && r.status < 300 && r.json && r.json.ok === true;
     if (!ok) {
       const code = clean(r && r.json && (r.json.error || r.json.message)) || "no answer";
@@ -181,9 +183,9 @@ async function run(deps, a, kind) {
     results.push(row);
   }
   const saved = results.filter((r) => r.saved).length;
-  const undo = undoOf(name, todo.filter((_x, i) => results[i].saved), kind);
+  const undo = undoOf(name, todo.filter((x) => landed.has(x)), kind);
   await closeChange(deps, change.id, { saved, of: todo.length, results, undo });
-  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, entries: lines, results, ...undoAnswer(action, undo, change.id), ...(failed ? { stopped_because: failed.error } : {}) };
+  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, entries: lines, results, ...undoAnswer(action, undo, change.id, saved !== todo.length), ...(failed ? { stopped_because: failed.error } : {}) };
 }
 
 export const calendarPlaceholder = (deps, args) => run(deps, args && typeof args === "object" ? args : {}, "placeholder");
