@@ -26,7 +26,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { CATALOG } from "./catalog.ts";
 import { DOCS_URL, parseDocs } from "./catalogparse.mjs";
 import { imageSize } from "./imagesize.mjs";
-import { QUESTION_TOOL, offerKey } from "./questions.mjs";
+import { QUESTION_TOOL, automatedReader, offerKey } from "./questions.mjs";
 import { callerNote } from "./checkins.mjs";
 import { planRouteAnswer } from "./planroute.mjs";
 import { matchPerson } from "./changelog.mjs";
@@ -351,7 +351,7 @@ const TOOLS = [
   },
   {
     name: "client_brain",
-    description: "What the Synchro Brain has written about a client: the editor brief, then each written fact (what their content is focused on right now, who they are, voice, editing, relationship, audience) with its heading and fact id, all in full when the whole brain fits in one answer. The current focus always comes first and in full. When the rest does not fit, the brief stays in full and each fact shows its first paragraph; facts marked \"more\" have more detail. Call this automatically, without being asked, whenever a client is named in the conversation, before answering anything about them (for example \"what does X want\"). When you need more on a topic (a fact marked \"more\", or one listed under \"Left out for length\"), call it again with topic set to that fact id, a heading word (for example \"Caption style\" or \"music\") or a file name (focus, identity, voice, editing, relationship, audience, brief) to get those facts in full. Three side files are never in the overview and open only by topic: \"call-notes\" (full write ups of calls), \"editor-spec\" (exact editing values) and \"history\" (older notes); add a heading word after a colon (for example \"call-notes: approval flow\") for one fact. When the overview ends with a line naming a side file, call again with that topic when you need the detail. A section headed \"Dreamt by the brain\" is the brain's own read of the client, not facts: when you use a line from it, say it was dreamt by the brain, and if asked why, give the facts it names (topic \"dreams\" returns it alone). The overview may end with one open question about the client that this person can answer: do not ask it straight away; finish the person's task, then ask that one question in one plain sentence at the end, and if they answer, save it with brain_change passing its question_id. Never ask Sidney client questions. Read only apart from noting which question was offered. Also reads the team handbook: when the question is about how the company works (how to do something, who does what, who films where, the weekly rhythm) rather than one client, call it with handbook set to \"start\" for the index, then again with the page name; no client needed.",
+    description: "What the Synchro Brain has written about a client: the editor brief, then each written fact (what their content is focused on right now, who they are, voice, editing, relationship, audience) with its heading and fact id, all in full when the whole brain fits in one answer. The current focus always comes first and in full. When the rest does not fit, only the longest facts are shortened to their first paragraph and marked \"more\". Call this automatically, without being asked, whenever a client is named in the conversation, before answering anything about them (for example \"what does X want\"). When you need more on a topic (a fact marked \"more\", or one listed under \"Left out for length\"), call it again with topic set to that fact id, a heading word (for example \"Caption style\" or \"music\") or a file name (focus, identity, voice, editing, relationship, audience, brief) to get those facts in full. When no heading matches, it searches inside the text, older notes and call notes included, so one plain word (a place, a person, a product) works too. Saves headed \"Added by the team, not filed yet\" are the team's own words that nobody has checked yet: say so when you use one. Three side files are never in the overview and open only by topic: \"call-notes\" (full write ups of calls), \"editor-spec\" (exact editing values) and \"history\" (older notes); add a heading word after a colon (for example \"call-notes: approval flow\") for one fact. When the overview ends with a line naming a side file, call again with that topic when you need the detail. A section headed \"Dreamt by the brain\" is the brain's own read of the client, not facts: when you use a line from it, say it was dreamt by the brain, and if asked why, give the facts it names (topic \"dreams\" returns it alone). The overview may end with one open question about the client that this person can answer: do not ask it straight away; finish the person's task, then ask that one question in one plain sentence at the end, and if they answer, save it with brain_change passing its question_id. Never ask Sidney client questions. Read only apart from noting which question was offered. Also reads the team handbook: when the question is about how the company works (how to do something, who does what, who films where, the weekly rhythm) rather than one client, call it with handbook set to \"start\" for the index, then again with the page name; no client needed.",
     inputSchema: {
       type: "object", required: [], additionalProperties: false,
       properties: {
@@ -1574,7 +1574,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   const handbookTopic = /^\s*handbook(?::\s*([^\s].*))?\s*$/i.exec(String(args.topic || ""));
   if (name === "client_brain" && (String(args.handbook || "").trim() || handbookTopic)) return await handbookRead(String(args.handbook || (handbookTopic && handbookTopic[1]) || "start"));
   if (name === "client_brain") {
-    const brainText = await clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who));
+    const brainText = await clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who, args.summary));
     if (/^Which client\?/.test(brainText)) return brainText;
     return withSavedLook(brainText, await savedProfileText(db(), String(args.client || "")));
   }
@@ -2447,6 +2447,21 @@ async function reviewBotOn(member: string): Promise<boolean> {
 }
 
 // studio_action "review_decide" (reviewdecide.mjs): saves through production-write with the SMM role key, from here.
+// The review bot's calls to SyncView's trial-reels function (trialreview.mjs): actions "waiting" and "answer", with the
+// SMM role key and the review bot's own roster name, like its other writes.
+async function trialReviewCall(body: JsonMap) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  const actor = String(await fpSetting("review_bot_actor") || "").trim();
+  if (!actor || !roleKey) return { status: 503, json: { ok: false, error: "the review bot's SyncView name or key is not set" } };
+  const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+  });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+}
 function reviewDecideDeps(member: string) {
   // production-write only accepts a person on the roster: the bot writes as one roster row whose name is in
   // fp_settings review_bot_actor (an SMM row, so the SMM role key fits). History then shows that name.
@@ -2456,6 +2471,7 @@ function reviewDecideDeps(member: string) {
   return {
     allowed: async () => !!roleKey && (await reviewBotOn(member)),
     allowedKasper: async () => !!roleKey && (await reviewBotKasperOn(member)),
+    trials: trialReviewCall,
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
     now: () => Date.now(),
     item: async (id: string) => {
@@ -2632,6 +2648,7 @@ function reviewQueueDeps(member: string, teamLink: boolean, teamOk: () => Promis
       return out;
     },
     frameio: base.frameio,
+    trials: trialReviewCall,
   };
 }
 
@@ -2693,13 +2710,15 @@ function changeHistoryDeps(teamOk: () => Promise<boolean>) {
 // Who client_brain may ask an open question, and the offer log behind the
 // one-a-week limit: hf_activity rows with tool "question_offered", the
 // question id in summary (questions.mjs).
-function askerFor(member: string, who: unknown): Asker {
+function askerFor(member: string, who: unknown, summary: unknown): Asker {
   const teamLink = isTeamLink(member);
   const name = teamLink ? cleanWho(who) : "";
   return {
     member,
     who: name,
     teamLink,
+    automated: automatedReader({ member, teamLink, summary }),
+    recordMiss: (row: JsonMap) => background(logActivity(writeActivity, row)),
     offeredSince: async (since: string) => {
       let q = db().from("hf_activity").select("summary").eq("tool", QUESTION_TOOL).eq("member_name", member).gte("created_at", since);
       q = teamLink ? q.eq("who", offerKey(name)) : q.is("who", null);

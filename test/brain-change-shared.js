@@ -47,11 +47,13 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   for (const src of [brain, info]) assert.ok(!/## What they sent, word for word/.test(src), 'no copied change format');
   assert.ok(/via Claude connector/.test(info), 'connector changes say who sent them and how');
 
-  // client_brain reads only the five fact files plus brief.md: never money.md or inputs/.
+  // client_brain reads the five fact files plus brief.md, never money.md; from inputs/ only the team's own saves
+  // (syncview-changes), each through parsePendingSave, which holds back money and passwords.
   const brainPart = info.slice(info.indexOf('const BRAIN_FILES'));
   assert.ok(/const BRAIN_FILES = \["identity", "voice", "editing", "relationship"\];/.test(brainPart));
   assert.ok(!/money/.test(brainPart.replace(/\/\/.*$/gm, '')), 'money.md is never read');
-  assert.ok(!/contents\/inputs/.test(info), 'nothing under inputs/ is read by the connector');
+  assert.ok((info.match(/contents\/inputs\/[a-z-]*/g) || []).every((p) => p === 'contents/inputs/syncview-changes'), 'nothing else under inputs/ is read by the connector');
+  assert.ok(/return parsePendingSave\(changeTexts\.get\(n\), folder\);/.test(info), 'a save is only shown through parsePendingSave');
 
   assert.ok(/if \(r\.status === 404\) return "";\s*if \(!r\.ok\) throw/.test(brainPart), 'a failed read is reported, only a 404 reads as empty');
   assert.ok(/has no Synchro Brain folder yet, so a person has to place it/.test(brainPart), 'an unmatched change is not reported as filed');

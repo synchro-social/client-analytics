@@ -92,6 +92,7 @@ function showToast(){}
 function _calCrqBegin(){} function _calCrqDone(){ return false; } function _calCrqFailed(){ return false; } function _calCrqResolve(){}
 function _calV2Log(){}
 function setClient(b){ _isClientLink = b; }
+function svUsageDecision(){}
 function addPost(p){ calState.posts.push(p); return p; }
 function setDraft(pid, comp, val){ _calReviewState.drafts[pid + '|' + comp] = val; _calReviewState.saving[pid + '|' + comp] = false; }
 function isSaving(pid, comp){ return _calReviewState.saving[pid + '|' + comp] === true; }

@@ -10,7 +10,9 @@
 //   batches(ids)       -> [{ id, name }]
 //   cards(ids)         -> calendar cards { id, client, name, asset_url, video_deliverable_id }
 //   frameio(link)      -> the frameio-view lookup body, or throws (optional)
+//   trials(body)       -> { status, json } from trial-reels (optional; trialreview.mjs): cards on trial are listed per version
 
+import { readTrials, versionList } from "./trialreview.mjs";
 import { SYNCVIEW, firstLink, isFrame, titleOf, videoNumber } from "./videocards.mjs";
 
 export const DOWNLOADS_PER_CALL = 10;
@@ -96,7 +98,7 @@ const AT_OF = { kasper: "Kasper Approval", alfred: "Alfred Review" };
 // something for him to look at (the same rule the /kasper page uses). Archived cards are skipped.
 // The YouTube title: its own column since 17 Dec 2026; a row read before that has no key and the name is the title.
 function ytTitle(c) { return clean(Object.prototype.hasOwnProperty.call(c, "youtube_title") ? c.youtube_title : c.name); }
-function cardParts(cards, names, videoItemIds, want, now, AT) {
+function cardParts(cards, names, videoItemIds, want, now, AT, onTrial) {
   const out = [];
   for (const c of cards) {
     if (/archived/i.test(clean(c.status))) continue;
@@ -105,6 +107,7 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
     if (want && !norm(slug).includes(want) && !norm(client).includes(want)) continue;
     for (const [part, kind, statusCol, atCol] of PARTS) {
       if (clean(c[statusCol]) !== AT) continue;
+      if (part !== "title" && onTrial.has(clean(c.id))) continue;   // listed per version instead
       if (part === "video" && (clean(c.video_deliverable_id) && videoItemIds.has(clean(c.video_deliverable_id)))) continue;
       const has = part === "video" ? clean(c.asset_url) : part === "graphic" ? clean(c.thumbnail_url) : part === "title" ? ytTitle(c) : (clean(c.caption) || clean(c.caption_alt));
       if (!has) continue;
@@ -125,21 +128,28 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
   return out.sort((x, y) => (y.days_waiting ?? -1) - (x.days_waiting ?? -1) || x.client.localeCompare(y.client));
 }
 
-export async function reviewQueue(deps, args) {
+export async function reviewQueue(deps0, args) {
   const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: this link is not active, or the shared team link was used without a first name (who). Nothing was read.";
+  if (!(await deps0.allowed())) return "Not allowed: this link is not active, or the shared team link was used without a first name (who). Nothing was read.";
   const stage = stageOf(a);
   const who = WHO[stage];
-  const v = await videoQueue(deps, a, stage);
+  // Cards on trial leave the one link lists and come back as one line per version. Off (the default): nothing changes.
+  const trials = await readTrials(deps0, stage);
+  const onTrial = trials.on ? trials.cards : new Set();
+  const deps = onTrial.size ? { ...deps0, items: async (s) => (await deps0.items(s)).filter((d) => !onTrial.has(clean(d.card_id))) } : deps0;
+  const [v, versions] = await Promise.all([videoQueue(deps, a, stage), trials.on ? deps.clientNames().then((names) => versionList(deps, a, trials, names)) : { list: [], notes: [] }]);
+  if (trials.error) versions.notes.push(`Could not check for trial cards (${trials.error}). A card on trial may show here with one link only: do not decide on it until this works again.`);
   let parts = [];
   if (a.parts !== false && typeof deps.parts === "function") {
     const [cards, names, items] = await Promise.all([deps.parts(stage), deps.clientNames(), deps.items(stage)]);
-    parts = cardParts(cards, names, new Set(items.map((d) => clean(d.id))), norm(a.client), Date.now(), AT_OF[stage]);
+    parts = cardParts(cards, names, new Set(items.map((d) => clean(d.id))), norm(a.client), Date.now(), AT_OF[stage], onTrial);
   }
-  if (!parts.length) return v.message || `${v.head}\n${JSON.stringify(v.body, null, 1)}`;
+  if (!parts.length && !versions.list.length && !versions.notes.length) return v.message || `${v.head}\n${JSON.stringify(v.body, null, 1)}`;
   const body = v.body || { waiting: [], notes: [] };
-  body.other_parts = parts;
+  if (versions.list.length) body.trial_versions = versions.list;
+  if (parts.length) body.other_parts = parts;
   if (v.message) body.notes = [v.message];
-  const head = `${(v.body ? v.body.waiting.length : 0)} video${v.body && v.body.waiting.length === 1 ? "" : "s"} and ${parts.length} other part${parts.length === 1 ? "" : "s"} (thumbnails, titles, captions) waiting on ${who} (read only, oldest first).`;
+  body.notes.push(...versions.notes);
+  const head = `${(v.body ? v.body.waiting.length : 0)} video${v.body && v.body.waiting.length === 1 ? "" : "s"} and ${parts.length} other part${parts.length === 1 ? "" : "s"} (thumbnails, titles, captions)${versions.list.length ? ` and ${versions.list.length} trial version${versions.list.length === 1 ? "" : "s"}` : ""} waiting on ${who} (read only, oldest first).`;
   return `${head}\n${JSON.stringify(body, null, 1)}`;
 }

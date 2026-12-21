@@ -1,3 +1,4 @@
+import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { _msgInboxLive, _msgPaintCounts } from './326-core-messages-inbox.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
@@ -752,6 +753,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         // Only the review queue holds the analytics extras back (see _analyticsHoldExtras).
         if (_kasperState.tab !== 'review' && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
         if (_kasperState.tab !== 'review') { svRsKasperLeave(); try { window.svKasperReady?.(true); } catch (e) {} }
+        svUsageOpen('kasper', window.__svRocioBoard ? 'rocio board' : window.__svAlfredBoard ? 'alfred board' : _kasperState.tab);
         if (_kasperState.tab === 'review')  return _kasperRenderReview();
         if (_kasperState.tab === 'replies') return _kasperRenderReplies();
         if (_kasperState.tab === 'editors') return _kasperRenderEditors();

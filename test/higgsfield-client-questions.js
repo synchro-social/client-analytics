@@ -87,6 +87,10 @@ Stock b-roll or only their own footage?
     const p = decodeURIComponent(u.pathname.replace('/repos/example/brain/', ''));
     const res = (status, body, raw) => ({ ok: status < 300, status, json: async () => body, text: async () => raw ?? JSON.stringify(body) });
     if (p === 'contents/clients') return res(200, [{ name: FOLDER, type: 'dir' }, { name: 'other-client', type: 'dir' }]);
+    if (p === 'git/trees/main:inputs/syncview-changes') {
+      const tree = Object.keys(files).filter((k) => k.startsWith('inputs/syncview-changes/')).map((k) => ({ path: k.split('/')[2] }));
+      return tree.length ? res(200, { tree, truncated: false }) : res(404, {});
+    }
     const file = p.replace(/^contents\//, '');
     if ((init.method || 'GET') === 'PUT') {
       const body = JSON.parse(init.body);
@@ -194,6 +198,36 @@ Stock b-roll or only their own footage?
   const topic = await ci.clientBrain(db, 'Fixture Client', 'brief', asker('Team', 'Sam', true));
   assert.strictEqual(offeredId(topic), null, 'a topic follow-up carries no question');
 
+  // 5b. An automated reader is never offered one, and nothing is logged.
+  assert.strictEqual(q.automatedReader({ member: 'Review Bot', teamLink: false, summary: 'Check a video' }), true, 'a bot link');
+  assert.strictEqual(q.automatedReader({ member: 'Kasper', teamLink: false, summary: ' ' }), true, 'a personal link, no summary');
+  assert.strictEqual(q.automatedReader({ member: 'Kasper', teamLink: false, summary: 'Interview questions for a shoot' }), false, 'a person asked');
+  assert.strictEqual(q.automatedReader({ member: 'Team', teamLink: true, summary: '' }), false, 'the Team link names a person');
+  now += 30 * 86400_000;
+  const logged = log.length;
+  assert.strictEqual(offeredId(await ci.clientBrain(db, 'Fixture Client', '', { ...asker('Kasper'), automated: true })), null, 'no question for an automated reader');
+  assert.strictEqual(log.length, logged, 'and no offer logged');
+  now -= 30 * 86400_000;
+
+  // 5c. For real through clientinfo.ts: unfiled saves show, filed ones do not; a topic is looked for in the side files, and a miss is counted.
+  const save = (id, text) => { files[`inputs/syncview-changes/2026-12-18-${FOLDER}-${id}.md`] = `# x\n\n- received: 2026-12-18T10:00:00.000Z\n- brain folder: ${FOLDER}\n- fact id: (none)\n- sent by (as typed): Robin (team)\n\n## What they sent, word for word\n\n${text}\n`; };
+  save('aaaaaaaa', 'Already filed words.');
+  save('bbbbbbbb', 'Fresh words from the shoot.');
+  files['PROPOSALS/syncview-changes-log.md'] = `- 2026-12-18 | inputs/syncview-changes/2026-12-18-${FOLDER}-aaaaaaaa.md | written\n`;
+  files[`clients/${FOLDER}/history.md`] = `# H\n\n## Trips\n<!-- brain\nid:      client.${FOLDER}.history.trips\nstatus:  written\n-->\nA year in Japan.\n`;
+  const missed = [];
+  const counting = { ...asker('Team', 'Sam', true), recordMiss: (r) => missed.push(r) };
+  const live = await ci.clientBrain(db, 'Fixture Client', '', counting);
+  assert.ok(live.includes('Fresh words from the shoot.') && !live.includes('Already filed words.'), 'only the save without a log line');
+  assert.ok((await ci.clientBrain(db, 'Fixture Client', 'japan', counting)).includes('A year in Japan.'), 'found in the older notes');
+  assert.strictEqual(missed.length, 0, 'found is not a miss');
+  assert.ok(/no fact matches "zebra"/.test(await ci.clientBrain(db, 'Fixture Client', 'zebra', counting)));
+  await ci.clientBrain(db, 'Fixture Client', 'history: zebra', counting);
+  assert.deepStrictEqual(missed.map((r) => [r.tool, r.client, r.who, r.summary, r.ok]), [['brain_topic_missed', FOLDER, 'Sam', 'zebra', true], ['brain_topic_missed', FOLDER, 'Sam', 'history: zebra', true]], 'both misses counted');
+  delete files['PROPOSALS/syncview-changes-log.md'];
+  assert.ok(/Could not check for new saves/.test(await ci.clientBrain(db, 'Fixture Client', '', counting)), 'no log to check against: says so, shows none');
+  for (const k of Object.keys(files)) if (/syncview-changes|history\.md/.test(k)) delete files[k];
+
   // 6. An unreadable offer log offers nothing (the limit cannot be checked).
   const broken = { ...asker('Team', 'Sam', true), offeredSince: async () => { throw new Error('log down'); } };
   const b1 = await ci.clientBrain(db, 'Fixture Client', '', broken);
@@ -286,7 +320,7 @@ Stock b-roll or only their own footage?
 
   // ---- wiring (index.ts runs under Deno; checked as text) ----------------
   const index = read('index.ts');
-  assert.ok(index.includes('clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who))'), 'client_brain passes the caller');
+  assert.ok(index.includes('clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who, args.summary))'), 'client_brain passes the caller');
   assert.ok(index.includes('String(args.fact_id || ""), author, String(args.question_id || ""))'), 'brain_change passes question_id');
   assert.ok(/question_id: \{ type: "string"/.test(index), 'brain_change declares question_id');
   assert.ok(/eq\("tool", QUESTION_TOOL\)/.test(index) && /teamLink \? q\.eq\("who", offerKey\(name\)\) : q\.is\("who", null\)/.test(index), 'the 7-day filter reads hf_activity by person');

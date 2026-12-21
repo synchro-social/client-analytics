@@ -20,7 +20,10 @@
 // deps: allowed() -> true/false (the switch + the member), item(id) -> { id, kind, status, client_slug, card_id } or null,
 //       post(body) -> { status, json } for a POST to production-write, id() -> a fresh random id,
 //       card(id) -> the calendar card row or null, writeCard(body) -> { status, json } for a POST to calendar-card-write,
+//       trials(body) -> { status, json } for a POST to trial-reels (optional; trialreview.mjs: a card on trial is decided per version),
 //       allowedKasper() -> true/false (optional): may this key work on parts waiting at Kasper Approval
+import { trialDecision } from "./trialreview.mjs";
+
 export const FROM = "alfred_review";
 export const MAX_TEXT = 2000;
 export const BOT_TAG = "[Review bot] ";
@@ -72,6 +75,10 @@ export async function reviewDecide(deps, args) {
   const sg = await stageOf(deps, a);
   if (sg.error) return { saved: false, error: sg.error };
   const stage = sg.st;
+  const nowForTrial = deps.now ? deps.now() : Date.now();
+  const trial = await trialDecision(deps, a, { stageName: sg.name, tag: BOT_TAG, maxText: MAX_TEXT, mint: () => mintRequestId(nowForTrial, deps.id()),
+    timeOf: (id) => sourceTimeOf(id, nowForTrial), post: (body) => send(deps, body), writeCard: (body) => sendCard(deps, body), parseList });
+  if (trial) return trial;
   if (clean(a.card_id)) return await decideOnCard(deps, a, stage);
   const id = clean(a.deliverable_id);
   if (!id) return { saved: false, error: "Give deliverable_id, or card_id with part (both from review_queue). Nothing was saved." };

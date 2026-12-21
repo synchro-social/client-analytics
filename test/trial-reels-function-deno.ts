@@ -66,8 +66,11 @@ const pushAnswer: { code: string } = { code: "" };
 let eventSeq = 100;
 // Each answer of the stand-in database can be made to take this long (the speed checks at the end).
 const latency = { ms: 0 };
+// The reads it was asked (table and address), while a check listens; and its row cap (the platform answers at most 1,000 rows).
+const asked: { on: boolean; reads: string[]; cap: number; last: number } = { on: false, reads: [], cap: 0, last: 0 };
 const realServe = Deno.serve.bind(Deno);
 const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (req) => {
+  asked.last = performance.now();
   if (latency.ms) await new Promise((r) => setTimeout(r, latency.ms));
   const u = new URL(req.url);
   const t = u.pathname.replace(/^\/rest\/v1\//, "");
@@ -94,7 +97,9 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   const single = (req.headers.get("accept") || "").includes("vnd.pgrst.object");
   const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   if (req.method === "GET") {
-    const hit = rows.filter((r) => matches(r, u.searchParams));
+    if (asked.on) asked.reads.push(t + "?" + decodeURIComponent(u.search));
+    const all = rows.filter((r) => matches(r, u.searchParams));
+    const hit = asked.cap ? all.slice(Number(u.searchParams.get("offset")) || 0).slice(0, asked.cap) : all;
     return single ? (hit.length ? out(hit[0]) : out({ message: "none" }, 406)) : out(hit);
   }
   if (req.method === "POST") {
@@ -1209,6 +1214,100 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   delete extraHeaders["x-syncview-actor"];
 }
 
+/* A LIST READS ITS CARDS TOGETHER (2026-12-21). Kasper's queue waited about two seconds on list_many: every card asked
+   the database its own seven questions. Now a list asks the same handful however many cards it has, and each card in it
+   is exactly what a read of that card alone answers, over every kind of card the checks above left behind. */
+{
+  // What Kasper's tab sends, on cards of two clients: v1, v2, scheduled, won, ended, dropped versions, no sub-issue.
+  tables.syncview_runtime_flags.find((f) => f.key === "trial_reels_pages")!.value = { all: true };
+  tables.calendar_posts.push({ id: "pm1", client: "otherclient", video_status: "Kasper Approval", caption_status: "Kasper Approval", asset_url: "https://f.io/pm1-a", video_deliverable_id: null, caption: "Fictional caption" });
+  tables.trial_reel_cards.push({ client: "otherclient", post_id: "pm1", enabled: true, winner_letter: null, rules: "v2", card_letter: "B" },
+    { client: "otherclient", post_id: "pm-gone", enabled: true, winner_letter: null, rules: "v2", card_letter: "A" },
+    { client: "otherclient", post_id: "pm-off", enabled: false, winner_letter: null, rules: "v2", card_letter: "A" });
+  ["A", "B"].forEach((l) => tables.studio_trial_versions.push({ ...v("A"), id: "pm1" + l, client: "OtherClient", letter: l, post_id: "pm1", status: "waiting", parts: null,
+    frame_url: "https://f.io/pm1-" + l.toLowerCase(), smm_ok_at: "2026-12-20T09:00:00.000Z", kasper_ok_at: null, client_ok_at: null, updated_at: "2026-12-20T09:00:00.000Z" }));
+  // The same card id at another client is another card: its version never lands on this one.
+  tables.studio_trial_versions.push({ ...v("A"), id: "pm1x", client: "fixtureclient", letter: "C", post_id: "pm1", frame_url: "https://f.io/not-this-client" });
+
+  const everything = await step({ action: "list_many", clients: "all" }, "admin");
+  const slugs = Object.keys((everything.body.clients || {}) as Row).sort();
+  ok(everything.body.ok === true && everything.body.all === true && slugs.join() === "fixtureclient,otherclient", "list_many all: every client with a card on trial, and the answer says it is all of them (" + slugs.join() + ")");
+  const cardsOf = (answer: Row, slug: string) => (((answer.clients || {}) as Row)[slug] as Row || {}).cards as Record<string, Row> || {};
+  const total = slugs.reduce((n, slug) => n + Object.keys(cardsOf(everything.body, slug)).length, 0);
+  ok(total >= 8 && !!cardsOf(everything.body, "otherclient").pm1 && !cardsOf(everything.body, "otherclient")["pm-gone"] && !cardsOf(everything.body, "otherclient")["pm-off"],
+    "list_many all: a card whose row is gone, or whose switch is off, is left out and the rest still come (" + total + " cards)");
+  const pm1 = cardsOf(everything.body, "otherclient").pm1;
+  ok(((pm1?.versions || []) as Row[]).map((x) => x.letter).join() === "A,B", "a version is matched to its card by the client too, its spelling aside");
+  const named = await step({ action: "list_many", clients: slugs }, "admin");
+  ok(JSON.stringify(named.body.clients) === JSON.stringify(everything.body.clients), "list_many all answers the same cards as naming the clients");
+
+  const differ: string[] = [];
+  for (const slug of slugs) {
+    for (const [id, card] of Object.entries(cardsOf(everything.body, slug))) {
+      const { body: alone } = await step({ action: "read", client: slug, post_id: id }, "admin");
+      const { ok: _ok, video_deliverable_id: _v, graphic_deliverable_id: _g, ...rest } = alone;
+      // The ping's age and a stalled swap are counted from now: the same words, not the same millisecond.
+      if (JSON.stringify(Object.entries(rest).sort()) !== JSON.stringify(Object.entries(card).sort())) differ.push(id);
+    }
+  }
+  ok(!differ.length, "each card in the list is what a read of that card alone answers (different: " + (differ.join() || "none") + ")");
+  const single = await step({ action: "list", client: "otherclient", post_id: "" }, "admin");
+  ok(JSON.stringify((single.body.cards as Row).pm1) === JSON.stringify(pm1), "one client's own list is read the same way");
+
+  // The questions asked do not grow with the cards.
+  const questions = async () => {
+    // The work an earlier answer left running (the placement reconcile) asks its own questions: let it finish.
+    while (performance.now() - asked.last < 80) await new Promise((r) => setTimeout(r, 20));
+    asked.reads = []; asked.on = true;
+    const r = await step({ action: "list_many", clients: "all", readonly: true }, "admin");
+    asked.on = false;
+    return { n: asked.reads.length, cards: Object.keys(cardsOf(r.body, "otherclient")).length, body: r.body };
+  };
+  const few = await questions();
+  for (let i = 0; i < 60; i++) {
+    const id = "pmx" + i;
+    tables.calendar_posts.push({ id, client: "otherclient", video_status: "For SMM Approval", asset_url: "https://f.io/" + id, video_deliverable_id: null });
+    tables.trial_reel_cards.push({ client: "otherclient", post_id: id, enabled: true, winner_letter: null, rules: "v2", card_letter: "A" });
+    ["A", "B", "C"].forEach((l) => tables.studio_trial_versions.push({ ...v("A"), id: id + l, client: "otherclient", letter: l, post_id: id, status: "waiting", parts: null, frame_url: "https://f.io/" + id + l, updated_at: "2026-12-20T09:00:00.000Z" }));
+  }
+  const many = await questions();
+  ok(few.n <= 5 && many.n <= 8 && many.cards === few.cards + 60, "sixty more cards: " + many.n + " questions to the database instead of " + few.n + " (at most 8, it was about seven a card)");
+  latency.ms = 100;
+  const t0 = performance.now();
+  const slow = await step({ action: "list_many", clients: "all", readonly: true }, "admin");
+  const trips = (performance.now() - t0) / 100;
+  latency.ms = 0;
+  ok(slow.body.ok === true && trips <= 3.8, "and waits on " + trips.toFixed(1) + " database answers in a row (at most 3.8)");
+
+  // More cards than one question names, and an answer cut at the platform's row cap: nothing is left out.
+  for (let i = 0; i < 60; i++) {
+    const id = "pmy" + i;
+    tables.calendar_posts.push({ id, client: "otherclient", video_status: "For SMM Approval", asset_url: "https://f.io/" + id, video_deliverable_id: null });
+    tables.trial_reel_cards.push({ client: "otherclient", post_id: id, enabled: true, winner_letter: null, rules: "v2", card_letter: "A" });
+    ["A", "B", "C", "D", "E", "F", "G"].forEach((l) => tables.studio_trial_versions.push({ ...v("A"), id: id + l, client: "otherclient", letter: l, post_id: id, status: "waiting", parts: null, frame_url: "https://f.io/" + id + l, updated_at: "2026-12-20T09:00:00.000Z" }));
+  }
+  const whole = (await questions()).body;
+  asked.cap = 1000;
+  tables.studio_trial_versions.unshift(...Array.from({ length: 700 }, (_, i) => ({ ...v("A"), id: "dup" + i, client: "elsewhere", letter: "A", post_id: "pmx" + (i % 60) })));
+  const capped = (await questions()).body;
+  asked.cap = 0;
+  ok(Object.keys(cardsOf(whole, "otherclient")).length === few.cards + 120 && JSON.stringify(capped.clients) === JSON.stringify(whole.clients),
+    "more cards than one question can name, and an answer at the row cap: the same whole list (" + Object.keys(cardsOf(capped, "otherclient")).length + " cards)");
+
+  // A database that will not answer refuses the list, so the page keeps what it holds instead of drawing trial cards as ordinary ones.
+  const cut = tables.studio_trial_versions;
+  delete tables.studio_trial_versions;
+  const broken = await step({ action: "list_many", clients: "all", readonly: true }, "admin");
+  tables.studio_trial_versions = cut;
+  ok(broken.status === 503 && broken.body.error === "versions_unreadable", "the versions could not be read: the list is refused, never answered without them (" + broken.status + " " + broken.body.error + ")");
+
+  tables.syncview_runtime_flags.find((f) => f.key === "trial_reels_pages")!.value = { clients: ["otherclient"] };
+  const only = await step({ action: "list_many", clients: "all", readonly: true }, "admin");
+  ok(Object.keys((only.body.clients || {}) as Row).join() === "otherclient", "list_many all: a client the page switch leaves out is not in the answer");
+  ok((await step({ action: "list_many", clients: "all" }, "client-token")).status !== 200 && (await step({ action: "list_many", clients: "all" }, "client-none")).status !== 200,
+    "list_many all: never for a client link, with or without its token");
+}
+
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));
-await db.shutdown();
-if (failures.length) Deno.exit(1);
+// Not db.shutdown(): it waits for connections the function keeps open for its next request, sometimes for good.
+Deno.exit(failures.length ? 1 : 0);
