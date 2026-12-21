@@ -823,7 +823,7 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
       .eq("surface", "calendar")
       .limit(5000);
     if (watchedError) throw watchedError;
-    const watched = Array.isArray(watchedData) ? watchedData as JsonMap[] : [];
+    const watched = Array.isArray(watchedData) ? watchedData as unknown as JsonMap[] : [];
     const settled = new Set<string>();
     const known = new Set<string>();
     for (let i = 0; i < watched.length; i += 100) {
@@ -833,7 +833,7 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
         .select("id,posted_at,graphic_status")
         .in("id", ids);
       if (cardsError) throw cardsError;
-      for (const c of (Array.isArray(cards) ? cards as JsonMap[] : [])) {
+      for (const c of (Array.isArray(cards) ? cards as unknown as JsonMap[] : [])) {
         const id = clean(c.id);
         known.add(id);
         if (clean(c.posted_at) || clean(c.graphic_status) === "Posted") settled.add(id);
@@ -855,14 +855,14 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
         .select("*")
         .in("id", chosen.map((r) => clean(r.id)));
       if (fullError) throw fullError;
-      const byId = new Map((Array.isArray(full) ? full as JsonMap[] : []).map((r) => [clean(r.id), r]));
+      const byId = new Map((Array.isArray(full) ? full as unknown as JsonMap[] : []).map((r) => [clean(r.id), r]));
       rows = chosen.map((r) => byId.get(clean(r.id))).filter((r): r is JsonMap => !!r);
     }
     // A few Samples cards ride along each run; they are not covered by the list above.
     if (!input.surface) {
       const { data: samples, error: samplesError } = await watchQuery().eq("surface", "samples").limit(3);
       if (samplesError) throw samplesError;
-      if (Array.isArray(samples)) rows.push(...samples as JsonMap[]);
+      if (Array.isArray(samples)) rows.push(...samples as unknown as JsonMap[]);
     }
   } else {
     let query = watchQuery().limit(limit);
@@ -870,7 +870,7 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
     if (input.sourceId) query = query.eq("source_id", input.sourceId);
     const { data, error } = await query;
     if (error) throw error;
-    rows = Array.isArray(data) ? data as JsonMap[] : [];
+    rows = Array.isArray(data) ? data as unknown as JsonMap[] : [];
   }
 
   const out = { checked: 0, changed: 0, unchanged: 0, failed: 0, skipped: 0,
