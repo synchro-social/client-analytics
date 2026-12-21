@@ -119,6 +119,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(logs[logs.length - 1].state === 'failed' && logs[logs.length - 1].undo === null && !r.undo);
 
   // A save that lands but answers with an error (or no answer) keeps the old caption in the log and in the answer.
+  { const was = conflictOn; conflictOn = '';
   for (const answer of [{ status: 500, json: { ok: false, error: 'boom' } }, null]) {
     const before = rows.a.caption;
     const lost = { ...deps, write: async (body) => { Object.assign(rows[body.post.id], body.post); if (!answer) throw new Error('timeout'); return answer; } };
@@ -133,6 +134,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
     await m.calendarCaption(deps, { ...row.undo, confirm: true, check: back.check });
     assert.strictEqual(rows.a.caption, before);
   }
+  conflictOn = was; }
   conflictOn = '';
 
   // A write that answers OK but does not read back is not called saved.
