@@ -11,6 +11,7 @@
 // parts, so a unit test can run it; index.ts passes in each action's deps.
 
 import { saveGaps } from "./savegaps.mjs";
+import { storageReport } from "./storagereport.mjs";
 import { planLog, planLogReportRun } from "./planlog.mjs";
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolHistory, toolList, toolSave, toolUndo } from "./sharedtools.mjs";
@@ -473,6 +474,11 @@ Object.assign(STUDIO_ACTIONS, {
   vault_link_videos: vaultAction("Client Vault: say which videos a shoot's footage is for (numbers like \"13\" or \"Video 14\", or card ids). Footage is deleted 30 days after the video posts.", ["client", "shoot", "videos"]),
   vault_delete: vaultAction("Client Vault: delete a file (context, footage, or your own smm space only; brain and kits are read-only copies).", ["path"]),
   vault_usage: vaultAction("Client Vault: how much storage the vault uses. Read only.", []),
+  storage_report: {
+    does: "How storage is (\"how is storage?\"): total and growth this week, size by client, by who saved it and by file type, footage that will be deleted in 7 days, footage with no delete date, and who used the Vault. Read only.",
+    args: {},
+    run: (deps) => storageReport(deps.storage()),
+  },
 });
 
 export const ACTION_NAMES = Object.keys(STUDIO_ACTIONS);
