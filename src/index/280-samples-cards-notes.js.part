@@ -2182,7 +2182,8 @@ import {
             is_tweak: isTweak, round: isTweak ? _sxrNextTweakRound(post, comp) : undefined,
             created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
         });
-        if (parentId) { delete _sxrReplyDrafts[parentId]; _sxrReplyDraftsPersist(pid); _noteBackInBoxSet(_sxrRootDraft); }
+        if (parentId) _noteBackInBoxSet(_sxrRootDraft);
+        if (parentId) { delete _sxrReplyDrafts[parentId]; _sxrReplyDraftsPersist(pid); }
         else { _sxrRootDraft = ''; try { sessionStorage.removeItem('sv_sxrNoteDraft_' + pid); } catch (e) {} }
         _sxrReplyTarget = null;
         const box = document.getElementById('sxrCommentComposer');

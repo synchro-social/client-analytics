@@ -85,6 +85,7 @@ and SMM weekly reports.
 | `040-shared-briefs.js` | `abortForClientEntry` | `TAB_SUMMARY_WEBHOOK` POST | read |  | Reads the tab summary by POST. |
 | `040-shared-briefs.js` | `addHookToLibrary` | `HOOK_LIBRARY_WEBHOOK` POST | reports | `addHookToLibrary` | Hook library add (n8n webhook). Wrapped: a refused or failed request is recorded as hook_library_add. |
 | `040-shared-briefs.js` | `promise` | `CAL_SUPABASE_URL` POST | read |  | analytics-read: reads analytics rows through the function. |
+| `042-core-usage-log.js` | `_svUsageSend` | `CAL_SUPABASE_URL` POST | telemetry |  | Staff usage log (staff-usage): pages and tabs opened and their times. Fire-and-forget. |
 | `050-market-briefs.js` | `_tplFlush` | `writeUrl` POST | reports | `_tplFlush` | Templates save (templates-save). Recorded as templates_save. |
 | `050-market-briefs.js` | `abortForClientEntry` | `CONTENT_SUMMARY_WEBHOOK` POST | read |  | Reads the content summary by POST. |
 | `050-market-briefs.js` | `sendWeeklySlackUpdate` | `WEEKLY_SLACK_WEBHOOK` POST | reports | `sendWeeklySlackUpdate` | Weekly Slack update (n8n webhook). Recorded as weekly_slack_update. |

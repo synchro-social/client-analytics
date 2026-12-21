@@ -38322,7 +38322,12 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 ## 842. [2026-12-21 UTC, branch] Trials tab, and a calmer Month and Week for clients
 A client on a call found Month too full: trial reels sat among the feed posts, posts not approved yet said nothing, and undated posts pushed the calendar down. Sidney approved the plan on 21 Dec 2026. Trial only cards now live in a Trials tab (client link and staff, only for a client with a trial) and leave the Sheet, Month and Week; a trial that also goes to the feed shows in both. The client's Month and Week label an unapproved post "Needs your OK" (the same rule as the Review badge) or "In progress", and "Not scheduled yet" is folded at every width. Which cards are trials comes from the trial list the page already reads; the last answer is kept in the browser so nothing flashes, and stands when that read fails. Display only: no save, function or database change. Test: test/trials-tab-browser.js. Undo: revert the merge.
 
-## 843. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
+## 843. [2026-12-21 UTC, branch] Staff usage log
+
+- Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
+- Known limits: a trial version card's own status picks, approvals and tabs on Samples, approvals on the Production board, `/hub`, `/team` and the inner views of Leads are not counted.
+
+## 844. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
 - Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.
 - Both now use the Calendar's note outbox: the comment is written down in this browser first, drawn at once, sent one at a time per person, retried on a network failure or a 5xx, 408 or 429 with the same request id, and picked up again after a closed page for up to 12 hours. A refusal shows "Not sent" with Retry in the thread. The box is free straight away; a double press within 1.5 seconds sends once.
