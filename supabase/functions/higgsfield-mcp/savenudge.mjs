@@ -116,5 +116,5 @@ export function replyOk(text) {
   if (/^\{/.test(s)) {
     try { return JSON.parse(s).ok !== false; } catch { return true; }
   }
-  return !/^(Could not|Refused|Fix these|Which client|Give |The Synchro Brain is not|No match)/i.test(s);
+  return !/^(Could not|The Client Vault said no|Refused|Fix these|Which client|Give |The Synchro Brain is not|No match)/i.test(s);
 }
