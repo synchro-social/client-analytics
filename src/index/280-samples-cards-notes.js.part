@@ -42,7 +42,7 @@ import { _svSaveIndApply } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calWireDragEdgeScroll, _calWireShiftScroll, _notesGetSeen, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend, _noteOutboxStatusHtml } from './190-calendar-approval-comments.js';
+import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability, _syncviewClientEntrySlug, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
 import {
@@ -1979,12 +1979,19 @@ import {
             if (!Array.isArray(list) || !list.length) return [];
             return _sxrCommentRoots(list).map(r => ({ comp: c, list, root: r }));
         });
-        // Notes on their way, or not sent: one the saved list already holds only keeps its mark.
+        /* Notes on their way, or not sent. One the server's thread holds has arrived. One that is only in this page's
+           copy of the card keeps its mark: a refused card save leaves the note there, which is no proof it was saved. */
         _noteOutboxFor(pid, e => e.surface === 'sxr').forEach(e => {
-            const all = compThreads.flatMap(t => t.list);
             const mine = c => c && (String(c.id) === e.id || String(c.native_comment_id || '') === e.id);
-            if (all.some(mine)) { if (e.state === 'failed') _noteOutboxDrop(e.id); return; }
-            const c = _noteOutboxAsComment(e);
+            const here = compThreads.flatMap(t => t.list).find(mine);
+            if (here && here.canonical && e.state === 'failed' && !e.cut) { _noteOutboxDrop(e.id); return; }
+            const c = _noteOutboxAsComment(_noteOutboxResume(e));
+            if (here) {
+                if (here.canonical && c._outbox !== 'failed') return;
+                const marked = Object.assign({}, here, { _outbox: c._outbox, _outboxError: c._outboxError });
+                compThreads.forEach(t => { if (t.root === here) t.root = marked; t.list = t.list.map(x => x === here ? marked : x); });
+                return;
+            }
             const host = c.parent_id && compThreads.find(t => String(t.root.id) === String(c.parent_id));
             if (host) host.list = host.list.concat([c]);
             else compThreads.push({ comp: e.comp, list: [c], root: Object.assign(c, { parent_id: null }) });
@@ -2245,15 +2252,19 @@ import {
             if (!post || !((gate.linked && !gate.ready && gate.status !== 'error') || _prodCrosswalkInFlight(post))) break;
             await new Promise(r => setTimeout(r, 100));
         }
-        return _sxrAppendComment(entry.pid, entry.parent_id || null, entry.body, {
-            id: entry.id, comp: entry.comp, audience: entry.audience, isTweak: !!entry.is_tweak, round: entry.round, background: true
-        });
+        try {
+            return await _noteOutboxTry(entry, () => _sxrAppendComment(entry.pid, entry.parent_id || null, entry.body, {
+                id: entry.id, comp: entry.comp, audience: entry.audience, isTweak: !!entry.is_tweak, round: entry.round, background: true
+            }));
+        } catch (e) { _writeUiRecordFailure('sxr', 'comment', e, { note_outbox: 1 }); throw e; }
     }
     // opts: from the note outbox, as in the Calendar twin (_calAppendComment). background: a failure is thrown, not shown.
     async function _sxrAppendComment(pid, parentId, body, opts) {
         const o = opts || {};
         const post = sxrState.posts.find(p => p.id === pid);
-        if (!post) { if (o.background) throw new Error('This sample is not loaded.'); return; }
+        if (!post) return o.background ? null : undefined;   // another client is open: it goes on when this sample is open again
+        const slugAtStart = sxrClientSlug(sxrState.client);
+        const refused = words => Object.assign(new Error(words), { noRetry: true });
         const comp = o.comp ? o.comp : parentId ? _sxrFindCompForCommentId(post, parentId) : (SXR_COMPONENTS.indexOf(_sxrComposeComp) >= 0 ? _sxrComposeComp : 'video');
         const canonicalGate = _prodCanonicalCommentGate(post, comp);
         // A LINKED card keeps the fail-closed canonical contract: an unready or
@@ -2261,12 +2272,12 @@ import {
         // has no canonical thread to authorize against at all, so the client
         // posts through the same legacy path staff uses there.
         if (_isClientLink && canonicalGate.linked && (!canonicalGate.ready || !canonicalGate.client)) {
-            if (o.background) throw new Error('Notes are not available here.');
+            if (o.background) throw refused('Notes are not available here.');
             if (typeof showNotify === 'function') showNotify('Notes are not available', 'This exact client thread is not authorized.');
             return false;
         }
         if (canonicalGate.linked && !canonicalGate.ready) {
-            if (o.background) throw new Error('The notes could not be read.');
+            if (o.background) throw refused('The notes could not be read.');
             if (typeof showNotify === 'function') showNotify('Note not sent yet', 'Your words are still in the box. Press Send again.');
             return false;
         }
@@ -2276,6 +2287,7 @@ import {
         const isRoot = !parentId;
         let nativeCommentCommitted = false;
         let committedBatch = null;
+        let serverId = '';
         const msg = { id: o.id || _sxrMintCommentId(), parent_id: parentId || null, author: _sxrCurrentAuthor(), role, body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' };
         if (isRoot) { msg.audience = (role === 'client') ? 'client' : (o.audience || _sxrComposeAudience); msg.is_tweak = role === 'client' && ('isTweak' in o ? !!o.isTweak : _sxrComposeIsTweak); if (msg.is_tweak) msg.round = Number.isInteger(o.round) ? o.round : _sxrNextTweakRound(post, comp); }
         if (comp === 'video' || comp === 'graphic') {
@@ -2301,6 +2313,7 @@ import {
                 committedBatch = {};
                 _writeUiBindRepairAck(post, committedBatch, acknowledgement);
                 nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
+                serverId = String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || '');
                 // Canonical adoption/projection only exists for a LINKED card.
                 // On an unlinked card the write took the legacy transport, so
                 // fall through to the legacy card-array append below.
@@ -2320,7 +2333,7 @@ import {
                     return true;
                 }
             } catch (e) {
-                if (o.background) { _writeUiRecordFailure('sxr', 'comment', e, { note_outbox: 1 }); throw e; }
+                if (o.background) throw e;
                 _writeUiReportFailure('sxr', 'comment', e);
                 return false;
             }
@@ -2328,9 +2341,13 @@ import {
         /* The thread as it is NOW, not the copy taken before the send (OPEN_REPAIRS 634, as in 190 _calAppendComment):
            `arr` was copied before the awaits above, and a note confirmed by another send in the meantime was written
            over. The note is added to the live card's current list, read after the awaits. */
+        /* Another client is open by now: this card's own copy cannot be saved from here, it would be written under that
+           client. The entry goes on when this sample's notes are open again (same id, so never twice). */
+        if (o.background && sxrClientSlug(sxrState.client) !== slugAtStart) return null;
         const livePost = (sxrState && Array.isArray(sxrState.posts) && sxrState.posts.find(p => p.id === pid)) || post;
         const latest = _sxrCommentsForAction(livePost, comp).slice();
-        const hereNow = latest.some(c => c && c.id === msg.id);
+        // A send that goes again finds its note under the server's own id when the thread was read meanwhile.
+        const hereNow = latest.some(c => c && (c.id === msg.id || (serverId && c.id === serverId)));
         if (!hereNow) latest.push(msg);
         _sxrSetCommentsFor(livePost, comp, latest);
         if (comp === 'video') livePost.comments = latest;

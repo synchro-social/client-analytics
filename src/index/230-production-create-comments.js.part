@@ -13,7 +13,7 @@ import { _calCommentsFor, _calSetCommentsFor, calClientSlug, calState } from './
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsView } from './196-note-actions.js';
-import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteOutboxAsComment, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend, _noteOutboxStatusHtml } from './190-calendar-approval-comments.js';
+import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteOutboxAsComment, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
@@ -25,7 +25,7 @@ import {
 import {
   _prodAttributionResolved, _prodAvatar, _prodBatch, _prodCanWrite, _prodClearLayer, _prodClient,
   _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateValidDate,
-  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodPersistCreateDraft,
+  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodOpenRowId, _prodPersistCreateDraft,
   _prodPickerEmptyState, _prodReadonlyGuard, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
   _prodRenderCreateModal, _prodRenewCreateIntent, _prodTeamLabel, _prodToast, _prodWriteGateText,
   _prodWriteRequestId, _prodWriteTeam
@@ -1344,6 +1344,7 @@ import {
                 });
                 _svDraftClear('prod', _prodCommentDraftClient(id), String(id), 'comment');
                 _prodState.commentDrafts.delete(String(id));
+                if (input) input.value = '';   // also when nothing else on the page changes and it is not redrawn
                 _prodCommentSentAt = Date.now();
                 _noteOutboxSend(entry.id);
                 const box = document.activeElement;
@@ -1354,7 +1355,7 @@ import {
             _prodRender();
             _prodCommentWrite(id, comment, draft.requestId).then(result => {
                 draft.saving = false;
-                _prodState.commentDrafts.delete(String(id));
+                if (_prodState.commentDrafts.get(String(id)) === draft) _prodState.commentDrafts.delete(String(id));
                 _prodComments.adopt(id, result.comment);
                 _prodRender();
                 _prodComments.refresh(id);
@@ -1391,37 +1392,27 @@ import {
            request id, from which the server makes the comment's own id, so a retry can never post it twice. */
         async function _prodSendWaitingComment(entry) {
             const id = entry.pid;
-            if (!_prodIssue(id)) throw new Error('This item is not on screen.');
+            if (!_prodIssue(id)) return null;
             const comment = { action: 'add', body: entry.body, audience: entry.audience };
             if (entry.parent_id) comment.parent_id = entry.parent_id;
-            for (const wait of [800, 2500, 6000, 0]) {
-                try {
-                    const result = await _prodCommentWrite(id, comment, entry.request_id, entry.created_at);
-                    if (result.comment) _noteOutboxPut({ id: entry.id, server_id: String(result.comment.id || '') });
-                    _prodComments.adopt(id, result.comment);
-                    _prodComments.refresh(id);
-                    return true;
-                } catch (error) {
-                    const status = Number(error && error.status || 0);
-                    const again = error && error.code !== 'write_gate_closed' && (!status || status === 408 || status === 429 || status >= 500);
-                    if (again && wait) { await _prodPause(wait); continue; }
-                    _writeUiRecordFailure('production', 'comment', error, { id: String(id), note_outbox: 1 });
-                    if (status === 409) _prodComments.refresh(id);
-                    throw new Error(_prodWriteErrorText(error, _prodIssue(id), 'comment'));
-                }
+            try {
+                const result = await _noteOutboxTry(entry, () => _prodCommentWrite(id, comment, entry.request_id, entry.created_at));
+                if (!result) return null;
+                if (result.comment) _noteOutboxSet(entry.id, { server_id: String(result.comment.id || '') });
+                _prodComments.adopt(id, result.comment);
+                _prodComments.refresh(id);
+                return true;
+            } catch (error) {
+                _writeUiRecordFailure('production', 'comment', error, { id: String(id), note_outbox: 1 });
+                if (Number(error && error.status) === 409) _prodComments.refresh(id);
+                throw new Error(_prodWriteErrorText(error, _prodIssue(id), 'comment'));
             }
         }
-        /* The comments still on their way, at the end of the thread. One that a reload or a closed tab cut off is sent
-           again by itself (same request id); after half a day the person decides. */
-        const PROD_COMMENT_RESUME_MS = 12 * 60 * 60 * 1000;
+        // The comments still on their way, at the end of the thread.
         function _prodWaitingCommentsHTML(id, items) {
-            const issue = _prodIssue(id);
+            const canSend = _prodCanWrite(_prodIssue(id), 'comment');
             return _noteOutboxFor(String(id), e => e.surface === 'prod' && !(e.server_id && items.some(c => String(c.id) === e.server_id))).map(e => {
-                const kept = _noteOutboxGet(e.id);
-                if (e.state === 'failed' && kept && kept.state === 'sending' && Date.now() - e.at < PROD_COMMENT_RESUME_MS && _prodCanWrite(issue, 'comment')) {
-                    setTimeout(() => _noteOutboxSend(e.id), 0);
-                    e = Object.assign({}, e, { state: 'sending' });
-                }
+                if (canSend) e = _noteOutboxResume(e);
                 const c = _noteOutboxAsComment(e);
                 const why = c._outbox === 'failed' && c._outboxError ? '<div class="prod-feedback-context">' + _calEsc(c._outboxError) + '</div>' : '';
                 return '<div class="prod-comment is-outbox is-outbox-' + c._outbox + (e.parent_id ? ' is-reply' : '') + '" data-prod-comment-id="' + _calEscAttr(e.id) + '">'
@@ -1452,7 +1443,7 @@ import {
                 setTimeout(() => {
                     if (state.deleteArm !== arm) return;
                     state.deleteArm = null;
-                    if (String(_prodState.openId || '') === String(id)) _prodRender();
+                    if (_prodOpenRowId() === String(id)) _prodRender();
                 }, PROD_COMMENT_DELETE_ARM_MS + 30);
                 /* The redraw replaces the button; a keyboard's second Enter must land on the question. */
                 const focused = document.activeElement;
@@ -2333,9 +2324,9 @@ import {
                 const state = stateFor(id);
                 const waiting = _prodWaitingCommentsHTML(id, state && state.items || []);
                 if (!state || state.status === 'loading') return _prodCommentLoadingHTML() + waiting;
-                if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>';
-                if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>';
-                if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>';
+                if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>' + waiting;
+                if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>' + waiting;
+                if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>' + waiting;
                 const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
                 if (!state.items.length && !feedback && !waiting) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
                 const rows = svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).map(_prodCommentHTML).join('');

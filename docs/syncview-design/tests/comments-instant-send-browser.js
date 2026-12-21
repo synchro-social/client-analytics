@@ -8,6 +8,13 @@
  *   D SyncLinear: a page closed mid-send sends it on the next visit, once
  *   E SyncLinear: leaving the item mid-send still saves it; an edit opens with the caret at the end and is saved
  *   F Samples: shown at once, two in a row, also while the notes are still loading; a refusal says so, Retry works
+ *   G SyncLinear opened by its number, and with a thread that cannot be read: a second press never posts twice, a refusal shows
+ *   H Another person signs in between two tries: nothing is saved under their key, the writer's note waits for the writer
+ *   I Storage full or blocked: still sent, on both surfaces
+ *   J Samples: another client opened mid-send: no card is written under that client; the note goes on when reopened
+ *   M Calendar: the same as J
+ *   K Samples: a server that fails twice is retried; one refused with Notes closed says so; a page closed mid-send resumes
+ *   L SyncLinear: cancelling an edit while it saves leaves the next words alone
  *
  * The mock server takes 1.5 s, so "at once" cannot pass by luck.
  */
@@ -26,8 +33,13 @@ const row = (id, body, more) => Object.assign({
 
 async function world(rows) {
   const S = await createEnv();
+  // The card links are read with id=in.(...), which the shared mock answers with every row.
+  await S.ctx.route(/rest\/v1\/deliverables\?.*id=in/, r => {
+    const asked = decodeURIComponent(r.request().url());
+    return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(S.deliv.filter(d => asked.includes(d.id))) });
+  });
   S.comments.push(...rows);
-  const net = { write: 1500, read: 0, fail: [], sent: [] };
+  const net = { write: 1500, read: 0, fail: [], sent: [], keys: [] };
   await S.ctx.route('**/functions/v1/production-comments', async r => {
     if (r.request().method() === 'OPTIONS') return r.fallback();
     if (net.read) await sleep(net.read);
@@ -37,7 +49,7 @@ async function world(rows) {
     let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
     const c = b.comment || {};
     if (b.operation !== 'comment') return r.fallback();
-    net.sent.push(c.body);
+    net.sent.push(c.body); net.keys.push([c.body, r.request().headers()['x-syncview-key'] || '']);
     const send = (status, body) => r.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
     const f = net.fail.shift();
     if (f) return send(f, { ok: false, error: f === 403 ? 'comment_forbidden' : 'write_failed' });
@@ -179,6 +191,8 @@ const F = async () => {
     await openSamples(S, page, []);
     net.read = 1500;
     await page.evaluate(() => openSxrComments('sr_t1'));
+    await sleep(150);
+    ok(await page.evaluate(() => { const g = _prodCanonicalCommentGate(sxrState.posts[0], 'video'); return g.linked && !g.ready; }), 'F: Samples: (the card is linked and its thread is still being read)');
     ok(!await page.evaluate(() => /Loading/.test(document.getElementById('sxrCommentsModal').innerText)), 'F: Samples: no "Loading" words while the notes load');
     const shown = () => page.evaluate(() => [...document.querySelectorAll('#sxrCommentsFeed .cal-cm-row-body')].map(x => x.textContent));
     const box = '#sxrCommentComposer';
@@ -201,9 +215,150 @@ const F = async () => {
     ok(!page.errors.length, 'F: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
+const SB = '#sxrCommentComposer';
+const G = async () => {
+  const { S, net, page } = await world([row('n1', 'Note one')]);
+  try {
+    await S.openProduction(page);
+    await page.evaluate(() => _prodOpenDeliverable('VID-T1')); await page.waitForSelector(BOX); await sleep(500);
+    await send(page, 'First'); await page.keyboard.type('Second'); await page.keyboard.press('Control+Enter'); await sleep(80);
+    const v = await look(page);
+    ok(count(v.shown, 'Second') === 1 && v.box === '', 'G: opened by its number: the second one shows at once ' + JSON.stringify(v));
+    await page.keyboard.press('Control+Enter');
+    await until(() => saved(S, 'Second')); await sleep(1800);
+    ok(saved(S, 'First') === 1 && saved(S, 'Second') === 1 && count(net.sent, 'Second') === 1, 'G: opened by its number: each is saved once');
+    net.write = 50; net.fail = [403];
+    await send(page, 'Refuse me');
+    ok(await until(async () => (await look(page)).failed === 1, 4000), 'G: opened by its number: a refusal shows');
+  } finally { await S.close(); }
+  const W = await world([row('n1', 'Note one')]);
+  try {
+    await W.S.ctx.route('**/functions/v1/production-comments', r => r.request().method() === 'POST' ? r.fulfill({ status: 500, headers: CORS, body: '{}' }) : r.fallback());
+    await W.S.openProduction(W.page);
+    await W.page.evaluate(() => _prodOpenDeliverable('del_vid_1')); await W.page.waitForSelector(BOX); await sleep(1000);
+    await send(W.page, 'Thread down'); await sleep(200);
+    ok(await W.page.evaluate(s => document.querySelector(s).value === '' && !!document.querySelector('.prod-comment.is-outbox'), BOX), 'G: a thread that cannot be read: the comment shows, the box is empty');
+    await W.page.keyboard.press('Control+Enter');
+    await until(() => saved(W.S, 'Thread down')); await sleep(1800);
+    ok(saved(W.S, 'Thread down') === 1, 'G: a thread that cannot be read: saved once');
+  } finally { await W.S.close(); }
+};
+const H = async () => {
+  const { S, net, page } = await world([row('n1', 'Note one')]);
+  try {
+    net.write = 50; net.fail = [500];
+    const B = { id: 'm9', name: 'Person B', role: 'admin', team: null };
+    await S.ctx.route('**/functions/v1/key-verify', r => r.request().headers()['x-syncview-key'] === 'person-b-key'
+      ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: true, role: 'admin', member: B }) }) : r.fallback());
+    await openItem(S, page);
+    await send(page, 'Written by A'); await until(() => net.sent.length === 1);
+    const swap = who => page.evaluate(w => {
+      const k = Object.keys(localStorage).find(x => /staff.*identity/i.test(x) && /member/.test(localStorage.getItem(x)));
+      const id = JSON.parse(localStorage.getItem(k));
+      if (w === 'b') { window.__a = JSON.stringify(id); id.member = { id: 'm9', name: 'Person B', role: 'admin', team: null }; id.key = 'person-b-key'; }
+      const v = w === 'b' ? JSON.stringify(id) : window.__a;
+      localStorage.setItem(k, v);
+      _syncviewStaffIdentityStorageChanged(Object.assign(new Event('x'), { key: k, newValue: v }));
+      _syncviewStaffIdentityVerified = true;
+    }, who);
+    await swap('b'); await sleep(3500);
+    ok(net.sent.length === 1 && saved(S, 'Written by A') === 0, 'H: nothing is sent once another person is signed in');
+    ok(!await page.evaluate(() => /Written by A/.test(document.body.innerText)), 'H: and they do not see it');
+    await swap('a'); await sleep(100);
+    await page.evaluate(() => { _prodOpenDeliverable('del_gra_1'); _prodOpenDeliverable('del_vid_1'); });
+    ok(await until(() => saved(S, 'Written by A') === 1), 'H: it goes on when the writer is back');
+  } finally { await S.close(); }
+};
+const fullStorage = page => page.evaluate(() => {
+  const o = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) { if (/outbox|draft/i.test(k)) throw new DOMException('full', 'QuotaExceededError'); return o.call(this, k, v); };
+});
+const I = async () => {
+  const one = async () => {
+    const { S, net, page } = await world([row('n1', 'Note one')]);
+    try {
+      net.write = 300; await openItem(S, page); await fullStorage(page);
+      await send(page, 'Storage is full'); await sleep(60);
+      ok(count((await look(page)).shown, 'Storage is full') === 1, 'I: SyncLinear: storage full: still shown');
+      ok(await until(() => saved(S, 'Storage is full') === 1, 5000), 'I: SyncLinear: and saved');
+      ok(await until(() => page.evaluate(() => !document.querySelector('.prod-comment.is-outbox')), 4000), 'I: SyncLinear: and settled');
+    } finally { await S.close(); }
+  };
+  const two = async () => {
+    const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+    try {
+      net.write = 300; await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(800); await fullStorage(page);
+      await page.fill(SB, 'Sample full'); await page.press(SB, 'Enter');
+      ok(await until(() => saved(S, 'Sample full') === 1, 5000), 'I: Samples: storage full: still saved');
+    } finally { await S.close(); }
+  };
+  await Promise.all([one(), two()]);
+};
+const J = async () => {
+  const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+  try {
+    await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(1000);
+    const cards = []; S.ctx.on('request', r => { if (r.method() === 'POST' && /sample-review-upsert/.test(r.url())) cards.push(r.postData()); });
+    await page.fill(SB, 'Then switch'); await page.press(SB, 'Enter'); await sleep(300);
+    await page.evaluate(() => { closeSxrComments(); window.__mine = [sxrState.client, sxrState.posts]; sxrState.client = 'otherclient'; sxrState.posts = [{ id: 'sr_o', client: 'otherclient', name: 'Theirs', comments: [] }]; });
+    ok(await until(() => saved(S, 'Then switch') === 1), 'J: Samples: the note itself is saved'); await sleep(2500);
+    ok(!cards.length && await page.evaluate(() => sxrState.posts.length === 1 && !Object.keys(_sxrPendingEdits).length), 'J: Samples: nothing is written under the other client ' + cards.join('|').slice(0, 200));
+    await page.evaluate(() => { [sxrState.client, sxrState.posts] = window.__mine; openSxrComments('sr_t1'); });
+    ok(await until(() => page.evaluate(() => !/Then switch/.test(localStorage.getItem('sv-note-outbox-v1') || '') && /Then switch/.test(sxrState.posts[0].video_tweaks || ''))), 'J: Samples: back on the client, the card gets its copy');
+    ok(saved(S, 'Then switch') === 1 && await page.evaluate(() => (document.getElementById('sxrCommentsFeed').innerText.match(/Then switch/g) || []).length === 1), 'J: Samples: once');
+    ok(!page.errors.length, 'J: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
+const M = async () => {
+  const { S, page } = await world([row('n1', 'Card note')]);
+  try {
+    await S.openCalendar(page); await page.evaluate(() => openCalComments('p_t1')); await sleep(1200);
+    await page.fill('#calCommentComposer', 'Then switch'); await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click()); await sleep(300);
+    const cardsOfThisClient = S.cards.splice(0);   // the mock answers every client with the same cards
+    await page.evaluate(() => { closeCalComments(); window.__mine = [calState.client, calState.posts]; calState.client = 'otherclient'; calState.posts = []; });
+    ok(await until(() => saved(S, 'Then switch') === 1), 'M: Calendar: the note itself is saved'); await sleep(2500);
+    ok(!S.upserts.length && await page.evaluate(() => !calState.posts.length), 'M: Calendar: nothing is written under the other client');
+    S.cards.push(...cardsOfThisClient);
+    await page.evaluate(() => { [calState.client, calState.posts] = window.__mine; openCalComments('p_t1'); });
+    ok(await until(() => page.evaluate(() => !/Then switch/.test(localStorage.getItem('sv-note-outbox-v1') || ''))) && await until(() => S.upserts.some(u => /Then switch/.test(JSON.stringify(u)))), 'M: Calendar: back on the client, the card gets its copy');
+    ok(saved(S, 'Then switch') === 1 && await page.evaluate(() => (document.getElementById('calCommentsFeed').innerText.match(/Then switch/g) || []).length === 1), 'M: Calendar: once');
+    ok(!page.errors.length, 'M: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
+const K = async () => {
+  const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+  try {
+    net.write = 50; await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(800);
+    net.fail = [500, 500, 500];
+    await page.fill(SB, 'Bumpy sample'); await page.press(SB, 'Enter');
+    ok(await until(() => saved(S, 'Bumpy sample') === 1), 'K: Samples: retried by itself until it is saved');
+    await sleep(500); net.fail = [403];
+    await page.fill(SB, 'Refused, closed'); await page.press(SB, 'Enter'); await page.evaluate(() => closeSxrComments());
+    ok(await until(() => page.evaluate(() => /not sent/i.test((document.querySelector('.sv-toast') || {}).textContent || ''))), 'K: Samples: refused with Notes closed: it says so');
+    await page.click('.sv-toast .sv-toast-action');
+    ok(await until(() => saved(S, 'Refused, closed') === 1), 'K: Samples: and Retry there sends it');
+    net.write = 1500; await sleep(300);
+    await page.evaluate(() => openSxrComments('sr_t1')); await sleep(500);
+    await page.fill(SB, 'Closed page'); await page.press(SB, 'Enter'); await sleep(60); await page.close(); net.write = 50;
+    const again = await S.newPage(); await openSamples(S, again, []); await again.evaluate(() => openSxrComments('sr_t1'));
+    ok(await until(async () => saved(S, 'Closed page') === 1 && !await again.evaluate(() => document.querySelector('#sxrCommentsFeed .is-outbox'))), 'K: Samples: the next visit finishes it, once');
+  } finally { await S.close(); }
+};
+const L = async () => {
+  const { S, page } = await world([row('n1', 'Note one'), row('n2', 'Mine', { role: 'admin', can_edit: true }), row('n3', 'Other', { role: 'admin', can_edit: true })]);
+  try {
+    await openItem(S, page);
+    const edit = id => page.evaluate(id => [...document.querySelectorAll('[data-prod-comment-id="' + id + '"] .prod-comment-action')].find(b => b.textContent === 'Edit').click(), id);
+    await edit('n2'); await sleep(100); await page.keyboard.type(' now'); await page.keyboard.press('Control+Enter'); await sleep(200);
+    await page.evaluate(() => _prodCommentCancel('del_vid_1')); await sleep(50);
+    await edit('n3'); await sleep(100); await page.keyboard.type(' long rewrite');
+    await until(() => saved(S, 'Mine now')); await sleep(2200);
+    ok((await look(page)).box === 'Other long rewrite', 'L: SyncLinear: the next edit keeps its words ' + JSON.stringify(await look(page)));
+  } finally { await S.close(); }
+};
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E, F }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M }).filter(([k]) => !only || only.includes(k));
   // Side by side: each has its own server, browser and mock backend.
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('comments-instant-send-browser: ' + failures + ' failed'); process.exit(1); }
