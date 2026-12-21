@@ -2965,16 +2965,17 @@ function editBotDeps() {
       if (error) throw fail("read the bot's locks", error);
       return Object.fromEntries(((data || []) as JsonMap[]).map((r) => [String(r.key), r.value]));
     },
-    // Atomic: the first lock is an insert (the primary key lets one run win), a later one an update that still sees the old run.
-    takeLock: async (id: string, value: JsonMap, seenRunId: string | null) => {
+    // Atomic: the first lock is an insert (the primary key lets one run win), a later one an update that only lands
+    // while the lock is still exactly the one read (same run, same heartbeat, so a renewal in between keeps its owner).
+    takeLock: async (id: string, value: JsonMap, seen: JsonMap | null) => {
       const updated_at = new Date().toISOString();
-      if (!seenRunId) {
+      if (!seen) {
         const { error } = await db().from("robot_state").insert({ robot: ROBOT, key: id, value, updated_at });
         if (error && error.code === "23505") return false;
         if (error) throw fail("lock the card", error);
         return true;
       }
-      const { data, error } = await db().from("robot_state").update({ value, updated_at }).eq("robot", ROBOT).eq("key", id).eq("value->>run_id", seenRunId).select("key");
+      const { data, error } = await db().from("robot_state").update({ value, updated_at }).eq("robot", ROBOT).eq("key", id).eq("value->>run_id", String(seen.run_id)).eq("value->>beat_at", String(seen.beat_at)).select("key");
       if (error) throw fail("lock the card", error);
       return !!(data && data.length);
     },

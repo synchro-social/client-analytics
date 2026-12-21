@@ -16,7 +16,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const locks = {}, notes = [];
     const deps = { now: () => clock, newRunId: () => 'run' + (++n), item: async (id) => (items[id] ? { ...items[id] } : null), openItems: async () => Object.values(items),
       card: async (id) => cards[id] || null, clientName: async (s) => 'Fixture ' + s, locks: async (ids) => Object.fromEntries(ids.filter((i) => locks[i]).map((i) => [i, { ...locks[i] }])),
-      takeLock: async (id, v, seen) => { if (seen ? !locks[id] || locks[id].run_id !== seen : !!locks[id]) return false; locks[id] = v; return true; },
+      takeLock: async (id, v, seen) => { if (seen ? !locks[id] || locks[id].run_id !== seen.run_id || locks[id].beat_at !== seen.beat_at : !!locks[id]) return false; locks[id] = v; return true; },
       setItem: async (id, from, patch) => { const d = items[id]; if (!from.includes(d.status)) return null; Object.assign(d, patch, { status_at: new Date(clock).toISOString() }); return d; },
       setCard: async (id, patch) => { Object.assign(cards[id], patch); }, tweakNotes: async (id, since) => notes.filter((x) => x.id === id && x.created_at > since) };
     return { items, cards, locks, notes, deps, wait: (ms) => { clock += ms; }, note: (id, body) => notes.push({ id, body, author_name: 'Pat', created_at: new Date(clock).toISOString() }) };
@@ -62,6 +62,26 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const taken = await claim(w, 'b');
   ok(taken.ok && taken.took_over_dead_run && taken.job === 'tweak', 'a silent run is taken over after 2 hours, still as a tweak');
   ok((await claim(w, 'b', old.run_id)).lost && (await finish(w, 'b', old.run_id)).lost && w.items.b.status === 'in_progress', 'and the old run can no longer write');
+
+  // a renewal lands between a takeover's read and its write
+  w = world();
+  const h = await claim(w, 'a'); w.wait(3 * HOUR);
+  const take = w.deps.takeLock; let once = true;
+  w.deps.takeLock = async (id, v, seen) => { if (once) { once = false; w.locks[id] = { ...w.locks[id], beat_at: new Date(w.deps.now()).toISOString() }; } return take(id, v, seen); };
+  ok((await claim(w, 'a')).already_claimed === true && w.locks.a.run_id === h.run_id, 'a renewal just before a takeover keeps the card with its owner');
+
+  // a takeover while the old run is reading the notes
+  w = world();
+  const s1 = await claim(w, 'a'); w.wait(3 * HOUR);
+  const read = w.deps.tweakNotes; w.deps.tweakNotes = async (...x) => { w.deps.tweakNotes = read; await claim(w, 'a'); return read(...x); };
+  ok((await finish(w, 'a', s1.run_id)).lost === true && w.items.a.status === 'in_progress' && !w.items.a.file_url, 'a run that loses the card while finishing writes nothing');
+
+  // the card write fails after the work item moved
+  w = world();
+  const p1 = await claim(w, 'a'); const setCard = w.deps.setCard;
+  w.deps.setCard = async () => { throw new Error('down'); };
+  await finish(w, 'a', p1.run_id).catch(() => {}); w.deps.setCard = setCard;
+  ok(w.items.a.status === 'smm_approval' && !w.cards.pa.asset_url && (await finish(w, 'a', p1.run_id)).finished && w.cards.pa.asset_url === url, 'a hand-in cut off half way is completed by calling finish again');
 
   // a person moved the card on
   w = world();

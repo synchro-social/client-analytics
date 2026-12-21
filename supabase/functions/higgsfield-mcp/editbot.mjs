@@ -10,7 +10,7 @@
 //           is written. A card a person has moved on is left exactly where it is.
 // deps: item(id), openItems(), card(id), clientName(slug), setItem(id, fromStatuses, patch), setCard(id, patch),
 //       tweakNotes(id, sinceIso) -> [{ body, author_name, created_at }], locks(ids) -> { id: value }, now() -> ms, newRunId(),
-//       takeLock(id, value, seenRunId | null) -> boolean (atomic: false when someone else changed the lock first)
+//       takeLock(id, value, seenLock | null) -> boolean (atomic: false when the lock is no longer the one seen, renewals included)
 export const EDITOR_BOT_ID = "88bafe14-3567-47f0-97f0-bf1e2ea4fdb1";
 export const LOCK_MS = 2 * 60 * 60 * 1000;
 export const EDIT_OPEN = ["tweak", "todo", "in_progress"];
@@ -57,7 +57,7 @@ export async function editBotClaim(deps, a) {
   const now = deps.now(), mine = clean(a.run_id);
   if (mine) {
     if (!lock || lock.run_id !== mine || lock.released_at) return { ok: false, lost: true, message: "This run no longer holds the card. Stop: do not upload or change anything." };
-    if (!(await deps.takeLock(d.id, { ...lock, beat_at: iso(now) }, mine))) return { ok: false, lost: true, message: "Another run took the card over. Stop here." };
+    if (!(await deps.takeLock(d.id, { ...lock, beat_at: iso(now) }, lock))) return { ok: false, lost: true, message: "Another run took the card over. Stop here." };
     return { ok: true, claimed: true, renewed: true, run_id: mine };
   }
   if (!EDIT_OPEN.includes(d.status)) return { ok: false, error: `The card is "${d.status}", not waiting for the bot. Leave it.` };
@@ -68,10 +68,10 @@ export async function editBotClaim(deps, a) {
   const tweak = d.status === "tweak" || (d.status === "in_progress" && !!lock && lock.tweak === true);
   const runId = deps.newRunId();
   const next = { run_id: runId, claimed_at: iso(now), beat_at: iso(now), notes_seen_at: iso(now), tweak, released_at: null };
-  if (!(await deps.takeLock(d.id, next, lock ? lock.run_id : null))) return { ok: false, already_claimed: true, message: "Another run claimed it a moment ago. Leave it." };
+  if (!(await deps.takeLock(d.id, next, lock))) return { ok: false, already_claimed: true, message: "Another run claimed it a moment ago. Leave it." };
   const got = await deps.setItem(d.id, [d.status], { status: "in_progress" });
   if (!got) {
-    await deps.takeLock(d.id, { ...next, released_at: iso(deps.now()) }, runId);
+    await deps.takeLock(d.id, { ...next, released_at: iso(deps.now()) }, next);
     return { ok: false, already_claimed: true, message: "The card changed a moment ago. Read edit_bot_queue again." };
   }
   const card = d.card_id ? await deps.card(d.card_id) : null;
@@ -87,25 +87,31 @@ export function frameLink(v) {
 }
 
 export async function editBotFinish(deps, a) {
-  const { d, lock, error } = await load(deps, a);
+  let { d, lock, error } = await load(deps, a);
   if (error) return { ok: false, error };
   const runId = clean(a.run_id);
   if (!runId) return { ok: false, error: "Give run_id (edit_bot_claim answered it)." };
   if (!lock || lock.run_id !== runId || lock.released_at) return { ok: false, lost: true, error: "This run does not hold the card, so nothing was changed. Leave the card as it is." };
   const link = frameLink(a.frame_url);
   if (!link) return { ok: false, error: "Give frame_url: the Frame.io link of this one file." };
-  const release = () => deps.takeLock(d.id, { ...lock, beat_at: iso(deps.now()), released_at: iso(deps.now()) }, runId);
-  if (!["in_progress", "tweak"].includes(d.status)) {
+  const release = () => deps.takeLock(d.id, { ...lock, beat_at: iso(deps.now()), released_at: iso(deps.now()) }, lock);
+  // An earlier finish of this run moved the work item but could not write the card: only that last step is left.
+  const resume = d.status === "smm_approval" && !!lock.handing_in && clean(d.file_url) === lock.handing_in && lock.handing_in === link;
+  if (!resume && !["in_progress", "tweak"].includes(d.status)) {
     await release();
     return { ok: true, finished: false, moved_on: true, status: d.status, message: `A person moved the card to "${d.status}" while you worked, so its status and link were left alone. Say on the card what you uploaded.` };
   }
   const at = iso(deps.now());
-  const fresh = await deps.tweakNotes(d.id, lock.notes_seen_at || lock.claimed_at);
+  const fresh = resume ? [] : await deps.tweakNotes(d.id, lock.notes_seen_at || lock.claimed_at);
   if (fresh.length) {
-    if (!(await deps.takeLock(d.id, { ...lock, beat_at: at, notes_seen_at: at, tweak: true }, runId))) return { ok: false, lost: true, error: "Another run took the card over. Nothing was changed." };
+    if (!(await deps.takeLock(d.id, { ...lock, beat_at: at, notes_seen_at: at, tweak: true }, lock))) return { ok: false, lost: true, error: "Another run took the card over. Nothing was changed." };
     return { ok: false, new_notes: fresh.map(noteView), message: "These notes arrived while you worked. Nothing was handed in yet: do them (or check your version already covers them), then call edit_bot_finish again." };
   }
-  const got = await deps.setItem(d.id, [d.status], { status: "smm_approval", file_url: link });
+  // Renew before writing: a run whose lock was taken over while it read the notes stops here, and nobody can take it over now.
+  const held = { ...lock, beat_at: iso(deps.now()), handing_in: link };
+  if (!(await deps.takeLock(d.id, held, lock))) return { ok: false, lost: true, error: "Another run took the card over. Nothing was changed." };
+  lock = held;
+  const got = resume || await deps.setItem(d.id, [d.status], { status: "smm_approval", file_url: link });
   if (!got) return { ok: false, error: "The card changed while it was being handed in. Nothing was moved. Call edit_bot_finish again." };
   // Only the link. The database trigger zzz_native_calendar_status_project carries the work item's status to the card's video
   // status and works out the card's overall status from all its parts, so writing either here could only make it wrong.
