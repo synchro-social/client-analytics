@@ -107,7 +107,9 @@ export async function editBotFinish(deps, a) {
   }
   const got = await deps.setItem(d.id, [d.status], { status: "smm_approval", file_url: link });
   if (!got) return { ok: false, error: "The card changed while it was being handed in. Nothing was moved. Call edit_bot_finish again." };
-  if (d.card_id) await deps.setCard(d.card_id, { asset_url: link, status: "For SMM Approval", video_status: "For SMM Approval" });
+  // Only the link. The database trigger zzz_native_calendar_status_project carries the work item's status to the card's video
+  // status and works out the card's overall status from all its parts, so writing either here could only make it wrong.
+  if (d.card_id) await deps.setCard(d.card_id, { asset_url: link });
   await release();
   return { ok: true, finished: true, status: "smm_approval", frame_url: link };
 }

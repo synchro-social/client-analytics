@@ -12,7 +12,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const base = { kind: 'video', assignee_id: BOT, client_slug: 'fixtureco', status_at: '2026-12-21T10:00:00Z' };
     const items = { a: { ...base, id: 'a', card_id: 'pa', title: 'Video 1', status: 'todo' }, b: { ...base, id: 'b', card_id: 'pb', title: 'Video 2', status: 'tweak' },
       t: { ...base, id: 't', kind: 'thumbnail', status: 'todo' }, o: { ...base, id: 'o', assignee_id: 'someone', status: 'todo' } };
-    const cards = { pa: { id: 'pa', name: 'Video 1' }, pb: { id: 'pb', name: 'Video 2', asset_url: 'https://f.io/old' } };
+    const cards = { pa: { id: 'pa', name: 'Video 1' }, pb: { id: 'pb', name: 'Video 2', asset_url: 'https://f.io/old', graphic_status: 'Tweaks Needed', status: 'Tweaks Needed' } };
     const locks = {}, notes = [];
     const deps = { now: () => clock, newRunId: () => 'run' + (++n), item: async (id) => (items[id] ? { ...items[id] } : null), openItems: async () => Object.values(items),
       card: async (id) => cards[id] || null, clientName: async (s) => 'Fixture ' + s, locks: async (ids) => Object.fromEntries(ids.filter((i) => locks[i]).map((i) => [i, { ...locks[i] }])),
@@ -40,7 +40,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const f1 = await finish(w, 'b', c.run_id);
   ok(!f1.ok && f1.new_notes.length === 1 && w.cards.pb.asset_url === 'https://f.io/old' && w.items.b.status === 'tweak', 'finish hands back the new note first and writes nothing');
   const f2 = await finish(w, 'b', c.run_id);
-  ok(f2.finished && w.items.b.status === 'smm_approval' && w.items.b.file_url === url && w.cards.pb.asset_url === url && w.cards.pb.video_status === 'For SMM Approval', 'the second finish hands it in on the item and the card');
+  ok(f2.finished && w.items.b.status === 'smm_approval' && w.items.b.file_url === url && w.cards.pb.asset_url === url, 'the second finish hands it in on the item and the card');
+  ok(w.cards.pb.status === 'Tweaks Needed' && !('video_status' in w.cards.pb), 'a card whose thumbnail is still in Tweaks Needed keeps its overall status: the database works statuses out');
   ok((await finish(w, 'b', c.run_id)).lost === true, 'a finished run cannot write again');
   w.items.b.status = 'tweak';
   ok((await claim(w, 'b')).ok, 'a new tweak round after that can be claimed at once');
@@ -79,6 +80,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok((await claim(w, 'a')).already_claimed === true, 'a fresh In Progress without a lock counts as busy');
   const text = await S.studioAction({ editBot: () => world().deps }, 'edit_bot_claim', { deliverable_id: 'a' });
   ok(JSON.parse(text).claimed === true, 'the action answers JSON text');
+
+  const index = require('fs').readFileSync(path.join(__dirname, '..', 'supabase/functions/higgsfield-mcp/index.ts'), 'utf8').split('\n');
+  const at = index.findIndex((x) => x.includes('from "./editbot.mjs"')), body = index.findIndex((x) => /^(async )?function /.test(x));
+  ok(at >= 0 && at < body, 'index.ts imports editbot.mjs at the top, not inside a function');
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length) process.exit(1);

@@ -66,6 +66,7 @@ import { answeredFromLog, asksSwitchedOff, DIRECT_MODELS, directEstimate, GOOGLE
 import { VOICE_MODEL, VOICE_TOOL, voiceCheck, voiceCleanup } from "./voice.mjs";
 import { MUSIC_MODEL, musicCheck } from "./music.mjs";
 import { voiceStore } from "./voice.ts";
+import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
 import { isOAuthToken, makeOAuth } from "./oauth.mjs";
 
 const HF_API = "https://api.higgsfield.ai";
@@ -2892,7 +2893,6 @@ function graphicBotDeps() {
     // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
     setItem: async (id: string, from: string[], patch: JsonMap, seenStatusAt?: string) => {
       let q = db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from);
-import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
       if (seenStatusAt) q = q.eq("status_at", seenStatusAt);   // retaking a stale claim: only if nobody retook it since
       const { data, error } = await q.select(COLS);
       if (error) throw fail("update the work item", error);
