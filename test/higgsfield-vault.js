@@ -79,7 +79,12 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   await sa.studioAction(t.deps, 'vault_list', { client: 'fix', area: 'context' });
   assert.strictEqual(t.sent.length, 1, 'a slug the vault knows is never changed');
   t = named('fixtureclient');
-  assert.ok(/said no/.test(await sa.studioAction(t.deps, 'vault_delete', { path: 'clients/fix/context/a.md' })) && t.sent.length === 1, 'a delete never follows a partial name');
+  for (const [name, a] of [['vault_delete', { path: 'clients/fix/context/a.md' }], ['vault_save', { client: 'fix', area: 'context', name: 'a.md', text: 'x' }], ['vault_upload_link', { client: 'fix', area: 'context', name: 'a.pdf' }], ['vault_link_videos', { client: 'fix', shoot: 's', videos: ['1'] }]]) {
+    t = named('fixtureclient');
+    assert.ok(/^Which client\?.*Did you mean Fixture Client\?/.test(await sa.studioAction(t.deps, name, a)) && t.sent.length === 1, name + ' never follows a partial name');
+  }
+  t = named('fixtureclient');
+  assert.ok(/saved/.test(await sa.studioAction(t.deps, 'vault_list', { client: 'fix', area: 'context' })), 'a read may follow a partial name');
   t = named('none');
   assert.ok(/^Which client\? Options: Two A, Two B/.test(await sa.studioAction(t.deps, 'vault_everything', { client: 'two' })));
   const { outcomeOf } = await import(path.join(dir, 'who.mjs'));

@@ -23,9 +23,15 @@ function clip(text, max) {
   return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, "") + " ..." : t;
 }
 
+// One line of plain words: no line breaks, no "Now:" label, no bold marks.
+const tidy = (s) => String(s || "").replace(/\s*\n\s*/g, " ").replace(/\*\*/g, "").replace(/^\s*Now:\s*/i, "").trim();
+
 // First paragraph of each written fact, headed, cut to max.
 function part(facts, max = CARD_PART_MAX) {
-  const lines = written(facts).map((f) => `${f.heading}: ${firstParagraph(f.body).text.replace(/\s*\n\s*/g, " ")}`);
+  const lines = written(facts)
+    .map((f) => [f.heading, tidy(firstParagraph(f.body).text)])
+    .filter(([, t]) => t && !/^Earlier notes on this/i.test(t))
+    .map(([h, t]) => `${h}: ${t}`);
   return clip(lines.join("\n"), max);
 }
 
@@ -34,7 +40,7 @@ function avoidLines(facts, brief) {
   const lines = [];
   for (const f of written(facts)) {
     for (const l of String(f.body).split("\n")) {
-      const t = l.replace(/^\s*[-*]\s*/, "").trim();
+      const t = tidy(l.replace(/^\s*[-*]\s+/, ""));
       if (t && AVOID.test(t)) lines.push(t);
     }
   }

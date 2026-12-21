@@ -23,6 +23,10 @@ const ROOT = path.join(__dirname, '..');
   assert(card.includes('## Avoid') && card.includes('Never use slang') && card.includes('Do not mention competitors'));
   assert(!card.includes('Likes tea') && !card.includes('Draft'));
 
+  // Pointers to older notes and markdown marks take no room on the card.
+  const tidy = briefCard({ name: 'T', voice: [f('Old', 'Earlier notes on this, word for word: `history.md`.'), f('Tone', '**Now:** Say it **plainly**, never loud.')] });
+  assert(!/Earlier notes|\*/.test(tidy) && tidy.includes('Tone: Say it plainly, never loud.') && tidy.includes('- Say it plainly, never loud.'));
+
   const long = briefCard({ name: 'L', focus: [f('A', 'word '.repeat(2000))] });
   assert(long.length < CARD_PART_MAX + 400, 'card parts are cut');
   assert.strictEqual(briefCard({ name: 'Empty', focus: [f('A', '', 'not-written')] }), '');
