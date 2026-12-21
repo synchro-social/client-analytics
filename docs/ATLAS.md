@@ -286,7 +286,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Date chip:** "Add date" / the date. Opens a date picker (staff).
 - **Thumbnail URL** and **Video URL (Frame.io / Drive)** fields:
   - Once filled, each shows an open pill and a pencil to edit. The thumbnail's Drive folder opens from the card's **Files** button (the folder button on the thumbnail): **Thumbnail folder**, right under **Thumbnail file** (moved there from its own icon on the row, 2026-11-01).
-  - A **Compare** icon shows the previous and current thumbnail after a thumbnail has been replaced (switch `thumbnail_revision_v2`, on).
+  - A **Compare** icon shows the previous and current thumbnail after a thumbnail has been replaced (switch `thumbnail_revision_v2`, on). Next to it, staff see a small arrow with **Compare old and new** and **Refresh image**. Refresh asks Drive right now whether the file behind the link has a new version (the background watcher only rechecks each card about once an hour) and reloads the picture. Clients do not see the arrow.
   - Changing a thumbnail refreshes it for every viewer without a hard refresh.
   - Click the picture on the Sheet or the carousel cover in Notes to see it full screen. The expand button appears on hover or keyboard focus. Press Enter or Space to open it. **Open in Drive** takes you to the carousel folder. Escape closes the picture and returns to the same spot.
 - **Caption box:**

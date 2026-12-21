@@ -12,6 +12,7 @@ import {
   type StaffRoleKey,
 } from "../_shared/staff-role-auth.ts";
 import {
+  scanPendingThumbnailRevisions,
   thumbnailRevisionV2AllowsClient,
   thumbnailRevisionV2Config,
 } from "../_shared/thumbnail-revisions.ts";
@@ -205,6 +206,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const table = SURFACE_TABLES[surface];
   const client = normalizeClient(body.client);
   const availabilityMode = clean(body.mode).toLowerCase() === "availability";
+  // "refresh": ask Drive right now whether this one card's file changed, instead
+  // of waiting for the background scan to come round (about once an hour per card).
+  const refreshMode = clean(body.mode).toLowerCase() === "refresh";
   const sourceId = availabilityMode ? "" : clean(body.source_id);
   let sourceIds: string[] = [];
   if (availabilityMode) {
@@ -301,6 +305,35 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .maybeSingle();
     if (sourceError) throw new Error("source_read_failed");
     if (!source) return json({ ok: false, error: "not_found" }, 404);
+
+    if (refreshMode) {
+      // Same single-card check the background scan runs, forced to run now.
+      // When Drive has a new version it rotates the card's thumb_rev, which
+      // every open page also receives through the normal live update.
+      const result = await scanPendingThumbnailRevisions({
+        supabase,
+        surface,
+        client,
+        sourceId,
+        limit: 5,
+        checkedBefore: new Date().toISOString(),
+      });
+      const items = Array.isArray(result.items) ? result.items as JsonMap[] : [];
+      const changedItem = items.find((item) => clean(item.status) === "changed");
+      console.log(JSON.stringify({
+        fn: "thumbnail-revision-read",
+        principal,
+        surface,
+        mode: "refresh",
+        outcome: changedItem ? "changed" : Number(result.failed || 0) > 0 ? "failed" : "unchanged",
+      }));
+      if (Number(result.failed || 0) > 0 && !changedItem) return json({ ok: false, error: "refresh_failed" }, 502);
+      return json({
+        ok: true,
+        changed: !!changedItem,
+        thumb_rev: changedItem ? clean(changedItem.thumb_rev) : "",
+      });
+    }
 
     const { data, error } = await supabase
       .from("thumbnail_media_revisions")
