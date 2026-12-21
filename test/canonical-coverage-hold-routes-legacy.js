@@ -190,6 +190,13 @@ function makeApp(opts, source) {
       return null;
     },
     _writeUiPersistCanonicalCommentProjection: async () => {},
+    // The note actions (196): which notes they take is the real rule, lifted below; what they do with one is proven in
+    // cal-mark-done-shows-at-once, so here a note they take only counts as a native write.
+    svNoteActsView: (surface, pid, list) => list,
+    svNoteAct: (surface, pid, comp, nativeId, comment, what) => {
+      env.spy.lifecycle.push({ surface, id: pid, comp, comment: comment.id, action: what.kind === 'delete' ? 'delete' : what.done ? 'resolve' : 'unresolve' });
+    },
+    _calRedrawNotes() {},
     _prodCanonicalCardComment: row => row,
     _prodClientCommentSurfaceKey: v => (v ? JSON.stringify(v) : ''),
     _prodCardClientCommentSurfaceKnown: () => true,
@@ -273,7 +280,12 @@ function makeApp(opts, source) {
     "const CAL_ALFRED_FIRST = 'Alfred reviews this first.';",
     extractFunction('_calAutoResolveDestStatus', source),
     extractFunction('_calResolveLastTweak', source),
+    extractFunction('_calCanResolveComment', source),
     extractFunction('_calToggleCommentDone', source),
+    extractFunction('_calSetNoteDone', source),
+    extractFunction('_calNoteOnCard', source),
+    'const _noteActUnknown = ' + /const _noteActUnknown = (.*;)/.exec(source)[1],
+    extractFunction('svNoteActsTake', source),
     // Present since OPEN_REPAIRS 414; absent in the older sources this suite replays.
     source.includes('function _calCanonicalCrosswalkPending(')
       ? extractFunction('_calCanonicalCrosswalkPending', source)
@@ -447,8 +459,11 @@ function covered(source, extra) {
     }];
     await pre._prodProjectCanonicalCardComments('calendar', 'card-1');
     await pre._calToggleCommentDone(preLegacy[0].id);
-    ok(pre.spy.lifecycle.length === 1 && pre.spy.autoStatus.length === 0,
-      '(d) TEETH: reverted, the refused write returns early and the card is left unroutable');
+    // It used to be: reverted, the refused write returned early and left the card unroutable. An old-style note now
+    // never goes to the native resolve, hold or no hold, so the card moves on either way.
+    ok(pre.spy.lifecycle.length === 0 && pre.spy.autoStatus.length === 1
+      && pre._calCommentsFor(pre.calState.posts[0], 'video')[0].done === true,
+      '(d) reverted hold: an old-style note is still marked done on the card and the card is routed');
   }
 
   // ── (d2) WHY the fixtures above carry an asset_url ────────────────────────
