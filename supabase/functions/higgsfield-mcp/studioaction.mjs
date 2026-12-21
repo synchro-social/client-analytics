@@ -32,6 +32,7 @@ import { calendarRead } from "./calendarread.mjs";
 import { calendarCaption, calendarMove } from "./calendaredit.mjs";
 import { calendarDayLabel, calendarPlaceholder } from "./calendarplace.mjs";
 import { calendarTrialOnly } from "./calendartrial.mjs";
+import { cardEdit, workItems } from "./cardedit.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
@@ -125,6 +126,29 @@ export const STUDIO_ACTIONS = {
       check: "the check code from the preview, needed with confirm (optional)",
     },
     run: async (deps, args) => JSON.stringify(await calendarTrialOnly(deps.calendarTrial(), args), null, 2),
+  },
+  work_items: {
+    does: "List a client's SyncView work items (the video, thumbnail and other parts behind its cards) with their ids, status, who each is assigned to and due date, plus the people who can be assigned and the status names. Use it to find the ids card_edit needs. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      status: "only items at this status, e.g. \"Tweaks needed\" (optional)",
+      assignee: "only items assigned to this person, or \"unassigned\" (optional)",
+      kind: "video, thumbnail and so on (optional)",
+      team: "only this team's items (optional)",
+      limit: "how many to list (optional, default 40, most 100)",
+      offset: "start after this many matches, to get the next page (optional)",
+    },
+    run: (deps, args) => workItems(deps.cardEdit(), args),
+  },
+  card_edit: {
+    does: "Change SyncView work items: who they are assigned to (or \"unassigned\"), status, due date, title, brief, labels, and links (finished file, raw footage folder, delivery folder). Up to 25 items a call, any mix of changes per item. The first call only previews old and new values and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own writer, so its rules still apply (for example the person's role must fit the work). Each saved item comes back with an undo list that puts the old values back. Not for comments, creating cards, or archiving. Open to everyone on the team (on the shared team link, give who: your first name).",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      changes: "a list of { id, assignee, status, due, title, description, labels, links } (required, up to 25): id from work_items; give only what you change. assignee is a name or \"unassigned\"; status is a name like \"In progress\" or \"Tweaks needed\"; due is like 2026-12-24 or \"clear\"; labels is { add: [names], remove: [names] } or { set: [names] }; links is { final_file, raw_footage, delivery_folder } with a https address or \"clear\" (the two folders are shared by every part of the post)",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await cardEdit(deps.cardEdit(), args), null, 2),
   },
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",
