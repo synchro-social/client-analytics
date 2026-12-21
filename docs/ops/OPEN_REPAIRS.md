@@ -38304,8 +38304,3 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - Not offered once a part is Scheduled or Posted, because N/A would not take the post off the platform. Not offered on a card running trial versions, whose status belongs to the versions.
 - Cards with all three parts N/A are hidden from client links in Collaborative mode too, so clips Kasper scrapped disappear there as well.
 - Known limits: the work item's own status does not change (same as 789), and a card with neither a video nor a thumbnail work item gets the note but no Slack ping. A carousel or thumbnail-only card sends the note to its thumbnail work item.
-
-## 840. [2026-12-21 UTC, branch] Week jumped up and down after every scroll
-
-- When the wheel came to rest, Week redrew itself without its day labels and promo badges, painted one frame, then got them back a frame later. The label line under each date made every card move up 23px and down again. A redrawn Month or Week grid now gets its marks back before that frame is painted. No save, permission or switch changes.
-- `calendar-marks-browser.js` slides the week and compares card positions and badges before the next paint. It failed before the change.
