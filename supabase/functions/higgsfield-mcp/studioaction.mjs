@@ -168,17 +168,17 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await graphicBotFinish(deps.graphicBot(), args), null, 2),
   },
   edit_bot_queue: {
-    does: "For Editor Bot only: its open video cards (Tweaks Needed first), each marked free or busy. The 6 hourly sweep reads this.",
+    does: "For the edit bot only: its open video cards (Tweaks Needed first), each marked free or busy. The 6 hourly sweep reads this.",
     args: {},
     run: async (deps) => JSON.stringify(await editBotQueue(deps.editBot()), null, 2),
   },
   edit_bot_claim: {
-    does: "For Editor Bot only: take a video card, which sets it In Progress and locks it to this run (answers already_claimed when another run has it). Returns a run_id; call again with it to keep the lock during long work. A lock untouched for 2 hours can be taken over.",
+    does: "For the edit bot only: take a video card, which sets it In Progress and locks it to this run (answers already_claimed when another run has it). Returns a run_id; call again with it to keep the lock during long work. A lock untouched for 2 hours can be taken over.",
     args: { deliverable_id: "the work item id (required)", run_id: "leave out the first time; afterwards the run_id the claim answered (optional)" },
     run: async (deps, args) => JSON.stringify(await editBotClaim(deps.editBot(), args), null, 2),
   },
   edit_bot_finish: {
-    does: "For Editor Bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
+    does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
     args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)" },
     run: async (deps, args) => JSON.stringify(await editBotFinish(deps.editBot(), args), null, 2),
   },

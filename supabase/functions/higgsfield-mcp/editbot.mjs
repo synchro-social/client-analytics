@@ -1,7 +1,7 @@
 // studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish": what the Claude edit bot calls to take and hand in a
 // video card (21 Dec 2026). Before this the claim was only the card's status, so when a person moved a card back to Tweaks
 // Needed while a run was busy, the next wake started a second run on the same card. Plain JavaScript with no Deno parts, so a
-// unit test can run it. Only a video work item assigned to the Editor Bot team member can be claimed or finished.
+// unit test can run it. Only a video work item assigned to the edit bot's team member can be claimed or finished.
 //   queue:  the bot's open cards, each marked free or busy (the 6 hourly sweep reads this).
 //   claim:  one run per card. The lock is a row in robot_state (robot "edit-bot", key = the work item id), not the status.
 //           It answers a run_id; calling claim again with that run_id keeps the lock alive. A lock nobody has touched for
@@ -35,7 +35,7 @@ async function load(deps, a) {
   if (!id) return { error: "Give deliverable_id (from edit_bot_queue, or the work item of the card the wake named)." };
   const d = await deps.item(id);
   if (!d) return { error: "No work item with that id." };
-  if (!isBotVideo(d)) return { error: "That card is not a video assigned to Editor Bot (it may have been reassigned). Leave it alone." };
+  if (!isBotVideo(d)) return { error: "That card is not a video assigned to the edit bot (it may have been reassigned). Leave it alone." };
   return { d, lock: (await deps.locks([d.id]))[d.id] || null };
 }
 
@@ -43,7 +43,7 @@ export async function editBotQueue(deps) {
   const rank = { tweak: 0, todo: 1, in_progress: 2 };
   const rows = (await deps.openItems()).filter((d) => isBotVideo(d) && EDIT_OPEN.includes(d.status))
     .sort((x, y) => rank[x.status] - rank[y.status] || clean(x.due_date || "9999").localeCompare(clean(y.due_date || "9999")) || clean(x.title).localeCompare(clean(y.title)));
-  if (!rows.length) return { message: "Nothing is waiting for Editor Bot." };
+  if (!rows.length) return { message: "Nothing is waiting for the edit bot." };
   const locks = await deps.locks(rows.map((d) => d.id));
   const now = deps.now();
   const cards = rows.map((d) => ({ deliverable_id: d.id, card_id: clean(d.card_id) || null, client_slug: d.client_slug, title: clean(d.title),

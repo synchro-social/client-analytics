@@ -2917,7 +2917,7 @@ import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
   };
 }
 // studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" (editbot.mjs): the Claude edit bot. Writes only work
-// items assigned to Editor Bot, their calendar card, and its own lock rows in robot_state.
+// items assigned to the edit bot, their calendar card, and its own lock rows in robot_state.
 function editBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at,due_date,file_url";
