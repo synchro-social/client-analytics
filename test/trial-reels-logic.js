@@ -314,8 +314,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const fnMany = (code.match(/async function listMany[\s\S]*?\n}\n/) || [''])[0];
     ok(/principalFor\(supabase, req, first, LIST_MANY_ACTION\)/.test(fnMany) && /principal\.kind !== "staff"\) throw new Refusal\(403, "staff_only"\)/.test(fnMany)
       && /staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(fnMany), 'list_many: the same shared auth, staff key only, and the role check');
-    ok(/listManyPlan\(requested, await flagP\)/.test(fnMany) && /readFlag\(supabase\)/.test(fnMany) && /\.in\("client", allowed\)/.test(fnMany)
-      && fnMany.indexOf('listManyPlan(') < fnMany.indexOf('.in("client", allowed)'), 'list_many: the page switch decides which clients are read, before any card is read');
+    ok(/listManyPlan\(requested, flags\.pages\)/.test(fnMany) && /readListFlags\(supabase\)/.test(fnMany) && /readSwitchRows\(supabase, allowed\)/.test(fnMany)
+      && fnMany.indexOf('listManyPlan(') < fnMany.indexOf('readSwitchRows(supabase, allowed)') && fnMany.indexOf('readSwitchRows(supabase, allowed)') < fnMany.indexOf('readListed('),
+      'list_many: the page switch decides which clients are read, before any card is read');
+    ok(/filter\(\(slug\) => flagAllows\(flags\.pages, slug\)\)/.test(fnMany) && /readListed\(supabase, Object\.values\(byClient\)\.flat\(\), flags\)/.test(fnMany),
+      'list_many all: the page switch decides there too, before any card is read');
     ok((code.match(/listCards\(supabase, (client|slug), /g) || []).length === 2, 'list and list_many draw each client with the same code (listCards)');
     ok(/if \(action === LIST_MANY_ACTION\) \{/.test(code) && code.indexOf('action === LIST_MANY_ACTION') < code.indexOf('!ACTIONS.includes(action)'), 'list_many is answered before the single-client checks');
   }
