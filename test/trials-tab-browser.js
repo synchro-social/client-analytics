@@ -1,0 +1,166 @@
+'use strict';
+/*
+ * The Trials tab and the calmer client calendar (Sidney, 21 Dec 2026), IN A REAL BROWSER, fully offline
+ * (test/fixtures/review-stage-fixture.js; fictional data):
+ *   - a trial only card leaves the Sheet, Month and Week (its undated list too) and shows in the Trials tab;
+ *   - a trial that also goes to the feed shows in both places; an ended trial is an ordinary post again;
+ *   - the tab groups by what happens next, and is not offered to a client without a trial;
+ *   - the client's Month says "Needs your OK" or "In progress" on a post that is not approved; staff see no new label;
+ *   - "Not scheduled yet" folds behind one row at every width;
+ *   - the first paint of a return visit already leaves trial only cards off Month, and a failed trial read keeps that;
+ *   - staff: "Open in Sheet" on a trial only card opens it on the Sheet, and the Trials list offers no drag;
+ *   at 1440 and 390, on the client link's new page and its old one, no sideways scroll, no page errors.
+ * TRIALS_SHOTS=<dir> saves the pictures.
+ */
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const F = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, TOKEN, STAFF, open, inS, sleep } = F;
+
+let passed = 0; const failures = [];
+const ok = (c, m) => { if (c) { passed++; console.log('  ok  ' + m); } else { failures.push(m); console.error('FAIL  ' + m); } };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+const now = new Date();
+const iso = day => now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+
+let order = 0;
+const card = (id, name, day, status) => ({ id, client: SLUG, name, status, order_index: ++order, updated_at: '2026-10-10T12:00:00.000Z', scheduled_date: day ? iso(day) : '',
+  video_status: status, graphic_status: status, caption_status: status, asset_url: '', thumbnail_url: 'https://media.fixture.test/poster-p.png', caption: 'A caption.',
+  video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [] });
+const cards = () => [
+  card('p_ok', 'Plain approved', 10, 'Approved'), card('p_wait', 'Plain waiting', 11, 'Client Approval'), card('p_work', 'Plain in work', 12, 'In Progress'),
+  card('p_only_ok', 'Only approved', 13, 'Approved'), card('p_only_wait', 'Only waiting', 14, 'Client Approval'), card('p_only_done', 'Only posted', 9, 'Posted'),
+  card('p_only_undated', 'Only undated', 0, 'In Progress'), card('p_both', 'Trial and feed', 15, 'Client Approval'), card('p_ended', 'Ended trial', 16, 'Approved'),
+  card('p_undated', 'Plain undated', 0, 'In Progress'), { id: 'p_cal_settings', client: SLUG, caption: JSON.stringify({ collab_mode: true }) }];
+const v = (letter, status) => ({ letter, status: status || 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
+const shape = extra => Object.assign({ enabled: true, winner_letter: null, versions: [v('A'), v('B')] }, extra);
+const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [v('A')] }), p_only_done: shape({ trial_only: true }),
+  p_only_undated: shape({ trial_only: true }), p_both: shape(), p_ended: shape({ trial_closed: true }) });
+
+(async () => {
+  const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;
+  const browser = await chromium.launch();
+  const T = { cards: trials(), fail: false, delay: 0 };
+  const visit = async (opt) => {
+    const t = await open(browser, origin, Object.assign({ stage: 'client', state: { cards: cards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 },
+      flagValues: { trial_reels_pages: { all: true }, trial_versions_v2: { all: true } } }, opt));
+    await t.ctx.route('**/functions/v1/trial-reels', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+      const b = JSON.parse(route.request().postData() || '{}');
+      if (T.delay) await sleep(T.delay);
+      if (T.fail) return route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: '{"ok":false,"error":"fixture"}' });
+      const body = b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map(c => [c, { cards: T.cards }])) }
+        : b.action === 'list' ? { ok: true, cards: T.cards } : Object.assign({ ok: true }, T.cards[b.post_id] || { enabled: false, versions: [] });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
+    });
+    if (opt.staff) {
+      await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+      await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+    }
+    else await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+    await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+    return t;
+  };
+  const go = async (t, view, wait) => {
+    await t.page.evaluate(([x, d]) => { calState.monthCursor = d.slice(0, 8) + '01'; calState.weekCursor = d; onCalViewChange(x); }, [view, iso(10)]);
+    await sleep(wait === undefined ? 700 : wait);
+  };
+  const names = (t, scope) => t.page.evaluate(s => [...document.querySelectorAll('#calBody ' + s + ' [data-preview-post]')].map(e => e.dataset.previewPost).sort().join(','), scope || '');
+  const wide = t => t.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const shot = (t, name) => process.env.TRIALS_SHOTS ? t.page.screenshot({ path: path.join(process.env.TRIALS_SHOTS, name + '.png'), fullPage: true }) : null;
+  const OFF = ['p_only_ok', 'p_only_wait', 'p_only_done', 'p_only_undated'];
+
+  for (const width of [1440, 390]) for (const flags of ['on', 'off']) {
+    const L = `client ${width} ${flags === 'on' ? 'new page' : 'old page'}`;
+    T.cards = trials(); T.fail = false;
+    const t = await visit({ width, height: 900, flags, context: process.env.TRIALS_SHOTS ? { deviceScaleFactor: 2 } : undefined });
+    await sleep(1500);
+    await go(t, 'month');
+    const tab = flags === 'on' ? inS(t.page, '#rsTabs [data-tab="trials"]') : t.page.locator('.cal-view-btn[data-cal-view="trials"]');
+    ok(await tab.isVisible(), L + ': the Trials tab shows');
+    let got = await names(t);
+    ok(!OFF.some(x => got.includes(x)) && ['p_ok', 'p_wait', 'p_work', 'p_both', 'p_ended', 'p_undated'].every(x => got.includes(x)), L + ' month: trial only cards are gone, the rest stay (' + got + ')');
+    const label = id => t.page.evaluate(x => { const e = document.querySelector('#calBody [data-preview-post="' + x + '"] .cal-status'); return e ? e.textContent : ''; }, id);
+    ok(await label('p_wait') === 'Needs your OK' && await label('p_work') === 'In progress' && await label('p_ok') === 'Approved', L + ' month: each post says where it stands');
+    const list = t.page.locator('.cal-notyet-list');
+    ok(await t.page.locator('.cal-notyet-tog').isVisible() && !(await list.isVisible()), L + ' month: the undated posts start folded');
+    ok(!(await wide(t)), L + ' month: no sideways scroll');
+    await shot(t, 'month-' + width + '-' + flags);
+    await t.page.locator('.cal-notyet-tog').click();
+    ok(await list.isVisible(), L + ' month: the row opens them');
+    await t.page.locator('.cal-notyet-tog').click();
+    await go(t, 'week');
+    got = await names(t);
+    ok(!OFF.some(x => got.includes(x)) && got.includes('p_ok'), L + ' week: trial only cards are gone (' + got + ')');
+    await go(t, 'organizer');
+    const sheet = await t.page.evaluate(() => { calState.monthFilter = 'all'; calState.statusFilter = 'all'; _calRenderBody(); return [...document.querySelectorAll('#calBody .cal-card[data-pid]')].map(e => e.dataset.pid).join(','); });
+    ok(!OFF.some(x => sheet.includes(x)) && sheet.includes('p_ok') && sheet.includes('p_both'), L + ' sheet: trial only cards are gone (' + sheet + ')');
+    await tab.click(); await sleep(600);
+    ok(await t.page.evaluate(() => calState.view) === 'trials', L + ': the tab opens the Trials view');
+    const g = async k => names(t, '[data-trials="' + k + '"]');
+    ok(await g('wait') === 'p_both,p_only_wait' && await g('work') === 'p_only_undated' && await g('ready') === 'p_only_ok' && await g('posted') === 'p_only_done',
+      L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
+    ok(!(await wide(t)), L + ' trials: no sideways scroll');
+    ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
+    await shot(t, 'trials-' + width + '-' + flags);
+    await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
+    ok(await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
+    await t.page.evaluate(() => closeCalPreview());
+    if (flags === 'on' && width === 1440) {
+      // A return visit whose trial read is slow, then fails: the last answer stands from the first paint.
+      T.fail = true; T.delay = 1500;
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+      await go(t, 'month', 50);
+      got = await names(t);
+      ok(got.includes('p_ok') && !OFF.some(x => got.includes(x)), L + ' return visit: no trial only card flashes on Month (' + got + ')');
+      await sleep(2500);
+      got = await names(t);
+      ok(!OFF.some(x => got.includes(x)), L + ' return visit: a failed trial read does not bring them back');
+      T.fail = false; T.delay = 0;
+    }
+    ok(!t.errors.length, L + ': no page errors ' + t.errors.join(' | '));
+    await t.ctx.close();
+  }
+
+  T.cards = {};
+  for (const flags of ['on', 'off']) {
+    const t = await visit({ width: 1440, height: 900, flags });
+    await sleep(1500); await go(t, 'month');
+    const tab = flags === 'on' ? inS(t.page, '#rsTabs [data-tab="trials"]') : t.page.locator('.cal-view-btn[data-cal-view="trials"]');
+    ok(!(await tab.isVisible()) && (await names(t)).includes('p_only_ok'), 'client without trials (' + flags + '): no Trials tab, every post on Month');
+    await t.ctx.close();
+  }
+
+  T.cards = trials();
+  for (const width of [1440, 390]) {
+    const L = 'staff ' + width;
+    const t = await visit({ width, height: 900, stage: 'smm', staff: STAFF, flags: 'off' });
+    await sleep(2500); await go(t, 'month');
+    let got = await names(t);
+    ok(!OFF.some(x => got.includes(x)) && got.includes('p_ok'), L + ' month: trial only cards are gone (' + got + ')');
+    ok(await t.page.evaluate(() => !document.querySelector('#calBody [data-preview-post="p_work"] .cal-status')), L + ' month: no new label for the team');
+    if (width > 767) ok(await t.page.locator('.cal-view-btn[data-cal-view="trials"]').isVisible(), L + ': the Trials tab shows');
+    else {
+      await t.page.locator('.thumb-calendar-view').click(); await sleep(300);
+      ok((await t.page.locator('.thumb-view-rows').innerText()).includes('Trials'), L + ': the Calendar menu offers Trials');
+      await t.page.locator('.thumb-view-rows button', { hasText: 'Trials' }).click();
+    }
+    await go(t, 'trials');
+    got = await names(t);
+    ok(OFF.every(x => got.includes(x)) && got.includes('p_both') && !got.includes('p_ended'), L + ' trials: every running trial is listed (' + got + ')');
+    ok(await t.page.locator('#calBody .cal-trials [draggable="true"], #calBody .cal-trials .cal-move-grip').count() === 0, L + ' trials: nothing to drag');
+    ok(!(await wide(t)), L + ' trials: no sideways scroll');
+    await shot(t, 'trials-staff-' + width);
+    await t.page.evaluate(() => editInOrganizerFromPreview('p_only_ok')); await sleep(900);
+    ok(await t.page.locator('.cal-card[data-pid="p_only_ok"]').count() === 1, L + ': Open in Sheet shows the trial only card');
+    ok(!t.errors.length, L + ': no page errors ' + t.errors.join(' | '));
+    await t.ctx.close();
+  }
+
+  await browser.close(); srv.close();
+  console.log(`\ntrials-tab-browser: ${passed} passed, ${failures.length} failed`);
+  process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

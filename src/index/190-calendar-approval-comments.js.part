@@ -138,8 +138,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // null for any other card). Core keeps only this slot, so it never reaches into the on-demand area.
     let _calV2Waits = null;
     function calSetV2Waits(fn) { _calV2Waits = typeof fn === 'function' ? fn : null; }
+    // Does a part of this card wait on this reviewer ('client' or 'smm')?
+    function _calWaitsOn(p, mode) {
+        // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
+        // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
+        // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
+        // other card, the status decides.
+        const v2 = _calV2Waits, reviewStatus = _CAL_REVIEW_CFG[mode].reviewStatus;
+        return _calComponentsFor(p).some(c => {
+            const w2 = v2 ? v2(p, c, mode) : null;
+            return w2 !== null ? w2 : _calNormStatus(p[c + '_status'] || '') === reviewStatus;
+        });
+    }
     function _calApprovalBadgeCount(mode) {
-        const reviewStatus = _CAL_REVIEW_CFG[mode].reviewStatus;
         return (calState.posts || []).reduce((n, p) => {
             /* Media-stranded cards are deliberately NOT counted here, and the
                choice is on the record because it looks like an oversight.
@@ -150,16 +161,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                stranded work is reported instead by the notice above the queue,
                which carries its own count -- see _calReviewStrandedNoticeHtml. */
             if (mode === 'smm' && !_calHasMedia(p)) return n;
-            // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
-            // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
-            // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
-            // other card, the status decides.
-            const v2 = _calV2Waits;
-            const awaiting = _calComponentsFor(p).some(c => {
-                const w2 = v2 ? v2(p, c, mode) : null;
-                return w2 !== null ? w2 : _calNormStatus(p[c + '_status'] || '') === reviewStatus;
-            });
-            return n + (awaiting ? 1 : 0);
+            return n + (_calWaitsOn(p, mode) ? 1 : 0);
         }, 0);
     }
     // Refresh the Review tab's badge in place (the toolbar isn't re-rendered on
@@ -4939,7 +4941,7 @@ export {
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWatchNoteSave, _calWireReviewExpand,
+  _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml

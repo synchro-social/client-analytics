@@ -41,7 +41,7 @@ import {
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
-  calMonthShift, calWeekShiftDays, renderCalMonth, renderCalWeek, wireCalOrganizerDrag
+  calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
 import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
@@ -49,7 +49,7 @@ import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
-import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
+import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -517,6 +517,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
         const cands = (calState.posts || []).filter(p =>
             p.id !== calState.focusPid
+            && !svTrialOffCalendar(p)
             // Only DATED cards can be "hidden by the month filter" in the anomalous
             // sense this chip warns about. Undated cards live in the reserve pile and
             // are expected to be absent from any concrete month, so they are neither
@@ -792,11 +793,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
             ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" aria-label="Write captions for several cards" data-tip="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
-        const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week' };
+        const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week', trials: 'Trials' };
         // The client link gets the client approval queue ('review'); the SMM
         // gets the parallel SMM-approval queue ('smmreview'). Both run on the
         // same review machinery — only the target status differs.
-        const tabViews = _isClientLink ? ['review','organizer','month','week'] : ['smmreview','organizer','month','week'];
+        const tabViews = _isClientLink ? ['review','organizer','month','week','trials'] : ['smmreview','organizer','month','week','trials'];
         // Staff picker shell: the view switch leads the mid row in the DOM too,
         // so keyboard tab order matches what is on screen.
         const pickerShell = !embedded && !_isClientLink;
@@ -804,7 +805,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         ${tabViews.map(v => {
                             const n = (v === 'review' || v === 'smmreview') ? _calApprovalBadgeCount(v === 'smmreview' ? 'smm' : 'client') : 0;
                             const badge = n > 0 ? `<span class="cal-view-badge">${n}</span>` : '';
-                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}"${calState.view === v ? ' aria-current="page"' : ''} onclick="onCalViewChange('${v}',this)">${viewLabels[v]}${badge}</button>`;
+                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}"${calState.view === v ? ' aria-current="page"' : ''}${v === 'trials' && !svTrialsTabShown() ? ' hidden' : ''} onclick="onCalViewChange('${v}',this)">${viewLabels[v]}${badge}</button>`;
                         }).join('')}
                     </div>`;
         view.innerHTML = `
@@ -2489,6 +2490,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : calState.view === 'organizer' ? renderCalOrganizer(quickSheet && opts.statusPost)
             : calState.view === 'month' ? renderCalMonth()
             : calState.view === 'week' ? renderCalWeek()
+            : calState.view === 'trials' ? renderCalTrials()
             : null;
         const stripHtml = viewHtmlRaw == null ? '' : _calCardStatusStripHtml();
         const viewHtml = viewHtmlRaw == null ? null : stripHtml + viewHtmlRaw;
@@ -2497,6 +2499,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             && lastPaint.view === calState.view && lastPaint.html === viewHtml) {
             _calLastBodyPaint = lastPaint;
             _calUpdateReviewBadge();
+            svTrialsTabSync();
             _calSyncMonthWarnIcon();
             _calSyncClientLinks();
             return;
@@ -2593,6 +2596,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
             _calWatchSheet(body, sheetParts, arranged?.hidden);
+        } else if (calState.view === 'trials') {
+            body.innerHTML = viewHtml;
         } else if (calState.view === 'month' || calState.view === 'week') {
             const fresh = _calPaintDateGrid(body, viewHtml, lastPaint, opts?.dateStep);
             if (calState.view === 'week') _calWireWeekWheel(body);
@@ -2602,6 +2607,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (undatedReserveH) _calCollapseUndatedReserve(body, undatedReserveH);
         if (preserveScroll) { _calRestoreLiveUi(body, liveSnap); _calRestoreScroll(body, scrollSnap); }
         _calUpdateReviewBadge();
+        svTrialsTabSync();
         _calSyncMonthWarnIcon();
         _calSyncClientLinks();
         _thumbCompareScheduleAvailability('calendar');
@@ -3318,7 +3324,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         requestAnimationFrame(step);
     }
     function onCalViewChange(v, button) {
-        if (!['review','smmreview','organizer','month','week'].includes(v)) return;
+        if (!['review','smmreview','organizer','month','week','trials'].includes(v)) return;
         // Keep intentional jumps to a card. Clicking an already selected
         // desktop grid leaves the current dates, scroll and pictures in place.
         if (button && v === calState.view && button.classList.contains('active')
@@ -4415,7 +4421,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function renderCalOrganizer(statusPost) {
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
-        const posts = calState.posts.slice()
+        // Trial only cards live in the Trials tab; one opened from there (focusPid) still shows here.
+        const sheetPosts = calState.posts.filter(p => p.id === calState.focusPid || !svTrialOffCalendar(p));
+        const posts = sheetPosts.slice()
             // A card opened from the review queue (focusPid) is forced through
             // every filter so the jump-to-Sheet always lands on it.
             // The reserve pile is month-agnostic: an undated card has no month, so the
@@ -4434,7 +4442,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // surface that — otherwise the user sees the "Add the first post" hero
         // and thinks the calendar is genuinely empty.
         const anyFilterActive = monthFilter !== 'all' || statusFilter !== 'all' || _calCardStatusLive();
-        const hiddenByFilter = empty && anyFilterActive && calState.posts.length > 0;
+        const hiddenByFilter = empty && anyFilterActive && sheetPosts.length > 0;
         // Cards hidden by the month filter are surfaced as the ⓘ chip next to
         // the month pill (see _calHiddenMonthWarnings / _calSyncMonthWarnIcon)
         // instead of a banner row here, so the warning costs no card height.
@@ -4470,7 +4478,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         })();
         const addBtn = empty
             ? (hiddenByFilter
-                ? `<div class="cal-filter-empty"><div class="cal-filter-empty-title">${_calEsc(filterEmptyTitle)}</div><div class="cal-filter-empty-sub"><button type="button" class="cal-link" onclick="onCalClearFilters()">Clear filters</button> to see ${calState.posts.length} other post${calState.posts.length === 1 ? '' : 's'}.</div></div>`
+                ? `<div class="cal-filter-empty"><div class="cal-filter-empty-title">${_calEsc(filterEmptyTitle)}</div><div class="cal-filter-empty-sub"><button type="button" class="cal-link" onclick="onCalClearFilters()">Clear filters</button> to see ${sheetPosts.length} other post${sheetPosts.length === 1 ? '' : 's'}.</div></div>`
                 : (canAddCard
                     ? `<button class="cal-card-add cal-card-add-hero" type="button" onclick="addCalBlankCard()" data-tip="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}<span>${_isClientLink ? 'Suggest a post' : 'Create Post'}</span></button>`
                     : `<div class="cal-filter-empty"><div class="cal-filter-empty-title">No posts to show yet</div><div class="cal-filter-empty-sub">Finished posts will appear here.</div></div>`))
@@ -5630,7 +5638,7 @@ export {
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
-  _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
+  _calCardStatusLive, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,

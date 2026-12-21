@@ -234,10 +234,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             </div>
         </div>`;
     }
+    // The Trials tab: its line of text, then a list of picture tiles under a heading.
+    function _svCalendarTrialsSkeletonHtml(label) {
+        const tiles = n => Array.from({ length: n }, () => `<span class="cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-month-pill-thumb"></span><span class="cal-month-pill-meta"><span class="cal-month-pill-name">&nbsp;</span><span class="cal-status">&nbsp;</span></span></span>`).join('');
+        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-trials">
+                <div class="cal-trials-intro">${_svSkel('sv-skeleton-line', 'width:min(420px,90%);height:12px;')}</div>
+                ${[3, 6].map(n => `<div class="cal-trials-sec">${_svSkel('sv-skeleton-line', 'width:120px;height:14px;margin-bottom:12px;')}<div class="cal-trials-list">${tiles(n)}</div></div>`).join('')}
+            </div>
+        </div>`;
+    }
     function _svCalendarSkeletonHtml(label) {
         const view = (typeof calState !== 'undefined' && calState && calState.view) ? calState.view : '';
         if (view === 'month') return _svCalendarMonthSkeletonHtml(label);
         if (view === 'week') return _svCalendarWeekSkeletonHtml(label);
+        if (view === 'trials') return _svCalendarTrialsSkeletonHtml(label);
         if (view === 'review' || view === 'smmreview') return _svReviewSkeletonHtml(label);
         // The Calendar's own loader passes no label. Other tabs that borrow
         // this loader with their own label keep the older generic picture.

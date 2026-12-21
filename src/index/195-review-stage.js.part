@@ -21,7 +21,7 @@ import { svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml,
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
        of 2026-10-16: no part list on the left (the step bar shows each part's state), the date at the stage's top
@@ -2288,14 +2288,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Kasper's tab and the staff Calendar draw no header of their own: the staff Review tab sits under the
         // Calendar's own bar, the same one Sheet, Month and Week show (188), so nothing moves between the tabs.
         if (R.mode !== 'client') return '';
-        const tabs = [['review', 'Review'], ['organizer', 'Sheet'], ['month', 'Month'], ['week', 'Week']];
+        const tabs = [['review', 'Review'], ['organizer', 'Sheet'], ['month', 'Month'], ['week', 'Week'], ['trials', 'Trials']];
         const right = '<a class="help-btn" id="rsHelp" href="/start#review" target="_blank" rel="noopener" aria-label="How this page works" data-tip="How this page works" hidden>?</a>'
             + '<button class="theme-btn" id="rsTheme" type="button" aria-label="Switch to dark mode" data-tip="Switch to dark mode"></button>';
         // The client link's header is its only one on all four tabs (188): a fixed slot holds the old bar's tools on
         // Sheet, Month and Week, left of the pill toggle, so neither the toggle nor the sun/moon button ever moves.
         const tools = '<div class="hdr-tools" id="rsTools" hidden><slot name="tools"></slot></div>';
         return '<header class="hdr"><div class="hdr-who"><h1 id="rsName"></h1><span class="sub">Content calendar</span></div>' + tools + '<div class="hdr-r">'
-            + '<nav class="tabs" id="rsTabs" aria-label="Calendar views">' + tabs.map((t, i) => '<button class="cal-view-btn' + (i ? '' : ' active') + '" type="button" data-tab="' + t[0] + '">' + t[1] + (i ? '' : ' <b class="badge num" id="rsBadge"></b>') + '</button>').join('') + '</nav>'
+            + '<nav class="tabs" id="rsTabs" aria-label="Calendar views">' + tabs.map((t, i) => '<button class="cal-view-btn' + (i ? '' : ' active') + '" type="button" data-tab="' + t[0] + '"' + (t[0] === 'trials' && !svTrialsTabShown() ? ' hidden' : '') + '>' + t[1] + (i ? '' : ' <b class="badge num" id="rsBadge"></b>') + '</button>').join('') + '</nav>'
             + right + '</div></header>';
     }
     function _rsShellHtml() {
@@ -2557,7 +2557,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     window.svRsConsumeHistory = (e) => {
         const tab = e && e.state && e.state.rsTab;
         if (!tab || R.mode !== 'client' || !_isClientLink || !R.host || !R.host.isConnected) return false;
-        if (!['review', 'organizer', 'month', 'week'].includes(tab)) return false;
+        if (!['review', 'organizer', 'month', 'week', 'trials'].includes(tab)) return false;
         if (calState.view !== tab) window.onCalViewChange(tab);
         return true;
     };
@@ -2731,7 +2731,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         void rs.offsetWidth;
         rs.classList.add(!prev ? 'calm' : prev.id !== m.id ? 'xpost' : n > prev.n ? 'grow' : 'calm');
     }
+    // The Trials tab shows once the client's trial cards are known (189 svTrialsTabSync calls this).
+    function svRsTrialsTab(on) {
+        const tabs = _rsQ('rsTabs'), b = tabs && tabs.querySelector('[data-tab="trials"]');
+        if (b && b.hidden === !!on) b.hidden = !on;
+    }
+    window.svRsTrialsTab = svRsTrialsTab;
     function _rsHeader() {
+        svRsTrialsTab(svTrialsTabShown());
         const n = _rsQ('rsName');
         if (n) n.textContent = calState.client || '';
         const tabs = _rsQ('rsTabs');
