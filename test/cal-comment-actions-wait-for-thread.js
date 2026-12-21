@@ -1,5 +1,5 @@
 'use strict';
-// Refusal-log triage 2026-09-25: real people clicked Reply or Mark done on a note before the card's thread had loaded,
+// Refusal-log triage 25 Sep 2026: real people clicked Reply or Mark done on a note before the card's thread had loaded,
 // and the write path refused its own action (canonical_comment_read_required). The first fix drew the buttons switched
 // off until the thread was read, which people met as a dead "Notes are still loading" button (owner, 14 and 21 Dec
 // 2026). Now the buttons always work: a click made while the notes are being read is shown at once, and the save itself

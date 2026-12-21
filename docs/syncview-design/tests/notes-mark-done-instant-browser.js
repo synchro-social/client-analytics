@@ -251,7 +251,8 @@ const K = async tag => {
     // Their words, never seen here, are not deleted.
     theirs('n3', { body: 'New words' });
     await click(page, 'n3', '_calDeleteComment'); await page.click('#confirmYes');
-    ok(await until(() => page.evaluate(() => /changed while you were looking/.test(document.querySelector('#calCommentsModal [role="alert"]')?.textContent || ''))), tag('K: deleting a note someone reworded meanwhile asks again'));
+    ok(await until(() => page.evaluate(() => /someone changed its words/.test(document.body.innerText))), tag('K: deleting a note someone reworded meanwhile says so'));
+    ok(await until(() => page.evaluate(() => /New words/.test(document.querySelector('#calCommentsModal [data-thread="n3"]')?.textContent || ''))), tag('K: and the new words are on screen'));
     ok(!S.comments.find(c => c.id === 'n3').deleted, tag('K: and does not delete it'));
     // Offline: shown at once, saved when the connection is back.
     await S.ctx.setOffline(true); net.lost = true;
