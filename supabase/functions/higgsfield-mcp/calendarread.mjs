@@ -1,7 +1,6 @@
 // studio_action "calendar_read": a client's calendar cards one by one, with date, status and caption, so
-// the boss can read what is planned to post and when. Read only: nothing is written. Only for the filming
-// plan user list (Sidney's and Kasper's own links), never the shared team link; index.ts decides that and
-// passes it in as allowed().
+// anyone on the team can read what is planned to post and when. Read only: nothing is written. Open to every
+// active link, and to the shared team link with a first name; index.ts decides that and passes it in as allowed().
 //
 // Plain JavaScript with no Deno parts, so a unit test can run it. deps:
 //   allowed()         -> true or false
@@ -66,7 +65,7 @@ export function inRange(day, args, todayIso) {
 
 export async function calendarRead(deps, args) {
   const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: reading the calendar with captions is only for Sidney and Kasper's own links. Nothing was read.";
+  if (!(await deps.allowed())) return "Not allowed: this link is not active, or the shared team link was used without a first name (who). Nothing was read.";
   const query = clean(a.client);
   if (!query) return "Give the client's name, for example calendar_read with client set to the name SyncView shows.";
   const found = await deps.findClient(query);

@@ -53,7 +53,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
   },
   hook_brief: {
-    does: "Everything needed to write opening hooks for one client, in one answer: the brain's current focus, audience (who, problems, wants, what loses them), identity, voice in their own words, the editing notes about hooks, the saved hook look, and the company hook rules. Call it before writing any hook. Read only.",
+    does: "Everything needed to write opening hooks for one client, in one answer. It holds the brain's current focus, audience (who, problems, wants, what loses them), identity, voice in their own words, the editing notes about hooks, the saved hook look, and the company hook rules. Call it before writing any hook. Read only.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       video: "what the video is about, or its script line (optional)",
@@ -74,7 +74,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => calendarSummary(deps.calendar(), args),
   },
   calendar_read: {
-    does: "A client's Calendar cards one by one: date, name, stage (waiting, scheduled or live), video status, caption status and the caption text, soonest first, so you can see what is planned to post and when. Also lists the client's placeholders (with their ids) and day labels for the same date range. Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    does: "A client's Calendar cards one by one: date, name, stage (waiting, scheduled or live), video status, caption status and the caption text, soonest first, so you can see what is planned to post and when. Also lists the client's placeholders (with their ids) and day labels for the same date range. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
       client: "the client's name as SyncView shows it (required)",
       show: "\"upcoming\" (today on, undated last; the default), \"past\" (before today, newest first) or \"all\" (optional)",
@@ -137,13 +137,17 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await calendarTrialOnly(deps.calendarTrial(), args), null, 2),
   },
   work_items: {
-    does: "List a client's SyncView work items (the video, thumbnail and other parts behind its cards) with their ids, status, who each is assigned to and due date, plus the people who can be assigned and the status names. Use it to find the ids card_edit needs. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
+    does: "Find SyncView work items (the videos, thumbnails and other parts behind the cards): one client's, or across every client what is on one person's plate or sits at one status. Gives each item's id (card_edit needs it), batch, status, who it is assigned to, due date, finished file and link. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
-      client: "the client's name as SyncView shows it (required)",
-      status: "only items at this status, e.g. \"Tweaks needed\" (optional)",
+      client: "the client's name as SyncView shows it (leave it out to look across every client, with assignee or status)",
       assignee: "only items assigned to this person, or \"unassigned\" (optional)",
+      status: "only items at this status, e.g. \"Tweaks needed\" (optional)",
+      batch: "only this batch, by words from its name or date (e.g. \"19 Oct\"), or \"latest\" (optional)",
+      videos: "only these video or thumbnail numbers, e.g. [3, 4] (optional)",
+      search: "only items with these words in the title (optional)",
       kind: "video, thumbnail and so on (optional)",
       team: "only this team's items (optional)",
+      open: "true leaves out finished work (approved, scheduled, posted); that is already so across every client, where false includes it (optional)",
       limit: "how many to list (optional, default 40, most 100)",
       offset: "start after this many matches, to get the next page (optional)",
     },
@@ -153,7 +157,7 @@ export const STUDIO_ACTIONS = {
     does: "Change SyncView work items: who they are assigned to (or \"unassigned\"), status, due date, name, brief, labels, and links (finished file, raw footage folder, delivery folder). Up to 25 items a call, any mix of changes per item. The first call only previews old and new values and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own writer, so its rules still apply (for example the person's role must fit the work). Each saved item comes back with an undo list that puts the old values back. Not for comments, creating cards, or archiving. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
       client: "the client's name as SyncView shows it (required)",
-      changes: "a list of { id, assignee, status, due, title, description, labels, links } (required, up to 25): id from work_items; give only what you change. title is the NAME part: for a numbered item like \"Video 3\", title \"final\" makes \"Video 3 \u2014 final\" (empty clears the name). assignee is a name or \"unassigned\"; status is a name like \"In progress\" or \"Tweaks needed\"; due is like 2026-12-24 or \"clear\"; labels is { add: [names], remove: [names] } or { set: [names] }; links is { final_file, raw_footage, delivery_folder } with a https address or \"clear\" (the two folders are shared by every part of the post)",
+      changes: "a list of { id, assignee, status, due, title, description, labels, links } (required, up to 25): id from work_items; give only what you change. title is the NAME part: for a numbered item like \"Video 3\", title \"final\" makes \"Video 3 \u2014 final\" (empty clears the name). assignee is a name or \"unassigned\"; status is a name like \"In progress\" or \"Tweaks needed\"; due is like 2026-12-24 or \"clear\"; labels is { add: [names], remove: [names] } or { set: [names] }; links is { final_file, raw_footage, delivery_folder } with a https address or \"clear\" (the two folders are shared by every part of the post; final_file can be swapped, never emptied)",
       confirm: "true to save, with check (optional; leave out to preview)",
       check: "the check code from the preview, needed with confirm (optional)",
     },
@@ -238,7 +242,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await graphicKitUndo(deps.graphicKit(), args), null, 2),
   },
   review_queue: {
-    does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
       client: "only this client (optional)",
       stage: "\"alfred\" for the cards the SMM sent to Alfred Review (what Alfred works from); leave out for the cards waiting on Kasper (optional)",
@@ -508,22 +512,51 @@ export function actionArgs(raw) {
   return {};
 }
 
-export function actionList() {
-  return ACTION_NAMES.map((n) => {
-    const a = STUDIO_ACTIONS[n];
-    return `- ${n}: ${a.does}\n  args: ${Object.entries(a.args).map(([k, v]) => `${k} (${v})`).join("; ")}`;
-  }).join("\n");
+// Everything about one action: what it does and each argument.
+export function actionHelp(n) {
+  const a = STUDIO_ACTIONS[n];
+  const args = Object.entries(a.args);
+  return `${n}: ${a.does}\n  args: ${args.length ? args.map(([k, v]) => `${k} (${v})`).join("; ") : "none"}`;
 }
 
-export const TOOL_DESCRIPTION = "One tool for the Synchro video studio's features: pass action (which feature) and args (its arguments). New studio features are added here as actions, so no tool list refresh is needed. Actions:\n" + actionList() + "\nAn unknown action answers with this list.";
+export function actionList() {
+  return ACTION_NAMES.map((n) => `- ${actionHelp(n)}`).join("\n");
+}
+
+// Claude is shown only about the first 16,384 characters of a tool's description. The full list is over 34,000, so every
+// Frame.io, vault, trial and tool action sat past the cut and was called blind (21 Dec 2026). The description now
+// has one short line per action, with its argument names (* = required); the "help" action gives the rest.
+export const DESCRIPTION_MAX = 14000;
+const LINE_MAX = 130;
+export function shortLine(n) {
+  const a = STUDIO_ACTIONS[n];
+  const whole = a.does.split(/(?<=[^.]{12}\.)\s/)[0].replace(/\.$/, "");
+  const head = whole.split(/:\s/)[0];
+  const first = head.length >= 30 ? head : whole; // "Client Vault: ..." alone would say nothing
+  const does = first.length > LINE_MAX ? first.slice(0, LINE_MAX).replace(/[\s,(]+\S*$/, "") + "..." : first;
+  const args = Object.entries(a.args).map(([k, v]) => k + (/\(required/.test(v) || /\(.*required\b/.test(v) && !/optional/.test(v) ? "*" : ""));
+  return `- ${n}(${args.join(", ")}): ${does}`;
+}
+
+export const TOOL_DESCRIPTION = "One tool for the Synchro video studio, SyncView cards, calendars, Frame.io and the client Vault: pass action (which feature) and args (its arguments). New studio features are added here as actions, so no tool list refresh is needed. "
+  + "Before the first use of an action in a chat, call action \"help\" with args { about: \"<action>\" } to read exactly what it does, its rules and its arguments. "
+  + "Everyday SyncView work: find cards with work_items, change them with card_edit (assign, status, due date, name, brief, labels, links; preview first, undo after), read notes and tweaks with review_notes, upload finished videos with frame_plan then frame_upload.\n"
+  + "Actions (argument names in brackets, * = required):\n" + ACTION_NAMES.map(shortLine).join("\n") + "\nAn unknown action answers with the full list.";
+
+// A refusal for a missing argument also says what the action takes, so the next call is right.
+const withArgsHelp = (name, out) => (typeof out === "string" && /^Give /.test(out) ? `${out}\n\nHow to call it:\n${actionHelp(name)}` : out);
 
 export async function studioAction(deps, rawAction, rawArgs) {
   const name = actionName(rawAction);
   const args = actionArgs(rawArgs);
   if (!name) return `Give an action. Studio actions:\n${actionList()}`;
+  if (name === "help") {
+    const asked = [args.about, args.action].flat().map(actionName).filter((n) => Object.prototype.hasOwnProperty.call(STUDIO_ACTIONS, n));
+    return asked.length ? asked.map(actionHelp).join("\n\n") : `Studio actions:\n${actionList()}`;
+  }
   const action = Object.prototype.hasOwnProperty.call(STUDIO_ACTIONS, name) ? STUDIO_ACTIONS[name] : null;
   if (!action) return `Unknown studio action "${String(rawAction).trim().slice(0, 60)}". Studio actions:\n${actionList()}`;
-  return await action.run(deps, args, name);
+  return withArgsHelp(name, await action.run(deps, args, name));
 }
 
 // save_gaps: the gate and the read come from index.ts (deps.gaps: allowed(), rows(sinceIso)); the sorting is savegaps.mjs.
