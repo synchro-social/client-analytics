@@ -63,6 +63,7 @@
     "higgsfield-frame-access.js",
     "higgsfield-oauth.js",
     "higgsfield-private-ip.js",
+    "higgsfield-storage-report.js",
     "higgsfield-vault.js",
     "higgsfield-vault-activity.js",
     "higgsfield-video-cards.js",
@@ -2794,6 +2795,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright with Chromium and WebKit; every backend call answered locally, no hosted credentials and no live data. Kasper's Scrap clip in the top bar of his Review Session: the first press arms it in place and writes nothing, a second within four seconds writes one team-only note 'Kasper scrapped this clip.' on the video and sets video, thumbnail and caption to N/A (no Tweaks Needed), left alone it disarms, keyboard works; never on the client page or the SMM Review tab.",
       "reproduce": "node test/review-stage-kasper-scrap-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "review-stage-client-scrap-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally, no hosted credentials and no live data. The client's Scrap clip: top right of the Review board card and of each Sheet card; one press opens a confirm box and writes nothing, Cancel leaves the card, Yes writes one row (video, thumbnail and caption N/A, plus the note 'Client scrapped this clip.'); a refused save puts the card back; never on Kasper's page.",
+      "reproduce": "node test/review-stage-client-scrap-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

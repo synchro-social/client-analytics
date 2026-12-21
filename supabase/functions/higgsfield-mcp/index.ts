@@ -47,6 +47,7 @@ import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from 
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
+import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
@@ -1602,7 +1603,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1755,6 +1756,35 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
       who,
     }, name, rawArgs);
   } catch { /* quiet */ }
+}
+
+// Storage report (storagereport.mjs): read only. The Monday note goes to the owner's own Slack DM, only from the
+// scheduled call, which carries the same key as the daily vault check.
+const STORAGE_NOTE_TO = "U0ACW93FS30";
+function storageDeps() {
+  return {
+    data: async () => {
+      const { data, error } = await db().rpc("vault_storage_report");
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    keyOk: async (k: string) => {
+      const { data, error } = await db().rpc("vault_watch_key_ok", { k });
+      return !error && data === true;
+    },
+    send: async (text: string) => {
+      const token = Deno.env.get("SLACK_BOT_TOKEN");
+      if (!token) return "no_token";
+      const res = await fetch("https://slack.com/api/chat.postMessage", {
+        method: "POST",
+        headers: { "content-type": "application/json; charset=utf-8", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ channel: STORAGE_NOTE_TO, text }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const out = await res.json().catch(() => ({}));
+      return out.ok ? "sent" : String(out.error ?? res.status);
+    },
+  };
 }
 
 // The Client Vault is its own edge function; it checks the caller's own pass, so the pass goes on (never a service key).
@@ -2688,6 +2718,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const reqUrl = new URL(req.url);
   const sub = reqUrl.pathname.replace(/^.*?\/higgsfield-mcp/, "").replace(/\/+$/, "");
+  if (sub === "/storage-note" && req.method === "POST") {
+    const asked = await req.json().catch(() => ({}));
+    const out = await storageNote(storageDeps(), req.headers.get("x-vault-watch-key") || "", asked);
+    return new Response(JSON.stringify(out.body), { status: out.status, headers: { "content-type": "application/json" } });
+  }
   if (sub) {
     const handled = await OAUTH.handle(req, sub, reqUrl);
     if (handled) {
