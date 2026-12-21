@@ -194,6 +194,8 @@ function laneRed(o: Row): boolean {
     { id: "card-posted", client: CLIENT, status: "Posted", graphic_status: "Posted", posted_at: "2026-11-01T00:00:00Z", thumbnail_url: link(FILE_A) },
     { id: "card-live", client: CLIENT, status: "In Progress", graphic_status: "Client Approval", posted_at: null, thumbnail_url: link(FILE_B) },
   ];
+  // Many live-looking cards that carry no watched thumbnail must not crowd out the real ones.
+  for (let i = 0; i < 3100; i++) db.t.calendar_posts.unshift({ id: "filler-" + i, client: CLIENT, status: "In Progress", graphic_status: "In Progress", posted_at: null });
   const watch = (id: string, source: string, fileId: string) => ({
     id, surface: "calendar", client: CLIENT, source_id: source, reason: "continuous_watch", status: "pending", error: null,
     thumbnail_url: link(fileId), drive_file_id: fileId, baseline_storage_path: null, last_checked_at: null,

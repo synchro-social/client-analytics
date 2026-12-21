@@ -796,9 +796,9 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
   });
   if (backfillError) throw new Error("continuous watch backfill failed");
 
-  const watchQuery = () => {
+  const watchQuery = (columns = "*") => {
     let q = input.supabase.from("thumbnail_media_revisions")
-      .select("*")
+      .select(columns)
       .eq("status", "pending")
       .eq("reason", CONTINUOUS_REASON)
       .order("last_checked_at", { ascending: true, nullsFirst: true })
@@ -816,45 +816,53 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
     /* Cards still in play (not posted) are watched first. About three quarters of
      * the watched cards are long posted, and checking them as often as a card in
      * review made every live card wait about an hour between looks. Posted cards
-     * are only looked at when no live card is due. */
-    let activeQuery = input.supabase.from("calendar_posts")
-      .select("id")
-      .is("posted_at", null)
-      .or("graphic_status.is.null,graphic_status.neq.Posted")
-      .limit(3000);
-    if (input.client) activeQuery = activeQuery.eq("client", input.client);
-    const { data: activeData, error: activeError } = await activeQuery;
-    if (activeError) throw activeError;
-    const activeIds = (Array.isArray(activeData) ? activeData as JsonMap[] : []).map((r) => clean(r.id)).filter(Boolean);
-    const picked: JsonMap[] = [];
-    for (let i = 0; i < activeIds.length; i += 100) {
-      const { data: chunk, error: chunkError } = await watchQuery()
-        .eq("surface", "calendar")
-        .in("source_id", activeIds.slice(i, i + 100))
-        .limit(limit);
-      if (chunkError) throw chunkError;
-      if (Array.isArray(chunk)) picked.push(...chunk as JsonMap[]);
+     * are only looked at when no live card is due. The calendar holds far more
+     * cards than are watched, so the live set is found from the watched rows
+     * (about a thousand), never from the whole calendar. */
+    const { data: watchedData, error: watchedError } = await watchQuery("id,source_id,last_checked_at,requested_at")
+      .eq("surface", "calendar")
+      .limit(5000);
+    if (watchedError) throw watchedError;
+    const watched = Array.isArray(watchedData) ? watchedData as JsonMap[] : [];
+    const settled = new Set<string>();
+    const known = new Set<string>();
+    for (let i = 0; i < watched.length; i += 100) {
+      const ids = watched.slice(i, i + 100).map((r) => clean(r.source_id)).filter(Boolean);
+      if (!ids.length) continue;
+      const { data: cards, error: cardsError } = await input.supabase.from("calendar_posts")
+        .select("id,posted_at,graphic_status")
+        .in("id", ids);
+      if (cardsError) throw cardsError;
+      for (const c of (Array.isArray(cards) ? cards as JsonMap[] : [])) {
+        const id = clean(c.id);
+        known.add(id);
+        if (clean(c.posted_at) || clean(c.graphic_status) === "Posted") settled.add(id);
+      }
     }
-    const when = (r: JsonMap) => r.last_checked_at ? Date.parse(clean(r.last_checked_at)) : 0;
-    picked.sort((a, b) => when(a) - when(b));
-    rows = picked.slice(0, limit);
+    const isLive = (r: JsonMap) => known.has(clean(r.source_id)) && !settled.has(clean(r.source_id));
+    // `watched` is already oldest-looked-at first (the query's order).
+    const chosen = watched.filter(isLive).slice(0, limit);
+    // Nothing live is due: spend the run on the oldest posted cards instead.
+    if (chosen.length < limit) {
+      const have = new Set(chosen.map((r) => clean(r.id)));
+      for (const r of watched) {
+        if (chosen.length >= limit) break;
+        if (!have.has(clean(r.id))) chosen.push(r);
+      }
+    }
+    if (chosen.length) {
+      const { data: full, error: fullError } = await input.supabase.from("thumbnail_media_revisions")
+        .select("*")
+        .in("id", chosen.map((r) => clean(r.id)));
+      if (fullError) throw fullError;
+      const byId = new Map((Array.isArray(full) ? full as JsonMap[] : []).map((r) => [clean(r.id), r]));
+      rows = chosen.map((r) => byId.get(clean(r.id))).filter((r): r is JsonMap => !!r);
+    }
     // A few Samples cards ride along each run; they are not covered by the list above.
     if (!input.surface) {
       const { data: samples, error: samplesError } = await watchQuery().eq("surface", "samples").limit(3);
       if (samplesError) throw samplesError;
       if (Array.isArray(samples)) rows.push(...samples as JsonMap[]);
-    }
-    // Nothing live is due: spend the run on the oldest posted cards instead.
-    if (rows.length < limit) {
-      const { data: rest, error: restError } = await watchQuery()
-        .eq("surface", "calendar")
-        .limit(limit);
-      if (restError) throw restError;
-      const have = new Set(rows.map((r) => clean(r.id)));
-      for (const r of (Array.isArray(rest) ? rest as JsonMap[] : [])) {
-        if (rows.length >= limit) break;
-        if (!have.has(clean(r.id))) rows.push(r);
-      }
     }
   } else {
     let query = watchQuery().limit(limit);
@@ -864,6 +872,7 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
     if (error) throw error;
     rows = Array.isArray(data) ? data as JsonMap[] : [];
   }
+
   const out = { checked: 0, changed: 0, unchanged: 0, failed: 0, skipped: 0,
     missing_source: 0, missing_source_new: 0, items: [] as JsonMap[] };
   const activeClients = new Map<string, boolean>();
