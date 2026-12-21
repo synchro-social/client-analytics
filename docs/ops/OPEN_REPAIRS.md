@@ -38308,3 +38308,8 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 ## 840. [2026-12-21 UTC, branch] Scrap clip on the client's Month and Week
 
 - Follows 839. On a client's Month and Week a small bin shows when the mouse is over a card, and the box a card opens has Scrap clip at the bottom, so it works on phones too. Both use 839's question, note and save, and the card leaves Month and Week once it is scrapped. Same limits as 839: not on Scheduled, Posted or trial-version cards.
+
+## 841. [2026-12-21 UTC, branch] Staff usage log
+
+- Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
+- Known limits: a trial version card's own status picks, `/hub`, `/team` and the inner views of Leads are not counted.

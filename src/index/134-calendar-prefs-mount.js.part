@@ -1,3 +1,4 @@
+import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerClose, svLayerKeys, svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
@@ -596,6 +597,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
            18 Nov 2026, finding 11). */
         const focusNeedsSheet = !!(_calFocusRequest && (_calFocusRequest.cardId || _calFocusRequest.identifier || _calFocusRequest.nativeId));
         calState.view = focusNeedsSheet ? 'organizer' : _calResolveInitialView(prefs.view);
+        svUsageOpen('calendar', calState.view);
         calState.zoom = _calNormZoom(prefs.zoom);
         if (calState.view === 'month') _calMonthRevealToday();
         _calLoadClientFilters(initial);
