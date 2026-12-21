@@ -45,14 +45,14 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
     post: async (body) => {
       posts.push(body);
       if (refuse && body.operation === refuse) return { status: 403, json: { ok: false, error: 'assignee_role_incompatible' } };
-      if (body.entity === 'batch') { assert.strictEqual(body.expected_updated_at, batch.updated_at); batch.updated_at = 'bu' + (++clock); batch[body.slot === 'raw_footage' ? 'footage_folder_url' : 'delivery_folder_url'] = body.url; return { status: 200, json: { ok: true, native_committed: true, batch: {} } }; }
+      if (body.entity === 'batch') { assert.strictEqual(body.expected_updated_at, batch.updated_at); batch.updated_at = 'bu' + (++clock); batch[body.slot === 'raw_footage' ? 'footage_folder_url' : 'delivery_folder_url'] = body.url; return { status: 200, json: { ok: true, native_committed: true, batch: { id: batch.id, updated_at: batch.updated_at } } }; }
       const r = rows[body.id];
       assert.strictEqual(body.expected_updated_at, r.updated_at, 'each write carries the current version');
       assert.strictEqual(body.surface, 'production'); assert.strictEqual(body.client_slug, 'testclient');
       if (body.operation === 'assignee') r.assignee_id = body.assignee_id || null;
       if (body.operation === 'status') { assert.strictEqual(body.expected_status, r.status); r.status = body.status; }
       if (body.operation === 'due') r.due_date = body.due_date || null;
-      if (body.operation === 'title') r.title = body.name;
+      if (body.operation === 'title') r.title = body.name.trim() ? 'Video 3 \u2014 ' + body.name.trim() : 'Video 3';
       if (body.operation === 'description') r.brief = body.description;
       if (body.operation === 'attachment') r.file_url = body.file_url;
       r.updated_at = 'u' + (++clock);
@@ -102,7 +102,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
 
   // Preview saves nothing, says old -> new, warns on Tweaks needed.
   const changes = [
-    { id: 'v1', assignee: 'unassigned', status: 'Tweaks needed', due: '2026-12-24', title: 'Video 3 final', description: 'New brief', labels: { add: ['Reshoot'], remove: ['Urgent'] }, links: { final_file: 'https://example.com/new', raw_footage: 'https://example.com/raw' } },
+    { id: 'v1', assignee: 'unassigned', status: 'Tweaks needed', due: '2026-12-24', title: 'final', description: 'New brief', labels: { add: ['Reshoot'], remove: ['Urgent'] }, links: { final_file: 'https://example.com/new', raw_footage: 'https://example.com/raw', delivery_folder: 'https://example.com/delivered' } },
     { id: 'v2', assignee: 'Alex' },
     { id: 't1', assignee: 'Robin Vale' },
   ];
@@ -110,7 +110,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.strictEqual(pv.saved, false); assert.ok(pv.check && /repeat the same call/.test(pv.next));
   assert.strictEqual(posts.length, 0, 'a preview writes nothing');
   const l1 = pv.preview[0].changes.join(' | ');
-  assert.ok(/Assigned to: Alex Rivera -> Unassigned/.test(l1) && /Status: In progress -> Tweaks needed/.test(l1) && /Due: 2026-12-20 -> 2026-12-24/.test(l1) && /Labels: Urgent -> Reshoot/.test(l1) && /Raw footage folder: none/.test(l1));
+  assert.ok(/Title: "Video 3" -> "Video 3 \u2014 final"/.test(l1) && /Assigned to: Alex Rivera -> Unassigned/.test(l1) && /Status: In progress -> Tweaks needed/.test(l1) && /Due: 2026-12-20 -> 2026-12-24/.test(l1) && /Labels: Urgent -> Reshoot/.test(l1) && /Raw footage folder: none/.test(l1));
   assert.ok(/Edit Bot/.test(pv.preview[0].warning));
 
   // Saving needs the check code, and refuses a stale one.
@@ -127,7 +127,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const ok = await m.cardEdit(d, { client: 'test', changes, confirm: true, check: stalePreview.check });
   assert.strictEqual(ok.saved, true, JSON.stringify(ok)); assert.strictEqual(ok.items_saved, 3);
   const ops = posts.filter((p) => p.id === 'v1' || p.entity === 'batch').map((p) => p.operation);
-  assert.deepStrictEqual(ops, ['assignee', 'status', 'due', 'title', 'description', 'labels', 'attachment', 'batch_asset']);
+  assert.deepStrictEqual(ops, ['assignee', 'status', 'due', 'title', 'description', 'labels', 'attachment', 'batch_asset', 'batch_asset']);
   const unassign = posts.find((p) => p.operation === 'assignee' && p.id === 'v1');
   assert.strictEqual(unassign.assignee_id, '', 'unassign sends an empty assignee');
   const lab = posts.find((p) => p.operation === 'labels'); assert.deepStrictEqual(lab.label_ids.sort(), ['l2']); assert.strictEqual(lab.catalog_version, 'cv1');
@@ -140,7 +140,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   // Undo puts the old values back.
   assert.ok(ok.undo && ok.undo.changes.length === 3);
   const u1 = ok.undo.changes.find((c) => c.id === 'v1');
-  assert.strictEqual(u1.assignee, 'Alex Rivera'); assert.strictEqual(u1.status, 'in_progress'); assert.strictEqual(u1.due, '2026-12-20'); assert.strictEqual(u1.title, 'Video 3'); assert.strictEqual(u1.description, 'Old brief'); assert.deepStrictEqual(u1.labels, { set: ['Urgent'] });
+  assert.strictEqual(u1.assignee, 'Alex Rivera'); assert.strictEqual(u1.status, 'in_progress'); assert.strictEqual(u1.due, '2026-12-20'); assert.strictEqual(u1.title, ''); assert.strictEqual(u1.description, 'Old brief'); assert.deepStrictEqual(u1.labels, { set: ['Urgent'] });
   const upv = await m.cardEdit(d, { client: 'test', changes: ok.undo.changes });
   const undone = await m.cardEdit(d, { client: 'test', changes: ok.undo.changes, confirm: true, check: upv.check });
   assert.strictEqual(undone.saved, true, JSON.stringify(undone));

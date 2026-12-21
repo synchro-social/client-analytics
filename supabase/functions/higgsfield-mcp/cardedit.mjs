@@ -28,6 +28,7 @@
 //   id()                -> a short random id
 //   record(row)         -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
 import { checkCode } from "./calendaredit.mjs";
+import { nameOfTitle, renameTitle } from "../_shared/title-name-rule.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 export const MAX_ITEMS = 25;
@@ -153,12 +154,14 @@ async function planItem(deps, ask, members) {
     }
   }
   if (ask.title !== undefined) {
-    const t = clean(ask.title);
-    if (!t || t.length > MAX_TITLE) return { id, error: `the new title must be 1 to ${MAX_TITLE} characters` };
-    if (t !== clean(row.title)) {
-      steps.push({ op: "title", set: { name: t } });
-      lines.push(`Title: "${cut(row.title, 80)}" -> "${cut(t, 80)}"`);
-      undo.title = clean(row.title);
+    // production-write takes the NAME part and builds the title (Video 3 + "final" = "Video 3 \u2014 final"), by the shared
+    // rule: we preview the title it will make, and the undo sends the old name back (empty for a bare "Video 3").
+    const r = renameTitle(row.title, ask.title);
+    if (!r.ok) return { id, error: `that name cannot be used (${r.reason})` };
+    if (r.changed) {
+      steps.push({ op: "title", set: { name: String(ask.title) } });
+      lines.push(`Title: "${cut(row.title, 80)}" -> "${cut(r.title, 80)}"`);
+      undo.title = nameOfTitle(row.title);
     }
   }
   if (ask.description !== undefined) {
@@ -267,12 +270,13 @@ export async function cardEdit(deps, args) {
   const results = [];
   let okItems = 0;
   const undoList = [];
+  const batchClock = new Map(); // the latest version of each post folder row, so two folder writes do not conflict with each other
   for (const p of real) {
     const out = { id: p.id, title: cut(p.row.title, 80), steps: [], saved: true };
     let updated = clean(p.row.updated_at);
     for (const s of p.steps) {
       const body = s.op === "batch_asset"
-        ? { operation: "batch_asset", surface: "production", entity: "batch", id: s.target, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: s.batchUpdated, ...s.set }
+        ? { operation: "batch_asset", surface: "production", entity: "batch", id: s.target, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: batchClock.get(s.target) || s.batchUpdated, ...s.set }
         : { operation: s.op, surface: "production", entity: "deliverable", id: p.id, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: updated, ...(s.expected_status ? { expected_status: s.expected_status } : {}), ...s.set };
       let r;
       try { r = await deps.post(body); } catch (e) { r = { status: 0, json: { error: clean(e && e.message) || "no answer" } }; }
@@ -280,6 +284,12 @@ export async function cardEdit(deps, args) {
       const ok = r && r.status >= 200 && r.status < 300 && j.ok === true && j.native_committed === true;
       out.steps.push({ change: s.op === "batch_asset" ? s.set.slot : s.op, ok, ...(ok ? {} : { error: why(j) }) });
       if (!ok) { out.saved = false; out.stopped = "The later changes for this item were not tried."; break; }
+      if (s.op === "batch_asset") {
+        let t = clean(j.batch && j.batch.updated_at);
+        if (!t) { const b = await deps.batch(s.target); t = clean(b && b.updated_at); }
+        if (t) batchClock.set(s.target, t);
+        continue;
+      }
       if (j.row && clean(j.row.updated_at)) updated = clean(j.row.updated_at);
       else { const again = await deps.item(p.id); if (again) updated = clean(again.updated_at); }
     }
