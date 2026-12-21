@@ -1579,7 +1579,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<span class="prod-check' + (selected ? ' on' : '') + '" data-prod-row-check="' + _calEscAttr(k.id) + '" onclick="event.stopPropagation(); _prodToggleRowSelection(' + _jsAttrArg(k.id) + ', false, event)" aria-hidden="true"></span>'
                 + _prodStatusIcon(k.status, k.id)
                 + '<span class="prod-title"' + _prodTitleAttrs(title) + '><b>' + _calEsc(title) + '</b></span>'
-                + '<span class="prod-spacer"></span>'
+                + svTrialProdRowWords(k) + '<span class="prod-spacer"></span>'
                 + _prodTtRowChipHTML(k)
                 + _prodProjectChipHTML(k)
                 /* The file pill, next to the project and due-date pills the
@@ -1627,7 +1627,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + _prodStatusIcon(d.status, d.id)
                 + _prodIssueIdHTML(d)
                 + '<span class="prod-title prod-project-issue-title"' + _prodTitleAttrs(parent ? title + ' › ' + (parent.title || '') : title) + '><b>' + _calEsc(title) + '</b>' + (parent ? '<span class="prod-parent-title">' + _calEsc(parent.title || '') + '</span>' : '') + '</span>'
-                + _prodAttributionChipOnlyHTML(d) + '<span class="prod-spacer"></span>'
+                + _prodAttributionChipOnlyHTML(d) + svTrialProdRowWords(d) + '<span class="prod-spacer"></span>'
                 + (d.due ? '<span class="prod-due' + (_prodRowOverdue(d) ? ' over' : '') + '"' + dueWriteAttrs + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + _calEsc(d.due) + '</span>' : '<span class="prod-due optional" data-prod-empty-due="label"' + dueWriteAttrs + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '<span>Add date</span></span>')
                 + '<span class="prod-assign-hot" data-prod-assign="' + _calEscAttr(d.id) + '"' + assigneeWriteAttrs + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '</span>'
                 + (d.created ? '<span class="prod-created optional" data-prod-tip="Created ' + _calEscAttr(_prodFmtDateFull(d.createdRaw)) + '">' + _calEsc(d.created) + '</span>' : '<span class="prod-created optional"></span>') + '</div>';

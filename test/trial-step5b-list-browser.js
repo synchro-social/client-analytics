@@ -148,8 +148,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     page = await open(w, h, 'del_gra_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     p = await props(page);
-    ok(p.label === 'Trial · 4 versions' && p.words === 'A · Approved / B · Tweaks Needed / C · Trial / D · Approved',
-      `${label}: the thumbnail sub-issue's Status shows each version's thumbnail status (${p.words})`);
+    ok(p.label === 'Trial · 4 versions' && p.words === 'A · Approved / B · Tweaks Needed / C · Trial',
+      `${label}: the thumbnail sub-issue's Status shows each thumbnail's status, D shares Version A's and is not a thumbnail of its own (${p.words})`);
     ok(!(await wide(page)), `${label}: no sideways scroll on the issue page`);
     await page.close();
     // After a winner the line is gone: an ordinary work item.

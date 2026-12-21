@@ -11,7 +11,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { svTrialListSharedMany } from './189-trial-reels-card.js';
+import { _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
@@ -357,50 +357,61 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const [clients, open, done, review] = await Promise.all([clientsP,
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(['todo', 'in_progress', 'tweak'])),
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
-            // A trial reels card waiting on a reviewer can hold a version asked to change (_tdyTrialAsks).
-            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&team=eq.video&origin=eq.calendar&status=' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])).catch(() => [])
+            // A trial card past the editor can hold a version that was sent back (_tdyTrialAsks).
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&origin=eq.calendar&status=' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled'])).catch(() => [])
         ]);
-        const parents = await _tdyParentIds(open.filter(r => r.status === 'tweak' || _tdyFresh(r)).concat(done, review || []));
         const names = {};
         clients.forEach(c => { names[c.slug] = c.display_name || c.slug; });
         const test = new Set(clients.filter(c => String(c.kind || '').toLowerCase() === 'test').map(c => c.slug));
-        const real = r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)) && !test.has(r.client_slug);
+        const [parents, trial] = await Promise.all([_tdyParentIds(open.filter(r => r.status === 'tweak' || _tdyFresh(r)).concat(done, review || [])),
+            _tdyTrialAsks(open.concat(review || []), test).catch(() => [])]);
+        const child = r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)), real = r => child(r) && !test.has(r.client_slug);
         const urgent = new Set();
         // The test client's v2 trial cards pass (plan step 1b, the test-client bypass): their asks are listed on Today too.
-        const asks = await _tdyTrialAsks((review || []).filter(r => real(r) || (test.has(r.client_slug) && !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)))), test).catch(() => []);
-        const ids = open.filter(real).concat(asks).map(r => r.id);
+        const asks = new Map(trial.filter(child).map(r => [r.id, r]));
+        const list = open.filter(r => real(r) && (r.status === 'tweak' || _tdyFresh(r)) && !asks.has(r.id)).concat([...asks.values()].filter(r => r.trialAsk.length));
+        const listed = new Set(list.map(r => r.id)), ids = [...listed];
         const pages = [];
         for (let i = 0; i < ids.length; i += 100) pages.push(_tdyRest('deliverables', 'select=id,priority&id=' + _tdyIn(ids.slice(i, i + 100))));
         (await Promise.all(pages)).forEach(rows => rows.forEach(r => { if (Number(r.priority) === 1) urgent.add(r.id); }));
-        return { names, open: open.filter(r => real(r) && (r.status === 'tweak' || _tdyFresh(r))).concat(asks), done: done.filter(real), urgent: [...urgent] };
+        return { names, open: list, done: done.filter(r => real(r) && !listed.has(r.id)), urgent: [...urgent] };
     }
-    /* Trial reels (OPEN_REPAIRS 587, the owner's choice (a)): a change asked on one version keeps the card in its review
-       stage while other versions still wait for that reviewer, so the video sub-issue keeps its review status and the
-       tweak list above never sees it. The version itself is "change asked" in trial-reels until its new cut is in: such
-       a sub-issue is the editor's work, listed with the tweaks ("changes asked on Video B"). Only clients trial reels is
-       on for are asked, with one list read each; a failed read leaves them out, Today never breaks over it. */
+    /* What a trial asks of its editor or designer (the owner's choice (a), OPEN_REPAIRS 587; trial version card step 5b).
+       Every version has its own statuses, so one can wait for a new cut while the sub-issue itself stands at a review
+       step, or at Approved or Scheduled when it was sent back later. Such a sub-issue is work: it is listed with the
+       tweaks, and every row of a trial says which versions ("changes asked on Version B"). A version the trial bot made
+       is the bot's to fix: a sub-issue that waits only on the bot comes back with no version named, and the list leaves
+       it out. One list_many read for the clients trial reels is on for; a failed read changes nothing, Today never
+       breaks over it. */
     async function _tdyTrialAsks(rows, test) {
-        const cal = (rows || []).filter(r => r.team === 'video' && r.origin === 'calendar' && r.card_id);
+        const cal = (rows || []).filter(r => ['video', 'graphics'].includes(r.team) && r.origin === 'calendar' && r.card_id);
         if (!cal.length) return [];
         await Promise.race([Promise.resolve(svRsFlagsReady()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
         const slugs = [...new Set(cal.map(r => r.client_slug))].filter(s => svTrialReelsOn(s));
-        const by = {};
         // One list_many read for every such client, not one read each (OPEN_REPAIRS 631).
         const lists = await svTrialListSharedMany(slugs, true).catch(() => ({}));
-        slugs.forEach(s => { by[s] = (lists[s] && lists[s].cards) || {}; });
         return cal.map(r => {
-            const card = (by[r.client_slug] || {})[r.card_id];
+            const card = ((lists[r.client_slug] && lists[r.client_slug].cards) || {})[r.card_id], v2 = !!card && card.rules === 'v2';
             // A test client's card is listed only when it is a v2 trial card (the bypass above).
-            if (test && test.has(r.client_slug) && !(card && card.rules === 'v2')) return null;
-            // Trial version card step 5b: on a v2 card the editor's list reads by part: a version whose own video part
-            // waits for a fix (a thumbnail or caption change is not the editor's), On trial included.
-            const v2 = !!(card && card.rules === 'v2');
-            const asked = card && card.enabled ? (card.versions || []).filter(v => v2
-                ? !['winner', 'lost', 'dropped'].includes(v.status) && ((v.part_words && v.part_words.video) || (v.parts && v.parts.video)) === 'Tweaks Needed'
-                : v.status === 'change asked').map(v => v.letter) : [];
-            return asked.length ? Object.assign({}, r, { status: 'tweak', trialAsk: asked, trialWord: v2 ? 'Version' : 'Video' }) : null;
+            if (!card || !card.enabled || (test && test.has(r.client_slug) && !v2)) return null;
+            const part = r.team === 'video' ? 'video' : 'thumbnail', opened = ['todo', 'in_progress', 'tweak'].includes(r.status);
+            const live = (card.versions || []).filter(v => !['winner', 'lost', 'dropped', 'no clear winner'].includes(v.status));
+            const asked = !v2 ? live.filter(v => part === 'video' && v.status === 'change asked')
+                : live.filter(v => !_trlInherits(card, v, part) && _trlPartWord(v, part) === 'Tweaks Needed');
+            const own = asked.filter(v => !(v.made_by && v.made_by.bot)).map(v => v.letter);
+            // Only the bot has work left here: not when another version of an open sub-issue is still being made.
+            if (!own.length && !(asked.length && opened && !live.some(v => _trlPartWord(v, part) === 'In Progress'))) return null;
+            // A sub-issue its editor moved to To Do or In Progress keeps that place; the row names the version all the same.
+            return Object.assign({}, r, opened ? {} : { status: 'tweak' }, { trialAsk: own, trialWord: v2 ? 'Version' : 'Video' });
         }).filter(Boolean);
     }
+    // "changes asked", and on a trial which versions.
+    function _tdyAsked(r) {
+        const l = r.trialAsk || [];
+        if (!l.length) return r.status === 'tweak' ? ' · changes asked' : '';
+        return _calEsc(' · changes asked on ' + _tdyLetters(l, r.trialWord));
+    }
+    const _tdyLetters = (l, word) => word + (l.length > 1 ? 's ' + l.slice(0, -1).join(', ') + ' and ' : ' ') + l[l.length - 1];
 
     /* Trial version card, step 1b (plan 2.2): on a card trial-reels reads as rules 'v2', the SMM's "To approve" follows
        the versions, not the work item's status. A version waiting on the SMM lists its card's video work item whatever
@@ -433,14 +444,17 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const lists = await svTrialListSharedMany(on, false).catch(() => ({}));
         // A card id belongs to one client: every set below is keyed by client and card (Codex on #2651).
         const key = (slug, id) => slug + '|' + id;
-        const v2 = new Set(), waits = new Set();
+        const v2 = new Set(), waits = new Map();   // the v2 cards; which versions of each wait on the SMM, in words
         on.forEach(slug => {
             const cards = (lists[slug] && lists[slug].cards) || {};
             Object.keys(cards).forEach(id => {
                 const c = cards[id];
-                if (!c || !c.enabled || c.rules !== 'v2' || c.winner_letter) return;
+                // A trial that ended without a winner is an ordinary card again: its work item's status says it.
+                if (!c || !c.enabled || c.rules !== 'v2' || c.winner_letter || c.trial_closed) return;
                 v2.add(key(slug, id));
-                if ((c.versions || []).some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits.smm)) waits.add(key(slug, id));
+                const live = (c.versions || []).filter(v => v.status !== 'dropped');
+                const smm = live.filter(v => !v.client_pass_at && v.waits && v.waits.smm).map(v => v.letter);
+                if (smm.length) waits.set(key(slug, id), smm.length < live.length ? _tdyLetters(smm, 'Version') : live.length > 1 ? live.length + ' versions' : '');
             });
         });
         if (!v2.size) return rows;
@@ -449,8 +463,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const kept = rows.filter(r => !(trialVideo(r) && r.status === 'smm_approval' && !waits.has(k(r))));
         // Only the card's own video row lists it (never its thumbnail row, Codex on #2651).
         const listed = new Set(kept.filter(r => trialVideo(r) && r.status === 'smm_approval').map(k));
-        const missing = [...waits].filter(x => !listed.has(x));
-        if (!missing.length) return kept;
+        const missing = [...waits.keys()].filter(x => !listed.has(x));
+        const named = () => kept.map(r => (trialVideo(r) && r.status === 'smm_approval' ? Object.assign({}, r, { trialWaits: waits.get(k(r)) }) : r));
+        if (!missing.length) return named();
         const bySlug = {};
         missing.forEach(x => { const at = x.indexOf('|'); (bySlug[x.slice(0, at)] = bySlug[x.slice(0, at)] || []).push(x.slice(at + 1)); });
         let extra = [];
@@ -461,7 +476,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         // A batch parent can carry a card id too (3 live on 10 Nov): it is never listed, as everywhere on Today (child()).
         let parents = new Set();
         try { parents = await _tdyParentIds(extra || []); } catch (e) { parents = null; }
-        if (!parents) return kept;
+        if (!parents) return named();
         extra = (extra || []).filter(r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)));
         missing.forEach(x => {
             const r = (extra || []).find(y => y && k(y) === x);
@@ -470,7 +485,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const at = kept.findIndex(y => y.id === r.id);
             if (at >= 0) kept[at] = row; else kept.push(row);
         });
-        return kept;
+        return named();
     }
 
     /* ---------- small pieces ---------- */
@@ -540,7 +555,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     function _tdyEditorRow(r, d) {
         const name = d.names[r.client_slug] || r.client_slug || '';
-        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on ' + (r.trialWord || 'Video') + ' ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
     }
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
@@ -552,7 +567,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const name = d.names[r.client_slug] || r.client_slug || '';
             return head + `<div class="tdy-deck"><div class="tdy-pile"><b>${today.length}</b><span>cleared today</span></div><div class="tdy-left"><b>${q.length}</b><span>in the deck</span></div>
                 ${q.length > 2 ? '<div class="tdy-cd c3"></div>' : ''}${q.length > 1 ? '<div class="tdy-cd c2"></div>' : ''}
-                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on ' + (r.trialWord || 'Video') + ' ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div>
+                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}</div>
                 ${d.urgent.includes(r.id) ? '<div><span class="tdy-urg">Urgent</span></div>' : ''}${_tdyPipe(r.status)}
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(r.id))}${r.origin === 'calendar' && r.card_id ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})">${_tdyIco('synclinear')}Open in SyncLinear</button>${q.length > 1 ? `<button type="button" class="tdy-b" onclick="_tdySkip(${_calEscAttr(JSON.stringify(r.id))})">Skip for now</button>` : ''}</div></div></div>`
                 + (q.length > 1 ? `<div class="tdy-st">Next in the deck</div><div class="tdy-ls">${q.slice(1, 4).map(x => _tdyEditorRow(x, d)).join('')}</div>` : '')
@@ -635,7 +650,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         if (x.kind === 'del') {
             const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
             const card = r.origin === 'calendar' ? _tdyBtnCard('del', r.id) : '';
-            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name + (r.trialWaits ? ' · ' + r.trialWaits : ''))} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
         }
         const p = x.p, name = d.names[p.client] || p.client || '';
         return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(p.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} ${_tdyPill(x.at)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;

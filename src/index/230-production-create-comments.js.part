@@ -34,6 +34,7 @@ import {
   _prodAssetStateLabel, _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads,
   _prodNextBatchDescriptionToken, _prodPlacePop
 } from './240-production-description.js';
+import { svTrialProdMoved, svTrialProdMoving } from './245-production-trial-versions.js';
 import {
   _prodIsoFromDate, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
 } from './250-production-controls-data.js';
@@ -858,6 +859,7 @@ import {
             });
             if (optimistic.some(Boolean)) {
                 _prodState.adapter = null;
+                if (kind === 'status') svTrialProdMoving(ids, value);
                 _prodRender();
             }
             /* Every selected issue gets its own try. A bulk change used to stop at the first
@@ -885,12 +887,14 @@ import {
                     const receipt = await _prodGatewayWrite(issue, operation, fieldsFor());
                     if (!receipt) throw Object.assign(new Error('write_pending'), { code: 'write_pending' });
                     completed++;
+                    if (kind === 'status') svTrialProdMoved([issue.id]);
                 } catch (error) {
                     const pendingOnly = !!error && error.code === 'write_pending';
                     // OPEN_REPAIRS 101: leave a server record of the refusal (no UI).
                     // A change held back by this tab's own in-flight write was never sent, so it is not one.
                     if (!pendingOnly) _writeUiRecordFailure('production', kind, error, { id: String(issue && issue.id || '') });
                     failed.push({ issue, error, pendingOnly });
+                    if (kind === 'status') svTrialProdMoving([issue.id], '');
                     if (rollBackEntry(optimistic[n])) { _prodState.adapter = null; _prodRender(); }
                 }
             }

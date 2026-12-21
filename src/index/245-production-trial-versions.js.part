@@ -1,354 +1,551 @@
-import { showConfirm, svBusyHtml } from './040-shared-briefs.js';
+import { showConfirm } from './040-shared-briefs.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calMapNativeStatusStrict } from './134-calendar-prefs-mount.js';
 import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
-import { _prodCanWrite, _prodIssue, _prodToast, _prodWriteGateText } from './220-production-attribution-views.js';
+import { _trlInherits, _trlLinkError, _trlPartWord, svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
+import { PROD_STATUS_FROM_ARTIFACT } from './210-production-state-writes.js';
+import { _prodCanWrite, _prodIssue, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteGateText, _prodWriteRequestId } from './220-production-attribution-views.js';
 import { _prodRender } from './260-production-refresh-boot.js';
-    /* TRIAL REELS IN PRODUCTION'S ASSETS (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
+    /* TRIAL REELS IN PRODUCTION (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352; Trial
+       version card, steps 4 and 5b, plan docs/plans/2026-11-trial-version-card/plan.md 2.2, 3.5, 3.6, Q-V, H7, S5).
 
-       On the card's own video sub-issue, once its card has Trial reels on, today's single Deliverable file row becomes
-       one row per version, "Deliverable file · Video A" to "· Video E" (owner, decision 6: "more videos, more Frame
-       deliverable rows"). Each has today's Edit and today's availability words (Available, Missing, Not checked…).
-       Trial version card, step 5b (plan 2.2, 3.5, 3.6, Q-V, H7, S5): on a v2 card every row also carries its version's
-       own status and the editor's action, "New cut ready" (the thumbnail sub-issue's rows: "New thumbnail ready"), and
-       the thumbnail sub-issue gets a row per version for the designer. The Production list rows and the parent are not
-       drawn here: step 5b's second part gives them each version's own status (read with list_many readonly).
-
-       - The version on the card (Video A, then the winner) IS today's row: its link is the sub-issue's file_url, its
-         state is today's check and its Edit is today's attach, untouched. This file only names it "· Video A" and adds
-         its label; the function copies a new file_url to that version's own link on its next staff read.
-       - Every other version is a row drawn here, with the same columns. Its Edit writes that version's link through
-         trial-reels version_link_set (staff key, the same Production write gate as today's attach); its state is the
-         function's copy of the same sharing check.
-       Labels follow the card's rule: only where they say something the row does not (owner: no visual noise), and no
-       "on the card" on the winner's row (its "winner" label already says it). Read once per sub-issue, kept 30 s. */
+       On a trial card SyncLinear shows each version's own status, never one overall status:
+       - the card's own video sub-issue has a block "Trial" after Assets, one row per version: its link, its video's
+         status, Edit, and "New cut ready" where a fix was asked. The thumbnail sub-issue has the same for thumbnails;
+       - the Status of a sub-issue and of its parent says "Trial · N versions" with each version's word under it, or the
+         card's own status where the card moves as a whole (Posted, Scheduled, On trial, one version only);
+       - every list row carries the same words, short.
+       The version on the card (Version A, then the winner) IS today's Deliverable file: its link is the sub-issue's
+       file_url and its Edit is today's attach. Every other version's Edit writes that version's own link through
+       trial-reels (staff key, the same Production write gate as today's attach).
+       A card on the old rules (v1) keeps its rows inside Assets, "Deliverable file · Video A" to "· Video E". */
     const TRL_PROD_TTL_MS = 30000;
     const TRL_PROD_NONE = new Set(['trial_reels_off', 'not_enabled', 'card_not_found']);
-    const _trlProd = {};   // deliverable id -> { at, shape, promise, editing, draft, saving, error }
-
-    function _trlProdEntry(id) {
-        return _trlProd[id] || (_trlProd[id] = { at: 0, shape: null, promise: null, editing: '', draft: '', saving: false, error: '' });
-    }
-    // The sub-issue's card and client, from its deliverables row (the Production issue keeps it as `raw`).
-    const _trlProdCard = issue => String((issue.raw && issue.raw.card_id) || '').trim();
-    const _trlProdClient = issue => String((issue.raw && issue.raw.client_slug) || '').trim();
+    // A read that failed is tried again by itself, a few times, further and further apart. A save too.
+    const TRL_PROD_RETRY_MS = [2000, 5000, 15000];
     /* The first read waits at most this long for the version links' checks (about 2 s live for a Frame.io link), so
        the rows draw at once with their state still "checking"; when the function says checks are still running, one
        more read without a budget brings their verdicts (session Swift, OPEN_REPAIRS 554). */
     const TRL_PROD_PROBE_BUDGET_MS = 250;
-    /* A change anywhere (a client's answer, another person's drop) reaches the Assets panel at once through trial-reels'
-       broadcast, as it does the Calendar card (Trialtest, 2026-10-29: it waited 15 to 45 s for its own refresh). */
-    const _trlProdHeard = {};
-    async function _trlProdOnChange(h) {
-        for (const id of Object.keys(_trlProd)) {
-            const e = _trlProd[id];
-            if (!e.issue || !e.postId || await svTrialHash(e.postId) !== h) continue;
-            clearTimeout(_trlProdHeard[id]);
-            _trlProdHeard[id] = setTimeout(() => { if (_trlProd[id] === e) _trlProdLoad(e.issue, true); }, 120);
+
+    /* ONE ANSWER PER CARD (21 Dec 2026). The Trial block, the Status words and the list rows kept two copies of a card's
+       versions, one read per opened sub-issue and one per client list, so a trial switched on while the page was open
+       drew its block and left the Status words as they were, and a save moved one and not the other. Everything here
+       draws from one record per card, keyed by client and card (a card id is unique only within a client). The newest
+       answer wins, whichever call brought it, with the changes still on their way laid over it. */
+    const _trlProdCards = {};
+    // The sub-issue's card and client, from its deliverables row (the Production issue keeps it as `raw`).
+    const _trlProdPid = issue => String((issue && issue.raw && issue.raw.card_id) || '').trim();
+    const _trlProdSlug = issue => String((issue && issue.raw && issue.raw.client_slug) || '').trim();
+    function _trlProdHold(slug, pid) {
+        const key = slug + '|' + pid;
+        return _trlProdCards[key] || (_trlProdCards[key] = {
+            slug, pid,
+            shape: null,              // the newest answer; null: no versions here, or not read yet
+            moving: null,             // a person's move of a sub-issue, until the function applied it: { at, video, thumbnail }
+            asked: 0,                 // when that answer was asked for
+            wrote: 0,                 // when this page's last change was answered: an older read must not undo it
+            sent: 0, at: 0,           // when the card's own read last left, and last ended
+            video: '', graphic: '',   // the card's own two sub-issues
+            links: {},                // letter -> the last sharing check, with the link it looked at
+            promise: null, again: null, fails: 0, timer: 0,
+            ops: [], chain: Promise.resolve(),
+            open: {}, owner: '',      // the links being typed, by row
+        });
+    }
+    const _trlProdOf = issue => (_trlProdPid(issue) && _trlProdSlug(issue) ? _trlProdHold(_trlProdSlug(issue), _trlProdPid(issue)) : null);
+    // What the page shows: the newest answer, with the changes still on their way laid over it.
+    function _trlProdShape(c) {
+        if (!c || !c.shape || !(c.ops.length || c.moving)) return c ? c.shape : null;
+        const shape = JSON.parse(JSON.stringify(c.shape));
+        if (c.moving) _trlProdMove(shape, c.moving);
+        c.ops.forEach(op => op.apply(shape));
+        return shape;
+    }
+    const _trlProdFind = (shape, letter) => ((shape && shape.versions) || []).find(v => v.letter === letter);
+    const _trlProdSaid = c => JSON.stringify([c.shape, c.links, c.video, c.graphic, c.fails]);
+    // Keep an answer, unless a newer one is already here.
+    function _trlProdTake(c, json, asked) {
+        if (asked < c.asked || asked < c.wrote) return;
+        c.asked = asked;
+        // A move whose save never came to an end does not stay on the page.
+        if (c.moving && asked > c.moving.at + TRL_PROD_WAIT_MS) c.moving = null;
+        if (!json || json.enabled === false) { c.shape = null; return; }
+        const { ok, link_states: states, probe_pending: pending, ...shape } = json;
+        if ('video_deliverable_id' in shape) c.video = String(shape.video_deliverable_id || '');
+        if ('graphic_deliverable_id' in shape) c.graphic = String(shape.graphic_deliverable_id || '');
+        c.shape = shape;
+        for (const v of (states && shape.versions) || []) {
+            const url = String(v.frame_url || ''), s = states[v.letter], had = c.links[v.letter];
+            // A check that is still running keeps the last verdict on the same link.
+            if (s && !(s.state === 'checking' && had && had.url === url)) c.links[v.letter] = Object.assign({ url }, s);
         }
     }
-    function _trlProdLoad(issue, full) {
-        const e = _trlProdEntry(issue.id);
-        e.issue = issue;
+    function _trlProdSignedIn() {
         /* No verified staff key (signed out, or the key not yet checked): no trial-reels read, which only answers a staff
            key here (401 and a red console error before, found by session Reviewguard, 2026-11-02). The sub-issue reads
            as having no versions, as with Trial reels off: today's single row. The next draw after sign-in reads it. */
-        let signedIn = false;
-        try { signedIn = !!_syncviewStaffIdentityForHeaders(); } catch (err) { signedIn = false; }
-        if (!signedIn) { if (!e.promise) { e.shape = null; e.readFailed = false; } return e.promise || Promise.resolve(); }
+        try { return !!_syncviewStaffIdentityForHeaders(); } catch (err) { return false; }
+    }
+    // A request that never answers would hold a card's reads and saves for good: after this long it counts as lost.
+    const TRL_PROD_WAIT_MS = 20000;
+    function _trlProdCall(body) {
+        let timer;
+        const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('no_answer'), { transient: true })), TRL_PROD_WAIT_MS); });
+        return Promise.race([svTrialCall(body, 'production'), late]).finally(() => clearTimeout(timer));
+    }
+    /* Read one card. `want`: { full } waits for every link check, { settle } lets the function apply a person's move of
+       the sub-issue to the versions first. */
+    function _trlProdRead(c, want = {}) {
+        if (!_trlProdSignedIn()) { if (!c.promise) { c.shape = null; c.fails = 0; } return; }
+        // One read at a time: this one goes out after the one on its way, which may have left before the change.
+        if (c.promise) { c.again = Object.assign({ full: true }, c.again, want); return; }
         svTrialOnChange(_trlProdOnChange);
-        if (e.promise) return e.promise;
-        e.client = _trlProdClient(issue);
-        e.postId = _trlProdCard(issue);
-        let again = false;
-        e.promise = svTrialCall(Object.assign({ action: 'read', client: e.client, post_id: e.postId, probe: true },
-            full ? {} : { probe_budget_ms: TRL_PROD_PROBE_BUDGET_MS }), 'production')
+        clearTimeout(c.timer);
+        const asked = c.sent = Date.now(), before = _trlProdSaid(c), moving = want.settle && c.moving;
+        c.promise = _trlProdCall(Object.assign({ action: 'read', client: c.slug, post_id: c.pid, probe: true },
+            want.settle ? { settle: true } : {}, want.full ? {} : { probe_budget_ms: TRL_PROD_PROBE_BUDGET_MS }))
             .then(json => {
                 // A card whose Trial reels switch is off answers { ok: true, enabled: false } (session Packet,
                 // OPEN_REPAIRS 557): no versions here, today's single row, and no red 409 in the console.
-                e.shape = json && json.enabled === false ? null : json;
-                e.readFailed = false; again = !!e.shape && !full && !!json.probe_pending;
+                c.fails = 0;
+                _trlProdTake(c, json, asked);
+                if (moving && c.moving === moving) c.moving = null;
+                if (asked < c.wrote || (!want.full && json && json.probe_pending)) c.again = Object.assign({ full: true }, c.again);
             })
             .catch(err => {
                 // Only an answer that says there are no versions here gives back today's single row. Any other
                 // failure (the network, an unreadable table) keeps what was drawn and says so, with Retry: the
                 // page never hides the versions on a state it could not establish (AGENTS.md). The function
                 // answered an off card with 409 trial_reels_off before session Packet, so that still counts.
-                if (TRL_PROD_NONE.has(String(err && err.code || ''))) { e.shape = null; e.readFailed = false; }
-                else e.readFailed = true;
+                if (TRL_PROD_NONE.has(String((err && err.code) || ''))) { c.fails = 0; _trlProdTake(c, null, asked); return; }
+                const wait = TRL_PROD_RETRY_MS[c.fails++];
+                if (wait) c.timer = setTimeout(() => _trlProdRead(c, want), wait);
             })
-            .finally(() => { e.at = Date.now(); e.promise = null; if (document.getElementById('prodRoot')) _prodRender(); if (again) _trlProdLoad(issue, true); });
-        return e.promise;
-    }
-    function _trlProdState(shape, letter) {
-        const s = shape.link_states && shape.link_states[letter];
-        if (!s) return 'checking';
-        // The same split as today's row: "unavailable" with no answer from the provider means the check could not look.
-        return s.state === 'unavailable' && !Number(s.http_status || 0) ? 'unverified' : String(s.state || 'unavailable');
+            .finally(() => {
+                c.at = Date.now(); c.promise = null;
+                const again = c.again;
+                c.again = null;
+                if (_trlProdSaid(c) !== before || moving) _prodRender();
+                if (again) _trlProdRead(c, again);
+            });
     }
 
-    // A version's word for one part, as the row and the Trial line show it: a lifecycle word in place of the part's.
-    function _trlProdWord(v, part) {
-        const w = (v.parts && v.parts[part]) || '';
-        return w === 'on trial' ? 'Trial' : w === 'lost' ? 'Not chosen' : w === 'dropped' ? 'Dropped' : w === 'no clear winner' ? 'No winner' : w === 'winner' ? 'Winner' : w;
+    /* Every list's rows need their cards: trial-reels list_many with readonly: true, once per client of the rows drawn
+       (readonly makes no write at all: no heal, start, decision, mapping or route write; only Production sends it; round
+       9 M5), kept 30 s. Until a client's first read arrives a row shows what it shows today (whether a card is on trial
+       is not known before it); once a card was read, a failed later read keeps its last answer. */
+    const TRL_PROD_LIST_MAX = 50;
+    const _trlProdLists = {};      // client slug -> { at, promise, again, fails }
+    let _trlProdListWant = null;   // slugs asked for in this draw, read together
+    function _trlProdListRead(slugs) {
+        if (!_trlProdSignedIn()) return;
+        svTrialOnChange(_trlProdOnChange);
+        for (let i = 0; i < slugs.length; i += TRL_PROD_LIST_MAX) {
+            const chunk = slugs.slice(i, i + TRL_PROD_LIST_MAX), asked = Date.now();
+            const p = _trlProdCall({ action: 'list_many', clients: chunk, readonly: true });
+            chunk.forEach(slug => Object.assign(_trlProdLists[slug] || (_trlProdLists[slug] = { at: 0, fails: 0 }), { promise: p, again: false }));
+            p.then(json => {
+                let changed = false;
+                for (const slug of chunk) {
+                    _trlProdLists[slug].fails = 0;
+                    const cards = (json && json.clients && json.clients[slug] && json.clients[slug].cards) || {};
+                    Object.keys(cards).forEach(pid => _trlProdHold(slug, pid));
+                    for (const c of Object.values(_trlProdCards)) {
+                        if (c.slug !== slug || !(c.shape || cards[c.pid])) continue;
+                        // Left out: its trial is off, or the list could not read it. The card's own read says which.
+                        if (!cards[c.pid]) { _trlProdRead(c); continue; }
+                        const before = _trlProdSaid(c);
+                        _trlProdTake(c, cards[c.pid], asked);
+                        if (_trlProdSaid(c) !== before) changed = true;
+                    }
+                }
+                if (changed) _prodRender();
+            }).catch(() => chunk.forEach(slug => {
+                const wait = TRL_PROD_RETRY_MS[_trlProdLists[slug].fails++];
+                if (wait) setTimeout(() => _trlProdListAsk(slug, true), wait);
+            })).finally(() => chunk.forEach(slug => {
+                const l = _trlProdLists[slug];
+                if (l.promise !== p) return;
+                l.promise = null; l.at = Date.now();
+                if (l.again) _trlProdListAsk(slug, true);
+            }));
+        }
     }
-    // Is this version's part waiting for the editor's (or designer's) fix? Its own word, under a lifecycle word too.
-    function _trlProdWaitsFix(v, part) {
-        if (['winner', 'lost', 'dropped'].includes(v.status)) return false;
-        return ((v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '') === 'Tweaks Needed';
+    function _trlProdListAsk(slug, now) {
+        const l = _trlProdLists[slug];
+        if (l && l.promise) { if (now) l.again = true; return; }
+        if (l && !now && Date.now() - l.at < TRL_PROD_TTL_MS) return;
+        if (!_trlProdListWant) {
+            _trlProdListWant = new Set();
+            setTimeout(() => { const want = [..._trlProdListWant]; _trlProdListWant = null; _trlProdListRead(want); }, 0);
+        }
+        _trlProdListWant.add(slug);
     }
-    function _trlProdEditor(id, e, slot, what, saveWord) {
-        return '<form class="prod-assets-editor" data-trl-editor="' + _calEscAttr(slot) + '" onsubmit="return svTrialProdSave(event,' + _jsAttrArg(id) + ')">'
-            + '<input class="prod-assets-input" data-trl-input="' + _calEscAttr(id) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false"'
-            + ' placeholder="Paste ' + _calEscAttr(what) + '" aria-label="' + _calEscAttr(what) + '" value="' + _calEscAttr(e.draft) + '"'
-            + ' oninput="svTrialProdDraft(' + _jsAttrArg(id) + ',this.value)"' + (e.saving ? ' disabled' : '') + '>'
-            + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return svTrialProdCancel(' + _jsAttrArg(id) + ')"' + (e.saving ? ' disabled' : '') + '>Cancel</button><span class="prod-spacer"></span>'
-            + '<button class="prod-assets-action prod-assets-save" type="submit"' + (e.saving ? ' disabled' : '') + '>' + (e.saving ? svBusyHtml('Saving…') : _calEsc(saveWord)) + '</button></div>'
-            + (e.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(e.error) + '</div>' : '') + '</form>';
+    // Only clients on trial_versions_v2 have v2 cards, the only ones the rows and the Status words use: any other client
+    // sends nothing (supervisor review of !22: trial_reels_pages is on for every client).
+    const _trlProdV2 = issue => !!_trlProdPid(issue) && !!_trlProdSlug(issue) && svTrialReelsOn(_trlProdSlug(issue)) && svTrialVersionsV2On(_trlProdSlug(issue));
+
+    /* A change anywhere (a client's answer, another person's drop, a trial switched on) reaches this page at once through
+       trial-reels' broadcast, as it does the Calendar card (Trialtest, 2026-10-29: it waited 15 to 45 s for its own
+       refresh). The message only carries the card's hash. A card whose trial was switched on a moment ago is in no
+       answer yet, so the rows on screen are asked for their cards too. The open sub-issue's card is read on its own (its
+       links are checked with it); any other card with its client's list, which writes nothing. */
+    async function _trlProdOnChange(h) {
+        const cards = new Set(Object.values(_trlProdCards));
+        if (!document.getElementById('prodRoot')) {
+            // SyncLinear is not on screen: its next draw reads again.
+            [...cards, ...Object.values(_trlProdLists)].forEach(x => { x.at = 0; });
+            return;
+        }
+        document.querySelectorAll('#prodRoot :is([data-prod-row], [data-prod-subrow], [data-prod-project-issue])').forEach(n => {
+            const issue = _prodIssue(n.dataset.prodRow || n.dataset.prodSubrow || n.dataset.prodProjectIssue);
+            if (_trlProdV2(issue)) cards.add(_trlProdOf(issue));
+        });
+        for (const c of cards) {
+            if (await svTrialHash(c.pid) !== h) continue;
+            const heard = Date.now();
+            clearTimeout(c.heard);
+            c.heard = setTimeout(() => {
+                // This page's own save has read it since.
+                if (c.sent >= heard) return;
+                if (_trlProdOf(_prodIssue(_prodOpenRowId())) === c) _trlProdRead(c, { full: true });
+                else _trlProdListAsk(c.slug, true);
+            }, 120);
+        }
     }
+
+    /* A message can get lost (a laptop that slept, a dropped connection). While trial versions are on screen, their
+       clients' lists are asked again every minute, and when the tab is shown again. */
+    const _trlProdAgain = () => {
+        if (document.hidden) return;
+        document.querySelectorAll('#prodRoot :is([data-trl-row], [data-trl-block], [data-trl-props])').forEach(n => {
+            const issue = _prodIssue(n.dataset.trlRow || n.dataset.trlBlock || n.dataset.trlProps);
+            if (_trlProdV2(issue)) _trlProdListAsk(_trlProdSlug(issue));
+        });
+    };
+    setInterval(_trlProdAgain, 60000);
+    document.addEventListener('visibilitychange', _trlProdAgain);
+
+    /* The words. A version's part has its own status; a lifecycle word (Trial, Not chosen, Dropped…) stands in its place. */
+    const TRL_PROD_LIFE = { 'on trial': 'Trial', lost: 'Not chosen', dropped: 'Dropped', 'no clear winner': 'No winner', winner: 'Winner' };
+    // Decided or dropped: nothing is edited there any more.
+    const TRL_PROD_DONE = ['winner', 'lost', 'dropped', 'no clear winner'];
+    const TRL_PROD_WORDS = ['In Progress', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved'];
+    const TRL_PROD_SHORT = { 'In Progress': 'In prog.', 'For SMM Approval': 'SMM', 'Alfred Review': 'Alfred', 'Kasper Approval': 'Kasper', 'Client Approval': 'Client', 'Tweaks Needed': 'Tweaks', Approved: 'OK' };
+    const _trlProdCount = shape => { const n = shape.versions.filter(v => v.status !== 'dropped').length; return n + (n === 1 ? ' version' : ' versions'); };
+    const _trlProdCardLetter = shape => shape.card_letter || ((shape.versions.find(v => v.on_card) || {}).letter) || 'A';
+    // The word a work item shows for a version's part; no part is the version's least-advanced one (the parent, as the
+    // Month dot). An approved version of a Posted item reads Posted, as on the Calendar card (Juani, 21 Dec 2026).
+    function _trlProdWord(issue, v, part) {
+        const w = (v.parts && v.parts[part || 'video']) || '', word = TRL_PROD_LIFE[w] || (part ? w : v.card_status) || 'In Progress';
+        return word === 'Approved' && _trlProdStatus(issue.status) === 'Posted' ? 'Posted' : word;
+    }
+    // A work item's own status, in the calendar's words.
+    const _trlProdStatus = status => _calMapNativeStatusStrict(PROD_STATUS_FROM_ARTIFACT[status] || status);
+    // Does this version's part wait for the editor's (or designer's) fix?
+    const _trlProdWaitsFix = (shape, v, part) => !!v && !TRL_PROD_DONE.includes(v.status) && !_trlInherits(shape, v, part) && _trlPartWord(v, part) === 'Tweaks Needed';
+    // A row's own name: "B" is Version B's video link, "thumb-B" its thumbnail.
+    function _trlProdSlot(slot) {
+        const thumb = slot.startsWith('thumb-');
+        return { letter: slot.slice(-1), part: thumb ? 'thumbnail' : 'video', field: thumb ? 'thumbnail_url' : 'frame_url' };
+    }
+    function _trlProdRev(shape, slot) {
+        const { letter, part } = _trlProdSlot(slot), v = _trlProdFind(shape, letter);
+        return v && v.revs ? v.revs[part] : undefined;
+    }
+    // Lay a change over an answer: a version's field, and the word its part will have ('?' until the function says).
+    function _trlProdLay(shape, slot, word, fields) {
+        const { letter, part } = _trlProdSlot(slot), at = _trlProdFind(shape, letter);
+        if (!at) return;
+        Object.assign(at, fields);
+        for (const v of shape.versions) {
+            if (!v.part_words || !(v === at || (letter === 'A' && _trlInherits(shape, v, part)))) continue;
+            v.part_words[part] = word;
+            if (!TRL_PROD_LIFE[v.parts[part]]) v.parts[part] = word;
+            const own = Object.values(v.part_words);
+            if (v.card_status) v.card_status = own.includes('Tweaks Needed') ? 'Tweaks Needed' : TRL_PROD_WORDS.find(w => own.includes(w)) || v.card_status;
+        }
+    }
+
+    /* A CHANGE SHOWS AT THE CLICK (21 Dec 2026; it took a second, with the button greyed). It is laid over the card's
+       answer until the function confirms it. One card's changes go out one after another, in click order; a refusal takes
+       its change off again and is said in words. An answer that never arrives is not a refusal: the same change is sent
+       again under the same request id (the function does it once), and the row says so meanwhile. */
+    function _trlProdOp(c, slot, apply, body, landed) {
+        const op = { slot, apply, late: false }, { letter } = _trlProdSlot(slot);
+        const sent = { client: c.slug, post_id: c.pid, letter, request_id: _prodWriteRequestId('trial').replace(/:/g, '-') };
+        c.ops.push(op);
+        _prodRender();
+        const run = c.chain.then(() => _trlProdSend(c, op, Object.assign(sent, body()), landed));
+        c.chain = run.catch(() => {});
+        return run.then(json => {
+            const rev = _trlProdRev(c.shape, slot), ed = c.open[slot];
+            _trlProdTake(c, json, c.wrote = Date.now());
+            // A link being typed on this row was opened before this page's own change, not before somebody else's.
+            if (ed && ed.rev === rev) ed.rev = _trlProdRev(c.shape, slot);
+        }).finally(() => {
+            c.ops.splice(c.ops.indexOf(op), 1);
+            _prodRender();
+            _trlProdRead(c, { full: true });
+        });
+    }
+    async function _trlProdSend(c, op, body, landed) {
+        for (let i = 0; ; i++) {
+            let no;
+            try { return await _trlProdCall(body); } catch (err) { no = err; }
+            if (!no.transient && !i) throw no;
+            // No answer, or the repeat was refused: the card itself says whether the change is in.
+            const now = await _trlProdCall({ action: 'read', client: c.slug, post_id: c.pid }).catch(() => null);
+            if (now && landed(now)) return now;
+            if (!no.transient) throw no;
+            if (i === TRL_PROD_RETRY_MS.length) throw Object.assign(new Error('no_answer'), { code: now ? 'not_saved' : 'no_answer' });
+            op.late = true;
+            _prodRender();
+            await new Promise(go => {
+                const done = () => { clearTimeout(timer); window.removeEventListener('online', done); go(); };
+                const timer = setTimeout(done, Math.max(TRL_PROD_RETRY_MS[i], no.retryAfterMs || 0));
+                window.addEventListener('online', done);
+            });
+        }
+    }
+    const _trlProdErr = err => (err && err.code === 'no_answer'
+        ? 'SyncView did not answer, so this may not be saved. Check your connection and look at the row again.' : svTrialErrorText(err));
+    // The first change is on its way for sure (it is sent to outlive the page); one that waits its turn, or is sent
+    // again, would be lost: leaving the page asks first, as on the Calendar (Trialeyes E7, 2026-10-29).
+    window.addEventListener('beforeunload', e => {
+        if (!Object.values(_trlProdCards).some(c => c.ops.some((op, i) => i || op.late))) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+    // The same gate as today's Deliverable file Edit (one authority, _prodCanWrite).
+    function _trlProdMay(issue) {
+        if (issue && _prodCanWrite(issue, 'attachment')) return true;
+        _prodToast(_prodWriteGateText(issue, 'attachment') || 'This asset cannot be edited here.');
+        return false;
+    }
+
+    /* The links being typed, by row, kept in this tab for this person: neither a redraw, a refused save nor a refresh
+       loses one. */
+    const _trlProdOpenKey = c => 'sv_trial_prod_links_v1:' + JSON.stringify([c.owner, c.slug, c.pid]);
+    function _trlProdOpen(c) {
+        const owner = _writeUiPrincipalKey();
+        if (owner && c.owner !== owner) {
+            c.owner = owner;
+            c.open = {};
+            try { c.open = JSON.parse(sessionStorage.getItem(_trlProdOpenKey(c)) || '{}'); } catch (e) {}
+        }
+        return c.open;
+    }
+    function _trlProdKeep(c) {
+        const typed = Object.entries(c.open).filter(([, ed]) => ed.typed).map(([slot, ed]) => [slot, { draft: ed.draft, rev: ed.rev, typed: true, back: true }]);
+        try {
+            if (typed.length) sessionStorage.setItem(_trlProdOpenKey(c), JSON.stringify(Object.fromEntries(typed)));
+            else sessionStorage.removeItem(_trlProdOpenKey(c));
+        } catch (e) {}
+    }
+    // Is this row's link open for typing? Not while it is being saved, nor after a refresh when it was saved meanwhile.
+    const _trlProdTyping = (ed, link) => !!ed && !ed.sending && !(ed.back && ed.draft.trim() === link);
 
     /* The rows for the Deliverable file slot, or null for today's single row. `h` is what the panel already has:
-       { mainUrl, readOnly, gateAttrs, stateLabel, linkLabel }. Answers { letter, label, extra, before, after }: the
-       version on the card (today's row, renamed and given `extra`), and the other versions' rows around it. */
+       { mainUrl, readOnly, gateAttrs, stateLabel, linkLabel, graphics }. On a v2 card it answers a block of its own
+       after Assets, which keeps today's rows; on a v1 card the version on the card (today's row, renamed and given
+       `extra`) and the other versions' rows around it. */
     function svTrialProdRows(issue, h) {
-        if (!issue || !issue.id || !_trlProdCard(issue) || !svTrialReelsOn(_trlProdClient(issue))) return null;
-        const e = _trlProdEntry(String(issue.id));
-        if (!e.at || (Date.now() - e.at > TRL_PROD_TTL_MS && !e.editing && !e.saving)) _trlProdLoad(issue);
-        const shape = e.shape;
-        const id = String(issue.id);
-        const failNote = e.readFailed
-            ? '<div class="prod-asset-row trl-prod-v trl-prod-err" role="alert" data-trl-read-error="' + _calEscAttr(id) + '"><span class="prod-asset-label">Video versions</span>'
+        if (!issue || !issue.id || !_trlProdPid(issue) || !_trlProdSlug(issue) || !svTrialReelsOn(_trlProdSlug(issue))) return null;
+        const id = String(issue.id), c = _trlProdOf(issue), part = h.graphics ? 'thumbnail' : 'video';
+        // The first read is quick; a later one, with the rows already drawn, waits for the links' checks.
+        if (!c.promise && Date.now() - c.at > TRL_PROD_TTL_MS) _trlProdRead(c, { full: !!c.shape });
+        const shape = _trlProdShape(c), mine = h.graphics ? c.graphic : c.video;
+        // A first failure to refresh is quiet: it is tried again in two seconds.
+        const failNote = c.fails > (c.shape ? 1 : 0)
+            ? '<div class="prod-asset-row trl-prod-v trl-prod-err" role="alert" data-trl-read-error="' + _calEscAttr(id) + '"><span class="prod-asset-label">Trial versions</span>'
                 + '<span class="prod-asset-value"><span>' + (shape ? 'Could not be refreshed; showing the last read.' : 'Could not be read.') + '</span></span><span></span>'
                 + '<button class="prod-assets-action" type="button" onclick="return svTrialProdRetry(' + _jsAttrArg(id) + ')">Retry</button></div>'
             : '';
-        if (!shape || !Array.isArray(shape.versions) || !shape.versions.length) {
+        if (!shape || !Array.isArray(shape.versions) || !shape.versions.length || !mine) {
             // Never read: today's row, unchanged, and the failure under it.
             return failNote ? { letter: '', label: 'Deliverable file', extra: '', before: '', after: failNote } : null;
         }
-        /* Trial version card, step 4 (3.5, Q-V; Sidney, 6 Nov: "Production mirrors the Calendar"): on a v2 trial card a
-           sub-issue shows no overall status of its own; it shows each version's own: the video sub-issue each version's
-           video part, the thumbnail sub-issue each version's thumbnail part, a lifecycle word (Trial, Not chosen,
-           Dropped) in place of a part word. Its column on boards is only the placement value trial-reels keeps. */
-        const v2 = shape.rules === 'v2';
+        const vs = shape.versions, v2 = shape.rules === 'v2', cardL = _trlProdCardLetter(shape);
+        // Only on the card's own two sub-issues (its video, on the old rules): any other task keeps today's row.
+        if (mine !== id || (h.graphics && !v2)) return null;
+        const main = vs.find(v => v.letter === cardL) || vs[0], open = _trlProdOpen(c);
+        // Today's row just saved a new file: read again, once for each file, so the version on the card follows it.
+        const known = h.graphics ? (main.effective && main.effective.thumbnail_url) || main.thumbnail_url : main.frame_url;
+        if (h.mainUrl && h.mainUrl !== String(known || '') && c['file_' + part] !== h.mainUrl) { c['file_' + part] = h.mainUrl; _trlProdRead(c, { full: true }); }
         /* Step 5 (16.3): while a winner is being picked or cleared, the card's rows on both sub-issues take no edit
            (Production's attach would race the swap); a quiet line says why. */
         const locked = v2 && !!(shape.swap && shape.swap.state === 'pending');
-        if (locked) h = Object.assign({}, h, { readOnly: true });
-        const lockNote = locked ? '<div class="prod-asset-row trl-prod-v trl-prod-lock" role="status"><span class="prod-asset-label">Trial</span><span class="prod-asset-value"><span>'
-            + _calEsc('Version ' + (shape.swap.target || '') + (shape.swap.direction === 'clear' ? ' is being put back on the card' : ' is being made the card') + ': editing is paused.') + '</span></span><span></span><span></span></div>' : '';
-        // Sidney, 18 Nov: on a v2 card the versions are a block of their own after Assets, headed Trial.
-        const blockHtml = rows => {
-            const live = shape.versions.filter(v => v.status !== 'dropped').length;
-            return '<section class="prod-assets trl-prod-block" data-trl-block="' + _calEscAttr(id) + '" aria-label="Trial versions">'
-                + '<div class="prod-assets-head"><span class="prod-assets-title">Trial</span><span class="trl-prod-count">' + live + (live === 1 ? ' version' : ' versions') + '</span></div>'
-                + '<div class="prod-assets-list">' + rows + '</div></section>';
+        const readOnly = h.readOnly || locked;
+        const linkHtml = (url, none) => (url ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>' : '<span>' + _calEsc(none) + '</span>');
+        const over = slot => v2 && TRL_PROD_DONE.includes(_trlProdFind(shape, slot.slice(-1)).status);
+        const editHtml = slot => (readOnly || over(slot) ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(slot) + '"'
+            + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')"' + h.gateAttrs + '>Edit</button>');
+        const editorHtml = (slot, own, name) => {
+            const ed = open[slot];
+            if (readOnly || !_trlProdTyping(ed, own) || (!ed.typed && over(slot))) return '';
+            const args = _jsAttrArg(id) + ',' + _jsAttrArg(slot), what = (h.graphics ? 'the thumbnail link of ' : 'the Frame.io link of ') + name;
+            return '<form class="prod-assets-editor" data-trl-editor="' + _calEscAttr(slot) + '" onsubmit="return svTrialProdSave(event,' + args + ')">'
+                + '<input class="prod-assets-input" data-trl-input="' + _calEscAttr(id) + '" data-prod-trl-input="' + _calEscAttr(slot) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false"'
+                + ' placeholder="Paste ' + _calEscAttr(what) + '" aria-label="' + _calEscAttr(what) + '" value="' + _calEscAttr(ed.draft) + '"'
+                + ' oninput="svTrialProdDraft(' + args + ',this.value)" onkeydown="if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();svTrialProdCancel(' + args + ')}">'
+                + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return svTrialProdCancel(' + args + ')">Cancel</button><span class="prod-spacer"></span>'
+                + '<button class="prod-assets-action prod-assets-save" type="submit">Save ' + _calEsc(name) + '</button></div>'
+                + (ed.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(ed.error) + '</div>' : '') + '</form>';
         };
-        /* Step 5b: a row's own status and the editor's action ("New cut ready", "New thumbnail ready"). The line "Which
-           version did you fix?" (L4) was taken out on 18 Nov (Sidney): each waiting row's own action is the one way. */
-        const pillHtml = (v, part) => v2 ? ' <span class="trl-prod-pw" data-l="' + _calEscAttr(_trlProdWord(v, part)) + '">' + _calEsc(_trlProdWord(v, part) || 'In Progress') + '</span>' : '';
-        const fixWord = part => part === 'thumbnail' ? 'New thumbnail ready' : 'New cut ready';
-        // Every v2 row keeps a cell for the action, empty where there is none, so the columns line up down the list.
-        const fixHtml = (v, part) => !v2 ? '' : !(!h.readOnly && _trlProdWaitsFix(v, part)) ? '<span class="trl-prod-fix" aria-hidden="true"></span>'
-            : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"' + (e.fixing ? ' disabled' : '')
-                + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ',' + _jsAttrArg(part) + ')">' + fixWord(part) + '</button>';
-        const cardL = shape.card_letter || ((shape.versions.find(v => v.on_card) || {}).letter) || 'A';
-        if (h.graphics) {
-            if (!v2 || !shape.graphic_deliverable_id || String(shape.graphic_deliverable_id) !== String(issue.id)) return null;
-            /* S5: the designer works on every version's thumbnail here. The card's version is today's row (its thumbnail is
-               the card's, today's attach); every other version gets its own row, whose Edit sets that version's own
-               thumbnail (version_fields_set, the same Production write gate). */
-            /* S5: the designer works on every version's thumbnail here. Sidney, 18 Nov ("make the trial minimal and clear,
-               and separate it from Assets"): Assets keeps today's Thumbnail file row exactly; the versions are a small
-               block of their own right after it, headed Trial, one row per version: its letter, its thumbnail link and
-               its status. The card's version's link is the Thumbnail file above (today's Edit); every other version's
-               Edit sets that version's own thumbnail (version_fields_set, the same Production write gate). */
-            const thumbRow = (v, mainEdit) => {
-                const slot = 'thumb-' + v.letter, onCard = v.letter === cardL;
-                const url = String((onCard ? h.mainUrl : v.thumbnail_url) || v.thumbnail_url || '').trim();
-                const value = url
-                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
-                    : '<span>' + (v.status === 'dropped' || onCard ? 'Not provided' : 'Same as Version ' + _calEsc(cardL)) + '</span>';
-                const edit = onCard ? (mainEdit || '') : h.readOnly || locked || ['winner', 'lost', 'dropped'].includes(v.status) ? ''
-                    : '<button class="prod-assets-action prod-asset-edit" type="button" onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')"' + h.gateAttrs + '>Edit</button>';
-                const row = '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(slot) + '"><span class="prod-asset-label">Version ' + _calEsc(v.letter) + '</span>'
-                    + '<span class="prod-asset-value">' + value + '</span>' + pillHtml(v, 'thumbnail').trim() + fixHtml(v, 'thumbnail') + (edit || '<span></span>') + '</div>';
-                return e.editing === slot ? row + _trlProdEditor(id, e, slot, 'the thumbnail link of Version ' + v.letter, 'Save Version ' + v.letter) : row;
-            };
-            return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
-                block: mainEdit => blockHtml(lockNote + shape.versions.map(v => thumbRow(v, mainEdit)).join('') + failNote) };
-        }
-        // Only on the card's own video sub-issue: any other task of the card keeps today's row.
-        if (String(shape.video_deliverable_id || '') !== String(issue.id)) return null;
-        const vs = shape.versions;
-        const main = vs.find(v => v.on_card) || vs[0];
-        // Step 5b (3.5, M10): "Version A" on a v2 card, "Video A" on a v1 card, from the card's own rules.
-        const W = v2 ? 'Version ' : 'Video ';
-        // Today's row just saved a new file: read again, so the version rows and their states follow it.
-        if (h.mainUrl && String(main.frame_url || '') !== h.mainUrl && !e.promise && Date.now() - e.at > 1500) _trlProdLoad(issue);
-        const labelHtml = v => v2 ? pillHtml(v, 'video') : svTrialLabelShown(vs, v)
-            ? ' ' + svTrialLabelHtml(v.status, v) : '';
-        const rowHtml = v => {
-            const url = String(v.frame_url || '').trim();
-            const state = url ? _trlProdState(shape, v.letter) : 'missing';
-            const value = url
-                ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
-                : '<span>Not provided</span>';
-            const pill = state === 'checking' && url
-                ? '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>'
-                // A link that never existed (the provider answers 404) is "Not found", not "Expired" (Trialeyes E18).
-                : '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">' + _calEsc(state === 'expired' && Number(((shape.link_states || {})[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>';
-            const edit = h.readOnly ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(v.letter) + '"'
-                + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ')"' + h.gateAttrs + '>Edit</button>';
-            const row = '<div class="prod-asset-row trl-prod-v" data-trl-slot="' + _calEscAttr(v.letter) + '">'
-                + '<span class="prod-asset-label">Deliverable file · ' + W + _calEsc(v.letter) + '</span>'
-                + '<span class="prod-asset-value">' + value + labelHtml(v) + '</span>' + pill + fixHtml(v, 'video') + edit + '</div>';
-            if (e.editing !== v.letter) return row;
-            if (v2) return row + _trlProdEditor(id, e, v.letter, 'the Frame.io link of ' + W + v.letter, 'Save ' + W + v.letter);
-            return row + '<form class="prod-assets-editor" data-trl-editor="' + _calEscAttr(v.letter) + '" onsubmit="return svTrialProdSave(event,' + _jsAttrArg(id) + ')">'
-                + '<input class="prod-assets-input" data-trl-input="' + _calEscAttr(id) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false"'
-                + ' placeholder="Paste the Frame.io link of ' + W + _calEscAttr(v.letter) + '" value="' + _calEscAttr(e.draft) + '"'
-                + ' oninput="svTrialProdDraft(' + _jsAttrArg(id) + ',this.value)"' + (e.saving ? ' disabled' : '') + '>'
-                + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return svTrialProdCancel(' + _jsAttrArg(id) + ')"' + (e.saving ? ' disabled' : '') + '>Cancel</button><span class="prod-spacer"></span>'
-                + '<button class="prod-assets-action prod-assets-save" type="submit"' + (e.saving ? ' disabled' : '') + '>' + (e.saving ? svBusyHtml('Saving…') : 'Save ' + W + _calEsc(v.letter)) + '</button></div>'
-                + (e.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(e.error) + '</div>' : '') + '</form>';
+        // A link's sharing state: the last check of that very link, else still checking.
+        const stateOf = v => {
+            const s = c.links[v.letter];
+            if (!s || s.url !== String(v.frame_url || '')) return 'checking';
+            // The same split as today's row: "unavailable" with no answer from the provider means the check could not look.
+            return s.state === 'unavailable' && !Number(s.http_status || 0) ? 'unverified' : String(s.state || 'unavailable');
         };
+        // A link that never existed (the provider answers 404) is "Not found", not "Expired" (Trialeyes E18).
+        const stateHtml = (v, state) => '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">'
+            + _calEsc(state === 'expired' && Number((c.links[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>';
+        const waitHtml = '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>';
+
         if (v2) {
-            /* Sidney, 18 Nov: Assets is the normal assets again (its Deliverable file row is today's, and is the card's
-               version's link); the versions are the Trial block after it, one row per version: its letter, its link and
-               its status. A link's availability is said only when something is wrong with it. The card's version is
-               edited with the Deliverable file's own Edit (it asks first when that video is approved). */
-            const v2Row = (v, mainEdit) => {
-                const onCard = v === main;
-                const url = String((onCard ? h.mainUrl : '') || v.frame_url || '').trim();
-                const state = onCard || !url ? '' : _trlProdState(shape, v.letter);
-                const value = url
-                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" data-prod-tip="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
-                    : '<span>Not provided</span>';
-                const bad = state && !['available', 'checking'].includes(state)
-                    ? '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">' + _calEsc(state === 'expired' && Number(((shape.link_states || {})[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>' : '';
-                const edit = onCard ? (mainEdit || '') : h.readOnly ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(v.letter) + '"'
-                    + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ')"' + h.gateAttrs + '>Edit</button>';
-                const row = '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(v.letter) + '">'
-                    + '<span class="prod-asset-label">Version ' + _calEsc(v.letter) + '</span>'
-                    + '<span class="prod-asset-value">' + value + bad + '</span>' + pillHtml(v, 'video').trim() + fixHtml(v, 'video') + (edit || '<span></span>') + '</div>';
-                return e.editing === v.letter && !onCard ? row + _trlProdEditor(id, e, v.letter, 'the Frame.io link of Version ' + v.letter, 'Save Version ' + v.letter) : row;
+            /* Sidney, 18 Nov ("make the trial minimal and clear, and separate it from Assets"): Assets is the normal assets
+               (its file row is today's, and is the version on the card's link); the versions are the Trial block after it,
+               one row per version: its letter, its link and its status. A link's availability is said only when something
+               is wrong with it. The version on the card is edited with the file's own Edit (it asks first when that video
+               is approved). Step 5b: a row where a fix was asked has the one way to say it is done. */
+            const actHtml = (v, slot) => {
+                const none = '<span class="trl-prod-fix" aria-hidden="true"></span>';
+                if (c.ops.some(op => op.late && op.slot === slot)) return '<span class="trl-prod-fix trl-prod-note" role="status">Not saved yet, trying again</span>';
+                if (!_trlProdWaitsFix(shape, v, part)) return none;
+                // Who made the version makes its new cut (Sidney, 21 Dec 2026): the editor is not asked for the bot's.
+                if (v.made_by && v.made_by.bot) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
+                return readOnly ? none : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"'
+                    + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')">' + (h.graphics ? 'New thumbnail ready' : 'New cut ready') + '</button>';
             };
-            const mainOk = ((main.part_words && main.part_words.video) || '') === 'Approved' && main.status !== 'winner';
+            const rowHtml = (v, mainEdit) => {
+                const onCard = v === main, slot = (h.graphics ? 'thumb-' : '') + v.letter, name = 'Version ' + v.letter;
+                const own = String((h.graphics ? v.thumbnail_url : v.frame_url) || '').trim();
+                const url = String((onCard && h.mainUrl) || own).trim();
+                const state = h.graphics || onCard || !url ? '' : stateOf(v);
+                const word = _trlProdWord(issue, v, part);
+                return '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(slot) + '"><span class="prod-asset-label">' + name + '</span>'
+                    + '<span class="prod-asset-value">' + linkHtml(url, _trlInherits(shape, v, part) && v.status !== 'dropped' ? 'Same as Version A' : 'Not provided')
+                        + (state && !['available', 'checking'].includes(state) ? stateHtml(v, state) : '') + '</span>'
+                    + (word === '?' ? waitHtml : '<span class="trl-prod-pw" data-l="' + _calEscAttr(word) + '">' + _calEsc(word) + '</span>')
+                    + actHtml(v, slot) + ((onCard ? mainEdit : editHtml(slot)) || '<span></span>') + '</div>' + (onCard ? '' : editorHtml(slot, own, name));
+            };
+            const lockNote = locked ? '<div class="prod-asset-row trl-prod-v trl-prod-lock" role="status"><span class="prod-asset-label">Trial</span><span class="prod-asset-value"><span>'
+                + _calEsc('Version ' + (shape.swap.target || '') + (shape.swap.direction === 'clear' ? ' is being put back on the card' : ' is being made the card') + ': editing is paused.') + '</span></span><span></span><span></span></div>' : '';
             return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
-                editConfirm: mainOk ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
-                block: mainEdit => blockHtml(lockNote + vs.map(v => v2Row(v, mainEdit)).join('') + failNote) };
+                editConfirm: !h.graphics && _trlPartWord(main, part) === 'Approved' && main.status !== 'winner' ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
+                block: mainEdit => '<section class="prod-assets trl-prod-block" data-trl-block="' + _calEscAttr(id) + '" aria-label="Trial versions">'
+                    + '<div class="prod-assets-head"><span class="prod-assets-title">Trial</span><span class="trl-prod-count">' + _trlProdCount(shape) + '</span></div>'
+                    + '<div class="prod-assets-list">' + lockNote + vs.map(v => rowHtml(v, mainEdit)).join('') + failNote + '</div></section>' };
         }
+
+        // A card on the old rules: its rows stay inside Assets, with the card's labels, and no "on the card" on the
+        // winner's row (its "winner" label already says it).
+        const labelHtml = v => (svTrialLabelShown(vs, v) ? ' ' + svTrialLabelHtml(v.status, v) : '');
+        const rowHtml = v => {
+            const url = String(v.frame_url || '').trim(), state = url ? stateOf(v) : 'missing', name = 'Video ' + v.letter;
+            return '<div class="prod-asset-row trl-prod-v" data-trl-slot="' + _calEscAttr(v.letter) + '"><span class="prod-asset-label">Deliverable file · ' + name + '</span>'
+                + '<span class="prod-asset-value">' + linkHtml(url, 'Not provided') + labelHtml(v) + '</span>'
+                + (state === 'checking' ? waitHtml : stateHtml(v, state)) + editHtml(v.letter) + '</div>' + editorHtml(v.letter, url, name);
+        };
         const at = vs.indexOf(main);
-        // H7: the card's row says it is the card's ("Version A, on the card"), and asks before an approved video's link
-        // is replaced (a new link sends that video back for approval).
-        const mainApproved = v2 && ((main.part_words && main.part_words.video) || '') === 'Approved' && main.status !== 'winner';
         return {
             letter: main.letter,
-            label: 'Deliverable file · ' + W + main.letter + (v2 && main.status !== 'winner' ? ', on the card' : ''),
-            extra: labelHtml(main) + (v2 || main.status === 'winner' ? '' : ' <span class="trl-oncard">on the card</span>'),
-            actions: fixHtml(main, 'video'),
-            editConfirm: mainApproved ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
+            label: 'Deliverable file · Video ' + main.letter,
+            extra: labelHtml(main) + (main.status === 'winner' ? '' : ' <span class="trl-oncard">on the card</span>'),
             before: vs.slice(0, at).map(rowHtml).join(''),
-            locked,
             after: vs.slice(at + 1).map(rowHtml).join('') + failNote,
         };
     }
 
     function svTrialProdRetry(id) {
-        const issue = _prodIssue(id);
-        if (issue) { _trlProdEntry(id).at = 0; _trlProdLoad(issue); }
+        const c = _trlProdOf(_prodIssue(id));
+        // Pressed by hand: a failure is said at once.
+        if (c) { c.fails = Math.max(c.fails, 1); _trlProdRead(c, { full: true }); }
         return false;
     }
-    function _trlProdFocus(id) {
-        const input = document.querySelector('[data-trl-input="' + id + '"]');
+    function _trlProdFocus(id, slot) {
+        const input = document.querySelector('[data-trl-input="' + id + '"][data-prod-trl-input="' + slot + '"]');
         if (input) { input.focus(); input.select(); }
     }
-    function svTrialProdEdit(id, letter) {
-        // The same gate as today's Deliverable file Edit (one authority, _prodCanWrite).
+    function svTrialProdEdit(id, slot) {
         const issue = _prodIssue(id);
-        if (!issue || !_prodCanWrite(issue, 'attachment')) {
-            _prodToast(_prodWriteGateText(issue, 'attachment') || 'This asset cannot be edited here.');
-            return false;
-        }
-        const e = _trlProdEntry(id);
-        const thumb = /^thumb-/.test(letter);
-        const v = e.shape && (e.shape.versions || []).find(x => x.letter === letter.replace(/^thumb-/, ''));
-        e.editing = letter; e.draft = v ? String((thumb ? v.thumbnail_url : v.frame_url) || '') : ''; e.error = '';
+        if (!_trlProdMay(issue)) return false;
+        const c = _trlProdOf(issue), open = _trlProdOpen(c), shape = _trlProdShape(c), { letter, field } = _trlProdSlot(slot);
+        const link = String((_trlProdFind(shape, letter) || {})[field] || '').trim();
+        // Another row stays open only when something was typed in it.
+        for (const k of Object.keys(open)) if (k !== slot && !open[k].typed && !open[k].sending) delete open[k];
+        if (!_trlProdTyping(open[slot], link)) open[slot] = { draft: link, rev: _trlProdRev(shape, slot), error: '', typed: false };
         _prodRender();
-        _trlProdFocus(id);
+        _trlProdFocus(id, slot);
         return false;
     }
-    function svTrialProdDraft(id, value) {
-        _trlProdEntry(id).draft = String(value || '');
+    function svTrialProdDraft(id, slot, value) {
+        const c = _trlProdOf(_prodIssue(id)), ed = c && _trlProdOpen(c)[slot];
+        if (!ed) return;
+        Object.assign(ed, { draft: String(value || ''), typed: true, back: false });
+        _trlProdKeep(c);
     }
-    function svTrialProdCancel(id) {
-        const e = _trlProdEntry(id);
-        e.editing = ''; e.draft = ''; e.error = '';
+    function svTrialProdCancel(id, slot) {
+        const c = _trlProdOf(_prodIssue(id)), at = document.activeElement, inside = !!(at && at.closest && at.closest('[data-trl-editor="' + slot + '"]'));
+        if (c) { delete _trlProdOpen(c)[slot]; _trlProdKeep(c); }
         _prodRender();
+        if (inside) document.querySelector('[data-trl-edit="' + slot + '"]')?.focus({ preventScroll: true });
         return false;
     }
-    async function svTrialProdSave(ev, id) {
+    function svTrialProdSave(ev, id, slot) {
         if (ev && ev.preventDefault) ev.preventDefault();
-        const e = _trlProdEntry(id);
-        const shape = e.shape;
-        if (!shape || !e.editing || e.saving) return false;
-        const thumb = /^thumb-/.test(e.editing);
-        const letter = e.editing.replace(/^thumb-/, '');
-        const draft = String(e.draft || '').trim();
-        const v = (shape.versions || []).find(x => x.letter === letter);
+        const c = _trlProdOf(_prodIssue(id)), ed = c && _trlProdOpen(c)[slot], shape = _trlProdShape(c);
+        const { letter, part, field } = _trlProdSlot(slot), v = _trlProdFind(shape, letter), thumb = part === 'thumbnail';
+        if (!ed || ed.sending || !v) return false;
+        const link = ed.draft.trim(), was = String(v[field] || '').trim();
+        const no = text => { ed.error = text; _prodRender(); _trlProdFocus(id, slot); return false; };
         // Step 5b (H7): the same link again is not a new cut; the row's own action says it is ready, and nothing is written.
-        if (shape.rules === 'v2' && v && draft && draft === String((thumb ? v.thumbnail_url : v.frame_url) || '').trim()) {
-            e.error = _trlProdWaitsFix(v, thumb ? 'thumbnail' : 'video')
-                ? 'Same link: press ' + (thumb ? 'New thumbnail ready' : 'New cut ready') + '.'
-                : 'That is already Version ' + letter + '\'s link.';
-            _prodRender();
-            _trlProdFocus(id);
-            return false;
+        if (link === was) {
+            return !link || shape.rules !== 'v2' ? svTrialProdCancel(id, slot) : no(_trlProdWaitsFix(shape, v, part)
+                ? 'Same link: press ' + (thumb ? 'New thumbnail ready' : 'New cut ready') + '.' : 'That is already Version ' + letter + '\'s link.');
         }
-        e.saving = true; e.error = '';
-        _prodRender();
-        try {
-            const json = await svTrialCall(thumb
-                ? { action: 'version_fields_set', client: e.client, post_id: e.postId, letter, thumbnail_url: draft }
-                : { action: 'version_link_set', client: e.client, post_id: e.postId, letter, link: draft }, 'production');
-            e.shape = Object.assign({}, shape, json, { link_states: shape.link_states, video_deliverable_id: shape.video_deliverable_id, graphic_deliverable_id: shape.graphic_deliverable_id });
-            e.editing = ''; e.draft = '';
-            e.at = 0;   // read again for the new link's state
-        } catch (err) {
-            e.error = svTrialErrorText(err);
-        } finally {
-            e.saving = false;
-            _prodRender();
-            if (e.editing) _trlProdFocus(id);
-        }
+        // What the function would refuse in any case is said before anything moves.
+        const bad = !link ? '' : thumb ? (/^https:\/\/[^\s<>"']+$/i.test(link) ? '' : 'thumbnail_not_https')
+            : _trlLinkError(link) || (shape.versions.some(x => x !== v && String(x.frame_url || '').trim() === link) ? 'link_used_by_another_version' : '');
+        if (bad) return no(svTrialErrorText({ code: bad }));
+        // A new link sends the part back to the SMM, unless its maker still has it. A first thumbnail of its own starts
+        // where the version stands, which only the function knows; an emptied one follows Version A's again.
+        const word = !link ? (thumb ? _trlPartWord(_trlProdFind(shape, 'A') || v, part) : 'In Progress')
+            : thumb && !was ? '?' : _trlPartWord(v, part) === 'In Progress' ? 'In Progress' : 'For SMM Approval';
+        Object.assign(ed, { sending: true, error: '' });
+        _trlProdOp(c, slot, s => _trlProdLay(s, slot, word, { [field]: link || null }),
+            () => Object.assign(thumb ? { action: 'version_fields_set', thumbnail_url: link } : { action: 'version_link_set', link },
+                v.revs ? { expected_revision: { part, rev: ed.rev == null ? _trlProdRev(c.shape, slot) : ed.rev } } : {}),
+            s => String((_trlProdFind(s, letter) || {})[field] || '').trim() === link)
+            .then(() => { if (c.open[slot] === ed) delete c.open[slot]; }, err => {
+                // Two people on one link: the row shows the other person's now, and a second Save is meant.
+                const moved = err && err.code === 'conflict';
+                Object.assign(ed, { sending: false, rev: moved ? null : ed.rev,
+                    error: moved ? 'Version ' + letter + ' changed while you were typing. Look at it, then press Save again.' : _trlProdErr(err) });
+                _prodToast('Version ' + letter + '\'s ' + (thumb ? 'thumbnail' : 'link') + ' did not save.');
+                _prodRender();
+            }).then(() => _trlProdKeep(c));
         return false;
     }
 
     /* Step 5b (Q-V, H7): "New cut ready" / "New thumbnail ready" on a version's row: trial-reels version_new_cut for that
        version's part (an editor may call it, staffAllows), behind the same Production write gate as the row's Edit. */
-    async function svTrialProdNewCut(id, letter, part) {
+    function svTrialProdNewCut(id, slot) {
         const issue = _prodIssue(id);
-        if (!issue || !_prodCanWrite(issue, 'attachment')) {
-            _prodToast(_prodWriteGateText(issue, 'attachment') || 'This asset cannot be edited here.');
-            return false;
-        }
-        const e = _trlProdEntry(id);
-        const shape = e.shape;
-        if (!shape || e.fixing) return false;
-        e.fixing = part + ':' + letter;
-        _prodRender();
-        try {
-            const json = await svTrialCall({ action: 'version_new_cut', client: e.client, post_id: e.postId, letter, part }, 'production');
-            e.shape = Object.assign({}, shape, json, { link_states: shape.link_states, video_deliverable_id: shape.video_deliverable_id, graphic_deliverable_id: shape.graphic_deliverable_id });
-            e.at = 0;
-            _prodToast('Version ' + letter + (part === 'thumbnail' ? '\'s new thumbnail is ready' : '\'s new cut is ready') + ': it goes back to the SMM.');
-        } catch (err) {
-            _prodToast(svTrialErrorText(err));
-        } finally {
-            e.fixing = '';
-            _prodRender();
-        }
+        if (!_trlProdMay(issue)) return false;
+        const c = _trlProdOf(issue), shape = _trlProdShape(c), { letter, part } = _trlProdSlot(slot);
+        // Pressed twice: the first press already said it.
+        if (!_trlProdWaitsFix(shape, _trlProdFind(shape, letter), part)) return false;
+        _trlProdOp(c, slot, s => _trlProdLay(s, slot, 'For SMM Approval'), () => ({ action: 'version_new_cut', part }),
+            s => !_trlProdWaitsFix(s, _trlProdFind(s, letter), part))
+            .then(() => _prodToast('Version ' + letter + (part === 'thumbnail' ? '\'s new thumbnail is ready' : '\'s new cut is ready') + ': it goes back to the SMM.'),
+                err => _prodToast(_trlProdErr(err)));
         return false;
     }
     /* H7: today's Edit on the card's row, after a confirm when that version's video is approved. */
@@ -357,98 +554,93 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return false;
     }
 
-    /* Step 5b part 2 (plan 2.2, 3.5, Q-V, H2; round 9 M5): the Production list rows and the issue page's Status show each
-       version's own status on a v2 trial card, never the placement value as "the status". The versions come from
-       trial-reels list_many with readonly: true, once per listed client (readonly makes no write at all: no heal, start,
-       decision, mapping or route write; only Production sends it), kept 30 s and read again on trial-reels' broadcast for a
-       card it holds. Until a client's first read arrives a row shows what it shows today (whether a card is on trial is
-       not known before it); once a card was read, a failed later read keeps its last answer. On a winner, a closed trial or
-       the switch off, the line is gone and the work item is an ordinary one. */
-    const TRL_PROD_LIST_TTL_MS = 30000;
-    const TRL_PROD_LIST_MAX = 50;
-    const _trlProdList = {};      // client slug -> { at, cards, promise }
-    let _trlProdListWant = null;  // slugs asked for in this draw, read together
-    const TRL_PROD_SHORT = { 'In Progress': 'In prog.', 'For SMM Approval': 'SMM', 'Kasper Approval': 'Kasper', 'Client Approval': 'Client', 'Tweaks Needed': 'Tweaks', 'Approved': 'OK' };
-    function _trlProdListRead(slugs) {
-        let signedIn = false;
-        try { signedIn = !!_syncviewStaffIdentityForHeaders(); } catch (err) { signedIn = false; }
-        if (!signedIn) return;
-        svTrialOnChange(_trlProdListOnChange);
-        for (let i = 0; i < slugs.length; i += TRL_PROD_LIST_MAX) {
-            const chunk = slugs.slice(i, i + TRL_PROD_LIST_MAX);
-            const p = svTrialCall({ action: 'list_many', clients: chunk, readonly: true }, 'production');
-            chunk.forEach(slug => { (_trlProdList[slug] = _trlProdList[slug] || { at: 0, cards: null }).promise = p; });
-            p.then(json => {
-                let changed = false;
-                for (const slug of chunk) {
-                    const e = _trlProdList[slug];
-                    const cards = (json && json.clients && json.clients[slug] && json.clients[slug].cards) || {};
-                    if (JSON.stringify(cards) !== JSON.stringify(e.cards)) changed = true;
-                    e.cards = cards;
-                }
-                if (changed && document.getElementById('prodRoot')) _prodRender();
-            }).catch(() => {}).finally(() => chunk.forEach(slug => { const e = _trlProdList[slug]; if (e && e.promise === p) { e.promise = null; e.at = Date.now(); } }));
-        }
+    // The running v2 trial of a work item: its shape, or null (not a trial card, one that is over, or not read yet). On a
+    // winner, a closed trial or the switch off, the words are gone and the work item is an ordinary one.
+    function _trlProdRunning(issue) {
+        if (!_trlProdV2(issue)) return null;
+        _trlProdListAsk(_trlProdSlug(issue));
+        const s = _trlProdShape(_trlProdOf(issue));
+        return s && s.rules === 'v2' && !s.winner_letter && !s.trial_closed && (s.versions || []).some(v => v.status !== 'dropped') ? s : null;
     }
-    function _trlProdListAsk(slug) {
-        const e = _trlProdList[slug];
-        if (e && (e.promise || Date.now() - e.at < TRL_PROD_LIST_TTL_MS)) return;
-        if (!_trlProdListWant) {
-            _trlProdListWant = new Set();
-            setTimeout(() => { const want = [..._trlProdListWant]; _trlProdListWant = null; _trlProdListRead(want); }, 0);
-        }
-        _trlProdListWant.add(slug);
-    }
-    async function _trlProdListOnChange(h) {
-        for (const slug of Object.keys(_trlProdList)) {
-            const e = _trlProdList[slug];
-            for (const pid of Object.keys((e && e.cards) || {})) if (await svTrialHash(pid) === h) { e.at = 0; _trlProdListAsk(slug); break; }
-        }
-    }
-    // The v2 trial card of a work item, from the readonly list: its shape, or null (not a trial card, or not read yet).
-    function _trlProdListCard(issue) {
-        const raw = (issue && issue.raw) || {};
-        const pid = String(raw.card_id || '').trim(), slug = String(raw.client_slug || '').trim();
-        // Only clients on trial_versions_v2 have v2 cards, the only ones that use this answer: any other client sends
-        // nothing, exactly as before (supervisor review of !22: trial_reels_pages is on for every client).
-        if (!pid || !slug || !svTrialReelsOn(slug) || !svTrialVersionsV2On(slug)) return null;
-        _trlProdListAsk(slug);
-        const c = _trlProdList[slug] && _trlProdList[slug].cards && _trlProdList[slug].cards[pid];
-        if (!c || c.enabled === false || c.rules !== 'v2' || c.winner_letter || c.trial_closed || !Array.isArray(c.versions)) return null;
-        return c;
-    }
-    /* Which word a surface shows for a version (3.5, round 8 H2): the video sub-issue its video part, the thumbnail
-       sub-issue its thumbnail part, the parent and every list row its least-advanced part; a lifecycle word in place. */
-    function _trlProdIssueWord(issue, v, where) {
-        const life = _trlProdWord(v, 'video');
-        if (['Trial', 'Not chosen', 'Dropped', 'No winner', 'Winner'].includes(life)) return life;
-        if (where === 'video' || where === 'thumbnail') return _trlProdWord(v, where) || 'In Progress';
-        return v.card_status || life || 'In Progress';
+    // Which part a work item stands for: the video, the thumbnail, or none (the parent).
+    const _trlProdPart = issue => (issue.isHierarchyParent ? '' : /graph/i.test(String(issue.team || '')) ? 'thumbnail' : 'video');
+    /* What a surface says of a running trial: the versions' own words and no overall status (Sidney, 6 Nov), except where
+       the card moves as a whole: Posted, Scheduled, every version out on trial, or one version only (the function treats
+       that card as an ordinary one; a thumbnail all versions share is one too). There the card's own status is said, and
+       only the versions that say something else. */
+    function _trlProdTell(issue) {
+        const shape = _trlProdRunning(issue);
+        if (!shape) return null;
+        // A thumbnail that follows Version A's has no status of its own: it is not named.
+        const part = _trlProdPart(issue), all = shape.versions.filter(v => v.status !== 'dropped' && !_trlInherits(shape, v, part)).map(v => ({ letter: v.letter, word: _trlProdWord(issue, v, part) }));
+        const status = _trlProdStatus(issue.status), trial = all.every(v => v.word === 'Trial');
+        const quiet = trial ? 'Trial' : status === 'Scheduled' ? 'Approved' : status === 'Posted' || all.length === 1 ? status : '';
+        return { all, quiet, words: all.filter(v => v.word !== quiet), count: _trlProdCount(shape), whole: trial ? 'On trial' : quiet ? _prodStatusLabel(issue.status) : '' };
     }
     function svTrialProdRowWords(issue) {
-        const c = _trlProdListCard(issue);
-        if (!c) return '';
-        const vs = c.versions.filter(v => v.status !== 'dropped');
+        const t = _trlProdTell(issue);
+        if (!t) return '';
         // A phone row shows the first two and "+N" (the full list is the row's title and label).
-        const words = vs.map((v, i) => { const w = _trlProdIssueWord(issue, v, 'least'); return '<span class="trl-prod-w' + (i >= 2 ? ' trl-prod-w-x' : '') + '" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[w] || w) + '</span>'; });
-        if (vs.length > 2) words.push('<span class="trl-prod-more" aria-hidden="true">+' + (vs.length - 2) + '</span>');
-        const tip = 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions') + ': ' + vs.map(v => v.letter + ' · ' + _trlProdIssueWord(issue, v, 'least')).join(', ');
-        return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" data-prod-tip="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">Trial</span>' + words.join('') + '</span>';
+        const words = t.words.map((v, i) => '<span class="trl-prod-w' + (i >= 2 ? ' trl-prod-w-x' : '') + '" data-l="' + _calEscAttr(v.word) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[v.word] || v.word) + '</span>');
+        if (words.length > 2) words.push('<span class="trl-prod-more" aria-hidden="true">+' + (words.length - 2) + '</span>');
+        const tip = 'Trial · ' + t.count + ': ' + t.all.map(v => v.letter + ' · ' + v.word).join(', ');
+        return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" data-prod-tip="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">'
+            + (t.whole === 'On trial' ? 'On trial' : 'Trial') + (t.whole ? ' · ' + t.count : '') + '</span>' + words.join('') + '</span>';
     }
-    /* The issue page's Status (parent and sub-issues): "Trial · N versions" in place of the status word, and each
-       version's own word under it. The button still opens today's menu (a person's move: 3.6's exactly-one rule). */
-    function svTrialProdStatusWords(issue, graphics) {
-        const c = _trlProdListCard(issue);
-        if (!c) return null;
-        // A parent (it has sub-issues) shows the least-advanced part; the card's thumbnail work item its thumbnail part;
-        // the video work item its video part.
-        const where = issue && issue.isHierarchyParent ? 'least' : graphics ? 'thumbnail' : 'video';
-        const vs = c.versions.filter(v => v.status !== 'dropped');
-        return {
-            label: 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions'),
-            html: '<div class="trl-prod-props" data-trl-props="' + _calEscAttr(String(issue.id)) + '">' + vs.map(v => { const w = _trlProdIssueWord(issue, v, where);
-                return '<span class="trl-prod-w" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> · ' + _calEsc(w) + '</span>'; }).join('') + '</div>',
+    /* The issue page's Status (parent and sub-issues). The button still opens today's menu, which moves the work item. */
+    function svTrialProdStatusWords(issue) {
+        const t = _trlProdTell(issue);
+        return t && {
+            label: t.whole || 'Trial · ' + t.count,
+            html: '<div class="trl-prod-props" data-trl-props="' + _calEscAttr(String(issue.id)) + '">' + (t.whole ? '<span class="trl-prod-note">Trial · ' + t.count + '</span>' : '')
+                + t.words.map(v => '<span class="trl-prod-w" data-l="' + _calEscAttr(v.word) + '"><b>' + _calEsc(v.letter) + '</b> · ' + _calEsc(v.word) + '</span>').join('') + '</div>',
         };
+    }
+
+    /* A PERSON'S MOVE OF THE SUB-ISSUE (map rules 15 to 17, 21 Dec 2026). A move to For SMM Approval hands over every
+       version still In Progress that has a file, and the one version whose fix was asked when there is only one (never
+       one the bot is fixing). With one version, that version and the card are the same thing. Any other move, and any
+       move of a card that is scheduled, on trial or decided, moves the work item only. */
+    const _trlProdMoves = shape => !shape.scheduled_at && !shape.winner_letter && !shape.trial_closed && !shape.versions.some(v => v.status === 'on trial');
+    function _trlProdHandOver(shape, part, word) {
+        const vs = shape.versions.filter(v => v.status !== 'dropped'), thumb = part === 'thumbnail';
+        const lay = v => _trlProdLay(shape, (thumb ? 'thumb-' : '') + v.letter, word);
+        if (vs.length === 1) { if (TRL_PROD_WORDS.includes(word)) lay(vs[0]); return; }
+        if (word !== 'For SMM Approval' || !_trlProdMoves(shape)) return;
+        const file = v => (thumb ? String(v.thumbnail_url || '').trim() || v.letter === _trlProdCardLetter(shape) : v.frame_url);
+        const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !(v.made_by && v.made_by.bot));
+        vs.filter(v => _trlPartWord(v, part) === 'In Progress' && file(v)).concat(asked.length === 1 ? asked : []).forEach(lay);
+    }
+    // The status menu's one line on a trial: what the menu moves. '' for any other work item.
+    function svTrialProdMenuNote(targets) {
+        const trials = (targets || []).filter(issue => { const s = _trlProdRunning(issue); return s && s.versions.filter(v => v.status !== 'dropped').length > 1; });
+        if (!trials.length) return '';
+        const sent = trials.map(issue => {
+            const now = _trlProdRunning(issue), after = JSON.parse(JSON.stringify(now)), part = _trlProdPart(issue);
+            if (part) _trlProdHandOver(after, part, 'For SMM Approval');
+            return after.versions.filter((v, i) => part && _trlPartWord(v, part) !== _trlPartWord(now.versions[i], part) && !_trlInherits(now, v, part)).map(v => v.letter);
+        });
+        const letters = sent[0].length > 1 ? 'Versions ' + sent[0].slice(0, -1).join(', ') + ' and ' + sent[0].slice(-1) : 'Version ' + sent[0][0];
+        return 'Moves the sub-issue, not its versions.' + (!sent.some(l => l.length) ? '' : ' For SMM approval also sends ' + (trials.length > 1 ? 'the versions still In Progress' : letters) + '.');
+    }
+    const _trlProdMove = (shape, m) => ['video', 'thumbnail'].forEach(part => { if (m[part]) _trlProdHandOver(shape, part, m[part]); });
+    /* Called by the status save: at the click (`Moving`, before the page is drawn again; with '' when the save is
+       refused), so the versions' words move with the column, and once the save is in (`Moved`), when the function applies
+       the move to the versions and answers what they are now. Neither does anything on an ordinary item. */
+    function svTrialProdMoving(ids, status) {
+        for (const issue of (ids || []).map(id => _prodIssue(id))) {
+            const c = _trlProdRunning(issue) && _trlProdPart(issue) && _trlProdOf(issue);
+            if (!c) continue;
+            c.moving = Object.assign({}, c.moving, { at: Date.now(), [_trlProdPart(issue)]: _trlProdStatus(status) });
+            // Nothing to show: the move changes no version, or it is back where it was.
+            const after = JSON.parse(JSON.stringify(c.shape));
+            _trlProdMove(after, c.moving);
+            if (JSON.stringify(after) === JSON.stringify(c.shape)) c.moving = null;
+        }
+    }
+    function svTrialProdMoved(ids) {
+        if (!document.getElementById('prodRoot')) return;
+        new Set((ids || []).map(id => _prodIssue(id)).filter(issue => _trlProdRunning(issue)).map(_trlProdOf)).forEach(c => _trlProdRead(c, { settle: true }));
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
@@ -456,4 +648,4 @@ import { _prodRender } from './260-production-refresh-boot.js';
         svTrialProdCancel, svTrialProdDraft, svTrialProdEdit, svTrialProdMainEdit, svTrialProdNewCut,
         svTrialProdRetry, svTrialProdSave
     });
-export { svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };
+export { svTrialProdMenuNote, svTrialProdMoved, svTrialProdMoving, svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };
