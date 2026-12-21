@@ -43,7 +43,7 @@ export async function vault(deps, actionName, args) {
 }
 
 // The vault's own words when the client part of a call is not a slug it has.
-const NOT_KNOWN = /unknown client slug|need client and area|bad path/i;
+const NOT_KNOWN = /unknown client slug|need client and (?:area|shoot)|bad path/i;
 // These change a client's files, so they only follow a full match of the name.
 const WRITES = new Set(["vault_save", "vault_upload_link", "vault_link_videos", "vault_delete"]);
 const squash = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
