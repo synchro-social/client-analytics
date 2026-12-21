@@ -2527,7 +2527,7 @@ function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<bo
     },
     batches: async (slug: string) => {
       const { data, error } = await readAllPages((from: number, to: number) => {
-        const q = db().from("batches").select("id,name");
+        const q = db().from("batches").select("id,name,created_at");
         return (slug ? q.eq("client_slug", slug) : q).order("id").range(from, to);
       });
       if (error) throw new Error(`Could not read the batches: ${error.message || "no answer"}`);

@@ -21,7 +21,7 @@
 //   findClient(query)   -> { plan?: { client_slug, client_name }, choices?: string[] }
 //   items(slug, only)   -> work item rows { id, client_slug, team, kind, title, status, assignee_id, due_date, file_url, batch_id, card_id };
 //                          slug "" reads every client, narrowed by only { assignee_id, unassigned, status }
-//   batches(slug)       -> [{ id, name }] (slug "" = every client)
+//   batches(slug)       -> [{ id, name, created_at }] (slug "" = every client)
 //   clientNames()       -> Map(slug -> client name)
 //   item(id)            -> one full row (adds brief, file_url, client_slug) or null
 //   batch(id)           -> { id, updated_at, footage_folder_url, delivery_folder_url } or null
@@ -131,9 +131,12 @@ export async function workItems(deps, args) {
     && (!search || clean(r.title).toLowerCase().includes(search)));
   let batchUsed = "";
   if (batch === "latest") {
-    const newest = list.filter((r) => clean(r.batch_id)).sort((x, y) => clean(y.created_at).localeCompare(clean(x.created_at)))[0];
-    list = newest ? list.filter((r) => clean(r.batch_id) === clean(newest.batch_id)) : [];
-    batchUsed = newest ? batchName.get(clean(newest.batch_id)) || "" : "";
+    if (!slug) return "Give the client's name too: \"latest\" is one client's newest batch.";
+    // The client's newest batch by the batch's own date, as review_notes does: no match in it is an empty answer,
+    // never an older batch.
+    const newest = [...(batches || [])].sort((x, y) => clean(y.created_at).localeCompare(clean(x.created_at)))[0];
+    list = newest ? list.filter((r) => clean(r.batch_id) === clean(newest.id)) : [];
+    batchUsed = newest ? clean(newest.name) : "";
   } else if (batch) list = list.filter((r) => (batchName.get(clean(r.batch_id)) || "").toLowerCase().includes(batch));
   // Across clients the most urgent comes first: by due date, undated last.
   if (!slug) list.sort((x, y) => (day(x.due_date) || "9999").localeCompare(day(y.due_date) || "9999") || clean(x.client_slug).localeCompare(clean(y.client_slug)));

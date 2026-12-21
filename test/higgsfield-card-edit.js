@@ -39,7 +39,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
     allowed: async () => allowed,
     findClient: async (q) => (/^test/i.test(q) ? { plan: PLAN } : { choices: ['Test Client'] }),
     items: async (slug, only = {}) => { reads.push([slug, only]); return Object.values(rows).filter((r) => (!slug || r.client_slug === slug) && (!only.assignee_id || r.assignee_id === only.assignee_id)); },
-    batches: async () => [{ id: 'b1', name: '19 Oct shoot' }, { id: 'b9', name: 'Other shoot' }],
+    batches: async () => [{ id: 'b1', name: '19 Oct shoot', created_at: '2026-10-19' }, { id: 'b0', name: 'Old shoot', created_at: '2026-09-01' }],
     clientNames: async () => new Map([['testclient', 'Test Client'], ['otherclient', 'Other One']]),
     item: async (id) => (rows[id] ? { ...rows[id] } : null),
     batch: async () => batch,
@@ -89,6 +89,10 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.deepStrictEqual(await ids({ client: 'test', batch: '19 oct', kind: 'thumbnail' }), ['t1']);
   assert.deepStrictEqual(await ids({ client: 'test', batch: 'nope' }), []);
   assert.deepStrictEqual(await ids({ client: 'test', search: 'thumb' }), ['t1']);
+  rows.v2.batch_id = 'b0'; rows.v2.created_at = '2026-12-01'; // a late addition to an old batch does not make it the newest
+  assert.deepStrictEqual(await ids({ client: 'test', batch: 'latest' }), ['t1', 'v1']);
+  assert.deepStrictEqual(await ids({ client: 'test', batch: 'latest', videos: [4] }), [], 'no match in the newest batch never falls back to an older one');
+  rows.v2.batch_id = 'b1';
   // Across every client: only for one person or one status, named by client, finished work left out.
   assert.ok(/Give the client/.test(await m.workItems(d, {})));
   const plate = JSON.parse(await m.workItems(d, { assignee: 'alex' }));
