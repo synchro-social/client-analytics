@@ -38300,7 +38300,7 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 
 ## 839. [2026-12-21 UTC, branch] Clients can scrap a clip
 
-- Clients get Scrap clip on their review board and on their Sheet cards. It uses the two saves a client link already has: a note through the gateway, then one card save with the three statuses at N/A. No service, database or live setting changes. If either is refused the card goes back as it was, and a retry reuses the same note.
+- Clients get Scrap clip on their review board and on their Sheet cards. It uses the two saves a client link already has: a note through the gateway, then one card save with the three statuses (and an engaged YouTube title) at N/A. The card is checked again after the note, so one scheduled in the meantime is left alone. No service, database or live setting changes. If either is refused the card goes back as it was, and a retry reuses the same note.
 - Not offered once a part is Scheduled or Posted, because N/A would not take the post off the platform. Not offered on a card running trial versions, whose status belongs to the versions.
 - Cards with all three parts N/A are hidden from client links in Collaborative mode too, so clips Kasper scrapped disappear there as well.
-- Known limits: the work item's own status does not change (same as 789), and a card with no linked work item gets the note on the card but no Slack ping.
+- Known limits: the work item's own status does not change (same as 789), and a card with neither a video nor a thumbnail work item gets the note but no Slack ping. A carousel or thumbnail-only card sends the note to its thumbnail work item.

@@ -30,7 +30,8 @@ async function openBoard(browser, origin, opt, prep) {
 }
 const RS = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.getElementById('svReviewStage').shadowRoot; return (0, eval)('(' + src + ')')(r, a); }, [fn.toString(), arg]);
 const card = (t, id) => t.state.cards.find(c => c.id === id);
-const noteOf = c => JSON.parse(c.video_tweaks || '[]').filter(n => String(n.body || '').includes(NOTE));
+const notesOn = (c, part) => JSON.parse(c[part + '_tweaks'] || '[]').filter(n => String(n.body || '').includes(NOTE));
+const noteOf = c => notesOn(c, 'video').concat(notesOn(c, 'graphic'));
 const confirmOpen = page => page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active'));
 
 // The note's sends to the work item, and any status sent there (a work item has no N/A, so there must be none).
@@ -104,6 +105,8 @@ async function run(browser, origin) {
     await t.page.locator('.cal-card-scrap').first().click(); await sleep(400);
     await t.page.locator('#confirmYes').click(); await sleep(2500);
     expect(card(t, 'rf1').video_status === 'N/A' && noteOf(card(t, 'rf1')).length === 1, 'refused: pressing again scraps it, with one note');
+    const sent = gateNotes(t);
+    expect(notesOn(card(t, 'rf1'), 'graphic').length === 1 && sent.length > 0 && sent.every(x => x.id === card(t, 'rf1').graphic_deliverable_id || JSON.stringify(x).includes(card(t, 'rf1').graphic_deliverable_id)), 'thumbnail-only card: the note went to the thumbnail\'s work item, so the team is still pinged (' + sent.length + ')');
     await t.page.context().close();
   }
   console.log('--- The note lands, the row is refused, then a second press ---');
@@ -119,6 +122,38 @@ async function run(browser, origin) {
     expect(card(t, 'rs1').video_status === 'N/A' && ids.size === 1 && noteOf(card(t, 'rs1')).length === 1, 'half saved: the second press scraps it with the same note (' + ids.size + ' note id)');
     await t.page.context().close();
   }
+  console.log('--- Scheduled while the note is sending; a YouTube title in review ---');
+  {
+    const t = await openBoard(browser, origin, { width: 1440, height: 900 });
+    const before = t.state.upserts.length;
+    // Hold the note's request, flip the card as a background refresh would, then let the note through.
+    await t.page.evaluate(() => {
+      const real = window.fetch;
+      window.fetch = async function (u, o) {
+        if (/production-write/.test(String((u && u.url) || u)) && /Client scrapped/.test(String((o && o.body) || ''))) {
+          const p = calState.posts.find(x => x.id === 'rs1');
+          p.video_status = p.graphic_status = p.caption_status = p.status = 'Scheduled'; window.__flipped = true;
+        }
+        return real.apply(this, arguments);
+      };
+    });
+    await RS(t.page, r => r.querySelector('#cScrapBtn').click()); await sleep(400);
+    await t.page.locator('#confirmYes').click(); await sleep(2500);
+    expect(await t.page.evaluate(() => window.__flipped === true), 'scheduled meanwhile: the card was flipped during the note');
+    expect(t.state.upserts.length === before && await t.page.evaluate(() => calState.posts.find(x => x.id === 'rs1').video_status) === 'Scheduled', 'scheduled meanwhile: nothing is saved over it');
+    expect(/was not scrapped/.test(await t.page.locator('#confirmTitle').textContent()), 'scheduled meanwhile: the client is told');
+    await t.page.context().close();
+  }
+  {
+    const t = await openBoard(browser, origin, { width: 1440, height: 900 }, st => { const c = st.cards.find(x => x.id === 'rs1'); c.platforms = 'Instagram, YouTube'; c.youtube_title = 'A title'; c.title_status = 'Client Approval'; });
+    await RS(t.page, r => r.querySelector('#cScrapBtn').click()); await sleep(400);
+    await t.page.locator('#confirmYes').click(); await sleep(2500);
+    const c = card(t, 'rs1');
+    expect(c.title_status === 'N/A' && c.video_status === 'N/A', 'title: a YouTube title in review is N/A too (' + c.title_status + ')');
+    expect(await t.page.evaluate(() => _calClientScrapped(calState.posts.find(x => x.id === 'rs1'))), 'title: the scrapped card is off the calendar');
+    expect(!await RS(t.page, r => /Why the first second matters/.test(r.textContent)), 'title: and out of the review queue');
+    await t.page.context().close();
+  }
   console.log('--- Scheduled, Posted and scrapped posts ---');
   {
     const t = await openBoard(browser, origin, { width: 1440, height: 900 }, st => {
@@ -128,6 +163,8 @@ async function run(browser, origin) {
     await t.page.evaluate(() => onCalViewChange('organizer')); await sleep(1500);
     const has = id => t.page.evaluate(i => { const c = document.querySelector('.cal-card[data-pid="' + i + '"]'); return c ? !!c.querySelector('.cal-card-scrap') : null; }, id);
     expect(await has('rf1') === false && await has('rf2') === false && await has('rf4') === true, 'only the approved post can be scrapped (scheduled ' + await has('rf1') + ', posted ' + await has('rf2') + ', approved ' + await has('rf4') + ')');
+    await t.page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rf4'); p.video_status = p.graphic_status = p.caption_status = 'In Progress'; });
+    expect(await t.page.evaluate(() => _calClientScrapOffered(calState.posts.find(x => x.id === 'rf4'))), 'a post still in progress can be scrapped (Collaborative mode shows those)');
     expect(await has('rf3') === null, 'a scrapped post is not on the client Sheet');
     await t.page.evaluate(() => { calState.collabMode = true; }); 
     const hidden = await t.page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rf3'); return { p: !!p, hidden: _calClientScrapped(p) }; }).catch(e => ({ err: String(e).slice(0, 120) }));

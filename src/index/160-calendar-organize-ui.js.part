@@ -9,6 +9,7 @@ import {
   _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
 import {
+  _calTitleEngaged,
   CAL_COMPONENTS, CAL_STATUSES, _calComponentsFor, _calIsTitleReviewOn, _calNormStatus, _calTitlePillShown, _calHasYtField,
   _calUpsertFetch, _prodCrosswalkVerdict, _syncviewClientWriteToken, _syncviewEfHeaders,
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
@@ -3498,9 +3499,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
        in-flight on our side and belongs on the Review tab instead. */
     const _CAL_CLIENT_READY_STATES = new Set(['Approved', 'Scheduled', 'Posted']);
     /* A clip with all three parts N/A (scrapped by the client or by Kasper) is off the client's calendar in Collaborative
-       mode too; without that mode it was hidden already (not client-ready). Staff pages keep showing it. */
+       mode too; without that mode it was hidden already (not client-ready). Staff pages keep showing it. A YouTube title
+       still waiting for the client keeps the card, as it keeps it in the review queue. */
     function _calClientScrapped(p) {
-        return _isClientLink && !!p && CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A');
+        return _isClientLink && !!p && CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A')
+            && !(_calTitleEngaged(p) && _calNormStatus(p.title_status) === 'Client Approval');
     }
     function _calIsClientReady(p) {
         if (!p) return false;
