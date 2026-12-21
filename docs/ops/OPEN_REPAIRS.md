@@ -38312,4 +38312,4 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 ## 841. [2026-12-21 UTC, branch] Staff usage log
 
 - Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
-- Known limits: a trial version card's own status picks, `/hub`, `/team` and the inner views of Leads are not counted.
+- Known limits: a trial version card's own status picks, approvals and tabs on Samples, approvals on the Production board, `/hub`, `/team` and the inner views of Leads are not counted.

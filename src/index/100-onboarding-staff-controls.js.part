@@ -1,5 +1,6 @@
 import { svBusyText } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { svUsageSigningIn } from './042-core-usage-log.js';
 import { _msgOnIdentity } from './326-core-messages-inbox.js';
 import {
   _syncviewApplyStatusPalette, _syncviewApplyTheme, _syncviewStoredStatusPalette,
@@ -1999,6 +2000,7 @@ import {
         }
         _syncviewCloseStaffAccount({ restoreFocus: false });
         if (_syncviewStaffPromptPromise) return _syncviewStaffPromptPromise;
+        svUsageSigningIn();
         _syncviewStaffPromptPromise = (async () => {
             const overlay = document.createElement('div');
             overlay.id = 'staffIdentityOverlay';

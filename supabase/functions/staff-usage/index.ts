@@ -2,7 +2,8 @@
 //
 // Keeps which pages and tabs each staff member opens, how long they took to show, and which tab an SMM approval or
 // change request was made from (docs/ops/STAFF_USAGE.md). Write only: nothing is read back through it. A valid staff
-// role key that fits an active team member is required, so the person is checked here, not taken from the page.
+// role key that fits an active team member is required. Keys are shared per role: the key proves the role, and the name
+// is the one the person signed in as.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { matchingRoleForKey } from "../_shared/staff-role-auth.ts";

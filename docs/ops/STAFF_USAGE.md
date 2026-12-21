@@ -9,13 +9,13 @@ Asked for by the owner on 21 Dec 2026, to see which pages and tabs nobody uses a
 | `open` | A signed-in staff member opens a page or a tab | `page`, `tab`, `load_ms`, `first_load` |
 | `decision` | A part waiting at For SMM Approval is approved or sent back | `page`, `tab`, `decision` (`approve`, `changes`), `part` |
 
-Every row has the time, the person (checked on the server from their staff key) and `device` (`phone`, `computer`).
+Every row has the time, the person (the name they signed in as; the server checks that their role key fits it) and `device` (`phone`, `computer`).
 
 - Calendar tabs: `organizer` is the Sheet, `smmreview` is the SMM's Review tab, then `month` and `week`. Kasper's page records its sections; the two side boards read `alfred board` and `rocio board`.
-- `load_ms` runs from the click (or, for `first_load`, from opening the address) until no loading skeleton is on screen. It is empty when the person left first, when it took over a minute, or when the time would not be fair (the browser tab was hidden, or the person was still signing in). A long run of empty times on one page is worth a look too.
-- A decision row means the button was pressed, not that the save landed; `deliverable_events` is the record of what was saved.
+- `load_ms` runs from the click (or, for `first_load`, from opening the address) until no loading skeleton is on screen. It is empty when the person left first, when it took over a minute, or when the time would not be fair (the browser tab was hidden, or the person was still signing in). A long run of empty times on one page is worth a look too. Times come in steps of about 100 ms, and a page that shows words instead of a skeleton while it loads reads as loaded too early.
+- One row per part: a pick that moves three parts at once is three rows. A decision row means the button was pressed, not that the save landed; `deliverable_events` is the record of what was saved.
 
-**What is not recorded:** clients on their links, test robots, client names, cards, typed words, single clicks, trial version cards' own status picks, the separate `/hub` and `/team` pages, and the inner views of Leads.
+**What is not recorded:** clients on their links, test robots, client names, cards, typed words, single clicks, trial version cards' own status picks, approvals made on the Samples page or the Production board (and the Samples page's own tabs), the separate `/hub` and `/team` pages, and the inner views of Leads.
 
 **Where it lives:** page `src/index/042-core-usage-log.js.part`; function `supabase/functions/staff-usage`; table and 180 day clean-up `supabase/migrations/20261221233000_staff_usage.sql`. The table has no browser access. Tests: `test/staff-usage.js`, `test/staff-usage-browser.js`.
 

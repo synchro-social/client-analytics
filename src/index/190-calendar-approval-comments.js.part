@@ -1250,7 +1250,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             id: String(_calReviewState.draftActionIds[key] || ''), body, role: _calCommentRole(),
             author: _calCurrentAuthor(), created_at: new Date().toISOString(), is_tweak: true
         };
-        svUsageDecision(initialPost[comp + '_status'], 'Tweaks Needed', comp, 'calendar', calState.view);
+        if (!keepStatus) svUsageDecision(initialPost[comp + '_status'], 'Tweaks Needed', comp, 'calendar', calState.view);
         _calReviewState.saving[key] = true;
         _calReviewState.errors[key] = '';
         delete _calReviewState.errorActionIds[key];
@@ -4809,6 +4809,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if ((which === 'video' || which === 'graphic') && !_calCompLinked(post, which) && _writeUiUnlinkedStatusRefused(which)) return false;
         // Only the component the comment belongs to flips status. Overall
         // card status is recomputed from all three sub-statuses (lower-wins).
+        if (trigger === 'smm_resolved_last') svUsageDecision(post[subKey], next, which, 'calendar', calState.view);
         post[subKey] = next;
         post.status = computeOverallStatus(post);
         post.updated_at = new Date().toISOString();

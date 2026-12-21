@@ -9,10 +9,13 @@
  *   2. another tab, then another page, is one row each; pressing the open tab again adds none;
  *   3. a part moved on from For SMM Approval says it came from the Sheet; other status moves say nothing;
  *   4. no row carries the client, the card or its words;
- *   5. a page driven by a test robot sends nothing.
+ *   5. the Review tab's approve and change request, and marking the last note done, are counted with their tab;
+ *   6. time spent on the sign-in card, or loading in a hidden browser tab, is not recorded as a slow page;
+ *   7. a page driven by a test robot, and a client's link, send nothing.
  */
 const assert = require('assert/strict');
 const { createEnv, sleep, SLUG } = require('../docs/syncview-design/tests/lost-work-lib.js');
+const { clientLinkRoute, clientLinkCard } = require('../docs/syncview-design/tests/client-link-fixture');
 const ok = m => console.log('  ok  ' + m);
 
 async function open(person) {
@@ -64,12 +67,70 @@ async function until(fn, what, ms = 15000) {
     assert.deepEqual(decisions.map(r => [r.decision, r.part, r.page, r.tab]), [['approve', 'video', 'calendar', 'organizer']]);
     ok('an SMM approval says it came from the Sheet; a move from another status says nothing');
 
+    const press = async (view, action, want, what) => {
+      const n = rows.filter(r => r.kind === 'decision').length;
+      await page.evaluate(([v, a]) => {
+        onCalViewChange(v);
+        const p = calState.posts.find(x => x.id === 'p_t1');
+        p.video_status = p.graphic_status = p.caption_status = 'For SMM Approval';
+        if (a === 'approve') _calReviewApplyApprove('p_t1', 'caption', 'kasper');
+        if (a === 'changes') { _calReviewState.drafts['p_t1|graphic'] = 'fictional request'; _calReviewRequestTweak('p_t1', 'graphic'); }
+        if (a === 'done') _calApplyAutoStatus('p_t1', 'smm_resolved_last', 'video', 'kasper');
+      }, [view, action]);
+      await until(() => rows.filter(r => r.kind === 'decision').length > n, what);
+      assert.deepEqual(rows.filter(r => r.kind === 'decision').slice(n).map(r => [r.decision, r.part, r.tab]), [want], what);
+    };
+    await press('smmreview', 'approve', ['approve', 'caption', 'smmreview'], 'the Review tab approval');
+    await press('smmreview', 'changes', ['changes', 'graphic', 'smmreview'], 'the Review tab change request');
+    await press('organizer', 'done', ['approve', 'video', 'organizer'], 'the last note marked done from the Sheet');
+    ok('the Review tab approve and change request, and the last note marked done, are each one row with their tab');
+
     assert(posts.every(p => p.key && p.body.member_id === 'm1' && p.body.device === 'computer'));
     const text = JSON.stringify(posts.map(p => p.body));
     for (const word of [SLUG, 'p_t1', 'del_vid_1', 'Test card one', 'fictional', 'Browser Staff']) assert(!text.includes(word), 'a row carries "' + word + '"');
     assert.deepEqual(page.errors, []);
     ok('no row carries the client, the card or its words');
   } finally { await S.close(); }
+
+  for (const [name, hidden] of [['the sign-in card', false], ['a hidden browser tab', true]]) {
+    const E = await open(true);
+    try {
+      await E.S.ctx.addInitScript(h => {
+        if (!h) { localStorage.clear(); return; }
+        Object.defineProperty(document, 'visibilityState', { get: () => window.__shown ? 'visible' : 'hidden', configurable: true });
+        // Shown just before the app draws its first page.
+        document.addEventListener('DOMContentLoaded', () => { window.__shown = true; });
+      }, hidden);
+      const p = await E.S.newPage();
+      await p.goto(E.S.origin + '/index.html?v=templates', { waitUntil: 'domcontentloaded' });
+      if (!hidden) {
+        await p.waitForSelector('#staffIdentityForm', { timeout: 20000 });
+        await p.evaluate(() => {
+          document.getElementById('staffIdentityMember').value = 'm1';
+          document.getElementById('staffIdentityKey').value = 'fixture-key';
+          document.getElementById('staffIdentityForm').requestSubmit();
+        });
+      }
+      await until(() => E.rows.some(r => r.first), 'the first row after ' + name, 25000);
+      assert.equal(E.rows.find(r => r.first).ms, null, name + ' was recorded as a slow page');
+      ok('time behind ' + name + ' is left empty, not called slow');
+    } finally { await E.S.close(); }
+  }
+
+  const link = await open(true);
+  try {
+    // The made-up client link's own backend answers, under the counter above.
+    const answer = clientLinkRoute('calendar');
+    await link.S.ctx.route(u => !u.toString().startsWith(link.S.origin) && !u.pathname.endsWith('/staff-usage'), answer);
+    const p = await link.S.newPage();
+    await p.goto(link.S.origin + '/index.html?c=Link%20Fixture%20Client&t=synthetic-link-token&v=calendar', { waitUntil: 'domcontentloaded' });
+    await p.waitForSelector(clientLinkCard('calendar'), { timeout: 20000 });
+    assert.equal(await p.evaluate(() => _isClientLink && !navigator.webdriver), true);
+    await p.evaluate(() => onCalViewChange('month'));
+    await sleep(5000);
+    assert.equal(link.posts.length, 0);
+    ok('a client link sends nothing');
+  } finally { await link.S.close(); }
 
   const robot = await open(false);
   try {

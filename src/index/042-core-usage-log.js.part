@@ -10,7 +10,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        word: only the page, the tab, a time and fixed words. Fire-and-forget: nothing waits for it, nothing is shown if
        it fails, and no caller can be broken by it (every entry point swallows its own errors). `var`, because the first
        navTo can run on an early boot path. */
-    var _svUsage = { cur: null, queue: [], timer: 0, tries: 0, first: true };
+    var _svUsage = { cur: null, queue: [], timer: 0, tries: 0, first: true, bootUnfair: document.visibilityState === 'hidden' };
     const SV_USAGE_MAX_MS = 60000;      // still loading after a minute: recorded without a time
     const SV_USAGE_QUEUE_MAX = 40;
     function _svUsageOff() {
@@ -51,7 +51,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const first = _svUsage.first;
             _svUsage.first = false;
             // The first page counts from the moment the address was opened, the rest from the click.
-            const open = { page, tab, first, at: new Date().toISOString(), start: first ? 0 : performance.now(), clear: 0, unfair: false, done: false };
+            const open = { page, tab, first, at: new Date().toISOString(), start: first ? 0 : performance.now(), clear: 0, unfair: first && _svUsage.bootUnfair, done: false };
             _svUsage.cur = open;
             const look = () => {
                 try {
@@ -67,6 +67,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             };
             open.poll = setInterval(look, 100);
         } catch (e) {}
+    }
+    // The sign-in card opened: the time until the first page is the person signing in, not the page being slow.
+    function svUsageSigningIn() {
+        try { _svUsage.bootUnfair = true; } catch (e) {}
     }
     /* A part left For SMM Approval by a person's press: approved (sent on) or sent back. `from` and `to` are statuses. */
     function svUsageDecision(from, to, part, page, tab) {
@@ -104,7 +108,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }).catch(() => {});
         } catch (e) {}
     }
+    // Hidden is often the last a phone tells us, so what is waiting goes then. Before the first page it also spoils its time.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') { _svUsage.bootUnfair = true; _svUsageSend(); }
+    });
     window.addEventListener('pagehide', () => {
         try { if (_svUsage.cur) _svUsageSettle(_svUsage.cur, null); _svUsageSend(); } catch (e) {}
     });
-export { svUsageDecision, svUsageOpen };
+export { svUsageDecision, svUsageOpen, svUsageSigningIn };
