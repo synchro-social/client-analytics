@@ -1660,7 +1660,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     // words are unsent) and no pageshow follows then; pagehide, which comes only as the page really goes, holds it
     // until the page is shown again.
     let _rsLeaving = false, _rsLeaveTimer = 0;
-    window.svReviewSaveBusy = () => { try { return !!(R.S && R.S.inflight && Object.keys(R.S.inflight).length); } catch (e) { return false; } };
+    window.svReviewSaveBusy = () => { try { return !!(R.S && (R.S.held || (R.S.inflight && Object.keys(R.S.inflight).length))); } catch (e) { return false; } };
     const _rsMarkLeaving = (soft) => {
         try {
             if (!(R.S && R.S.inflight && Object.keys(R.S.inflight).length)) return;
@@ -2694,6 +2694,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsQ('stage').classList.toggle('is-empty', empty);
         if (empty) { _rsStageOff(); _rsRecap(); return; }
         R.S.shown = m.id;
+        // What is on screen now: a kept press (_rsHoldPress) may only ever approve this.
+        R.S.shownKey = R.l2 && R.mode === 'kasper' ? _rsHoldKey(m) : '';
         m.parts.forEach(x => { if (x.st === 'wait') R.S.seen[m.id + '|' + x.key] = 1; });
         if (R.l2) { _rsL2Render(m); _rsWarmNeighbours(m); return; }
         _rsSide(m); _rsStepper(m); _rsMedia(m); _rsCard(m); _rsDecide(); _rsChatCalm(m); _rsChat(m);
@@ -3512,6 +3514,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsSplit(x, busy, trialWord) {
         const k = x.key, n = _rsLname(k), open = !busy && R.S.menu === k;
+        // A press kept until the list is checked (_rsHoldPress): never "Approved" yet.
+        const held = R.mode === 'kasper' && R.S.held;
+        if (held && held.id === R.S.curId) {
+            return '<button class="b-ok busy" type="button" aria-busy="true" disabled>' + RS_SPIN + 'Approving ' + (held.what === 'all' ? 'all' : _rsLname(held.what)) + '</button>';
+        }
         // While the save runs the pressed button already says the result (past tense, with its spinner), so the click is answered
         // at once; a refused save puts the part back and says so (speed pass, session Swift).
         const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approved to Alfred' : 'Approved to Kasper') : 'Approved') : R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approve to Alfred' : 'Approve to Kasper') : (trialWord || 'Approve the ' + n);
@@ -3842,7 +3849,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             m.post.thumbnail_url, m.post.video_url, m.post.video_deliverable_id, m.post.graphic_deliverable_id,
             m.post.caption, m.caption, m.ytitle, m.title, m.post.client]);
     }
-    // The list on screen is still being checked against the latest: All is drawn, and a press on it saves nothing.
+    // The list on screen is still being checked against the latest: All is drawn, and a press on it waits (_rsHoldPress).
     function _rsBatchUnchecked() { return !R.kparts?.fresh || _kasperState.oldList || _kasperState.freshUnpainted || _kasperState.rosterPending; }
     // `drawing` is the button's own question. It leaves the latest-version check out, so the button has its final
     // shape from the first paint; the writer always asks the full one.
@@ -3862,10 +3869,42 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 && !R.S.acted.has(m.id + '|' + p.key) && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
         });
     }
+    /* One press is enough while the list is being checked: the press is kept, the button says Approving, and it runs on
+       the checked list only if the card is still exactly what was last DRAWN (while he types, newer data can be in and not
+       drawn yet). Anything different, a card left, a failed
+       check or 45 s without an answer: nothing is approved and he is told. `what` is a part's key or 'all'. */
+    function _rsHoldKey(m) {
+        return JSON.stringify([_rsBatchShape(m), m.post.updated_at || '', m.post.thumb_rev || '', !!m.trial, m.parts.map(p => p.st)]);
+    }
+    function _rsHoldPress(m, what) {
+        const S = R.S;
+        if (!R.l2 || R.mode !== 'kasper' || !m || m.sample || m.trial || S.batch || S.curId !== m.id || _kasperState.error) return false;
+        if (!(what === 'all' ? _rsBatchUnchecked() : _kasperState.oldList || _kasperState.freshUnpainted)) return false;
+        if (S.held) return true;
+        const held = S.held = { id: m.id, what, key: S.shown === m.id ? S.shownKey : '', at: Date.now() };
+        const drop = words => { S.held = null; _rsRender({ force: true }); showToast(words); };
+        const tick = () => {
+            if (R.S !== S || S.held !== held) return;
+            if (R.host.hidden || !R.l2 || S.curId !== held.id) return drop('Not approved: the card was left before the check finished.');
+            if (_kasperState.error || Date.now() - held.at > 45000) return drop('Not approved: the latest version could not be checked. Try again.');
+            // Checked but not drawn because he is typing: draw it now, the typed words survive (_rsHeldForFreshList).
+            if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }
+            const cur = _rsModelById(held.id);
+            if (_rsBatchUnchecked() || (cur && svTrialReviewPending(cur.post, cur.item))) { setTimeout(tick, 150); return; }
+            if (!cur || cur.gone || _rsHoldKey(cur) !== held.key) return drop('Not approved: this card just changed. Look again, then approve.');
+            S.held = null;
+            if (what !== 'all') { _rsApprove(cur, what, ''); return; }
+            const lm = _rsL2M();
+            _rsApproveTogether(lm, _rsBatchShape(lm), lm.post.updated_at);
+        };
+        _rsRender({ force: true });
+        setTimeout(tick, 150);
+        return true;
+    }
     async function _rsApproveTogether(rendered, shape, stamp) {
         const S = R.S, id = rendered.id;
         if (S.batch || S.curId !== id || _rsHeldForFreshList(rendered)) return;
-        if (_rsBatchUnchecked()) { showToast('One moment: checking for the latest version. Press again once it updates.'); return; }
+        if (_rsBatchUnchecked()) return;
         const job = { id };
         S.batch = job; S.batchNotice = null;
         const here = () => R.S === S && S.batch === job && S.curId === id && !R.host.hidden && R.l2 && R.mode === 'kasper';
@@ -4020,10 +4059,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const cur = () => _rsModelById(m.id) || m;
         el.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
             // Shape and stamp were set when the button was drawn; a kept button keeps both with its handler.
+            if (_rsHoldPress(cur(), 'all')) return;
             _rsApproveTogether(cur(), b.dataset.shape, b.dataset.stamp);
         }));
         el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => {
             _rsCountPress('approve', b.dataset.ok);
+            if (_rsHoldPress(cur(), b.dataset.ok)) return;
             _rsApprove(cur(), b.dataset.ok, R.mode === 'smm' ? 'kasper' : '');
         }));
         // Polish: the save's live permission read starts at the press, not the release, so the click finds it under way
@@ -6033,7 +6074,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const elsew = !card && active && !x.kept && _rsElsewhere(m, x);
         const note = elsew ? '<div class="elsew" role="status"><span>' + _re(elsew) + '</span></div>' : '';
         const html = note + '<div class="rv-row" data-pd="' + x.key + '">' + parts + '<div class="dwrap">' + answer + '</div></div>' + _rsSaveIssues(m, x.key);
-        bar.inert = S.batch?.id === m.id;
+        bar.inert = S.batch?.id === m.id || S.held?.id === m.id;
         if (_rsCalm(bar, html, m)) {
             _rsReviewBindings(bar);
             _rsBindDecide(m, bar);
