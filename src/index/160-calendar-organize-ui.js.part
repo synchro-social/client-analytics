@@ -4072,7 +4072,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (!response.ok || !json || json.ok !== true) throw new Error('refresh failed');
             if (json.changed && json.thumb_rev) post.thumb_rev = String(json.thumb_rev);
             // Reload the picture itself too, so a stale copy cached in the browser is dropped.
-            if (surface === 'calendar' && typeof _calForceThumbRefresh === 'function') _calForceThumbRefresh(pid);
+            if (surface === 'samples') {
+                // Samples builds its picture address from the same revision mirror, so a fresh token
+                // makes the browser fetch again even when Drive reports no newer version.
+                _calThumbRev[pid] = Date.now().toString(36);
+                _sxrForceThumbRefresh(pid);
+            } else if (typeof _calForceThumbRefresh === 'function') _calForceThumbRefresh(pid);
             _thumbCompareRefreshSlots(surface, client);
             _thumbCompareScheduleAvailability(surface);
             showToast(json.changed ? 'New version found. Image updated.' : 'Image reloaded. Drive has no newer version.');
