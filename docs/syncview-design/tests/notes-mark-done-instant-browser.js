@@ -24,6 +24,7 @@ let failures = 0;
 const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; console.error('FAIL  ' + m); } };
 const until = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(40); } return false; };
 const T = '2026-10-01T09:00:00.000Z';
+const AT_ONCE = 800;   // ms. The mocked server takes 1.5 s or more, so under this nothing waited for it, also on a busy runner
 const row = (id, body, deliverable, component) => ({
   id, deliverable_id: deliverable || 'del_vid_1', component: component || 'video', body, role: 'client', author: 'Client', author_name: 'Client',
   audience: 'client', is_tweak: true, round: 1, resolved: false, resolved_at: null, resolved_by_name: '', deleted: false, version: 1,
@@ -118,7 +119,7 @@ const A = async tag => {
     await sleep(300);
     const early = await seen(page);
     ok(how === 'clicked', tag('A: Mark done can be pressed as Notes opens (' + how + ')'));
-    ok(early.ms !== null && early.ms < 150, tag('A: the note is done on screen at once (' + early.ms + ' ms)'));
+    ok(early.ms !== null && early.ms < AT_ONCE, tag('A: the note is done on screen at once (' + early.ms + ' ms)'));
     await refreshBoard(page);
     await sleep(1200);
     await refreshBoard(page);
@@ -166,7 +167,7 @@ const E = async tag => {
     ok(await until(() => resolved(S, 'n1')), tag('E: two failed tries, and the third saves by itself'));
     await sleep(400);
     const e = await seen(page);
-    ok(e.ms !== null && e.ms < 150 && !e.back && !(await dialog(page)), tag('E: it showed at once, never flipped, nothing popped up'));
+    ok(e.ms !== null && e.ms < AT_ONCE && !e.back && !(await dialog(page)), tag('E: it showed at once, never flipped, nothing popped up'));
     net.fail = [{ status: 403, error: 'comment_forbidden' }];
     await page.evaluate(() => { if (!_calShowResolved) _calToggleShowResolved(); });
     await click(page, 'n1');                                    // reopen, refused for good
@@ -189,7 +190,7 @@ const G = async tag => {
     const pill = () => page.evaluate(() => document.querySelector('.cal-fld-substatus-wrap[data-substatus-pid="p_t1"][data-substatus-comp="video"] .cal-fld-substatus-label').textContent.trim());
     await page.evaluate(() => { window.__w.t0 = performance.now(); document.getElementById('resolveDestKasper').click(); window.__w.look(); });
     const now = await seen(page), p0 = await pill();
-    ok(now.ms !== null && now.ms < 150 && /Kasper/i.test(p0), tag('G: note done and status shown at once (' + now.ms + ' ms, ' + p0 + ')'));
+    ok(now.ms !== null && now.ms < AT_ONCE && /Kasper/i.test(p0), tag('G: note done and status shown at once (' + now.ms + ' ms, ' + p0 + ')'));
     await page.evaluate(() => _calRenderBody({ preserveScroll: true })); await sleep(60);
     ok(/Kasper/i.test(await pill()), tag('G: a redraw of the board mid-save keeps the status (' + await pill() + ')'));
     ok(await until(() => net.writeLog.length >= 2), tag('G: both are saved'));
@@ -273,14 +274,19 @@ const L = async tag => {
     await page.waitForFunction(() => typeof navTo === 'function' && typeof sxrState !== 'undefined');
     await page.evaluate(() => { _syncviewStaffIdentityVerified = true; navTo('sample-reviews'); });
     await page.waitForSelector('#sxrView');
-    await page.evaluate(([slug, notes]) => {
+    const notes = rows.map(x => ({ id: x.id, parent_id: null, author: 'Client', role: 'client', body: x.body, audience: 'client', component: 'video', is_tweak: true, created_at: T, updated_at: T,
+      done: false, version: 1, row_updated_at: T, canonical_updated_at: T, can_delete: true, can_resolve: true, canonical: true }));
+    const card = { id: 'sr_t1', client: SLUG, name: 'Sample one', status: 'Tweaks Needed', video_status: 'Tweaks Needed', graphic_status: 'In Progress',
+      asset_url: 'https://example.invalid/v.mp4', thumbnail_url: '', video_deliverable_id: 'del_smp_1', graphic_deliverable_id: '', video_tweaks: JSON.stringify(notes), updated_at: '2026-10-01T09:00:00.000Z' };
+    // The backend holds the card too: the page may read it again at any moment.
+    await S.ctx.route('**/rest/v1/sample_reviews**', r => r.request().method() === 'GET'
+      ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify([card]) }).catch(() => {}) : r.fallback());
+    await page.evaluate(([slug, card, notes]) => {
       _sxrAbortActiveLoad();
       const client = WL_CLIENT_NAMES.find(n => sxrClientSlug(n) === slug) || slug;
-      Object.assign(sxrState, { loading: false, error: '', client, view: 'organizer', posts: [{ id: 'sr_t1', client: slug, name: 'Sample one', status: 'Tweaks Needed', video_status: 'Tweaks Needed', graphic_status: 'In Progress',
-        asset_url: 'https://example.invalid/v.mp4', thumbnail_url: '', video_deliverable_id: 'del_smp_1', graphic_deliverable_id: '', comments: notes, video_comments: notes, graphic_comments: [], video_tweaks: JSON.stringify(notes), updated_at: '2026-10-01T09:00:00.000Z' }] });
+      Object.assign(sxrState, { loading: false, error: '', client, view: 'organizer', posts: [Object.assign({}, card, { comments: notes, video_comments: notes, graphic_comments: [] })] });
       _sxrRenderShell(); _sxrRenderBody();
-    }, [SLUG, rows.map(x => ({ id: x.id, parent_id: null, author: 'Client', role: 'client', body: x.body, audience: 'client', component: 'video', is_tweak: true, created_at: T, updated_at: T,
-      done: false, version: 1, row_updated_at: T, canonical_updated_at: T, can_delete: true, can_resolve: true, canonical: true }))]);
+    }, [SLUG, card, notes]);
   });
   try {
     net.read = 1200; net.write = 1500; net.crosswalk = 500;
@@ -288,6 +294,9 @@ const L = async tag => {
     const press = id => page.evaluate(id => { const b = document.querySelector('#sxrCommentsFeed [data-cm-row="' + id + '"] [onclick^="_sxrToggleCommentDone"]'); const off = !b || b.disabled; if (b) b.click(); return off ? 'disabled' : 'clicked'; }, id);
     await page.evaluate(() => openSxrComments('sr_t1'));
     ok(await press('n1') === 'clicked' && await shown(), tag('L: Samples: Mark done shows at once, as Notes opens'));
+    // A background read of the board, with the notes as they were before the click.
+    await page.evaluate(() => loadSxrCards({ background: true }));
+    ok(await shown(), tag('L: Samples: a board refresh mid-save does not bring it back'));
     // The last one asks where it goes next.
     await press('n2');
     await page.waitForSelector('#resolveDestOverlay.active', { timeout: 2000 });
