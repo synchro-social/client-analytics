@@ -86,6 +86,13 @@ export async function trialDecision(deps, a, h) {
   if (decision !== "comment" && !shown.length) return no("Give revs exactly as review_queue shows it for this version, so a newer cut is never decided on by mistake.");
   const given = clean(a.request_id);
   if (given && !h.timeOf(given)) return no("request_id must be the one this tool returned on your first try (or left out on a first try).");
+  // Approve without part approves every waiting part, so every one of them must be among the revs the bot was shown. Not on a
+  // retry: the first try may already have moved them.
+  if (decision === "approve" && !part && !given) {
+    const w = t.waiting.find((x) => clean(x.post_id) === cardId && clean(x.letter).toUpperCase() === letter);
+    const missed = ((w && Array.isArray(w.parts) && w.parts) || []).filter((p) => !shown.some(([k]) => k === p));
+    if (missed.length) return no(`Approving the whole version also approves its ${missed.join(" and ")}: give revs for ${missed.join(" and ")} too, or name one part.`);
+  }
   const base = given || h.mint(), at = h.timeOf(base);
   const again = { request_id: base, retry: "Send the same request_id again to retry safely." };
   const card = await deps.card(cardId);
