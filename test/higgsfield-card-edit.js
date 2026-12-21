@@ -33,12 +33,15 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const batch = { id: 'b1', updated_at: 'bu1', footage_folder_url: '', delivery_folder_url: 'https://example.com/folder' };
   const catalog = [{ id: 'l1', name: 'Urgent' }, { id: 'l2', name: 'Reshoot' }];
   let allowed = true, refuse = '', clock = 1;
-  const posts = [], logs = [];
+  const posts = [], logs = [], reads = [];
+  let bump = false; // SyncView moves an overdue date when the status changes
   const deps = () => ({
     allowed: async () => allowed,
     findClient: async (q) => (/^test/i.test(q) ? { plan: PLAN } : { choices: ['Test Client'] }),
-    items: async (slug) => { assert.strictEqual(slug, 'testclient'); return Object.values(rows).filter((r) => r.client_slug === slug); },
-    item: async (id) => rows[id] || null,
+    items: async (slug, only = {}) => { reads.push([slug, only]); return Object.values(rows).filter((r) => (!slug || r.client_slug === slug) && (!only.assignee_id || r.assignee_id === only.assignee_id)); },
+    batches: async () => [{ id: 'b1', name: '19 Oct shoot' }, { id: 'b9', name: 'Other shoot' }],
+    clientNames: async () => new Map([['testclient', 'Test Client'], ['otherclient', 'Other One']]),
+    item: async (id) => (rows[id] ? { ...rows[id] } : null),
     batch: async () => batch,
     members: async () => members,
     labels: async () => ({ status: 200, json: { ok: true, catalog_version: 'cv1', catalog, selected_label_ids: ['l1'] } }),
@@ -50,7 +53,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
       assert.strictEqual(body.expected_updated_at, r.updated_at, 'each write carries the current version');
       assert.strictEqual(body.surface, 'production'); assert.strictEqual(body.client_slug, 'testclient');
       if (body.operation === 'assignee') r.assignee_id = body.assignee_id || null;
-      if (body.operation === 'status') { assert.strictEqual(body.expected_status, r.status); r.status = body.status; }
+      if (body.operation === 'status') { assert.strictEqual(body.expected_status, r.status); r.status = body.status; if (bump && r.due_date) r.due_date = '2030-01-02'; }
       if (body.operation === 'due') r.due_date = body.due_date || null;
       if (body.operation === 'title') r.title = body.name.trim() ? 'Video 3 \u2014 ' + body.name.trim() : 'Video 3';
       if (body.operation === 'description') r.brief = body.description;
@@ -75,10 +78,30 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.strictEqual(list.items.find((i) => i.id === 'v1').assignee, 'Alex Rivera');
   assert.strictEqual(list.items.find((i) => i.id === 't1').assignee, 'Unassigned');
   assert.strictEqual(list.items.find((i) => i.id === 'v1').due, '2026-12-20');
-  assert.ok(list.people.some((p) => p.name === 'Alex Rivera') && !list.people.some((p) => p.name === 'Gone Person'), 'only active people');
+  assert.ok(list.people.includes('Alex Rivera (video)') && !list.people.some((p) => /Gone Person/.test(p)), 'only active people');
   assert.deepStrictEqual(JSON.parse(await m.workItems(d, { client: 'test', assignee: 'unassigned' })).items.map((i) => i.id), ['t1']);
   assert.deepStrictEqual(JSON.parse(await m.workItems(d, { client: 'test', status: 'To do' })).items.map((i) => i.id).sort(), ['t1', 'v2']);
-  assert.ok(/status must be/.test(await m.workItems(d, { client: 'test', status: 'zzz' })));
+  assert.ok(/Unknown status/.test(await m.workItems(d, { client: 'test', status: 'zzz' })));
+  assert.strictEqual(list.items[0].batch, '19 Oct shoot'); assert.ok(/&?d=v1#production$/.test(list.items.find((i) => i.id === 'v1').link));
+  const ids = async (args) => { const t = await m.workItems(d, args); try { return JSON.parse(t).items.map((i) => i.id).sort(); } catch { return t; } };
+  assert.deepStrictEqual(await ids({ client: 'test', videos: [4] }), ['v2']);
+  assert.deepStrictEqual(await ids({ client: 'test', videos: '3, 4' }), ['v1', 'v2']);
+  assert.deepStrictEqual(await ids({ client: 'test', batch: '19 oct', kind: 'thumbnail' }), ['t1']);
+  assert.deepStrictEqual(await ids({ client: 'test', batch: 'nope' }), []);
+  assert.deepStrictEqual(await ids({ client: 'test', search: 'thumb' }), ['t1']);
+  // Across every client: only for one person or one status, named by client, finished work left out.
+  assert.ok(/Give the client/.test(await m.workItems(d, {})));
+  const plate = JSON.parse(await m.workItems(d, { assignee: 'alex' }));
+  assert.deepStrictEqual(plate.items.map((i) => [i.id, i.client]), [['v1', 'Test Client']]);
+  assert.deepStrictEqual(reads[reads.length - 1], ['', { assignee_id: 'm1' }], 'the database is asked for that person only');
+  assert.deepStrictEqual(await ids({ assignee: 'unassigned' }), ['t1', 'x1']);
+  assert.deepStrictEqual(reads[reads.length - 1], ['', { unassigned: true }]);
+  rows.x1.status = 'posted';
+  assert.deepStrictEqual(await ids({ assignee: 'unassigned' }), ['t1']);
+  assert.deepStrictEqual(await ids({ assignee: 'unassigned', open: false }), ['t1', 'x1']);
+  rows.x1.status = 'todo';
+  assert.ok(/full name/.test(await m.workItems(d, { assignee: 'Sam' })));
+  assert.ok(/Unknown person/.test(await m.workItems(d, { assignee: 'Zed' })));
 
   // Input checks: nothing is written.
   assert.ok(/Give the client/.test((await m.cardEdit(d, {})).error));
@@ -127,7 +150,8 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const ok = await m.cardEdit(d, { client: 'test', changes, confirm: true, check: stalePreview.check });
   assert.strictEqual(ok.saved, true, JSON.stringify(ok)); assert.strictEqual(ok.items_saved, 3);
   const ops = posts.filter((p) => p.id === 'v1' || p.entity === 'batch').map((p) => p.operation);
-  assert.deepStrictEqual(ops, ['assignee', 'status', 'due', 'title', 'description', 'labels', 'attachment', 'batch_asset', 'batch_asset']);
+  assert.deepStrictEqual(ops, ['attachment', 'assignee', 'status', 'due', 'title', 'description', 'labels', 'batch_asset', 'batch_asset'], 'the finished file goes first');
+  assert.ok(/cannot be undone/.test(pv.preview[0].warning) && /finished file/.test(ok.results[0].cannot_undo), 'a first finished file cannot be emptied again, and that is said');
   const unassign = posts.find((p) => p.operation === 'assignee' && p.id === 'v1');
   assert.strictEqual(unassign.assignee_id, '', 'unassign sends an empty assignee');
   const lab = posts.find((p) => p.operation === 'labels'); assert.deepStrictEqual(lab.label_ids.sort(), ['l2']); assert.strictEqual(lab.catalog_version, 'cv1');
@@ -160,6 +184,43 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(!posts.some((p) => p.operation === 'due' && p.id === 'v1'), 'the rest of a failed item is not written');
   assert.strictEqual(rows.v2.due_date, '2026-12-31');
   refuse = '';
+
+  // An empty finished file is refused before anything is saved.
+  rows.v1.file_url = 'https://example.com/new';
+  assert.ok(/cannot empty/.test(await bad({ id: 'v1', links: { final_file: 'clear' } })));
+
+  // A status change that moves an overdue date is reported, and the undo puts the old date back after the status.
+  rows.v1.status = 'todo'; rows.v1.due_date = '2020-01-05'; bump = true;
+  const st = [{ id: 'v1', status: 'in progress' }];
+  const sp = await m.cardEdit(d, { client: 'test', changes: st });
+  assert.ok(/overdue/.test(sp.preview[0].warning));
+  const ss = await m.cardEdit(d, { client: 'test', changes: st, confirm: true, check: sp.check });
+  assert.ok(/moved the due date from 2020-01-05 to 2030-01-02/.test(ss.results[0].also));
+  assert.deepStrictEqual(ss.undo.changes, [{ id: 'v1', status: 'todo', due: '2020-01-05' }]);
+  const su = await m.cardEdit(d, { client: 'test', changes: ss.undo.changes });
+  await m.cardEdit(d, { client: 'test', changes: ss.undo.changes, confirm: true, check: su.check });
+  assert.strictEqual(rows.v1.status, 'todo'); assert.strictEqual(rows.v1.due_date, '2020-01-05');
+  bump = false;
+
+  // Refusals land in the activity log as failures; previews do not. The shared link is asked for a name.
+  const w = await import(path.join(dir, 'who.mjs'));
+  assert.ok(!w.outcomeOf('studio_action', JSON.stringify(bad2)).ok && /role does not fit/.test(w.outcomeOf('studio_action', JSON.stringify(bad2)).error), 'an item that failed to save is a failure');
+  assert.strictEqual(w.outcomeOf('studio_action', JSON.stringify({ saved: false, error: 'Nothing was saved.', problems: [{ error: 'no such work item' }] })).error, 'Nothing was saved. no such work item');
+  assert.strictEqual(w.outcomeOf('studio_action', JSON.stringify(sp)).ok, true, 'a preview is not a failure');
+  assert.strictEqual(w.outcomeOf('studio_action', 'Not allowed: x').ok, false);
+
+  // What Claude is really shown: about 16,384 characters of a tool description and 4,096 of the instructions.
+  const st2 = await import(path.join(dir, 'studioaction.mjs'));
+  assert.ok(st2.TOOL_DESCRIPTION.length <= st2.DESCRIPTION_MAX, 'studio_action description fits: ' + st2.TOOL_DESCRIPTION.length);
+  for (const n of st2.ACTION_NAMES) assert.ok(st2.TOOL_DESCRIPTION.includes(`\n- ${n}(`), n + ' is in the short list');
+  const help = await st2.studioAction({}, 'help', { about: 'card_edit' });
+  assert.ok(help.startsWith('card_edit: ') && help.includes(st2.STUDIO_ACTIONS.card_edit.args.changes));
+  assert.ok((await st2.studioAction({}, 'help', {})).includes('- vault_usage: '));
+  const src = read('index.ts');
+  const block = src.slice(src.indexOf('const INSTRUCTIONS = ['), src.indexOf('  PLAN_NOTE,', src.indexOf('const INSTRUCTIONS = [')));
+  for (const must of ['Start with start_here', 'call client_brain before answering', 'You CAN work on SyncView cards', 'card_edit changes', 'action \\"help\\"']) assert.ok(block.includes(must), 'before the plan note: ' + must);
+  const front = [...block.matchAll(/^  ("(?:[^"\\]|\\.)*"),$/gm)].map((x) => JSON.parse(x[1])).join(' ');
+  assert.ok(front.length > 2000 && front.length <= 4096, 'the must-know part fits in what Claude is shown: ' + front.length);
 
   // Wiring.
   const idx = read('index.ts'), sa = read('studioaction.mjs');
