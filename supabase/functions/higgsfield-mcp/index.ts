@@ -29,7 +29,7 @@ import { imageSize } from "./imagesize.mjs";
 import { QUESTION_TOOL, offerKey } from "./questions.mjs";
 import { callerNote } from "./checkins.mjs";
 import { planRouteAnswer } from "./planroute.mjs";
-import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
+import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, withSaveOwed, SAVE_OWED_HOURS, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
@@ -1279,7 +1279,9 @@ function voiceDeps(author: string) {
 // Runs the tool, then quietly checks the caller has the daily check-ins: a note is added only when they do not (or are quiet).
 async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
   await refreshCatalog();
-  const text = await runTool(name, rawArgs, member, advisorOk, passOf);
+  const answer = await runTool(name, rawArgs, member, advisorOk, passOf);
+  // studio_profile also opens with a save that is still owed (review_notes does it inside runTool).
+  const text = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
   // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
   try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
   // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
@@ -2598,18 +2600,24 @@ function askerFor(member: string, who: unknown): Asker {
   };
 }
 
-// Tweak work with no profile save after it: say so at the top of the next reply for that client.
-async function withPendingSaveNote(member: string, args: JsonMap, text: string): Promise<string> {
+// Tweak work with no profile save after it (anyone's, last 72 hours): said at the top of the next
+// review_notes or studio_profile answer for that client (who.mjs).
+async function saveOwedNote(clientArg: string, text: string): Promise<string> {
   try {
-    const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
-    const client = String(inner.client || "").trim();
-    if (!client || String(args.action || "") !== "review_notes") return text;
-    const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-    const { data } = await db().from("hf_activity").select("tool,summary,ok,created_at").eq("member_name", member).ilike("client", client).gte("created_at", since).order("created_at").limit(200);
-    return pendingSaveNote(data || [], client) + text;
+    const client = clientArg.replace(/\s+older notes\s*$/i, "").trim();
+    if (!client || /^(Could not|Refused|Which client)/i.test(text.trim())) return text;
+    const since = new Date(Date.now() - SAVE_OWED_HOURS * 3600 * 1000).toISOString();
+    const { data } = await db().from("hf_activity").select("member_name,who,tool,summary,ok,client,created_at").in("tool", ["studio_action", "studio_profile_save"]).not("client", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(1000);
+    return withSaveOwed(text, pendingSaveNote([...(data || [])].reverse(), client));
   } catch (_e) {
     return text;
   }
+}
+
+async function withPendingSaveNote(_member: string, args: JsonMap, text: string): Promise<string> {
+  if (String(args.action || "").trim() !== "review_notes") return text;
+  const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
+  return await saveOwedNote(String(inner.client || ""), text);
 }
 
 async function writeActivity(row: JsonMap): Promise<void> {
