@@ -27,6 +27,7 @@ export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
    reads its own client. At most LIST_MANY_MAX clients a request; the browser sends more as several. */
 export const LIST_MANY_ACTION = "list_many";
 export const LIST_MANY_MAX = 50;
+export const LIST_MANY_ALL = "all";   // clients: "all" asks for every client that has a card on trial (Kasper's queue)
 
 /** Which of the asked clients a list_many answers: the slugs (already normalised by the caller), each once, and only
  *  those the page switch names, exactly as a single list checks (flagAllows). A client the switch leaves out gets
