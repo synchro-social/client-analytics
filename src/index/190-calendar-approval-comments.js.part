@@ -1045,7 +1045,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // The note's id for a card whose scrap failed: pressing again re-sends that same note, never a second one.
     const _calClientScrapNotes = new Map();
     function _calClientScrapOffered(post) {
-        if (!_isClientLink || !post || _calIsBlankId(post.id)) return false;
+        // A card running trial versions keeps its status with the versions (189), so it is not scrapped here, as on Kasper's page.
+        if (!_isClientLink || !post || _calIsBlankId(post.id) || svTrialRouted(post)) return false;
         const sts = ['video', 'graphic', 'caption'].map(c => _calNormStatus(post[c + '_status'] || ''));
         return !sts.some(s => s === 'Scheduled' || s === 'Posted') && sts.some(s => s === 'Client Approval' || s === 'Approved');
     }
@@ -1058,7 +1059,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     async function _calClientScrapClip(pid) {
         const post = calState.posts.find(p => p.id === pid);
         // Asked again here: the card may have moved on while the box was open.
-        if (!_calClientScrapOffered(post)) { showNotify('This clip cannot be scrapped now', 'It changed while you were deciding. Please message your team.'); return false; }
+        if (svTrialRouted(post) || !_calClientScrapOffered(post)) { showNotify('This clip cannot be scrapped now', 'It changed while you were deciding. Please message your team.'); return false; }
         const comps = ['video', 'graphic', 'caption'], saving = _calReviewState.saving, keys = comps.map(c => pid + '|' + c);
         if (keys.some(k => saving[k]) || _calSaveInFlight[pid]) {
             _calReportDropped('calendar_double_click', pid, 'video');
