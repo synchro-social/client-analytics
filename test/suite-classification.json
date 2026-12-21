@@ -58,6 +58,7 @@
     "higgsfield-studio-transcribe.js",
     "higgsfield-client-questions.js",
     "higgsfield-client-brain.js",
+    "higgsfield-client-card.js",
     "higgsfield-handbook.js",
     "higgsfield-advisor.js",
     "higgsfield-frame-access.js",
@@ -3444,6 +3445,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/calendar-notes-prev-next-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "yt-title-add-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the YouTube title is added to one staff card from the caption box's + menu and removed with its review status, that text and drafts are kept, that two people on one title get a notice instead of a wipe, and that the client's switch still starts every eligible card with it.",
+      "reproduce": "node test/yt-title-add-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     }
   ]

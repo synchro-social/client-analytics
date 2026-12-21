@@ -27,7 +27,7 @@ import {
 import {
   _calCanDragCards, _calCommentsFor, _calCommentsForView, _calFailedNewCards, _calIsCollabOn,
   _calLocalRecentSaves, _calMsgAudience, _calPendingEdits, _calPostColor, _calSaveInFlight,
-  calClientSlug, calState, _calAltCapDraftPlat
+  calClientSlug, calState, _calAltCapDraftPlat, _calYtTitleCanAdd
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
 import { svCaptionHistoryOn } from './188-review-stage-switch.js';
@@ -2793,7 +2793,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // A copy icon sits below those two whenever the caption has text.
         const copy = !!String(p.caption || '').trim();
         // The alternate caption icon (no second caption yet) is the third icon in the row; it replaces the old "+ Alt caption" pill.
-        const alt = !_isClientLink && !_calIsBlankId(p.id) && !String(p.caption_alt || '').trim() && !_calAltCapDraftPlat.has(p.id);
+        // The same + also adds the YouTube title to a card without one (21 Dec 2026), so it stays while either can be added.
+        const altCap = !_isClientLink && !_calIsBlankId(p.id) && !String(p.caption_alt || '').trim() && !_calAltCapDraftPlat.has(p.id);
+        const ytAdd = _calYtTitleCanAdd(p);
+        const alt = altCap || ytAdd;
+        const altTip = ytAdd ? (altCap ? 'Add a YouTube title, or a caption for another platform' : 'Add a YouTube title')
+            : 'Add an alternate caption for another platform. It is approved together with the main one.';
+        const altLabel = ytAdd ? altTip : 'Add alternate caption';
         if (!redo && !hist && !copy && !alt) return '';
         const ea = _calEscAttr(p.id);
         const label = 'Regenerate with a note';
@@ -2801,7 +2807,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             (redo ? '<button type="button" class="cal-cap-redo-open" data-tip="' + label + '" aria-label="' + label + '" onclick="event.stopPropagation();_calOpenRedoPopup(\'' + ea + '\')">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.7-3.9"/><path d="M13.6 2.2v3.2h-3.2"/></svg></button>' : '') +
             (hist ? '<button type="button" class="cal-cap-redo-open cal-cap-hist-open" data-tip="Caption history" aria-label="Caption history" onclick="event.stopPropagation();_calOpenCaptionHistory(\'' + ea + '\')">' + CAL_CAPH_ICONS.history + '</button>' : '') +
-            (alt ? '<button type="button" class="cal-cap-redo-open cal-altcap-add" data-tip="Add an alternate caption for another platform. It is approved together with the main one." aria-label="Add alternate caption" onclick="event.stopPropagation();_calCapTabAddMenu(event,\'' + ea + '\',this)">' +
+            (alt ? '<button type="button" class="cal-cap-redo-open cal-altcap-add" data-tip="' + altTip + '" aria-label="' + altLabel + '" onclick="event.stopPropagation();_calCapTabAddMenu(event,\'' + ea + '\',this)">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="2.6"/><path d="M8 4.8v6.4M4.8 8h6.4"/></svg></button>' : '') +
             (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open cal-cap-copy-end" data-tip="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>' : '') +
@@ -5003,6 +5009,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calYtGenRefresh(pid);
     }
     /* A picked title goes into the box and is saved exactly as if it had been typed (the same field save). */
+    function _calYtJobDrop(pid) { _calYtJobs.delete(pid); }   // the title left this card: a run still going lands nowhere
     function _calYtPick(ev, pid, i) {
         if (ev) { ev.stopPropagation(); ev.preventDefault(); }
         const job = _calYtJobs.get(pid);
@@ -5148,7 +5155,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
-  _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calCapGenBtnRefresh, _calCapJobsRestore,
+  _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calCapGenBtnRefresh, _calCapJobsRestore,
   _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
   _calMarkKasperSeen, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,

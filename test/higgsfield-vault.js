@@ -56,6 +56,35 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   out = await sa.studioAction(mk({ ok: false, status: 403, text: async () => JSON.stringify({ error: 'brain is read only' }) }), 'vault_delete', { path: 'clients/x/brain/a.md' });
   assert.ok(/said no \(403\): brain is read only/.test(out), 'the vault refusal is passed on');
 
+  // A client's normal name: the vault only knows slugs, so the name is looked up and the call sent once more.
+  const named = (known) => {
+    const sent = [];
+    return { sent, deps: { vault: () => ({
+      pass: async () => 'p', url: 'u', timeout: () => undefined,
+      findClient: async (c) => (/^fix/i.test(c) ? { slug: 'fixtureclient', name: 'Fixture Client', choices: [] } : { slug: '', choices: c === 'two' ? ['Two A', 'Two B'] : [] }),
+      fetch: async (_u, init) => {
+        const b = JSON.parse(init.body); sent.push(b);
+        const c = b.client || (b.path || '').split('/')[1];
+        return c === known ? ok({ saved: 'yes' }) : { ok: false, status: 400, text: async () => JSON.stringify({ error: 'unknown client slug' }) };
+      },
+    }) } };
+  };
+  let t = named('fixtureclient');
+  assert.ok(/saved/.test(await sa.studioAction(t.deps, 'vault_save', { client: 'Fixture Client', area: 'context', name: 'a.md', text: 'x' })));
+  assert.deepStrictEqual(t.sent.map((b) => b.client), ['Fixture Client', 'fixtureclient']);
+  t = named('fixtureclient');
+  assert.ok(/saved/.test(await sa.studioAction(t.deps, 'vault_read', { path: 'clients/fixture-client/context/a.md' })));
+  assert.strictEqual(t.sent[1].path, 'clients/fixtureclient/context/a.md');
+  t = named('fix');
+  await sa.studioAction(t.deps, 'vault_list', { client: 'fix', area: 'context' });
+  assert.strictEqual(t.sent.length, 1, 'a slug the vault knows is never changed');
+  t = named('fixtureclient');
+  assert.ok(/said no/.test(await sa.studioAction(t.deps, 'vault_delete', { path: 'clients/fix/context/a.md' })) && t.sent.length === 1, 'a delete never follows a partial name');
+  t = named('none');
+  assert.ok(/^Which client\? Options: Two A, Two B/.test(await sa.studioAction(t.deps, 'vault_everything', { client: 'two' })));
+  const { outcomeOf } = await import(path.join(dir, 'who.mjs'));
+  assert.strictEqual(outcomeOf('studio_action', 'The Client Vault said no (400): unknown client slug').ok, false, 'a vault refusal is logged as a failure');
+
   // Long answers are cut.
   out = await sa.studioAction(mk({ ok: true, status: 200, text: async () => 'x'.repeat(40000) }), 'vault_read', { path: 'p' });
   assert.ok(out.length < 31000 && /cut/.test(out), 'long answer cut');
