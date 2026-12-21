@@ -17,8 +17,10 @@ export const PARTS = ["video", "thumbnail", "caption"];
 /** The card's component names (calendar_posts *_status) to a version's part. */
 export const COMPONENT_PART = Object.freeze({ video: "video", graphic: "thumbnail", caption: "caption" });
 /** The part words, least advanced first. Tweaks Needed is not ranked: on any counted version it wins (2.2). */
-const RANK = ["In Progress", "For SMM Approval", "Kasper Approval", "Client Approval", "Approved"];
+const RANK = ["In Progress", "For SMM Approval", "Alfred Review", "Kasper Approval", "Client Approval", "Approved"];
 export const TWEAKS = "Tweaks Needed";
+/** Alfred reviews a version between the SMM and Kasper (Sidney, 21 Dec 2026), while the switch trial_alfred_review is on. */
+export const ALFRED = "Alfred Review";
 /** Lifecycle words (16.1): a version in one of these is not routed by its parts. */
 const LIFECYCLE = [STATUS.dropped, STATUS.trial, STATUS.winner, STATUS.lost, "no clear winner"];
 export const lifecycleOf = (v) => (v && LIFECYCLE.includes(v.status) ? v.status : null);
@@ -35,15 +37,18 @@ const own = (v, field) => {
  *  call to action rides with it, 21.3). */
 const PART_FIELD = Object.freeze({ thumbnail: "thumbnail_url", caption: "caption" });
 
-/** One part's record, normalised. A missing record (parts null, or the part absent) has rev 0 (round 10 L6). */
+/** One part's record, normalised. A missing record (parts null, or the part absent) has rev 0 (round 10 L6).
+ *  alfred_wait: the SMM's OK sent it to Alfred; his approve (alfred_ok_at), or a person sending it past him, ends it. */
 export function emptyPart() {
-  return { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, held: false };
+  return { smm_ok_at: null, alfred_wait: false, alfred_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true,
+    change: null, rev: 0, approved_value: null, held: false };
 }
 function normPart(p) {
   const e = emptyPart();
   if (!p || typeof p !== "object") return e;
   return {
-    smm_ok_at: p.smm_ok_at || null, kasper_ok_at: p.kasper_ok_at || null, client_ok_at: p.client_ok_at || null,
+    smm_ok_at: p.smm_ok_at || null, alfred_wait: p.alfred_wait === true, alfred_ok_at: p.alfred_ok_at || null,
+    kasper_ok_at: p.kasper_ok_at || null, client_ok_at: p.client_ok_at || null,
     kasper_skipped: p.kasper_skipped === true, client_needed: p.client_needed !== false,
     change: p.change && typeof p.change === "object" ? p.change : null,
     rev: Number.isInteger(p.rev) && p.rev >= 0 ? p.rev : 0, approved_value: p.approved_value == null ? null : String(p.approved_value),
@@ -99,6 +104,7 @@ export function ownPartWord(v, part, current) {
   // A value that changed since the SMM's stamp goes back to the SMM before anyone later on the route sees it: Kasper and
   // the client would be refused on it (answerParts, value_changed), so it never waits on them (Codex on #2636).
   if (current !== undefined && p.approved_value !== null && p.approved_value !== valueKey(part, current)) return "For SMM Approval";
+  if (p.alfred_wait) return ALFRED;
   if (!p.kasper_ok_at && !p.kasper_skipped) return "Kasper Approval";
   if (!p.client_ok_at && p.client_needed) return "Client Approval";
   return "Approved";
@@ -111,9 +117,10 @@ export function ownPartWord(v, part, current) {
  *     what each part is now (current: {video, thumbnail, caption}, as currentValues reads it) for an approval's anchor.
  *   - Every later version: In Progress on each of its parts, as a new card starts. A part it takes from Version A
  *     (16.4) still reads Version A's word; these records only count once it has its own.
+ * `alfred`: the Alfred step is on for this client, so a card that waits on Alfred goes on waiting on him.
  */
 const CARD_STATUS_COLUMN = Object.freeze({ video: "video_status", thumbnail: "graphic_status", caption: "caption_status" });
-export function startParts({ first, card, current }) {
+export function startParts({ first, card, current, alfred }) {
   const out = {};
   for (const p of PARTS) {
     const r = emptyPart();
@@ -121,6 +128,7 @@ export function startParts({ first, card, current }) {
     const at = new Date(0).toISOString();
     const key = () => valueKey(p, (current && current[p]) || "");
     if (word === "In Progress") r.held = true;
+    else if (word === ALFRED && alfred) Object.assign(r, { smm_ok_at: at, alfred_wait: true, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Kasper Approval") Object.assign(r, { smm_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Client Approval") Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (["Approved", "Scheduled", "Posted"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
@@ -295,9 +303,12 @@ export function decideRules(versions, { cardStatus, mainLink, now }) {
  * `current` is each part's value as the reviewer saw it ({video: link, thumbnail: url, caption: caption + "|" + cta}):
  * an approve stores its key as the part's approved_value, so a later edit reads For SMM Approval again (21.3). An
  * approve without it is refused: no approval may go unanchored.
+ * `alfred`: the Alfred step is on, so the SMM's approve goes to him before Kasper; `skipAlfred` is their "Send to Kasper
+ * anyway", and "Approve to client" goes past both.
  */
-export function answerParts(v, { stage, kind, parts, note, toClient, needsClient, now, current }) {
-  if (!["smm", "kasper", "client"].includes(stage)) return { error: "stage_invalid" };
+export const STAGES = ["smm", "alfred", "kasper", "client"];
+export function answerParts(v, { stage, kind, parts, note, toClient, needsClient, alfred, skipAlfred, now, current }) {
+  if (!STAGES.includes(stage)) return { error: "stage_invalid" };
   if (!["approve", "change"].includes(kind)) return { error: "kind_invalid" };
   const which = (parts && parts.length ? parts : PARTS).filter((p) => PARTS.includes(p));
   if (!which.length) return { error: "part_invalid" };
@@ -322,13 +333,19 @@ export function answerParts(v, { stage, kind, parts, note, toClient, needsClient
     const key = valueKey(p, current[p]);
     if (r.approved_value !== null && r.approved_value !== key) {
       if (stage !== "smm") return { error: "value_changed" };
-      Object.assign(r, { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null });
+      // What goes on from here is not what the others saw, so the part's number moves with it (see expectedCheck).
+      Object.assign(r, { smm_ok_at: null, alfred_ok_at: null, kasper_ok_at: null, client_ok_at: null, rev: r.rev + 1 });
     }
     r.approved_value = key;
     if (stage === "smm") {
       r.smm_ok_at = r.smm_ok_at || now;
       if (toClient) r.kasper_skipped = true;
       else r.kasper_skipped = false; // the SMM's Approve to Kasper puts him back on this part's route (round 10 M3)
+      r.alfred_wait = !!alfred && !toClient && !skipAlfred;
+      if (r.alfred_wait) r.alfred_ok_at = null;
+    } else if (stage === "alfred") {
+      if (word !== ALFRED) return { error: "stage_order" };
+      Object.assign(r, { alfred_wait: false, alfred_ok_at: now });
     } else if (stage === "kasper") {
       if (word !== "Kasper Approval") return { error: "stage_order" };
       r.kasper_ok_at = now;
@@ -345,14 +362,16 @@ export function answerParts(v, { stage, kind, parts, note, toClient, needsClient
  * the card's status left out (cardStatus null: no rule reads it on v2), then each version gets its own part words and
  * where it waits, read from its parts:
  *   parts    {video, thumbnail, caption}: the word everyone shows (inherited parts read Version A's), or the lifecycle
- *   waits    {smm, kasper, client}: does any of its own parts wait on that reviewer (an inherited part waits on A)
- *   place    the least-advanced part as today's place words (smm, kasper, client, approved, new_cut) or the lifecycle
+ *   waits    {smm, alfred, kasper, client}: does any of its own parts wait on that reviewer (an inherited part waits on A)
+ *   place    the least-advanced part as today's place words (smm, alfred, kasper, client, approved, new_cut) or the lifecycle
  *   ready    (client) may the client answer any part of it now
  * and the card gets rules, card_letter, and no card-level push: card_behind is always false on v2, because only
  * trial-reels moves a v2 card (the placement reconcile, step 4), never the page's "today's approve".
  */
-const PLACE_OF_WORD = Object.freeze({ "In Progress": "smm", "For SMM Approval": "smm", "Kasper Approval": "kasper", "Client Approval": "client", "Approved": "approved", "Tweaks Needed": "new_cut" });
-const WAIT_WORD = Object.freeze({ smm: ["For SMM Approval"], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+const PLACE_OF_WORD = Object.freeze({ "In Progress": "smm", "For SMM Approval": "smm", [ALFRED]: "alfred", "Kasper Approval": "kasper", "Client Approval": "client", "Approved": "approved", "Tweaks Needed": "new_cut" });
+const WAIT_WORD = Object.freeze({ smm: ["For SMM Approval"], alfred: [ALFRED], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+// Alfred is the team's own step: a client link reads what waits on him as waiting on Kasper, as it always has.
+const clientWord = (w) => (w === ALFRED ? "Kasper Approval" : w);
 export function readShapeV2(base, versions, { client, cardLetter, card, mainLink }) {
   const vs = versions || [];
   const byId = new Map(vs.map((v) => [v.id, v]));
@@ -375,12 +394,12 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // Step 4 (16.1): On trial is a lifecycle state, not an approval: an On-trial version stays editable, and a part an
     // edit restarted waits on its reviewer again (the SMM tab, Kasper, Today), the version staying On trial.
     const routed = !life || life === STATUS.trial;
-    const waits = Object.fromEntries(Object.entries(WAIT_WORD).map(([stage, ws]) =>
+    const waits = Object.fromEntries(Object.entries(WAIT_WORD).filter(([stage]) => !client || stage !== "alfred").map(([stage, ws]) =>
       [stage, routed && counted(v) && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
     const least = life || (passed(v) ? "client_dropped" : PLACE_OF_WORD[leastWord(PARTS.map((p) => words[p]))] || "smm");
     // Each part's rev, which a part-scoped write sends back as expected_revision {part, rev} (16.6, round 9 M3).
     const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
-    const out = Object.assign({}, row, { parts: words, waits, revs, ready: client ? waits.client : row.ready });
+    const out = Object.assign({}, row, { parts: client ? Object.fromEntries(PARTS.map((p) => [p, clientWord(words[p])])) : words, waits, revs, ready: client ? waits.client : row.ready });
     // Step 5 (16.4 L7): after a winner the versions keep reading Version A's row for what they inherit (the card is the
     // winner's now), so every version has its effective fields, winner or not.
     out.effective = effectiveFields(v, ctx);
@@ -400,7 +419,7 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     card_approvable: countedRows.length > 0 && countedRows.every((v) => approvedByParts(v, vs, opts)) });
   if (!client) {
     out.card_behind = false;
-    out.stages_done = Object.fromEntries(["smm", "kasper", "client"].map((s) => [s, countedRows.length > 0 && !rows.some((r) => r.waits && r.waits[s])]));
+    out.stages_done = Object.fromEntries(STAGES.map((s) => [s, countedRows.length > 0 && !rows.some((r) => r.waits && r.waits[s])]));
   }
   return out;
 }
@@ -414,16 +433,24 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
  * The marker is live while a part it was sent for still waits on him; it is never cleared, it only stops matching.
  */
 export function kasperWaiting(versions, opts) {
+  return waitingVersions(versions, "kasper", opts).flatMap((w) => w.parts.map((p) => ({ letter: w.letter, part: p, key: w.letter + "." + p + "." + w.revs[p] })));
+}
+/*
+ * What waits on Alfred or on Kasper on one card, version by version: its waiting parts, each part's rev (what an answer sends
+ * back as `expected`), and since when (the oldest OK that sent one of them there; null when it was carried from before
+ * the trial). The "waiting" action answers it to the review bot.
+ */
+export function waitingVersions(versions, stage, opts) {
   const o = opts || {};
   const out = [];
   for (const v of [...(versions || [])].sort((a, b) => String(a.letter).localeCompare(String(b.letter)))) {
     const life = lifecycleOf(v);
     if (!counted(v) || (life && life !== STATUS.trial)) continue;
-    for (const p of PARTS) {
-      if (inherits(v, p, o.cardLetter)) continue;
-      const cur = o.current && o.current[v.letter] ? o.current[v.letter][p] : undefined;
-      if (ownPartWord(v, p, cur) === "Kasper Approval") out.push({ letter: v.letter, part: p, key: v.letter + "." + p + "." + partRecord(v, p).rev });
-    }
+    const parts = PARTS.filter((p) => !inherits(v, p, o.cardLetter)
+      && WAIT_WORD[stage].includes(ownPartWord(v, p, o.current && o.current[v.letter] ? o.current[v.letter][p] : undefined)));
+    if (!parts.length) continue;
+    const at = parts.map((p) => { const r = partRecord(v, p); return Math.max(Date.parse(r.smm_ok_at || "") || 0, Date.parse((stage !== "alfred" && r.alfred_ok_at) || "") || 0); }).filter((t) => t > 0);
+    out.push({ letter: v.letter, parts, revs: Object.fromEntries(parts.map((p) => [p, partRecord(v, p).rev])), since: at.length ? new Date(Math.min(...at)).toISOString() : null });
   }
   return out;
 }
@@ -464,21 +491,63 @@ export function statusFromParts(v, versions, opts) {
   return words.every((w) => w === "Approved") ? STATUS.approved : STATUS.waiting;
 }
 
-const STAGE_WORD = Object.freeze({ smm: ["In Progress", "For SMM Approval"], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+const STAGE_WORD = Object.freeze({ smm: ["In Progress", "For SMM Approval"], alfred: [ALFRED], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+
+/*
+ * Never answer an old screen (21 Dec 2026). `expected` is what the reader saw, {"B": {"video": 3}}: each listed part must still
+ * have that rev, and every part this press would write ({letter, part}) must be listed, so nobody approves a cut, a
+ * caption or a version that came in after they looked. Answers null (go on), "conflict", or "expected_revision_invalid".
+ */
+export function expectedCheck(versions, expected, writes) {
+  if (expected === undefined || expected === null) return null;
+  const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  if (!isObj(expected)) return "expected_revision_invalid";
+  const listed = [];
+  for (const [letter, revs] of Object.entries(expected)) {
+    if (!/^[A-G]$/.test(letter) || !isObj(revs)) return "expected_revision_invalid";
+    for (const [part, rev] of Object.entries(revs)) {
+      if (!PARTS.includes(part) || !Number.isInteger(rev) || rev < 0) return "expected_revision_invalid";
+      listed.push({ letter, part, rev });
+    }
+  }
+  const moved = listed.some((e) => { const v = (versions || []).find((x) => x.letter === e.letter); return !v || partRecord(v, e.part).rev !== e.rev; });
+  return moved || (writes || []).some((w) => !listed.some((e) => e.letter === w.letter && e.part === w.part)) ? "conflict" : null;
+}
+
+/*
+ * The same answer again: a press whose reply got lost is sent once more, and must read as done, not as a refusal. An approve
+ * is already so when the part is past this reviewer on their own OK with no change open; a change when the open one is
+ * theirs, in the same words. `rev` is the number the reader saw, when they sent one: an approve of an older cut than
+ * the one approved is not the same answer.
+ */
+function alreadyAnswered(v, part, { stage, kind, note, toClient, skipAlfred, rev }, current) {
+  const r = partRecord(v, part);
+  if (kind === "change") return !!r.change && r.change.by === stage && clean(r.change.note, 4000) === clean(note, 4000);
+  if (r.change || (rev !== undefined && rev !== r.rev)) return false;
+  const past = RANK.indexOf(ownPartWord(v, part, current));
+  if (stage === "smm") return past > RANK.indexOf(toClient ? "Kasper Approval" : skipAlfred ? ALFRED : "For SMM Approval");
+  if (past <= RANK.indexOf(STAGE_WORD[stage][0])) return false;
+  return stage === "alfred" ? !!r.alfred_ok_at : stage === "kasper" ? !!r.kasper_ok_at && !r.kasper_skipped : !!r.client_ok_at;
+}
 
 /*
  * One reviewer's answer on a v2 card (step 2): approve, change, pass, or approve_all. Approve and approve_all take each
  * of the version's own parts (never an inherited one: it follows Version A) that waits on this reviewer, or only the
  * named `part`. A change names its part (default video). A pass is the client's "Not this one", as on v1. Returns
- * { patches: [{ id, letter, from, patch }] } with the whole new parts object and the status it implies, or { error }.
+ * { patches: [{ id, letter, from, patch }] } with the whole new parts object and the status it implies, or { error }; with
+ * `already: true` and nothing to write when this very answer is there already. `expected` is what the reader saw.
  */
-export function answerPatchesV2(versions, { stage, kind, letter, note, part, toClient, needsClient, card, cardLetter, mainLink, settled }, now) {
-  if (!["smm", "kasper", "client"].includes(stage)) return { error: "stage_invalid" };
+export function answerPatchesV2(versions, { stage, kind, letter, note, part, toClient, needsClient, alfred, skipAlfred, expected, card, cardLetter, mainLink, settled }, now) {
+  if (!STAGES.includes(stage)) return { error: "stage_invalid" };
   if (!["approve", "change", "approve_all", "pass"].includes(kind)) return { error: "kind_invalid" };
   if (kind === "pass" && stage !== "client") return { error: "pass_client_only" };
   if (part != null && part !== "" && !PARTS.includes(part)) return { error: "part_invalid" };
   if (kind === "change" && !clean(note, 4000)) return { error: "note_required" };
+  if (expectedCheck([], expected) === "expected_revision_invalid") return { error: "expected_revision_invalid" };
   const opts = { cardLetter };
+  // The words this press answers: the SMM's "Send to Kasper anyway" also takes a part that waits on Alfred.
+  const words = stage === "smm" && skipAlfred ? [...STAGE_WORD.smm, ALFRED] : STAGE_WORD[stage];
+  const seen = (v, p) => { const e = expected && expected[v.letter]; return e && Number.isInteger(e[p]) ? e[p] : undefined; };
   const one = (v, vs) => {
     if (!live(v)) return { error: "version_dropped" };
     if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
@@ -490,20 +559,24 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
       return { patch: { client_pass_at: now } };
     }
     const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
+    const now_ = currentValues(v, vs, { card, cardLetter, mainLink, settled });
+    const already = (p) => own.includes(p) && alreadyAnswered(v, p, { stage, kind: kind === "change" ? "change" : "approve", note, toClient, skipAlfred, rev: seen(v, p) }, now_[p]);
     let which;
     if (kind === "change") {
       which = [part || "video"];
       if (inherits(v, which[0], cardLetter)) return { error: "part_inherited" };
+      if (already(which[0])) return { already: true };
     } else {
       // Each part's word as readShapeV2 reads it (with what the part is now), so a part whose value changed since the
       // SMM's OK, which the page shows as waiting on the SMM, is the part this approve takes (17 Dec: an SMM's Approve
       // was refused nothing_waiting five times on a version the page said waited on them).
-      const now_ = currentValues(v, vs, { card, cardLetter, mainLink, settled });
-      which = (part ? [part] : own).filter((p) => own.includes(p) && STAGE_WORD[stage].includes(ownPartWord(v, p, now_[p])));
-      if (!which.length) return { error: part && !own.includes(part) ? "part_inherited" : "nothing_waiting" };
+      which = (part ? [part] : own).filter((p) => own.includes(p) && words.includes(ownPartWord(v, p, now_[p])));
+      if (!which.length && (part ? [part] : own).some(already) && !expectedCheck(versions, expected, [])) return { already: true };
     }
-    const r = answerParts(v, { stage, kind: kind === "change" ? "change" : "approve", parts: which, note, toClient, needsClient, now,
-      current: currentValues(v, vs, { card, cardLetter, mainLink, settled }) });
+    const bad = kind === "approve_all" ? null : expectedCheck(versions, expected, which.map((p) => ({ letter: v.letter, part: p })));
+    if (bad) return { error: bad };
+    if (!which.length) return { error: part && !own.includes(part) ? "part_inherited" : "nothing_waiting" };
+    const r = answerParts(v, { stage, kind: kind === "change" ? "change" : "approve", parts: which, note, toClient, needsClient, alfred, skipAlfred, now, current: now_ });
     if (r.error) return r;
     const after = Object.assign({}, v, { parts: r.parts });
     const next = vs.map((x) => (x.id === v.id ? after : x));
@@ -514,8 +587,11 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
   };
   let targets;
   if (kind === "approve_all") {
-    targets = versions.filter((v) => counted(v) && !lifecycleOf(v) && PARTS.some((p) => !inherits(v, p, cardLetter)
-      && STAGE_WORD[stage].includes(ownPartWord(v, p, currentValues(v, versions, { card, cardLetter, mainLink, settled })[p]))) && clean(v.frame_url, 2048));
+    const waiting = (v) => PARTS.filter((p) => !inherits(v, p, cardLetter) && words.includes(ownPartWord(v, p, currentValues(v, versions, { card, cardLetter, mainLink, settled })[p])));
+    targets = versions.filter((v) => counted(v) && !lifecycleOf(v) && waiting(v).length && clean(v.frame_url, 2048));
+    // Every version at once: a version (or a part) that came in after the reader looked is never approved with the rest.
+    const bad = expectedCheck(versions, expected, targets.flatMap((v) => waiting(v).map((p) => ({ letter: v.letter, part: p }))));
+    if (bad) return { error: bad };
     if (!targets.length) return { patches: [] };
   } else {
     const v = versions.find((x) => x.letter === letter);
@@ -527,7 +603,8 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
   for (const v0 of targets) {
     const v = work.find((x) => x.id === v0.id);
     const r = one(v, work);
-    if (r.error) return kind === "approve_all" ? { error: r.error } : r;
+    if (r.error) return { error: r.error };
+    if (r.already) return { patches: [], already: true };
     patches.push({ id: v.id, letter: v.letter, from: v.status, patch: r.patch });
     work = work.map((x) => (x.id === v.id ? Object.assign({}, x, r.patch) : x));
   }
@@ -540,6 +617,7 @@ export function explicitParts(v) {
 }
 /* Clients do not review trials (Sidney, 8 Dec 2026): with the switch off, every v2 version except the card's own
    skips the client step, so its parts read Approved once the team has approved them instead of Client Approval.
+   On a card marked Trial only no version waits on the client, the card's own included (Sidney, 21 Dec 2026): cardLetter "".
    Read-side only: it changes what the version rows say, never the rows stored until a normal write carries it. */
 export function skipClientStep(versions, cardLetter) {
   return versions.map((v) => {
@@ -548,6 +626,21 @@ export function skipClientStep(versions, cardLetter) {
     for (const p of PARTS) if (!parts[p] || parts[p].client_needed !== false) parts[p] = Object.assign({}, parts[p] || {}, { client_needed: false });
     return Object.assign({}, v, { parts });
   });
+}
+/*
+ * Trial only switched on or off: the card's own version is the one whose route changes. On, a version that was only waiting on
+ * the client is approved now, and its row says so. Off, every part the client has not approved asks them again, but never on
+ * a card that is scheduled, running or won (`locked`): there the client can no longer answer. `versions` are the rows
+ * as stored.
+ */
+export function feedPatchV2(versions, { cardLetter, trialOnly, locked }) {
+  const v = (versions || []).find((x) => x.letter === (cardLetter || "A"));
+  if (!v || !hasParts(v) || !live(v) || lifecycleOf(v) || (!trialOnly && locked)) return [];
+  const parts = explicitParts(v);
+  for (const p of PARTS) parts[p] = Object.assign({}, parts[p], { client_needed: trialOnly || parts[p].client_ok_at ? false : true });
+  const patch = withStatus(v, versions, parts, { cardLetter });
+  const same = patch.status === v.status && PARTS.every((p) => parts[p].client_needed === partRecord(v, p).client_needed);
+  return same ? [] : [{ id: v.id, letter: v.letter, from: v.status, patch }];
 }
 /* A part starts again through the SMM (16.1, 21.3): its stamps, change and approved value go, its rev goes up; the
    route is the full one again (Kasper back on it, the client at the end). */
@@ -613,6 +706,7 @@ export function fieldsPatchV2(versions, { letter, thumbnail_url, caption, cta, c
 export function linkPatchV2(versions, letter, link, opts) {
   const v = versions.find((x) => x.letter === letter);
   if (!v) return { error: "version_not_found" };
+  if (!live(v)) return { error: "version_dropped" };
   if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
   const had = clean(v.frame_url, 2048);
   if (link === had) return { patch: null };
@@ -622,25 +716,33 @@ export function linkPatchV2(versions, letter, link, opts) {
 }
 
 /* "New cut ready" / "New thumbnail ready" on a v2 version (step 2, round 8 M4): the part with a change asked starts
-   again at the SMM. Only on a part with a change open. */
+   again at the SMM. Also a version's first hand-over (21 Dec 2026): a part still In Progress that has its file goes to the SMM,
+   and that is no new cut of an older one (revision stays). */
 export function newCutPatchV2(versions, letter, part, opts) {
   const p = part || "video";
   if (!["video", "thumbnail"].includes(p)) return { error: "part_invalid" };
   const v = versions.find((x) => x.letter === letter);
   if (!v) return { error: "version_not_found" };
   if (!live(v) || [STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
-  if (ownPartWord(v, p) !== TWEAKS) return { error: "version_not_change_asked" };
+  const fixes = ownPartWord(v, p) === TWEAKS, first = !fixes && partRecord(v, p).held;
+  if (first && inherits(v, p, opts && opts.cardLetter)) return { error: "part_inherited" };
+  if (!fixes && !first) return { error: "version_not_change_asked" };
   if (p === "video" && !clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
-  return { patch: withStatus(v, versions, restartPart(explicitParts(v), p), opts, p === "video" ? { revision: (Number(v.revision) || 0) + 1 } : {}) };
+  const parts = restartPart(explicitParts(v), p);
+  parts[p].held = false;
+  return { patch: withStatus(v, versions, parts, opts, p === "video" && fixes ? { revision: (Number(v.revision) || 0) + 1 } : {}) };
 }
 
 /*
  * The status picker on a v2 version (V1, D1; per part arrives with step 4's part pills): one word set on each of the
  * version's own parts, or on `part` alone. Approved anchors the values as they are now (21.3). The client's pass goes,
- * as on v1 ("ask again", 21.8).
+ * as on v1 ("ask again", 21.8). A word that is already so writes nothing ({ patch: null }): Tweaks Needed again never wipes
+ * the note of the change that is open. A part set back to the team starts a new round, so its rev goes up (what a
+ * reviewer still has on screen no longer matches); moved on, or back to Kasper by his own Undo, it is the same one.
+ * `alfred`: the Alfred step is on for this client, and only then is Alfred Review a word here.
  */
-export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient }, now) {
-  const words = ["In Progress", "For SMM Approval", "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
+export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient, alfred }, now) {
+  const words = ["In Progress", "For SMM Approval", ...(alfred ? [ALFRED] : []), "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
   const word = clean(status, 40);
   if (!words.includes(word)) return { error: "status_invalid" };
   if (part != null && part !== "" && !PARTS.includes(part)) return { error: "part_invalid" };
@@ -648,23 +750,28 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
   if (!v) return { error: "version_not_found" };
   if (!live(v)) return { error: "version_dropped" };
   if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
-  if (!clean(v.frame_url, 2048) && ["Kasper Approval", "Client Approval", "Approved"].includes(word)) return { error: "version_has_no_link" };
+  if (!clean(v.frame_url, 2048) && [ALFRED, "Kasper Approval", "Client Approval", "Approved"].includes(word)) return { error: "version_has_no_link" };
   const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
   const which = part ? [part] : own;
   if (which.some((p) => !own.includes(p))) return { error: "part_inherited" };
   const cur = currentValues(v, versions, { card, cardLetter, mainLink });
+  if (!passed(v) && which.every((p) => ownPartWord(v, p, cur[p]) === word)) return { patch: null };
   const parts = explicitParts(v);
   for (const p of which) {
     const r = Object.assign({}, parts[p]);
+    const hadChange = !!r.change, wasOut = !!r.smm_ok_at;
     const stamps = (s, k, c) => Object.assign(r, { smm_ok_at: s ? r.smm_ok_at || now : null, kasper_ok_at: k ? r.kasper_ok_at || now : null, client_ok_at: c ? r.client_ok_at || now : null, change: null });
     // Item 2: In Progress is a place of its own, as on a card; every other word moves the part off it.
     r.held = word === "In Progress";
+    if (word !== TWEAKS) r.alfred_wait = word === ALFRED;
+    if (word === ALFRED || word === "In Progress" || word === "For SMM Approval") r.alfred_ok_at = null;
+    if ((word === TWEAKS && !hadChange) || (wasOut && (word === "In Progress" || word === "For SMM Approval"))) r.rev += 1;
     if (word === "In Progress" || word === "For SMM Approval") stamps(false, false, false);
-    else if (word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
+    else if (word === ALFRED || word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
     else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
     else if (word === "Approved") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
     else r.change = { by: "smm", note: null, at: now, needs_client: needsClient !== false };
-    if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = word === "Kasper Approval" || word === "Client Approval" ? valueKey(p, cur[p]) : null;
+    if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = [ALFRED, "Kasper Approval", "Client Approval"].includes(word) ? valueKey(p, cur[p]) : null;
     parts[p] = r;
   }
   const extra = passed(v) ? { client_pass_at: null } : {};
@@ -739,12 +846,13 @@ export function revisionCheck(v, expected, opts) {
  * version and per part. A row adds what a v2 answer or status pick did: the part it was about, and when a write by anyone
  * but Kasper moved a part past him (his OK stamped for him by a status pick, or kasper_skipped set by "to the client"),
  * kasper_skipped: true with those parts, so his history names the person who did it. Kasper's own decisions are his
- * rows (role kasper).
+ * rows: an answer given at his stage, or anything he does himself (`kasper`: the roster says the caller is him; he works
+ * with an admin key, so the role alone never told). `stage` is whom an answer was given for, `by` who gave it.
  */
-export function ledgerPayloadV2(before, change, { part, role } = {}) {
-  const out = { part: part || null };
+export function ledgerPayloadV2(before, change, { part, role, stage, by, kasper } = {}) {
+  const out = Object.assign({ part: part || null }, stage ? { stage } : {}, by ? { by } : {});
   const after = change && change.patch && change.patch.parts;
-  if (!after || typeof after !== "object" || String(role || "").toLowerCase() === "kasper") return out;
+  if (!after || typeof after !== "object" || kasper || stage === "kasper" || String(role || "").toLowerCase() === "kasper") return out;
   const was = before || {};
   const skipped = PARTS.filter((p) => {
     const a = after[p], b = partRecord(was, p);
