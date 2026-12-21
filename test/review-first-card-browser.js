@@ -83,9 +83,9 @@ async function exercise(browser, origin, graphic, all) {
     } finally { clearTimeout(timer); }
   };
   try {
-    for (const [saved, same] of [[false, false], [true, false], [true, true]]) {
+    for (const [saved, same, typing] of [[false, false], [true, false], [true, false, true], [true, true]]) {
       check = gate(); full = gate(); order = gate(); started = gate(); sorting = gate(); verifying = gate();
-      if (saved && !same) card.name = 'Updated while away';
+      if (saved && !same && !typing) card.name = 'Updated while away';
       await (saved ? page.reload({ waitUntil: 'domcontentloaded' }) : page.goto(url, { waitUntil: 'domcontentloaded' }));
       await deadline(verifying.waiting);
       assert.equal(await inS(page, '.sd-t h2').count(), 0, 'nothing exposed before staff verification');
@@ -98,13 +98,22 @@ async function exercise(browser, origin, graphic, all) {
       assert.equal(reads.length, 1, 'the saved list needs no extra read');
       assert.match(reads[0], graphic ? /^\(graphic_status\.eq\.Rocio Approval\)$/ : /video_status\.eq\.Kasper Approval/);
       assert.equal(await page.evaluate(() => _kasperState.items.length), +saved, 'partial rows are display only');
-      if (!same) assert.notEqual((await inS(page, '.sd-t h2').innerText()).includes('Updated while away'), true);
-      await kept();
-      if (!saved) { card.caption = 'Changed during the check'; card.updated_at = new Date().toISOString(); }
+      if (!same && !typing) assert.notEqual((await inS(page, '.sd-t h2').innerText()).includes('Updated while away'), true);
+      if (typing) {
+        // The fresh list lands while he types: it is in, not drawn, and a press then is on the OLD card.
+        await inS(page, 'textarea:visible').first().click();
+        await page.keyboard.type('half a note');
+      } else await kept();
+      if (!saved || typing) { card.caption = 'Changed during the check' + (typing ? ' again' : ''); card.updated_at = new Date().toISOString(); }
       full.release();
       await deadline(sorting.waiting);
       assert.equal(await page.evaluate(() => _kasperState.oldList), true, 'handoff still pending');
       order.release();
+      if (typing) {
+        await page.waitForFunction(() => !_kasperState.loading && !_kasperState.oldList && _kasperState.freshUnpainted);
+        // A DOM click keeps the caret in the box, as a keyboard or assistive press does.
+        await inS(page, all ? '#approveTogether' : '[data-ok="' + part + '"]').first().evaluate(b => b.click());
+      }
       await page.waitForFunction(() => !_kasperState.loading && _kasperState.lastLoaded && !_kasperState.oldList && !_kasperState.freshUnpainted);
       await inS(page, '[data-k-checking]').waitFor({ state: 'detached' });
       assert.ok((await inS(page, '.sd-t h2').innerText()).includes(card.name));

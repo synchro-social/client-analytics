@@ -2694,6 +2694,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsQ('stage').classList.toggle('is-empty', empty);
         if (empty) { _rsStageOff(); _rsRecap(); return; }
         R.S.shown = m.id;
+        // What is on screen now: a kept press (_rsHoldPress) may only ever approve this.
+        R.S.shownKey = R.l2 && R.mode === 'kasper' ? _rsHoldKey(m) : '';
         m.parts.forEach(x => { if (x.st === 'wait') R.S.seen[m.id + '|' + x.key] = 1; });
         if (R.l2) { _rsL2Render(m); _rsWarmNeighbours(m); return; }
         _rsSide(m); _rsStepper(m); _rsMedia(m); _rsCard(m); _rsDecide(); _rsChatCalm(m); _rsChat(m);
@@ -3868,7 +3870,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         });
     }
     /* One press is enough while the list is being checked: the press is kept, the button says Approving, and it runs on
-       the checked list only if the card is still exactly what was on screen. Anything different, a card left, a failed
+       the checked list only if the card is still exactly what was last DRAWN (while he types, newer data can be in and not
+       drawn yet). Anything different, a card left, a failed
        check or 45 s without an answer: nothing is approved and he is told. `what` is a part's key or 'all'. */
     function _rsHoldKey(m) {
         return JSON.stringify([_rsBatchShape(m), m.post.updated_at || '', m.post.thumb_rev || '', !!m.trial, m.parts.map(p => p.st)]);
@@ -3878,7 +3881,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!R.l2 || R.mode !== 'kasper' || !m || m.sample || m.trial || S.batch || S.curId !== m.id || _kasperState.error) return false;
         if (!(what === 'all' ? _rsBatchUnchecked() : _kasperState.oldList || _kasperState.freshUnpainted)) return false;
         if (S.held) return true;
-        const held = S.held = { id: m.id, what, key: _rsHoldKey(m), at: Date.now() };
+        const held = S.held = { id: m.id, what, key: S.shown === m.id ? S.shownKey : '', at: Date.now() };
         const drop = words => { S.held = null; _rsRender({ force: true }); showToast(words); };
         const tick = () => {
             if (R.S !== S || S.held !== held) return;
