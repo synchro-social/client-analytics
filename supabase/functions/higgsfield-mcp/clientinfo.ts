@@ -232,7 +232,9 @@ export async function changeFileNames(folder: string, ref: string): Promise<stri
 // The saves for this client that have no line in the brain's change log yet (the
 // brain's own scripts/unfiled_changes.py uses the same test). A change file is never
 // edited, so its text is kept. Any failure says so in the answer, never an error.
-const PENDING_FILES_MAX = 40;
+// A file name holds only the day, so a cap would drop same-day saves at random: keep it far above a real backlog
+// (32 for one client in December 2026).
+const PENDING_FILES_MAX = 150;
 const changeTexts = new Map<string, string>();
 async function pendingSaves(folder: string): Promise<{ saves: unknown[]; failed?: boolean }> {
   try {

@@ -143,7 +143,16 @@ function hitText(text, topic) {
   // A long list: its matching lines only, when that helps.
   const lines = text.split("\n").filter((l) => holds(l, topic)).join("\n");
   const t = lines || text;
-  return t.length <= HIT_PARAGRAPH_MAX ? t : t.slice(0, HIT_PARAGRAPH_MAX).replace(/\s+\S*$/, "") + " …";
+  if (t.length <= HIT_PARAGRAPH_MAX) return t;
+  // Still too long: the part around the words asked for, never just the opening.
+  const starts = [...t.matchAll(/\S+/g)].map((m) => m.index);
+  const near = String(topic).length + 20;
+  const first = norm(topic).split(" ")[0];
+  let i = starts.findIndex((at) => norm(t.slice(at, at + near)).startsWith(norm(topic)));
+  if (i < 0) i = starts.findIndex((at) => holds(t.slice(at, at + near).split(/\s/)[0], first, false));
+  const from = i < 0 ? 0 : starts[Math.max(0, i - 30)];
+  const cut = t.slice(from, from + HIT_PARAGRAPH_MAX);
+  return (from ? "… " : "") + (from + HIT_PARAGRAPH_MAX < t.length ? cut.replace(/\s+\S*$/, "") + " …" : cut);
 }
 
 function hitsBlock(hits, topic, room = TEXT_HITS_MAX_CHARS) {
@@ -165,7 +174,7 @@ function hitsBlock(hits, topic, room = TEXT_HITS_MAX_CHARS) {
 export const PENDING_MAX_CHARS = 6_000;
 const PENDING_TEXT_MAX = 1_200;
 
-// One inputs/syncview-changes file as { date, from, factId, text, withheld },
+// One inputs/syncview-changes file as { at, date, from, factId, text, withheld },
 // or null when it is not a plain save for this folder (a video profile has its
 // own reader, studioprofile.ts). Nobody has checked these words yet, so one that
 // mentions money, a password or a key is never shown: only that it waits.
@@ -181,6 +190,7 @@ export function parsePendingSave(raw, folder) {
   const withheld = uncheckedMoneyOrSecret(text);
   const factId = val("fact id");
   return {
+    at: val("received"),
     date: val("received").slice(0, 10),
     from: val("sent by \\(as typed\\)").replace(/\s+via Claude connector\s*$/i, ""),
     factId: /^client\./.test(factId) ? factId : "",
@@ -189,13 +199,14 @@ export function parsePendingSave(raw, folder) {
   };
 }
 
-// The block for the saves, newest first, or "". failed: they could not be read.
+// The block for the saves, newest first (a file name holds only the day, so by
+// the time inside each), or "". failed: they could not be read.
 export function pendingBlock({ saves = [], failed = false } = {}) {
   if (failed) return "# Added by the team, not filed yet\n\nCould not check for new saves just now, so something the team added lately may be missing here.";
   if (!saves.length) return "";
   let out = "# Added by the team, not filed yet\n\nThe team's own words, saved but not checked or filed into the facts yet. When you use one, say it is not filed yet; where it disagrees with a fact, say so.\n";
   let left = 0;
-  for (const s of [...saves].reverse()) {
+  for (const s of [...saves].reverse().sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))) {
     const text = s.text.length > PENDING_TEXT_MAX ? s.text.slice(0, PENDING_TEXT_MAX).replace(/\s+\S*$/, "") + " …" : s.text;
     const about = [s.from, s.factId ? `about ${s.factId}` : ""].filter(Boolean).join("; ");
     const line = `\n- The team added this on ${s.date || "an unknown date"}, not filed yet${about ? ` (${about})` : ""}: ${s.withheld ? "not shown, because it mentions money or a password." : text.replace(/\n/g, "\n  ")}`;

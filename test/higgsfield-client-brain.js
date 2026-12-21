@@ -164,10 +164,15 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const crowded = brainView({ name: 'F', brief, facts: crowd, topic: 'japan' });
   assert.ok(crowded.length < view.TEXT_HITS_MAX_CHARS + 500 && /\(\d+ more paragraphs hold these words/.test(crowded), 'bounded, and says how many are left');
 
+  const buried = brainView({ name: 'F', brief, facts: [{ file: 'voice', heading: 'Long line', id: 'client.fixture.voice.l', body: 'filler words '.repeat(300) + 'she taught in Japan once ' + 'and more '.repeat(300), sure: '' }], topic: 'japan' });
+  assert.ok(buried.includes('taught in Japan once') && buried.length < 2000, 'a long line is cut around the words asked for');
+  const apart = brainView({ name: 'F', brief, facts: [{ file: 'voice', heading: 'Long line', id: 'client.fixture.voice.l', body: 'filler words '.repeat(300) + 'Kyoto was a year in Japan ' + 'and more '.repeat(300), sure: '' }], topic: 'kyoto japan' });
+  assert.ok(apart.includes('Kyoto was a year in Japan'), 'also when the words stand apart');
+
   // 6. Saves nobody filed yet.
   const saved = (text, o = {}) => `# SyncView change for fixture\n\n- received: ${o.date || '2026-12-18'}T10:00:00.000Z\n- client slug: fixture\n- brain folder: ${o.folder || 'fixture'}\n- fact id: ${o.fact || '(none)'}\n- fact heading: x\n- sent by (as typed): Robin (team) via Claude connector\n- SyncView role: Claude connector\n\n## What they sent, word for word\n\n${text}\n`;
   const { parsePendingSave } = view;
-  assert.deepStrictEqual(parsePendingSave(saved('Wants slower cuts.', { fact: 'client.fixture.editing.music' }), 'fixture'), { date: '2026-12-18', from: 'Robin (team)', factId: 'client.fixture.editing.music', text: 'Wants slower cuts.', withheld: false });
+  assert.deepStrictEqual(parsePendingSave(saved('Wants slower cuts.', { fact: 'client.fixture.editing.music' }), 'fixture'), { at: '2026-12-18T10:00:00.000Z', date: '2026-12-18', from: 'Robin (team)', factId: 'client.fixture.editing.music', text: 'Wants slower cuts.', withheld: false });
   assert.strictEqual(parsePendingSave(saved('Wants slower cuts.', { folder: 'fixture-two' }), 'fixture'), null, "another client's save is never shown");
   assert.strictEqual(parsePendingSave(saved('VIDEO PROFILE\nWrite this JSON'), 'fixture'), null, 'a video profile has its own reader');
   const saves = [saved('Older save.', { date: '2026-12-16' }), saved('Wants slower cuts.', { fact: 'client.fixture.editing.music' }), saved('She pays $900 now.'), saved('password: hunter2')].map((x) => parsePendingSave(x, 'fixture'));
@@ -181,6 +186,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   }
   for (const t of ['Wants slower cuts.', 'Keyword CTA on hold until Friday.', 'Pinned comment stays; key words in burgundy.', 'She is passionate about Paris.', '20 videos, Mon/Wed/Fri at 10.', 'Both cameras 4K portrait.', 'Use the 4k raw clip, 3 a week.']) assert.strictEqual(parsePendingSave(saved(t), 'fixture').withheld, false, `shown: ${t}`);
   assert.ok(w.indexOf('slower cuts') < w.indexOf('Older save') && w.indexOf('not filed yet') < w.indexOf('# Facts'), 'newest first, before the facts');
+  const sameDay = ['2026-12-18T08:00:00.000Z', '2026-12-18T21:00:00.000Z', '2026-12-18T12:00:00.000Z'].map((at) => ({ at, date: at.slice(0, 10), from: '', factId: '', text: at }));
+  assert.ok(/T21[\s\S]*T12[\s\S]*T08/.test(view.pendingBlock({ saves: sameDay })), 'same day saves go by their time, not their file name');
   const aboutMusic = brainView({ name: 'F', brief, facts, topic: 'music', pending: { saves } });
   assert.ok(aboutMusic.includes('slower cuts') && !aboutMusic.includes('Older save'), 'a topic brings the saves about its facts, no others');
   assert.ok(brainView({ name: 'F', brief, facts, topic: 'slower', pending: { saves } }).includes('the team saved something about it'), 'a save alone can answer a topic');
