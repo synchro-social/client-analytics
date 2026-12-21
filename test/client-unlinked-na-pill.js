@@ -179,9 +179,8 @@ ok(updaters.length === 2,
    label. An updater that computed `shown` and then re-used `cs` would put
    "In Progress" back on a pill the full render had shown as N/A, which is
    exactly the drift this lockstep block exists to prevent. */
-// Two on the calendar: the in-place updater and the instant Mark done preview
-// (_calOptimisticStatusShow, 7 Dec), which also goes through the helper.
-ok((source.match(/classList\.add\('cal-fld-status-' \+ _calStatusSlug\(shown\)\)/g) || []).length === 2
+// One on each: since 21 Dec 2026 a Mark done applies the status itself at once, so there is no separate preview.
+ok((source.match(/classList\.add\('cal-fld-status-' \+ _calStatusSlug\(shown\)\)/g) || []).length === 1
   && (source.match(/classList\.add\('cal-fld-status-' \+ _sxrStatusSlug\(shown\)\)/g) || []).length === 1,
 'both updaters set the pill CLASS from the substituted status');
 ok((source.match(/_calCompStatusLabel\(post, c, shown\)/g) || []).length === 1
@@ -190,9 +189,8 @@ ok((source.match(/_calCompStatusLabel\(post, c, shown\)/g) || []).length === 1
 ok((source.match(/_calCompStatusLabel\(p, c, shownStatus\)/g) || []).length === 1
   && (source.match(/_sxrStatusLabel\(shownStatus\)/g) || []).length === 1,
 'both full card renders (calendar and samples) set the pill LABEL from the substituted status');
-ok((source.match(/_calPillDisplayStatus/g) || []).length === 6
-  && /_calPillDisplayStatus\(preview, comp, _calNormStatus\(nextSub\)\)/.test(source),
-  'exactly one definition and five call sites (the fifth is the instant Mark done preview) — no render path bypasses the rule');
+ok((source.match(/_calPillDisplayStatus/g) || []).length === 5,
+  'exactly one definition and four call sites — no render path bypasses the rule');
 
 if (failures) {
   console.error(`\n${failures} client unlinked-N/A check(s) failed.`);

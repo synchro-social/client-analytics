@@ -12,6 +12,7 @@ import {
 import { _calCommentsFor, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svNoteAct, svNoteActsFailureHtml, svNoteActsView } from './196-note-actions.js';
 import { _calOpenCommentsPid, _calRenderCommentsModal } from './190-calendar-approval-comments.js';
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
@@ -1391,45 +1392,16 @@ import {
                 return false;
             }
             if (action === 'delete') state.deleteArm = null;
-            const key = [action, comment.id, comment.version, comment.row_updated_at].join(':');
-            // A second click on the same button while its own write is out is not
-            // a second request, and must not earn the "was not sent" message below.
-            if (state.lifecyclePendingKey === key) return false;
-            state.lifecyclePendingKey = key;
-            if (state.lifecycleKey !== key) {
-                state.lifecycleKey = key;
-                state.lifecycleRequestId = _prodWriteRequestId('comment-' + action);
-            }
-            state.error = '';
-            _prodGatewayWrite(issue, 'comment', {
-                comment: {
-                    action,
-                    id: comment.id,
-                    expected_version: comment.version,
-                    expected_updated_at: comment.row_updated_at
-                }
-            }, state.lifecycleRequestId).then(result => {
-                state.lifecyclePendingKey = '';
-                state.lifecycleKey = '';
-                state.lifecycleRequestId = '';
-                /* Nothing came back: another comment write on this card was
-                   still saving, so this Resolve, Reopen or Delete was never
-                   sent (every comment write on a card shares one slot). It
-                   used to end here with no message and the thread unchanged. */
-                if (!result) {
-                    state.error = 'Another change to this card’s comments was still saving, so that one was not sent. Try it again.';
-                    _prodRender();
-                    return;
-                }
-                _prodComments.adopt(id, result && result.comment);
-                _prodComments.refresh(id);
-            }).catch(error => {
-                state.lifecyclePendingKey = '';
-                _writeUiRecordFailure('production', 'comment_lifecycle', error, { id: String(id) });
-                state.error = _prodWriteErrorText(error, issue, 'comment');
-                _prodComments.refresh(id);
+            if (!_prodCanWrite(issue, 'comment')) {
+                state.error = _prodWriteErrorText(Object.assign(new Error('write_gate_closed'), { code: 'write_gate_closed' }), issue, 'comment');
                 _prodRender();
-            });
+                return false;
+            }
+            // Shown at once and saved behind it (196), like the same click on the card's own Notes.
+            state.error = '';
+            const seen = _prodCommentNormalize(comment);
+            svNoteAct('prod', String(id), issue.team === 'graphics' ? 'graphic' : 'video', issue.id, Object.assign({}, seen, { canonical: true }),
+                action === 'delete' ? { kind: 'delete' } : { kind: 'done', done: action === 'resolve' });
             return false;
         }
         function _prodClearBoardDropFx() {
@@ -2292,13 +2264,13 @@ import {
                 if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>';
                 const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
                 if (!state.items.length && !feedback) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
-                const rows = state.items.map(_prodCommentHTML).join('');
+                const rows = svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).map(_prodCommentHTML).join('');
                 const refreshError = state.refreshError ? '<div class="prod-comment-state is-error">' + _calEsc(state.refreshError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
                 const more = state.hasMore
                     ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled' : '') + '>' + (state.loadingMore ? 'Loading older comments…' : 'Load older comments') + '</button>'
                     : '';
                 const moreError = state.moreError ? '<div class="prod-comment-state is-error">' + _calEsc(state.moreError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
-                return refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + '</div>' + moreError + more + feedback;
+                return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + '</div>' + moreError + more + feedback;
             }
             function rows(id) {
                 const state = stateFor(id);

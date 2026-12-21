@@ -13,6 +13,7 @@ const vm = require('vm');
 require('./helpers/single-file-index.js');
 const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const { extractFunction } = require('./helpers/extract-function.js');
+const { makeWorld } = require('./helpers/note-actions-world.js');
 
 function world({ linked = true, crosswalkInFlight = false, unlooked = false } = {}) {
   const canonical = new Map([
@@ -91,7 +92,7 @@ function world({ linked = true, crosswalkInFlight = false, unlooked = false } = 
   vm.createContext(ctx);
   vm.runInContext('let _calKeepTweakLetters = null;', ctx);
   for (const name of ['_calReviewApprove', '_calReviewResolveCanonical', '_calCanonicalCrosswalkPending',
-    '_calResolveTweaksDone', '_calReleaseCommentBusy', '_calToggleCommentDone', '_calDeleteComment',
+    '_calResolveTweaksDone',
     '_calTweakKept', 'svCalReviewApproveKeeping', 'svCalResolveVersionTweaks']) {
     let src;
     try { src = extractFunction(INDEX, name); } catch (e) { continue; } // absent before the fix
@@ -112,28 +113,19 @@ const tick = () => new Promise(r => setImmediate(r));
     assert(after.every(c => c.done), 'after reload, notes marked done from the Review tab stay done');
     assert(w.canonical.get('n1').done && w.canonical.get('n2').done, 'the canonical rows are resolved');
   }
-  // 2. Mark done from the Notes panel while the card's link is still loading:
-  //    no silent legacy-only write; once loaded, it lands canonically.
+  // 2 and 3. Mark done and Delete from the Notes panel while the card's link is still being looked up: shown at once,
+  //    never saved on the card's old copy only, and landed on the canonical thread by themselves (196).
   {
-    const w = world({ crosswalkInFlight: true });
-    w.ctx._calToggleCommentDone('n1');
-    assert.equal(w.canonical.get('n1').done, false);
-    assert.equal(w.notices.length, 1, 'the user is told to try again');
-    w.post._canonicalCrosswalkInFlight = false;
-    w.ctx._calToggleCommentDone('n1');
-    await tick(); await tick();
-    assert(w.reloadPanel().find(c => c.id === 'n1').done, 'after reload, the note stays done');
-  }
-  // 3. Delete, same two cases.
-  {
-    const w = world({ crosswalkInFlight: true });
-    w.ctx._calDeleteComment('n2');
-    await w.runConfirm();
-    assert.equal(w.notices.length, 1, 'delete while loading is refused with a notice, not saved legacy-only');
-    w.post._canonicalCrosswalkInFlight = false;
-    w.ctx._calDeleteComment('n2');
-    await w.runConfirm();
-    assert(w.reloadPanel().find(c => c.id === 'n2').deleted, 'after reload, the note stays deleted');
+    const w = makeWorld({ link: 'unlooked' });
+    w.toggle('n1');
+    w.remove('n2');
+    assert.equal(w.onCard, null, 'nothing is written to the card\'s own copy alone');
+    await w.settle();
+    w.refresh(w.rows());
+    assert.equal(w.shown('n1'), 'done', 'after reload, the note stays done');
+    assert.equal(w.shown('n2'), 'deleted', 'after reload, the note stays deleted');
+    assert.equal(w.saved('n1') + w.saved('n2'), 'donedeleted', 'and the canonical rows say so');
+    assert.equal(w.notices.length, 0, 'nobody is told to try again');
   }
   // 4. An unlinked card keeps the legacy path.
   {
@@ -228,4 +220,5 @@ const tick = () => new Promise(r => setImmediate(r));
     assert.equal(w.canonical.get('n2').done, false, 'version B\'s request is left alone');
   }
   console.log('cal-note-done-delete-reach-canonical: done and delete reach the canonical thread ✅');
+  process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

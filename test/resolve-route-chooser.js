@@ -129,7 +129,7 @@ check('the no-route action is NOT a third route button (it sits outside the rout
 check('stay button resolves with dest "stay"', /resolveDestStay[\s\S]*?pick\('stay'\)/.test(show), true);
 const resolveLast = grabFunc('_calResolveLastTweak');
 check('Notes path resolves but SKIPS the status flip on "stay"',
-  /destPick !== 'stay'\) _calApplyAutoStatus/.test(resolveLast), true);
+  /destPick !== 'stay' && _calApplyAutoStatus\(/.test(resolveLast), true);
 
 // ---- ✕ closes outright; the chooser is Notes-only ----
 console.log('\n— ✕ closes outright; only Notes opens the chooser —');

@@ -12,6 +12,8 @@ import { b64, MAX_CHANGE_CHARS, changePath, recordChange } from "../brain/change
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { handbookChangeReply, handbookChangeText, handbookPagesIn, handbookPageName, handbookPath, handbookReply } from "./handbook.mjs";
 import { brainView, sideFileNote, sideFileView, sidePointers, sideTopic } from "./brainview.mjs";
+import { briefCard, hookBriefText, putCard } from "./briefcard.mjs";
+import { outcomeOf } from "./who.mjs";
 import { checkQuestionId, markAnswered, questionFor, reopenQuestion } from "./questions.mjs";
 const SAY_WHAT_CHANGED = "Say what changed first: send the new fact in plain words as the what_changed argument, for example {\"client\": \"<client>\", \"what_changed\": \"<the fact, as the person said it>\"}. Nothing was saved.";
 
@@ -388,6 +390,70 @@ function putQuestions(folder: string, text: string, sha: string, message: string
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, content: b64(text), sha, branch: Deno.env.get("BRAIN_BRANCH") || "main" }),
   });
+}
+
+// ---- The client card and the hook brief (briefcard.mjs) ----
+
+// Reads some brain files for one client; every failure reads as "nothing".
+async function readBrainFiles(db: SupabaseClient, client: string, files: string[]): Promise<{ name: string; texts: Record<string, string> } | null> {
+  try {
+    if (!brainConfigured() || !String(client || "").trim()) return null;
+    const found = await findClient(db, client);
+    if (!found.plan) return null;
+    const where = await brainFolder(found.plan.client_slug, found.plan.client_name);
+    if (where.error || !where.folder) return null;
+    const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
+    const texts: Record<string, string> = {};
+    await Promise.all(files.map(async (f) => {
+      const r = await gh(`contents/clients/${where.folder}/${f}.md?ref=${ref}`, true);
+      texts[f] = r.ok ? await r.text() : "";
+    }));
+    return { name: found.plan.client_name, texts };
+  } catch (_e) {
+    return null;
+  }
+}
+
+// A few minutes of memory per client, so a busy chat does not hit the brain
+// repository on every call (it has rate limited before).
+const CARD_CACHE = new Map<string, { at: number; text: string }>();
+const CARD_TTL_MS = 5 * 60 * 1000;
+
+// The short client card, or "" when there is nothing to show or it cannot be read.
+export async function clientCard(db: SupabaseClient, client: string): Promise<string> {
+  const key = String(client || "").trim().toLowerCase();
+  const hit = CARD_CACHE.get(key);
+  if (hit && Date.now() - hit.at < CARD_TTL_MS) return hit.text;
+  const got = await readBrainFiles(db, client, ["focus", "voice", "audience", "editing", "identity", "brief"]);
+  if (!got) return "";
+  const w = (file: string) => parseBrainFacts(got.texts[file], file);
+  const text = briefCard({ name: got.name, focus: w("focus"), voice: w("voice"), audience: parseAudience(got.texts.audience), editing: w("editing"), identity: w("identity"), brief: got.texts.brief });
+  if (CARD_CACHE.size > 200) CARD_CACHE.clear();
+  CARD_CACHE.set(key, { at: Date.now(), text });
+  return text;
+}
+
+// The client's card in front of a tool's answer. A failed read leaves the answer as it was.
+// A refused or failed answer gets no card. extra: one more line for the end of the card (the saved video look).
+export async function withClientCard(db: SupabaseClient, client: string, answer: string, extra: () => Promise<string> = async () => ""): Promise<string> {
+  if (!outcomeOf("", answer).ok) return answer;
+  const [card, more] = await Promise.all([clientCard(db, client), extra()]);
+  return putCard(answer, [card, more].filter(Boolean).join("\n\n"));
+}
+
+// studio_action hook_brief: everything writing a hook needs, in one answer.
+export async function hookBrief(db: SupabaseClient, client: string, video: string, look: string): Promise<string> {
+  if (!String(client || "").trim()) return "Give the client's name. Nothing was read.";
+  const got = await readBrainFiles(db, client, ["focus", "audience", "identity", "voice", "editing"]);
+  if (!got) return `Could not read ${client}'s brain just now (or the client was not found). Call client_brain for ${client} and say so; do not write hooks from memory.`;
+  let craft = "";
+  try {
+    const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
+    const r = await gh(`contents/company/craft.md?ref=${ref}`, true);
+    craft = r.ok ? await r.text() : "";
+  } catch (_e) { /* the rules just stay out */ }
+  const w = (file: string) => parseBrainFacts(got.texts[file], file);
+  return hookBriefText({ name: got.name, focus: w("focus"), audience: parseAudience(got.texts.audience), identity: w("identity"), voice: w("voice"), editing: w("editing"), look, craft, video });
 }
 
 // The team handbook (company/handbook-*.md in the brain). Page: a name like

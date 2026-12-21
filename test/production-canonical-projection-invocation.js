@@ -92,6 +92,7 @@ function makeApp(options) {
     ),
     CAL_SUPABASE_URL: 'https://db.test',
     CAL_SUPABASE_ANON_KEY: 'anon',
+    svNoteActsView: (surface, pid, list) => list,   // no clicks on their way here
     _isClientLink: !!opts.clientLink,
     calState: { posts: [] },
     sxrState: { posts: [], client: 'acme-co' },
@@ -198,6 +199,7 @@ function makeMerger() {
   const env = {
     console,
     _isClientLink: false,
+    svNoteActsView: (surface, pid, list) => list,   // no clicks on their way here
     __log: [],
     _calV2Log: (...a) => { env.__log.push(a.join(' ')); },
     _calStringifyComments: l => JSON.stringify(l || []),
