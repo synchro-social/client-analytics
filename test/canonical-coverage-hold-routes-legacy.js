@@ -280,6 +280,7 @@ function makeApp(opts, source) {
     "const CAL_ALFRED_FIRST = 'Alfred reviews this first.';",
     extractFunction('_calAutoResolveDestStatus', source),
     extractFunction('_calResolveLastTweak', source),
+    extractFunction('_calCanResolveComment', source),
     extractFunction('_calToggleCommentDone', source),
     extractFunction('_calSetNoteDone', source),
     extractFunction('_calNoteOnCard', source),

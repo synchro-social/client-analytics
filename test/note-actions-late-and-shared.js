@@ -282,6 +282,14 @@ const handOver = w => { const all = JSON.parse(w.store[KEY]); Object.values(all)
       assert.equal(w.saved('n1'), 'done', at('it is saved once its own person is back'));
       assert.equal([...new Set(w.sentAs)].join(), 'staff-1');
     }
+    { // A client link: a note saved on the card by a staff read says it can be resolved, but the client never does.
+      const w = makeWorld({ surface });
+      w.ctx._isClientLink = true;
+      w.ctx._calCanResolveComment = w.ctx._sxrCanResolveComment = () => false;
+      w.toggle('n1');
+      await wait(20);
+      assert.equal(w.stored('n1') + w.saved('n1') + w.saves + w.server.sent.length, 'openopen00', at('a client\'s click changes nothing, here or on the server'));
+    }
     { // An edit waits for its own note only, and not for ever.
       const w = makeWorld({ surface });
       w.server.hold = new Promise(() => {});

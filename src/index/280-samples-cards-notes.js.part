@@ -2044,7 +2044,8 @@ import {
         const rootId = isReply ? c.parent_id : c.id;
         const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button" onclick="_sxrBeginReply(${_sxrJsArg(rootId)})" data-tip="Reply">${replyIco}<span>Reply</span></button>`;
         const editBtn = c.canonical && c.can_edit ? `<button class="cal-cm-action" type="button" onclick="_sxrBeginCommentEdit(${_sxrJsArg(c.id)})" data-tip="Edit"><span>Edit</span></button>` : '';
-        const canResolve = c.canonical ? c.can_resolve : (_sxrCanResolveComment() && _sxrMsgIsTweak(c));
+        // can_resolve may have been saved on the card by a staff read: it never gives a client the button.
+        const canResolve = _sxrCanResolveComment() && (c.canonical ? c.can_resolve : _sxrMsgIsTweak(c));
         const doneBtn = (!isReply && canResolve) ? (c.done ? `<button class="cal-cm-action is-done-on" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>` : `<button class="cal-cm-action" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Mark thread done">${checkIco}<span>Mark done</span></button>`) : '';
         const canDelete = c.canonical ? c.can_delete : _sxrCanDeleteComment(c);
         const delBtn = canDelete ? `<button class="cal-cm-action is-danger" type="button" onclick="_sxrDeleteComment(${_sxrJsArg(c.id)})" data-tip="Delete">${trashIco}<span>Delete</span></button>` : '';
@@ -2328,6 +2329,7 @@ import {
         _sxrRedrawNotes(post.id);
     }
     function _sxrToggleCommentDone(rootId) {
+        if (!_sxrCanResolveComment()) return;
         const pid = _sxrOpenCommentsPid; if (!pid) return;
         const post = sxrState.posts.find(p => p.id === pid); if (!post) return;
         const comp = _sxrFindCompForCommentId(post, rootId);
@@ -2336,7 +2338,7 @@ import {
         // (Kasper / client / approved) — the SMM picks first via the chooser. Defer
         // the whole resolution (mark-done + status flip) until they confirm, so the
         // comment doesn't vanish before the choice and a cancel applies nothing.
-        if (!root.done && _sxrCommentRole() === 'smm' && !_sxrOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) { _sxrResolveLastTweak(pid, comp, rootId); return; }
+        if (!root.done && !_sxrOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) { _sxrResolveLastTweak(pid, comp, rootId); return; }
         _sxrSetNoteDone(post, comp, root, !root.done);
     }
     function _sxrSetNoteDone(post, comp, root, done, sentOn) {
