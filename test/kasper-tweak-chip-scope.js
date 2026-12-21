@@ -72,6 +72,8 @@ const REAL = [
   grabFunc('_calComponentsFor'),
   grabFunc('_calNormStatus'),
   grabFunc('_calCommentsFor'),
+  // Clicks still on their way (196) are covered in cal-mark-done-shows-at-once; there are none here.
+  'function svNoteActsView(surface, pid, list) { return list; }',
   grabFunc('_calCommentsForView'),
   grabFunc('_calCommentRoots'),
   grabFunc('_calMsgIsTweak'),

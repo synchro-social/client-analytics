@@ -303,6 +303,9 @@ async function call(extra = {}) {
       _prodCommentHTML: (comment) => { rendered.push(comment && comment.id); return '<div class="prod-comment" data-id="' + (comment && comment.id) + '"></div>'; },
       _prodCommentLoadingHTML: () => '<div class="prod-comment-skeleton"></div>',
       _prodFeedbackHTML: () => '',
+      // The note actions (196): nothing on its way, nothing refused.
+      svNoteActsView: (surface, id, list) => list,
+      svNoteActsFailureHtml: () => '',
       _calEsc: v => String(v == null ? '' : v),
       _jsAttrArg: v => JSON.stringify(String(v)),
       // Environment the module reads.

@@ -14,6 +14,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { makeWorld } = require('./helpers/note-actions-world.js');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -252,57 +253,6 @@ function makeLifecycleHarness(options) {
     extractFunction('_writeUiRetryCardCommentAction'),
   ].join('\n'), ctx);
   return { ctx, post, writes, order, reports, readOptions, autoStatus, toggles, persisted };
-}
-
-function makeStayHarness(surface) {
-  const row = comment(3, '2026-08-05T10:03:00.000Z', { canonical: true, is_tweak: true });
-  const post = {
-    id: 'card-1', status: 'Tweaks Needed', video_status: 'Tweaks Needed',
-    video_deliverable_id: 'deliverable-1', comments: [row], video_comments: [row],
-  };
-  const calls = { chooser: 0, lifecycle: [], autoStatus: [], projection: 0, legacySave: 0 };
-  let choosePromise = null;
-  const ctx = {
-    calState: { posts: [post] }, sxrState: { posts: [post] },
-    _calOpenTweaksForComp: () => [row], _sxrOpenTweaksForComp: () => [row],
-    _calResolveDestRecommend: () => 'client', _sxrResolveDestRecommend: () => 'client',
-    _calResolveDestReason: () => '', _sxrResolveDestReason: () => '',
-    _calShowResolveDest: options => {
-      calls.chooser++;
-      choosePromise = options.onChoose('stay', [row.id]);
-    },
-    _sxrShowResolveDest: options => {
-      calls.chooser++;
-      choosePromise = options.onChoose('stay', [row.id]);
-    },
-    _prodCanonicalCommentGate: () => ({ linked: true, ready: true }),
-    _calCommentsFor: () => [row], _sxrCommentsFor: () => [row],
-    _writeUiCommitCardCommentLifecycle: async (...args) => {
-      calls.lifecycle.push(args);
-      return { ok: true, comment: Object.assign({}, row, { done: true }) };
-    },
-    _calResolveTweaksDone() { throw new Error('canonical stay fell back to legacy Calendar resolve'); },
-    _sxrResolveTweaksDone() { throw new Error('canonical stay fell back to legacy Samples resolve'); },
-    _calApplyAutoStatus: (...args) => calls.autoStatus.push(args),
-    _sxrApplyAutoStatus: (...args) => calls.autoStatus.push(args),
-    _writeUiPersistCanonicalCommentProjection: async () => { calls.projection++; },
-    _calWatchNoteSave: () => { calls.legacySave++; },
-    _sxrWatchNoteSave: () => { calls.legacySave++; },
-    _calRefreshCommentsBtn() {}, _sxrRefreshCommentsBtn() {},
-    _calUpdateCardStatusDisplay() {}, _sxrUpdateCardStatusDisplay() {},
-    _calCaptureModalDrafts() {}, _sxrCaptureModalDrafts() {},
-    _calRenderCommentsModal() {}, _sxrRenderCommentsModal() {},
-  };
-  vm.createContext(ctx);
-  if (surface === 'calendar') vm.runInContext(extractFunction('_calReleaseCommentBusy'), ctx);
-  vm.runInContext(extractFunction(surface === 'calendar' ? '_calResolveLastTweak' : '_sxrResolveLastTweak'), ctx);
-  return {
-    ctx, post, calls,
-    async chooseStay() {
-      ctx[surface === 'calendar' ? '_calResolveLastTweak' : '_sxrResolveLastTweak']('card-1', 'video', row.id);
-      await choosePromise;
-    },
-  };
 }
 
 function makeProjectionHarness(surface) {
@@ -573,16 +523,17 @@ function makeProjectionHarness(surface) {
   console.log('  ok  manual Retry preserves resolve semantics and can never reopen an already-done row');
 
   for (const surface of ['calendar', 'sxr']) {
-    const h = makeStayHarness(surface);
-    const before = JSON.stringify({ status: h.post.status, video_status: h.post.video_status });
-    await h.chooseStay();
-    assert.strictEqual(h.calls.chooser, 1);
-    assert.strictEqual(h.calls.lifecycle.length, 1);
-    assert.strictEqual(h.calls.lifecycle[0][4], 'resolve');
-    assert.strictEqual(h.calls.autoStatus.length, 0, surface + ' stay invoked a status transition');
-    assert.strictEqual(h.calls.projection, 1, surface + ' stay omitted the legacy card projection');
-    assert.strictEqual(h.calls.legacySave, 0, surface + ' canonical path also ran the legacy resolver save');
-    assert.strictEqual(JSON.stringify({ status: h.post.status, video_status: h.post.video_status }), before);
+    // "Mark done, don't change the status" on the page's real handlers and note actions (196).
+    const w = makeWorld({ surface, notes: [{ id: 'n1' }] });
+    const before = JSON.stringify({ status: w.post.status, video_status: w.post.video_status });
+    w.toggle('n1');
+    w.chooser.onChoose('stay', ['n1']);
+    await w.settle();
+    assert.deepStrictEqual(w.server.sent, ['resolve n1'], surface + ' stay did not resolve exactly once');
+    assert.strictEqual(w.status.length, 0, surface + ' stay invoked a status transition');
+    assert.strictEqual(w.copies, 1, surface + ' stay omitted the legacy card projection');
+    assert.strictEqual(w.saves, 0, surface + ' canonical path also ran the legacy resolver save');
+    assert.strictEqual(JSON.stringify({ status: w.post.status, video_status: w.post.video_status }), before);
   }
 
   for (const surface of ['calendar', 'sxr']) {

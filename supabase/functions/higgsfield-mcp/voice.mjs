@@ -273,7 +273,7 @@ function describeFile(f) {
   return `${mins} minutes, ${f.sampleRate} Hz, ${ch}, ${f.bits}-bit WAV`;
 }
 
-export function priceCard(strength, file, usd, rate, extra, preset, isDefault) {
+export function priceCard(strength, file, usd, rate, extra, preset, isDefault, asked) {
   const custom = optionsText(extra, preset);
   return [
     "Plan: voice clean-up (Auphonic)",
@@ -281,8 +281,9 @@ export function priceCard(strength, file, usd, rate, extra, preset, isDefault) {
     ...(custom && !isDefault ? [`- Your settings: ${custom}`] : []),
     `- File: ${describeFile(file)}`,
     preset ? "- Processed as the preset says, the same as Auphonic's website (it can level, change loudness or remove reverb), except for any settings listed above" : custom ? "- Changed only as the settings above say; anything not listed is off or as recorded (nothing is cut unless you asked)" : "- Kept as recorded: levels, loudness, room sound and every pause (nothing is cut)",
+    ...(isDefault && (asked === "gentle" || asked === "strong") ? [`- Note: "${asked}" now means the same Studio Voice Beta preset (team rule). For noise removal only, give options such as denoise true`] : []),
     "- Output: WAV at the same sample rate",
-    ...(custom && !isDefault ? [] : [`- Other strengths: ${STRENGTHS.filter((s) => s !== strength && !(isDefault && s === "studio")).map((s) => `${s} (${STRENGTH_TEXT[s]})`).join("; ")}`]),
+    ...(custom || isDefault ? [] : [`- Other strengths: ${STRENGTHS.filter((s) => s !== strength && !(isDefault && s === "studio")).map((s) => `${s} (${STRENGTH_TEXT[s]})`).join("; ")}`]),
     "- Any other Auphonic setting can be added with options (noise amount, hum, leveler, loudness target, compressor, cutters and more), or options.preset to use a named Auphonic preset",
     "- Price: nothing extra, Auphonic is a monthly subscription and does not count against the budget",
   ].join("\n");
@@ -290,14 +291,14 @@ export function priceCard(strength, file, usd, rate, extra, preset, isDefault) {
 
 export const VOICE_TOOL = {
   name: "voice_cleanup",
-  description: "Clean up a recorded voice with Auphonic. With no strength and no options it uses Auphonic's own Studio Voice Beta preset (keep music), the same as Auphonic's website: this is the default, use it unless the person asks for something else. Takes a WAV of up to 5 minutes and about 200 MB. For more control pass options (any Auphonic setting: noise amount, hum, leveler, loudness target, compressor, cutters), alone or on top of a strength. strength: gentle (noise down by up to 12 dB), strong (noise removed fully), studio (the default: Auphonic's Studio Voice Beta preset). First call it WITHOUT go: it only shows the price card, which you show the person exactly as returned, ending with \"Say go, or tell me what to change.\" Only after they say go, call it again with the same file and strength and go: true. That returns a job_id: call wait_for_job with it until it is done; the result is a private WAV download link that works for 1 hour (check_job with the same job_id gives a fresh one).",
+  description: "Clean up a recorded voice with Auphonic. With no strength and no options it uses Auphonic's own Studio Voice Beta preset (keep music), the same as Auphonic's website: this is the default, use it unless the person asks for something else. Takes a WAV of up to 5 minutes and about 200 MB. For more control pass options (any Auphonic setting: noise amount, hum, leveler, loudness target, compressor, cutters), alone or on top of a strength. strength: leave it out; studio, gentle and strong all mean that same preset now (team rule). For noise removal only, give options instead. First call it WITHOUT go: it only shows the price card, which you show the person exactly as returned, ending with \"Say go, or tell me what to change.\" Only after they say go, call it again with the same file and strength and go: true. That returns a job_id: call wait_for_job with it until it is done; the result is a private WAV download link that works for 1 hour (check_job with the same job_id gives a fresh one).",
   inputSchema: {
     type: "object",
     required: [],
     additionalProperties: false,
     properties: {
       file: { type: "string", description: "Link to the WAV itself: the public_url from get_upload_link (content_type audio/wav) for a file on the computer, the link import_file returned, or a Drive or Dropbox link shared as anyone with the link." },
-      strength: { type: "string", enum: STRENGTHS, description: "studio (default, Auphonic's Studio Voice Beta preset), gentle or strong (noise only). Leave it out for the default, for engine elevenlabs, or when you give options instead." },
+      strength: { type: "string", enum: STRENGTHS, description: "Leave it out. The team default is Auphonic's Studio Voice Beta preset for everyone, always; studio, gentle and strong all mean it now. For noise removal only, give options (denoise true and so on) instead." },
       options: { type: "object", description: "Auphonic only: any Auphonic setting, exactly as if the person had their own Auphonic key. They are laid over the strength (or over everything-off when no strength is given). Names and values: denoise true/false; denoisemethod classic, dynamic or speech isolation; denoiseamount 0 (full), 3, 6, 9, 12, 15, 18, 24, 30, 36 dB; debreathamount; dehum 0/50/60 and dehumamount; filtering true/false and filtermethod hipfilter, autoeq, bwe or studiovoice; leveler true/false, levelerstrength, compressor auto/off/soft/medium/hard, maxlra, maxs, maxm; normloudness true/false, loudnesstarget (-13 to -31 LUFS), maxpeak, loudnessmethod program/dialog/rms, dualmono; gate; cutter true/false with silence_cutter, filler_cutter, cough_cutter, music_cutter, cut_mode. preset: the name of an Auphonic preset to use as it is on Auphonic's website, e.g. \"Studio Voice Beta (keep music)\" (give no strength with it). Settings not in this list are passed on to Auphonic as given (plain name, true/false, number or short word); Auphonic refuses a wrong one and nothing is spent. Known names with a wrong value are refused with the list of allowed ones. For ANY other preset (Auphonic's own or the team's) use options.preset with its exact name; call with list_presets true to see them all. Each is shown on the price card." },
       engine: { type: "string", enum: ["auphonic", "elevenlabs"], description: "auphonic (default) or elevenlabs (ElevenLabs Voice Isolator: strips everything but the voice, flat price per minute). Use elevenlabs when Auphonic is out of hours or the person asks for the isolator." },
       list_presets: { type: "boolean", description: "true to list every Auphonic preset available (Auphonic's own and the team's) with the settings each holds, instead of cleaning a file. Free, nothing starts. Use it when the person wants to see what else is possible." },
@@ -397,6 +398,19 @@ export async function resolvePreset(d, key, wanted) {
   return { uuid: String(hits[0].uuid) };
 }
 
+// Auphonic bills processing hours, so the card shows what is left in the account (read only, free). Quiet on
+// any trouble: the card never fails because of this line. Auphonic reports hours in user.json "credits".
+export async function creditsLine(d, key) {
+  try {
+    const res = await auphonic(d, key, "GET", "user.json");
+    const u = res.ok ? res.data?.data : null;
+    const h = Number(u?.credits);
+    if (!u || !Number.isFinite(h)) return "";
+    const low = h < 2 ? " Running low: tell the account owner before a big batch." : "";
+    return `\nAuphonic hours left in the account: ${h.toFixed(1)}. Each clean-up is billed by its length (at least 3 minutes), so send only the parts used.${low}`;
+  } catch { return ""; }
+}
+
 // "What can I use?": every preset in the Auphonic account (Auphonic's own and the team's) with the settings
 // it holds, read only and free. The preset name goes in options.preset.
 export async function listPresets(d, key) {
@@ -438,9 +452,12 @@ export async function voiceCleanup(args, d) {
   if (rate === null) return BAD_RATE;
   // No strength and no settings, or "studio": use Auphonic's own Studio Voice Beta preset. Settings
   // given beside it win over it. If Auphonic has renamed or removed it, fall back to our own recipe.
+  // Team rule (Sidney 2026-12-17): Studio Voice Beta for everyone, always. Gentle and strong are the same
+  // preset now; noise only is still possible by giving settings in options (e.g. denoise true).
   let label = strength;
   let usedDefault = false;
-  if (!preset && (strength === "studio" || (strength === "" && !hasExtra))) { preset = DEFAULT_PRESET; label = "studio"; strength = ""; usedDefault = true; }
+  const asked = strength;
+  if (!preset && (strength === "studio" || !hasExtra)) { preset = DEFAULT_PRESET; label = "studio"; strength = ""; usedDefault = true; }
   let presetId = "";
   if (preset) {
     const r = await resolvePreset(d, key, preset);
@@ -456,7 +473,7 @@ export async function voiceCleanup(args, d) {
   const usd = priceFor(wav.seconds, rate);
 
   if (args.go !== true) {
-    return priceCard(strength, wav, usd, rate, extra, preset, usedDefault) + "\n" + await d.budget()
+    return priceCard(strength, wav, usd, rate, extra, preset, usedDefault, asked) + "\n" + await d.budget() + await creditsLine(d, key)
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, strength and options and go: true.)";
   }
   const params = { file: link, strength: label || strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}), seconds: Math.round(wav.seconds * 10) / 10, sample_rate: wav.sampleRate };

@@ -1,70 +1,49 @@
 'use strict';
-// Calendar Notes: picking where a resolved change request goes (for example Kasper Approval) shows the note done and
-// the card's new status at once, while the saves run in the same order as before: resolve first, then the status.
-// A refused resolve puts both back on screen and moves nothing.
+// Notes, Calendar and Samples: picking where a resolved change request goes (for example Kasper Approval) shows the
+// note done and the card's new status at once, and both save behind it. Refused before anything when the card has
+// nothing to review. If only the note is refused later, it shows open again and the message says the card did move.
 const assert = require('assert/strict');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-require('./helpers/single-file-index.js');
-const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const { extractFunction } = require('./helpers/extract-function.js');
+const { makeWorld } = require('./helpers/note-actions-world.js');
 
-function world(answer) {
-  const post = { id: 'card-1', video_status: 'Tweaks Needed', status: 'Tweaks Needed' };
-  const view = [{ id: 'pc_1', canonical: true, can_resolve: true, is_tweak: true, done: false }];
-  const s = { order: [], statusShown: [], doneShown: [], release: null, opts: null };
-  const ctx = {
-    console, Promise, Object, Array, String, _isClientLink: false,
-    calState: { posts: [post] }, _calOpenCommentsPid: 'card-1',
-    _calOpenTweaksForComp: () => view.filter(c => !c.done),
-    _calResolveDestRecommend: () => 'kasper', _calResolveDestReason: () => '',
-    _calShowResolveDest: o => { s.opts = o; },
-    _calReviewBlockReason: () => '', _calAutoResolveDestStatus: d => d === 'kasper' ? 'Kasper Approval' : 'Client Approval',
-    showNotify: () => {},
-    _prodCanonicalCommentGate: () => ({ linked: true, ready: true }),
-    _calCommentsFor: () => view,
-    _writeUiCommitCardCommentLifecycle: () => { s.order.push('resolve'); return new Promise(r => { s.release = () => r(answer); }); },
-    _calOptimisticStatusShow: (pid, comp, next) => { s.statusShown.push(next); },
-    _calApplyAutoStatus: () => { s.order.push('status'); return true; },
-    _writeUiPersistCanonicalCommentProjection: async () => { s.order.push('save'); },
-    _calWatchNoteSave: () => {}, _calRefreshCommentsBtn: () => {},
-    _calUpdateCardStatusDisplay: () => { s.statusShown.push('stored'); },
-    _calCaptureModalDrafts: () => {},
-    _calRenderCommentsModal: () => { s.doneShown.push(ctx._calCommentsForView(post, 'video')[0].done); },
-    _calCanonicalCrosswalkPending: () => false, _calResolveTweaksDone: () => {},
-  };
-  vm.createContext(ctx);
-  vm.runInContext(extractFunction(INDEX, '_calReleaseCommentBusy'), ctx);
-  vm.runInContext(extractFunction(INDEX, '_calResolveLastTweak'), ctx);
-  vm.runInContext(extractFunction(INDEX, '_calCommentsForView'), ctx);
-  return { ctx, post, s };
-}
-const tick = () => new Promise(r => setImmediate(r));
 (async () => {
-  const ok = world({ ok: true });
-  ok.ctx._calResolveLastTweak('card-1', 'video', 'pc_1');
-  const run = ok.s.opts.onChoose('kasper', ['pc_1']);
-  assert.equal(ok.s.doneShown[0], true, 'the note shows done at once');
-  assert.deepEqual(ok.s.statusShown, ['Kasper Approval'], 'the card shows Kasper Approval at once');
-  assert.deepEqual(ok.s.order, ['resolve'], 'the status is not saved before the resolve answers');
-  assert.equal(ok.post._calCommentActionBusy, true, 'the note buttons are held while the saves run');
-  // The status / notes save puts a fresh copy of the card on screen while the hold is up (owner, 14 Dec 2026:
-  // every note on the card then said "Notes are still loading" until a reload).
-  const copy = Object.assign({}, ok.post);
-  ok.ctx.calState.posts[0] = copy;
-  ok.s.release(); await run;
-  assert.deepEqual(ok.s.order, ['resolve', 'status', 'save'], 'same order as before: resolve, status, save');
-  assert.equal(ok.post._calCommentActionBusy, false, 'and released when they answer');
-  assert.equal(copy._calCommentActionBusy, false, 'the copy of the card now on screen is released too');
+  for (const surface of ['calendar', 'sxr']) {
+    const at = m => surface + ': ' + m;
+    const open = { surface, notes: [{ id: 'n1' }] };
+    const w = makeWorld(open);
+    w.toggle('n1');
+    assert(w.chooser, at('the last open change request asks where the card goes'));
+    assert.equal(w.shown('n1'), 'open', at('and nothing changes before the pick'));
+    w.chooser.onChoose('kasper', ['n1']);
+    assert.equal(w.shown('n1'), 'done', at('the note shows done at once'));
+    assert.deepEqual(w.status, ['Kasper Approval'], at('the card shows Kasper Approval at once'));
+    await w.settle();
+    assert.equal(w.saved('n1'), 'done');
+    assert.deepEqual(w.server.sent, ['resolve n1'], at('saved exactly once'));
 
-  const no = world(null);
-  no.ctx._calResolveLastTweak('card-1', 'video', 'pc_1');
-  const run2 = no.s.opts.onChoose('kasper', ['pc_1']);
-  no.s.release(); await run2;
-  assert.deepEqual(no.s.order, ['resolve'], 'a refused resolve moves no status');
-  assert.equal(no.post._calCommentActionBusy, false, 'a refusal releases the note buttons');
-  assert.equal(no.s.statusShown[no.s.statusShown.length - 1], 'stored', 'and the stored status is shown again');
-  assert.equal(no.s.doneShown[no.s.doneShown.length - 1], false, 'and the note shows open again');
+    const stay = makeWorld(open);
+    stay.toggle('n1');
+    stay.chooser.onChoose('stay', ['n1']);
+    await stay.settle();
+    assert.equal(stay.saved('n1'), 'done');
+    assert.deepEqual(stay.status, [], at('"don\'t change the status" moves nothing'));
+    assert.equal(stay.post.video_status, 'Tweaks Needed');
+
+    const blocked = makeWorld(open);
+    blocked.block = 'There is no video link yet.';
+    blocked.toggle('n1');
+    blocked.chooser.onChoose('kasper', ['n1']);
+    assert.equal(blocked.shown('n1'), 'open', at('with nothing to review the note stays open'));
+    assert.deepEqual(blocked.status.concat(blocked.server.sent), [], at('and nothing is saved'));
+    assert.equal(blocked.notices.length, 1, at('and the reason is given'));
+
+    const no = makeWorld(open);
+    no.server.failures.push({ status: 403, code: 'comment_forbidden' });
+    no.toggle('n1');
+    no.chooser.onChoose('kasper', ['n1']);
+    await no.settle();
+    assert.equal(no.shown('n1'), 'open', at('a refused note shows open again'));
+    assert.match(no.failure(), /SENT-ON/, at('and the message says the card itself was sent on'));
+  }
   console.log('resolve route shows at once checks passed');
+  process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -52,6 +52,14 @@ export const STUDIO_ACTIONS = {
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
   },
+  hook_brief: {
+    does: "Everything needed to write opening hooks for one client, in one answer. It holds the brain's current focus, audience (who, problems, wants, what loses them), identity, voice in their own words, the editing notes about hooks, the saved hook look, and the company hook rules. Call it before writing any hook. Read only.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      video: "what the video is about, or its script line (optional)",
+    },
+    run: (deps, args) => deps.hookBrief(args),
+  },
   watch_order: {
     does: "The videos of one batch in the order SyncView's Calendar shows them (due date first, undated last, then position), so a watch list never guesses the order: per video its number, title, due date, position, status and latest edit link. Read only.",
     args: {
@@ -484,6 +492,9 @@ Object.assign(STUDIO_ACTIONS, {
     run: (deps) => storageReport(deps.storage()),
   },
 });
+
+// studio_action actions that work on one client: index.ts puts the client card in front of their answer.
+export const CARD_ACTIONS = ["review_notes", "calendar_read", "calendar_caption"];
 
 export const ACTION_NAMES = Object.keys(STUDIO_ACTIONS);
 

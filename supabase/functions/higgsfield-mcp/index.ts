@@ -40,12 +40,13 @@ import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
 import { writerIdentity } from "./calendaridentity.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
-import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
+import { ACTION_NAMES as STUDIO_ACTION_NAMES, actionArgs, actionName, CARD_ACTIONS, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
 import { frameAccessAllowed, frameAccessLookup } from "./frameaccess.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
-import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
+import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
+import { lookLine } from "./briefcard.mjs";
 import { vault } from "./vault.mjs";
 import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
@@ -60,7 +61,7 @@ import { STT_MODEL, STT_TOOL, studioTranscribe, transcribeCheck } from "./transc
 import { elevenErrorText, elevenKey } from "./transcribe.mjs";
 import { transcribeStore } from "./transcribe.ts";
 import { pipelineGate } from "../pipeline-google/users.mjs";
-import { PROFILE_FIELDS, withSavedLook } from "./profile.mjs";
+import { NO_LOOK_NOTE, PROFILE_FIELDS, withSavedLook } from "./profile.mjs";
 import { privateIp } from "./netcheck.mjs";
 import { answeredFromLog, asksSwitchedOff, DIRECT_MODELS, directEstimate, GOOGLE_IMAGE_ENABLED, GOOGLE_IMAGE_IDS, gptImageInputs, isDirect, runDirect, SWITCHED_OFF_TEXT, type Fetched } from "./direct.ts";
 import { VOICE_MODEL, VOICE_TOOL, voiceCheck, voiceCleanup } from "./voice.mjs";
@@ -1555,8 +1556,8 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
     return THUMBNAIL_WORKFLOW;
   }
   if (name === "clients") return await listClients(db());
-  if (name === "client_filming_plan") return await filmingPlan(db(), String(args.client || ""), String(args.month || ""));
-  if (name === "client_style") return await clientStyle(db(), String(args.client || ""));
+  if (name === "client_filming_plan") return await withClientCard(db(), String(args.client || ""), await filmingPlan(db(), String(args.client || ""), String(args.month || "")));
+  if (name === "client_style") return await withClientCard(db(), String(args.client || ""), await clientStyle(db(), String(args.client || "")));
   // The Advisor rides on client_brain's topic text. Only a personal link whose row says so may read it.
   if (name === "client_brain" && parseAdvisorTopic(String(args.topic || ""))) {
     if (!(await advisorOk())) return ADVISOR_REFUSAL;
@@ -1582,7 +1583,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "import_file") return await importFile(String(args.link || "").trim());
   if (name === "voice_cleanup") return await voiceCleanup(args, voiceDeps(author));
 
-  if (name === "studio_profile") return await studioProfile(db(), String(args.client || ""));
+  if (name === "studio_profile") return await withClientCard(db(), String(args.client || "").replace(/\s+older notes\s*$/i, ""), await studioProfile(db(), String(args.client || "")));
   if (name === "studio_profile_save") return await studioProfileSave(db(), String(args.client || ""), args.profile, args.replace === true, author);
   if (name === "studio_transcribe") return await studioTranscribe(args, transcribeDeps(author));
   // The filming plan pipeline is only for the people on fp_settings
@@ -1606,7 +1607,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1796,6 +1797,8 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown) {
     pass, who: typeof who === "string" ? who : null,
     url: String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/client-vault",
     fetch, timeout: (ms: number) => AbortSignal.timeout(ms),
+    // A client's normal name -> the slug the vault files are kept under (vault.mjs uses it when the vault does not know the name).
+    findClient: async (c: string) => { const f = await findClient(db(), c); return { slug: f.plan?.client_slug || "", name: f.plan?.client_name || "", choices: f.choices || [] }; },
   };
 }
 
@@ -2652,6 +2655,26 @@ function askerFor(member: string, who: unknown): Asker {
     },
     recordOffer: async (row: JsonMap) => writeActivity(row),
   };
+}
+
+// The client's short card in front of studio_action answers that work on one client.
+async function withActionCard(client: ReturnType<typeof db>, args: JsonMap, answer: string): Promise<string> {
+  const inner = actionArgs(args.args);
+  const action = actionName(args.action);
+  if (!CARD_ACTIONS.includes(action)) return answer;
+  const name = String(inner.client || "");
+  return await withClientCard(client, name, answer, async () => {
+    if (action !== "review_notes") return "";
+    const look = await savedProfileText(client, name);
+    return lookLine(name, look, look !== NO_LOOK_NOTE);
+  });
+}
+
+// studio_action hook_brief: the brain, the saved hook look and the company hook rules in one answer.
+async function hookBriefDeps(a: JsonMap): Promise<string> {
+  const client = String(a.client || "");
+  const look = await savedProfileText(db(), client);
+  return await hookBrief(db(), client, String(a.video || ""), look);
 }
 
 // Tweak work with no profile save after it (anyone's, last 72 hours): said at the top of the next

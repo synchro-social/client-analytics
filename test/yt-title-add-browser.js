@@ -1,0 +1,158 @@
+'use strict';
+/* The YouTube title is added to one card at a time (owner, 21 Dec 2026): the caption box's + menu adds the tab, the x
+   takes it away with its review status, and the client's switch still starts every card with it. Mocked, offline. */
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { openSheet } = require('../qa/calendar-scroll-perf/measure.js');
+
+const base = { client: 'fixtureclient', status: 'In Progress', updated_at: '2026-12-10T12:00:00Z', scheduled_date: '', video_status: 'Approved',
+  graphic_status: 'N/A', caption_status: 'Approved', title_status: '', youtube_title: '', platforms: '', caption: 'A caption.', cta: '',
+  thumbnail_url: '', asset_url: 'https://f.io/abc', comments: [], graphic_comments: [], caption_comments: [] };
+const cards = [
+  { ...base, id: 'c1', name: 'No platforms', order_index: 1 },
+  { ...base, id: 'c2', name: 'Instagram only', order_index: 2, platforms: 'instagram' },
+  { ...base, id: 'c3', name: 'Title in review', order_index: 3, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
+  { ...base, id: 'c4', name: 'Has another caption', order_index: 4, caption_alt: 'Second caption', caption_alt_platform: 'linkedin' },
+  { ...base, id: 'c5', name: 'Two people', order_index: 5, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
+  { ...base, id: 'c6', name: 'Not in review yet', order_index: 6, youtube_title: 'A saved title' },
+];
+
+(async () => {
+  const server = await serveStatic();
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openSheet(browser, `http://127.0.0.1:${server.address().port}`, cards.length, { cards, width: 1500, height: 1000, flags: { calendar_upsert_ef_clients: { clients: ['fixtureclient', 'testclient'] }, calendar_card_write_clients: { clients: ['fixtureclient', 'testclient'] } } });
+    const saves = [];
+    page.on('request', q => { if (q.method() === 'POST' && /calendar-card-write|calendar-upsert/.test(q.url())) { const post = q.postDataJSON().post; saves.push({ post });
+      Object.assign(cards.find(c => c.id === post.id) || {}, post); } });   // the mocked reads answer with what was saved
+    const card = id => page.locator(`.cal-card[data-pid="${id}"]`);
+    const tab = id => card(id).locator('.cal-yt-tab');
+    const add = id => card(id).locator('.cal-altcap-add');
+    const item = page.locator('.cal-yt-title-add');
+    const saved = async (id, want) => {
+      await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], id);
+      const mine = saves.map(s => s.post).filter(p => p.id === id);
+      assert(mine.some(want), 'the save carries it: ' + JSON.stringify(mine).slice(0, 600));
+    };
+
+    // Switch off: no tab until it is asked for.
+    assert.equal(await tab('c1').count(), 0);
+    await add('c2').click();
+    assert.equal(await item.count(), 0, 'a card for other platforms only is not offered a YouTube title');
+    await page.keyboard.press('Escape');
+
+    // An empty tab opens on its box and closes without a save.
+    await add('c1').click();
+    await item.click();
+    assert.equal(await tab('c1').getAttribute('aria-pressed'), 'true');
+    const box = card('c1').locator('[data-fld="youtube_title"]');
+    assert(await box.evaluate(el => el === document.activeElement), 'ready to type');
+    const x = id => card(id).locator('.cal-yt-tab-x');
+    await x('c1').click();
+    assert.equal(await tab('c1').count(), 0);
+    assert.equal(saves.length, 0, 'an empty tab never saves');
+
+    // Title text that is only on screen (a recovered draft) survives adding another caption.
+    await add('c1').click();
+    await item.click();
+    await page.evaluate(() => { document.querySelector('.cal-card[data-pid="c1"] [data-fld="youtube_title"]').value = 'Recovered'; });
+    await card('c1').locator('[data-captab="main"]').click();
+    await add('c1').click();
+    await page.locator('.cal-cap-tab-menu-item', { hasText: 'LinkedIn' }).click();
+    assert.equal(await tab('c1').count(), 1);
+    assert.equal(await card('c1').locator('[data-fld="youtube_title"]').inputValue(), 'Recovered');
+    await card('c1').locator('.cal-cap-tab-x:not(.cal-yt-tab-x)').click();
+    await tab('c1').click();
+    await x('c1').click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    assert.equal(await tab('c1').count(), 0);
+
+    // Typed text is saved and keeps the tab; clearing it to retype does too.
+    await add('c1').click();
+    await item.click();
+    await box.fill('How to rest');
+    await box.blur();
+    await saved('c1', p => p.youtube_title === 'How to rest');
+    await page.evaluate(() => _calRenderBody());
+    assert.equal(await tab('c1').count(), 1);
+    await box.fill('');
+    await box.blur();
+    await saved('c1', p => p.youtube_title === '');
+    await page.evaluate(() => _calRenderBody());
+    assert.equal(await tab('c1').count(), 1, 'clearing the box does not take the tab away');
+
+    // The arrow keys walk the tabs that exist.
+    await tab('c1').press('ArrowLeft');
+    assert.equal(await card('c1').locator('[data-captab="main"]').getAttribute('aria-pressed'), 'true');
+    assert(await x('c1').isHidden(), 'the x shows with its own tab only');
+    await card('c1').locator('[data-captab="main"]').press('ArrowRight');
+    assert.equal(await tab('c1').getAttribute('aria-pressed'), 'true');
+
+    // A title in review shows by itself; removing it asks, then clears the text and the review status.
+    assert.equal(await tab('c3').count(), 1);
+    await tab('c3').click();
+    await x('c3').click();
+    const confirm = page.getByRole('button', { name: 'Remove', exact: true });
+    await confirm.waitFor();
+    await confirm.click();
+    await saved('c3', p => p.youtube_title === '' && p.title_status === '');
+    assert.equal(await tab('c3').count(), 0);
+
+    // Somebody else changed the title meanwhile: nothing of theirs is cleared until the person has chosen.
+    Object.assign(cards.find(c => c.id === 'c5'), { youtube_title: 'Colleague title', title_status: 'Kasper Approval' });
+    const before = saves.length;
+    await tab('c5').click();
+    await x('c5').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c5').locator('.cal-conflict').waitFor();
+    await page.waitForFunction(() => !_calPendingEdits.c5 && !_calSaveInFlight.c5);
+    assert(!saves.slice(before).some(s => s.post.id === 'c5' && 'title_status' in s.post), 'their review status is left alone');
+    await card('c5').locator('[data-conflict-theirs]').click();
+    assert.equal(await card('c5').locator('[data-fld="youtube_title"]').inputValue(), 'Colleague title');
+
+    // "Keep mine" takes both away, theirs included.
+    Object.assign(cards.find(c => c.id === 'c5'), { youtube_title: 'Third title', title_status: 'Client Approval' });
+    await tab('c5').click();
+    await x('c5').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c5').locator('[data-conflict-mine]').click();
+    await page.waitForFunction(() => !_calPendingEdits.c5 && !_calSaveInFlight.c5 && !_calSaveTimers.c5);
+    const last = cards.find(c => c.id === 'c5');
+    assert.deepEqual([last.youtube_title, last.title_status], ['', ''], 'keeping the removal clears the text and the review status');
+
+    // The same when this page showed no review status and somebody sent the unchanged title for review since.
+    await tab('c1').click();
+    Object.assign(cards.find(c => c.id === 'c6'), { title_status: 'Kasper Approval' });
+    const count = saves.length;
+    await tab('c6').click();
+    await x('c6').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c6').locator('.cal-conflict').waitFor();
+    assert(!saves.slice(count).some(s => s.post.id === 'c6'), 'nothing is cleared before the choice');
+
+    // Platforms decide who can have a title, and the card follows at once.
+    await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'instagram'));
+    assert.equal(await tab('c1').count(), 0);
+    await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'youtube'));
+    assert.equal(await tab('c1').count(), 1);
+
+    // With a second caption already there, + offers the title alone.
+    await add('c4').click();
+    assert.equal(await page.locator('.cal-cap-tab-menu-item').count(), 1);
+    await item.click();
+    assert.equal(await card('c4').locator('.cal-cap-tab[data-captab]').count(), 3);
+    assert.equal(await add('c4').count(), 0, 'nothing left to add');
+
+    // Switch on: every eligible card starts with the tab, and it has no x.
+    await page.evaluate(() => { calState.settings = { ...calState.settings, title_review: true }; _calRenderBody(); });
+    assert.equal(await tab('c3').count(), 1);
+    assert.equal(await tab('c2').count(), 0);
+    assert.equal(await page.locator('.cal-yt-tab-x').count(), 0);
+    assert.deepEqual(errors, []);
+    console.log('PASS the YouTube title is added and removed per card');
+  } finally { await browser.close(); server.close(); }
+})().catch(e => { console.error(e); process.exit(1); });
