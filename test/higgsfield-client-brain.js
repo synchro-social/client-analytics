@@ -174,6 +174,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const w = brainView({ name: 'F', brief, facts, pending: { saves } });
   assert.ok(w.includes('- The team added this on 2026-12-18, not filed yet (Robin (team); about client.fixture.editing.music): Wants slower cuts.'), 'shown with its date and who');
   assert.ok(!w.includes('900') && !w.includes('hunter2') && (w.match(/not shown, because it mentions money or a password/g) || []).length === 2, 'money and passwords are never shown');
+  for (const t of ['the password is Abc123', 'pw: Abc123', 'passcode 4432', 'log in with joe@example.com and Abc123', 'contraseña: abc123', 'contrasen\u0303a abc123', 'la clave es abc', 'PIN 4432', 'her login: joe', 'credentials are in the doc', 'the token abc', 'the key is Abc123',
+    'their retainer went up', '4k a month', 'she owes us', 'paid 3000', 'pays late', 'the fee', 'our rate', 'budget is tight', '3000 per month', '4K a month', 'she makes 12K', 'around 4k', 'charges 4K', '$900']) {
+    const p = parsePendingSave(saved(t), 'fixture');
+    assert.ok(p.withheld && p.text === '' && !view.pendingBlock({ saves: [p] }).includes(t), `held back: ${t}`);
+  }
+  for (const t of ['Wants slower cuts.', 'Keyword CTA on hold until Friday.', 'Pinned comment stays; key words in burgundy.', 'She is passionate about Paris.', '20 videos, Mon/Wed/Fri at 10.', 'Both cameras 4K portrait.', 'Use the 4k raw clip, 3 a week.']) assert.strictEqual(parsePendingSave(saved(t), 'fixture').withheld, false, `shown: ${t}`);
   assert.ok(w.indexOf('slower cuts') < w.indexOf('Older save') && w.indexOf('not filed yet') < w.indexOf('# Facts'), 'newest first, before the facts');
   const aboutMusic = brainView({ name: 'F', brief, facts, topic: 'music', pending: { saves } });
   assert.ok(aboutMusic.includes('slower cuts') && !aboutMusic.includes('Older save'), 'a topic brings the saves about its facts, no others');

@@ -18,7 +18,7 @@
 // "Dreamt by the brain" heading, and on the topic "dreams".
 
 import { parseBrief } from "../brain/parse.mjs";
-import { hasMoneyOrSecret } from "./profile.mjs";
+import { uncheckedMoneyOrSecret } from "./profile.mjs";
 
 export const BRAIN_MAX_CHARS = 60_000;
 // A first paragraph longer than this is shortened too (rare; keeps one huge
@@ -178,7 +178,7 @@ export function parsePendingSave(raw, folder) {
   if (val("brain folder") !== folder) return null;
   const text = src.slice(at).replace(/^.*\n/, "").trim();
   if (!text || /^VIDEO PROFILE\b/.test(text)) return null;
-  const withheld = hasMoneyOrSecret(text);
+  const withheld = uncheckedMoneyOrSecret(text);
   const factId = val("fact id");
   return {
     date: val("received").slice(0, 10),

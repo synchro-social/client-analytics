@@ -38321,3 +38321,8 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 
 ## 842. [2026-12-21 UTC, branch] Trials tab, and a calmer Month and Week for clients
 A client on a call found Month too full: trial reels sat among the feed posts, posts not approved yet said nothing, and undated posts pushed the calendar down. Sidney approved the plan on 21 Dec 2026. Trial only cards now live in a Trials tab (client link and staff, only for a client with a trial) and leave the Sheet, Month and Week; a trial that also goes to the feed shows in both. The client's Month and Week label an unapproved post "Needs your OK" (the same rule as the Review badge) or "In progress", and "Not scheduled yet" is folded at every width. Which cards are trials comes from the trial list the page already reads; the last answer is kept in the browser so nothing flashes, and stands when that read fails. Display only: no save, function or database change. Test: test/trials-tab-browser.js. Undo: revert the merge.
+
+## 843. [2026-12-21 UTC, branch] Staff usage log
+
+- Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
+- Known limits: a trial version card's own status picks, approvals and tabs on Samples, approvals on the Production board, `/hub`, `/team` and the inner views of Leads are not counted.

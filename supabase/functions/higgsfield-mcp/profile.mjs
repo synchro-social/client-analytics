@@ -69,9 +69,23 @@ const SECRET = /\b(?:password|passwd|api[_ -]?key|secret|token)\b\s*[:=]|\b(?:sk
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-// Text the team's readers must not be shown before a person has filed it.
-export function hasMoneyOrSecret(text) {
-  return MONEY.test(String(text || "")) || SECRET.test(String(text || ""));
+// Raw words nobody has checked yet (a save not filed in the brain) are shown to
+// everyone, so this test is much wider than MONEY and SECRET above: any mention
+// of a login or of pay holds the text back. A false alarm costs little, because
+// the reader is still told that a save is waiting.
+const UNCHECKED = new RegExp(
+  "\\b(?:pass\\s?words?|passwd|pass\\s?codes?|pass\\s?phrases?|pwd?|pins?|log[- ]?ins?|logged in|sign[- ]?ins?|credentials?|contrase\u00f1as?|contrasenas?|claves?|tokens?|secrets?|2fa|otp)(?![a-z])" +
+  "|\\bkeys?\\b\\s*(?:is|are|[:=])" +
+  "|\\b(?:pay|pays|paying|paid|payments?|owe[sd]?|owing|fees?|rates?|budgets?|prices?|priced|salar(?:y|ies)|wages?|charg(?:e|es|ed|ing)|refund\\w*|deposits?)\\b" +
+  "|\\b(?:\\d[\\d,.]*\\s?k|\\d[\\d,.]{2,})\\s?(?:a|per|each|/)\\s?(?:month|week|year|video|hour)\\b",
+  "i",
+);
+// A number with a k is an amount, except the picture sizes 2K, 4K, 6K and 8K: written with a
+// capital K, or next to a word about footage. Editors' saves are full of those.
+const AMOUNT_K = /\b(?![2468]K\b)(?![2468]\s?k\s+(?:raw|footage|video|clips?|file|export|portrait|resolution|camera|render)\b)\d[\d,.]*\s?[kK]\b/;
+export function uncheckedMoneyOrSecret(text) {
+  const t = String(text || "").normalize("NFC");
+  return MONEY.test(t) || SECRET.test(t) || UNCHECKED.test(t) || AMOUNT_K.test(t);
 }
 
 // Check a profile (or a partial one) the caller sent. Returns a list of plain
