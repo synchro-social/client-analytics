@@ -98,15 +98,17 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   r = await m.calendarCaption(deps, { client: 'test', edits, confirm: true, check: r.check });
   assert.ok(r.saved && rows.a.caption === 'New A' && rows.b.caption_alt === '' && rows.b.caption === 'Old B');
   assert.deepStrictEqual(r.undo.args.edits, [{ id: 'a', caption: 'Old A' }, { id: 'b', caption_alt: 'Alt B' }], 'the undo holds the whole old text');
+  assert.deepStrictEqual(writes.map((w) => Object.keys(w.post)), [['id', 'caption'], ['id', 'caption_alt']]);
+  assert.ok(/give caption/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a' }] })).error));
+  assert.ok(/longer than/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a', caption: 'x'.repeat(m.MAX_CAPTION + 1) }] })).error));
+
+  // The log keeps a long new caption whole.
   { const long = 'Line one\n\n' + 'word '.repeat(80) + 'THE END', edits = [{ id: 'c', caption: long }];
     const pv = await m.calendarCaption(deps, { client: 'test', edits });
     assert.ok(!pv.cards[0].includes('THE END'), 'the preview stays short');
     await m.calendarCaption(deps, { client: 'test', edits, confirm: true, check: pv.check });
     assert.ok(logs[logs.length - 1].lines[0].includes(long), 'the log keeps the whole new caption');
     rows.c.caption = ''; }
-  assert.deepStrictEqual(writes.map((w) => Object.keys(w.post)), [['id', 'caption'], ['id', 'caption_alt']]);
-  assert.ok(/give caption/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a' }] })).error));
-  assert.ok(/longer than/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a', caption: 'x'.repeat(m.MAX_CAPTION + 1) }] })).error));
 
   // Already that way: nothing is written.
   writes.length = 0;

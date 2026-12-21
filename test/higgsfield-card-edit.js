@@ -244,5 +244,10 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(/work_items: \{/.test(sa) && /card_edit: \{/.test(sa) && /deps\.cardEdit\(\)/.test(sa));
   assert.ok(!/comment/i.test(m.STATUSES.join()) && !/operation: "comment"/.test(read('cardedit.mjs')), 'no comments from here');
 
+  { const long = 'Brief start ' + 'word '.repeat(60) + 'THE END', ch = [{ id: 'v1', description: long }];
+    const p1 = await m.cardEdit(d, { client: 'test', changes: ch });
+    assert.ok(p1.check && !JSON.stringify(p1).includes('THE END'), 'the preview stays short');
+    await m.cardEdit(d, { client: 'test', changes: ch, confirm: true, check: p1.check });
+    assert.ok(logs[logs.length - 1].lines[0].includes(long), 'the log keeps the whole new brief'); }
   console.log('higgsfield-card-edit: preview, check code, writes in order, undo, refusals, wiring ✅');
 })().catch((e) => { console.error(e); process.exit(1); });
