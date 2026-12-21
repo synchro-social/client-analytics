@@ -796,24 +796,74 @@ export async function scanPendingThumbnailRevisions(input: ScanInput): Promise<J
   });
   if (backfillError) throw new Error("continuous watch backfill failed");
 
-  let query = input.supabase.from("thumbnail_media_revisions")
-    .select("*")
-    .eq("status", "pending")
-    .eq("reason", CONTINUOUS_REASON)
-    .order("last_checked_at", { ascending: true, nullsFirst: true })
-    .order("requested_at", { ascending: true })
-    .limit(limit);
-  if (input.surface) query = query.eq("surface", input.surface);
-  if (input.client) query = query.eq("client", input.client);
-  if (input.sourceId) query = query.eq("source_id", input.sourceId);
-  if (input.checkedBefore) {
-    query = query.or(`last_checked_at.is.null,last_checked_at.lt.${input.checkedBefore}`);
+  const watchQuery = () => {
+    let q = input.supabase.from("thumbnail_media_revisions")
+      .select("*")
+      .eq("status", "pending")
+      .eq("reason", CONTINUOUS_REASON)
+      .order("last_checked_at", { ascending: true, nullsFirst: true })
+      .order("requested_at", { ascending: true });
+    if (input.client) q = q.eq("client", input.client);
+    if (input.checkedBefore) {
+      q = q.or(`last_checked_at.is.null,last_checked_at.lt.${input.checkedBefore}`);
+    }
+    return q;
+  };
+
+  let rows: JsonMap[] = [];
+  const activeFirst = !input.sourceId && (!input.surface || input.surface === "calendar");
+  if (activeFirst) {
+    /* Cards still in play (not posted) are watched first. About three quarters of
+     * the watched cards are long posted, and checking them as often as a card in
+     * review made every live card wait about an hour between looks. Posted cards
+     * are only looked at when no live card is due. */
+    let activeQuery = input.supabase.from("calendar_posts")
+      .select("id")
+      .is("posted_at", null)
+      .or("graphic_status.is.null,graphic_status.neq.Posted")
+      .limit(3000);
+    if (input.client) activeQuery = activeQuery.eq("client", input.client);
+    const { data: activeData, error: activeError } = await activeQuery;
+    if (activeError) throw activeError;
+    const activeIds = (Array.isArray(activeData) ? activeData as JsonMap[] : []).map((r) => clean(r.id)).filter(Boolean);
+    const picked: JsonMap[] = [];
+    for (let i = 0; i < activeIds.length; i += 100) {
+      const { data: chunk, error: chunkError } = await watchQuery()
+        .eq("surface", "calendar")
+        .in("source_id", activeIds.slice(i, i + 100))
+        .limit(limit);
+      if (chunkError) throw chunkError;
+      if (Array.isArray(chunk)) picked.push(...chunk as JsonMap[]);
+    }
+    const when = (r: JsonMap) => r.last_checked_at ? Date.parse(clean(r.last_checked_at)) : 0;
+    picked.sort((a, b) => when(a) - when(b));
+    rows = picked.slice(0, limit);
+    // A few Samples cards ride along each run; they are not covered by the list above.
+    if (!input.surface) {
+      const { data: samples, error: samplesError } = await watchQuery().eq("surface", "samples").limit(3);
+      if (samplesError) throw samplesError;
+      if (Array.isArray(samples)) rows.push(...samples as JsonMap[]);
+    }
+    // Nothing live is due: spend the run on the oldest posted cards instead.
+    if (rows.length < limit) {
+      const { data: rest, error: restError } = await watchQuery()
+        .eq("surface", "calendar")
+        .limit(limit);
+      if (restError) throw restError;
+      const have = new Set(rows.map((r) => clean(r.id)));
+      for (const r of (Array.isArray(rest) ? rest as JsonMap[] : [])) {
+        if (rows.length >= limit) break;
+        if (!have.has(clean(r.id))) rows.push(r);
+      }
+    }
+  } else {
+    let query = watchQuery().limit(limit);
+    if (input.surface) query = query.eq("surface", input.surface);
+    if (input.sourceId) query = query.eq("source_id", input.sourceId);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows = Array.isArray(data) ? data as JsonMap[] : [];
   }
-
-  const { data, error } = await query;
-  if (error) throw error;
-
-  const rows = Array.isArray(data) ? data as JsonMap[] : [];
   const out = { checked: 0, changed: 0, unchanged: 0, failed: 0, skipped: 0,
     missing_source: 0, missing_source_new: 0, items: [] as JsonMap[] };
   const activeClients = new Map<string, boolean>();
