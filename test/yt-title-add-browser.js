@@ -14,6 +14,7 @@ const cards = [
   { ...base, id: 'c2', name: 'Instagram only', order_index: 2, platforms: 'instagram' },
   { ...base, id: 'c3', name: 'Title in review', order_index: 3, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
   { ...base, id: 'c4', name: 'Has another caption', order_index: 4, caption_alt: 'Second caption', caption_alt_platform: 'linkedin' },
+  { ...base, id: 'c5', name: 'Two people', order_index: 5, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
 ];
 
 (async () => {
@@ -96,6 +97,19 @@ const cards = [
     await confirm.click();
     await saved('c3', p => p.youtube_title === '' && p.title_status === '');
     assert.equal(await tab('c3').count(), 0);
+
+    // Somebody else changed the title meanwhile: nothing of theirs is cleared until the person has chosen.
+    Object.assign(cards.find(c => c.id === 'c5'), { youtube_title: 'Colleague title', title_status: 'Kasper Approval' });
+    const before = saves.length;
+    await tab('c5').click();
+    await x('c5').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c5').locator('.cal-conflict').waitFor();
+    await page.waitForFunction(() => !_calPendingEdits.c5 && !_calSaveInFlight.c5);
+    assert(!saves.slice(before).some(s => s.post.id === 'c5' && 'title_status' in s.post), 'their review status is left alone');
+    await card('c5').locator('[data-conflict-theirs]').click();
+    assert.equal(await card('c5').locator('[data-fld="youtube_title"]').inputValue(), 'Colleague title');
 
     // Platforms decide who can have a title, and the card follows at once.
     await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'instagram'));

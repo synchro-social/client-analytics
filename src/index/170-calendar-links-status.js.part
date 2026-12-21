@@ -3119,6 +3119,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)) return;
                 held.push({ field: f, mine, theirs });
             });
+            // Taking the YouTube title off a card clears its text and its review status as one choice: if somebody
+            // changed either, both wait for the answer, so their title never loses its review.
+            const pair = ['youtube_title', 'title_status'];
+            if (pair.every(f => edits[f] === '') && held.some(h => pair.includes(h.field))) {
+                pair.forEach(f => {
+                    if (!real.includes(f) || !(f in fresh) || held.some(h => h.field === f) || !_calNormForCompare(fresh[f])) return;
+                    held.push({ field: f, mine: '', theirs: fresh[f] });
+                });
+            }
         }
         same.forEach(f => {
             if (CAL_TEXT_FIELDS.includes(f)) _svDraftClearIf('cal', slug, pid, f, edits[f]);
@@ -4550,7 +4559,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption, closeCalLightbox
     });
 export {
-  _calTextChoiceOpen,
+  _calTextChoiceOpen, _calNoteEditBase,
   _calForgetUnsent,
   _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,

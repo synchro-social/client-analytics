@@ -17,7 +17,7 @@ import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabe
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
-  _calStatusSlug, _calTextChoiceOpen
+  _calStatusSlug, _calTextChoiceOpen, _calNoteEditBase
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
@@ -363,6 +363,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // as a square on the tab. Only once the column exists (a row read before has no youtube_title key and keeps the
         // old shape: the name is the title, its square beside the name).
         const ytShown = _calYtTabShown(p);
+        // Text drawn here that the card itself does not have is a recovered draft: its tab stays, and + does not offer another.
+        if (ytShown && canEdit && String(p.youtube_title || '').trim()
+            && !String(calState.posts.find(x => x.id === p.id)?.youtube_title || '').trim()) _calYtTitleAdded.add(p.id);
         let active = _calCapTabState.get(pid) || 'main';
         if (active === 'alt' && !hasAlt) active = 'main';
         if (active === 'yt' && !ytShown) active = 'main';
@@ -619,7 +622,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calYtJobDrop(pid);
             if (engaged) {
                 const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
-                // Remember it for a refused save, as a status pick does.
+                // As a status pick does: note what was on screen, for the two-people check and for a refused save.
+                _calNoteEditBase(pid, 'title_status', p.title_status);
                 bucket._calPriorStatus = bucket._calPriorStatus || {};
                 if (!('title_status' in bucket._calPriorStatus)) bucket._calPriorStatus.title_status = p.title_status;
                 bucket.title_status = p.title_status = '';
