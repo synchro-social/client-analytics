@@ -24,7 +24,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // Every studio_action action is sorted: anything that saves, uploads or writes needs a name, reads do not.
   const READS = new Set(['review_notes', 'hook_brief', 'watch_order', 'calendar_summary', 'calendar_read', 'work_items', 'graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish', 'graphic_kit', 'graphic_kit_history',
-    'review_queue', 'save_gaps', 'plan_log_report', 'guide_history', 'tool_history', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_plan',
+    'review_queue', 'change_history', 'save_gaps', 'plan_log_report', 'guide_history', 'tool_history', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_plan',
     'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report',
     'vault_everything', 'vault_list', 'vault_read', 'vault_download_link', 'vault_usage', 'storage_report']);
   for (const a of sa.ACTION_NAMES) {

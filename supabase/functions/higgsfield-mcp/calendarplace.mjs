@@ -1,8 +1,8 @@
 // studio_action "calendar_placeholder" and "calendar_day_label": make, change or remove a Calendar placeholder
 // ("something of this kind is planned for this day") and set or clear a day's label. Saved ONLY through
-// calendar-placeholder-write, the page's own writer for these, never straight into a table. Only for the filming
-// plan user list (Sidney's and Kasper's own links), never the shared team link; index.ts decides that and passes it
-// in as allowed().
+// calendar-placeholder-write, the page's own writer for these, never straight into a table. Open to the whole
+// team (owner, 21 Dec 2026): index.ts decides who and passes it in as allowed(); changelog.mjs checks the person, the
+// hourly limit, and logs every save with its undo.
 //
 // Same safety as calendaredit.mjs, in order: the shared off switch (fp_settings calendar_edit_enabled, inside
 // allowed()), the writer's own switch checked up front (placeholders: calendar_placeholders_staff, labels:
@@ -17,9 +17,10 @@
 //   placeholder(slug, id) -> { id, scheduled_date, kind, title } or null (not archived)
 //   dayLabel(slug, day)   -> the day's label text, "" when none
 //   write(body)           -> { status, json, actor } for a POST to calendar-placeholder-write
-//   record(row)           -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
+//   log                   -> who is asking and the change log (changelog.mjs)
 import { dayOf } from "./calendarsummary.mjs";
 import { MAX_CARDS, checkCode } from "./calendaredit.mjs";
+import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 export const KINDS = ["Reel", "Carousel", "Talking head", "Podcast", "Photo", "Story", "Other"];
@@ -35,7 +36,9 @@ function kindOf(raw) {
 }
 
 async function gate(deps, a, listKey, needMsg, which) {
-  if (!(await deps.allowed())) return fail("Not allowed: changing the calendar is only for Sidney and Kasper's own links, or it is switched off.");
+  if (!(await deps.allowed())) return fail("Not allowed: this link is not active, the shared team link was used without a first name (who), or calendar changes are switched off.");
+  const notYou = await personProblem(deps);
+  if (notYou) return { out: { saved: false, error: notYou } };
   const query = clean(a.client);
   if (!query) return fail("Give the client's name.");
   const asks = Array.isArray(a[listKey]) ? a[listKey] : [];
@@ -124,6 +127,17 @@ const WRITE_ERRORS = {
 };
 const needsSave = (x, kind) => (kind === "placeholder" ? x.op !== "update" || Object.keys(x.changed).length : x.changed);
 
+// The call that puts these entries back. A deleted placeholder comes back as a new one with the same date, kind and title.
+function undoOf(client, xs, kind) {
+  if (kind === "label") return xs.length ? { client, labels: xs.map((x) => ({ date: x.day, label: x.old || "clear" })) } : null;
+  const changes = xs.map((x) => {
+    if (x.op === "create") return x.newId ? { op: "delete", id: x.newId } : null;
+    const old = { title: x.old.title || "Untitled", kind: x.old.kind, date: x.old.scheduled_date };
+    return x.op === "delete" ? { op: "create", ...old } : { op: "update", id: x.id, ...old };
+  }).filter(Boolean);
+  return changes.length ? { client, changes } : null;
+}
+
 async function run(deps, a, kind) {
   const p = await (kind === "placeholder" ? preparePlaceholders(deps, a) : prepareLabels(deps, a));
   if (p.out) return p.out;
@@ -133,6 +147,9 @@ async function run(deps, a, kind) {
   if (a.confirm !== true) return { saved: false, preview: true, client: name, entries: lines, check, next: todo.length ? `Nothing was saved. To save exactly this, call again with the same arguments plus confirm true and check "${check}".` : "Nothing to save." };
   if (clean(a.check) !== check) return { saved: false, error: "The calendar changed since the preview, or the check code is missing or wrong. Run the preview again. Nothing was saved.", entries: lines, check };
   if (!todo.length) return { saved: true, client: name, entries: lines, note: "Nothing needed saving." };
+  const action = kind === "placeholder" ? "calendar_placeholder" : "calendar_day_label";
+  const change = await openChange(deps, { action, client: slug, lines, undo: undoOf(name, todo, kind) });
+  if (change.error) return { saved: false, error: change.error };
   const results = [];
   let failed = null;
   let actor = "";
@@ -164,12 +181,9 @@ async function run(deps, a, kind) {
     results.push(row);
   }
   const saved = results.filter((r) => r.saved).length;
-  const detail = todo.map((x, i) => {
-    const what = kind === "label" ? `${x.day} label "${cut(x.old, 40)}" -> "${cut(x.nw, 40)}"` : x.op === "create" ? `create ${phText(x.nw)}` : x.op === "delete" ? `delete ${x.id} (was ${phText(x.old)})` : `update ${x.id}: ` + Object.keys(x.changed).map((f) => `${f} "${cut(x.old[f], 80)}" -> "${cut(x.nw[f], 80)}"`).join("; ");
-    return `${what} (${results[i] && results[i].saved ? "saved" : "NOT saved"})`;
-  }).join(" | ");
-  try { if (deps.record) await deps.record({ client: slug, ok: saved === todo.length, summary: `[calendar_${kind}] ${saved} of ${todo.length} saved as ${actor || "unknown"}: ${detail}` }); } catch (_e) { /* the log never changes the answer */ }
-  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, entries: lines, results, ...(failed ? { stopped_because: failed.error } : {}) };
+  const undo = undoOf(name, todo.filter((_x, i) => results[i].saved), kind);
+  await closeChange(deps, change.id, { saved, of: todo.length, results, undo });
+  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, entries: lines, results, ...undoAnswer(action, undo, change.id), ...(failed ? { stopped_because: failed.error } : {}) };
 }
 
 export const calendarPlaceholder = (deps, args) => run(deps, args && typeof args === "object" ? args : {}, "placeholder");

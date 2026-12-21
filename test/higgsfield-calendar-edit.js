@@ -33,7 +33,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
       if (!ignoreWrites) Object.assign(rows[body.post.id], body.post);
       return { status: 200, json: { ok: true }, actor: 'Kasper' };
     },
-    record: async (row) => { logs.push(row); },
+    log: { person: async () => ({ name: 'Pat Doe', id: 'm9' }), recent: async () => [], begin: async (row) => { logs.push({ ...row, state: 'started' }); return 'log' + logs.length; }, finish: async (id, patch) => { Object.assign(logs[Number(id.slice(3)) - 1], patch); } },
   });
   const deps = mk();
 
@@ -81,7 +81,14 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.deepStrictEqual(writes.map((w) => w.post), [{ id: 'a', scheduled_date: '2026-12-12' }, { id: 'b', scheduled_date: '' }, { id: 'c', scheduled_date: '2026-12-30' }]);
   assert.ok(writes.every((w) => w.client === 'testclient' && w.comments_base_at === 't1'));
   assert.strictEqual(logs.length, 1);
-  assert.ok(/\[calendar_move\] 3 of 3 saved as Kasper/.test(logs[0].summary) && logs[0].summary.includes('"2026-12-10" -> "2026-12-12"'), logs[0].summary);
+  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && logs[0].action === 'calendar_move' && logs[0].lines[0].includes('2026-12-10 -> 2026-12-12'), JSON.stringify(logs[0]));
+  // The undo is in the answer and in the log, and really puts the dates back.
+  assert.deepStrictEqual(r.undo.args, { client: 'Test Client', moves: [{ id: 'a', date: '2026-12-10' }, { id: 'b', date: '2026-12-20' }, { id: 'c', date: 'unscheduled' }] });
+  assert.deepStrictEqual(logs[0].undo, r.undo.args); assert.strictEqual(r.change_id, 'log1');
+  const back = await m.calendarMove(deps, r.undo.args);
+  assert.ok((await m.calendarMove(deps, { ...r.undo.args, confirm: true, check: back.check })).saved);
+  assert.ok(rows.a.scheduled_date === '2026-12-10' && rows.b.scheduled_date === '2026-12-20' && !rows.c.scheduled_date);
+  Object.assign(rows.a, { scheduled_date: '2026-12-12' });
 
   // Caption edit: preview, caption only, caption_status never sent, a cleared field is allowed.
   writes.length = 0;
@@ -90,6 +97,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(r.preview && writes.length === 0 && r.cards[0].includes('"Old A" -> "New A"') && r.cards[1].includes('"Alt B" -> "(empty)"'), JSON.stringify(r));
   r = await m.calendarCaption(deps, { client: 'test', edits, confirm: true, check: r.check });
   assert.ok(r.saved && rows.a.caption === 'New A' && rows.b.caption_alt === '' && rows.b.caption === 'Old B');
+  assert.deepStrictEqual(r.undo.args.edits, [{ id: 'a', caption: 'Old A' }, { id: 'b', caption_alt: 'Alt B' }], 'the undo holds the whole old text');
   assert.deepStrictEqual(writes.map((w) => Object.keys(w.post)), [['id', 'caption'], ['id', 'caption_alt']]);
   assert.ok(/give caption/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a' }] })).error));
   assert.ok(/longer than/.test((await m.calendarCaption(deps, { client: 'test', edits: [{ id: 'a', caption: 'x'.repeat(m.MAX_CAPTION + 1) }] })).error));
@@ -108,7 +116,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   r = await m.calendarMove(deps, { client: 'test', moves: moves.slice(0, 2), confirm: true, check: pre.check });
   assert.ok(r.saved === false && r.saved_count === 0 && r.stopped_at === 'a' && /Someone changed this card first/.test(r.results[0].error) && /not tried/.test(r.results[1].note), JSON.stringify(r));
   assert.strictEqual(writes.length, 1);
-  assert.ok(/NOT saved/.test(logs[logs.length - 1].summary) && logs[logs.length - 1].ok === false);
+  assert.ok(logs[logs.length - 1].state === 'failed' && logs[logs.length - 1].undo === null && !r.undo);
   conflictOn = '';
 
   // A write that answers OK but does not read back is not called saved.
@@ -122,16 +130,16 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const sa = await import(path.join(dir, 'studioaction.mjs'));
   for (const n of ['calendar_move', 'calendar_caption']) {
     assert.ok(sa.ACTION_NAMES.includes(n) && sa.TOOL_DESCRIPTION.includes(n));
-    assert.ok(/never the shared team link/.test(sa.STUDIO_ACTIONS[n].does) && /previews/.test(sa.STUDIO_ACTIONS[n].does));
+    assert.ok(/Open to everyone on the team/.test(sa.STUDIO_ACTIONS[n].does) && /previews/.test(sa.STUDIO_ACTIONS[n].does));
   }
   const out = await sa.studioAction({ calendarEdit: () => deps }, 'calendar_move', { client: 'test', moves: [{ id: 'c', date: '2027-01-05' }] });
   assert.ok(JSON.parse(out).preview === true);
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('async function calendarEditOn('), idx.indexOf('// studio_action "watch_order"'));
-  assert.ok(/pipelineGate\(fpSetting, \{ member, teamLink \}\)/.test(block) && /!teamLink/.test(block), 'personal filming plan links only');
+  assert.ok(/\(await calendarEditOn\(\)\) && \(await teamOk\(\)\)/.test(block), 'the off switch, and the whole team rule');
   assert.ok(/calendar_edit_enabled/.test(block) && /calendar-card-write/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block));
   assert.ok(!/calendar-upsert/.test(block) && !/\.from\("calendar_posts"\)\s*\.(insert|update|upsert|delete)/.test(block) && !/\.(insert|update|upsert|delete)\(/.test(block.replace(/writeActivity[^;]*;/, '')), 'no direct table writes');
-  assert.ok(/calendarEdit: \(\) => calendarEditDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
+  assert.ok(/calendarEdit: \(\) => calendarEditDeps\(member, isTeamLink\(member\), args\.who, \(\) => frameAccessFor\(member, args\.who, passOf\)\)/.test(idx), 'wired into studio_action');
 
   console.log('higgsfield calendar edit: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -29,9 +29,10 @@
 //   labels(slug, id)    -> { status, json } from production-write labels_read
 //   post(body)          -> { status, json } for a POST to production-write
 //   id()                -> a short random id
-//   record(row)         -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
+//   log                 -> who is asking and the change log (changelog.mjs)
 import { checkCode } from "./calendaredit.mjs";
 import { SYNCVIEW } from "./videocards.mjs";
+import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
 import { nameOfTitle, renameTitle } from "../_shared/title-name-rule.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -313,6 +314,8 @@ function checkParts(plans) {
 export async function cardEdit(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   if (!(await deps.allowed())) return { saved: false, error: NOT_ALLOWED + " Nothing was saved." };
+  const notYou = await personProblem(deps);
+  if (notYou) return { saved: false, error: notYou };
   const query = clean(a.client);
   if (!query) return { saved: false, error: "Give the client's name. Nothing was saved." };
   const asks = Array.isArray(a.changes) ? a.changes : [];
@@ -344,6 +347,9 @@ export async function cardEdit(deps, args) {
   if (!real.length) return { saved: false, note: "Nothing to change: every item already reads that way." };
   if (clean(a.check) !== check) return { saved: false, error: "The check code does not match: an item changed since the preview, or the call is different. Nothing was saved. Preview again.", preview, check };
 
+  const lines = real.map((p) => `${cut(p.row.title, 80)}: ${p.lines.join("; ")}`);
+  const change = await openChange(deps, { action: "card_edit", client: slug, lines, undo: { client: found.plan.client_name || slug, changes: real.map((p) => p.undo).filter(Boolean) } });
+  if (change.error) return { saved: false, error: change.error };
   const results = [];
   let okItems = 0;
   const undoList = [];
@@ -388,14 +394,15 @@ export async function cardEdit(deps, args) {
     if (Object.keys(undo).length > 1) undoList.push(undo);
     results.push(out);
   }
-  const summary = real.map((p, i) => `${cut(p.row.title, 40)}: ${p.lines.join("; ")}${results[i].saved ? "" : " (FAILED)"}`).join(" | ");
-  if (typeof deps.record === "function") { try { await deps.record({ client: slug, summary: `[card_edit] ${summary}`.slice(0, 3000), ok: okItems === real.length }); } catch (_e) { /* the log never breaks the answer */ } }
+  const undo = undoList.length ? { client: found.plan.client_name || slug, changes: undoList } : null;
+  const anySaved = results.some((r) => r.steps.some((x) => x.ok));
+  await closeChange(deps, change.id, { saved: okItems || (anySaved ? 0.5 : 0), of: real.length, results, undo });
   return {
     saved: okItems === real.length,
     items_saved: okItems,
     items_failed: real.length - okItems,
     results,
-    saved_as: "SyncView shows these changes under the review bot's name; SyncMate's activity log records who asked.",
-    ...(undoList.length ? { undo: { changes: undoList, how: "To put it back, call card_edit with this changes list (preview first, then confirm). Status moves back only if SyncView allows that move." } } : {}),
+    saved_as: `SyncView shows these changes under the review bot's name; the change log records that ${change.person} asked.`,
+    ...undoAnswer("card_edit", undo, change.id),
   };
 }

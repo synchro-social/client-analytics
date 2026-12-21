@@ -1,7 +1,7 @@
 // studio_action "calendar_move" and "calendar_caption": change a Calendar card's date (or take it off the
 // calendar) and edit its caption or alternate caption. Saved through calendar-card-write, the page's own card
-// writer, never straight into the table. Only for the filming plan user list (Sidney's and Kasper's own links),
-// never the shared team link; index.ts decides that and passes it in as allowed().
+// writer, never straight into the table. Open to the whole team (owner, 21 Dec 2026): index.ts decides who and passes
+// it in as allowed(); changelog.mjs checks the person, the hourly limit, and logs every save with its undo.
 //
 // Safety, in order: a switch (fp_settings key calendar_edit_enabled, off when false), at most MAX_CARDS cards a
 // call, a preview of old and new values that saves nothing, and a save only when the same call is repeated with
@@ -15,8 +15,9 @@
 //   card(slug, id)     -> the card row { id, client, name, status, video_status, caption_status, scheduled_date, caption,
 //                         caption_alt, updated_at } or null
 //   write(body)        -> { status, json, actor } for a POST to calendar-card-write; actor says whose name it was saved under
-//   record(row)        -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
+//   log                -> who is asking and the change log (changelog.mjs)
 import { bucketOf, dayOf } from "./calendarsummary.mjs";
+import { openChange, closeChange, personProblem, undoAnswer } from "./changelog.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 export const MAX_CARDS = 10;
@@ -49,7 +50,9 @@ function askList(a, key) {
 }
 
 async function prepare(deps, a, kind) {
-  if (!(await deps.allowed())) return { out: { saved: false, error: "Not allowed: changing the calendar is only for Sidney and Kasper's own links, or it is switched off. Nothing was saved." } };
+  if (!(await deps.allowed())) return { out: { saved: false, error: "Not allowed: this link is not active, the shared team link was used without a first name (who), or calendar changes are switched off. Nothing was saved." } };
+  const notYou = await personProblem(deps);
+  if (notYou) return { out: { saved: false, error: notYou } };
   const query = clean(a.client);
   if (!query) return { out: { saved: false, error: "Give the client's name. Nothing was saved." } };
   const asks = askList(a, kind === "move" ? "moves" : "edits");
@@ -122,6 +125,10 @@ async function run(deps, a, kind) {
   }
   if (clean(a.check) !== check) return { saved: false, error: "The cards changed since the preview, or the check code is missing or wrong. Run the preview again. Nothing was saved.", cards: lines, check };
   if (!todo.length) return { saved: true, client: name, cards: lines, note: "Nothing needed saving." };
+  const action = `calendar_${kind}`;
+  const undoOf = (xs) => (xs.length ? { client: name, [kind === "move" ? "moves" : "edits"]: xs.map((x) => (kind === "move" ? { id: x.id, date: x.old.scheduled_date || "unscheduled" } : { id: x.id, ...Object.fromEntries(Object.keys(x.changed).map((f) => [f, x.old[f]])) })) } : null);
+  const change = await openChange(deps, { action, client: slug, lines, undo: undoOf(todo) });
+  if (change.error) return { saved: false, error: change.error };
   const results = [];
   let failed = null;
   let actor = "";
@@ -144,9 +151,9 @@ async function run(deps, a, kind) {
     if (!same && !failed) failed = { id: x.id };
   }
   const saved = results.filter((r) => r.saved).length;
-  const detail = todo.map((x, i) => `${x.id}: ` + Object.keys(x.changed).map((f) => `${f} "${cut(x.old[f], 300)}" -> "${cut(x.changed[f], 300)}"`).join("; ") + (results[i] && results[i].saved ? " (saved)" : " (NOT saved)")).join(" | ");
-  try { if (deps.record) await deps.record({ client: slug, ok: saved === todo.length, summary: `[calendar_${kind}] ${saved} of ${todo.length} saved as ${actor || "unknown"}: ${detail}` }); } catch (_e) { /* the log never changes the answer */ }
-  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, cards: lines, results, ...(failed ? { stopped_at: failed.id } : {}) };
+  const undo = undoOf(todo.filter((_x, i) => results[i].saved));
+  await closeChange(deps, change.id, { saved, of: todo.length, results, undo });
+  return { saved: saved === todo.length, saved_count: saved, of: todo.length, saved_as: actor || null, client: name, cards: lines, results, ...undoAnswer(action, undo, change.id), ...(failed ? { stopped_at: failed.id } : {}) };
 }
 
 export const calendarMove = (deps, args) => run(deps, args && typeof args === "object" ? args : {}, "move");

@@ -33,7 +33,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
       if (b.label) labels[b.date] = b.label; else delete labels[b.date];
       return { status: 200, json: { ok: true, label: b.label }, actor: 'Kasper' };
     },
-    record: async (row) => { logs.push(row); },
+    log: { person: async () => ({ name: 'Pat Doe', id: 'm9' }), recent: async () => [], begin: async (row) => { logs.push({ ...row, state: 'started' }); return 'log' + logs.length; }, finish: async (id, patch) => { Object.assign(logs[Number(id.slice(3)) - 1], patch); } },
   };
 
   // Refusals: not allowed, a writer switch off, bad input. Nothing is written.
@@ -80,7 +80,9 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(writes.every((w) => w.client === 'testclient'));
   assert.deepStrictEqual(Object.keys(writes[1]).sort(), ['action', 'client', 'id', 'scheduled_date', 'title']);
   assert.ok(ph.ph_aaaaaaaa.title === 'New title' && !ph.ph_bbbbbbbb);
-  assert.ok(/\[calendar_placeholder\] 3 of 3 saved as Kasper/.test(logs[0].summary) && /"Old title" -> "New title"/.test(logs[0].summary) && /delete ph_bbbbbbbb \(was 2026-12-20, Photo, "Second"\)/.test(logs[0].summary) && logs[0].ok === true);
+  assert.ok(logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && /"Old title" -> "New title"/.test(logs[0].lines[1]) && /2026-12-20, Photo, "Second"/.test(logs[0].lines[2]));
+  assert.deepStrictEqual(r.undo.args.changes, [{ op: 'delete', id: r.results[0].id }, { op: 'update', id: 'ph_aaaaaaaa', title: 'Old title', kind: 'Reel', date: '2026-12-10' }, { op: 'create', title: 'Second', kind: 'Photo', date: '2026-12-20' }]);
+  assert.ok((await bad(r.undo.args.changes)).preview, 'the undo is a valid call');
 
   // A card that changed after the preview is refused.
   writes.length = 0;
@@ -102,7 +104,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   r = await m.calendarPlaceholder(deps, { client: 'test', changes: two, confirm: true, check: pre2.check });
   assert.ok(r.saved === false && r.saved_count === 0 && /placeholder switch is off/.test(r.results[0].error) && /not tried/.test(r.results[1].note), JSON.stringify(r));
   assert.strictEqual(writes.length, 1);
-  assert.ok(/NOT saved/.test(logs[logs.length - 1].summary) && logs[logs.length - 1].ok === false);
+  assert.ok(logs[logs.length - 1].state === 'failed');
   failWith = '';
 
   // A write that answers OK but does not read back is not called saved.
@@ -128,7 +130,8 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(r.saved && r.saved_count === 2 && writes.length === 2, JSON.stringify(r));
   assert.deepStrictEqual(writes.map((w) => [w.action, w.date, w.label]), [['day_label_set', '2026-12-26', 'Shoot day'], ['day_label_set', '2026-12-25', '']]);
   assert.ok(labels['2026-12-26'] === 'Shoot day' && !labels['2026-12-25']);
-  assert.ok(/\[calendar_label\] 2 of 2 saved as Kasper/.test(logs[0].summary) && /"Holiday" -> ""/.test(logs[0].summary));
+  assert.ok(logs[0].state === 'saved' && logs[0].action === 'calendar_day_label');
+  assert.deepStrictEqual(logs[0].undo.labels, [{ date: '2026-12-26', label: 'clear' }, { date: '2026-12-25', label: 'Holiday' }]);
   failWith = 'marks_not_enabled';
   const pre4 = await L([{ date: '2026-12-28', label: 'Z' }]);
   r = await L([{ date: '2026-12-28', label: 'Z' }], { confirm: true, check: pre4.check });
@@ -161,7 +164,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const sa = await import(path.join(dir, 'studioaction.mjs'));
   for (const name of ['calendar_placeholder', 'calendar_day_label']) {
     assert.ok(sa.ACTION_NAMES.includes(name) && sa.TOOL_DESCRIPTION.includes(name));
-    assert.ok(/never the shared team link/.test(sa.STUDIO_ACTIONS[name].does) && /previews/.test(sa.STUDIO_ACTIONS[name].does) && /switch is off/.test(sa.STUDIO_ACTIONS[name].does));
+    assert.ok(/Open to everyone on the team/.test(sa.STUDIO_ACTIONS[name].does) && /previews/.test(sa.STUDIO_ACTIONS[name].does) && /switch is off/.test(sa.STUDIO_ACTIONS[name].does));
   }
   const out = await sa.studioAction({ calendarMarks: () => deps }, 'calendar_day_label', { client: 'test', labels: [{ date: '2027-02-01', label: 'Q' }] });
   assert.ok(JSON.parse(out).preview === true);
@@ -170,7 +173,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(/calendar-placeholder-write/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block) && /x-syncview-role": who\.role/.test(block));
   assert.ok(/allowed: base\.allowed/.test(block), 'same gate and off switch as the card edits');
   assert.ok(!/\.(insert|update|upsert|delete)\(/.test(block), 'no direct table writes');
-  assert.ok(/calendarMarks: \(\) => calendarMarksDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
+  assert.ok(/calendarMarks: \(\) => calendarMarksDeps\(member, isTeamLink\(member\), args\.who, \(\) => frameAccessFor\(member, args\.who, passOf\)\)/.test(idx), 'wired into studio_action');
   const rblock = idx.slice(idx.indexOf('function calendarReadDeps('), idx.indexOf('// studio_action "calendar_move"'));
   assert.ok(/placeholders: async/.test(rblock) && /dayLabels: async/.test(rblock) && !/\.(insert|update|upsert|delete)\(/.test(rblock), 'calendar_read stays read only');
 

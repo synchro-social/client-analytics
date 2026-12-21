@@ -62,7 +62,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
       return { status: 200, json: { ok: true, native_committed: true, row: { id: r.id, updated_at: r.updated_at } } };
     },
     id: () => 'abcd1234',
-    record: async (row) => { logs.push(row); },
+    log: { person: async () => ({ name: 'Pat Doe', id: 'm9' }), recent: async () => [], begin: async (row) => { logs.push({ ...row, state: 'started' }); return 'log' + logs.length; }, finish: async (id, patch) => { Object.assign(logs[Number(id.slice(3)) - 1], patch); } },
   });
   const d = deps();
 
@@ -162,15 +162,15 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.strictEqual(rows.v1.assignee_id, null); assert.strictEqual(rows.v1.status, 'tweak'); assert.strictEqual(rows.v1.file_url, 'https://example.com/new');
   assert.strictEqual(rows.v2.assignee_id, 'm1'); assert.strictEqual(rows.t1.assignee_id, 'm4');
   assert.ok(posts.every((p) => /^mcp-edit-abcd1234-/.test(p.request_id)));
-  assert.strictEqual(logs.length, 1); assert.ok(/\[card_edit\]/.test(logs[0].summary) && logs[0].client === 'testclient' && logs[0].ok === true);
+  assert.strictEqual(logs.length, 1); assert.ok(logs[0].action === 'card_edit' && logs[0].client === 'testclient' && logs[0].state === 'saved' && logs[0].person === 'Pat Doe' && logs[0].lines.length === 3);
   assert.ok(!/review bot/i.test(JSON.stringify(logs[0])));
 
   // Undo puts the old values back.
-  assert.ok(ok.undo && ok.undo.changes.length === 3);
-  const u1 = ok.undo.changes.find((c) => c.id === 'v1');
+  assert.ok(ok.undo && ok.undo.args.changes.length === 3);
+  const u1 = ok.undo.args.changes.find((c) => c.id === 'v1');
   assert.strictEqual(u1.assignee, 'Alex Rivera'); assert.strictEqual(u1.status, 'in_progress'); assert.strictEqual(u1.due, '2026-12-20'); assert.strictEqual(u1.title, ''); assert.strictEqual(u1.description, 'Old brief'); assert.deepStrictEqual(u1.labels, { set: ['Urgent'] });
-  const upv = await m.cardEdit(d, { client: 'test', changes: ok.undo.changes });
-  const undone = await m.cardEdit(d, { client: 'test', changes: ok.undo.changes, confirm: true, check: upv.check });
+  const upv = await m.cardEdit(d, { client: 'test', changes: ok.undo.args.changes });
+  const undone = await m.cardEdit(d, { client: 'test', changes: ok.undo.args.changes, confirm: true, check: upv.check });
   assert.strictEqual(undone.saved, true, JSON.stringify(undone));
   assert.strictEqual(rows.v1.assignee_id, 'm1'); assert.strictEqual(rows.v1.status, 'in_progress'); assert.strictEqual(rows.v1.title, 'Video 3'); assert.strictEqual(rows.v1.brief, 'Old brief'); assert.strictEqual(rows.v2.assignee_id, 'm2'); assert.strictEqual(rows.t1.assignee_id, null);
 
@@ -200,9 +200,9 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(/overdue/.test(sp.preview[0].warning));
   const ss = await m.cardEdit(d, { client: 'test', changes: st, confirm: true, check: sp.check });
   assert.ok(/moved the due date from 2020-01-05 to 2030-01-02/.test(ss.results[0].also));
-  assert.deepStrictEqual(ss.undo.changes, [{ id: 'v1', status: 'todo', due: '2020-01-05' }]);
-  const su = await m.cardEdit(d, { client: 'test', changes: ss.undo.changes });
-  await m.cardEdit(d, { client: 'test', changes: ss.undo.changes, confirm: true, check: su.check });
+  assert.deepStrictEqual(ss.undo.args.changes, [{ id: 'v1', status: 'todo', due: '2020-01-05' }]);
+  const su = await m.cardEdit(d, { client: 'test', changes: ss.undo.args.changes });
+  await m.cardEdit(d, { client: 'test', changes: ss.undo.args.changes, confirm: true, check: su.check });
   assert.strictEqual(rows.v1.status, 'todo'); assert.strictEqual(rows.v1.due_date, '2020-01-05');
   bump = false;
 
@@ -225,6 +225,17 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   for (const must of ['Start with start_here', 'call client_brain before answering', 'You CAN work on SyncView cards', 'card_edit changes', 'action \\"help\\"']) assert.ok(block.includes(must), 'before the plan note: ' + must);
   const front = [...block.matchAll(/^  ("(?:[^"\\]|\\.)*"),$/gm)].map((x) => JSON.parse(x[1])).join(' ');
   assert.ok(front.length > 2000 && front.length <= 4096, 'the must-know part fits in what Claude is shown: ' + front.length);
+
+  // Two saves in a row where the log cannot be written: nothing reaches SyncView.
+  posts.length = 0;
+  for (const log of [undefined, { ...d.log, begin: async () => { throw new Error('down'); } }, { ...d.log, recent: async () => Array.from({ length: 40 }, () => ({ person: 'Pat Doe' })) }, { ...d.log, recent: async () => Array.from({ length: 150 }, () => ({ person: 'x' })) }, { ...d.log, person: async () => ({ error: 'who?' }) }]) {
+    const dd = { ...d, log };
+    const ch = [{ id: 'v2', due: '2027-02-02' }];
+    const c0 = await m.cardEdit(d, { client: 'test', changes: ch });
+    const res = await m.cardEdit(dd, { client: 'test', changes: ch, confirm: true, check: c0.check });
+    assert.ok(res.saved === false && /Nothing was saved/.test(res.error), JSON.stringify(res));
+  }
+  assert.strictEqual(posts.length, 0, 'no log row or over the limit: no save');
 
   // Wiring.
   const idx = read('index.ts'), sa = read('studioaction.mjs');
