@@ -826,7 +826,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     let _calClientTabUsed = false;
     let _calClientFreshOpened = false;
     function _calResolveInitialView(savedView) {
-        const allowed = ['review','smmreview','organizer','month','week'];
+        const allowed = ['review','smmreview','organizer','month','week','trials'];
         const saved = allowed.includes(savedView) ? savedView : null;
         // Each audience only has its own review tab: coerce away a saved view
         // that belongs to the other side (client ↔ smmreview, SMM ↔ review).

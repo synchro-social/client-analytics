@@ -59,6 +59,7 @@
     "higgsfield-studio-transcribe.js",
     "higgsfield-client-questions.js",
     "higgsfield-client-brain.js",
+    "higgsfield-client-card.js",
     "higgsfield-handbook.js",
     "higgsfield-advisor.js",
     "higgsfield-frame-access.js",
@@ -83,6 +84,7 @@
     "graphic-bot-wake-logic.js",
     "team-media-logic.js",
     "graphic-bot-actions.js",
+    "edit-bot-actions.js",
     "higgsfield-pizarra.js",
     "higgsfield-graphic-kit.js",
     "higgsfield-guide-save.js",
@@ -786,6 +788,7 @@
     "post-media-refresh.js",
     "cal-legacy-note-mark-done.js",
     "cal-mark-done-shows-at-once.js",
+    "note-actions-late-and-shared.js",
     "cal-status-pick-shows-at-once.js",
     "cal-resolve-route-shows-at-once.js",
     "thumbnail-titles-source.js",
@@ -3103,6 +3106,14 @@
       "ci": "representative"
     },
     {
+      "file": "trials-tab-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. The Trials tab on the client link and the staff Calendar: trial only cards leave the Sheet, Month and Week, a trial that also goes to the feed stays in both, the client's labels on unapproved posts, the folded undated list, a slow and a failed trial read; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trials-tab-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step7-month-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3452,6 +3463,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/calendar-notes-prev-next-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "yt-title-add-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the YouTube title is added to one staff card from the caption box's + menu and removed with its review status, that text and drafts are kept, that two people on one title get a notice instead of a wipe, and that the client's switch still starts every eligible card with it.",
+      "reproduce": "node test/yt-title-add-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     }
   ]

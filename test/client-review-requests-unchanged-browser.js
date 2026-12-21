@@ -70,7 +70,7 @@
  * that only a trial reels card passes (another version still waits for this reviewer): the note goes, the status stays.
  * Without it the function runs as before, and the recorded client requests above are unchanged.
  *
- * OPEN_REPAIRS 841 (2026-12-21): only the _calReviewRequestTweak hash was re-pinned. It gained one call to the staff
+ * OPEN_REPAIRS 843 (2026-12-21): only the _calReviewRequestTweak hash was re-pinned. It gained one call to the staff
  * usage log, which returns at once on a client link; the recorded client requests above are unchanged.
  *
  * No request leaves the machine; every backend answer is local.

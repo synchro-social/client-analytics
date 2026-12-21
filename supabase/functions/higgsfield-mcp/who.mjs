@@ -70,6 +70,8 @@ export const WHO_REQUIRED_ACTIONS = new Set([
   "review_decide", "calendar_move", "calendar_caption", "calendar_placeholder", "calendar_day_label", "calendar_trial_only", "card_edit",
   "frame_comment", "frame_upload_test", "frame_upload", "frame_version", "frame_finish",
   "vault_save", "vault_upload_link", "vault_link_videos", "vault_delete",
+  // Card and calendar reads: the shared link is let in by first name, so ask for it instead of answering "not allowed".
+  "work_items", "calendar_read", "review_queue",
   "plan_log",
 ]);
 // trial_reels is one action with steps: log and update change a client's rows, guide and list only read.
@@ -207,11 +209,27 @@ export const FAILURE_OPENINGS = [
   "No models in", "This recipe runs on", "At most ", "Which client?",
   "The Synchro Brain is not connected", "Skipped:", "Stopped:", "Something went wrong",
   "Transcription is not switched on", "That WAV is compressed",
-  "No guide called", "The filming plan is only", "Tell me your first name first", "Which batch?",
+  "No guide called", "The filming plan is only", "Tell me your first name first", "Which batch?", "Not allowed",
+  "The Client Vault said no",
 ];
 const LINE_TOOLS = new Set(["check_job", "check_video", "check_jobs", "wait_for_job", "run_recipe"]);
 
 export function outcomeOf(tool, text) {
+  // card_edit and the calendar edits answer in JSON: saved false with an error, or with a step that
+  // failed, is a failure (a preview has neither).
+  if (tool === "studio_action" && typeof text === "string" && /^\s*\{/.test(text)) {
+    try {
+      const j = JSON.parse(text);
+      if (j && j.saved === false && typeof j.error === "string" && j.error) {
+        const more = Array.isArray(j.problems) ? j.problems.map((p) => p && p.error).filter(Boolean).join("; ") : "";
+        return { ok: false, error: more ? `${j.error} ${more}` : j.error };
+      }
+      if (j && j.saved === false && Array.isArray(j.results)) {
+        const bad = j.results.flatMap((r) => (r && Array.isArray(r.steps) ? r.steps : [])).filter((x) => x && x.error).map((x) => `${x.change}: ${x.error}`);
+        if (bad.length) return { ok: false, error: bad.join("; ") };
+      }
+    } catch { /* not JSON: read as text below */ }
+  }
   // A reminder paragraph put in front of the answer (RECAP STILL MISSING, SAVE STILL MISSING) must not hide a refusal under it.
   const body = (typeof text === "string" ? text : "").replace(/^(?:(?:RECAP|SAVE) STILL MISSING[^\n]*\n\n)+/, "");
   const lines = LINE_TOOLS.has(tool) ? body.split("\n") : [body.split("\n")[0]];

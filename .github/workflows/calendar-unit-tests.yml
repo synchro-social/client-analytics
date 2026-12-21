@@ -495,6 +495,7 @@ jobs:
           [night] Time off lifecycle from request to return, 35 coverage gates (mocked backend)|NODE_OPTIONS=--require=./test/helpers/single-file-index.js node qa/pto-lifecycle/run.js
           A cold link to a batch parent asks production-comments for no thread and shows no scope refusal (mocked)|node test/prod-batch-parent-comments-cold-browser.js
           A note shows the moment it is sent and is never lost (slow server, error then retry, double click, refresh mid-send; desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-outbox-browser.js
+          Mark done, Reopen and Delete on a note show at once and are never lost (slow or lost server, click while opening, fast clicks, two people, refusal, reload; Calendar, Samples, SyncLinear) (mocked)|node docs/syncview-design/tests/notes-mark-done-instant-browser.js
           Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
           Notes reopen without a needless skeleton, and a reply sent while loading goes at once (staff; mocked)|node docs/syncview-design/tests/notes-quick-open-reply-browser.js
           A Calendar Retry sends the status the person chose (mocked)|node docs/syncview-design/tests/lost-work-retry-intent-browser.js
@@ -563,6 +564,7 @@ jobs:
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           [night] Caption helper (call to action, platform, note, title ideas, hashtags, redo; desktop and phone, light and dark)|node test/caption-helper-browser.js
+          The YouTube title is added to and removed from one card at a time (mocked)|node test/yt-title-add-browser.js
           Caption history (icon behind its switch, versions, highlights, put back with Undo; desktop and phone, light and dark)|node test/caption-history-browser.js
           Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js
           [night] One shared client follows the client tabs; team tabs and client links ignore it|node docs/syncview-design/tests/shared-client-browser.js
@@ -660,6 +662,7 @@ jobs:
           Trial version card (step 5b part 2): Production list rows show each version's status|node test/trial-step5b-list-browser.js
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
+          Trials tab: trial only cards leave the calendar, labels and the folded undated list|node test/trials-tab-browser.js
           Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js

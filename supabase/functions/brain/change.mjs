@@ -65,7 +65,7 @@ export async function recordChange({ slug, text: rawText, factId: rawFactId, hea
     text,
     "",
   ].join("\n");
-  const r = await gh(`contents/${path}`, {
+  const put = () => gh(`contents/${path}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -74,6 +74,12 @@ export async function recordChange({ slug, text: rawText, factId: rawFactId, hea
       branch: branch || "main",
     }),
   });
+  // 409: another change landed in the same second. Nothing was written, so the same write is safe to send again.
+  let r = await put();
+  for (let i = 1; r.status === 409 && i <= 3; i++) {
+    await new Promise((done) => setTimeout(done, 400 * i));
+    r = await put();
+  }
   if (!r.ok) throw new Error(`brain_write_${r.status}`);
   return { ok: true, received: now.toISOString(), path };
 }

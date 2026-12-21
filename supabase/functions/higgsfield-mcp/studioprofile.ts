@@ -186,7 +186,12 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   const result = await recordChange({ ...filing, text: profileChangeText(where.folder, main), factId: profileFactId(where.folder), heading: "Video profile" });
   if (!result.ok) return result.error === "text_too_long" ? "Could not save: the profile is too long; shorten the notes." : "Could not save: the profile was empty.";
   // Read it back: the filed change must show up with exactly what was sent.
+  // GitHub can take a few seconds to list a new file, so look again before saying it is not there.
   let back = await readPendingProfile(where.folder);
+  for (let i = 0; i < 2 && (!back || profileJson(back) !== json); i++) {
+    await new Promise((done) => setTimeout(done, 2000));
+    back = await readPendingProfile(where.folder);
+  }
   if (!back || profileJson(back) !== json) {
     // Already filed into the profile itself?
     const filed = await readProfile(where.folder);

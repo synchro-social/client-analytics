@@ -336,11 +336,11 @@ assert(otherFail.includes('(code: legacy_parity_disabled)'), otherFail);
 assert.strictEqual(bannerCtx._writeUiCommentActionFailureHtml(null, 'retry()'), '');
 
 // Both surfaces render through the one helper, so they cannot drift apart.
-const banners = source.split('const actionFailure = post._canonicalCommentActionError').length - 1;
+const banners = source.split(/const actionFailure = \(?post\._canonicalCommentActionError/).length - 1;
 assert.strictEqual(banners, 2, 'expected the calendar and samples banners');
 assert.strictEqual(
-  source.split('_writeUiCommentActionFailureHtml(').length - 1, 3,
-  'both banners must call the shared helper',
+  source.split('_writeUiCommentActionFailureHtml(').length - 1, 4,
+  'both banners and the note actions (196) must call the shared helper',
 );
 console.log('  ok  the comment-action banner carries the code on both surfaces');
 
