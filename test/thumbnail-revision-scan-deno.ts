@@ -45,6 +45,7 @@ class Q {
   constructor(public db: Db, public name: string) {}
   select(_cols?: string) { return this; }
   eq(k: string, v: unknown) { this.filters.push((r) => r[k] === v); return this; }
+  in(k: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[k])); return this; }
   is(k: string, v: unknown) { this.filters.push((r) => (r[k] ?? null) === v); return this; }
   not(k: string, op: string, v: unknown) { if (op === "is") this.filters.push((r) => (r[k] ?? null) !== v); return this; }
   lte(_k: string, _v: unknown) { return this; }
@@ -181,6 +182,31 @@ function laneRed(o: Row): boolean {
     eq(o.missing_source, 0, "a Drive outage is never in the known-unusable subset (lap " + lap + ")");
     ok(laneRed(o), "a Drive outage keeps the lane red on every lap (lap " + lap + ")");
   }
+}
+
+// 5. Cards still in play are watched before posted ones, even when the posted row has waited longer.
+{
+  drive[FILE_A] = { status: 200, mimeType: "image/png" };
+  drive[FILE_B] = { status: 200, mimeType: "image/png" };
+  const db = new Db();
+  db.t.clients = [{ slug: CLIENT, active: true }];
+  db.t.calendar_posts = [
+    { id: "card-posted", client: CLIENT, status: "Posted", graphic_status: "Posted", posted_at: "2026-11-01T00:00:00Z", thumbnail_url: link(FILE_A) },
+    { id: "card-live", client: CLIENT, status: "In Progress", graphic_status: "Client Approval", posted_at: null, thumbnail_url: link(FILE_B) },
+  ];
+  // Many live-looking cards that carry no watched thumbnail must not crowd out the real ones.
+  for (let i = 0; i < 3100; i++) db.t.calendar_posts.unshift({ id: "filler-" + i, client: CLIENT, status: "In Progress", graphic_status: "In Progress", posted_at: null });
+  const watch = (id: string, source: string, fileId: string) => ({
+    id, surface: "calendar", client: CLIENT, source_id: source, reason: "continuous_watch", status: "pending", error: null,
+    thumbnail_url: link(fileId), drive_file_id: fileId, baseline_storage_path: null, last_checked_at: null,
+  });
+  db.t.thumbnail_media_revisions = [watch("w-posted", "card-posted", FILE_A), watch("w-live", "card-live", FILE_B)];
+  const o = await scanPendingThumbnailRevisions({ supabase: db as never, limit: 1 }) as Row;
+  eq(o.checked, 1, "one row is scanned when the limit is one");
+  const live = db.t.thumbnail_media_revisions.find((r) => r.id === "w-live")!;
+  const posted = db.t.thumbnail_media_revisions.find((r) => r.id === "w-posted")!;
+  ok(live.baseline_storage_path || live.last_checked_at, "the live card is the one scanned");
+  ok(!posted.baseline_storage_path && !posted.last_checked_at, "the posted card waits while a live card is due");
 }
 
 console.log("thumbnail-revision-scan: " + checks + " checks passed");
