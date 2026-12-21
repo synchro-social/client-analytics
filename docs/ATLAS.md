@@ -33,7 +33,7 @@ Written for teammates (SMMs, editors and designers, Kasper), not developers. The
 
 ### Quick answers
 
-- **The YouTube title.** On YouTube posts, the card name is the YouTube title. Turn on **YouTube title review** for a client in the Calendar's ⋮ More menu. A small coloured square then appears left of the card name, with its own review status (In Progress through Approved). It never changes the card's overall status. The client approves the title on their Review page. If they edit it there, the edit goes to the team as a change request ("Please use this title: …") and never renames the post. See [Calendar](#content-calendar-and-the-post-card).
+- **The YouTube title.** On YouTube posts, the YouTube title is its own field, typed on the **YouTube title** tab of the caption box (the card name stays the post's name). Turn on **YouTube title review** for a client in the Calendar's ⋮ More menu. A small coloured square then appears on that tab, with its own review status (In Progress through Approved). It never changes the card's overall status. The client approves the title on their Review page. If they edit it there, the edit goes to the team as a change request ("Please use this title: …") and never renames the post. See [Calendar](#content-calendar-and-the-post-card).
 - **Collaborative mode.** A per-client switch in the Calendar's ⋮ More menu (called "Client collaboration" on a phone). Any staff member can flip it.
   - **Off (the default):** the client sees only finished posts, read only.
   - **On:** the client also sees work in progress and unscheduled posts, can **Suggest a post**, and can type the caption on the Sheet.
@@ -233,7 +233,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Bell** (admins and SMMs only): sends the client one Slack alert that new content is ready for review.
   - **Select** lets you pick several cards to colour, mark posted or archive. **Write captions** opens a separate selection for generating captions. Switching tools starts a fresh selection.
     - On the desktop Sheet, Shift-click a second card to pick the whole range. From the keyboard, open either tool and use Left or Right to move, Home or End to jump, and Space to pick. Shift-Space selects the range. Tab reaches the group actions above the cards. **Done** or Escape returns to the toolbar without applying a change.
-  - **⋮ More** menu (staff only, never on the client link): **Share with client** (copies the client link), **Caption prompt**, **Thumbnail title prompt**, **Platform** (choose which platforms this client uses; each card can then mark where it is going), **Client credentials** (admins and SMMs only), **Collaborative mode** (switch), **YouTube title review** (switch), **Import → Import from Excel**, and **Archived cards** (admins and SMMs only).
+  - **⋮ More** menu (staff only, never on the client link): **Share with client** (copies the client link), **Caption prompt**, **Thumbnail title prompt** (the prompt editor also has a per-client **YouTube title** tab that feeds the title Generate), **Platform** (choose which platforms this client uses; each card can then mark where it is going), **Client credentials** (admins and SMMs only), **Collaborative mode** (switch), **YouTube title review** (switch), **Import → Import from Excel**, and **Archived cards** (admins and SMMs only).
   - In **More**, hover or focus **Collaborative mode** or **YouTube title review** to see what they do. On a phone open **Content tools & setup**, then tap the label to show or hide the explanation. **Collaborative mode** is called **Client collaboration** there. Only the switch on the right changes a setting.
 
 #### Collaborative mode (per client switch in ⋮ More)
@@ -278,7 +278,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Grip** (drag to reorder on the Sheet, press Escape or release outside the strip to cancel), **link icon** ("Copy a link to this card") and **x** ("Archive"). The link icon and x are staff only.
   - Keep moving cards while a save finishes. **Undo** after confirmation reverses the last move. If the server refuses a change, the affected cards go back, including later moves that needed those same cards. Separate moves can still finish. If confirmation is missing after 20 seconds, check the refreshed order before moving the same cards again.
 - **Title (name):** type to rename the card. If the card is linked to work items, the new name is copied to its sub-issue titles automatically: "Video 2 — old" becomes "Video 2 — new". While this happens the card shows "Name syncing…". If it fails it shows "Name didn't sync · **Retry**". This also works the other way: renaming the sub-issue renames the card. **Switch:** `rename_propagation` (card to sub-issue and sub-issue to card both on). Clients cannot rename cards.
-- **YouTube title square:** a small coloured square left of the title, on YouTube cards. It shows when **YouTube title review** is on for the client, or the title already has a review status.
+- **YouTube title square:** a small coloured square on the **YouTube title** tab of the caption box, on YouTube cards. It shows when **YouTube title review** is on for the client, or the title already has a review status.
   - Click it to set the title's status: In Progress, For SMM Approval, Kasper Approval, Client Approval, Tweaks Needed or Approved.
   - The text being reviewed is the card name.
   - The title status never affects the card's overall status.
@@ -851,7 +851,7 @@ Double click the video to fill the screen. Double click again to return to the s
 
 **What it's for:** where Kasper reviews every part (video, thumbnail, caption, title) that is waiting at "Kasper Approval".
 
-- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board is the same page with `?board=rocio` (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
+- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board has its own address `/rocio` with no SyncView bar (the old `?board=rocio` address still opens it; a designer can request changes there) (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
 
 **Sections:**
 - **Urgent** (shown only when something was pinged).
