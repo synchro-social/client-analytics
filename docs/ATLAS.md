@@ -219,7 +219,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - On desktop, clicking the active **Month** or **Week** button keeps your place. Use **Today** to return to the current date.
 - **Trials (staff and clients, since 21 Dec 2026):** a fifth tab that shows only for a client with a trial reel. It lists the trials without dates, grouped as waiting for the client, in progress, approved and posted.
   - A card marked **Trial only** lives here and leaves the Sheet, Month, Week and the undated list. To edit it, click it and choose **Open in Sheet**. When you mark a card Trial only on the Sheet, it stays there until you leave the Sheet.
-  - A trial that also goes to the feed shows on the calendar and in Trials. An ended trial, or one with a winner, is an ordinary post again. Turn Trial only off and the card is back on the calendar.
+  - A trial that also goes to the feed shows on the calendar and in Trials. A trial with a winner is an ordinary post again, and so is an ended trial, unless it is marked Trial only: that one stays in Trials, as it never goes to the feed. Turn Trial only off and the card is back on the calendar.
   - On the staff desktop calendar, drag a post onto a date to schedule it. Escape or switching away cancels the drag. If someone changes the date while you carry the post, the calendar keeps their date and tells you what happened. Check the new date before trying again.
   - A card link or **Open in Sheet** can show you a post your saved filters hide. Choosing a month, content or status filter on desktop applies it to every post again, including the one you opened.
 - **Toolbar (Sheet view):**

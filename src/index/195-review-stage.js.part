@@ -857,6 +857,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.client .hdr-r .theme-btn{grid-column:4;grid-row:1}
 .rs.client .hdr-who{flex-wrap:wrap;row-gap:0}
 }
+/* With the Trials tab showing, five tabs need the whole row on every phone: the same header as the narrow one above. */
+@media (max-width:440px){
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto auto}
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])) .hdr-r{display:contents}
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])) .tabs{grid-column:1/-1;grid-row:2}
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])) .help-btn{grid-column:3;grid-row:1}
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])) .theme-btn{grid-column:4;grid-row:1}
+.rs.client .hdr:has([data-tab="trials"]:not([hidden])) .hdr-who{flex-wrap:wrap;row-gap:0}
+}
 /* Kasper (owner feedback 2026-10-17 23:20, session Curtain Seven): the strip opens with a small list button (the
    count as a badge) whose panel lists his sections; the post's heading is one row; the round sits beside the date. */
 .strip{position:relative}

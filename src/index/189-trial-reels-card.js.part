@@ -273,7 +273,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     /* The Trials tab (Sidney, 21 Dec 2026): trial reels have a list of their own beside Month and Week, for the client and
        the team. What a card is there:
-         'only'  marked Trial only: it never goes to the feed, so it leaves the Sheet, Month and Week;
+         'only'  marked Trial only: it never goes to the feed, so it leaves the Sheet, Month and Week, also once it ended;
          'reel'  a running trial that also goes to the feed: it is in both places;
          ''      any other card (also once a winner is picked or the trial has ended).
        The answer comes from the trial list this page already reads. Until that read is in, or when it fails, the answer
@@ -288,9 +288,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _trlKindOfShape(shape) {
         if (!shape || !shape.enabled) return '';
-        if (shape.trial_only === true) return 'only';
         const versions = Array.isArray(shape.versions) ? shape.versions : [];
-        if (shape.trial_closed || shape.winner_letter || versions.some(v => v.status === 'winner')) return '';
+        if (shape.winner_letter || versions.some(v => v.status === 'winner')) return '';
+        if (shape.trial_only === true) return 'only';
+        if (shape.trial_closed) return '';
         return versions.filter(v => v.status !== 'dropped').length > 1 ? 'reel' : '';
     }
     // Keep a list read's answer for the next visit. true when it differs from what was kept.
@@ -311,7 +312,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!svTrialReelsOn(slug)) return '';
         if (_isClientLink) { const e = _trlTagEntry(slug); return e.read ? _trlKindOfShape(e.cards[post.id]) : kept; }
         const shape = _trlShape(post), e = _trlCards[slug];
-        return e && e.at ? _trlKindOfShape(shape) : kept;
+        return e && e.read ? _trlKindOfShape(shape) : kept;
     }
     const svTrialOffCalendar = post => svTrialKind(post) === 'only';
     // The tab shows for a client with a trial card this viewer may see, and stays while it is the open view.
@@ -420,7 +421,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Before the first reply every ordinary card already has its
                 // video field and menu. Only cards in either list can differ.
                 changed = first ? all : all.filter(pid => onTrial(cards[pid]) || moved.includes(pid));
-                e.cards = cards; e.at = Date.now(); e.failedAt = 0; return e;
+                e.cards = cards; e.at = Date.now(); e.failedAt = 0; e.read = true; return e;
             })
             .catch(err => {
                 if (err && err.transient) { e.failedAt = Date.now(); changed = []; return e; }
@@ -432,7 +433,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Month and Week draw their version marks from this read (688 part 2): the first one draws them again.
                 // The Trials tab, and which cards leave Month, Week and the Sheet, follow it too: drawn again when that moved.
                 // The Sheet only on the first read, so a card never leaves it under someone's hands.
-                const kindsMoved = e.at && !e.failedAt && _trlKindsNote(slug, e.cards) && _trlSlug(calState.client) === slug;
+                // Only once a read has answered (e.read): a refused one also counts as read above, but knows nothing.
+                const kindsMoved = e.read && _trlKindsNote(slug, e.cards) && _trlSlug(calState.client) === slug;
                 if ((first && ['month', 'week'].includes(calState.view) && svTrialVersionsV2On(slug))
                     || (kindsMoved && (['month', 'week', 'trials'].includes(calState.view) || (first && calState.view === 'organizer')))) { try { _calRenderBody({ preserveScroll: true }); } catch (err) {} }
                 if (changed && changed.length) {

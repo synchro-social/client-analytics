@@ -32,11 +32,13 @@ const cards = () => [
   card('p_ok', 'Plain approved', 10, 'Approved'), card('p_wait', 'Plain waiting', 11, 'Client Approval'), card('p_work', 'Plain in work', 12, 'In Progress'),
   card('p_only_ok', 'Only approved', 13, 'Approved'), card('p_only_wait', 'Only waiting', 14, 'Client Approval'), card('p_only_done', 'Only posted', 9, 'Posted'),
   card('p_only_undated', 'Only undated', 0, 'In Progress'), card('p_both', 'Trial and feed', 15, 'Client Approval'), card('p_ended', 'Ended trial', 16, 'Approved'),
+  card('p_only_won', 'Only with winner', 17, 'Approved'), card('p_only_end', 'Only ended', 18, 'Approved'),
   card('p_undated', 'Plain undated', 0, 'In Progress'), { id: 'p_cal_settings', client: SLUG, caption: JSON.stringify({ collab_mode: true }) }];
 const v = (letter, status) => ({ letter, status: status || 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
 const shape = extra => Object.assign({ enabled: true, winner_letter: null, versions: [v('A'), v('B')] }, extra);
 const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: shape({ trial_only: true, versions: [v('A')] }), p_only_done: shape({ trial_only: true }),
-  p_only_undated: shape({ trial_only: true }), p_both: shape(), p_ended: shape({ trial_closed: true }) });
+  p_only_undated: shape({ trial_only: true }), p_both: shape(), p_ended: shape({ trial_closed: true }),
+  p_only_won: shape({ trial_only: true, winner_letter: 'A', versions: [v('A', 'winner'), v('B')] }), p_only_end: shape({ trial_only: true, trial_closed: true }) });
 
 (async () => {
   const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;
@@ -70,7 +72,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
   const names = (t, scope) => t.page.evaluate(s => [...document.querySelectorAll('#calBody ' + s + ' [data-preview-post]')].map(e => e.dataset.previewPost).sort().join(','), scope || '');
   const wide = t => t.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   const shot = (t, name) => process.env.TRIALS_SHOTS ? t.page.screenshot({ path: path.join(process.env.TRIALS_SHOTS, name + '.png'), fullPage: true }) : null;
-  const OFF = ['p_only_ok', 'p_only_wait', 'p_only_done', 'p_only_undated'];
+  const OFF = ['p_only_ok', 'p_only_wait', 'p_only_done', 'p_only_undated', 'p_only_end'];
 
   for (const width of [1440, 390]) for (const flags of ['on', 'off']) {
     const L = `client ${width} ${flags === 'on' ? 'new page' : 'old page'}`;
@@ -81,7 +83,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     const tab = flags === 'on' ? inS(t.page, '#rsTabs [data-tab="trials"]') : t.page.locator('.cal-view-btn[data-cal-view="trials"]');
     ok(await tab.isVisible(), L + ': the Trials tab shows');
     let got = await names(t);
-    ok(!OFF.some(x => got.includes(x)) && ['p_ok', 'p_wait', 'p_work', 'p_both', 'p_ended', 'p_undated'].every(x => got.includes(x)), L + ' month: trial only cards are gone, the rest stay (' + got + ')');
+    ok(!OFF.some(x => got.includes(x)) && ['p_ok', 'p_wait', 'p_work', 'p_both', 'p_ended', 'p_only_won', 'p_undated'].every(x => got.includes(x)), L + ' month: trial only cards are gone, the rest stay (' + got + ')');
     const label = id => t.page.evaluate(x => { const e = document.querySelector('#calBody [data-preview-post="' + x + '"] .cal-status'); return e ? e.textContent : ''; }, id);
     ok(await label('p_wait') === 'Needs your OK' && await label('p_work') === 'In progress' && await label('p_ok') === 'Approved', L + ' month: each post says where it stands');
     const list = t.page.locator('.cal-notyet-list');
@@ -100,7 +102,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await tab.click(); await sleep(600);
     ok(await t.page.evaluate(() => calState.view) === 'trials', L + ': the tab opens the Trials view');
     const g = async k => names(t, '[data-trials="' + k + '"]');
-    ok(await g('wait') === 'p_both,p_only_wait' && await g('work') === 'p_only_undated' && await g('ready') === 'p_only_ok' && await g('posted') === 'p_only_done',
+    ok(await g('wait') === 'p_both,p_only_wait' && await g('work') === 'p_only_undated' && await g('ready') === 'p_only_end,p_only_ok' && await g('posted') === 'p_only_done',
       L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
     ok(await t.page.evaluate(() => { const a = [...document.querySelectorAll('#calBody .cal-trials .cal-status')]; return a.length > 0 && a.every(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) <= e.offsetHeight / 3); }), L + ' trials: no label is a pill shape');
@@ -151,12 +153,23 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     }
     await go(t, 'trials');
     got = await names(t);
-    ok(OFF.every(x => got.includes(x)) && got.includes('p_both') && !got.includes('p_ended'), L + ' trials: every running trial is listed (' + got + ')');
+    ok(OFF.every(x => got.includes(x)) && got.includes('p_both') && !got.includes('p_ended') && !got.includes('p_only_won'), L + ' trials: every running trial and every trial only card is listed, none with a winner (' + got + ')');
     ok(await t.page.locator('#calBody .cal-trials [draggable="true"], #calBody .cal-trials .cal-move-grip').count() === 0, L + ' trials: nothing to drag');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
     await shot(t, 'trials-staff-' + width);
     await t.page.evaluate(() => editInOrganizerFromPreview('p_only_ok')); await sleep(900);
     ok(await t.page.locator('.cal-card[data-pid="p_only_ok"]').count() === 1, L + ': Open in Sheet shows the trial only card');
+    // A return visit whose first list read is refused (500): the kept answer stands and is not wiped.
+    T.fail = true;
+    await t.page.reload({ waitUntil: 'domcontentloaded' });
+    await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+    await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} calState.client = name; navTo('calendar'); }, CLIENT);
+    await t.page.waitForFunction(() => !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+    await sleep(2500); await go(t, 'month');
+    got = await names(t);
+    const kept = await t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('syncview_trial_kinds_v1') || '{}')).reduce((n, c) => n + Object.keys(c).length, 0));
+    ok(got.includes('p_ok') && !OFF.some(x => got.includes(x)) && kept > 0, L + ' return visit: a refused list read keeps the last answer (' + got + ', kept ' + kept + ')');
+    T.fail = false;
     ok(!t.errors.length, L + ': no page errors ' + t.errors.join(' | '));
     await t.ctx.close();
   }
