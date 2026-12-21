@@ -40,6 +40,7 @@ import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
 import { graphicKit, graphicKitHistory, graphicKitSave, graphicKitUndo } from "./graphickit.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
+import { editBotClaim, editBotFinish, editBotQueue } from "./editbot.mjs";
 
 export const STUDIO_ACTIONS = {
   review_notes: {
@@ -189,6 +190,21 @@ export const STUDIO_ACTIONS = {
     does: "For the Graphics Bot only: hand in the finished thumbnail you uploaded under your own Drive root (Graphics Bot / <client> / <batch> /). Points the card at that Drive file (thumbnail_url and the work item's file_url) and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
     args: { deliverable_id: "the work item id (required)", drive_file_url: "the Google Drive link of the file you uploaded under the Graphics Bot folder (required)", drive_folder: "the batch folder id you used (optional)", image_url: "an https link to the PNG, copied to the private graphic-kits bucket as a backup (optional)", note: "a short note for the activity log (optional)" },
     run: async (deps, args) => JSON.stringify(await graphicBotFinish(deps.graphicBot(), args), null, 2),
+  },
+  edit_bot_queue: {
+    does: "For the edit bot only: its open video cards (Tweaks Needed first), each marked free or busy. The 6 hourly sweep reads this.",
+    args: {},
+    run: async (deps) => JSON.stringify(await editBotQueue(deps.editBot()), null, 2),
+  },
+  edit_bot_claim: {
+    does: "For the edit bot only: take a video card, which sets it In Progress and locks it to this run (answers already_claimed when another run has it). Returns a run_id; call again with it to keep the lock during long work. A lock untouched for 2 hours can be taken over.",
+    args: { deliverable_id: "the work item id (required)", run_id: "leave out the first time; afterwards the run_id the claim answered (optional)" },
+    run: async (deps, args) => JSON.stringify(await editBotClaim(deps.editBot(), args), null, 2),
+  },
+  edit_bot_finish: {
+    does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
+    args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)" },
+    run: async (deps, args) => JSON.stringify(await editBotFinish(deps.editBot(), args), null, 2),
   },
   review_decide: {
     does: "Save a decision on a video, thumbnail, caption or title waiting at Alfred Review (or, with stage kasper, at Kasper Approval), the same way the SyncView page does: approve (sends it to Kasper), ask_change (saves your note as a tweak and moves the video to Tweaks Needed) or comment (a team-only note, no status change). Answers saved true only when every write landed; otherwise it says which step failed and where the card is. Only for keys switched on for review decisions.",
