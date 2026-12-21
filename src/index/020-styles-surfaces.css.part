@@ -2635,6 +2635,7 @@
             padding: 0; border: 0; border-radius: 7px; color: var(--text-secondary); background: transparent; cursor: pointer; }
         .cal-cap-tab-x:hover { background: var(--field-bg); color: var(--text-primary); }
         .cal-cap-tab-x svg { width: 10px; height: 10px; }
+        .cal-yt-tab:not(.is-active) ~ .cal-yt-tab-x { display: none; }
         /* Both tabs share the space of one resting caption. Include the
            padding for the usual toolbar even on the tab without buttons. */
         #calView .cal-cap-tabs ~ .cal-cap-wrap { --cal-caption-tabs: 24px; }

@@ -8,7 +8,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
-  _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown
+  _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown, _calTitleCardEligible
 } from './120-calendar-flags-write-repair.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -18,9 +18,9 @@ import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabe
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
-  _calStatusSlug
+  _calStatusSlug, _calTextChoiceOpen, _calNoteEditBase
 } from './170-calendar-links-status.js';
-import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
+import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     function _calMigratePostShape(p, options) {
@@ -294,6 +294,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        browser-style tabs above a single caption box (no extra height). */
     const _calCapTabState = new Map();     // pid -> 'main' | 'alt' (session-local active tab)
     const _calAltCapDraftPlat = new Map(); // pid -> platform picked for an alt tab whose text hasn't been saved yet
+    /* The YouTube title on ONE card (owner, 21 Dec 2026). With the client's "YouTube title review" switch off, a card has
+       no title tab until staff add it from the caption box's + menu; the x beside the tab takes it away again. With the
+       switch on every eligible card starts with the tab, as before. An added tab with no text lives in this session only,
+       like an added caption; text keeps it for all staff, and a review status shows it to the client too. */
+    const _calYtTitleAdded = new Set();    // pids whose title tab was added or opened in this session
+    function _calYtTabShown(p) {
+        if (!_calHasYtField(p) || !_calTitleCardEligible(p)) return false;
+        return _calTitlePillShown(p) || (!_isClientLink && (!!String(p.youtube_title || '').trim() || _calYtTitleAdded.has(p.id)));
+    }
+    function _calYtTitleCanAdd(p) {
+        return !_isClientLink && !!p && !_calIsBlankId(p.id) && _calHasYtField(p) && _calTitleCardEligible(p) && !_calYtTabShown(p);
+    }
     function _calAltCapLabel(post) {
         const key = String((post && post.caption_alt_platform) || '').trim().toLowerCase();
         const p = CAL_PLATFORM_BY_KEY[key];
@@ -343,7 +355,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // The YouTube title (17 Dec 2026): its own field, typed in a third tab of the caption box, with its review status
         // as a square on the tab. Only once the column exists (a row read before has no youtube_title key and keeps the
         // old shape: the name is the title, its square beside the name).
-        const ytShown = _calHasYtField(p) && _calTitlePillShown(p);
+        const ytShown = _calYtTabShown(p);
+        // Text drawn here that the card itself does not have is a recovered draft: its tab stays, and + does not offer another.
+        if (ytShown && canEdit && String(p.youtube_title || '').trim()
+            && !String(calState.posts.find(x => x.id === p.id)?.youtube_title || '').trim()) _calYtTitleAdded.add(p.id);
         let active = _calCapTabState.get(pid) || 'main';
         if (active === 'alt' && !hasAlt) active = 'main';
         if (active === 'yt' && !ytShown) active = 'main';
@@ -365,6 +380,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     const lab = _calEscAttr(_calStatusLabel(ts));
                     sq = `<button type="button" class="cal-title-status-sq cal-yt-tab-sq cal-fld-status-${_calStatusSlug(ts)}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" data-tip="YouTube title: ${lab}" aria-label="YouTube title status: ${lab}"></button>`;
                     if (_calShowKasperUrgent(p, 'title')) sq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
+                    if (canEdit && !_calIsTitleReviewOn()) sq += `<button type="button" class="cal-cap-tab-x cal-yt-tab-x" aria-label="Remove the YouTube title" data-tip="Remove the YouTube title" onclick="_calYtTitleRemove(event,'${pid}')">${xIco}</button>`;
                 }
                 ytTab = `<button type="button" class="cal-cap-tab cal-yt-tab${active === 'yt' ? ' is-active' : ''}" ${selected('yt')} onclick="_calCapTabSwitch('${pid}','yt')">${ytIco}YouTube title</button>${sq}`;
             }
@@ -404,6 +420,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!card || !block || !post) return;
         const vals = {};
         block.querySelectorAll('textarea[data-fld]').forEach(t => { vals[t.dataset.fld] = t.value; });
+        // Title text on screen that is not on the card yet (a recovered draft) keeps its tab through the rebuild.
+        if (String(vals.youtube_title || '').trim()) _calYtTitleAdded.add(pid);
         const isBlank = _calIsBlankId(pid);
         const editableCaption = _calClientMayEditText(pid, 'caption') || isBlank;
         block.innerHTML = _calCapBlockHtml(pid, post, editableCaption, isBlank);
@@ -418,6 +436,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calCapTabSwitch(pid, which) {
         _calCapTabState.set(pid, which);
+        // An opened title tab stays for this session, so clearing the text to retype it never takes the tab away.
+        if (which === 'yt') _calYtTitleAdded.add(pid);
         const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
         if (!card) return;
         card.querySelectorAll('.cal-cap-tab[data-captab]').forEach(b => {
@@ -444,8 +464,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         e.preventDefault();
         e.stopPropagation();
         if (_calOpenStatusMenu?.triggerEl === tab) _calCloseStatusMenu();
-        const main = e.key === 'Home' || (e.key !== 'End' && tab.dataset.captab === 'alt');
-        _calCapTabSwitch(pid, main ? 'main' : 'alt');
+        const keys = [...group.querySelectorAll('.cal-cap-tab[data-captab]')].map(b => b.dataset.captab);
+        const step = e.key === 'ArrowLeft' ? -1 : 1;
+        const at = e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1
+            : (keys.indexOf(tab.dataset.captab) + step + keys.length) % keys.length;
+        _calCapTabSwitch(pid, keys[at]);
         group.querySelector('.is-active')?.focus({ preventScroll: true });
     });
     // Select the active platform again to change it.
@@ -470,8 +493,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const current = mode === 'change' ? input?.dataset.altPlatform || _calAltCapPlatKey(pid, post) : '';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
-        menu.innerHTML = `<div class="cal-cap-tab-menu-head">${mode === 'change' ? 'Platform for this caption' : 'Add a caption for…'}</div>`
-            + CAL_PLATFORMS.map(pl => `<button type="button" class="cal-fld-status-item cal-cap-tab-menu-item${pl.key === current ? ' active' : ''}" onclick="_calCapPlatPick('${pid}','${pl.key}','${mode}')"><span class="cal-cap-tab-menu-ico" style="background:${pl.color}">${pl.icon}</span>${_calEsc(pl.label)}</button>`).join('');
+        const ytItem = mode === 'add' && _calYtTitleCanAdd(post) && !triggerEl.closest('.cal-capblock')?.querySelector('.cal-yt-tab')
+            ? `<button type="button" class="cal-fld-status-item cal-cap-tab-menu-item cal-yt-title-add" onclick="_calYtTitleAdd('${pid}')"><span class="cal-cap-tab-menu-ico" style="background:${CAL_PLATFORM_BY_KEY.youtube.color}">${CAL_PLATFORM_BY_KEY.youtube.icon}</span>YouTube title</button>` : '';
+        // A card holds one alternate caption: once it has one, + offers the title alone.
+        const capItems = mode === 'change' || !(String(post.caption_alt || '').trim() || _calAltCapDraftPlat.has(pid));
+        menu.innerHTML = ytItem + (!capItems ? '' : `<div class="cal-cap-tab-menu-head">${mode === 'change' ? 'Platform for this caption' : 'Add a caption for…'}</div>`
+            + CAL_PLATFORMS.map(pl => `<button type="button" class="cal-fld-status-item cal-cap-tab-menu-item${pl.key === current ? ' active' : ''}" onclick="_calCapPlatPick('${pid}','${pl.key}','${mode}')"><span class="cal-cap-tab-menu-ico" style="background:${pl.color}">${pl.icon}</span>${_calEsc(pl.label)}</button>`).join(''));
         _calAttachStatusMenu(menu, triggerEl);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 200);
@@ -561,6 +588,54 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const liveText = (liveTa ? liveTa.value : String(post.caption_alt || '')).trim();
         const label = CAL_PLATFORM_BY_KEY[liveTa?.dataset.altPlatform]?.label || _calAltCapLabel(post);
         if (liveText) showConfirm(`Remove the ${label} caption?`, 'Its text will be deleted from this post.', doRemove, 'Remove');
+        else doRemove();
+    }
+    function _calYtTitleAdd(pid) {
+        _calCloseStatusMenu();
+        const post = calState.posts.find(p => p.id === pid);
+        if (!_calYtTitleCanAdd(post)) return;
+        _calYtTitleAdded.add(pid);
+        _calCapBlockRepaint(pid, false);
+        _calCapTabSwitch(pid, 'yt');
+        document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] textarea[data-fld="youtube_title"]')?.focus({ preventScroll: true });
+    }
+    /* Takes the title off this card: its text, and its review status, which would otherwise wait in a queue with nothing
+       to read (the same as un-ticking YouTube). The title's comments are kept. */
+    function _calYtTitleRemove(e, pid) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        if (_isClientLink) return;
+        const field = () => document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] textarea[data-fld="youtube_title"]');
+        const post = () => calState.posts.find(p => p.id === pid);
+        const doRemove = () => {
+            const ta = field(), p = post();
+            if (!ta || !p || ta.readOnly || _calTextChoiceOpen(pid, 'youtube_title')) return;
+            const hadText = !!(ta.value || p.youtube_title), engaged = _calTitleEngaged(p);
+            _calYtTitleAdded.delete(pid);
+            _calCapTabState.set(pid, 'main');
+            _calYtJobDrop(pid);
+            if (hadText || engaged) {
+                const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+                // As a status pick does: note what was on screen, for the two-people check and for a refused save.
+                _calNoteEditBase(pid, 'title_status', p.title_status || '');
+                bucket._calPriorStatus = bucket._calPriorStatus || {};
+                if (!('title_status' in bucket._calPriorStatus)) bucket._calPriorStatus.title_status = p.title_status || '';
+                bucket.title_status = p.title_status = '';
+            }
+            if (hadText || engaged) {
+                ta.value = '';
+                _calOnFieldInput(ta);
+                if (!_calSaveTimers[pid]) _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
+            }
+            _calCapBlockRepaint(pid, false);
+            if (hadText || engaged) _calRenderBody({ preserveScroll: true });
+            if (e?.detail === 0) document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .cal-altcap-add')?.focus({ preventScroll: true });
+        };
+        const ta = field(), p = post();
+        if (!ta || !p) return;
+        // Somebody else changed this title and the notice is still open: their text is not ours to remove unseen.
+        if (_calTextChoiceOpen(pid, 'youtube_title')) { showToast('Choose which YouTube title to keep first.'); return; }
+        const engaged = _calTitleEngaged(p);
+        if (ta.value.trim() || engaged) showConfirm('Remove the YouTube title?', engaged ? 'Its text and its review status will be removed from this post.' : 'Its text will be deleted from this post.', doRemove, 'Remove');
         else doRemove();
     }
     /* Per-card color tag — for grouping into batches. Four named colors plus
@@ -795,6 +870,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
         const current = _calPostPlatforms(post);
+        const _titleCould = _calTitleCardEligible(post);
         const i = current.indexOf(key);
         if (i >= 0) current.splice(i, 1); else current.push(key);
         const csv = current.join(',');
@@ -821,8 +897,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Toggling YouTube while title review is on flips whether the title
         // status pill should show — that's structural (a pill added/removed),
         // which the in-place strip tweak above can't do, so redraw the card.
-        // Also redraw when we just cleared a stranded title (its pill must go).
-        if (key === 'youtube' && (_calIsTitleReviewOn() || _titleStranded)) {
+        // Also redraw when we just cleared a stranded title (its pill must go),
+        // and when the title tab or the + that offers it comes or goes.
+        if (_titleStranded || (key === 'youtube' && _calIsTitleReviewOn()) || _titleCould !== _calTitleCardEligible(post)) {
             try { _calRenderBody({ preserveScroll: true }); } catch {}
         }
         if (_titleStranded) { try { showToast('Title review ended — YouTube removed from this card.'); } catch {} }
@@ -1582,11 +1659,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _calAltCapRemove, _calApplyBulkColor, _calCapAltTabClick, _calCapPlatPick, _calCapTabAddMenu,
         _calCapTabSwitch, _calOnAltCapInput, _calOpenColorPicker, _calSavePlatformsSelection,
-        _calSetCardColor, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, calState,
-        openCalPlatformsEditor
+        _calSetCardColor, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode,
+        _calYtTitleAdd, _calYtTitleRemove, calState, openCalPlatformsEditor
     });
 export {
-  _calAltCapDraftPlat, CAL_CONFLICT_WINDOW_MS, CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PLATFORM_BY_KEY, CAL_PREFS_KEY,
+  _calAltCapDraftPlat, _calYtTitleCanAdd, CAL_CONFLICT_WINDOW_MS, CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PLATFORM_BY_KEY, CAL_PREFS_KEY,
   CAL_SAVE_DEBOUNCE_MS, CAL_SETTINGS_DEFAULTS, _calAbandonLinkOnCalendarExit,
   _calBulkColorSwatchesHtml, _calBumpThumbRev, _calCanDragCards, _calCardStatusFilterOn, _calCapBlockHtml, _calCapSecMeta,
   _calColorTagHtml, _calLabelColorTags, _calCommentsFor, _calCommentsForView, _calCompLinked, _calCurrentMonthIso,

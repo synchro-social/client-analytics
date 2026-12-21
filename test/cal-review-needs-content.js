@@ -145,6 +145,7 @@ while ((m = re.exec(code))) {
 const EXEMPT = {
   _calClientApprove: "writes 'Approved' to every component -- an outcome, never a review request",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",
+  _calYtTitleRemove: "clears title_status to '' when the YouTube title is taken off the card; clearing is not sending",
   _calFlushCardSave: 'the transport -- it sends edits the writers above already staged and gated, and its own status line is the repair path',
   _calReviewRequestTweak: "writes 'Tweaks Needed', a rejection: the content being absent is frequently the reason for it",
   _calClientScrapClip: "writes 'N/A' to every part of a clip the client scraps -- never a review request, so no content can be missing",
@@ -417,6 +418,7 @@ const ALL_EXEMPT = {
   _sxrKasperApproveAfterTweaksComp: "writes Tweaks Needed -- the pre-clear goes to the editor first, not to a review",
   _calSaveSettings: "the settings pseudo-row; every status it writes is ''",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",
+  _calYtTitleRemove: "clears title_status to '' when the YouTube title is taken off the card; clearing is not sending",
   _sxrKasperUndoApprove: 'restores the status a component held moments ago -- gating a revert would strand an undo; the state it restores existed',
   _writeNativeSubmissionCardsToCalendar: 'creates every card at In Progress',
   _urgentAdoptRoundColumns: "copies only the *_status_at round stamps (and a newer urgent-ping marker group) from a freshly read row, and only for the status the card already shows; it never writes a status",
