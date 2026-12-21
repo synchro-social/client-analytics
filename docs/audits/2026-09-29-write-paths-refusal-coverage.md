@@ -116,6 +116,7 @@ and SMM weekly reports.
 | `160-calendar-organize-ui.js` | `_notifyClientCall` | `CLIENT_REVIEW_ALERT_URL` POST | reports | `_notifyClientCall` | The Notify client button: status, send and preview calls to client-review-alert (staff only). Recorded as client_alert. |
 | `160-calendar-organize-ui.js` | `_thumbCompareDiscoverAvailability` | `THUMBNAIL_REVISION_READ_EF_URL` POST | read |  | Reads thumbnail revisions. |
 | `160-calendar-organize-ui.js` | `_thumbCompareLoad` | `THUMBNAIL_REVISION_READ_EF_URL` POST | read |  | Reads thumbnail revisions. |
+| `160-calendar-organize-ui.js` | `_thumbRefreshNow` | `THUMBNAIL_REVISION_READ_EF_URL` POST | read |  | Asks Drive now whether the thumbnail file has a new version; changes no card field itself. |
 | `170-calendar-links-status.js` | `current` | `url` POST | read |  | Reads the editor options for the intake picker. |
 | `180-calendar-native-post-media.js` | `_calCancelCaptionJob` | `CAPTION_JOB_UPDATE_URL` POST | background |  | "Cancel" for a caption job; the page settles the job locally if it fails. |
 | `180-calendar-native-post-media.js` | `_calCapJobStart` | `CAPTION_GENERATE_EF_URL` POST | reports | `_calCapJobSettle` | Starts a caption generation on the caption-generate function (every client; the n8n fallback was removed 2026-10-16). A job that ends in error is recorded once as caption_generate, where the job settles. |
