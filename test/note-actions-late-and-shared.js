@@ -1,6 +1,6 @@
 'use strict';
 // Notes: a click that could not be saved for a while, two tabs, and a teammate changing the note meanwhile (found by the
-// independent review of OPEN_REPAIRS 840). What someone did after the click wins over a click that waited long, and the
+// independent review of OPEN_REPAIRS 841). What someone did after the click wins over a click that waited long, and the
 // person is told; the last click wins over an earlier one, whichever tab saves it; words nobody here has read are never
 // deleted; an edit waits a little for its own note and then says so.
 const assert = require('assert/strict');

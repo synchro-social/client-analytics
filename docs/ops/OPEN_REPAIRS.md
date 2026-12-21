@@ -38305,7 +38305,11 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - Cards with all three parts N/A are hidden from client links in Collaborative mode too, so clips Kasper scrapped disappear there as well.
 - Known limits: the work item's own status does not change (same as 789), and a card with neither a video nor a thumbnail work item gets the note but no Slack ping. A carousel or thumbnail-only card sends the note to its thumbnail work item.
 
-## 840. [2026-12-21 UTC, branch] Mark done, Reopen and Delete on a note are done the moment they are clicked
+## 840. [2026-12-21 UTC, branch] Scrap clip on the client's Month and Week
+
+- Follows 839. On a client's Month and Week a small bin shows when the mouse is over a card, and the box a card opens has Scrap clip at the bottom, so it works on phones too. Both use 839's question, note and save, and the card leaves Month and Week once it is scrapped. Same limits as 839: not on Scheduled, Posted or trial-version cards.
+
+## 841. [2026-12-21 UTC, branch] Mark done, Reopen and Delete on a note are done the moment they are clicked
 
 - Owner, 21 Dec 2026: a click on Mark done sometimes did nothing, or showed about ten seconds later, or had to be repeated, under a tooltip that said the notes were still loading. Entries 325, 404, 414, 431, 637, 755 to 757, 762 and 792 each closed one such moment but kept the design that causes them: the note buttons were switched off until the card's thread had been read and while one action saved, "shown as done" lived on the card object that every background refresh replaces, and a save gave up after about 2.4 seconds. Samples and SyncLinear showed nothing until the server answered.
 - New fragment `196-note-actions.js.part`. A click is written down first (one entry per note, in memory and in this browser's storage) and drawn from there on the Calendar, the review stage, Samples and SyncLinear. One worker per card saves the entries in click order, reads the thread or the card's link itself when needed, and retries for about a minute (without limit while offline). After the save the entry keeps covering the note until the copy on screen is at least as new. A closed page hands its entries to the next one, for the same person only, and drops them if the note changed since.
