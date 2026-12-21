@@ -620,18 +620,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calYtTitleAdded.delete(pid);
             _calCapTabState.set(pid, 'main');
             _calYtJobDrop(pid);
-            if (engaged) {
+            if (hadText || engaged) {
                 const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
                 // As a status pick does: note what was on screen, for the two-people check and for a refused save.
-                _calNoteEditBase(pid, 'title_status', p.title_status);
+                _calNoteEditBase(pid, 'title_status', p.title_status || '');
                 bucket._calPriorStatus = bucket._calPriorStatus || {};
-                if (!('title_status' in bucket._calPriorStatus)) bucket._calPriorStatus.title_status = p.title_status;
+                if (!('title_status' in bucket._calPriorStatus)) bucket._calPriorStatus.title_status = p.title_status || '';
                 bucket.title_status = p.title_status = '';
             }
             if (hadText || engaged) {
                 ta.value = '';
                 _calOnFieldInput(ta);
-                if (engaged && !_calSaveTimers[pid]) _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
+                if (!_calSaveTimers[pid]) _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
             }
             _calCapBlockRepaint(pid, false);
             if (hadText || engaged) _calRenderBody({ preserveScroll: true });

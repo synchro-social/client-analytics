@@ -3092,7 +3092,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const checked = CAL_CONFLICT_FIELDS.filter(f => f in edits && f in bases);
         // An edit that ends up where it started changes nothing: do not send it,
         // so it cannot put a stale copy over someone else's newer value.
-        const same = checked.filter(f => _calNormForCompare(edits[f]) === _calNormForCompare(bases[f])
+        // Taking the YouTube title off a card clears its text and its review status as one choice, so both are always
+        // compared with the server, also the one that was already empty here.
+        const pair = ['youtube_title', 'title_status'];
+        const removal = pair.every(f => edits[f] === '');
+        const same = checked.filter(f => !(removal && pair.includes(f)) && _calNormForCompare(edits[f]) === _calNormForCompare(bases[f])
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
         // Text and the platform label are one choice, including on removal.
@@ -3119,10 +3123,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)) return;
                 held.push({ field: f, mine, theirs });
             });
-            // Taking the YouTube title off a card clears its text and its review status as one choice: if somebody
-            // changed either, both wait for the answer, so their title never loses its review.
-            const pair = ['youtube_title', 'title_status'];
-            if (pair.every(f => edits[f] === '') && held.some(h => pair.includes(h.field))) {
+            // If somebody changed either, both wait for the answer, so their title never loses its review.
+            if (removal && held.some(h => pair.includes(h.field))) {
                 pair.forEach(f => {
                     if (!real.includes(f) || !(f in fresh) || held.some(h => h.field === f) || !_calNormForCompare(fresh[f])) return;
                     held.push({ field: f, mine: '', theirs: fresh[f] });

@@ -15,6 +15,7 @@ const cards = [
   { ...base, id: 'c3', name: 'Title in review', order_index: 3, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
   { ...base, id: 'c4', name: 'Has another caption', order_index: 4, caption_alt: 'Second caption', caption_alt_platform: 'linkedin' },
   { ...base, id: 'c5', name: 'Two people', order_index: 5, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
+  { ...base, id: 'c6', name: 'Not in review yet', order_index: 6, youtube_title: 'A saved title' },
 ];
 
 (async () => {
@@ -121,6 +122,17 @@ const cards = [
     await page.waitForFunction(() => !_calPendingEdits.c5 && !_calSaveInFlight.c5 && !_calSaveTimers.c5);
     const last = cards.find(c => c.id === 'c5');
     assert.deepEqual([last.youtube_title, last.title_status], ['', ''], 'keeping the removal clears the text and the review status');
+
+    // The same when this page showed no review status and somebody sent the unchanged title for review since.
+    await tab('c1').click();
+    Object.assign(cards.find(c => c.id === 'c6'), { title_status: 'Kasper Approval' });
+    const count = saves.length;
+    await tab('c6').click();
+    await x('c6').click();
+    await confirm.waitFor();
+    await confirm.click();
+    await card('c6').locator('.cal-conflict').waitFor();
+    assert(!saves.slice(count).some(s => s.post.id === 'c6'), 'nothing is cleared before the choice');
 
     // Platforms decide who can have a title, and the card follows at once.
     await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'instagram'));
