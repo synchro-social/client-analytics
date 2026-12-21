@@ -57,6 +57,7 @@ import {
   oneRowPerLetter,
   staffAllows,
   LIST_MANY_ACTION,
+  LIST_MANY_ALL,
   listManyPlan,
   likeExact,
   linkPatch,
@@ -155,65 +156,153 @@ async function assertSwitchOn(supabase: SupabaseClient, client: string): Promise
   if (!flagAllows(await readFlag(supabase), client)) throw new Refusal(403, "not_enabled");
 }
 
+/* SPEED (2026-12-21): what a list needs of its cards, read together. Each card used to ask for its own versions, card row,
+   link and switches, about seven questions a card: Kasper's queue reads every client's cards on every opening, and waited
+   about two seconds on it. Now the four switches are one read, every card's versions and card rows are two, and the links
+   one more, however many cards there are. The answers are the ones each card got before. */
+type ListFlags = { read: boolean; pages: unknown; v2: unknown; start: unknown; review: unknown };
+async function readListFlags(supabase: SupabaseClient): Promise<ListFlags> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("key,value")
+    .in("key", [FLAG_KEY, FIELDS_FLAG_KEY, START_FLAG_KEY, REVIEW_FLAG_KEY]);
+  const of = (key: string) => ((data || []) as JsonMap[]).find((r) => r.key === key)?.value;
+  // Unreadable: the caller refuses on the page switch, and the other three read as off, as each did on its own.
+  return error ? { read: false, pages: null, v2: null, start: null, review: null }
+    : { read: true, pages: of(FLAG_KEY), v2: of(FIELDS_FLAG_KEY), start: of(START_FLAG_KEY), review: of(REVIEW_FLAG_KEY) };
+}
+/* The rows of a table whose column is one of these values, asked in groups so the address stays short. An answer at the
+   platform's 1,000 row cap may be missing rows, so that group is asked again in halves: a row is never left out in silence. */
+const IN_GROUP = 80, ROW_CAP = 1000;
+async function readIn(supabase: SupabaseClient, table: string, columns: string, column: string, values: string[], refusal: string): Promise<JsonMap[]> {
+  const uniq = [...new Set(values.filter(Boolean))];
+  if (!uniq.length) return [];
+  if (uniq.length > IN_GROUP) {
+    const groups: string[][] = [];
+    for (let i = 0; i < uniq.length; i += IN_GROUP) groups.push(uniq.slice(i, i + IN_GROUP));
+    return (await Promise.all(groups.map((g) => readIn(supabase, table, columns, column, g, refusal)))).flat();
+  }
+  const { data, error } = await supabase.from(table).select(columns).in(column, uniq);
+  if (error) throw new Refusal(503, refusal);
+  const rows = (data || []) as unknown as JsonMap[];
+  if (rows.length < ROW_CAP || uniq.length === 1) return rows;
+  const half = Math.ceil(uniq.length / 2);
+  return (await Promise.all([uniq.slice(0, half), uniq.slice(half)].map((g) => readIn(supabase, table, columns, column, g, refusal)))).flat();
+}
+type Listed = { versions: Version[]; card: JsonMap; link: string };
+// A card's client, case aside (the studio may spell it otherwise; readVersionRows asks with ILIKE), and its id.
+const listedKey = (client: unknown, postId: unknown) => clean(client, 80).toLowerCase() + "|" + clean(postId, 120);
+/* rows: switch rows of any number of clients. A card whose row is gone is left out, as before; a read that failed refuses
+   the whole list (the page keeps what it holds and asks again), so a card never looks like an ordinary one by accident. */
+async function readListed(supabase: SupabaseClient, rows: JsonMap[], flags: ListFlags): Promise<Map<string, Listed>> {
+  const ids = rows.map((r) => clean(r.post_id, 120));
+  const [versionRows, cardRows] = await Promise.all([
+    readIn(supabase, "studio_trial_versions", "*", "post_id", ids, "versions_unreadable"),
+    readIn(supabase, "calendar_posts", CARD_COLUMNS, "id", ids, "card_unreadable"),
+  ]);
+  const cards = new Map(cardRows.map((c) => [listedKey(c.client, c.id), c]));
+  const wanted = rows.map((sw) => cards.get(listedKey(sw.client, sw.post_id))).filter(Boolean) as JsonMap[];
+  const fileUrls = new Map((await readIn(supabase, "deliverables", "id,file_url", "id", wanted.map((c) => clean(c.video_deliverable_id, 80)), "deliverable_unreadable"))
+    .map((d) => [String(d.id), clean(d.file_url, 2048)]));
+  const versionsOf = new Map<string, Version[]>();
+  for (const v of versionRows as Version[]) {
+    const key = listedKey(v.client, v.post_id), list = versionsOf.get(key);
+    if (list) list.push(v); else versionsOf.set(key, [v]);
+  }
+  const out = new Map<string, Listed>();
+  for (const sw of rows) {
+    const key = listedKey(sw.client, sw.post_id), card = cards.get(key);
+    if (!card) continue;
+    const mine = versionRowsOf(versionsOf.get(key) || [], flagAllows(flags.review, clean(sw.client, 80)), sw.card_letter);
+    out.set(key, { versions: settleWinner(mine, sw.winner_letter) as Version[], card,
+      link: fileUrls.get(clean(card.video_deliverable_id, 80)) || clean(card.asset_url, 2048) });
+  }
+  return out;
+}
+
 /* Every card of one client whose switch is on (rows: its trial_reel_cards rows with enabled = true), as the list
-   answers it. The cards are read side by side; a card that cannot be read is left out, as before. */
-async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap[], who: Principal, readonly = false): Promise<JsonMap> {
-  const flagOn = begun(v2FlagOn(supabase, client));
-  const startOn = begun(v2StartOn(supabase, client));
+   answers it, from what readListed read. The writes a read may make (the rules, the link's copy, the start) still go one
+   card at a time, side by side. */
+async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap[], who: Principal, flags: ListFlags, read: Map<string, Listed>, readonly = false): Promise<JsonMap> {
+  const flagOn = Promise.resolve(flagAllows(flags.v2, client));
+  const start = flagAllows(flags.start, client), startOn = Promise.resolve(start);
   const listed = await Promise.all(rows.map(async (sw) => {
     const id = clean(sw.post_id, 120);
-    const versionsP = begun(readVersions(supabase, client, id, sw.winner_letter));
-    const card = await readCard(supabase, client, id).catch(() => null);
-    if (!card) return null;
-    const [first, link] = await Promise.all([versionsP, mainLink(supabase, card)]);
+    const got = read.get(listedKey(sw.client, id));
+    if (!got) return null;
+    const { versions: first, card, link } = got;
     // A readonly list (Production's, plan 3.5, round 9 M5) writes nothing at all: no decision, heal or start.
-    const read = readonly ? first : await decideIfDue(supabase, client, id, sw, first, card, link, flagOn);
-    if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(read, { client: who.kind === "client", link, card, sw, startOn: await startOn }) }] as const;
-    if (who.kind === "staff" && !V2.swapPending(sw)) await healMain(supabase, client, id, read, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
+    if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(first, { client: who.kind === "client", link, card, sw, startOn: start }) }] as const;
+    const now = await decideIfDue(supabase, client, id, sw, first, card, link, flagOn);
+    if (who.kind === "staff" && !V2.swapPending(sw)) await healMain(supabase, client, id, now, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
     // The Posted auto-start is the v1 rule (3.4): a v2 trial starts only by Start trial or the morning rule (step 4).
-    const { versions, winner } = isV2(sw) ? { versions: await startIfMorning(supabase, client, id, read, card, sw, link, startOn), winner: sw.winner_letter }
-      : await startIfPosted(supabase, client, id, read, card, who, sw.winner_letter, link);
+    const { versions, winner } = isV2(sw) ? { versions: await startIfMorning(supabase, client, id, now, card, sw, link, startOn), winner: sw.winner_letter }
+      : await startIfPosted(supabase, client, id, now, card, who, sw.winner_letter, link);
     return [id, { enabled: true, winner_letter: winner || null,
-      ...shapeFor(versions, { client: who.kind === "client", link, card, sw, startOn: await startOn }) }] as const;
+      ...shapeFor(versions, { client: who.kind === "client", link, card, sw, startOn: start }) }] as const;
   }));
   const cards: JsonMap = {};
   for (const entry of listed) if (entry) cards[entry[0]] = entry[1];
   return cards;
 }
 
+/* The switch rows of the cards on trial, for these clients or (null) for every client, past the platform's row cap. */
+async function readSwitchRows(supabase: SupabaseClient, clients: string[] | null): Promise<JsonMap[]> {
+  const rows: JsonMap[] = [];
+  for (let from = 0; ; from += ROW_CAP) {
+    let q = supabase.from("trial_reel_cards").select("*").eq("enabled", true);
+    if (clients) q = q.in("client", clients);
+    const { data, error } = await q.order("client", { ascending: true }).order("post_id", { ascending: true }).range(from, from + ROW_CAP - 1);
+    if (error) throw new Refusal(503, "switch_row_unreadable");
+    rows.push(...((data || []) as JsonMap[]));
+    if (!data || data.length < ROW_CAP) return rows;
+  }
+}
+
 /* list_many (OPEN_REPAIRS 631): the lists of many clients in one request, for Kasper's queue and the staff pages that
    read every client. Staff key only (the same shared auth; a staff key is not tied to one client). The page switch is
    read once and checked per client exactly as a single list does: a client it leaves out is not read and not in the
    answer. One query for the switch rows of every client asked, then each client as a single list answers it. A
-   function from before this answers 400 unknown_action, and the page then asks one client at a time. */
+   function from before this answers 400 unknown_action, and the page then asks one client at a time.
+   clients: "all" (2026-12-21) asks for every client that has a card on trial, and only those are in the answer, marked
+   all: true. Kasper's queue asks it while the page is still loading, before the page knows its client list; a function
+   from before answers 400 invalid_clients and the page names its clients as before. */
 async function listMany(supabase: SupabaseClient, req: Request, body: JsonMap): Promise<Response> {
+  const all = body.clients === LIST_MANY_ALL;
   const requested = Array.isArray(body.clients) ? (body.clients as unknown[]).map((c) => normalizeBrowserWriteClient(c)) : null;
-  const first = requested && requested.find(Boolean);
+  const first = all ? LIST_MANY_ALL : requested && requested.find(Boolean);
   if (!first) throw new Refusal(400, "invalid_clients");
-  const flagP = begun(readFlag(supabase));
+  const flagsP = begun(readListFlags(supabase));
   const principal = await principalFor(supabase, req, first, LIST_MANY_ACTION);
   if (principal.kind !== "staff") throw new Refusal(403, "staff_only");
   if (!staffAllows(principal.role, LIST_MANY_ACTION)) throw new Refusal(403, "role_not_allowed");
-  const plan = listManyPlan(requested, await flagP);
-  if (plan.error) throw new Refusal(400, plan.error);
-  const allowed = plan.clients as string[];
+  const everyP = all ? begun(readSwitchRows(supabase, null)) : null;
+  const flags = await flagsP;
+  if (!flags.read) throw new Refusal(503, "switch_unreadable");
+  const readonly = body.readonly === true;
   const clients: JsonMap = {};
-  if (!allowed.length) return json({ ok: true, clients });
-  const { data: rows, error } = await supabase.from("trial_reel_cards").select("*").in("client", allowed).eq("enabled", true);
-  if (error) throw new Refusal(503, "switch_row_unreadable");
+  let rows: JsonMap[], allowed: string[];
+  if (everyP) {
+    rows = await everyP;
+    allowed = [...new Set(rows.map((r) => clean(r.client, 80).toLowerCase()))].filter((slug) => flagAllows(flags.pages, slug));
+  } else {
+    const plan = listManyPlan(requested, flags.pages);
+    if (plan.error) throw new Refusal(400, plan.error);
+    allowed = plan.clients as string[];
+    if (!allowed.length) return json({ ok: true, clients });
+    rows = await readSwitchRows(supabase, allowed);
+  }
   const byClient: Record<string, JsonMap[]> = {};
   for (const slug of allowed) byClient[slug] = [];
-  for (const row of (rows || []) as JsonMap[]) {
+  for (const row of rows) {
     const slug = clean(row.client, 80).toLowerCase();
     if (byClient[slug]) byClient[slug].push(row);
   }
-  const readonly = body.readonly === true;
-  const answers = await Promise.all(allowed.map(async (slug) => [slug, await listCards(supabase, slug, byClient[slug], principal, readonly)] as const));
+  const read = await readListed(supabase, Object.values(byClient).flat(), flags);
+  const answers = await Promise.all(allowed.map(async (slug) => [slug, await listCards(supabase, slug, byClient[slug], principal, flags, read, readonly)] as const));
   for (const [slug, cards] of answers) {
     clients[slug] = { cards };
     if (!readonly) routeLater(supabase, slug, Object.keys(cards).filter((id) => (cards[id] as JsonMap).rules === "v2"));
   }
-  return json({ ok: true, clients });
+  return json(all ? { ok: true, all: true, clients } : { ok: true, clients });
 }
 
 /* Staff key, or a client review token, through the shared auth. A client link with no token at all is let through
@@ -230,9 +319,10 @@ async function principalFor(supabase: SupabaseClient, req: Request, client: stri
   }
 }
 
+const CARD_COLUMNS = "id,client,video_status,video_status_at,graphic_status,caption_status,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta,scheduled_date";
 async function readCard(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap> {
   const { data, error } = await supabase.from("calendar_posts")
-    .select("id,client,video_status,video_status_at,graphic_status,caption_status,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
+    .select(CARD_COLUMNS)
     .eq("client", client).eq("id", postId).maybeSingle();
   if (error) throw new Refusal(503, "card_unreadable");
   if (!data) throw new Refusal(404, "card_not_found");
@@ -261,10 +351,13 @@ async function readVersionRows(supabase: SupabaseClient, client: string, postId:
     clientsReviewTrials(supabase, client),
     supabase.from("trial_reel_cards").select("card_letter").eq("post_id", postId).ilike("client", likeExact(client)).maybeSingle()]);
   if (error) throw new Refusal(503, "versions_unreadable");
-  const rows = oneRowPerLetter(((data || []) as Version[]).filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
+  return versionRowsOf((data || []) as Version[], reviewOn, cardRow && (cardRow as JsonMap).card_letter);
+}
+function versionRowsOf(data: Version[], reviewOn: boolean, cardLetter: unknown): Version[] {
+  const rows = oneRowPerLetter(data.filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
   if (reviewOn) return rows;
   // Clients do not review trials: the card's own version keeps its route, every other version skips the client step.
-  return (V2mod as unknown as { skipClientStep: (v: Version[], c: string) => Version[] }).skipClientStep(rows, clean(cardRow && (cardRow as JsonMap).card_letter, 1) || "A");
+  return (V2mod as unknown as { skipClientStep: (v: Version[], c: string) => Version[] }).skipClientStep(rows, clean(cardLetter, 1) || "A");
 }
 /* Switch trial_clients_review (Sidney, 8 Dec 2026): ON lets clients review trial versions as before. Absent or off, they
    do not: trial versions never wait on Client Approval. */
@@ -976,7 +1069,8 @@ Deno.serve(async (req: Request) => {
     const linkP = cardP ? begun(cardP.then((c) => mainLink(supabase, c))) : null;
     // Step 4's sub-switch, read with everything else so it adds no wait (only a v2 card looks at it).
     const startOnP = one ? begun(v2StartOn(supabase, client)) : null;
-    const listP = one ? null : begun(Promise.resolve(supabase.from("trial_reel_cards").select("*").eq("client", client).eq("enabled", true)));
+    const listP = one ? null : begun(readSwitchRows(supabase, [client]));
+    const listFlagsP = one ? null : begun(readListFlags(supabase));
     principal = await principalP;
     if (principal.kind === "client" && !CLIENT_ACTIONS.includes(action)) throw new Refusal(403, "staff_only");
     if (principal.kind === "staff" && !staffAllows(principal.role, action)) throw new Refusal(403, "role_not_allowed");
@@ -985,9 +1079,8 @@ Deno.serve(async (req: Request) => {
     // Every card of this client whose switch is on, in one answer (the Calendar draws them all at once). The cards
     // are read side by side; a card that cannot be read is left out, as before.
     if (action === "list") {
-      const { data: rows, error } = await listP!;
-      if (error) throw new Refusal(503, "switch_row_unreadable");
-      const cards = await listCards(supabase, client, (rows || []) as JsonMap[], principal);
+      const rows = await listP!, flags = await listFlagsP!;
+      const cards = await listCards(supabase, client, rows, principal, flags, await readListed(supabase, rows, flags));
       outcome = "ok";
       if (principal.kind === "staff") routeLater(supabase, client, Object.keys(cards).filter((id) => (cards[id] as JsonMap).rules === "v2"));
       return json({ ok: true, cards });
