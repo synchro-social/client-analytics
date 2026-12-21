@@ -79,7 +79,7 @@ const kasper = (id, parent) => note(id, { parent_id: parent, author: 'Kasper', a
   console.log('--- 3. The Review Session only offers a parent from the same card list ---');
   {
     const src = fs.readFileSync(path.join(ROOT, 'src/index/195-review-stage.js.part'), 'utf8');
-    ok(/comps\.forEach\(comp => _rsComments\(post, comp, mode, item\)\.forEach/.test(src) && /else list = mode === 'client' \? _calCommentsForView\(post, comp\) : _calCommentsFor\(post, comp\);/.test(src),
+    ok(/comps\.forEach\(comp => _rsComments\(post, comp, mode, item\)\.forEach/.test(src) && /else list = mode === 'client' \? _calCommentsForView\(post, comp\) : svNoteActsView\('calendar', post && post\.id, _calCommentsFor\(post, comp\)\);/.test(src),
       'his conversation is built from the card\'s own comment lists (_rsThread -> _rsComments -> _calCommentsFor)');
     ok(/const root = _rsRootOf\(t, new Map\(cur\.thread\.filter\(x => x\.id\)\.map\(x => \[x\.id, x\]\)\)\);/.test(src) && /S\.note\.re = \{ id: root\.id \|\| t\.id, who: _rsFirst\(t\), part: root\.part \|\| t\.part \|\| '' \};/.test(src),
       'the parent is a message of that conversation, and the reply goes on its root\'s part (the same list)');

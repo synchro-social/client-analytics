@@ -56,31 +56,13 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       'SyncLinear: text still follows into a reply on a thread of its own audience');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
-  // --- 2. SyncLinear: a second click on the same Resolve is ignored, not an error ----
-  try {
-    const env = { writes: 0, state: { lifecycleKey: '', lifecycleRequestId: '', error: '' } };
-    let answer;
-    const click = new Function('env', 'pending', `
-      const _prodIssue = id => ({ id });
-      const _prodComments = { find: () => ({ id: 'c1', version: 1, row_updated_at: 'T' }), adopt: () => {}, refresh: () => {} };
-      const _prodCommentDraftFor = () => env.state;
-      const _prodWriteRequestId = () => 'req';
-      let first = true;
-      const _prodGatewayWrite = () => { env.writes++; if (first) { first = false; return pending; } return Promise.resolve(null); };
-      const _prodRender = () => {};
-      const _writeUiRecordFailure = () => {}, _prodWriteErrorText = () => 'refused';
-      ${lift('_prodCommentLifecycle')}
-      return () => _prodCommentLifecycle('d1', 'c1', 'resolve');
-    `)(env, new Promise(resolve => { answer = resolve; }));
-    click(); click();
-    await tick();
-    ok(env.writes === 1, 'SyncLinear: a double click on Resolve sends one request');
-    answer({ comment: { id: 'c1' } });
-    await tick(); await tick();
-    ok(env.state.error === '', 'SyncLinear: and leaves no "was not sent" message beside a thread that was resolved');
-    click();
-    ok(env.writes === 2, 'SyncLinear: once it has answered the button works again');
-  } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
+  // --- 2. SyncLinear: a second click on Resolve while the first is saving is one more wish, not an error ----
+  // Which wish wins, one save at a time, is proven on the note actions both use (cal-mark-done-shows-at-once,
+  // samples-notes-lifecycle-busy). Here: the click no longer has a "busy" refusal or message of its own.
+  {
+    const body = lift('_prodCommentLifecycle');
+    ok(/svNoteAct\('prod', /.test(body) && !/lifecycleKey|still saving|was not sent/.test(body), 'SyncLinear: a double click on Resolve is taken, with no "was not sent" message');
+  }
 
   // --- 3. Instagram: "Post For Me did not accept it" shows the reason but keeps the attempt
   try {
