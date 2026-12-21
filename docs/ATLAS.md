@@ -270,6 +270,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A preview lists exactly what will be created, for example "Video 3 — name" and "Thumbnail 3 — name".
   - **Tab** and **Shift+Tab** stay inside the window. After creating a post, press **Enter** on **OK** to edit the new title. A question with a choice starts on **Cancel**.
   - **Create post** makes the work items in Production and then the calendar card. The form stays locked while that happens. Pressing twice sends one request. The new cards appear together. If only some cards were saved, those cards still appear. Retrying the same request finishes the remaining cards.
+  - **If the batch changed while the window was open** (for example you added another post or a thumbnail in a second tab), **Create post** updates the window and sends your post by itself. It stops and creates nothing when a post with the same name is already in the batch, when another post was added and yours has no name, or when the batch was renamed or changed. Read the message, then press **Create post** again if you still want it. If the batch is closed or cannot take the post, choose another one or start a new batch.
 - **Switch:** the dialog is used for clients on the `write_ui_reroute_clients` list (38 clients live). For any other client, Create Post just adds a blank card (unconfirmed which clients are outside the list). `editor_suggest_last` (one staff member listed) puts named editors last in the suggestion order.
 
 #### The post card: every field and button
