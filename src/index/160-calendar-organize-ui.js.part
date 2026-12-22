@@ -45,7 +45,7 @@ import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calClientAsked, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -3520,6 +3520,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         return CAL_COMPONENTS.every(c => _CAL_CLIENT_READY_STATES.has(_calNormStatus(p[c + '_status'] || 'In Progress')));
     }
     function _calClientCompPillsHtml(p) {
+        p = _calClientAsked(p);
         // In the client view, Collaborative mode gates whether the in-progress
         // status of a component is visible. Finished components (Approved /
         // Scheduled / Posted) are ALWAYS shown — the client should be able to

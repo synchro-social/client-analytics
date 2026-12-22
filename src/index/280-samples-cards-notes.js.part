@@ -7,7 +7,7 @@ import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, s
 import { _prodCrosswalkInFlight,
   _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
   _writeUiAdoptReplayStatus, _writeUiAppendRepairRef, _writeUiBindRepairAck,
-  _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
+  _writeUiCompleteSourceRepairRefs, _writeUiOnlineFirst, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiGatewayPost, _writeUiIntentId, _writeUiLegacyItemOwnedBy, _writeUiLegacyResumeOwner,
   _writeUiLegacyResumeOwnerCurrent, _writeUiLegacyResumeOwnerKey, _writeUiLegacyRetainFrom,
   _writeUiMergeCommittedBatch, _writeUiNativeId, _writeUiNativeStatus, _writeUiPrimeRerouteFlag,
@@ -53,7 +53,7 @@ import {
   _sxrClientCompPillsHtml, _sxrDeriveThumbInfo, _sxrEnabled, _sxrEsc, _sxrEscAttr,
   _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg, _sxrLastNetworkLoadAt, _sxrLoadPrefs,
   _sxrLoaderHtml, _sxrMigrateShape, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu,
-  _sxrParkEditsForClient, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
+  _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
   _sxrSaveInFlight, _sxrSavePrefs, _sxrSaveTimers, _sxrUpdateCardStatusDisplay,
   _sxrUpsertFetchPinned, archiveSxrCard, computeSampleOverallStatus, loadSxrCards,
   renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState
@@ -1376,6 +1376,7 @@ import {
     function _sxrReviewRequestTweak(pid, comp) {
         const initialPost = sxrState.posts.find(p => p.id === pid);
         if (!initialPost) return;
+        const slugAtStart = sxrClientSlug(sxrState.client), hereStill = () => sxrClientSlug(sxrState.client) === slugAtStart;
         const key = pid + '|' + comp;
         const rawDraft = String(_sxrReviewState.drafts[key] || '');
         const body = rawDraft.trim();
@@ -1537,8 +1538,10 @@ import {
                         round: newComment.round,
                         repairEdits: Object.assign({}, repairEdits),
                         reserveStatusIntent: { status: post[comp + '_status'] },
+                        waitOnline: _isClientLink ? false : hereStill,
                         deferLegacyUntilSourceSave: true
                     });
+                if (!_isClientLink && !(acknowledgement && acknowledgement.native_committed)) await _writeUiOnlineFirst(hereStill).catch(error => { if (hereStill()) throw error; });
                 const deferredLegacyComment =
                     !!(acknowledgement && acknowledgement.deferred_until_source_save);
                 deferredLegacyAttempt = deferredLegacyComment;
@@ -1578,6 +1581,8 @@ import {
                     committedBatch._writeUiPinnedSourceTransport =
                         _writeUiLegacyPinnedSourceTransport('sxr', deferredLegacyOutboxIds);
                 }
+                // Behind another save of this card the request keeps its own words: that save, ending on another client, parks what is left without them.
+                while (_sxrSaveInFlight[pid]) await _sxrSaveInFlight[pid];
                 const pending = _sxrPendingEdits[pid] || (_sxrPendingEdits[pid] = {});
                 _writeUiMergeCommittedBatch(pending, committedBatch);
                 /* Skip this save's own status push ONLY for a part with no work item.
@@ -1590,6 +1595,12 @@ import {
                    OPEN_REPAIRS 429. A linked part now always pushes its status to the
                    gateway, which either moves the work item or refuses out loud. */
                 if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _sxrNoLinearPush.add(pid + '|' + comp);
+                /* Another client was opened meanwhile. Saved from here this card would be written under that one, as a blank
+                   card. It is kept for its own client, said out loud, and saved when that client is open again. */
+                if (!_isClientLink && _sxrParkRequestIfAway(slugAtStart, pid, {
+                    comp, comment: newComment, serverId: String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || ''),
+                    was: previousFields[comp + '_status'], statusKeys: Object.keys(repairEdits).filter(k => !/_tweaks$/.test(k))
+                })) return { state: 'parked' };
                 await _sxrFlushCardSave(pid);
                 return {
                     state: 'saved',
@@ -1601,6 +1612,7 @@ import {
             }
         )).then(async outcome => {
             _sxrReviewState.saving[key] = false;
+            if (outcome && outcome.state === 'parked') { if (deferredLegacyOutboxIds.length) _writeUiScheduleDeferredLegacyTweak('sxr'); return; }
             const current = sxrState.posts.find(p => p.id === pid)
                 || (action && action.post)
                 || initialPost;
