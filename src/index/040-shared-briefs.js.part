@@ -1789,7 +1789,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             // Leave the overview, its cache and the normal merge below alone. Never release
             // this early from a saved fallback, a client link or an empty response.
             if (!clientEntryRun && staff && Array.isArray(staff.clients) && typeof window !== 'undefined'
-                && (!window.__svAlfredBoard || window.__svRocioBoard)
+                && (!window.__svAlfredBoard || window.__svPartBoard)
                 && window.matchMedia?.('(min-width: 1024px)').matches
                 && (currentNav === 'kasper' || document.documentElement.classList.contains('sv-kboot'))) {
                 const names = staff.clients.map(row => String(row?.client_name || '').trim()).filter(Boolean);

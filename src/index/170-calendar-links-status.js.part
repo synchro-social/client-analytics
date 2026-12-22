@@ -39,7 +39,7 @@ import {
   _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
-  _calThumbIconHtml, _calTitleRowHtml, onCalMonthFilterChange
+  _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
 } from './160-calendar-organize-ui.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
 import {
@@ -466,17 +466,27 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            stops holding the whole card's status down. */
         const _menuBlocked = {};
         let _menuAlfred = false;
+        const item = s => {
+            const blocked = _menuBlocked[s];
+            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
+        };
+        // The first look at a calendar may not know yet whose video this is: Video Review then joins at the end of the
+        // open menu, so nothing moves under the pointer.
+        const bot = which === 'video' && _calVideoIsBots(post, () => {
+            if (!menu.isConnected || !_calOpenStatusMenu || _calOpenStatusMenu.el !== menu) return;
+            const reason = _calReviewBlockReason(post, which, 'Video Review');
+            if (reason) _menuBlocked['Video Review'] = reason;
+            [...menu.querySelectorAll('.cal-fld-status-item')].pop().insertAdjacentHTML('afterend', item('Video Review'));
+        });
+        const list = svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which, bot);
         if (which) {
-            for (const s of svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which)) {
+            for (const s of list) {
                 const reason = _calReviewBlockReason(post, which, s);
                 if (reason && !_calIsAlfredBlock(reason)) _menuBlocked[s] = reason;
                 else if (reason) _menuAlfred = true;
             }
         }
-        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which).map(s => {
-            const blocked = _menuBlocked[s];
-            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
-        }).join('')
+        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + list.map(item).join('')
             + (Object.keys(_menuBlocked).length
                 ? `<div class="cal-fld-status-note">${_calEsc(_calMenuBlockedNote(which))}</div>`
                 : (_menuAlfred ? '<div class="cal-fld-status-note">Alfred reviews this first. You can still send it to Kasper if it cannot wait.</div>' : ''));
@@ -718,7 +728,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        deliberately: blocking Approved/Scheduled/Posted would break bulk edits on
        legacy cards that were completed before the calendar carried media at all,
        which is a real workflow, not a hypothetical. */
-    const CAL_REVIEW_STATUSES = new Set(['Rocio Approval', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
+    const CAL_REVIEW_STATUSES = new Set(['Rocio Approval', 'Video Review', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
     function _calStatusNeedsContent(status) {
         return CAL_REVIEW_STATUSES.has(_calNormStatus(status || ''));
     }

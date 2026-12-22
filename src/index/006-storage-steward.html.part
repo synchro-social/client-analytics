@@ -26,7 +26,7 @@
             'syncview_today_paint_v1': 1, 'sv.tplCache.v1': 1, 'syncview_templatesCache_v1': 1,
             'syncview_tabSummaryCache_v2': 1, 'syncview_kasper_filming_v3': 1, 'syncview_tiktokQueueCache_v1': 1,
             'syncview_workload_v2': 1, 'syncview_workloadBoardCache_v2': 1, 'syncview_linearIssuesCache_v1': 1,
-            'syncview_kasper_review_cache_v1': 1, 'syncview_kasper_review_cache_v1_alfred': 1, 'syncview_kasper_review_cache_v1_rocio': 1, 'syncview_filmingPlansCache_v1': 1, 'sv_crm_cache_v1': 1,
+            'syncview_kasper_review_cache_v1': 1, 'syncview_kasper_review_cache_v1_alfred': 1, 'syncview_kasper_review_cache_v1_rocio': 1, 'syncview_kasper_review_cache_v1_video': 1, 'syncview_filmingPlansCache_v1': 1, 'sv_crm_cache_v1': 1,
             'syncview_smmWeeklyReportsCache_v1': 1, 'syncview_kasper_editors_v3': 1
         };
         var PREFIX = ['syncview_calCache_v2:', 'syncview_calCache_v1:', 'syncview_samplesCache_v1:',
@@ -70,7 +70,7 @@
         // list before its next visit. Keep today's lists through routine trimming. They still
         // give way to a real quota failure, after other rebuildable copies. Protect unsent work.
         function boardPriority(k, v) {
-            if (!/^syncview_kasper_review_cache_v1(?:_rocio)?$/.test(k)) return 0;
+            if (!/^syncview_kasper_review_cache_v1(?:_rocio|_video)?$/.test(k)) return 0;
             try {
                 var saved = JSON.parse(v);
                 if (!saved || !Array.isArray(saved.items)) return 0;

@@ -1,6 +1,6 @@
 // edit-bot-wake: wakes the Claude edit bot once when a video card is assigned to Editor Bot (AI editor lane, 5 Dec 2026).
 // Rules: logic.mjs. Called only by the database trigger zzz_edit_bot_wake (migration 20261205040000) with the vault key
-// in X-Edit-Bot-Wake-Key and { deliverable_id, reason? } (reason "tweaks" since 17 Dec 2026). One POST to the routine, never retried (the routine has no duplicate
+// in X-Edit-Bot-Wake-Key and { deliverable_id, reason? } (reason "tweaks" since 17 Dec 2026, "todo" since 22 Dec 2026). One POST to the routine, never retried (the routine has no duplicate
 // guard); skipped quietly when the secrets are unset; a 429 is logged as the daily cap.
 // { reason: "answers" } (every 10 minutes, migration 20261222040000): wakes the bot once when a person answered its question.
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Optional: CLAUDE_EDIT_BOT_URL, CLAUDE_EDIT_BOT_TOKEN,

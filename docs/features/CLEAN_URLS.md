@@ -32,6 +32,8 @@ and docs never break.
 | `/sample-reviews/<client>/<card>` | `#sample-reviews/...`, `#samples...` |
 | `/smm-weekly-report`, `/smm-weekly-reports?week=...` | `#smm-weekly-report(s)...` |
 | `/kasper`, `/kasper/<sub>` | `?Kasper=1`, `#kasper/...` |
+| `/graphics_review` | `?board=graphics#kasper`, `?board=rocio#kasper`, `/rocio` (rewritten) |
+| `/video_review` | `?board=video#kasper` |
 | `/onboarding` | Kasper > Onboarding |
 | `/onboarding/<client>` | `?onboarding_view=<client>` |
 | `/client-credentials` | Kasper > Client Credentials |

@@ -962,7 +962,8 @@ jobs:
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           [night] The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
-          Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM|node test/rocio-board-browser.js
+          The graphics board lists only graphics at Rocio Approval, the video board only videos at Video Review; Approve hands them to the SMM|node test/rocio-board-browser.js
+          Video Review is on the Calendar status menu only for the edit bot's videos|node test/video-review-menu-browser.js
           Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
           An SMM's change request survives another client opened right after it, and a dropped connection (OPEN_REPAIRS 863)|node test/change-request-client-switch-browser.js
           Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js

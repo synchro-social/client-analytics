@@ -13,22 +13,31 @@
        touched. Must never throw and never log. */
     (function () {
         // The Alfred review board is Kasper's Review Session address with ?board=alfred (it lists only the cards waiting
-        // at Alfred Review); ?board=rocio is the same page for the graphic parts waiting at Rocio Approval. Read once, before anything else, so every later read agrees.
+        // at Alfred Review). Two more boards are the same page for ONE part of a card, each at its own address (Sidney, 2026-12-22):
+        //   /graphics_review  the graphic parts at Rocio Approval (?board=graphics inside; /rocio and ?board=rocio, its old addresses, still open it)
+        //   /video_review     the edit bot's videos at Video Review (?board=video inside)
+        // Read once, before anything else, so every later read agrees.
         try {
-            // Rocio's board has its own address, /rocio (Sidney, 2026-12-17); the old kasper?board=rocio still opens it.
-            window.__svRocioBoard = /(^|[?&])board=rocio(&|$)/.test(location.search) || /^\/rocio\/?$/.test(location.pathname)
-                || (/(^|[?&])sv_path=%2Frocio(&|$)/i.test(location.search));
-            // Her page is the board alone: no SyncView bar (020 html.sv-rocio-board).
-            if (window.__svRocioBoard) document.documentElement.classList.add('sv-rocio-board');
-            window.__svAlfredBoard = window.__svRocioBoard || /(^|[?&])board=alfred(&|$)/.test(location.search);   // both side boards share the Review Session page
-            window.__svBoardAt = function () { return window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review'; };   // the status a part waits at on a side board
-            window.__svBoardWho = function () { return window.__svRocioBoard ? 'Rocio' : 'Alfred'; };
-            window.__svBoardNext = function () { return window.__svRocioBoard ? 'SMM' : 'Kasper'; };   // who gets the part after an approve
+            var PARTS = {
+                graphic: { at: 'Rocio Approval', who: 'Rocio', next: 'SMM', nextStatus: 'For SMM Approval' },
+                video: { at: 'Video Review', who: 'Video Review', next: 'SMM', nextStatus: 'For SMM Approval' }
+            };
+            var asked = (/[?&]board=(graphics|rocio|video)(?:&|$)/.exec(location.search) || /^\/(graphics_review|rocio|video_review)\/?$/.exec(location.pathname)
+                || /[?&]sv_path=%2F(graphics_review|rocio|video_review)(?:%2F)?(?:&|$)/i.exec(location.search) || [])[1] || '';
+            window.__svPartBoard = !asked ? '' : asked.indexOf('video') === 0 ? 'video' : 'graphic';   // the one part this board is about
+            // Such a page is the board alone: no SyncView bar on a phone (020 html.sv-part-board).
+            if (window.__svPartBoard) document.documentElement.classList.add('sv-part-board', 'sv-part-' + window.__svPartBoard);
+            window.__svAlfredBoard = !!window.__svPartBoard || /(^|[?&])board=alfred(&|$)/.test(location.search);   // every side board shares the Review Session page
+            var side = PARTS[window.__svPartBoard] || { at: 'Alfred Review', who: 'Alfred', next: 'Kasper', nextStatus: 'Kasper Approval' };
+            window.__svBoardAt = function () { return side.at; };   // the status a part waits at on a side board
+            window.__svBoardWho = function () { return side.who; };   // the name its notes carry
+            window.__svBoardNext = function () { return side.next; };   // who gets the part after an approve
+            window.__svBoardNextStatus = function () { return side.nextStatus; };   // and the status it takes then: the one place that says so
             // The cards that can be on this board: a part at one of its statuses, however that is spelled (or the card
             // itself, on an old card with no part statuses). One text for the early read (005) and the board's own (330),
             // and the same question of one card, for a change heard live (321).
             window.__svQueueAt = function () { return window.__svAlfredBoard ? [window.__svBoardAt()] : ['Kasper Approval', 'Tweaks Needed']; };
-            window.__svQueueParts = function () { return window.__svRocioBoard ? ['graphic_status', 'status'] : ['video_status', 'graphic_status', 'caption_status', 'title_status', 'status']; };
+            window.__svQueueParts = function () { return window.__svPartBoard ? [window.__svPartBoard + '_status', 'status'] : ['video_status', 'graphic_status', 'caption_status', 'title_status', 'status']; };
             window.__svQueueWhere = function () {
                 return 'or=(' + window.__svQueueParts().map(function (part) {
                     return window.__svQueueAt().map(function (status) { return part + '.ilike.*' + encodeURIComponent(status) + '*'; }).join(',');
@@ -57,7 +66,7 @@
         for (var k in SIMPLE) LEGACY[SIMPLE[k]] = k;
         // Top-level pages. The host serves this page at each of them (the rules in
         // _redirects); each also keeps a stub file for a host that reads no rules.
-        var TOP = ['synclinear', 'intake', 'onboarding', 'rocio'].concat(Object.keys(SIMPLE));
+        var TOP = ['synclinear', 'intake', 'onboarding', 'rocio', 'graphics_review', 'video_review'].concat(Object.keys(SIMPLE));
         var enc = encodeURIComponent;
         function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
         function qs(q) { var s = q.toString(); return s ? '?' + s : ''; }
@@ -91,7 +100,8 @@
                 if (new URLSearchParams(search || '').get('Kasper') === '1') return '/kasper' + qs(q);
                 return '/' + qs(q);
             }
-            if (head === 'kasper' && q.get('board') === 'rocio') { q.delete('board'); return '/rocio' + qs(q); }
+            var board = head === 'kasper' ? q.get('board') : '';
+            if (board === 'graphics' || board === 'rocio' || board === 'video') { q.delete('board'); return (board === 'video' ? '/video_review' : '/graphics_review') + qs(q); }
             if (head === 'samples') return '/' + ['sample-reviews'].concat(seg.slice(1)).join('/') + qs(q);
             if (head === 'staff-onboarding') return '/onboarding' + qs(q);
             if (!Object.prototype.hasOwnProperty.call(LEGACY, head)) return null;
@@ -115,8 +125,9 @@
                 q.forEach(function (v, key) { if (!q2.has(key)) q2.set(key, v); });
                 return { search: qs(q2), hash: '#production' };
             }
-            if (head === 'rocio' && seg.length === 1) {
-                var qr = new URLSearchParams(); qr.set('board', 'rocio');
+            // /rocio is the graphics board's old address: it opens it, and the address bar then says /graphics_review.
+            if ((head === 'graphics_review' || head === 'rocio' || head === 'video_review') && seg.length === 1) {
+                var qr = new URLSearchParams(); qr.set('board', head === 'video_review' ? 'video' : 'graphics');
                 q.forEach(function (v, key) { if (key !== 'board') qr.set(key, v); });
                 return { search: qs(qr), hash: '#kasper' };
             }
@@ -232,7 +243,10 @@
                 // through to Home with no notice. The value is already decoded and is
                 // only ever used as a path.
                 if (!/^\/(?!\/)[A-Za-z0-9._~%&\/-]*$/.test(p0) || !toLegacy(p0, '')) p0 = '/';
+                if (/^\/rocio\/?$/.test(p0)) p0 = '/graphics_review';
                 origReplace.call(history, history.state, '', p0 + qs(q0) + location.hash);
+            } else if (/^\/rocio\/?$/.test(location.pathname)) {
+                origReplace.call(history, history.state, '', '/graphics_review' + location.search + location.hash);
             } else if (APP === '/' && (location.pathname === '/' || location.pathname === '/index.html')) {
                 // An old address opened directly: show it at its clean path.
                 var c0 = toClean(location.search, location.hash);

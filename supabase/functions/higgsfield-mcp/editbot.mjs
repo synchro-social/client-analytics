@@ -18,6 +18,8 @@
 export const EDITOR_BOT_ID = "88bafe14-3567-47f0-97f0-bf1e2ea4fdb1";
 export const LOCK_MS = 2 * 60 * 60 * 1000;
 export const EDIT_OPEN = ["tweak", "todo", "in_progress"];
+// Where a handed-in video waits: the board /video_review (Sidney, 22 Dec 2026). The calendar card says "Video Review".
+export const HANDED_IN = "video_review";
 export const BOT_LABEL = "Edit Bot";
 export const ASK_WAIT_MS = 5 * 60 * 1000;
 export const ASK_TEXT = "This video came back to me with no note, so I have not changed anything. What should I change? Reply here, or add a tweak note on the card in SyncView, and I will pick it up on my next check.";
@@ -103,7 +105,7 @@ export async function editBotFinish(deps, a) {
   if (!link) return { ok: false, error: "Give frame_url: the Frame.io link of this one file." };
   const release = () => deps.takeLock(d.id, { ...lock, beat_at: iso(deps.now()), released_at: iso(deps.now()) }, lock);
   // An earlier finish of this run moved the work item but could not write the card: only that last step is left.
-  const resume = d.status === "smm_approval" && !!lock.handing_in && clean(d.file_url) === lock.handing_in && lock.handing_in === link;
+  const resume = d.status === HANDED_IN && !!lock.handing_in && clean(d.file_url) === lock.handing_in && lock.handing_in === link;
   if (!resume && !["in_progress", "tweak"].includes(d.status)) {
     await release();
     return { ok: true, finished: false, moved_on: true, status: d.status, message: `A person moved the card to "${d.status}" while you worked, so its status and link were left alone. Say on the card what you uploaded.` };
@@ -118,13 +120,13 @@ export async function editBotFinish(deps, a) {
   const held = { ...lock, beat_at: iso(deps.now()), handing_in: link };
   if (!(await deps.takeLock(d.id, held, lock))) return { ok: false, lost: true, error: "Another run took the card over. Nothing was changed." };
   lock = held;
-  const got = resume || await deps.setItem(d.id, [d.status], { status: "smm_approval", file_url: link });
+  const got = resume || await deps.setItem(d.id, [d.status], { status: HANDED_IN, file_url: link });
   if (!got) return { ok: false, error: "The card changed while it was being handed in. Nothing was moved. Call edit_bot_finish again." };
   // Only the link. The database trigger zzz_native_calendar_status_project carries the work item's status to the card's video
   // status and works out the card's overall status from all its parts, so writing either here could only make it wrong.
   if (d.card_id) await deps.setCard(d.card_id, { asset_url: link });
   await release();
-  const out = { ok: true, finished: true, status: "smm_approval", frame_url: link };
+  const out = { ok: true, finished: true, status: HANDED_IN, frame_url: link };
   const note = clean(a.note);
   if (!note) return out;
   // The video is handed in either way: a note that will not save is reported, never a reason to undo or repeat the hand-in.

@@ -40,7 +40,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const f1 = await finish(w, 'b', c.run_id);
   ok(!f1.ok && f1.new_notes.length === 1 && w.cards.pb.asset_url === 'https://f.io/old' && w.items.b.status === 'tweak', 'finish hands back the new note first and writes nothing');
   const f2 = await finish(w, 'b', c.run_id);
-  ok(f2.finished && w.items.b.status === 'smm_approval' && w.items.b.file_url === url && w.cards.pb.asset_url === url, 'the second finish hands it in on the item and the card');
+  ok(f2.finished && w.items.b.status === 'video_review' && w.items.b.file_url === url && w.cards.pb.asset_url === url, 'the second finish hands it in on the item and the card');
   ok(w.cards.pb.status === 'Tweaks Needed' && !('video_status' in w.cards.pb), 'a card whose thumbnail is still in Tweaks Needed keeps its overall status: the database works statuses out');
   ok((await finish(w, 'b', c.run_id)).lost === true, 'a finished run cannot write again');
   w.items.b.status = 'tweak';
@@ -53,7 +53,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(fn.finished && fn.note_saved && said.length === 1 && said[0][1] === '[Edit Bot] Music lowered', 'finish leaves the note on the card, with the bot\'s label');
   w = world(); cn = await claim(w, 'a'); w.deps.cardNote = async () => { throw new Error('down'); };
   fn = await E.editBotFinish(w.deps, { deliverable_id: 'a', run_id: cn.run_id, frame_url: url, note: 'x' });
-  ok(fn.finished && fn.note_saved === false && w.items.a.status === 'smm_approval', 'a note that fails leaves the hand-in alone and says so');
+  ok(fn.finished && fn.note_saved === false && w.items.a.status === 'video_review', 'a note that fails leaves the hand-in alone and says so');
 
   // two wakes at the same moment
   w = world();
@@ -90,7 +90,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const p1 = await claim(w, 'a'); const setCard = w.deps.setCard;
   w.deps.setCard = async () => { throw new Error('down'); };
   await finish(w, 'a', p1.run_id).catch(() => {}); w.deps.setCard = setCard;
-  ok(w.items.a.status === 'smm_approval' && !w.cards.pa.asset_url && (await finish(w, 'a', p1.run_id)).finished && w.cards.pa.asset_url === url, 'a hand-in cut off half way is completed by calling finish again');
+  ok(w.items.a.status === 'video_review' && !w.cards.pa.asset_url && (await finish(w, 'a', p1.run_id)).finished && w.cards.pa.asset_url === url, 'a hand-in cut off half way is completed by calling finish again');
 
   // a person moved the card on
   w = world();

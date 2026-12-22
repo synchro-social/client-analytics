@@ -154,7 +154,7 @@ async function stampSignoff(deps, cardId, base) {
 // The same rules the page applies when it saves these on the card (src/index/120 computeOverallStatus and
 // _calClearStaleApprovals, 190 comment shape), ported: only the fields that change are sent.
 export const PARTS = { video: "video", thumbnail: "graphic", graphic: "graphic", caption: "caption", title: "title" };
-const PRIORITY = { "Tweaks Needed": 0, "In Progress": 1, "Rocio Approval": 2, "For SMM Approval": 3, "Alfred Review": 4, "Kasper Approval": 5, "Client Approval": 6, "Approved": 7, "Scheduled": 8, "Posted": 9 };
+const PRIORITY = { "Tweaks Needed": 0, "In Progress": 1, "Rocio Approval": 2, "Video Review": 2, "For SMM Approval": 3, "Alfred Review": 4, "Kasper Approval": 5, "Client Approval": 6, "Approved": 7, "Scheduled": 8, "Posted": 9 };
 const ABOVE = new Set(["Client Approval", "Approved", "Scheduled", "Posted"]);
 export function normStatus(v) {
   const t = clean(v);
@@ -162,6 +162,7 @@ export function normStatus(v) {
   if (/^(for )?kasper approval$/i.test(t)) return "Kasper Approval";
   if (/^(for )?alfred review$/i.test(t)) return "Alfred Review";
   if (/^(for )?rocio approval$/i.test(t)) return "Rocio Approval";
+  if (/^(for )?video[ _]review$/i.test(t)) return "Video Review";
   if (/^smm approval$/i.test(t)) return "For SMM Approval";
   return Object.keys(PRIORITY).find((k) => k.toLowerCase() === t.toLowerCase()) || t;
 }
