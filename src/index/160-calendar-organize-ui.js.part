@@ -789,15 +789,15 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const quietBar = pickerShell && !_calStaffPhoneActive();
         const sheetOnly = calState.view === 'organizer' ? '' : ' style="display:none"';
         const selectItemHtml = quietBar
-            ? `<button class="cal-kebab-item${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calCloseKebab();_calToggleSelectMode('archive',event)" data-tip="Pick several cards to color, mark posted or archive"${sheetOnly}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg>Select cards</button>`
+            ? `<button class="cal-kebab-item${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calCloseKebab();_calToggleSelectMode('archive',event)" data-tip="Pick several cards to color, write captions for, mark posted or archive"${sheetOnly}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg>Select cards</button>`
             : '';
         const kebabHtml = (calState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
                     <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" data-tip="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="calKebabMenu" hidden>
-                        ${selectItemHtml}
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" aria-label="Copy the client link for this calendar" data-tip="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div class="cal-kebab-sep" role="separator"></div>
+                        ${selectItemHtml}
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenCaptionPromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.6l2 2L6 12l-2.6.6L4 10z"/></svg>Caption prompt</button>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenThumbTitlePromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M4.5 10.5h7M4.5 8h4"/></svg>Thumbnail title prompt</button>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenYtTitlePromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="2.5"/><path d="M7 6.3v3.4L9.8 8z"/></svg>YouTube title prompt</button>
@@ -823,7 +823,8 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const selectBtnHtml = (calState.client && !_isClientLink && !quietBar)
             ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" aria-label="Pick several cards to color, mark posted or archive" data-tip="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
-        const bulkCapBtnHtml = (calState.client && !_isClientLink)
+        // On a desktop captions are written from the bar that Select cards opens (OPEN_REPAIRS 892).
+        const bulkCapBtnHtml = (calState.client && !_isClientLink && !quietBar)
             ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" aria-label="Write captions for several cards" data-tip="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
         const viewLabels = { review: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week', trials: 'Trials' };
@@ -3339,6 +3340,8 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (action) action.disabled = n === 0;
         const posted = document.getElementById('calSelectPosted');
         if (posted) posted.disabled = n === 0;
+        const captions = document.getElementById('calSelectCaptions');
+        if (captions) captions.disabled = n === 0;
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
     }
     // Desktop selection is a temporary layer on the Sheet. Its controls
@@ -3353,7 +3356,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // together, so one selection can be color-tagged or archived.
         const actionBtn = isCaptionAction
                 ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
-                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
+                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span>${_calUsesSheetSelection() ? '<button type="button" class="cal-select-posted" id="calSelectCaptions" onclick="_calBulkGenerateCaptions()" data-tip="Write a caption for each selected card that has a video and no caption yet" disabled>Write captions</button>' : ''}<button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
         return (calState.selectMode && !_isClientLink)
             ? `<div class="cal-select-bar" id="calSelectBar">
                     <span class="cal-select-count" id="calSelectCount" role="status">0 selected</span>
