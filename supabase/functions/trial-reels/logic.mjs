@@ -17,10 +17,11 @@ export const STATUS = Object.freeze({
 });
 export const STAGES = ["smm", "kasper", "client"];
 export const TRIAL_MS = 24 * 60 * 60 * 1000;
-export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw", "kasper_ping", "feed_set"];
+export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw", "kasper_ping", "feed_set", "card_scrap"];
 // What a client review link may do. Everything else needs a staff key.
 // change_withdraw: a client deleting their own change comment reopens that part (only their own; v2.mjs withdrawPatchV2).
-export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
+// card_scrap: the client's Scrap clip on a card with trial versions, as on any other card (scrapRefusal below).
+export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw", "card_scrap"];
 
 /* Many clients' lists in one request (session Trialchange, OPEN_REPAIRS 631). Kasper's queue asked once per client
    (48 at once on 2 Nov), and the platform refused part of such a burst (RATE_LIMIT_EXCEEDED). Staff only: a client link
@@ -28,6 +29,20 @@ export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
 export const LIST_MANY_ACTION = "list_many";
 export const LIST_MANY_MAX = 50;
 export const LIST_MANY_ALL = "all";   // clients: "all" asks for every client that has a card on trial (Kasper's queue)
+
+/* What waits on Alfred or on Kasper, version by version, across every client (21 Dec 2026): the review bot's list
+   (higgsfield-mcp trialreview.mjs). It names no card and no client, as list_many. Admin and SMM keys only. */
+export const WAITING_ACTION = "waiting";
+export const WAITING_STAGES = ["alfred", "kasper"];
+/** Is a switch on for anyone at all? The bot asks it before it reads anything else. */
+export const flagOnForSome = (value) => !!value && typeof value === "object" && !Array.isArray(value)
+  && (value.all === true || (Array.isArray(value.clients) && value.clients.some((c) => !!clean(c, 80))));
+
+/* The same press sent twice (21 Dec 2026): a page makes one request_id per press and sends it again when the answer got lost. */
+export function requestIdOf(raw) {
+  if (raw === undefined || raw === null || raw === "") return { id: "" };
+  return typeof raw === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(raw) ? { id: raw } : { error: "request_id_invalid" };
+}
 
 /** Which of the asked clients a list_many answers: the slugs (already normalised by the caller), each once, and only
  *  those the page switch names, exactly as a single list checks (flagAllows). A client the switch leaves out gets
@@ -437,6 +452,7 @@ export function linkPatch(versions, letter, rawLink, mainLink) {
   if (c.error) return { error: c.error };
   if (letter === mainLetter(versions, mainLink) && c.link !== clean(mainLink, 2048)) return { error: "attach_first" };
   if (c.link === clean(v.frame_url, 2048)) return { patch: null, letter };
+  if (!live(v)) return { error: "version_dropped" };
   if ([STATUS.trial, STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
   // One link, one version: the same link on two versions would be the same video reviewed twice.
   if (c.link && versions.some((x) => x.letter !== letter && clean(x.frame_url, 2048) === c.link)) return { error: "link_used_by_another_version" };
@@ -510,6 +526,31 @@ export function dropPatch(versions, letter, restore, mainLink) {
   // The version on the card: today's attach first puts the next live version's link on the card (409, attach_first).
   if (letter === mainLetter(versions, mainLink)) return { error: "attach_first" };
   return v.status === STATUS.dropped ? { patch: null } : { patch: { status: STATUS.dropped } };
+}
+
+/*
+ * Scrap the whole clip (Sidney, 21 Dec 2026: clients and the team scrap a card with trial versions as they do any other).
+ * The trial goes off, the versions keep their history, and the card's parts read N/A, as the ordinary Scrap leaves them.
+ * Never on a card that is scheduled, on trial, posted or won: N/A takes nothing off the platform.
+ */
+export function scrapRefusal(versions, sw, card) {
+  const placed = ["video_status", "graphic_status", "caption_status"].some((k) => ["Scheduled", "Posted"].includes(clean(card && card[k], 40)));
+  const running = (versions || []).some((v) => [STATUS.trial, STATUS.winner, STATUS.lost].includes(v.status));
+  return clean(sw && sw.winner_letter, 1) || (sw && sw.scheduled_at) || placed || running ? "card_scheduled" : null;
+}
+/** The card's own columns for a scrap, and what moved, one entry a part (component null: the overall status). A title
+ *  only when it has a status; the approval stamps go, as the page clears them when a part leaves the approvals. */
+export function scrapCardPatch(card, now) {
+  const c = card || {}, patch = {}, moves = [];
+  for (const [key, component] of [["video_status", "video"], ["graphic_status", "graphic"], ["caption_status", "caption"], ["title_status", "title"], ["status", null]]) {
+    const from = clean(c[key], 40);
+    if (from === "N/A" || (component === "title" && !from)) continue;
+    patch[key] = "N/A";
+    moves.push({ component, from: from || null, to: "N/A" });
+  }
+  for (const key of ["client_video_approved_at", "client_graphic_approved_at", "client_caption_approved_at", "client_title_approved_at", "kasper_approved_at"]) if (clean(c[key], 40)) patch[key] = "";
+  patch.updated_at = now;
+  return { patch, moves };
 }
 
 /** The SMM posted the approved versions as trial reels by hand: each goes on trial with its 24 h timer. */

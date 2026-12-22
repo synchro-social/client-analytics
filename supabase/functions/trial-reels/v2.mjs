@@ -131,7 +131,8 @@ export function startParts({ first, card, current, alfred }) {
     else if (word === ALFRED && alfred) Object.assign(r, { smm_ok_at: at, alfred_wait: true, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Kasper Approval") Object.assign(r, { smm_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Client Approval") Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
-    else if (["Approved", "Scheduled", "Posted"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
+    // N/A: this post has no such part, so nobody is asked about it; one added later has another value, and starts at the SMM.
+    else if (["Approved", "Scheduled", "Posted", "N/A"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === TWEAKS) r.change = { by: "smm", note: null, at, needs_client: true };
     // "For SMM Approval" (or anything unknown) is the empty record: it waits on the SMM.
     out[p] = r;
@@ -611,6 +612,32 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
   return { patches };
 }
 
+/*
+ * The client changed the card's caption and approves it in the same press (the caption step of their review page). The
+ * page has stored their words on the card; the value the team approved is gone with it, so a plain approve would find the
+ * part waiting on the SMM again. Their OK covers their own words, and the team's OKs stand, as on a normal card, when
+ * the part waited on the client with exactly the old words (`from`) and the card holds exactly the new ones (`to`):
+ * a caption nobody showed the client is never approved. The part's number moves, because its words did.
+ */
+export function editedApprovePatchV2(versions, { letter, from, to, expected, card, cardLetter }, now) {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (!live(v)) return { error: "version_dropped" };
+  if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  const text = (s) => String(s == null ? "" : s).trim();
+  const f = effectiveFields(v, { rules: "v2", card: card || {}, cardLetter: cardLetter || "A", versions });
+  const value = (words) => text(words) + "|" + (f.cta || "");
+  const r = partRecord(v, "caption");
+  // Only the card's own version: its words are the card's, which is what the client's page edits.
+  if (letter !== (cardLetter || "A") || text(to) !== (f.caption || "")) return { error: "value_changed" };
+  if (!r.change && r.client_ok_at && r.approved_value === valueKey("caption", value(to))) return { patches: [], already: true };
+  const bad = expectedCheck(versions, expected, [{ letter, part: "caption" }]);
+  if (bad) return { error: bad };
+  if (ownPartWord(v, "caption", value(from)) !== "Client Approval") return { error: r.change ? "change_open" : "value_changed" };
+  const parts = Object.assign(explicitParts(v), { caption: Object.assign({}, r, { client_ok_at: now, approved_value: valueKey("caption", value(to)), rev: r.rev + 1 }) });
+  return { patches: [{ id: v.id, letter, from: v.status, patch: withStatus(v, versions, parts, { cardLetter }, passed(v) ? { client_pass_at: null } : {}) }] };
+}
+
 /* The parts object of a version made explicit (parts null reads as its one status and stamps, partRecord). */
 export function explicitParts(v) {
   return Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p)]));
@@ -842,6 +869,25 @@ export function revisionCheck(v, expected, opts) {
 }
 
 /*
+ * Two people on one version at the same moment (21 Dec 2026). `changes` were worked out on `fresh`; may they go in for somebody who
+ * pressed on `before`? Yes when everything they write over still reads as it did then: another part answered meanwhile
+ * is no reason to refuse this one. The version's own status and revision follow from its parts, so they do not count.
+ * `change`: a change is asked on the cut they saw, so an OK somebody gave that same cut meanwhile never loses it.
+ */
+export function sameGround(before, fresh, changes, { change } = {}) {
+  const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+  const asSeen = (was, is) => same(was, is) || (!!change && was.rev === is.rev && same(was.change, is.change));
+  return (changes || []).every((c) => {
+    const was = (before || []).find((v) => v.id === c.id), is = (fresh || []).find((v) => v.id === c.id);
+    return !!was && !!is && Object.keys(c.patch || {}).every((k) => {
+      if (k === "status" || k === "revision") return true;
+      if (k !== "parts") return same(was[k], is[k]);
+      return PARTS.every((p) => same(c.patch.parts[p], partRecord(is, p)) || asSeen(partRecord(was, p), partRecord(is, p)));
+    });
+  });
+}
+
+/*
  * Kasper's history on a v2 card (plan step 1b, rounds 15 and 16 H1) is built from the trial-reels ledger alone, per
  * version and per part. A row adds what a v2 answer or status pick did: the part it was about, and when a write by anyone
  * but Kasper moved a part past him (his OK stamped for him by a status pick, or kasper_skipped set by "to the client"),
@@ -993,6 +1039,14 @@ export function swapStalled(rec, nowMs) {
   return Number.isFinite(at) && nowMs - at >= SWAP_STALL_MS;
 }
 
+/* What became of this attempt: "finished", "put_back", or "" while it runs or when the marker is another attempt's. The last step
+   of a swap is asked again when its answer got lost; an attempt that went through answers as done, never as a refusal. */
+export function swapOutcome(sw, attemptId) {
+  const rec = sw && sw.swap_record, id = clean(attemptId, 64);
+  if (!id || !rec || typeof rec !== "object" || rec.state !== "done" || clean(rec.attempt_id, 64) !== id) return "";
+  return rec.put_back === true || rec.direction === "put_back" ? "put_back" : "finished";
+}
+
 /*
  * swap_begin (16.3): may this attempt start? Pick: no winner yet, the target is On trial and all three of its parts read
  * Approved (the Pick refuses a version whose parts are not all approved, 3.4), with a link. Clear: a winner is picked and
@@ -1015,7 +1069,8 @@ export function swapBeginCheck(versions, sw, { direction, letter, attemptId, by,
   } else if (direction === "clear") {
     const rec = sw && sw.swap_record;
     if (!clean(sw && sw.winner_letter, 1)) return { error: "no_winner" };
-    if (!rec || rec.direction !== "pick" || rec.state !== "done") return { error: "clear_needs_pick" };
+    // A Clear that was put back leaves its own marker, with the pick's card version in it: the winner stands, and Clear may run again.
+    if (!rec || !["pick", "clear"].includes(rec.direction) || rec.state !== "done") return { error: "clear_needs_pick" };
   }
   let target = direction === "pick" ? letter : null;
   if (["drop", "settle", "off"].includes(direction) && (clean(sw && sw.winner_letter, 1) || vs.some((v) => v.status === STATUS.winner))) return { error: "winner_picked" };

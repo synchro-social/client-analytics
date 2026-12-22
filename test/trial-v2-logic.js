@@ -745,6 +745,42 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.waitingVersions(withAlfred.map((x) => Object.assign({}, x, { status: 'dropped' })), 'alfred', { cardLetter: 'A' }), [], 'waiting: never a dropped version');
   }
 
+  // ---- a part the card marks N/A waits on nobody ----
+  {
+    const na = V.startParts({ first: true, card: { video_status: 'For SMM Approval', graphic_status: 'N/A', caption_status: 'Kasper Approval' }, current: { video: 'https://f.io/fixture-a', thumbnail: '', caption: 'Words|' } });
+    const a = v('A', { parts: na });
+    eq([V.ownPartWord(a, 'video', 'https://f.io/fixture-a'), V.ownPartWord(a, 'thumbnail', ''), V.ownPartWord(a, 'caption', 'Words|')], ['For SMM Approval', 'Approved', 'Kasper Approval'], 'N/A on the card: that part waits on nobody, the others start where they stand');
+    eq(V.ownPartWord(a, 'thumbnail', 'https://example.invalid/added.jpg'), 'For SMM Approval', 'N/A on the card: a thumbnail added later starts at the SMM');
+  }
+
+  // ---- the client changes the caption and approves it in one press ----
+  {
+    const was = 'Old words', now2 = 'My own words', cta = 'Follow';
+    const cardNow = { thumbnail_url: 'https://example.invalid/t.jpg', caption: now2, cta };
+    const withClient = (extra) => allParts(Object.assign({ smm_ok_at: T0, kasper_ok_at: T0 }, extra));
+    const a = v('A', { parts: Object.assign(withClient(), { caption: Object.assign(V.emptyPart(), { smm_ok_at: T0, kasper_ok_at: T0, rev: 4, approved_value: V.valueKey('caption', was + '|' + cta) }) }) });
+    const B2 = v('B', { parts: withClient({ client_needed: false }) });
+    const ED = (over, rows) => V.editedApprovePatchV2(rows || [a, B2], Object.assign({ letter: 'A', from: was, to: now2, card: cardNow, cardLetter: 'A' }, over || {}), NOW);
+    const r = ED();
+    const cap = r.patches && r.patches[0].patch.parts.caption;
+    eq(cap && [cap.client_ok_at, cap.smm_ok_at, cap.kasper_ok_at, cap.rev], [NOW, T0, T0, 5], 'their OK is on the part, the team\'s OKs stand, and its number moved with its words');
+    eq(cap && V.ownPartWord(Object.assign({}, a, { parts: r.patches[0].patch.parts }), 'caption', now2 + '|' + cta), 'Approved', 'the new words read Approved');
+    eq(cap && V.ownPartWord(Object.assign({}, a, { parts: r.patches[0].patch.parts }), 'caption', 'Edited again|' + cta), 'For SMM Approval', 'words changed once more start at the SMM, as always');
+    eq(r.patches && [r.patches[0].patch.parts.video.client_ok_at, r.patches[0].patch.status], [null, 'waiting'], 'the video still waits on them');
+    eq(ED({ to: 'Something else' }), { error: 'value_changed' }, 'never words that are not the card\'s now (somebody else changed them in between)');
+    eq(ED({ from: 'Not what the team approved' }), { error: 'value_changed' }, 'never on top of words the team did not approve');
+    eq(ED({ letter: 'B' }), { error: 'value_changed' }, 'only the version on the card: its words are the card\'s');
+    eq(ED({ expected: { A: { caption: 3 } } }), { error: 'conflict' }, 'never an old screen');
+    eq((ED({ expected: { A: { caption: 4 } } }).patches || []).length, 1, 'the number they saw: fine');
+    eq(ED({ from: '  ' + was + '\n', to: now2 + ' ' }).patches.length, 1, 'spaces at the ends are not a change');
+    const done = [Object.assign({}, a, { parts: r.patches[0].patch.parts }), B2];
+    eq(ED({ expected: { A: { caption: 4 } } }, done), { patches: [], already: true }, 'the same press again is already so');
+    const smmHas = Object.assign({}, a, { parts: Object.assign({}, a.parts, { caption: Object.assign({}, a.parts.caption, { kasper_ok_at: null }) }) });
+    eq(ED({}, [smmHas, B2]), { error: 'value_changed' }, 'not while the caption waits on Kasper');
+    const open = Object.assign({}, a, { parts: Object.assign({}, a.parts, { caption: Object.assign({}, a.parts.caption, { change: { by: 'smm', note: 'x', at: T0 } }) }) });
+    eq(ED({}, [open, B2]), { error: 'change_open' }, 'not while a change is open on it');
+  }
+
   // ---- the history line of an answer says for whom and by whom ----
   {
     const before = v('B', Object.assign({}, ownFields, { parts: allParts({ smm_ok_at: T0 }) }));
@@ -753,6 +789,44 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     const picked = { id: 'id-B', letter: 'B', patch: V.statusPatchV2([v('A', { parts: approved() }), before], { letter: 'B', status: 'Client Approval', card: {}, cardLetter: 'A' }, NOW).patch };
     eq(V.ledgerPayloadV2(before, picked, { part: null, role: 'admin', by: 'Kasper', kasper: true }), { part: null, by: 'Kasper' }, 'ledger: nor is a status Kasper picks himself');
     eq(V.ledgerPayloadV2(before, picked, { part: null, role: 'admin', by: 'A Person' }).kasper_skipped, true, 'ledger: a status somebody else picks past him still is');
+  }
+
+  // ---- two people on one version at the same moment ----
+  {
+    const seen = [v('A', { parts: approved() }), v('B', Object.assign({}, ownFields, { parts: allParts({}) }))];
+    const change = (rows, over) => rows.map((x) => (x.letter === 'B' ? Object.assign({}, x, over) : x));
+    const parts = (o) => Object.assign({}, seen[1].parts, o);
+    const approve = (rows, p) => V.answerPatchesV2(rows, { stage: 'smm', kind: 'approve', letter: 'B', part: p, card: {}, cardLetter: 'A' }, NOW).patches;
+    // Somebody approved the caption meanwhile: the video's approve, worked out again on that, keeps both.
+    const caption = change(seen, { parts: parts({ caption: Object.assign({}, seen[1].parts.caption, { smm_ok_at: T0 }) }), status: 'waiting', revision: 3 });
+    const both = approve(caption, 'video');
+    ok(V.sameGround(seen, caption, both) === true && both[0].patch.parts.caption.smm_ok_at === T0 && !!both[0].patch.parts.video.smm_ok_at, 'another part answered meanwhile: this one goes in, and keeps the other');
+    // The part itself moved: a new cut, or a change somebody asked.
+    const cut = change(seen, { parts: parts({ video: Object.assign({}, seen[1].parts.video, { rev: 1 }) }) });
+    eq(V.sameGround(seen, cut, approve(cut, 'video')), false, 'a new cut of the same part came in: refused');
+    eq(V.sameGround(seen, cut, approve(cut, 'caption')), true, '... and an answer on the caption is not refused for it');
+    // A change is about the cut they saw: an OK on that cut meanwhile does not lose it, a new cut or another change does.
+    const asked = (rows) => V.answerPatchesV2(rows, { stage: 'client', kind: 'change', letter: 'B', part: 'video', note: 'Shorter', card: {}, cardLetter: 'A' }, NOW).patches;
+    const okd = change(seen, { parts: parts({ video: Object.assign({}, seen[1].parts.video, { smm_ok_at: T0 }) }) });
+    eq([V.sameGround(seen, okd, asked(okd), { change: true }), V.sameGround(seen, okd, asked(okd)), V.sameGround(seen, cut, asked(cut), { change: true })], [true, false, false], 'a change asked while somebody approved the same cut is never lost; on a newer cut it is');
+    const other = change(seen, { parts: parts({ video: Object.assign({}, seen[1].parts.video, { change: { by: 'smm', note: 'Louder', at: T0 } }) }) });
+    eq(V.sameGround(seen, other, asked(other), { change: true }), false, 'a change somebody else asked on it meanwhile is never written over');
+    // What is not a part: a link, a drop, a version that is gone.
+    const link = [{ id: 'id-B', letter: 'B', patch: { frame_url: 'https://f.io/mine', status: 'waiting' } }];
+    eq([V.sameGround(seen, seen, link), V.sameGround(seen, change(seen, { frame_url: 'https://f.io/theirs' }), link), V.sameGround(seen, [seen[0]], link)], [true, false, false], 'a link pasted meanwhile is never written over, nor a version that is gone');
+  }
+
+  // ---- a swap asked for again after it is over ----
+  {
+    const sw = (o) => ({ swap_record: Object.assign({ state: 'done', attempt_id: 'att-00000001', direction: 'pick' }, o || {}) });
+    eq([V.swapOutcome(sw(), 'att-00000001'), V.swapOutcome(sw({ direction: 'put_back' }), 'att-00000001'), V.swapOutcome(sw({ direction: 'clear', put_back: true }), 'att-00000001')], ['finished', 'put_back', 'put_back'],
+      'the attempt went through, or was put back');
+    eq([V.swapOutcome(sw({ state: 'pending' }), 'att-00000001'), V.swapOutcome(sw(), 'att-00000002'), V.swapOutcome(sw(), ''), V.swapOutcome({}, 'att-00000001'), V.swapOutcome(null, 'att-00000001')], ['', '', '', '', ''],
+      'still running, another attempt, no id, no swap: nothing is over');
+    const clear = (rec) => V.swapBeginCheck([v('A', { status: 'lost' }), v('B', { status: 'winner' })], { winner_letter: 'B', card_letter: 'B', swap_record: rec }, { direction: 'clear', attemptId: 'att-00000009', now: NOW });
+    const back = clear({ state: 'done', direction: 'clear', put_back: true, before: { card_letter: 'A' } });
+    eq([back.error || '', back.record && back.record.target], ['', 'A'], 'Clear winner, put back, then asked again: it runs (it was refused for good), back to the version from before the pick');
+    eq(clear({ state: 'done', direction: 'put_back', before: { card_letter: 'A' } }).error, 'clear_needs_pick', 'a pick that was put back left no winner of its own to clear');
   }
 
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
