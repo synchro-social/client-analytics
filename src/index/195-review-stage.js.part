@@ -3609,8 +3609,11 @@ ${RS_CORNERS}
     function _rsSetStep(k, byItself) {
         const m = _rsCur();
         if (!m || !m.parts.some(x => x.key === k)) return;
-        if (R.S.step === k) { _rsRender({ force: true }); return; }
+        // Pressing the step the page just moved to is seeing it, too: the Approve after it counts.
+        if (R.S.step === k && !_rsSwapT) { if (!byItself) R.S.movedAt = 0; _rsRender({ force: true }); return; }
         _rsSwap(() => {
+            const now = _rsCur();
+            if (now !== m && !(now && now.parts.some(x => x.key === k))) return;   // another post took its place meanwhile
             R.S.step = k; R.S.menu = '';
             // Someone who picks a part themselves has seen it: their Approve counts at once.
             R.S.movedAt = byItself ? Date.now() : 0;
@@ -5392,6 +5395,8 @@ ${RS_CORNERS}
         const go = () => {
             if (R.S !== S) return;
             const cur = _rsCur();
+            // A phone fades to another part for a moment first (_rsSwap): somebody just picked it, so the page stays with them.
+            if (_rsSwapT) return;
             if (!cur || cur.id !== m.id || R.S.step !== from || R.S.note.part || R.S.editing) return;
             // a refused save stays on its part, with its reason and Try again
             const x = cur.parts.find(p => p.key === from);

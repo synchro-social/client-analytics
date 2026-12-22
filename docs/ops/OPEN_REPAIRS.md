@@ -38827,3 +38827,13 @@ Measured in a container, the version live on 22 Dec against this one: pick a sta
 - `production-write` deploys on merge; no migration, no table, no setting.
 - Undo: revert the merge. A page from before ignores the two new entries in the browser's storage (`syncview_prod_save_outbox_v1:`, `syncview_prod_save_receipts_v1`).
 - Not in here: the description editor and the looks of the batch page. Sidney sees pictures first.
+
+## 886. [2026-12-22 UTC, branch] On a phone, an Approve right after the client tapped the next step could do nothing
+
+- What it was: `test/review-stage-phone-browser.js` failed twice on 22 Dec at "approve caption" (iPhone SE, client). It is the page, since 862. On a phone the client's page moves to the next part by itself about 0.6 s after an approval, with a 0.15 s fade, and an Approve within 0.35 s of that move is ignored so that nobody approves a part they have not seen. A client who tapped that next step themselves around the same moment kept the hold, in two ways: the page had just moved there, and the tap on the step it already shows returned early without lifting it; or the page's own move ran over the tap during the fade. Their quick Approve then did nothing. Nothing wrong was saved.
+- The same race could take a client off a part they had just picked and on to the next one.
+- Fixed in `195`: a tap on the step on show lifts the hold (`_rsSetStep`), and the page's own move gives way while a step is fading in (`_rsAdvance`).
+- Unchanged: the page's own move still holds a press for 0.35 s. Only the client's own tap on a step lifts it. Quick presses in a row still count as one press, so a run that goes on over the move approves nothing on the new part (parts "second" and "phone" of the guard).
+- Guard: `test/review-client-never-lost-browser.js`, part "phone": a step tapped 300 to 740 ms after an approval. It fails on the page before at 420, 620 and 680 ms.
+- Not repeated in WebKit by hand: the cause was shown in Chromium at phone size, WebKit runs in the checks.
+- Undo: revert the merge.
