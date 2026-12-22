@@ -294,6 +294,13 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 
   // the pointer is connector-owned: a caller cannot set it, and a merge keeps the stamp fields out
   assert.deepStrictEqual(p.profileProblems({ older_notes: 'x' }), []);
+  // the older file has room well past one ordinary brain change, and a read can show every moved rule in full
+  const many30 = p.stampProfile({ ...look, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => rule(`r${i}`, 150))) }, 't', 'now');
+  const r9 = p.splitProfileForCap(many30, null);
+  assert.ok(r9.ok && p.profileJson(r9.older).length > MAX_CHANGE_CHARS);
+  assert.ok(p.profileChangeText('demo', r9.older, p.OLDER_FILE).length <= p.OLDER_CHANGE_MAX_CHARS);
+  const block = p.movedRulesBlock(r9.older);
+  assert.ok(r9.older.entries.every((e) => block.includes(e.note)) && p.movedRulesBlock(null) === '');
   assert.ok(!('older_notes' in p.stampProfile({ notes: 'a', older_notes: { count: 9 } }, 't', 'now')));
   // the real cap holds for a real size
   const real = p.splitProfileForCap(mk(140, { notes: 'z'.repeat(1400) }), null);
