@@ -2582,7 +2582,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // merge can detect a remote overwrite (someone else saved AFTER
             // us). Clears its own old entries on read.
             const _rsPrevAt = _calLocalRecentSaves.get(realId);
-            _calLocalRecentSaves.set(realId, Date.now());
+            // Another client was opened while it saved: no copy here has these values. Back on this client its cards are
+            // drawn from the last read, and that older card must not win over the saved one.
+            if (i2 >= 0) _calLocalRecentSaves.set(realId, Date.now()); else _calLocalRecentSaves.delete(realId);
             // Remember what we just wrote + the pre-save base for each sub-status
             // so a v2 background merge can adopt a genuinely new status from
             // another actor (Kasper) while still riding out a stale Linear

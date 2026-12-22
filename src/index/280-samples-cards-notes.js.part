@@ -574,7 +574,7 @@ import {
                     merged._baseAt = String(saved.updated_at || merged.updated_at || merged._baseAt || '');
                     sxrState.posts[i2] = merged;
                 }
-                _sxrLocalRecentSaves.set(realId, Date.now());
+                if (i2 >= 0) _sxrLocalRecentSaves.set(realId, Date.now()); else _sxrLocalRecentSaves.delete(realId);   // as on the Calendar (170)
                 _sxrRecentSaveFields.set(realId, {
                     wrote: { video_status: post.video_status, graphic_status: post.graphic_status },
                     base: prevSnapshot ? { video_status: prevSnapshot.video_status, graphic_status: prevSnapshot.graphic_status } : {}
