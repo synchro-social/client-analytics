@@ -16,6 +16,9 @@ const { splitModuleFragment } = require('../scripts/index-modules');
 // 185 is an ES module source; the served page strips its import header and export footer.
 const src = splitModuleFragment(fs.readFileSync(path.join(root, 'src/index/185-client-review-queue.js.part'))).body.toString('utf8');
 const c190 = fs.readFileSync(path.join(root, 'src/index/190-calendar-approval-comments.js.part'), 'utf8');
+const c170 = fs.readFileSync(path.join(root, 'src/index/170-calendar-links-status.js.part'), 'utf8');
+// Whether the save that just ended failed: the page's own rule (170), not a stub.
+const saveFailure = new Function('return ' + c170.match(/function _calSaveFailure\(post\) \{[\s\S]*?\n    \}/)[0])();
 
 let failed = 0;
 const t = (ok, msg) => { console.log((ok ? '  ok  ' : '  ❌  ') + msg); if (!ok) failed++; };
@@ -44,6 +47,7 @@ function sandbox(opts) {
         _calSaveInFlight: {},
         _calNoteEditBase: (pid, field, value) => log.bases.push([pid, field, value]),
         _calDropUnsent: (pid, field) => log.dropped.push(field),
+        _calSaveFailure: saveFailure,
         _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
         _svDraftRead: () => o.draft || null,
@@ -178,6 +182,21 @@ const DAY = 24 * 60 * 60 * 1000;
         off.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
         await off.api._calCrqResend();
         t(off.api._crqMine().length === 1, 'the connection drops on the sign-off time: the answer stays held');
+        const stamped = async was => {
+            const a = sandbox({ serverRow: { caption_status: 'Approved', client_caption_approved_at: was } });
+            a.api._calCrqBegin('approve', 'p1', 'caption', Object.assign({}, approveData, { edits: Object.assign({}, approveData.edits, { client_caption_approved_at: '2026-12-22T10:00:00.000Z' }) }));
+            a.api._crqRun.inflight.clear();
+            await a.api._calCrqResend();
+            return a.log.patches.map(p => p.client_caption_approved_at).join();
+        };
+        const older = sandbox({ serverRow: { caption_status: 'Client Approval' }, flushError: 'Not saved yet: Video Approved.' });
+        older.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        older.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await older.api._calCrqResend();
+        t(older.log.flushes === 1 && !older.api._crqMine().length && !older.log.notes.length && older.post.caption_status === 'Approved',
+            'an older refused change still marked on the card does not make this answer, which is saved, read as refused');
+        t(await stamped('2026-12-01T10:00:00.000Z') === '2026-12-22T10:00:00.000Z' && await stamped('2026-12-22T10:00:05.000Z') === '',
+            'the sign-off time of an earlier round is replaced, a later one is kept');
     }
     // 1f. Still offline: the server read fails, the approve stays held.
     {

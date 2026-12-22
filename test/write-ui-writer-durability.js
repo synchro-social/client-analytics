@@ -272,7 +272,9 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       noLinear: "if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _calNoLinearPush.add(pid + '|' + comp)",
       state: '_calReviewState',
       render: '_calRenderBody({ preserveScroll: true })',
-      sourceError: "_calReviewState.errors[key] = current._saveError || 'Save failed';",
+      // The Calendar asks one rule whether the save that just ended failed (_calSaveFailure, 170): an older refused
+      // change still marked on the card is not this save's failure.
+      sourceError: '_calReviewState.errors[key] = failed;',
       approvals: ['client_video_approved_at', 'client_graphic_approved_at',
         'client_caption_approved_at', 'client_title_approved_at', 'kasper_approved_at']
     },
@@ -434,7 +436,8 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       "'Change request sent — the team has been notified'",
       supersededApplyAt
     );
-    assert(postFlushSupersededAt > handler.lastIndexOf('if (current._saveError)', postFlushSupersededAt)
+    const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);';
+    assert(handler.includes(saveFailed) && postFlushSupersededAt > handler.lastIndexOf(saveFailed, postFlushSupersededAt)
       && explicitSupersededAt > postFlushSupersededAt
       && supersededApplyAt > explicitSupersededAt
       && cardRemovalAt > supersededApplyAt
@@ -1309,7 +1312,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     'confirmation storage failure keeps the active source gate fail-closed');
 
   for (const [surface, handler] of [['calendar', calReview], ['sxr', sxrReview]]) {
-    const sourceError = handler.indexOf('if (current._saveError)');
+    const sourceError = handler.indexOf(surface === 'sxr' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);');
     const resolvedRollback = handler.indexOf(`_writeUiRollbackRequestTweak('${surface}'`, sourceError);
     const sourceDraft = handler.indexOf(
       `${surface === 'sxr' ? '_sxrReviewState' : '_calReviewState'}.drafts[key] = rawDraft`,

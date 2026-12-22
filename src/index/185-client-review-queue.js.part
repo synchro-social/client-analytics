@@ -533,8 +533,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             row = await _crqReadServerRow(entry);
             if (row && (entry.keepStatus || comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm(target[c + '_status'])))
                 && (!entry.note || _crqHasEdit(entry, row))) {
-                // Already on the server: its answer was lost, or the page was closed on it. Then only the sign-off time can be missing.
-                const stamps = comps.map(c => 'client_' + c + '_approved_at').filter(k => target[k] && !row[k]);
+                // Already on the server: its answer was lost, or the page was closed on it. Then only the sign-off time can be
+                // missing, or still be the one of an earlier round.
+                const stamps = comps.map(c => 'client_' + c + '_approved_at')
+                    .filter(k => target[k] && row[k] !== target[k] && !(Date.parse(row[k]) >= Date.parse(target[k])));
                 if (stamps.length) {
                     await _crqPatch(entry.pid, Object.fromEntries(stamps.map(k => [k, target[k]])))
                         .catch(e => { if (_crqIsConnectionFailure(_writeUiFailureSentence(e))) throw e; });
