@@ -83,13 +83,14 @@ async function createTrialEnv(opts = {}) {
       const v = T.versions.find((x) => x.letter === b.letter);
       if (v) v.status = b.action === 'version_drop' ? 'dropped' : 'waiting';
     }
+    const asked = b.clients === 'all' ? ['fixtureclient'] : b.clients || [];   // Kasper's queue asks for every client at once
     if (!T.enabled) {
-      const off = b.action === 'list' ? { ok: true, cards: {} } : b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map((c) => [c, { cards: {} }])) } : { ok: true, enabled: false };
+      const off = b.action === 'list' ? { ok: true, cards: {} } : b.action === 'list_many' ? { ok: true, clients: Object.fromEntries(asked.map((c) => [c, { cards: {} }])) } : { ok: true, enabled: false };
       return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(off) });
     }
     const sh = shape();
     const body = b.action === 'list' ? { ok: true, cards: { p_t1: sh } }
-      : b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map((c) => [c, { cards: c === 'fixtureclient' ? { p_t1: sh } : {} }])) }
+      : b.action === 'list_many' ? { ok: true, clients: Object.fromEntries(asked.map((c) => [c, { cards: c === 'fixtureclient' ? { p_t1: sh } : {} }])) }
         : Object.assign({ ok: true }, sh);
     return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
   });

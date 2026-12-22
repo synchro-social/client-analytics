@@ -173,8 +173,10 @@ async function headBatch(fetchImpl) {
   check('and its answer, once in, for a reader that does not', Array.isArray(earlyReads.rs.rows) && Array.isArray(earlyReads.fv.rows));
   const verifyCalls = calls.filter(c => /key-verify/.test(c.url));
   check('head fires exactly one boot key-verify for the stored identity',
-    verifyCalls.length === 1 && verifyCalls[0].opts.headers['X-Syncview-Key'] === 'k1'
+    verifyCalls.length === 1 && JSON.parse(verifyCalls[0].opts.body).key === 'k1'
     && JSON.parse(verifyCalls[0].opts.body).surface === 'staff-boot');
+  check('as a request the browser sends at once, with no permission question (preflight) in front of it',
+    verifyCalls[0].opts.method === 'POST' && JSON.stringify(verifyCalls[0].opts.headers) === '{"Content-Type":"text/plain"}');
   const first = await win.__svTakeBootFlag('settings_ef_clients');
   check('batched row is returned', first && first.row && first.row.value.clients[0] === 'x');
   check('batched row is taken once', (await win.__svTakeBootFlag('settings_ef_clients')) === null);

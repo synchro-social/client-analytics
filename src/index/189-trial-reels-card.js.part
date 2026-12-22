@@ -1,5 +1,6 @@
 import { hideToast, showConfirm, showNotify, showToast, svAreaApi } from './040-shared-briefs.js';
 import { svFocusKeep, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -11,7 +12,7 @@ import {
   _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetCardStatus, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
-import { svRsFlagsLoaded, svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svRsFlagsLoaded, svRsFlagsReady, svTrialReelsAny, svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
@@ -181,6 +182,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (netErr && typeof netErr === 'object') { netErr.transient = true; netErr.status = 0; }
             throw netErr;
         }
+        return _trlAnswer(resp, body, surface);
+    }
+    async function _trlAnswer(resp, body, surface) {
         let json = {};
         try { json = await resp.json(); } catch (e) { json = {}; }
         if (!resp.ok || !json || json.ok !== true) {
@@ -398,14 +402,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     const _trlEntry = slug => _trlCards[slug] || (_trlCards[slug] = { at: 0, cards: {}, promise: null });
     /* Every trial card of a client, in one read, kept 30 s. The card draws as today until it arrives. `fetchList`
-       answers { cards } for this client: its own list read, or its share of a list_many (_trlLoadMany). A read the
-       platform refused or that never arrived keeps the cards already held and does not count as read (the client is
-       read again after TRL_FAIL_COOL_MS); any other refusal counts as read, as before. */
-    function _trlLoad(slug, force, fetchList) {
+       answers { cards } for this client: its own list read, or its share of a list_many (_trlLoadMany, _trlAll), which
+       began at `beganAt`. A read the platform refused or that never arrived keeps the cards already held and does not
+       count as read (the client is read again after TRL_FAIL_COOL_MS); any other refusal counts as read, as before. */
+    function _trlLoad(slug, force, fetchList, beganAt) {
         const e = _trlEntry(slug);
         if (!_trlDue(e, force)) return e.promise || Promise.resolve(e);
         if (!_trlSignedIn()) return Promise.resolve(e);
-        const began = Date.now(), first = !e.at;
+        const all = !fetchList && !force && _trlAllNow();
+        if (all) return _trlLoad(slug, true, () => all.lists.then(lists => lists[slug] || { cards: {} }), all.began);
+        const began = beganAt || Date.now(), first = !e.at;
         let changed = null, moved = [];
         e.promise = (fetchList ? fetchList() : _trlRead({ action: 'list', client: slug, post_id: '' }))
             .then(json => {
@@ -461,7 +467,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const due = [...new Set((slugs || []).filter(Boolean))].filter(slug => _trlDue(_trlEntry(slug), force));
         const rest = (slugs || []).filter(Boolean).map(slug => _trlCards[slug] && _trlCards[slug].promise).filter(Boolean);
         if (!due.length || !_trlSignedIn()) return Promise.all(rest).then(() => undefined);
-        if (_trlBatch === 'no' || due.length === 1) return Promise.all(due.map(slug => _trlLoad(slug, force)).concat(rest)).then(() => undefined);
+        if (_trlBatch === 'no' || due.length === 1 || (!force && _trlAllNow())) return Promise.all(due.map(slug => _trlLoad(slug, force)).concat(rest)).then(() => undefined);
         const reads = [];
         for (let i = 0; i < due.length; i += TRL_BATCH_MAX) {
             const chunk = due.slice(i, i + TRL_BATCH_MAX);
@@ -476,6 +482,41 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 }))));
         }
         return Promise.all(reads.concat(rest)).then(() => undefined);
+    }
+    /* EVERY client's trial cards in one question (list_many with clients 'all', for Kasper's queue): the answer holds only
+       the clients that have any, so it needs no client list. One such read runs at a time. While it runs, and for
+       TRL_LIST_TTL_MS after, any list this page wants is its share of it. A review board's <head> sends the first one as
+       the page opens (005): whichever list is wanted first takes it. */
+    const TRL_ALL_READ = { action: 'list_many', clients: 'all' };
+    let _trlAll = null;   // { began, at (0 while it runs), lists: promise of { slug: { cards } }, placed: every list in its place, queued: the queue took it }
+    let _trlAllFailedAt = 0;
+    function _trlAllNow() {
+        if (_trlAll && (!_trlAll.at || Date.now() - _trlAll.at < TRL_LIST_TTL_MS)) return _trlAll;
+        const early = _trlTakeEarlyList();
+        return early ? _trlAskAll(early) : null;
+    }
+    // The <head>'s read (window.__svEarlyTrials): taken once, only for the member and key it was sent for, inside 15 s.
+    function _trlTakeEarlyList() {
+        let early = null;
+        try { early = window.__svEarlyTrials; window.__svEarlyTrials = null; } catch (e) {}
+        if (!early || !(Date.now() - early.at < 15000)) return null;
+        const who = _syncviewStaffIdentityForHeaders();
+        return who && who.member && String(who.member.id) === early.memberId && String(who.key) === early.key ? early : null;
+    }
+    function _trlAskAll(early) {
+        const ask = () => _trlRead(TRL_ALL_READ);
+        const all = _trlAll = { began: early ? early.at : Date.now(), at: 0, lists: null };
+        // An early request that was refused or lost is asked again, with the usual retries.
+        all.lists = (early ? early.response.then(resp => _trlAnswer(resp, TRL_ALL_READ)).catch(ask) : ask()).then(
+            json => { all.at = Date.now(); return json.clients || {}; },
+            err => { if (_trlAll === all) _trlAll = null; _trlAllFailedAt = Date.now(); throw err; });
+        // Each list is put in place once, as the read lands; a client held from before that is not in the answer has none left.
+        all.placed = all.lists.then(lists => Promise.all([...new Set(Object.keys(lists).concat(Object.keys(_trlCards)))].map(slug => {
+            _trlEntry(slug).failedAt = 0;   // nothing is asked here, so an earlier failed read does not hold it back
+            return _trlLoad(slug, true, () => Promise.resolve(lists[slug] || { cards: {} }), all.began);
+        })));
+        all.placed.catch(() => {});
+        return all;
     }
     /* A change said at once (owner, 2026-10-28: "if a client does something on the trial, like approves, it shows
        immediately on the calendar"). trial-reels broadcasts every change on the one channel trial-reels with only the
@@ -545,31 +586,38 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }).catch(() => {});
         }, 120);
     }
-    /* Kasper's queue (330) starts the trial read of each of its clients the moment the queue arrives, before the review
-       page's own code has loaded (owner, 2026-10-28: the "TRIAL 3 versions" tiles "appeared really late"). The review
-       page (194) then reads from this same list (svTrialListShared), so a staff page asks once per client. */
-    function svTrialPrime(clients) {
-        if (_isClientLink) return;
-        const slugs = [...new Set((clients || []).map(c => _trlSlug(c)).filter(slug => slug && svTrialReelsOn(slug)))];
-        _trlLoadMany(slugs).catch(() => {});
+    /* Per-version routing (plan section 5): Kasper's queue reads every client's trial versions before it is cut, so a card
+       already with the client still reaches him while one of its versions waits for him. True once they are in, false
+       when they could not be read (the queue is then cut as the card's status says, and nothing is asked again for
+       TRL_FAIL_COOL_MS). A finished read serves the queue once: the queue is read again because something changed, so it
+       asks again, and shares only a read that is still on its way. The review page (194) reads its first lists from here
+       too (svTrialListShared), so the versions' tiles draw with the card (owner, 2026-10-28: they "appeared really
+       late"). */
+    async function svTrialPrimeAll() {
+        await svRsFlagsReady();   // from here on it is known which clients have trial reels (svTrialReelsOn)
+        if (_isClientLink || !_trlSignedIn() || !svTrialReelsAny()) return true;
+        if (Date.now() - _trlAllFailedAt < TRL_FAIL_COOL_MS) return false;
+        let all = _trlAllNow();
+        if (!all || (all.at && all.queued)) all = _trlAskAll();
+        all.queued = true;
+        try { await all.placed; return true; }
+        catch (err) {
+            if (!err || err.status !== 400) return false;
+            // A function from before 'all' (a roll back) refuses it: the clients this page knows, by name.
+            return _trlLoadMany([...new Set(WL_CLIENT_NAMES.map(_trlSlug))].filter(slug => slug && svTrialReelsOn(slug))).then(() => true, () => false);
+        }
     }
-    /* Per-version routing (plan section 5): Kasper's queue reads its trial clients' versions before it is cut, so a card
-       already with the client still reaches him while one of its versions waits for him. Resolves when every read has
-       landed or failed (a failed read leaves the queue as the card's status says). */
-    function svTrialPrimeWait(clients) {
-        if (_isClientLink) return Promise.resolve();
-        const slugs = [...new Set((clients || []).map(c => _trlSlug(c)).filter(slug => slug && svTrialReelsOn(slug)))];
-        return _trlLoadMany(slugs).catch(() => undefined);
+    /* The trial cards with a version waiting for this reviewer, whatever the card's own status says: { client, id } each.
+       Kasper's queue finds its cards by status, so it asks for these by id (330). */
+    function svTrialWaitingCards(stage) {
+        return Object.keys(_trlCards).flatMap(client => Object.keys(_trlCards[client].cards).map(id => ({ client, id })))
+            .filter(post => svTrialV2Waits(post, 'video', stage) || svTrialWaitsWith(post, stage));
     }
-    /* Does a version of this staff card wait for this reviewer (`smm` or `kasper`), by the function's own `place`? False
-       when the card is not a trial card, its versions are not read yet, or a winner is picked. */
-    /* Does trial-reels read this staff card as rules 'v2'? From the core list (the same read Kasper's queue waits for);
-       false while unread or on any other card. */
-    function svTrialIsV2(post) {
-        if (!post || !post.id || !_trlStaffOn(post)) return false;
-        const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
-        const shape = e && e.cards && e.cards[post.id];
-        return !!(shape && shape.enabled && shape.rules === 'v2');
+    // When the version that has waited longest for this reviewer reached them (ms): the SMM's yes, else its last change.
+    function svTrialWaitsSince(post, stage) {
+        const e = _trlCards[_trlSlug(post.client)], shape = e && e.cards[post.id];
+        const waiting = ((shape && shape.versions) || []).filter(v => v.waits ? v.waits[stage] : v.place === stage);
+        return Math.min(Infinity, ...waiting.map(v => Date.parse(v.smm_ok_at || v.updated_at || '')).filter(isFinite));
     }
     /* Trial version card, step 1b (plan 2.2, the one route writer): on a v2 trial card with no winner, the page writes no
        card or part status, approval stamp or stale-approval clear on the paths that move a card by themselves (a client's
@@ -590,6 +638,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const reviewIsV2 = typeof window !== 'undefined' ? window.svTrialReviewIsV2 : null;
         return reviewIsV2 ? !!reviewIsV2(post) : false;
     }
+    /* Does a version of this staff card wait for this reviewer (`smm` or `kasper`), by the function's own `place`? False
+       when the card is not a trial card, its versions are not read yet, or a winner is picked. */
     function svTrialWaitsWith(post, stage) {
         if (!post || !post.id || !_trlStaffOn(post)) return false;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
@@ -599,7 +649,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     /* Trial version card, step 1b (plan 2.2), in the core bundle: on a card trial-reels reads as rules 'v2', does a part of
        this post wait on this reviewer (`smm`, `kasper` or `client`)? Read from the versions' own `waits` and part words in
-       this staff list, never from the card's status. Kasper's queue reads the list before it builds (svTrialPrimeWait), so
+       this staff list, never from the card's status. Kasper's queue reads the list before it builds (svTrialPrimeAll), so
        it is here when his queue asks (found live on 10 Nov: a v2 card In Progress with Version A at Kasper never reached
        him). The same rule as the review page's svTrialV2PartWaits (194): the video row waits whenever any part of a
        version does, the thumbnail and caption rows on their own part. comp is video, graphic or caption.
@@ -3853,6 +3903,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
+  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

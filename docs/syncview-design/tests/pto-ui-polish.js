@@ -644,7 +644,9 @@ async function runMain() {
     await waitForFixture(() => state.runtimeFlagReads > 0, 'mocked pto_v1 read');
     await waitForFixture(() => state.keyVerifyCalls.length > 0, 'mocked key verification');
     assert(state.runtimeFlagReads > 0, 'staff surface reads the mocked pto_v1 runtime flag');
-    assert(state.keyVerifyCalls.length > 0 && state.keyVerifyCalls[0].headers['x-syncview-key'] === ADMIN_KEY,
+    // The head's early check sends the key in the body, the page's own in a header; the function takes either.
+    const firstCheck = state.keyVerifyCalls[0];
+    assert(!!firstCheck && (firstCheck.headers['x-syncview-key'] || (firstCheck.body && firstCheck.body.key)) === ADMIN_KEY,
       'saved synthetic staff identity is verified through the mocked key verifier');
 
     const staffNative = await nativeControlAudit(page, '.pto-wrap');

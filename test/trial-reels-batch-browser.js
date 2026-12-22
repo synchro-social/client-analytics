@@ -5,18 +5,21 @@
  * With the switch on for every client (trial_reels_pages = { "all": true }, 2 Nov 00:49 UTC), Kasper's queue asked
  * trial-reels once per client as it loaded: 48 requests in one second. On 2 Nov at 01:05 UTC the platform refused part
  * of such a burst from a staff browser (429, sb-error-code RATE_LIMIT_EXCEEDED, before the function ran), and each
- * refused client's trial cards drew as ordinary cards. The page now asks for many clients in one list_many request,
- * retries a refused or lost read with backoff (honouring Retry-After), and never counts a refused read as read.
+ * refused client's trial cards drew as ordinary cards. The queue now asks one question for every client's trial cards
+ * (list_many with clients 'all', 21 Dec 2026), retries a refused or lost read with backoff (honouring Retry-After), and
+ * never counts a refused read as read.
  *
- *   new     one Kasper queue load makes ONE trial-reels request (list_many, every client in it), not one per client,
- *           and the trial card shows its versions.
- *   old     a function from before list_many answers 400 unknown_action (the deploy window): the page asks one client
- *           at a time, as before, and the trial card still shows its versions.
+ *   all     one Kasper queue load makes ONE trial-reels request (list_many for all), not one per client, and the trial
+ *           card shows its versions.
+ *   names   a function from before 'all' (a roll back) answers 400 invalid_clients: the page asks once more, with its
+ *           clients by name, and the trial card still shows its versions.
+ *   old     a function from before list_many answers 400 unknown_action: the page asks one client at a time, and the
+ *           trial card still shows its versions.
  *   retry   the first list_many is refused with 429 and Retry-After: 1: the page asks again after it, and the trial
  *           card still shows its versions. No console error is left from it but the browser's own resource line.
- *   lost    every read is refused: the card draws as today, and nothing marks the client as read (the next load after
- *           the cool-down asks again).
- * TRB_PART=new|old|retry|lost runs one part. Data: the review page's shared fixture (fictional clients and cards).
+ *   lost    every read is refused: the queue is on screen all the same, the card draws as today, and nothing marks the
+ *           client as read (the next load after the cool-down asks again).
+ * TRB_PART=all|names|old|retry|lost runs one part. Data: the review page's shared fixture (fictional clients and cards).
  */
 const path = require('path');
 const { chromium } = require('playwright');
@@ -38,8 +41,8 @@ const LINK = l => 'https://f.io/fixture-batch-' + l.toLowerCase();
   const versions = () => ['A', 'B', 'C'].map(l => ({ id: 'v' + l, letter: l, status: 'waiting', frame_url: LINK(l), revision: 0,
     updated_at: '2026-10-27T09:00:00.000Z', hook: 'Fictional hook ' + l, smm_ok_at: '2026-10-27T08:00:00.000Z', kasper_ok_at: null, client_ok_at: null }));
 
-  /* fn: 'new' answers list_many; 'old' refuses it as a function from before it does. refuse: how many reads to
-     refuse with 429 first (Infinity: every one). */
+  /* fn: 'new' answers list_many for all or by name; 'names' refuses 'all' and 'old' refuses list_many, as a function from
+     before each does. refuse: how many reads to refuse with 429 first (Infinity: every one). */
   async function start(fn, refuse) {
     const t = await open(browser, origin, { stage: 'kasper', flags: 'on', flagValues: { trial_reels_pages: { all: true } }, staff: STAFF });
     t.calls = [];
@@ -53,10 +56,11 @@ const LINK = l => 'https://f.io/fixture-batch-' + l.toLowerCase();
       const r = route.request();
       if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
       const b = JSON.parse(r.postData() || '{}');
-      t.calls.push({ action: b.action, n: Array.isArray(b.clients) ? b.clients.length : 1, at: Date.now() });
+      const asked = b.action === 'list_many' ? (b.clients === 'all' ? 'all' : (b.clients || []).map(c => String(c).toLowerCase())) : [String(b.client || '').toLowerCase()];
+      t.calls.push({ action: b.action, all: asked === 'all', n: asked === 'all' ? 'all' : asked.length, at: Date.now() });
       const reply = (o, s, h) => route.fulfill({ status: s || 200, headers: Object.assign({}, CORS, h || {}), contentType: 'application/json', body: JSON.stringify(o) });
       // Only a read that carries the trial card's client is refused, so the card shows only if that read is retried.
-      const carries = b.action === 'list_many' ? (b.clients || []).map(c => String(c).toLowerCase()).includes(SLUG) : b.action === 'list' && String(b.client || '').toLowerCase() === SLUG;
+      const carries = /^list/.test(b.action) && (asked === 'all' || asked.includes(SLUG));
       if (carries && refused < refuse) {
         refused++;
         // As the platform answers it: before the function runs, with its own error code.
@@ -64,7 +68,7 @@ const LINK = l => 'https://f.io/fixture-batch-' + l.toLowerCase();
       }
       if (b.action === 'list_many') {
         if (fn === 'old') return reply({ ok: false, error: 'unknown_action' }, 400);
-        const asked = (b.clients || []).map(c => String(c).toLowerCase());
+        if (asked === 'all') return fn === 'names' ? reply({ ok: false, error: 'invalid_clients' }, 400) : reply({ ok: true, all: true, clients: { [SLUG]: { cards: cardsOf(SLUG) } } });
         const plan = L.listManyPlan(asked, { all: true });
         if (plan.error) return reply({ ok: false, error: plan.error }, 400);
         return reply({ ok: true, clients: Object.fromEntries(plan.clients.map(s => [s, { cards: cardsOf(s) }])) });
@@ -86,15 +90,22 @@ const LINK = l => 'https://f.io/fixture-batch-' + l.toLowerCase();
   }, null, { timeout: ms || 8000 }).then(() => true, () => false);
 
   try {
-    if (part('new')) {
+    if (part('all')) {
       const t = await start('new', 0);
       const shown = await trialShown(t);
       await sleep(1500);
-      const many = t.calls.filter(c => c.action === 'list_many');
-      ok(t.calls.length === 1 && many.length === 1, `new: one Kasper queue load makes one trial-reels request (${t.calls.length}: ${t.calls.map(c => c.action + '×' + c.n).join(', ')})`);
-      ok(many.length && many[0].n > 1, `new: that one request asks for every client of the queue (${many.length ? many[0].n : 0})`);
-      ok(shown, 'new: the trial card shows its versions');
-      ok(!t.errors.length, `new: no page errors (${t.errors.join(' | ')})`);
+      ok(t.calls.length === 1 && t.calls[0].all, `all: one Kasper queue load makes one trial-reels request, for every client (${t.calls.map(c => c.action + '×' + c.n).join(', ')})`);
+      ok(shown, 'all: the trial card shows its versions');
+      ok(!t.errors.length, `all: no page errors (${t.errors.join(' | ')})`);
+      await t.ctx.close();
+    }
+    if (part('names')) {
+      const t = await start('names', 0);
+      const shown = await trialShown(t);
+      await sleep(1500);
+      ok(t.calls.length === 2 && t.calls[0].all && t.calls[1].action === 'list_many' && t.calls[1].n > 1, `names: refused for all, the page asks once more with its clients by name (${t.calls.map(c => c.action + '×' + c.n).join(', ')})`);
+      ok(shown, 'names: the trial card still shows its versions');
+      ok(!t.errors.length, `names: no page errors (${t.errors.join(' | ')})`);
       await t.ctx.close();
     }
     if (part('old')) {
@@ -102,7 +113,7 @@ const LINK = l => 'https://f.io/fixture-batch-' + l.toLowerCase();
       const shown = await trialShown(t);
       await sleep(1500);
       const many = t.calls.filter(c => c.action === 'list_many'), single = t.calls.filter(c => c.action === 'list');
-      ok(many.length === 1 && single.length > 1, `old: the function does not know list_many, so the page asks one client at a time, as before (${many.length} list_many, ${single.length} list)`);
+      ok(many.length === 2 && single.length > 1, `old: the function does not know list_many, so the page asks one client at a time, as before (${many.length} list_many, ${single.length} list)`);
       ok(shown, 'old: the trial card still shows its versions');
       ok(!t.errors.length, `old: no page errors (${t.errors.join(' | ')})`);
       await t.ctx.close();
