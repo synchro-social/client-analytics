@@ -38671,7 +38671,7 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 ## 870. [2026-12-22 UTC, branch] Phones: no page writes the word "Loading" any more
 
 - Issue #169. On phones Today, Analytics, Calendar, Samples, SyncLinear's card and Workload wrote "Loading your day..." and the like above their grey shapes (a `::before` text in 020, and a line of its own in Workload's agenda, 080). Gone: only the shapes show, as on a computer. A screen reader still hears it: every one of those shapes has its label.
-- Guard: `test/loading-family.js` fails on a style that writes the word again.
+- Guard: `test/loading-family.js` fails on a style that writes the word again. The phone checks that asked for the words (`qa/staff-phone-final-pass.js`, `qa/client-phone/phone-visual-guards.js`) now ask that none shows and that the shapes have their label.
 - Issue #168 (Templates drawn over the Calendar) needed nothing more. The two reads it names already ask which page is open (`_maybeRerenderTemplates`, 050); the one that did not was the list of onboarding answers, fixed with 851 (060).
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
