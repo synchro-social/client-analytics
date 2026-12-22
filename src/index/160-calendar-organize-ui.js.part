@@ -51,7 +51,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { _calClientScrapGoing } from './197-client-scrap.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
@@ -3659,7 +3659,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // status VALUES are untouched (writes stay raw); this is display-only.
         if (_isClientLink) {
             // One set of words on every tab: the small tag of Month and Week (180 _calPillBadgeHtml) says the same.
-            if (s === 'In Progress' || s === 'For SMM Approval' || s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In progress';
+            if (s === 'In Progress' || s === 'For SMM Approval' || s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval' || s === 'Video Review') return 'In progress';
             if (s === 'Tweaks Needed') return 'Changes in progress';
             if (s === 'Client Approval') return 'Needs your OK';
             return s;
@@ -5483,6 +5483,17 @@ import { svNotesStatusSync } from './198-notes-status.js';
         }).catch(() => null).finally(() => { _calWork.busy = null; });
         return _calWork.busy;
     }
+    /* Is this card's video the edit bot's? true or false from the rows above, null while they are not read (then
+       `later` gets the answer once, if it is yes). A card already at Video Review says so itself. */
+    function _calVideoIsBots(post, later) {
+        if (_calNormStatus(post.video_status || '') === 'Video Review') return true;
+        const id = String(post.video_deliverable_id || '').trim();
+        if (!id || _isClientLink) return false;
+        const is = row => !!row && String(row.assignee_id || '') === SV_EDITOR_BOT_ID;
+        if (Date.now() - _calWork.at < _CAL_WORK_TTL && _calWork.rows.has(id)) return is(_calWork.rows.get(id));
+        _calWorkEnsure(id).then(row => { if (is(row)) later(); });
+        return null;
+    }
     function _calAgo(iso, now) {
         const t = Date.parse(iso || '');
         if (!isFinite(t)) return '';
@@ -5849,7 +5860,7 @@ export {
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,
   _calSyncClientLinks, _calTabScrollBy, _calThumbContent, _calThumbFolderIconSvg,
   _calThumbIconHtml, _calThumbIconSvg, _calThumbImgTag, _calThumbMediaHtml, _calZoomHintHtml,
-  _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _kcardHarvestThumbs,
+  _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _calVideoIsBots, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
   _thumbCompareClose, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
   onCalMonthFilterChange, onCalTabClick, onCalViewChange

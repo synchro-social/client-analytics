@@ -72,8 +72,8 @@ ok(statuses.indexOf('N/A') === 0,
 'N/A is the first entry in CAL_STATUSES, so it renders above In Progress');
 ok(statuses.indexOf('In Progress') === 1,
 'In Progress sits directly below it, unchanged');
-ok(JSON.stringify(statuses) === JSON.stringify(['N/A', 'In Progress', 'Rocio Approval', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved', 'Scheduled', 'Posted']),
-'the pipeline statuses are all still there, with Rocio Approval (added 5 Dec 2026) after In Progress and Alfred Review (added 2 Dec 2026) between For SMM Approval and Kasper Approval');
+ok(JSON.stringify(statuses) === JSON.stringify(['N/A', 'In Progress', 'Rocio Approval', 'Video Review', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved', 'Scheduled', 'Posted']),
+'the pipeline statuses are all still there, with Rocio Approval (added 5 Dec 2026) and Video Review (22 Dec 2026) after In Progress and Alfred Review (added 2 Dec 2026) between For SMM Approval and Kasper Approval');
 
 // --- 2. it carries no priority --------------------------------------------
 const priority = new Function(constant('CAL_PRIORITY') + ' return CAL_PRIORITY;')();

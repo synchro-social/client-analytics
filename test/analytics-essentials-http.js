@@ -132,7 +132,7 @@ function harness(opts = {}) {
     const h = harness({ roster: true, staff: opts.fallback ? null : { metrics: null, clients: opts.empty ? [] : rows },
       mirror: opts.link ? { clients: rows.slice(0, 1) } : null });
     const before = h.snapshot(), merges = [];
-    h.ctx.window = { __svAlfredBoard: opts.internal, __svRocioBoard: opts.graphics,
+    h.ctx.window = { __svAlfredBoard: opts.internal, __svPartBoard: opts.graphics ? 'graphic' : '',
       matchMedia: q => ({ matches: !opts.narrow && q === '(min-width: 1024px)' }) };
     h.ctx.currentNav = opts.other ? 'calendar' : 'kasper';
     h.ctx.document = { documentElement: { classList: { contains: k => opts.cover && k === 'sv-kboot' } } };

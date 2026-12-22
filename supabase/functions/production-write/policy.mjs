@@ -150,6 +150,7 @@ export const DELIVERABLE_STATUSES = Object.freeze([
   "smm_approval",
   "alfred_review",
   "rocio_approval",
+  "video_review",
   "kasper_approval",
   "client_approval",
   "tweak",
@@ -215,6 +216,10 @@ const CREATIVE_ASSIGNEE_BOUND_OPERATIONS = new Set(["status", "title"]);
 // The only moves a reviewer makes out of Rocio Approval: request changes, or
 // approve on to For SMM Approval (the next review stage).
 export const ROCIO_REVIEW_OUTCOMES = Object.freeze(["tweak", "smm_approval"]);
+// The same two answers on the Video Review board, where the edit bot's videos
+// wait. Sidney, 2026-12-22: anyone on the team may answer there (admin, SMM or
+// creative, either team), so nothing on that board depends on whose row it is.
+export const VIDEO_REVIEW_OUTCOMES = Object.freeze(["tweak", "smm_approval"]);
 const TEAM_KEYS = Object.freeze({
   video: "video",
   vid: "video",
@@ -371,6 +376,12 @@ export function staffOperationAllowed(
      If creatives should edit post descriptions, that is an owner ruling and it
      belongs in one line here plus the browser's own role gate. */
   if (op === "batch_description") return false;
+  /* A video at Video Review is open to every creative, above the team match and
+     the assignee binding (it is assigned to the edit bot): a note on it, and the
+     board's two answers. Everything else on the row keeps the rules below. */
+  if (key === "creative" && normalizeTeam(memberTeam) && normalizeTeam(targetTeam) === "video"
+      && lower(context && context.currentStatus) === "video_review"
+      && (op === "comment" || (op === "status" && VIDEO_REVIEW_OUTCOMES.includes(lower(nextStatus))))) return true;
   if (key !== "creative" || !normalizeTeam(memberTeam)
       || normalizeTeam(memberTeam) !== normalizeTeam(targetTeam)) return false;
   const scope = context && typeof context === "object" ? context : {};

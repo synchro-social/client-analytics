@@ -2145,13 +2145,13 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         // admin remembers it, so a slow or failed check never hides Kasper
         // from its owner; a verified non-admin or a sign-out forgets it.
         const KASPER_ADMIN_SEEN_KEY = 'syncview_kasper_admin_seen';
-        /* Who may open the Kasper page: admins. Exception (owner, 8 Dec 2026): Rocio's own board (kasper?board=rocio) is
-           open to any signed-in staff member, so the designers can open it. Never Kasper's own or Alfred's board. */
+        /* Who may open the Kasper page: admins. Exception (owner, 8 and 22 Dec 2026): the graphics and video
+           boards (/graphics_review, /video_review) are open to any signed-in staff member. Never Kasper's own or Alfred's board. */
         function _kasperAdminAllowed() {
             const real = _kasperRealAdmin();
             if (real) return true;
             try {
-                if (typeof window !== 'undefined' && window.__svRocioBoard) {
+                if (typeof window !== 'undefined' && window.__svPartBoard) {
                     const id = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
                     if (id && String(id.role || '').trim()) return true;
                 }
@@ -2174,7 +2174,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         // Shows or hides the Kasper tab, and leaves Kasper if access was lost.
         function _kasperApplyAccess() {
             const allowed = _kasperAdminAllowed();
-            const showNav = _kasperRealAdmin();   // a designer on Rocio's board does not get the Kasper tab
+            const showNav = _kasperRealAdmin();   // anyone else on a one-part board does not get the Kasper tab
             _kasperUnlocked = allowed;
             try {
                 const nav = document.getElementById('navKasper');

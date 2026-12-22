@@ -304,6 +304,16 @@ function extractConst(name) {
   ok(policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', 'tweak',
     { currentStatus: 'in_progress', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === false,
     'and every other status stays assignee-bound');
+  /* 2026-12-22: Video Review is the same gate for the edit bot's videos, open to every creative. */
+  for (const team of ['video', 'graphics']) {
+    const at = (operation, next, current) => policy.staffOperationAllowed('creative', operation, team, 'video', next,
+      { currentStatus: current, targetAssigneeId: 'editor-bot', actorMemberId: 'me' });
+    ok(at('status', 'tweak', 'video_review') && at('status', 'smm_approval', 'video_review') && at('comment', '', 'video_review')
+      && !at('status', 'kasper_approval', 'video_review') && !at('status', 'approved', 'video_review'),
+      `a ${team} creative may ask for changes, write a note or approve at Video Review, and nothing else`);
+    ok(!at('status', 'tweak', 'in_progress') && !at('status', 'tweak', 'kasper_approval'),
+      `and a ${team} creative may not move that video at another step`);
+  }
 
   /* 2026-12-17 browser half: the role gate reads the RAW status (sourceStatus;
      `status` holds the short UI name 'rocio') and offers only the review outcomes. */
@@ -327,6 +337,12 @@ function extractConst(name) {
     'browser: and is offered only request changes and approve on');
   ok(gate.canWrite({ ...rocioCard, status: 'in_progress', sourceStatus: 'in_progress' }, 'status') === false,
     'browser: every other status stays assignee-bound');
+  const botVideo = { status: 'vreview', sourceStatus: 'video_review', team: 'video', assignee: 'editor-bot' };
+  ok(gate.canWrite(botVideo, 'status') === true && gate.canWrite(botVideo, 'comment') === true
+    && JSON.stringify([...gate.nextFor(botVideo)].sort()) === JSON.stringify(['smm_approval', 'tweak']),
+    'browser: a designer may answer an edit bot video at Video Review, with the same two outcomes');
+  ok(gate.canWrite({ ...botVideo, status: 'in_progress', sourceStatus: 'in_progress' }, 'status') === false,
+    'browser: but not at another step');
 
   if (failures) {
     console.error(`\nproduction-assignment-transition-policy: ${failures} check(s) failed`);

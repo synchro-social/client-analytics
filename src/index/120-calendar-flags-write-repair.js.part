@@ -1508,6 +1508,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (s.includes('smm')) return 'smm_approval';
         if (s.includes('alfred')) return 'alfred_review';
         if (s.includes('rocio')) return 'rocio_approval';
+        if (s === 'video review' || s === 'video_review' || s === 'for video review') return 'video_review';
         if (s.includes('kasper')) return 'kasper_approval';
         if (s.includes('client')) return 'client_approval';
         if (s === 'backlog') return 'backlog';
@@ -1521,7 +1522,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         const status = String(value || '').trim().toLowerCase();
         return ({
             backlog: 'Backlog', todo: 'Todo', in_progress: 'In Progress',
-            smm_approval: 'For SMM Approval', alfred_review: 'Alfred Review', rocio_approval: 'Rocio Approval', kasper_approval: 'Kasper Approval',
+            smm_approval: 'For SMM Approval', alfred_review: 'Alfred Review', rocio_approval: 'Rocio Approval', video_review: 'Video Review', kasper_approval: 'Kasper Approval',
             client_approval: 'Client Approval', tweak: 'Tweaks Needed',
             approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted',
             canceled: 'Canceled', duplicate: 'Duplicate'
@@ -4055,14 +4056,14 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        and the picker reads top-down from "not applicable" into the real
        pipeline. It is SMM-set ONLY -- nothing computes it, and In Progress
        stays the default for every new component. */
-    const CAL_STATUSES  = ['N/A','In Progress','Rocio Approval','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
+    const CAL_STATUSES  = ['N/A','In Progress','Rocio Approval','Video Review','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
     /* Worst → best. Overall card status is the lowest-priority sub-status.
        Must stay in lock-step with the n8n linear-status-sync PRIORITY table.
        N/A is DELIBERATELY absent: a lane marked not-applicable must not drag
        the card's overall status in either direction, and computeOverallStatus
        skips anything without a priority. Adding it here would also break the
        lock-step above. */
-    const CAL_PRIORITY = { 'Tweaks Needed':0,'In Progress':1,'Rocio Approval':2,'For SMM Approval':3,'Alfred Review':4,'Kasper Approval':5,'Client Approval':6,'Approved':7,'Scheduled':8,'Posted':9 };
+    const CAL_PRIORITY = { 'Tweaks Needed':0,'In Progress':1,'Rocio Approval':2,'Video Review':2,'For SMM Approval':3,'Alfred Review':4,'Kasper Approval':5,'Client Approval':6,'Approved':7,'Scheduled':8,'Posted':9 };
     const CAL_COMPONENTS = ['video','graphic','caption'];
     /* Review components: the set that flows through the review panels, the
        Kasper queue, the Notes feed and unread/seen tracking. The YouTube TITLE
@@ -4122,6 +4123,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (/^(for )?kasper approval$/i.test(v)) return 'Kasper Approval';
         if (/^(for )?alfred review$/i.test(v)) return 'Alfred Review';
         if (/^(for )?rocio approval$/i.test(v)) return 'Rocio Approval';
+        if (/^(for )?video[ _]review$/i.test(v)) return 'Video Review';
         if (/^smm approval$/i.test(v)) return 'For SMM Approval';
         const m = CAL_STATUSES.find(x => x.toLowerCase() === v.toLowerCase());
         return m || v;

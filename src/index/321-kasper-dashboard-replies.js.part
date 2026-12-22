@@ -207,8 +207,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const _alf = (typeof window !== 'undefined' && window.__svAlfredBoard);
         return `<div class="kasper-wrap${_alf ? ' is-alfred-board' : ''}">
             <div class="kasper-head">
-                <div class="kasper-title">${_alf ? (window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review') : 'Kasper'}</div>
-                <div class="kasper-sub">${_alf ? (window.__svRocioBoard ? 'Graphics waiting for Rocio. Approve sends a graphic to the SMM. Request change sends it back for tweaks.' : 'Parts waiting for Alfred. Approve sends a part to Kasper. Request change sends it back to the SMM.') : 'Things waiting for your call.'}</div>
+                <div class="kasper-title">${_alf ? window.__svBoardAt() : 'Kasper'}</div>
+                <div class="kasper-sub">${_alf ? (window.__svPartBoard === 'video' ? 'Videos the edit bot finished. Approve sends a video to the SMM. Request change sends it back to the bot.' : window.__svPartBoard ? 'Graphics waiting for Rocio. Approve sends a graphic to the SMM. Request change sends it back for tweaks.' : 'Parts waiting for Alfred. Approve sends a part to Kasper. Request change sends it back to the SMM.') : 'Things waiting for your call.'}</div>
             </div>
             <nav class="kasper-subtabs" aria-label="Kasper sections" data-kasper-rs-nav="${_kasperRsNav() ? 'on' : 'off'}">
                 ${primaryTabsHtml}
@@ -652,7 +652,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => { if (_kasperChangeIsOurs(change)) _kasperReadSoon(); })
                 // Connected again after a drop: what changed meanwhile was not heard, so the list is read.
                 .subscribe(status => { if (status === 'SUBSCRIBED' && joined) _kasperReadSoon(); joined = joined || status === 'SUBSCRIBED'; });
-            if (!window.__svRocioBoard) svTrialOnChange(_kasperTrialChanged);   // Rocio's board lists graphics only
+            if (!window.__svPartBoard) svTrialOnChange(_kasperTrialChanged);   // a one-part board has no trial versions
         } catch (e) {
             console.warn('[Kasper v2] realtime subscribe failed', e);
             _kasperV2Channel = null;
@@ -704,7 +704,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 : new Map();
             _kasperState.sxrRepairs = Array.isArray(parsed.sxrRepairs) ? parsed.sxrRepairs : [];
             const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches
-                && (!window.__svAlfredBoard || window.__svRocioBoard);
+                && (!window.__svAlfredBoard || window.__svPartBoard);
             _kasperState.lastLoaded = stale || (desktop && !items.length) ? 0 : parsed.savedAt;
             _kasperState.oldList = !stale && items.length > 0
                 && (desktop || Date.now() - parsed.savedAt > KASPER_PRESS_SAFE_MS);
@@ -770,7 +770,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         // Only the review queue holds the analytics extras back (see _analyticsHoldExtras).
         if (_kasperState.tab !== 'review' && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
         if (_kasperState.tab !== 'review') { svRsKasperLeave(); try { window.svKasperReady?.(true); } catch (e) {} }
-        svUsageOpen('kasper', window.__svRocioBoard ? 'rocio board' : window.__svAlfredBoard ? 'alfred board' : _kasperState.tab);
+        svUsageOpen('kasper', window.__svPartBoard ? (window.__svPartBoard === 'video' ? 'video review board' : 'rocio board') : window.__svAlfredBoard ? 'alfred board' : _kasperState.tab);
         if (_kasperState.tab === 'review')  return _kasperRenderReview();
         if (_kasperState.tab === 'replies') return _kasperRenderReplies();
         if (_kasperState.tab === 'editors') return _kasperRenderEditors();

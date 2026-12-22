@@ -33,7 +33,7 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
 const between = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, 'not found: ' + from); return src.slice(a, b); };
 const fn = name => (APP.includes('async function ' + name + '(') ? 'async ' : '') + extractFunction(APP, name);
 
-const BOARD = between(ROUTE, 'window.__svRocioBoard = ', '} catch (e) {}');
+const BOARD = between(ROUTE, 'var PARTS = {', '} catch (e) {}');
 const EARLY = between(HEAD, "if (target === 'kasper' && (de.classList.contains('sv-kboot')", "if ((target === 'calendar'");
 const URL_BASE = 'https://uzltbbrjidmjwwfakwve.supabase.co';
 const KEY = (APP.match(/const CAL_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/) || [])[1];

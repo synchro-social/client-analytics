@@ -1067,6 +1067,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (s.includes('smm')) return 'For SMM Approval';
         if (s.includes('alfred')) return 'Alfred Review';
         if (s.includes('rocio')) return 'Rocio Approval';
+        if (s.includes('video review')) return 'Video Review';
         if (s.includes('kasper')) return 'Kasper Approval';
         if (s.includes('client')) return 'Client Approval';
         return 'In Progress';   // Backlog / Todo / In Progress / anything else
@@ -1085,6 +1086,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (s.includes('smm')) return 'For SMM Approval';
         if (s.includes('alfred')) return 'Alfred Review';
         if (s.includes('rocio')) return 'Rocio Approval';
+        if (s.includes('video review')) return 'Video Review';
         if (s.includes('kasper')) return 'Kasper Approval';
         if (s.includes('client')) return 'Client Approval';
         if (s === 'backlog' || s === 'todo' || s === 'to do'
@@ -1140,6 +1142,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             case 'smm_approval': return 'For SMM Approval';
             case 'alfred_review': return 'Alfred Review';
             case 'rocio_approval': return 'Rocio Approval';
+            case 'video_review': return 'Video Review';
             case 'kasper_approval': return 'Kasper Approval';
             case 'client_approval': return 'Client Approval';
             case 'tweak': return 'Tweaks Needed';

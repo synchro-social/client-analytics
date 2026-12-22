@@ -14,7 +14,7 @@ import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calPendingEdits,
 import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameWarm } from './187-frame-viewer.js';
-import { svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiStackWhere } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
@@ -2099,7 +2099,7 @@ ${RS_CORNERS}
                 /* Kasper keeps all three parts of a trial card on stage, and its versions say what each part is. The card's
                    own status is one word for all of them: with one version back at the SMM it says nothing about his
                    answers on the others, and the parts he had answered went missing. */
-                if (mode === 'kasper' && !window.__svRocioBoard && svTrialReviewIsV2(post)) return { st: svTrialV2ChangeOpen(post, comp) ? 'chg' : 'ok' };
+                if (mode === 'kasper' && !window.__svPartBoard && svTrialReviewIsV2(post)) return { st: svTrialV2ChangeOpen(post, comp) ? 'chg' : 'ok' };
                 const was = _rsPartStateByStatus(post, comp, mode, item, s);
                 if (!was || was.st !== 'wait') return was;
                 // The card's status says this reviewer, no version does: answered, on its way to the next reviewer.
@@ -2164,8 +2164,8 @@ ${RS_CORNERS}
     }
     function _rsCompsOf(post, mode, item) {
         if (mode === 'kasper') {
-            // A completed graphic leaves the side queue. Do not fall back to all the post's media in its receipt.
-            if (window.__svRocioBoard) return ['graphic'];
+            // A completed part leaves a one-part board. Do not fall back to all the post's media in its receipt.
+            if (window.__svPartBoard) return [window.__svPartBoard];
             if (item && item._sxr) return ['video', 'graphic'].filter(c => _calNormStatus(post[c + '_status'] || '') && _calNormStatus(post[c + '_status'] || '') !== 'N/A');
             if ((!window.__svAlfredBoard || svTrialAlfredOn(post)) && svTrialReviewIsV2(post)) return _calComponentsFor(post);   // _rsPartState says why
             try { const c = _kasperPanelComps(post); if (Array.isArray(c) && c.length) return c; } catch (e) {}
@@ -2175,7 +2175,7 @@ ${RS_CORNERS}
     function _rsIsMine(c, mode) {
         if (mode === 'client') return c.role === 'client';
         if (mode === 'kasper') {
-            // "You" is the board on screen: Kasper's, Alfred's or Rocio's (_rsOtherBoard).
+            // "You" is the board on screen: Kasper's or a side board's (_rsOtherBoard).
             const by = String(c.author || ''), board = window.__svAlfredBoard ? window.__svBoardWho() : 'Kasper';
             return c.role === 'kasper' && (by === board || !(by === 'Kasper' || _rsOtherBoard(by)));
         }
@@ -2193,7 +2193,7 @@ ${RS_CORNERS}
         if (svTrialReviewIsPartByPart({ trial })) return !svTrialReviewNoteOpen({ trial }, c.body);
         try { if (comp === 'video' && svTrialStageWaits(post, 'kasper') !== null) return false; } catch (e) {}
         const st = _calNormStatus((post && post[comp + '_status']) || '');
-        return ['Alfred Review', 'Kasper Approval', 'For SMM Approval', 'Client Approval', 'Approved', 'Scheduled', 'Posted'].indexOf(st) >= 0;
+        return ['Video Review', 'Alfred Review', 'Kasper Approval', 'For SMM Approval', 'Client Approval', 'Approved', 'Scheduled', 'Posted'].indexOf(st) >= 0;
     }
     function _rsThread(post, comps, mode, item, trial) {
         const all = [];
@@ -4156,7 +4156,7 @@ ${RS_CORNERS}
             const days = JSON.parse(localStorage.getItem(key) || '{}');
             for (const d of Object.keys(days)) if (d < since || d > today) delete days[d];
             const counts = days[today] || (days[today] = {});
-            const board = window.__svRocioBoard ? 'graphics' : window.__svAlfredBoard ? 'internal' : 'review';
+            const board = window.__svPartBoard ? (window.__svPartBoard === 'video' ? 'videos' : 'graphics') : window.__svAlfredBoard ? 'internal' : 'review';
             const channel = navigator.webdriver ? 'automated' : 'unknown';
             const bucket = [board, part, action, channel].join('.');
             counts[bucket] = (Number(counts[bucket]) || 0) + 1;
@@ -4279,7 +4279,7 @@ ${RS_CORNERS}
     /* KASPER'S BUTTONS (Sidney, 22 Dec 2026): no part to pick first and no part's name said twice. Each part has its own
        buttons right under it: its menu (Redo, Approve after tweaks), Frame tweaks on the video, Change and Approve; Approve
        all closes the last column. An answered part keeps its place, so nothing moves under the pointer. The step page,
-       Alfred's and Rocio's boards and a trial card on the older rules keep the row of the chosen part (_rsReviewParts). */
+       The side boards and a trial card on the older rules keep the row of the chosen part (_rsReviewParts). */
     function _rsBarOn(m) {
         return R.l2 && R.mode === 'kasper' && !window.__svAlfredBoard && (!m.trial || !!m.trial.winner || svTrialReviewIsPartByPart(m));
     }
@@ -4658,21 +4658,25 @@ ${RS_CORNERS}
         try { return !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); } catch (e) { return false; }
     }
     /* Request scope. A kit is always an explicit choice, never inferred from what someone typed.
-       Item drafts stay on their card and part. Only the graphics board has the choice. On a video Kasper writes one kind
-       of change, and whether it is for that video or for every next one is sorted afterwards, outside SyncView
+       Item drafts stay on their card and part. Only the two one-part boards have the choice, each for its own bot's
+       work (Sidney, 2026-12-22). On Kasper's page a video gets one kind of change, and whether it is for that video or for every next one is sorted afterwards, outside SyncView
        (Sidney, 2026-12-22). Video notes that start with "KIT CHANGE:" from before stay in the conversation as they are. */
     const RS_KIT_WORDS = /kit\s+change\s*:/i;
-    const RS_GRAPHIC_OWNER = '57641ba5-d73a-4221-bdf2-aba28bc21101'; // Machine account from graphic-bot-wake/logic.mjs.
+    // What each board's kit choice says, and whose work it may change: the bots' accounts (the graphics one: graphic-bot-wake/logic.mjs).
+    const RS_KITS = {
+        graphic: { item: 'thumbnail', items: 'thumbnails', kind: 'thumbnail', status: 'rocio_approval', owner: '57641ba5-d73a-4221-bdf2-aba28bc21101', bot: 'graphics bot', redo: 'Remake' },
+        video: { item: 'video', items: 'videos', kind: 'video', status: 'video_review', owner: SV_EDITOR_BOT_ID, bot: 'edit bot', redo: 'Redo' }
+    };
     function _rsKitKind(m, k) {
         if (R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || R.S.note.aat || !m.item?.slug
                 || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)) return '';
-        return k === 'graphic' && window.__svRocioBoard ? 'graphic' : '';
+        return RS_KITS[k] && k === window.__svPartBoard ? k : '';
     }
     function _rsStaffDraftKey(m, k, kind) {
         if (R.mode !== 'kasper' || !m || !k) return '';
         const me = _calCurrentAuthorId();
         if (!me || !m.item?.slug) return '';
-        const board = window.__svRocioBoard ? 'graphic' : window.__svAlfredBoard ? 'internal' : 'review';
+        const board = window.__svPartBoard || (window.__svAlfredBoard ? 'internal' : 'review');
         return 'syncview_review_draft_v1:' + JSON.stringify([me, board, m.item.slug, kind, m.id, m.post[k + '_deliverable_id'] || '', k]);
     }
     function _rsStaffDraft(key, text) {
@@ -4697,20 +4701,20 @@ ${RS_CORNERS}
     function _rsHasItemDraft(m) {
         return m.parts.some(x => ['item', 'after'].some(kind => !!_rsStaffDraft(_rsStaffDraftKey(m, x.key, kind))));
     }
-    function _rsScopeHtml(kit) {
+    function _rsScopeHtml(kind, kit) {
         return '<div class="rv-scope" role="group" aria-label="What should change?">'
-            + '<button type="button" id="scopeItem" aria-pressed="' + !kit + '">This thumbnail only</button>'
-            + '<button type="button" id="scopeKit" aria-pressed="' + !!kit + '">Change graphic kit</button></div>';
+            + '<button type="button" id="scopeItem" aria-pressed="' + !kit + '">This ' + RS_KITS[kind].item + ' only</button>'
+            + '<button type="button" id="scopeKit" aria-pressed="' + !!kit + '">Change ' + kind + ' kit</button></div>';
     }
     function _rsKitComposer(m, kit) {
-        const check = !!kit.review;
-        const why = 'Remake this thumbnail and use the new rule for future thumbnails for <strong>' + _re(kit.client) + '</strong>.';
-        const placeholder = 'What should every thumbnail do from now on?';
+        const check = !!kit.review, words = RS_KITS[kit.kind];
+        const why = words.redo + ' this ' + words.item + ' and use the new rule for future ' + words.items + ' for <strong>' + _re(kit.client) + '</strong>.';
+        const placeholder = 'What should every ' + words.item + ' do from now on?';
         const body = check ? '<p class="rv-confirm" tabindex="-1" id="kitSummary">' + _re(kit.review) + '</p>'
             : '<div class="ta-wrap"><textarea class="cta" id="kitText" rows="2" placeholder="' + placeholder + '" aria-label="' + placeholder + '">' + _re(kit.text) + '</textarea></div>';
         const label = check ? 'Send kit change' : 'Review kit change';
         return '<div class="compose chg rv-kit" id="compose"><div class="cbox">'
-            + (check ? '<strong class="rv-kit-title">Change the graphic kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(true))
+            + (check ? '<strong class="rv-kit-title">Change the ' + kit.kind + ' kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(kit.kind, true))
             + '<div class="rv-help">' + why + '</div>' + body
             + '<div class="cmp-foot"><span class="esc" role="status" id="kitStatus">' + _re(kit.message || '') + '</span><div class="btns">'
             + '<button type="button" class="btn-quiet" id="kitBack">' + (check ? 'Edit' : 'Back') + '</button>'
@@ -4742,8 +4746,8 @@ ${RS_CORNERS}
         _rsFocusTa();
     }
     // Recheck at review and again at confirmation. The queue carries the work item ID, not its owner.
-    async function _rsGraphicOwner(m) {
-        const id = m.post.graphic_deliverable_id;
+    async function _rsKitOwner(m, kind) {
+        const id = m.post[kind + '_deliverable_id'], kit = RS_KITS[kind];
         if (!id) return '';
         const response = await fetch(CAL_SUPABASE_URL + '/rest/v1/deliverables?select=id,kind,card_id,client_slug,assignee_id,status,updated_at&id=eq.' + encodeURIComponent(id), {
             cache: 'no-store', signal: AbortSignal.timeout(8000),
@@ -4751,8 +4755,8 @@ ${RS_CORNERS}
         });
         if (!response.ok) return '';
         const rows = await response.json(), d = rows.length === 1 && rows[0];
-        return d && d.id === id && d.kind === 'thumbnail' && d.card_id === m.id && d.client_slug === m.item.slug
-            && d.status === 'rocio_approval' && d.assignee_id === RS_GRAPHIC_OWNER ? d.updated_at || '' : '';
+        return d && d.id === id && d.kind === kit.kind && d.card_id === m.id && d.client_slug === m.item.slug
+            && d.status === kit.status && d.assignee_id === kit.owner ? d.updated_at || '' : '';
     }
     function _rsKitTarget(kit) {
         if (!R.S || R.S.note.kit !== kit || R.S.curId !== kit.id || R.host.hidden) return null;
@@ -4775,19 +4779,19 @@ ${RS_CORNERS}
         kit.button = b.textContent;
         if (!m) return tell('This card changed. Reopen the request. Nothing was sent.');
         if (RS_KIT_WORDS.test(kit.text)) return tell('Write just the rule. Remove “KIT CHANGE:” from this box.');
-        const comp = 'graphic';
+        const comp = kit.kind, words = RS_KITS[comp];
         if (_rsHeldForFreshList(m) || !R.kparts?.fresh) return tell('Wait for the board to refresh, then review the request again.');
         kit.pending = true; b.disabled = true; b.textContent = 'Checking…';
         const text = kit.text.trim();
-        const owner = await _rsGraphicOwner(m).catch(() => '');
+        const owner = await _rsKitOwner(m, comp).catch(() => '');
         const cur = _rsKitTarget(kit);
         if (kit.text.trim() !== text) return tell('The rule changed. Review the new wording before sending.');
         if (!cur || cur.post.updated_at !== kit.stamp || _rsHeldForFreshList(cur)
                 || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, comp)
                 || !cur.parts.some(p => p.key === comp && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
-            return tell('This thumbnail changed. Reopen the request. Nothing was sent.');
+            return tell('This ' + words.item + ' changed. Reopen the request. Nothing was sent.');
         }
-        if (!owner) return tell('Could not verify this thumbnail belongs to the graphics bot. Nothing was sent.');
+        if (!owner) return tell('Could not verify this ' + words.item + ' belongs to the ' + words.bot + '. Nothing was sent.');
         if (!kit.review) {
             Object.assign(kit, { pending: false, review: text, owner, message: '' });
             _rsRender({ force: true });
@@ -4851,7 +4855,7 @@ ${RS_CORNERS}
         // the team's fix ends at Approved; on: it ends at the client, who then sees Approve on that version only).
         const ncBox = chg && R.mode !== 'client' && m.trial && svTrialReviewScheduledV2(m)
             ? '<label class="nc-row"><input type="checkbox" id="ncBox"' + (_rsNcOn(m) ? ' checked' : '') + '> Needs the client\'s OK again</label>' : '';
-        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
+        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(scope, false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
         const seg = R.mode === 'smm' ? (chg
             ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled data-tip="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
@@ -4872,7 +4876,7 @@ ${RS_CORNERS}
         const ph2 = re ? 'Reply to ' + re.who : ph;
         const prefix = R.mode === 'kasper' && chg && (k === 'video' || k === 'graphic')
             ? '<div class="rv-prefix" id="kitGuard" role="alert"' + (RS_KIT_WORDS.test(nt.text) ? '' : ' hidden') + '>'
-                + (scope ? '“KIT CHANGE:” is for lasting rules. Choose Change graphic kit to review it, or remove the phrase.'
+                + (scope ? '“KIT CHANGE:” is for lasting rules. Choose Change ' + scope + ' kit to review it, or remove the phrase.'
                     : 'Remove “KIT CHANGE:” before sending. Just write what should change.') + '</div>' : '';
         return '<div class="compose' + (R.mode === 'smm' ? ' smm' : '') + (chg ? ' chg' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + top + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea>' + send + '</div>' + prefix + foot + '</div></div>';
     }
@@ -5040,8 +5044,8 @@ ${RS_CORNERS}
         if (t.role === 'kasper') return _rsOtherBoard(n) ? n : 'Kasper';
         return wlShortName(n) || (t.role === 'client' ? 'Client' : 'Team');
     }
-    // Alfred's and Rocio's boards write with Kasper's role and their own name.
-    const _rsOtherBoard = name => name === 'Alfred' || name === 'Rocio';
+    // The side boards write with Kasper's role and their own name (003 __svBoardWho).
+    const _rsOtherBoard = name => name === 'Alfred' || name === 'Rocio' || name === 'Video Review';
     // Kasper's own (violet) picture, for staff only: on the client link he is the team.
     const _rsKp = t => t.role === 'kasper' && R.mode !== 'client' && !_rsOtherBoard(t.who);
     function _rsAgo(iso) {
@@ -5479,7 +5483,7 @@ ${RS_CORNERS}
                 delete S.slow[key]; delete S.pressed[key];
                 if (kit && !_rsError(cur, comp) && !m.item._errors?.[comp] && (cur.post || m.post)[comp + '_status'] === 'Tweaks Needed') {
                     _rsStaffDraft(kit.key, '');
-                    S.told[key] = 'Kit change requested for this thumbnail and future thumbnails.';
+                    S.told[key] = 'Kit change requested for this ' + RS_KITS[comp].item + ' and future ' + RS_KITS[comp].items + '.';
                     _rsToast(m.item._calCopyPending?.[comp] ? 'Kit request saved. The Calendar copy is pending.' : 'Kit change requested');
                 }
                 if (!_rsError(cur, comp) && landed) { delete S.retry[key]; delete S.retryText[key]; if (done) _rsFlash(done, comp, m.id, true); }
@@ -5825,9 +5829,9 @@ ${RS_CORNERS}
             if (!cur) return;
             if (opts.kit) {
                 // A refused instruction must be checked again and confirmed on the original card.
-                if (R.S.curId !== m.id || _rsSaving(cur, comp) || cur.post[comp + '_status'] !== 'Rocio Approval'
+                if (R.S.curId !== m.id || _rsSaving(cur, comp) || cur.post[comp + '_status'] !== window.__svBoardAt()
                         || _rsStaffDraftKey(cur, comp, opts.kit.kind) !== opts.kit.key) {
-                    _rsToast('Refresh and check this thumbnail before trying again.');
+                    _rsToast('Refresh and check this ' + RS_KITS[comp].item + ' before trying again.');
                     return;
                 }
                 _rsStartChange(comp, 'stage');
@@ -6492,7 +6496,7 @@ ${RS_CORNERS}
             if (live) { parts.push(live); return; }
             const s = _calNormStatus((m.post && m.post[k + '_status']) || '');
             if (s === 'Client Approval' || s === 'Approved' || s === 'Scheduled' || s === 'Posted' ||
-                    (window.__svAlfredBoard && s === (window.__svRocioBoard ? 'For SMM Approval' : 'Kasper Approval'))) parts.push({ key: k, st: 'ok', kept: true });
+                    (window.__svAlfredBoard && s === window.__svBoardNextStatus())) parts.push({ key: k, st: 'ok', kept: true });
             else if (s === 'Tweaks Needed') {
                 const aat = _rsCsv(m.post.kasper_approved_after_tweaks).has(k);
                 parts.push(aat ? { key: k, st: 'ok', dec: 'aat', kept: true } : { key: k, st: 'chg', frame: _rsLastTweakIsFrame(m.post, k, m.item), kept: true });
@@ -6553,7 +6557,7 @@ ${RS_CORNERS}
     // A new queue or a blocked store falls back to the three neutral placeholders in 030.
     let _rsPaneHint;
     function _rsRememberPanes(first) {
-        if (window.__svRocioBoard || !R.kparts?.fresh || _rsQueueGap()) return;
+        if (window.__svPartBoard || !R.kparts?.fresh || _rsQueueGap()) return;
         const types = { video: 'v', graphic: 'g', caption: 't' };
         const hint = first && !first.gone && !first.land && !first.sample && !first.trial
             ? first.parts.map(x => types[x.key] || '-').join('') : '';

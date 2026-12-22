@@ -204,7 +204,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await editBotClaim(deps.editBot(), args), null, 2),
   },
   edit_bot_finish: {
-    does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
+    does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to Video Review, where the team looks at it on the /video_review board. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
     args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)", note: "a short team-only note for the card: what was done or not done, up to 2000 characters (optional)" },
     run: async (deps, args) => JSON.stringify(await editBotFinish(deps.editBot(), args), null, 2),
   },

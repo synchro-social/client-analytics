@@ -35,7 +35,9 @@ const root = path.join(__dirname, '..');
   ok(!allowed(false), 'the same press as a real write is still refused');
   ok(!allowed('yes', { body: { reconcile_only: 'true' } }), 'only a true reconcile_only skips the current row');
   ok(allowed(false, { existing: { status: 'rocio_approval', assignee_id: 'bot' } }), 'the press itself was allowed at the review gate');
-  ok(!allowed(true, { team: 'video' }), 'another team\'s card cannot be asked about');
+  const editor = { kind: 'staff', keyRole: 'creative', memberTeam: 'video', memberId: 'editor' };
+  ok(!allowed(true, { principal: editor }), 'another team\'s card cannot be asked about');
+  ok(allowed(true, { team: 'video' }) && !allowed(true, { team: 'video', nextStatus: 'kasper_approval' }), 'except a video\'s two answers at Video Review, which any creative may give');
   ok(!allowed(true, { nextStatus: 'nonsense' }) && !allowed(true, { nextStatus: '' }), 'the asked status is still checked');
   ok(!allowed(true, { operation: 'description' }), 'an operation this role never has cannot be asked about');
 
