@@ -98,6 +98,37 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(E.frameLink('https://next.frame.io/project/1/view/2') !== '', 'a full Frame.io link is accepted');
   w = world(); w.items.a.status = 'in_progress'; w.items.a.status_at = new Date(w.deps.now()).toISOString();
   ok((await claim(w, 'a')).already_claimed === true, 'a fresh In Progress without a lock counts as busy');
+  // ask: a card that came back with no note gets one question per return
+  const askWorld = (comments = []) => {
+    const x = world(); let mark = null; x.posts = []; x.comments = comments; x.say = 'Posted on Frame.io: x';
+    x.items.b.status_at = new Date(x.deps.now()).toISOString();
+    Object.assign(x.deps, { frameRead: async () => ({ comments: x.comments }), comment: async (link, t) => { x.posts.push([link, t]); return x.say; }, asked: async () => mark && { ...mark },
+      takeAsk: async (id, v, seen) => { if (JSON.stringify(seen) !== JSON.stringify(mark)) return false; mark = v; return true; } });
+    x.ask = () => E.editBotAsk(x.deps, { deliverable_id: 'b' });
+    return x;
+  };
+  const quiet = async (x, m) => { const r = await x.ask(); ok(r.asked === false && !x.posts.length, m + ' (' + (r.message || r.error) + ')'); return r; };
+  const MIN = 60000, own = { text: '[Edit Bot] ' + E.ASK_TEXT, done: false, replies: [] };
+  w = askWorld(); await quiet(w, 'not in the first 5 minutes'); w.wait(6 * MIN);
+  ok((await w.ask()).asked === true && w.posts.length === 1 && w.posts[0][0] === 'https://f.io/old' && w.items.b.status === 'tweak' && !w.locks.b, 'asks once on the current video and leaves the card alone');
+  w.comments = [own]; w.wait(6 * HOUR);
+  ok((await w.ask()).already_asked && w.posts.length === 1, 'the next sweep does not ask again about the same return');
+  w.items.b.status_at = new Date(w.deps.now()).toISOString(); w.wait(6 * MIN);
+  ok((await w.ask()).asked === true && w.posts.length === 2, 'a new return with no note is asked about once more, its own old question is not a note');
+  w = askWorld(); w.wait(6 * MIN);
+  ok((await Promise.all([w.ask(), w.ask()])).filter((r) => r.asked).length === 1 && w.posts.length === 1, 'two runs at the same moment: one question');
+  w = askWorld([{ text: 'Cut the pause', done: false }]); w.wait(6 * MIN); await quiet(w, 'an open Frame note');
+  w = askWorld([{ ...own, replies: [{ text: 'Lower the music' }] }]); w.wait(6 * MIN); await quiet(w, 'a reply to its question counts as a note');
+  w = askWorld(); w.note('b', 'Trim'); w.wait(6 * MIN); ok((await quiet(w, 'a SyncView note')).notes.length === 1, 'and hands the note back');
+  w = askWorld(); w.items.b.status = 'smm_approval'; w.wait(6 * MIN); await quiet(w, 'a card that is not at Tweaks Needed');
+  w = askWorld(); w.wait(6 * MIN); await claim(w, 'b'); w.items.b.status = 'tweak'; await quiet(w, 'a card a run is working on');
+  w = askWorld(); w.wait(6 * MIN); w.deps.frameRead = async () => ({ comments: [], comments_error: true }); await quiet(w, 'notes that cannot be read');
+  w = askWorld(); w.wait(6 * MIN); w.say = 'Frame.io refused (500). Nothing was posted.';
+  ok((await w.ask()).ok === false, 'a refused post is an error'); w.say = 'Posted on Frame.io: x';
+  ok((await w.ask()).asked === true, 'and can be tried again');
+  w = askWorld(); w.wait(6 * MIN); w.say = 'Frame.io did not answer: timeout'; await w.ask(); w.say = 'Posted on Frame.io: x';
+  ok((await w.ask()).already_asked === true, 'a post with no answer may have landed, so it is never repeated');
+
   const text = await S.studioAction({ editBot: () => world().deps }, 'edit_bot_claim', { deliverable_id: 'a' });
   ok(JSON.parse(text).claimed === true, 'the action answers JSON text');
 
