@@ -2764,10 +2764,10 @@ import { svNotesStatusSync } from './198-notes-status.js';
             // Drag the card itself, without copying an image, a private
             // address or an internal post id into another field or window.
             el.querySelectorAll('img').forEach(img => { img.draggable = false; });
-            // A hand that slips while pressing a status bar is not a drag. Asked where the press began: Safari starts a
-            // drag where the hand is by then, so a card held by its name, just above the bars, did not move.
+            // A hand that slips while pressing a status bar is not a drag. mousedown, because WebKit sent no pointerdown for
+            // a press that came after a drag.
             let onBars = false;
-            el.addEventListener('pointerdown', e => { onBars = !!e.target.closest('.cal-tile-bars'); });
+            el.addEventListener('mousedown', e => { onBars = !!e.target.closest('.cal-tile-bars'); }, true);
             el.addEventListener('dragstart', (e) => {
                 if (onBars) { e.preventDefault(); return; }
                 if (_calDayDrag) _calStopDayDrag();
