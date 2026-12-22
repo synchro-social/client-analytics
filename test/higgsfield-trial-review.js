@@ -41,6 +41,8 @@ const load = (f) => import(pathToFileURL(path.join(dir, f)).href);
   r = await read(none, { parts: false });
   assert(r.body.trial_versions.length === 2 && !r.body.waiting.length && !/Nothing is waiting/.test(r.text) && /see trial_versions below/.test(r.body.notes[0]), 'only versions waiting: never says nothing waits');
   assert(/see trial_versions and other_parts below/.test((await read(none)).body.notes[0]));
+  r = await read({ ...none, items: async () => [{ id: 'd9', batch_id: 'b', client_slug: 'alpha', title: 'Video 9', status_at: '2026-01-01T10:00:00Z', card_id: '' }], cards: async () => [] }, { parts: false });
+  assert(/see trial_versions below\. 1 old item /.test(r.body.notes[0]), 'hidden old items are still named: ' + r.body.notes[0]);
   r = await read(q(new Error('down')));
   assert(r.body.waiting.length === 2 && r.body.notes.some((n) => /Could not check for trial cards \(down\)/.test(n)), 'an unreadable switch is said, not hidden');
 
