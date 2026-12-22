@@ -138,6 +138,8 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     const _trvaPast = (word, stage) => TRVA_ROUTE.indexOf(word) > TRVA_ROUTE.indexOf(TRVA_WAIT[stage]);
     const _trvaKept = card => !!(card && card.enabled && card.rules === 'v2' && !card.winner_letter && Array.isArray(card.versions));
     const _trvaOf = (slug, pid) => [..._trva.values()].filter(j => j.slug === slug && j.pid === String(pid));
+    // A Drop that can still be undone is sent now.
+    const _trvaRelease = (slug, pid) => _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });
     /* The card as this person left it: the server's last answer with their entries on it. */
     function svTrialAnswersOver(slug, pid, card) {
         _trvaLoad();
@@ -188,7 +190,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         if (/^approve/.test(job.kind) && !job.part) job.rest = Object.keys(expected).filter(l => { const v = _trvaRow(card, l), words = _trvaWords(v); return TRVA_PARTS.some(p => words[p] === TRVA_TWEAKS && !_trvaFollows(card, v, p)); });
         if (what.hold) { job.until = now + what.hold; job.held = true; }
         // "Approve all" is for what is on screen: a version dropped a moment ago leaves the server's card first.
-        if (job.kind === 'approve_all') _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });
+        if (job.kind === 'approve_all') _trvaRelease(slug, pid);
         job.steps = _trvaSteps(job, expected, true);
         return _trvaAdd(job);
     }
@@ -480,4 +482,12 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         const jobs = [..._trva.values()].filter(j => _trvaMine(j) && !j.held && (!pid || (j.slug === slug && j.pid === String(pid))));
         return jobs.length ? { late: jobs.some(j => j.tries > 0 || Date.now() - j.at > TRVA_LATE_MS) } : null;
     }
+    /* Everything this person answered on a card is sent now. Resolves once it is through, or after ten seconds: Scrap goes
+       after the answers given before it (330). */
+    async function svTrialAnswersFlush(slug, pid) {
+        _trvaRelease(slug, pid);
+        _trvaGo();
+        for (let i = 0; i < 50 && svTrialAnswersOpen(slug, pid); i++) await new Promise(done => setTimeout(done, 200));
+    }
+    if (typeof window !== 'undefined') window.svTrialAnswersFlush = svTrialAnswersFlush;
 export { svTrialAnswer, svTrialAnswerName, svTrialAnswerUndo, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse };

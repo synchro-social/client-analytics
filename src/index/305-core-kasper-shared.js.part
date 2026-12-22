@@ -330,6 +330,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         if (stampedAt && _kasperUndecidedComps(post).length > 0) return false;   // fresh ask: a component re-sent to Kasper Approval
         return true;
     }
+    // The clips he has just scrapped: off his list from the press on, while the save runs behind it (330 _kasperScrapClip).
+    const _kasperScrapping = new Set();
     function _kasperPartitionItems(items) {
         // Bucket on whether Kasper has FINISHED the card (handed it to the SMM),
         // sourced from the global kasper_finished_at stamp (local flag fallback),
@@ -347,6 +349,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         // The Alfred board has one list: every card is waiting (Kasper's finish and urgent marks are his, not Alfred's).
         if (typeof window !== 'undefined' && window.__svAlfredBoard) return { urgent, waiting: items.slice(), tweaks };
         for (const it of items) {
+            if (_kasperScrapping.has(it.post.id)) continue;
             if (_kasperIsFinished(it.post)) tweaks.push(it);
             else if (_calKasperUrgentActive(it.post)) urgent.push(it);
             else waiting.push(it);
@@ -408,7 +411,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     /* Saves from Kasper's and Alfred's boards still on their way. The update self-reload (350) waits for them, so a
        new site version cannot cut an approve off between the status write and the calendar copy. */
     let _kasperSavesOpen = 0;
-    window.svKasperSaveBusy = () => _kasperSavesOpen > 0;
+    window.svKasperSaveBusy = () => _kasperSavesOpen > 0 || _kasperScrapping.size > 0;
     function _kasperPersistPost(item, repairContext) {
         // Capture only the acknowledgements causally owned by this queued
         // persist. Later component actions may add refs while this request is
@@ -921,5 +924,5 @@ export {
   _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
-  _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
+  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
 };

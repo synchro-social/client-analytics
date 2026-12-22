@@ -1,5 +1,5 @@
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { showConfirm, showNotify, showToast, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
+import { hideToast, showConfirm, showNotify, showToast, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
 import { _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
@@ -21,7 +21,7 @@ import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtComment
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo } from './194-review-trial-answers.js';
 import { svTrialReviewPartOf, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
 import { svTrialErrorText, svTrialLiveCount, svTrialReviewWanted, svTrialRouted, svTrialScrapOffer, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
@@ -3595,9 +3595,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approved to Alfred' : 'Approved to Kasper') : 'Approved') : R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approve to Alfred' : 'Approve to Kasper') : (trialWord || 'Approve the ' + n);
         /* A trial card's SMM approve always goes to Kasper (plan, per-version routing), so the SMM's "Approve to client" is
            not offered on its video: it read "client" and did what "Approve to Kasper" does (Nightreel, 2026-10-30). The
-           status menu still sends a whole card to the client. */
+           status menu still sends a whole card to the client. Nor is Kasper's "Approve after tweaks": a version he sent
+           back always comes to him again, so it would promise what does not happen. */
         const cur0 = _rsCur();
-        if (R.mode === 'smm' && k === 'video' && cur0 && cur0.trial && !cur0.trial.winner) {
+        if (R.mode !== 'client' && k === 'video' && cur0 && cur0.trial && !cur0.trial.winner) {
             return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
         }
         // The Alfred board: one approve (to Kasper), no Approve after tweaks.
@@ -4045,9 +4046,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsReviewHeader(m, sending, done, total, all, what) {
         sending = sending || R.S.batch?.id === m.id;
-        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
+        const hold = sending === true;   // not for a trial card's own answers: they go on behind the page
+        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (hold ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
         const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
-            '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, sending), sending);
+            '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, hold), hold);
         const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml(sending === true ? 'Saving…' : sending) + '</span>'
             : total > 1 ? '<span class="rv-count num" role="status">' + done + ' of ' + total + (what || '') + ' reviewed</span>' : '';
         // The approve-everything shortcut now sits in the bottom bar as "Approve | Video | All" (_rsSplit).
@@ -4073,9 +4075,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const done = beside.filter(p => p.st !== 'wait').length + (tc ? tc.done : 0), total = beside.length + (tc ? tc.total : 0);
         if (R.l2) return _rsReviewHeader(m, sending, done, total, all, tc && !beside.length ? ' versions' : '');
         return svTrialReviewAllHtml(m, R.mode)
-            + _rsScrapHtml(m, sending)
+            + _rsScrapHtml(m, sending === true)
             + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml(own ? sending : 'Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
-            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (sending ? ' disabled' : '') + '>Close card</button>' : '');
+            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (sending === true ? ' disabled' : '') + '>Close card</button>' : '');
     }
     function _rsBindFinish(m, root) {
         const together = root.querySelector('#approveTogether');
@@ -4089,22 +4091,23 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (!_rsScrapOffered(cur) || sb.disabled) return;
             if (_rsScrapArmed(cur)) {
                 _rsCountPress('scrap');
-                R.S.scrapArm = null;
+                const S = R.S, list = _rsQueue(), at = list.findIndex(x => x.id === cur.id);
+                S.scrapArm = null;
                 if (R.l2) _rsDismissPop(false);
-                const S0 = R.S;
-                Promise.resolve(window._kasperScrapClip(cur.id)).then(ok => {
-                    if (R.S !== S0) return;
-                    if (ok) {
-                        // The card is done: it leaves the stage the way Close card does.
-                        S0.keepK = null; S0.curId = null; S0.note = _rsBlankNote();
-                        ['urgent', 'waiting', 'tweaks'].forEach(sec => { if (R.kparts && R.kparts[sec]) R.kparts[sec] = R.kparts[sec].filter(it => it.post.id !== cur.id); });
-                        window._kasperClose(cur.id);
-                    }
-                    _rsRender({ force: true });
-                    // A short line that fades by itself, not a pop-up he has to close: he scraps many clips.
-                    if (ok) _rsFlash(cur.trial ? 'Clip scrapped, with all its versions.' : 'Clip scrapped. Video, thumbnail and caption are N/A.', '');
-                });
+                /* The card leaves with the press, for the one after it, and the save runs behind it. A clip that could not
+                   be scrapped is back in the list by itself, and he is told (330). */
+                const saved = window._kasperScrapClip(cur.id);
+                if (!_kasperScrapping.has(cur.id)) { _rsRender({ force: true }); return; }
+                const rest = list.filter(x => x.id !== cur.id), next = rest[Math.min(Math.max(at, 0), rest.length - 1)] || null;
+                _rsStashDraft();
+                Object.assign(S, { keepK: null, curId: next ? next.id : null, step: next ? _rsFirstStep(next) : '', note: _rsBlankNote(), editing: '', moved: null });
+                _rsRestoreDraft(next);
+                if (cur.trial) hideToast();   // the Undo of an answer on it
+                _kasperPaintReview();
                 _rsRender({ force: true });
+                // A short line that fades by itself, not a pop-up he has to close: he scraps many clips.
+                _rsFlash(cur.trial ? 'Clip scrapped, with all its versions.' : 'Clip scrapped. Video, thumbnail and caption are N/A.', '');
+                saved.then(ok => { if (!ok && R.S === S) _rsFlash('', ''); });
                 return;
             }
             const S0 = R.S, id = cur.id;
@@ -5201,7 +5204,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const pid = entry.pid;
         if (landed === false && _rsTrialLast === entry) _rsTrialLast = null;
         if (landed && R.mode === 'smm' && (entry.kind === 'approve' || entry.kind === 'approve_all') && (!entry.part || entry.part === 'video')) svCalResolveVersionTweaks(pid, 'video', Object.keys(entry.expected));
-        if (R.mode !== 'kasper') return;
+        if (R.mode !== 'kasper' || _kasperScrapping.has(pid)) return;
         const it = _kasperState.items.find(x => x.post.id === pid);
         // The card may have another version on it now: later saves from this page start from there (_rsTrialSwapSave).
         if (landed && it && it.post._patchBase && entry.kind === 'drop') it.post._patchBase._trl = window.svTrialSwapStamp(it.post);

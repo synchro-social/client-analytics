@@ -215,8 +215,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const slug = post && post.id ? _trlSlug(post.client || calState.client) : '';
         if (!slug || (svRsFlagsLoaded() && !svTrialReelsOn(slug))) return null;
         if (_isClientLink && svRsFlagsLoaded()) _trlTagEntry(slug);
-        const held = _trlLists(slug).find(e => e.read || (!_isClientLink && e.at) || (e.cards && e.cards[post.id]));
-        if (!held) return true;
+        const held = _trlLists(slug).find(e => e.read || (e.cards && e.cards[post.id]));
+        if (!held) return _trlAllSeen ? null : true;   // every client was read: one without a list has no trial cards
         const shape = held.cards[post.id];
         if (!shape || !shape.enabled) return null;
         if (shape.winner_letter || (shape.versions || []).some(v => v.status === 'winner' || v.status === 'on trial')) return false;
@@ -529,7 +529,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the page opens (005): whichever list is wanted first takes it. */
     const TRL_ALL_READ = { action: 'list_many', clients: 'all' };
     let _trlAll = null;   // { began, at (0 while it runs), lists: promise of { slug: { cards } }, placed: every list in its place, queued: the queue took it }
-    let _trlAllFailedAt = 0;
+    let _trlAllFailedAt = 0, _trlAllSeen = false;   // seen: every client was read once
     function _trlAllNow() {
         if (_trlAll && (!_trlAll.at || Date.now() - _trlAll.at < TRL_LIST_TTL_MS)) return _trlAll;
         const early = _trlTakeEarlyList();
@@ -548,7 +548,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const all = _trlAll = { began: early ? early.at : Date.now(), at: 0, lists: null };
         // An early request that was refused or lost is asked again, with the usual retries.
         all.lists = (early ? early.response.then(resp => _trlAnswer(resp, TRL_ALL_READ)).catch(ask) : ask()).then(
-            json => { all.at = Date.now(); return json.clients || {}; },
+            json => { all.at = Date.now(); _trlAllSeen = true; return json.clients || {}; },
             err => { if (_trlAll === all) _trlAll = null; _trlAllFailedAt = Date.now(); throw err; });
         // Each list is put in place once, as the read lands; a client held from before that is not in the answer has none left.
         all.placed = all.lists.then(lists => Promise.all([...new Set(Object.keys(lists).concat(Object.keys(_trlCards)))].map(slug => {

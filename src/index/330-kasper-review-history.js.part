@@ -43,7 +43,7 @@ import {
   KASPER_FRESH_COLUMNS, _kasperLocalFlagLive, _kasperSamplesEnabled, _kasperUrgentSupersedes, _kasperAdoptServerFields, _kasperIsFinished,
   _kasperLoadSMMMap, _kasperPaintReview, _kasperPartitionItems, _kasperPatchSnapshot,
   _kasperPersistCache, _kasperPersistPost, _kasperSamplePartition, _kasperSetSaveAlert, _kasperSamplesMerged,
-  _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
+  _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
 } from './305-core-kasper-shared.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
@@ -2042,14 +2042,17 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
        scrapped this clip." on the video (team only) and sets the video, thumbnail and caption to N/A, the status that
        means "no work here". N/A parts hold nothing back and show in no editor's list. Before this, he typed "scrap this
        clip" as a change request, which sent work to the editors. One note, one row save: the same two writes a change
-       request makes, so the Slack "New comment" ping and the native bridge behave as they already do. Returns true when
-       the card was saved, false when it was not (the card is put back and the failure is reported).
+       request makes, so the Slack "New comment" ping and the native bridge behave as they already do.
+       The card is off his list from the press on (_kasperScrapping), for good once it is saved: closed as by Close card,
+       so an open change of his does not keep it. One that could not be saved is put back, and he is told. Returns true
+       when it was saved.
        A trial card goes with all its versions: trial-reels closes the trial and sets the parts to N/A in one step (189
        svTrialScrap), and the note and the row save follow as on any card. */
     const KASPER_SCRAP_NOTE = 'Kasper scrapped this clip.';
     // The same press again after a lost line, so a trial is never left half scrapped: the server knows it by its id.
     async function _kasperScrapTrial(item) {
         const press = _writeRefusalNewId();
+        if (window.svTrialAnswersFlush) await window.svTrialAnswersFlush(item.slug, item.post.id);   // what he answered before it goes first (194)
         for (let tries = 1; ; tries++) {
             try { return await svTrialScrap(item.slug, item.post.id, press); }
             catch (err) {
@@ -2072,6 +2075,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         const trial = svTrialScrapOffer(item.post);
         if (trial === false) return false;   // scheduled, out on trial or decided since the button was drawn
         _kasperInvalidateInFlightLoad();
+        _kasperScrapping.add(pid);
         const noteComp = comps.includes('video') ? 'video' : comps[0];
         const prev = Object.assign({
             status: item.post.status,
@@ -2081,6 +2085,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             client_caption_approved_at: item.post.client_caption_approved_at,
             kasper_approved_at:         item.post.kasper_approved_at,
             kasper_approved_after_tweaks: item.post.kasper_approved_after_tweaks,
+            kasper_closed_at:           item.post.kasper_closed_at,
         }, comps.reduce((o, c) => { o[c + '_status'] = item.post[c + '_status']; return o; }, {}), _kasperCommentSnapshot(item.post));
         const list = _calCommentsFor(item.post, noteComp).slice();
         const _now = new Date().toISOString();
@@ -2106,8 +2111,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         _calClearStaleApprovals(item.post, null);
         item.post.updated_at = new Date().toISOString();
         comps.forEach(c => { item._touchedComps.add(c); item._saving[c] = true; item._errors[c] = null; });
-        _kasperRepaintCard(pid);
-        let nativeCommentCommitted = false, trialClosed = !trial;
+        let nativeCommentCommitted = false, trialClosed = false, scrapped = false, why = '';
         try {
             if (trial) {
                 await _kasperScrapTrial(item);
@@ -2128,29 +2132,34 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
             _writeUiAdoptRepairAck(item.post, acknowledgement);
             const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
+            item.post.kasper_closed_at = new Date().toISOString();
             await _kasperPersistPost(item, {
                 precommitted: nativeCommentCommitted,
                 refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
                 companions
             });
-            comps.forEach(c => { item._saving[c] = false; });
-            _kasperPersistCache();
-            return true;
+            scrapped = true;
         } catch (e) {
-            if (!trialClosed) {
+            scrapped = trialClosed || nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
+            if (nativeCommentCommitted) showNotify('Card sync incomplete', _kasperCalCopyText(e));
+            else {
                 Object.assign(item.post, prev);
-                showNotify('Not scrapped', svTrialErrorText(e));   // svTrialCall has reported it
-            } else if (!nativeCommentCommitted) {
-                Object.assign(item.post, prev);
-                _writeUiReportFailure('calendar', 'comment', e);
-            } else {
-                _kasperPersistCache();
-                showNotify('Card sync incomplete', _kasperCalCopyText(e));
+                if (trial && !trialClosed) why = svTrialErrorText(e) + ' ';   // svTrialCall has reported it
+                else _writeUiReportFailure('calendar', 'comment', e);
             }
-            comps.forEach(c => { item._saving[c] = false; });
-            _kasperRepaintCard(pid);
-            return !!trial && trialClosed || nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
         }
+        comps.forEach(c => { item._saving[c] = false; });
+        if (scrapped) {
+            if (!_kasperState.closed || typeof _kasperState.closed !== 'object') _kasperState.closed = {};
+            _kasperState.closed[pid] = Date.now();
+            _kasperRemoveItem(pid);
+        } else item.post.kasper_closed_at = prev.kasper_closed_at;
+        _kasperScrapping.delete(pid);
+        if (scrapped) return true;
+        _kasperPersistCache();
+        _kasperPaintReview();
+        showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why + 'It is back in your list.', { duration: 12000 });
+        return false;
     }
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
