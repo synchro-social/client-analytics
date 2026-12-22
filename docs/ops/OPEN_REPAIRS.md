@@ -38877,3 +38877,12 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Small, from the same check:** a refused link of a batch names the batch, not the sub-issue it was sent with (`_prodSavesNamed`, 235). Closing a menu gives the focus back without a black outline after a tap or a click; after a key the outline stays (`svFocusByKey`, 041, also used by the phone bar 099). This one is for every menu in SyncView.
 - Guards: `test/prod-page-paint-browser.js` (part 5: Escape, a click elsewhere, Cancel, nothing written, the bar twice in a row, another issue; part 8: a dropped line, a save around a refresh; part 9: Posted sub-issues at an opening and a Refresh), `prod-write-gateway-browser.js` (what is sent is the text, letter for letter), `popup-behaviour-areas-browser.js` (Escape saves; a refused save brings the editor back open with the text), `prod-tail-prefetch.js`.
 - Page files only. Undo: revert the merge.
+
+## 888. [2026-12-22 UTC, branch] Fast extra clicks on Scrap clip could scrap the next client's card
+
+- Found in the signed-in look at 887, by reading; reproduced in the new test on the page before. After a scrap the next card opens at once with its own bin in the same spot, so a burst of clicks armed and scrapped that one too. Close card did the same: a double click closed two cards. Not seen on a real card.
+- `195`, `_rsBurst`: for a second after a scrap or a close, a press on **Scrap clip** or **Close card** is ignored, and each such press starts the second again. Nothing else is held back: Approve and Change on the next card count at once.
+- A double click no longer scraps: the second press counts from 0.35 s after "Scrap it?" shows.
+- Also: "Clip scrapped. Video, thumbnail and caption are N/A." was written in a line that is never visible (`#flash`), so only a screen reader heard it; it is now the ordinary message at the bottom. And one hover box at a time: after Escape the bin kept its box open under the one of Close card.
+- Guard: `test/review-stage-kasper-scrap-browser.js` (double click, burst of eight, burst on Close, Approve on the next card right after a scrap).
+- Undo: revert the merge.
