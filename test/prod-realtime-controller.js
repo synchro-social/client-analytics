@@ -3,8 +3,10 @@
  * prod-realtime-controller.js -- the Production tab's live-update controller
  * (src/index/260-production-refresh-boot.js.part, _prodRtCreate), driven with
  * a mocked supabase-js channel and a fake clock. Pins: status transitions,
- * debounce + coalesce, echo suppression, the poll interval switch, catch-up
- * on re-subscribe, retry of a declined refresh, hidden-tab deferral, teardown.
+ * debounce + coalesce, only the changed rows read, echo suppression, one read
+ * at a time, a row that is being saved here waits, the poll interval switch,
+ * catch-up on re-subscribe, retry of a declined or failed refresh, hidden-tab
+ * deferral, teardown.
  */
 const assert = require('assert/strict');
 const fs = require('fs');
@@ -20,7 +22,8 @@ const _prodRtCreate = new Function(src.slice(a, b) + '\nreturn _prodRtCreate;')(
 // Through the on-demand Workload area, which registers its own client.
 assert.ok(/getClient: \(\) => svArea\('workload'\)\.then\(wl => wl\.v2Client\(\), \(\) => null\)/.test(src)
   && /v2Client: _wlV2Client,/.test(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8')), 'reuses the shared supabase-js client');
-assert.ok(/refresh: \(o\) => _prodDeltaRefresh\(\{ full: !!\(o && o\.full\) \}\)/.test(src), 'events feed the existing delta refresh');
+assert.ok(/refresh: \(o\) => _prodDeltaRefresh\(o\),/.test(src), 'events feed the existing delta refresh, with the rows they name');
+assert.ok(/saving: \(id\) => _prodSavesSending\(id\),/.test(src), 'a row whose save is under way is known from the save line');
 const stale = Number((fs.readFileSync(path.join(__dirname, '..', 'src/index/250-production-controls-data.js.part'), 'utf8').match(/const PROD_STALE_AFTER_MS = (\d+);/) || [])[1]);
 const slow = Number((src.match(/const PROD_RT_SLOW_POLL_MS = (\d+);/) || [])[1]);
 assert.ok(slow > 0 && stale > 0 && slow <= stale - 30000, 'slow poll keeps a 30 s margin under the stale threshold (no degraded flicker)');
@@ -38,7 +41,7 @@ function harness(opts) {
   const calls = [];
   const commentCalls = [];
   const pollChanges = [];
-  const env = { active: true, hidden: false, refreshResult: true, enabled: true };
+  const env = { active: true, hidden: false, refreshResult: true, enabled: true, saving: new Set() };
   const local = { deliverables: new Map(), batches: new Map() };
   const channel = { handlers: [], statusCb: null, name: '' };
   const client = {
@@ -64,6 +67,7 @@ function harness(opts) {
     enabled: () => env.enabled,
     getClient: () => (o.noClient ? null : client),
     refresh(x) { calls.push(x); return env.refreshResult; },
+    saving: (id) => env.saving.has(id),
     refreshComments(ids) { commentCalls.push(ids.slice()); },
     localRow: (table, id) => local[table] ? local[table].get(id) || null : null,
     onPollChange: (ms) => pollChanges.push(ms)
@@ -96,7 +100,8 @@ function harness(opts) {
     ok(h.rt.status().status === 'idle' && h.rt.pollInterval() === 30000, 'idle polls fast');
     await h.rt.start();
     ok(h.channel.name === 'production_live', 'channel opened');
-    ok(['deliverables', 'batches', 'deliverable_events'].every(t => h.channel.handlers.some(x => x.table === t && x.kind === 'postgres_changes')), 'three tables subscribed');
+    ok(h.channel.handlers.every(x => x.kind === 'postgres_changes') && h.channel.handlers.map(x => x.table).sort().join() === 'batches,deliverables',
+      'the two tables a page shows are subscribed, and not the log of events: robots write lines there that change nothing on screen, and every line made every open page read everything');
     ok(h.rt.status().status === 'connecting' && h.rt.pollInterval() === 30000, 'connecting still polls fast');
     h.status('SUBSCRIBED');
     ok(h.rt.status().live === true && h.rt.pollInterval() === 90000, 'SUBSCRIBED slows the poll');
@@ -115,7 +120,7 @@ function harness(opts) {
     ok(h.rt.status().catchups === 3, 'three catch-ups counted');
   }
 
-  // 3. Debounce + coalesce + echo suppression.
+  // 3. Debounce + coalesce + echo suppression, and only the changed rows are read.
   {
     const h = harness();
     await h.rt.start(); h.status('SUBSCRIBED');
@@ -127,11 +132,14 @@ function harness(opts) {
     await h.advance(299);
     ok(h.calls.length === 0, 'debounced: nothing before 300 ms');
     await h.advance(1);
-    ok(h.calls.length === 1 && h.calls[0].full === false, 'burst coalesced into one delta refresh');
+    ok(h.calls.length === 1 && h.calls[0].full === false && h.calls[0].rows.join() === 'd0,d1,d2,d3,d4,d5,d6,d7,d8,d9' && !h.calls[0].batches.length,
+      'burst coalesced into one refresh of exactly the changed rows');
     h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'd9', updated_at: 't3' } });
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'd9', updated_at: 't4' } });
     h.emit('batches', { eventType: 'UPDATE', new: { id: 'b1', updated_at: 'x' } });
     await h.advance(300);
-    ok(h.calls.length === 2 && h.calls[1].full === true, 'a batch change upgrades the coalesced read to full');
+    ok(h.calls.length === 2 && h.calls[1].full === false && h.calls[1].rows.join() === 'd9' && h.calls[1].batches.join() === 'b1',
+      'a batch change reads that batch, with the row that changed at the same time (once, however often it changed)');
     h.emit('deliverables', { eventType: 'DELETE', new: {}, old: { id: 'd1' } });
     await h.advance(300);
     ok(h.calls.length === 3 && h.calls[2].full === true, 'a delete forces a full read');
@@ -139,9 +147,12 @@ function harness(opts) {
     h.emit('batches', { eventType: 'UPDATE', new: { id: 'b2', updated_at: 'u' } });
     await h.advance(300);
     ok(h.calls.length === 3, 'batch echo ignored');
-    h.emit('deliverable_events', { eventType: 'INSERT', new: { id: 'e1', deliverable_id: 'd1' } });
+    // What the page has read or saved itself before the read starts is not read again.
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'd1', updated_at: 't5' } });
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'd2', updated_at: 't5' } });
+    h.local.deliverables.set('d1', { id: 'd1', updated_at: 't5' });
     await h.advance(300);
-    ok(h.calls.length === 4 && h.calls[3].full === true, 'deliverable_events trigger a full refresh (propagated renames keep updated_at)');
+    ok(h.calls.length === 4 && h.calls[3].rows.join() === 'd2', 'a row that arrived here some other way in the meantime is not read again');
 
     // 4. A declined refresh (null) is retried, not dropped.
     h.env.refreshResult = null;
@@ -150,7 +161,7 @@ function harness(opts) {
     ok(h.calls.length === 5 && h.rt.status().retries === 1, 'declined refresh counted');
     h.env.refreshResult = true;
     await h.advance(2000);
-    ok(h.calls.length === 6 && h.rt.status().pending === false, 'declined refresh retried');
+    ok(h.calls.length === 6 && h.calls[5].rows.join() === 'dz' && h.rt.status().pending === false, 'declined refresh retried, for the same row');
 
     // 5. Hidden tab defers; resume runs it.
     h.env.hidden = true;
@@ -176,14 +187,75 @@ function harness(opts) {
     ok(h.calls.length === 7, 'reopening: first SUBSCRIBED is not a catch-up');
   }
 
-  // 7. Propagated rename: same updated_at, new title -> not an echo, full read.
+  // 7. Propagated rename: same updated_at, new title -> not an echo, the row is read.
   {
     const h = harness();
     await h.rt.start(); h.status('SUBSCRIBED');
     h.local.deliverables.set('r1', { id: 'r1', updated_at: 't1', title: 'Old' });
     h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'r1', updated_at: 't1', title: 'New' } });
     await h.advance(300);
-    ok(h.rt.status().echoesIgnored === 0 && h.calls.length === 1 && h.calls[0].full === true, 'rename with kept updated_at is not an echo and forces a full read');
+    ok(h.rt.status().echoesIgnored === 0 && h.calls.length === 1 && h.calls[0].rows.join() === 'r1', 'rename with kept updated_at is not an echo: the row is read by its id, so no "changed since" question can miss it');
+  }
+
+  // 7b. A row that is being saved here waits for that save (its answer is the
+  //     newest there is); the rows of other people do not wait with it.
+  {
+    const h = harness();
+    await h.rt.start(); h.status('SUBSCRIBED');
+    h.env.saving.add('mine');
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'mine', updated_at: 't1' } });
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'theirs', updated_at: 't1' } });
+    await h.advance(300);
+    ok(h.calls.length === 1 && h.calls[0].rows.join() === 'theirs', 'the row of somebody else is read at once, mine is not while my save is under way');
+    h.env.saving.clear();
+    h.local.deliverables.set('mine', { id: 'mine', updated_at: 't2' });
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'mine', updated_at: 't2' } });
+    ok(h.rt.status().echoesIgnored === 1, 'the event of my own save, after its answer, is an echo');
+    await h.advance(2000);
+    ok(h.calls.length === 2 && h.calls[1].rows.join() === 'mine' && h.rt.status().pending === false, 'and what was held is read once the save is over');
+    h.env.saving.add('mine');
+    h.emit('deliverables', { eventType: 'DELETE', new: {}, old: { id: 'x' } });
+    await h.advance(300);
+    ok(h.calls.length === 3 && h.calls[2].full === true, 'a full read does not wait for a save');
+  }
+
+  // 7c. One read at a time: what changes during a read is the next one.
+  {
+    const h = harness();
+    await h.rt.start(); h.status('SUBSCRIBED');
+    let land = null;
+    h.env.refreshResult = new Promise(done => { land = done; });
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'a', updated_at: 't1' } });
+    const first = h.advance(300);
+    await Promise.resolve();
+    ok(h.calls.length === 1, 'the first read is under way');
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'b', updated_at: 't1' } });
+    h.env.refreshResult = true;
+    land(true);
+    await first;
+    ok(h.calls.length === 1 && h.rt.status().pending === true, 'a change during a read does not start a second one next to it');
+    await h.advance(300);
+    ok(h.calls.length === 2 && h.calls[1].rows.join() === 'b' && h.rt.status().pending === false, 'it is read right after');
+  }
+
+  // 7d. A read that fails is asked again with longer and longer waits, and
+  //     what has to be read stays known.
+  {
+    const h = harness();
+    await h.rt.start(); h.status('SUBSCRIBED');
+    h.env.refreshResult = false;
+    h.emit('deliverables', { eventType: 'UPDATE', new: { id: 'a', updated_at: 't1' } });
+    await h.advance(300);
+    ok(h.calls.length === 1 && h.rt.status().pending === true, 'a failed read keeps the row wanted');
+    await h.advance(1999);
+    ok(h.calls.length === 1, 'not at once');
+    await h.advance(1);
+    ok(h.calls.length === 2, 'again after 2 s');
+    await h.advance(3999);
+    ok(h.calls.length === 2, 'then it waits longer');
+    h.env.refreshResult = true;
+    await h.advance(1);
+    ok(h.calls.length === 3 && h.calls[2].rows.join() === 'a' && h.rt.status().pending === false, 'and after 4 s it lands, for the same row');
   }
 
   // 8. Kill switch: disabled never subscribes, stays on the 30 s poll; turning

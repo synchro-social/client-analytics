@@ -31,6 +31,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { world } = require('./helpers/prod-save-line-bench');
 const { stripBlockComments } = require('./helpers/strip-comments');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -191,16 +192,7 @@ ok(/operation === 'batch_description'\) return false;/.test(roleCanWrite)
   && !/batch_asset' \|\| operation === 'batch_description'\) return !!memberTeam;/.test(roleCanWrite),
   'a post description is admin/SMM on both teams, exactly as the gateway decides it — the browser no longer admits a creative the gateway would refuse');
 
-const save = stripJs(grabFunc(INDEX, 'async function _prodSaveDescription('));
-ok(/_prodDescriptionOperation\(issue\)/.test(save),
-  'the save routes a batch parent to the batch operation and a deliverable to the ordinary one — derived from the row now, so the gates and the write cannot disagree about which');
-ok(/batchParent \? json\.description : committedRow\.brief/.test(save),
-  'and reads the committed text from the TOP-LEVEL description field — publicRow has no description, so reading it off the row returned undefined on every successful save and wrote an empty string back over the text just typed');
-ok(/error\.batch && typeof error\.batchDescription === 'string'/.test(save),
-  'a write_conflict adopts the winning BATCH and its text — a batch answer carries neither on `row`, so the loser used to keep its own stale text and stale clock and conflict again forever');
-ok(/state\.sourceUpdatedAt = serverRow\.updated_at/.test(save),
-  'including the winner\'s clock, which is what stops the retry loop');
-
+/* The save itself runs in section 6, on the shipped editor and save line. */
 const gatewayWrite = stripJs(grabFunc(INDEX, 'async function _prodGatewayWrite('));
 ok(/error\.batch = json && json\.batch \|\| null/.test(gatewayWrite)
   && /error\.batchDescription = json && typeof json\.description === 'string'/.test(gatewayWrite),
@@ -209,12 +201,6 @@ ok(/error\.batch = json && json\.batch \|\| null/.test(gatewayWrite)
 const policy = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', 'production-write', 'policy.mjs'), 'utf8');
 ok(/if \(op === "batch_description"\) return false;/.test(stripJs(policy)),
   'a CREATIVE cannot write a post description — descriptions are admin/SMM everywhere in the estate, and widening a new write past the one it sits beside is an owner ruling, not a side effect');
-
-const syncBatch = stripJs(grabFunc(INDEX, 'function _prodSyncBatchDescriptionRow('));
-ok(/issue && issue\.batchId/.test(syncBatch),
-  'the optimistic write-back resolves the real batch id from the issue, not the node id — a two-team batch mints a suffixed parent per team and only one of those strings is a batch id');
-ok(/_prodState\.adapter = null/.test(syncBatch),
-  'and drops the adapter so the parent re-derives its description from the batch it just wrote');
 
 /* ---- 5. Executed: which operations a batch parent may write ------------- */
 
@@ -246,7 +232,49 @@ try { canWriteFn(parent, 'batch_description'); } catch (e) { batchOperationFellT
 ok(batchOperationFellThrough,
   'and so does `batch_description`, which is the operation a batch parent save actually sends — refusing it here is what made the feature unusable from the hour it merged');
 
-console.log(failures === 0
-  ? '\nbatch description write checks passed'
-  : '\n' + failures + ' batch description write check(s) failed');
-process.exit(failures === 0 ? 0 : 1);
+/* ---- 6. Executed: saving the description of a post ---------------------- */
+
+(async () => {
+  // The second parent of a two-team batch: its node id is the batch id with more to it, and only one of the two is a batch id.
+  const NODE = 'bat_1::graphics';
+  const w = world({ batches: [{ id: 'bat_1', description: 'the old text' }], rows: [{ id: 'sub', batch_id: 'bat_1' }] });
+  const page = w.page({ editor: true });
+  const state = id => page.live._prodDescriptionState(id);
+  const save = text => {
+    page.live._prodBeginDescriptionEdit(NODE);
+    state(NODE).draft = text;
+    page.live._prodSaveDescription(null, NODE);
+  };
+  const batch = () => w.server.batches.get('bat_1');
+  page.openId = NODE;
+  const twin = state('bat_1');
+  const clock = batch().updated_at;
+  save('  the new text  ');
+  await w.pass(2000);
+  const [body] = w.server.log.map(one => one.body);
+  ok(body.operation === 'batch_description' && body.entity === 'batch' && body.id === 'bat_1' && body.expected_updated_at === clock,
+    'the save routes a batch parent to the batch operation, with the real batch id and the batch\'s own clock');
+  ok(body.description === '  the new text  ' && batch().description === '  the new text  ', 'and sends the text letter by letter');
+  ok(state(NODE).value === '  the new text  ' && !state(NODE).editing && state(NODE).sourceUpdatedAt === batch().updated_at,
+    'the committed text is read from the TOP-LEVEL description field — publicRow has no description, so reading it off the row returned undefined on every successful save and wrote an empty string back over the text just typed');
+  ok(page.state.batches[0].description === '  the new text  ' && page.state.adapter === null,
+    'the batch row on the page has it too, and the lists are made again, so the parent derives its description from the batch it just wrote');
+  ok(twin.value === '  the new text  ', 'and so does the other team\'s parent of the same batch');
+
+  w.server.changeBatch('bat_1', { description: 'somebody else\'s text' });
+  save('mine');
+  await w.pass(5000);
+  ok(batch().description === 'somebody else\'s text' && state(NODE).editing && state(NODE).draft === 'mine' && state(NODE).value === 'somebody else\'s text',
+    'a write_conflict adopts the winning BATCH and its text, and what was typed is back in the editor — a batch answer carries neither on `row`, so the loser used to keep its own stale text and stale clock and conflict again forever');
+  page.live._prodSaveDescription(null, NODE);
+  await w.pass(5000);
+  ok(batch().description === 'mine' && page.recorded.join() === 'batch_description:write_conflict', 'including the winner\'s clock: saving again, having seen theirs, is not refused again');
+  save('');
+  await w.pass(5000);
+  ok(!batch().description && state(NODE).value === '', 'and a description can be cleared');
+
+  console.log(failures === 0
+    ? '\nbatch description write checks passed'
+    : '\n' + failures + ' batch description write check(s) failed');
+  process.exit(failures === 0 ? 0 : 1);
+})().catch(error => { console.error(error); process.exit(1); });

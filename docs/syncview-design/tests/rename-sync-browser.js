@@ -223,155 +223,140 @@ function mockBackend(page, state) {
 
     // ── 5. SyncLinear: rename a sub-issue (release 2) ─────────────────────
     {
+      const NOW = '2026-09-23T12:00:00.000000+00:00';
+      const row = { id: 'd4', identifier: 'VID-4', client_slug: 'qa-client', raw_project_id: 'qa-project', team: 'video', title: 'Video 4 — Old name',
+        status: 'in_progress', status_at: NOW, assignee_id: null, due_date: null, created_at: NOW, updated_at: NOW };
+      const member = { id: 'qa_staff', name: 'QA Staff', role: 'admin', team: 'video', active: true };
       const prodState = { pokes: 0, retries: [], statusReads: 0, statusQueue: [], saves: [], writes: [] };
-      const prod = await browser.newPage();
+      const prod = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       const prodErrors = [];
       prod.on('pageerror', e => prodErrors.push(e.message));
       await seedStaffGate(prod);
-      // Registered before the specific route: Playwright tries the LAST route first.
+      // Registered before the specific routes: Playwright tries the LAST route first.
       await mockBackend(prod, prodState);
+      const answer = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      const tables = {
+        clients: [{ slug: 'qa-client', display_name: 'QA Client', active: true, kind: 'video', linear_project_ids: [{ id: 'qa-project' }] }],
+        team_members: [member],
+      };
+      await prod.route(/\/rest\/v1\/(clients|team_members|deliverables|production_deliverables_browser_v1)\?/, route => {
+        const table = new URL(route.request().url()).pathname.split('/').pop();
+        return answer(route, tables[table] || [row]);
+      });
+      await prod.route(/syncview_runtime_flags\?.*prod_authority/, route => answer(route, [{ key: 'prod_authority', value: { video: 'syncview', graphics: 'syncview' } }]));
       await prod.route('**/functions/v1/production-write', async route => {
         const body = JSON.parse(route.request().postData() || '{}');
+        if (body.action) {
+          return answer(route, { ok: true, complete: true, authority: 'syncview', catalog: [], selected_label_ids: [], selected_labels: [], options: [], assets: [], rows: [],
+            row: { id: row.id, client_slug: row.client_slug, team: row.team, brief: null, updated_at: row.updated_at } });
+        }
         prodState.writes.push(body);
         // A real save takes time; the page must not show a blank title meanwhile.
-        if (prodState.delayMs) await new Promise(r => setTimeout(r, prodState.delayMs));
-        if (prodState.refuse) {
-          await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'write_conflict' }) });
-          return;
-        }
-        const title = body.name ? 'Video 4 — ' + body.name : 'Video 4';
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-          ok: true, native_committed: true, row: { id: body.id, title, updated_at: '2026-09-23T12:00:01Z' } }) });
+        await new Promise(r => setTimeout(r, prodState.delayMs || 0));
+        if (prodState.refuse) return answer(route, { ok: false, error: prodState.refuse }, 403);
+        row.title = body.name ? 'Video 4 — ' + body.name : 'Video 4';
+        row.updated_at = '2026-09-23T12:00:' + String(prodState.writes.length).padStart(2, '0') + '.000000+00:00';
+        return answer(route, { ok: true, native_committed: true, row: { ...row } });
       });
       await prod.goto(base + '?prod=1', { waitUntil: 'domcontentloaded' });
-      await prod.waitForFunction(() => typeof _prodDetailTitleHtml === 'function' && typeof _prodRoleCanWrite === 'function');
+      await prod.waitForSelector('[data-prod-row="d4"]', { timeout: 20000 });
 
       // Role gate: the browser offers exactly what the gateway accepts.
       const roles = await prod.evaluate(() => {
         const issue = { id: 'd4', team: 'video' };
+        const real = [window._syncviewStaffIdentityForHeaders, window._prodCreativeOwnsTarget];
         const as = (role, team, owns) => {
           window._syncviewStaffIdentityForHeaders = () => ({ role, member: { team } });
           window._prodCreativeOwnsTarget = () => owns;
           return _prodRoleCanWrite(issue, 'title');
         };
-        return {
+        const can = {
           admin: as('admin', '', false), smm: as('smm', '', false),
           editorOwn: as('creative', 'video', true), editorOther: as('creative', 'video', false),
           editorWrongTeam: as('creative', 'graphics', true),
         };
+        [window._syncviewStaffIdentityForHeaders, window._prodCreativeOwnsTarget] = real;
+        return can;
       });
       ok(roles.admin && roles.smm, 'SyncLinear: admins and SMMs can rename');
       ok(roles.editorOwn, 'SyncLinear: an editor can rename their own assigned sub-issue');
       ok(!roles.editorOther && !roles.editorWrongTeam, 'SyncLinear: an editor cannot rename others or another team');
 
       // The control: prefix fixed, name editable, Enter saves through `title`.
-      await prod.evaluate(() => {
-        window.__issue = { id: 'd4', team: 'video', title: 'Video 4 — Old name', updatedRaw: '2026-09-23T12:00:00Z',
-          authorityProject: 'qa-client', project: 'qa-client' };
-        window._prodIssue = (id) => (id === 'd4' ? window.__issue : null);
-        window._prodCanWrite = (issue, op) => op === 'title';
-        window.__toasts = [];
-        window._prodToast = (m) => window.__toasts.push(m);
-        // Like the real page: a render rebuilds the heading from the STORED
-        // title, which stays the old one until the gateway answers.
-        window.__renders = 0;
-        window._prodRender = () => {
-          window.__renders++;
-          const h = document.getElementById('rename-host');
-          if (h && !h.querySelector('input')) h.innerHTML = _prodDetailTitleHtml(window.__issue);
-        };
-        const host = document.createElement('div');
-        host.id = 'rename-host';
-        host.innerHTML = _prodDetailTitleHtml(window.__issue);
-        document.body.appendChild(host);
-      });
-      ok(await prod.evaluate(() => !!document.querySelector('#rename-host [data-prod-title-edit="d4"]')), 'SyncLinear: title is editable for a permitted user');
-      await prod.click('#rename-host [data-prod-title-edit="d4"]');
-      const edit = await prod.evaluate(() => {
-        const el = document.querySelector('#rename-host [data-prod-title-edit="d4"]');
-        return { prefix: (el.querySelector('.prod-title-prefix') || {}).textContent, value: el.querySelector('input').value };
-      });
-      ok(edit.prefix === 'Video 4 — ' && edit.value === 'Old name', 'SyncLinear: the number is fixed and only the name is edited');
-      await prod.fill('#rename-host input', '  New   name ');
-      await prod.press('#rename-host input', 'Enter');
-      await prod.waitForFunction(() => window.__toasts.length > 0);
+      const title = '.prod-title-editable[data-prod-title-edit="d4"]';
+      const box = title + ' .prod-title-input';
+      const said = (words) => prod.waitForFunction(re => new RegExp(re).test((document.getElementById('prodToast') || {}).textContent || ''), words, { timeout: 5000 });
+      await prod.evaluate(identity => {
+        _syncviewStaffIdentitySave({ key: 'browser-role-key', role: 'admin', member: identity });
+        _syncviewStaffIdentityVerified = true;
+        _prodOpenDeliverable('d4');
+      }, member);
+      await prod.waitForSelector(title);
+      ok(true, 'SyncLinear: title is editable for a permitted user');
+      await prod.click(title);
+      const edit = await prod.evaluate(sel => {
+        const el = document.querySelector(sel);
+        const input = el.querySelector('input');
+        return { prefix: (el.querySelector('.prod-title-prefix') || {}).textContent, value: input.value, focused: document.activeElement === input };
+      }, title);
+      ok(edit.prefix === 'Video 4 — ' && edit.value === 'Old name' && edit.focused, 'SyncLinear: the number is fixed and only the name is edited');
+      await prod.click(title + ' .prod-title-prefix');
+      ok(await prod.evaluate(sel => document.activeElement === document.querySelector(sel), box), 'SyncLinear: a click on the number leaves the box open');
+      await prod.fill(box, '  New   name ');
+      await prod.press(box, 'Enter');
+      await said('Renamed');
       const w = prodState.writes[0] || {};
       ok(prodState.writes.length === 1 && w.operation === 'title' && w.surface === 'production' && w.entity === 'deliverable'
-        && w.id === 'd4' && w.name === 'New name' && w.expected_updated_at === '2026-09-23T12:00:00Z',
+        && w.id === 'd4' && w.name === 'New name' && w.expected_updated_at === NOW,
         'SyncLinear: Enter saves {operation: title, name} with the row clock');
       await prod.waitForTimeout(300);
       ok(prodState.pokes >= 1, 'SyncLinear: a saved rename nudges the drain so the card follows');
+      ok(await prod.textContent(title) === 'Video 4 — New name', 'SyncLinear: the open issue keeps the saved title');
 
-      ok(await prod.evaluate(() => window.__issue.title === 'Video 4 — New name'), 'SyncLinear: the open issue keeps the saved title');
-      await prod.evaluate(() => { window.__issue.title = 'Video 4 — Old name'; });
-      // Refusals happen before any request.
+      // What sends nothing: too long, Escape, unchanged.
       const before = prodState.writes.length;
-      const tryName = async (value, key) => {
-        await prod.evaluate(() => { const h = document.getElementById('rename-host'); h.innerHTML = _prodDetailTitleHtml(window.__issue); });
-        await prod.click('#rename-host [data-prod-title-edit="d4"]');
-        await prod.fill('#rename-host input', value);
-        await prod.press('#rename-host input', key);
-        await prod.waitForTimeout(200);
-      };
-      await tryName('x'.repeat(161), 'Enter');
-      await tryName('Old name', 'Escape');
-      await tryName('Old name', 'Enter');
-      await prod.evaluate(() => { window.__issue.title = 'Promo clip'; });
-      await tryName('Video 7', 'Enter');
-      ok(prodState.writes.length === before, 'SyncLinear: too long, Escape, unchanged and numbered-looking names send nothing');
-      ok(await prod.evaluate(() => window.__toasts.some(t => /too long/.test(t)) && window.__toasts.some(t => /numbered/.test(t))),
-        'SyncLinear: refusals say why');
-      // ── Optimistic title: never blank while saving; rollback on refusal ──
-      const heading = () => prod.evaluate(() => {
-        const el = document.querySelector('#rename-host [data-prod-title-edit="d4"]');
-        return el ? { text: el.textContent, saving: el.classList.contains('is-saving') } : null;
-      });
-      const sampleDuringSave = async (value) => {
-        await prod.evaluate(() => {
-          window.__issue.title = 'Video 4 — Old name';
-          const h = document.getElementById('rename-host'); h.innerHTML = _prodDetailTitleHtml(window.__issue);
-        });
-        await prod.click('#rename-host [data-prod-title-edit="d4"]');
-        await prod.fill('#rename-host input', value);
+      const type = async (value, key) => { await prod.click(title); await prod.fill(box, value); await prod.press(box, key); };
+      await type('x'.repeat(161), 'Enter');
+      await said('too long');
+      ok(await prod.inputValue(box) === 'x'.repeat(161), 'SyncLinear: a refusal says why and the box keeps what was typed');
+      await prod.press(box, 'Escape');
+      await type('Another name', 'Escape');
+      await type('New name', 'Enter');
+      await prod.waitForTimeout(200);
+      ok(prodState.writes.length === before && await prod.textContent(title) === 'Video 4 — New name', 'SyncLinear: too long, Escape and unchanged names send nothing');
+
+      // ── The new title shows at the click and is never blank while saving; a refusal takes it back ──
+      const clickOut = async (value) => {
+        await prod.click(title);
+        await prod.fill(box, value);
         // Click out, as the owner did, and sample the heading from that very
         // moment: synchronously right after the blur, then on every frame.
-        await prod.evaluate(() => {
+        await prod.evaluate(([sel, input]) => {
           const read = () => {
-            const el = document.querySelector('#rename-host [data-prod-title-edit="d4"]');
+            const el = document.querySelector(sel);
             return el ? (el.querySelector('input') ? '<input:' + el.textContent + '>' : el.textContent) : '<missing>';
           };
-          window.__frames = [];
+          document.querySelector(input).blur();
+          window.__frames = [read()];
           window.__sampling = true;
-          document.querySelector('#rename-host input').blur();
-          window.__frames.push(read());
           const tick = () => { window.__frames.push(read()); if (window.__sampling) requestAnimationFrame(tick); };
           requestAnimationFrame(tick);
-        });
-        const mid = await heading();
+        }, [title, box]);
+        // Meanwhile a background read of the list, which still has the old name.
+        await prod.evaluate(() => { _prodDeltaRefresh({ full: true, force: true }); });
         await prod.waitForTimeout(prodState.delayMs + 400);
-        const frames = await prod.evaluate(() => { window.__sampling = false; return window.__frames; });
-        return { mid, frames, end: await heading() };
+        return prod.evaluate(() => { window.__sampling = false; return window.__frames; });
       };
       prodState.delayMs = 900;
-      prodState.refuse = false;
-      const good = await sampleDuringSave('Fresh name');
-      if (process.env.RENAME_DEBUG) console.log('DEBUG', JSON.stringify(good.mid), JSON.stringify(good.frames.slice(0, 4)), JSON.stringify(good.end));
-      ok(good.mid && good.mid.text === 'Video 4 — Fresh name' && good.mid.saving,
-        'optimistic: the new title, prefix and all, shows the moment you click out, with a saving hint');
-      ok(good.frames.length > 10 && good.frames.every(t => t === 'Video 4 — Fresh name'),
-        'optimistic: no blank (or old) frame at any point while the save is in flight (' + good.frames.length + ' frames)');
-      ok(good.end && good.end.text === 'Video 4 — Fresh name' && !good.end.saving, 'optimistic: the saved title stays, hint gone');
-      ok(await prod.evaluate(() => window.__renders > 0), 'optimistic: the page re-rendered during the save and still held the new title');
+      const good = await clickOut('Fresh name');
+      ok(good.length > 10 && good.every(t => t === 'Video 4 — Fresh name'),
+        'the new title, prefix and all, shows the moment you click out, and no frame is blank or old while it is saved (' + good.length + ' frames)');
 
-      prodState.refuse = true;
-      const bad = await sampleDuringSave('Refused name');
-      ok(bad.mid && bad.mid.text === 'Video 4 — Refused name', 'rollback: the new title shows while saving');
-      ok(!bad.frames.some(t => !t || t === '<missing>'), 'rollback: never blank, even on the refusal path');
-      ok(bad.end && bad.end.text === 'Video 4 — Old name' && !bad.end.saving, 'rollback: a refused save puts the old title back');
-      ok(await prod.evaluate(() => window.__toasts.length > 0 && !/Renamed/.test(window.__toasts[window.__toasts.length - 1])),
-        'rollback: the refusal is explained, not reported as success');
-      prodState.refuse = false;
-      prodState.delayMs = 0;
+      prodState.refuse = 'operation_forbidden';
+      const bad = await clickOut('Refused name');
+      ok(bad[0] === 'Video 4 — Refused name' && !bad.some(t => !t || t === '<missing>'), 'refused: the new title shows while saving, never blank');
+      ok(bad[bad.length - 1] === 'Video 4 — Fresh name' && await prod.textContent(title) === 'Video 4 — Fresh name', 'refused: the old title is back');
+      ok(await prod.evaluate(() => { const text = document.getElementById('prodToast').textContent; return !!text && !/Renamed/.test(text); }), 'refused: and it is explained, not reported as success');
 
       ok(!prodErrors.some(e => /rename|Title|prodTitle/i.test(e)), 'SyncLinear: no page errors from the rename control');
       await prod.close();

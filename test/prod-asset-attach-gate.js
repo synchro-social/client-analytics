@@ -1,26 +1,24 @@
 'use strict';
 /*
- * An unread asset state is not a refusal.
+ * An unread asset state is not a refusal, and it is not a wait either.
  *
- * Reported 2026-08-25: the graphics designer could not attach a link. The
- * deliverable was healthy — assigned to her, attribution resolved, card linked,
- * sync clean — and her role pairing (creative key + designer member, graphics
- * team) permits both the attachment and the protected asset read.
+ * Reported 2026-08-25: the graphics designer could not attach a link. The deliverable was healthy, assigned to her,
+ * attribution resolved, card linked, sync clean, and her role pairing permits both the attachment and the protected
+ * asset read. The mechanism is a lifetime mismatch: a refresh makes the read of a panel stale while the panel keeps
+ * showing the values from the last one. A click seconds later landed on a state that was merely UNREAD and was answered
+ * with "Refresh protected asset access before replacing the canonical deliverable", about a panel that looked perfectly
+ * ready. After that the click loaded first and opened when the answer landed, 1.1 seconds later on every press.
  *
- * The mechanism is a lifetime mismatch. Every projection refresh calls
- * _prodInvalidateScopedReads, which DELETES the asset state of any row that is
- * not mid-edit, while the rendered panel keeps showing the values from the last
- * read. A click seconds later therefore lands on a state that is merely UNREAD
- * and was answered with "Refresh protected asset access before replacing the
- * canonical deliverable." — about a panel that looks perfectly ready.
+ * Since 21 Dec 2026 the editor opens at the press. What the old gate protected must stay: a link that nobody has seen is
+ * never replaced. So the check moved to where it belongs, to the save: nothing is sent before the links have been read,
+ * and a link that turns out to be there is shown first.
  *
- * The gate itself is correct and must stay: replacing a canonical deliverable
- * against an unverified asset snapshot is exactly what it exists to prevent.
- * What changes is that an unread state now LOADS and then opens, while a
- * genuine read failure still refuses and says why.
+ * The shipped editor (src/index/210) runs here; the read is landed by hand.
  */
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const { extractFunction } = require('./helpers/extract-function.js');
 
 let failures = 0;
 function ok(cond, label) {
@@ -29,197 +27,166 @@ function ok(cond, label) {
 }
 
 const INDEX = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
-function lift(name) {
-  const at = INDEX.indexOf('function ' + name + '(');
-  if (at < 0) throw new Error('missing ' + name);
-    /* Comments are SKIPPED, not parsed. index.html comments are prose and
-       contain apostrophes -- "the row's scope" -- which a quote-only scanner
-       reads as an unterminated string, swallowing every brace after it and
-       throwing `unclosed` for a function that balances perfectly. That error
-       names the wrong thing and sends the reader hunting a syntax error that
-       is not there. A brace or quote inside a comment is not code. */
-  let depth = 0, quote = '', escaped = false, lineComment = false, blockComment = false;
-  for (let j = INDEX.indexOf('{', at); j < INDEX.length; j++) {
-    const ch = INDEX[j];
-    const next = INDEX[j + 1];
-    if (lineComment) { if (ch === '\n') lineComment = false; continue; }
-    if (blockComment) { if (ch === '*' && next === '/') { blockComment = false; j++; } continue; }
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === '/' && next === '/') { lineComment = true; j++; continue; }
-    if (ch === '/' && next === '*') { blockComment = true; j++; continue; }
-    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-    if (ch === '{') depth++;
-    else if (ch === '}') { depth--; if (depth === 0) return INDEX.slice(at, j + 1); }
-  }
-  throw new Error('unclosed ' + name);
-}
+const SPECS = /const PROD_ASSET_SPECS = Object\.freeze\(\[[\s\S]*?\]\);/.exec(INDEX)[0];
+const CODE = SPECS + '\n' + [
+  '_prodAssetSpec', '_prodAssetWriteOperation', '_prodAssetSlotLabel', '_prodWriteTeam', '_prodLinkSource', '_prodFillAssetEditor',
+  '_prodOpenAssetEditor', '_prodCloseAssetEditor', '_prodBeginAssetEdit', '_prodLinkSeen', '_prodAssetDraftInput', '_prodCancelAssetEdit',
+  '_prodLinkTrouble', '_prodSaveAsset'
+].map(name => extractFunction(INDEX, name)).join('\n')
+  + '\n({ press: _prodBeginAssetEdit, type: _prodAssetDraftInput, save: _prodSaveAsset, cancel: _prodCancelAssetEdit, seen: _prodLinkSeen });';
 
-// --- harness ---------------------------------------------------------------
-function run(scenario) {
-  const calls = { toasts: [], ensured: [], opened: [] };
-  const ctx = {
-    _prodIssue: () => scenario.issue,
-    _prodAssetState: () => scenario.state,
-    _prodWriteTeam: t => (t === 'graphics' ? 'graphics' : 'video'),
-    _prodCanWrite: () => scenario.canWrite !== false,
-    _prodWriteGateText: () => scenario.gateText || '',
-    _prodAssetWriteOperation: slot => (
-      slot === 'filming_plan' ? ''
-        : slot === 'raw_footage' || slot === 'delivery_folder' ? 'batch_asset'
-          : 'attachment'
-    ),
-    _prodToast: m => calls.toasts.push(String(m)),
-    _prodOpenAssetEditor: (id, slot) => calls.opened.push({ id, slot }),
-    _prodEnsureAssets: (id, force) => {
-      calls.ensured.push({ id, force });
-      return Promise.resolve(scenario.afterRead || null);
-    },
-    Promise, CSS: { escape: String }, setTimeout,
+const FILE = 'https://drive.test/file';
+const OTHER = 'https://drive.test/other';
+// The panel of one issue. read: the links that a read has already brought here.
+function panel({ team = 'graphics', batchId = 'b1', read = null, error = '', canWrite = true } = {}) {
+  const issue = { id: 'd1', team, batchId, updatedRaw: 'T1' };
+  const state = {
+    status: read ? 'ready' : error ? 'error' : 'idle', complete: !!read, error, assets: read || { deliverable_file: { url: '', state: 'checking' } },
+    scopeSignature: read ? 'client-a|' + team : '', editing: '', draft: '', seen: null, refused: {}, saveAsked: false, writeError: ''
   };
-  const fn = new Function('ctx', `with (ctx) { ${lift('_prodBeginAssetEdit')} return _prodBeginAssetEdit; }`)(ctx);
-  const returned = fn('d1', scenario.slot);
-  return { calls, returned };
-}
-const READY = { status: 'ready', complete: true, assets: { deliverable_file: { url: 'https://x/f' } } };
-const ISSUE = { id: 'd1', team: 'graphics' };
-
-// --- 1. the reported case: state was wiped by a refresh, panel looks ready ---
-{
-  const r = run({ issue: ISSUE, state: { status: 'idle', complete: false, assets: {} }, afterRead: READY });
-  ok(r.calls.toasts.length === 0,
-    'an UNREAD state no longer scolds the reader about refreshing access');
-  ok(r.calls.ensured.length === 1 && r.calls.ensured[0].force === true,
-    'it forces a fresh read instead');
-  return setTimeout(() => {
-    ok(r.calls.opened.length === 1, '...and opens the editor once the read lands');
-    phase2();
-  }, 0);
-}
-
-function phase2() {
-  // --- 2. a genuine read failure still refuses, with the real reason ---------
-  {
-    const r = run({ issue: ISSUE, state: { status: 'error', complete: false, error: 'Asset access was denied.', assets: {} } });
-    ok(r.calls.toasts.length === 1 && /denied/.test(r.calls.toasts[0]),
-      'a real read FAILURE still refuses, and shows the actual reason');
-    ok(r.calls.opened.length === 0, '...and does not open the editor');
-    ok(r.calls.ensured.length === 1, '...while still retrying the read');
-  }
-
-  // --- 3. an already-ready state opens immediately, no extra read -----------
-  {
-    const r = run({ issue: ISSUE, state: Object.assign({}, READY) });
-    ok(r.calls.opened.length === 1 && r.calls.ensured.length === 0,
-      'a ready state opens straight away and re-reads nothing');
-  }
-
-  // --- 4. the write gate still comes first ----------------------------------
-  {
-    const r = run({ issue: ISSUE, state: Object.assign({}, READY), canWrite: false, gateText: 'Your staff role cannot perform this action.' });
-    ok(r.calls.opened.length === 0 && /staff role/.test(r.calls.toasts[0] || ''),
-      'the write gate is still checked before anything else');
-    /* 2026-08-30: video is no longer refused HERE. It was refused by a second
-       team clause that duplicated _prodCanWrite and could disagree with the
-       renderer -- which is how a video row came to offer no control and no
-       explanation. The refusal now lives in exactly one place, so a video row
-       with write permission opens, and a row without it is stopped by the gate
-       above with a real sentence. */
-    const v = run({ issue: { id: 'd1', team: 'video' }, state: Object.assign({}, READY) });
-    ok(v.calls.opened.length === 1, 'a video deliverable now opens the editor, like graphics');
-    const vBlocked = run({
-      issue: { id: 'd1', team: 'video' }, state: Object.assign({}, READY),
-      canWrite: false, gateText: 'Your staff role cannot perform this action.',
-    });
-    ok(vBlocked.calls.opened.length === 0 && /staff role/.test(vBlocked.calls.toasts[0] || ''),
-      'and a video row the person may not write is refused by the ONE gate, with its reason');
-  }
-
-  /* --- 5. the SLOT the click named is the slot that opens ------------------
-   *
-   * `editing` used to be a boolean, because exactly one slot was writable.
-   * Raw footage and the frame folder made that false, and a boolean would have
-   * let a Raw footage edit save itself into the canonical deliverable.
-   */
-  {
-    const batched = { id: 'd1', team: 'graphics', batchId: 'b1' };
-    const r = run({ issue: batched, state: Object.assign({}, READY), slot: 'raw_footage' });
-    ok(r.calls.opened.length === 1 && r.calls.opened[0].slot === 'raw_footage',
-      'the editor opens on the slot the row asked for, not on deliverable_file');
-    const d = run({ issue: batched, state: Object.assign({}, READY) });
-    ok(d.calls.opened.length === 1 && d.calls.opened[0].slot === 'deliverable_file',
-      'and an unnamed slot still means the canonical deliverable (the default)');
-    /* A batch slot targets the BATCH row, so a deliverable with no batch has
-       no shared folder to edit. Refusing here rather than at the gateway keeps
-       the reader from a 400 that reads like a permission problem. */
-    const orphan = run({ issue: ISSUE, state: Object.assign({}, READY), slot: 'raw_footage' });
-    ok(orphan.calls.opened.length === 0 && /batch/i.test(orphan.calls.toasts[0] || ''),
-      'a deliverable with no batch refuses a batch-asset edit, and says that is why');
-  }
-
-  /* --- 6. the filming plan is refused as UNWRITABLE, not as forbidden -------
-   * It has no write operation anywhere -- not in PROD_ASSET_SPECS, not in
-   * policy.mjs, not in production_batch_asset_write. A write-gate sentence
-   * here would imply some other role could do it, which is false.
-   */
-  {
-    const r = run({ issue: ISSUE, state: Object.assign({}, READY), slot: 'filming_plan' });
-    ok(r.calls.opened.length === 0, 'the filming plan never opens an editor');
-    ok(/not editable/i.test(r.calls.toasts[0] || '')
-      && !/role/i.test(r.calls.toasts[0] || ''),
-      '...and the refusal says it is not editable, rather than blaming the reader role');
-  }
-
-  // --- 7. a read that resolves to nothing must not open ----------------------
-  {
-    const r = run({ issue: ISSUE, state: { status: 'idle', complete: false, assets: {} }, afterRead: null });
-    setTimeout(() => {
-      ok(r.calls.opened.length === 0,
-        'a superseded read (null) leaves the editor closed rather than opening on unverified assets');
-      ok(r.calls.toasts.length === 1, '...and says so');
-      phase3();
-    }, 0);
-  }
-}
-
-/* --- 8. the LOAD-then-open path had a video refusal left in it -------------
- *
- * When attach opened to video, the synchronous team clause was removed but the
- * one inside the deferred read callback was still spelled `!== 'graphics'`. So
- * a video row that took the ordinary path -- any click after a background
- * refresh had wiped the asset read -- passed every visible gate, loaded
- * successfully, and then silently never opened. No toast, no control, nothing
- * to report. This is the same class of defect twice in one function, which is
- * why the check now runs against the async path specifically.
- */
-function phase3() {
-  const r = run({
-    issue: { id: 'd1', team: 'video' },
-    state: { status: 'idle', complete: false, assets: {} },
-    afterRead: READY,
+  const calls = { toasts: [], reads: [], saved: [] };
+  const live = vm.runInNewContext(CODE, {
+    URL, CSS: { escape: String }, setTimeout: () => {}, document: { querySelector: () => null },
+    _prodIssue: () => issue, _prodAssetState: () => state, _prodBatch: id => ({ id, updated_at: 'B1' }), _prodSavesLink: () => null,
+    _prodCanWrite: () => canWrite, _prodWriteGateText: () => (canWrite ? '' : 'Your staff role cannot perform this action.'),
+    _prodWriteErrorText: error => 'refused: ' + error.code, _prodToast: text => calls.toasts.push(String(text)), _prodRefreshAssetSurfaces: () => {},
+    _prodEnsureAssets: (id, force) => calls.reads.push(!!force),
+    _prodSavesPut: (op, of, value, seen, said) => calls.saved.push({ op, value, seen: Object.assign({}, seen), said })
   });
-  setTimeout(() => {
-    ok(r.calls.opened.length === 1,
-      'a VIDEO row that has to load first still opens the editor once the read lands');
-    const g = run({
-      issue: { id: 'd1', team: 'graphics' },
-      state: { status: 'idle', complete: false, assets: {} },
-      afterRead: READY,
-    });
-    setTimeout(() => {
-      ok(g.calls.opened.length === 1, 'and graphics is unchanged on the same path');
-      done();
-    }, 0);
-  }, 0);
+  return {
+    state, calls,
+    press: slot => live.press('d1', slot), type: value => live.type('d1', value), save: () => live.save(null, 'd1'), cancel: () => live.cancel('d1'),
+    // What _prodEnsureAssets does when the answer is here.
+    land(assets) { Object.assign(state, { assets, status: 'ready', complete: true, error: '', scopeSignature: 'client-a|' + team }); live.seen(issue, state); }
+  };
 }
 
-function done() {
-  console.log(failures === 0
-    ? '\nAll asset-attach gate checks passed.'
-    : '\n' + failures + ' check(s) FAILED.');
-  process.exit(failures === 0 ? 0 : 1);
+console.log('1. The reported case: a refresh made the state stale, the panel looks ready');
+{
+  const p = panel();
+  p.press();
+  ok(p.calls.toasts.length === 0, 'an UNREAD state does not scold the reader about refreshing access');
+  ok(p.state.editing === 'deliverable_file', 'the editor opens at the press');
+  ok(p.calls.reads.join() === 'false', 'and the links are asked for behind it');
+  p.land({ deliverable_file: { url: FILE } });
+  ok(p.state.draft === FILE && p.calls.saved.length === 0, 'the link that is there fills in when the read lands, and nothing is sent by itself');
+  p.type(OTHER);
+  p.save();
+  ok(p.calls.saved.length === 1 && p.calls.saved[0].value === OTHER && p.calls.saved[0].seen.value === FILE,
+    'saving another one replaces the link that was seen, by name');
+  ok(p.state.editing === '', 'and closes the editor');
 }
+
+console.log('2. Save before the read has landed');
+{
+  const p = panel();
+  p.press();
+  p.type(' ' + FILE + ' ');
+  p.save();
+  ok(p.calls.saved.length === 0 && p.state.editing === 'deliverable_file' && p.state.saveAsked, 'nothing is sent while nobody knows what it would replace');
+  p.land({ deliverable_file: { url: '' } });
+  ok(p.calls.saved.length === 1 && p.calls.saved[0].value === FILE && p.calls.saved[0].op === 'attachment' && p.state.editing === '',
+    'the slot turns out to be empty: it is sent, once, without another press');
+}
+{
+  const p = panel();
+  p.press();
+  p.type(FILE);
+  p.save();
+  p.land({ deliverable_file: { url: OTHER } });
+  ok(p.calls.saved.length === 0 && p.state.draft === FILE && /There is a link here already, shown above\. Save again to replace it\./.test(p.state.writeError),
+    'there is another link already: it is not replaced, the reader is told, and what was typed stays');
+  p.save();
+  ok(p.calls.saved.length === 1 && p.calls.saved[0].seen.value === OTHER, 'pressing Save again, having seen it, replaces it');
+}
+{
+  const p = panel();
+  p.press();
+  p.type(FILE);
+  p.save();
+  p.cancel();
+  p.land({ deliverable_file: { url: '' } });
+  ok(p.calls.saved.length === 0, 'Cancel while it waits: nothing is sent when the read lands');
+}
+{
+  const p = panel();
+  p.press();
+  p.type(FILE);
+  p.save();
+  ok(p.calls.saved.length === 0 && p.calls.reads.length === 2, 'a read that is thrown away sends nothing, and pressing Save asks for another one');
+}
+
+console.log('3. A read that failed');
+{
+  const p = panel({ error: 'Asset access was denied.' });
+  p.press();
+  ok(p.state.error === 'Asset access was denied.' && p.calls.reads.join() === 'true', 'the reason stays on the panel and the read is tried again');
+  p.type(FILE);
+  p.save();
+  ok(p.calls.saved.length === 0 && p.calls.reads.join() === 'true,true', 'nothing is sent on a read that failed, however often Save is pressed');
+}
+ok(/_prodState\.assets\.set\(id, current\);\s*_prodLinkSeen\(issue, current\);/.test(INDEX), 'the shipped read hands its links to an open editor when it lands');
+ok((INDEX.match(/current\.status = 'error';\s*current\.complete = false;\s*current\.saveAsked = false;/g) || []).length === 2,
+  'and a read that fails, or cannot start, lets go of the save that waited for it');
+
+console.log('4. A state that is ready');
+{
+  const p = panel({ read: { deliverable_file: { url: FILE } } });
+  p.press();
+  ok(p.state.editing === 'deliverable_file' && p.state.draft === FILE && p.calls.reads.length === 0, 'opens straight away with its link and reads nothing');
+}
+
+console.log('5. The write gate still comes first, and it is one gate for both teams');
+['graphics', 'video'].forEach(team => {
+  const refused = panel({ team, read: { deliverable_file: { url: FILE } }, canWrite: false });
+  refused.press();
+  ok(refused.state.editing === '' && /staff role/.test(refused.calls.toasts[0] || ''), team + ': a row the person may not write is refused, with the reason');
+  /* 2026-08-30: video used to be refused by a second team clause that duplicated _prodCanWrite and could disagree with
+     the renderer, once in the press and once in the callback of the read, which passed every visible gate and then
+     silently never opened. */
+  const ready = panel({ team, read: { deliverable_file: { url: FILE } } });
+  ready.press();
+  const unread = panel({ team });
+  unread.press();
+  ok(ready.state.editing === 'deliverable_file' && unread.state.editing === 'deliverable_file', team + ': a row the person may write opens, read or not');
+});
+
+console.log('6. The slot the click named is the slot that opens');
+{
+  /* `editing` used to be a boolean, because exactly one slot was writable. A boolean would have let a Raw footage edit
+     save itself into the canonical deliverable. */
+  const p = panel({ read: { deliverable_file: { url: FILE }, raw_footage: { url: OTHER, writeBatchId: 'b2', writeBatchUpdatedAt: 'B2' } } });
+  p.press('raw_footage');
+  ok(p.state.editing === 'raw_footage' && p.state.draft === OTHER, 'the editor opens on the slot the row asked for, not on deliverable_file');
+  p.type('');
+  p.save();
+  const [saved] = p.calls.saved;
+  ok(saved.op === 'batch_asset' && saved.value === '' && saved.seen.slot === 'raw_footage' && saved.seen.batch === 'b2' && saved.seen.stamp === 'B2',
+    'and is saved into that slot, on the batch that holds it. A folder link may be cleared');
+  const orphan = panel({ batchId: '', read: { raw_footage: { url: '' } } });
+  orphan.press('raw_footage');
+  // A batch slot targets the BATCH row. Refusing here keeps the reader from a 400 that reads like a permission problem.
+  ok(orphan.state.editing === '' && /batch/i.test(orphan.calls.toasts[0] || ''), 'an issue without a batch refuses a folder edit, and says that is why');
+}
+
+console.log('7. The filming plan is refused as unwritable, not as forbidden');
+{
+  // It has no write operation anywhere: a write-gate sentence would imply that some other role could do it.
+  const p = panel({ read: {} });
+  p.press('filming_plan');
+  ok(p.state.editing === '', 'it never opens an editor');
+  ok(/not editable/i.test(p.calls.toasts[0] || '') && !/role/i.test(p.calls.toasts[0] || ''), 'and the refusal says it is not editable, rather than blaming the reader\'s role');
+}
+
+console.log('8. What can never be saved is said at once');
+[['', 'Paste or select a deliverable link first.'], ['http://drive.test/file', 'refused: invalid_artifact_url'], ['not a link', 'refused: invalid_artifact_url'],
+  ['https://me:secret@drive.test/file', 'refused: invalid_artifact_url']].forEach(([typed, said]) => {
+  const p = panel({ read: { deliverable_file: { url: FILE } } });
+  p.press();
+  p.type(typed);
+  p.save();
+  ok(p.calls.saved.length === 0 && p.state.writeError === said && p.state.editing === 'deliverable_file', JSON.stringify(typed) + ' is not sent and the editor stays open with the reason');
+});
+
+console.log(failures === 0 ? '\nAll asset-attach gate checks passed.' : '\n' + failures + ' check(s) FAILED.');
+process.exit(failures === 0 ? 0 : 1);

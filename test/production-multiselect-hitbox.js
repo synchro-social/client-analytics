@@ -213,21 +213,40 @@ reset();
 // unwritable row veto twenty writable ones, and the explanation shown was true
 // of the vetoing row and irrelevant to everything the user actually selected.
 // ---------------------------------------------------------------------------
-const sub = extractFn('_prodOpenSub');
-ok(/const writable = all\.filter\(issue => _prodCanWrite\(issue, operation\)\)/.test(sub),
-  'the bulk gate computes the WRITABLE subset instead of hunting for one blocked row');
-ok(!/\.find\(issue => !_prodCanWrite\(issue, operation\)\)/.test(sub),
-  'the old find-any-blocked veto is gone');
-ok(/if \(!writable\.length\) \{[\s\S]{0,220}?return;/.test(sub),
-  'a selection with nothing writable still refuses, rather than opening a menu that cannot act');
-ok(/ids = writable\.map\(issue => issue\.id\);/.test(sub),
-  'the action is then narrowed to the rows it can actually change');
-ok(/Applying to ' \+ writable\.length \+ ' of ' \+ all\.length/.test(sub),
+// Executed: the rule every way into a menu goes through (the right click menu,
+// the buttons, and the shortcuts S, A and Shift+D).
+const said = [];
+const rows = new Map([
+  ['a', { id: 'a', writable: true }], ['b', { id: 'b', writable: true }],
+  ['locked', { id: 'locked', writable: false }], ['parent', { id: 'parent', writable: false, syntheticBatchParent: true }],
+]);
+const asked = [];
+const gate = vm.createContext({
+  _prodIssue: id => rows.get(id) || null,
+  _prodCanWrite: (issue, operation) => { asked.push(operation); return issue.writable; },
+  _prodWriteGateText: (issue, operation) => 'why not ' + issue.id + ' ' + operation,
+  _prodToast: text => said.push(text),
+});
+vm.runInContext(extractFn('_prodWritableIds') + '\nthis.writable = _prodWritableIds;', gate);
+const writable = (kind, ids) => { said.length = 0; asked.length = 0; const out = gate.writable(kind, ids); return out && Array.from(out); };
+ok(JSON.stringify(writable('status', ['a', 'b'])) === '["a","b"]' && !said.length,
+  'a selection that can all be changed is changed, without a word');
+ok(JSON.stringify(writable('status', ['a', 'locked', 'b'])) === '["a","b"]',
+  'one row that cannot take the change does not stop the others');
+ok(said.length === 1 && /^Applying to 2 of 3 \S 1 cannot take this change$/.test(said[0]),
   'a partial application is announced -- silently touching fewer rows than were selected is worse than refusing');
-ok(/batch parents have no status of their own/.test(sub),
+ok(JSON.stringify(writable('due', ['parent', 'a', 'b'])) === '["a","b"]' && /batch parents have no status of their own/.test(said[0]),
   'and when the skipped rows are batch parents it says so in plain language');
-ok(sub.indexOf('_prodToast(_prodWriteGateText') < sub.indexOf('ids = writable'),
-  'the all-blocked refusal still reports the blocking row\'s own reason');
+ok(writable('due', ['locked', 'parent']) === null && said.length === 1 && said[0] === 'why not locked due',
+  'a selection with nothing writable refuses with the blocking row\'s own reason, rather than opening a menu that cannot act');
+ok(writable('assign', ['a']).length === 1 && asked.every(operation => operation === 'assignee'),
+  'the menu "assign" is checked as the operation it saves');
+const sub = extractFn('_prodOpenSub');
+ok(/ids = _prodWritableIds\(kind, ids\);\s*if \(!ids\) return;/.test(sub),
+  'a submenu opens for exactly those rows, or not at all');
+// The save line checks again at the pick: what changed while the menu was open is told per row.
+ok(/refused\.push\(\{ id: issue\.id, title: issue\.title, text \}\)/.test(extractFn('_prodRunPickerWrite')),
+  'a row that can no longer be changed when the pick is made is refused by itself (executed in prod-picker-pending-write.js)');
 
 // The bulk target list must come from the same surface the selection was made
 // on -- the sibling of the range-select bug above.

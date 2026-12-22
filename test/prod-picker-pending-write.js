@@ -2,18 +2,15 @@
 /*
  * A change the gateway never sent must not be reported as saved.
  *
- * _prodGatewayWrite returns null (it does not throw) when a write for the same
- * issue and field is still in flight. _prodRunPickerWrite used to count that
- * null as a completed write: it had already painted the second value, then
- * toasted "Status updated", and the FIRST change's receipt put the old value
- * back a moment later. Two quick status changes on one SyncLinear card: the
- * second was dropped and the page said it was saved.
+ * _prodGatewayWrite answers null (it does not throw) when a write for the same issue and field is still in flight. The
+ * pickers used to count that null as a completed write: the second value was painted, "Status updated" was said, and the
+ * FIRST change's receipt put the old value back a moment later. Two quick status changes on one SyncLinear card: the
+ * second was dropped and the page said it was saved. After that the second was refused with "still saving", which was
+ * honest and still lost the change. Since the save line (src/index/235) it waits for the first one and is sent then.
  *
- * The real _prodRunPickerWrite is lifted out of the app and run against a
- * gateway that answers null, a receipt, or a refusal.
+ * The shipped code runs here against a stand-in for the gateway: test/helpers/prod-save-line-bench.js.
  */
-const fs = require('fs');
-const path = require('path');
+const { world } = require('./helpers/prod-save-line-bench');
 
 let failures = 0;
 function ok(cond, label) {
@@ -21,97 +18,99 @@ function ok(cond, label) {
   else { console.log('FAIL  ' + label); failures++; }
 }
 
-const INDEX = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
-const { extractFunction } = require('./helpers/extract-function.js');
-// extractFunction starts at the word `function`, so an async one gets its keyword back.
-function lift(name) {
-  const body = extractFunction(INDEX, name);
-  return (INDEX.includes('async function ' + name + '(') ? 'async ' : '') + body;
-}
-function harness(gateway) {
-  const row = { id: 'd1', status: 'in_progress', updated_at: 'T0' };
-  const row2 = { id: 'd2', status: 'todo', updated_at: 'T0' };
-  const env = { toasts: [], recorded: [], renders: 0, trial: [], row, row2 };
-  const run = new Function('env', 'gateway', `
-    const _prodState = { deliverables: [env.row, env.row2], adapter: {} };
-    const PROD_STATUS_FROM_ARTIFACT = {};
-    const _prodIssue = id => ({ id, team: 'video' });
-    const _prodSmmArtifactGate = () => ({ ok: true });
-    const _prodEnsureAssets = () => {};
-    const _prodWriteTeam = team => team;
-    const _prodCanWrite = () => true;
-    const _prodWriteGateText = () => 'gate';
-    const _prodWriteErrorText = error => 'refused: ' + (error && error.code);
-    const _prodToast = text => env.toasts.push(String(text));
-    const _prodRender = () => { env.renders++; };
-    const svTrialProdMoving = (ids, status) => env.trial.push('moving ' + ids + ' ' + (status || 'back') + ' at draw ' + env.renders);
-    const svTrialProdMoved = ids => env.trial.push('moved ' + ids);
-    const _writeUiRecordFailure = (surface, kind, error) => env.recorded.push(error && error.code);
-    const _prodGatewayWrite = gateway;
-    ${lift('_prodOptimisticStillOurs')}
-    ${lift('_prodRunPickerWrite')}
-    return _prodRunPickerWrite;
-  `)(env, gateway);
-  return { env, run };
-}
-
 (async () => {
-  // --- an earlier change is still saving: the gateway sends nothing ----------
+  // --- an earlier change is still saving ---------------------------------------
   {
-    const { env, run } = harness(async () => null);
-    await run('status', ['d1'], 'approved');
-    ok(!env.toasts.some(t => /updated/i.test(t)),
-      'a change the gateway did not send is not toasted as "updated"');
-    ok(env.toasts.length === 1 && /still saving/i.test(env.toasts[0]),
-      'the reader is told an earlier change is still saving');
-    ok(env.row.status === 'in_progress',
-      'the row goes back to the value that is actually being saved');
-    ok(env.recorded.length === 0,
-      'nothing is written to the refusal log, because nothing was refused by the server');
+    const w = world({ rows: [{ id: 'd1' }] });
+    const page = w.page();
+    page.pick('status', ['d1'], 'prog');
+    await w.pass(500);
+    page.pick('status', ['d1'], 'approved');
+    ok(w.server.log.length === 1 && page.toasts.length === 0, 'a second change is not sent into the first, and not said to be saved');
+    await w.pass(600);
+    ok(w.server.rows.get('d1').status === 'in_progress' && page.toasts.length === 0 && page.shown('d1').status === 'approved',
+      'the first change is saved: nothing is said yet, and its receipt does not put the old value back');
+    await w.pass(1500);
+    ok(w.server.rows.get('d1').status === 'approved' && page.toasts.join() === 'Status updated', 'only when the second is saved too, it is said');
+    ok(page.recorded.length === 0, 'nothing is written to the refusal log, because nothing was refused by the server');
   }
 
-  // --- the ordinary success still reads as a success --------------------------
+  // --- the plain call says so when it sent nothing (labels, comments and titles still use it) ---
   {
-    const { env, run } = harness(async () => ({ ok: true }));
-    await run('status', ['d1'], 'approved');
-    ok(env.toasts.length === 1 && env.toasts[0] === 'Status updated', 'a sent change still toasts "Status updated"');
-    ok(env.row.status === 'approved', 'and keeps the new value');
+    const w = world({ rows: [{ id: 'd1' }] });
+    const page = w.page();
+    const first = page.live._prodGatewayWrite(page.issue('d1'), 'comment', { comment: 'one' });
+    const second = page.live._prodGatewayWrite(page.issue('d1'), 'comment', { comment: 'two' });
+    ok(await second === null && w.server.log.length === 1, 'without the save line a second write of the same kind is not sent, and answers null');
+    first.catch(() => {});
+    await w.pass(2000);
+  }
+
+  // --- the ordinary success still reads as a success -----------------------------
+  {
+    const w = world({ rows: [{ id: 'd1' }] });
+    const page = w.page();
+    page.pick('status', ['d1'], 'approved');
+    ok(page.toasts.length === 0, 'a change that is on its way says nothing yet');
+    await w.pass(2000);
+    ok(page.toasts.join() === 'Status updated' && page.shown('d1').status === 'approved', 'a sent change still toasts "Status updated" and keeps the new value');
     // Trials: the versions move with the column before the page is drawn, and are read again once the save is in.
-    ok(env.trial.join(' | ') === 'moving d1 approved at draw 0 | moved d1', 'a trial hears of the move before the draw and after the save (' + env.trial.join(' | ') + ')');
+    ok(page.trial.join(' | ') === 'moving d1 approved at draw 0 | moved d1', 'a trial hears of the move before the draw and after the save (' + page.trial.join(' | ') + ')');
   }
 
-  // --- a real refusal still rolls back, reports and records -------------------
+  // --- a real refusal still goes back, reports and records -----------------------
   {
-    const { env, run } = harness(async () => { throw Object.assign(new Error('write_failed'), { code: 'write_failed' }); });
-    await run('due', ['d1'], '2027-07-20');
-    ok(env.toasts.length === 1 && env.toasts[0] === 'refused: write_failed', 'a refused change shows the gateway reason');
-    ok(env.recorded.length === 1 && env.recorded[0] === 'write_failed', 'and is recorded in the refusal log as before');
-    ok(env.row.due_date === undefined, 'and the optimistic value is rolled back');
-    ok(!env.trial.length, 'a due date is nothing to a trial');
+    const w = world({ rows: [{ id: 'd1' }] });
+    const page = w.page();
+    w.server.next({ status: 400, error: 'write_failed' });
+    page.pick('due', ['d1'], '2027-07-20');
+    ok(page.shown('d1').due_date === '2027-07-20', 'a picked date shows at once');
+    await w.pass(2000);
+    ok(page.toasts.join() === 'd1: refused: write_failed', 'a refused change says which issue, with the gateway reason');
+    ok(page.recorded.join() === 'due:write_failed', 'and is recorded in the refusal log as before');
+    ok(page.shown('d1').due_date === null, 'and the old value is back');
+    ok(!page.trial.length, 'a due date is nothing to a trial');
   }
 
-  // --- a selection where a later row is still saving --------------------------
+  // --- a selection where one issue is still saving -------------------------------
   {
-    let n = 0;
-    const { env, run } = harness(async () => (++n === 1 ? { ok: true } : null));
-    await run('status', ['d1', 'd2'], 'approved');
-    ok(!env.toasts.some(t => /issues updated/.test(t)),
-      'a selection with one held-back row does not claim every row was updated');
-    ok(env.toasts.some(t => /still saving/i.test(t)), 'and says an earlier change is still saving');
-    ok(env.row.status === 'approved', 'the row that was sent keeps its new value');
-    ok(env.row2.status === 'todo', 'the row that was held back returns to its own value');
+    const w = world({ rows: [{ id: 'd1' }, { id: 'd2' }] });
+    const page = w.page();
+    w.server.next({ delay: 5000 });
+    page.pick('status', ['d2'], 'prog');
+    await w.pass(500);
+    page.pick('status', ['d1', 'd2'], 'approved');
+    await w.pass(2000);
+    ok(w.server.rows.get('d1').status === 'approved' && !page.toasts.some(t => /issues updated/.test(t)),
+      'a selection with one held-back issue does not claim that every issue was updated');
+    await w.pass(5000);
+    ok(w.server.rows.get('d2').status === 'approved' && page.toasts.join() === '2 issues updated', 'it says so when the held-back one is saved as well');
   }
-  // --- a bulk change keeps going after one card is refused (2026-11-30) ------
+
+  // --- a bulk change keeps going after one card is refused (2026-11-30) ----------
   {
-    let n = 0;
-    const { env, run } = harness(async () => { if (++n === 1) throw Object.assign(new Error('w'), { code: 'write_failed' }); return { ok: true }; });
-    await run('status', ['d1', 'd2'], 'approved');
-    ok(n === 2, 'the second card is still sent after the first is refused');
-    ok(env.row.status === 'in_progress', 'only the refused card goes back');
-    ok(env.row2.status === 'approved', 'the card that was sent keeps its new value');
-    ok(env.trial.join(' | ') === 'moving d1,d2 approved at draw 0 | moving d1 back at draw 1 | moved d2', 'a trial takes back only the refused card (' + env.trial.join(' | ') + ')');
-    ok(env.toasts.length === 1 && /^1 of 2 updated/.test(env.toasts[0]), 'the toast says how many landed');
+    const w = world({ rows: [{ id: 'd1' }, { id: 'd2' }] });
+    const page = w.page();
+    w.server.next({ status: 400, error: 'write_failed' });
+    page.pick('status', ['d1', 'd2'], 'approved');
+    await w.pass(3000);
+    ok(w.server.log.length === 2, 'the second card is still sent after the first is refused');
+    ok(page.shown('d1').status === 'todo', 'only the refused card goes back');
+    ok(page.shown('d2').status === 'approved', 'the card that was sent keeps its new value');
+    ok(page.toasts.length === 1 && /^1 of 2 updated/.test(page.toasts[0]), 'the toast says how many landed');
+    ok(page.trial.map(x => x.replace(/ at draw \d+/, '')).join(' | ') === 'moving d1,d2 approved | moving d1 back | moved d2', 'a trial takes back only the refused card (' + page.trial.join(' | ') + ')');
   }
+
+  // --- what may not be changed is never sent, and the rest still is --------------
+  {
+    const w = world({ rows: [{ id: 'd1', title: 'Closed' }, { id: 'd2' }] });
+    const page = w.page({ stubs: { _prodCanWrite: issue => issue.id !== 'd1' } });
+    page.pick('status', ['d1', 'd2'], 'approved');
+    await w.pass(3000);
+    ok(w.server.log.map(one => one.body.id).join() === 'd2' && page.shown('d1').status === 'todo', 'an issue this person may not change is neither painted nor sent');
+    ok(page.toasts.join() === '1 of 2 updated, 1 not changed. Closed: not yours', 'and the one sentence at the end says which and why');
+  }
+
   if (failures) { console.log('\n' + failures + ' check(s) failed'); process.exit(1); }
   console.log('\nprod-picker-pending-write: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

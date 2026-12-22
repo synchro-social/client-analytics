@@ -3,70 +3,66 @@ import { _prodTtDescButtonHTML, _prodTtDescSlotHTML } from './255-production-thu
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentitySignature, _syncviewStaffVerificationEpoch } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
-import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import {
   PROD_ASSET_SPECS, PROD_BATCH_DESCRIPTION_SELECT, PROD_DESCRIPTION_IMAGE_EF_URL,
-  PROD_WRITE_EF_URL, _prodAssetState, _prodHasOwn, _prodIssueScopeSignature, _prodRestRows,
-  _prodState
+  PROD_WRITE_EF_URL, _prodAssetState, _prodAssetWith, _prodHasOwn, _prodIssueScopeSignature,
+  _prodRestRows, _prodState
 } from './210-production-state-writes.js';
 import {
   _prodCanWrite, _prodDescriptionOperation, _prodIssue, _prodOpenRowId, _prodToast,
-  _prodWriteGateAttrs, _prodWriteGateText, _prodWriteRequestId, _prodWriteTeam
+  _prodWriteGateAttrs, _prodWriteGateText, _prodWriteTeam
 } from './220-production-attribution-views.js';
 import {
-  _prodDescriptionHTML, _prodDescriptionState, _prodDescriptionText, _prodGatewayWrite,
-  _prodNextDescriptionRequestToken, _prodSyncBatchDescriptionRow, _prodWriteErrorText,
-  _prodWritePending
+  _prodAdoptRow, _prodDescriptionHTML, _prodDescriptionState, _prodDescriptionText,
+  _prodNextDescriptionRequestToken, _prodSyncBatchDescriptionRow
 } from './230-production-create-comments.js';
+import { _prodSavesLink, _prodSavesPut, _prodSavesText } from './235-production-save-line.js';
 import { svTrialProdRows } from './245-production-trial-versions.js';
 import { _prodRender } from './260-production-refresh-boot.js';
-        function _prodSyncDescriptionRow(id, value, updatedAt) {
-            const row = (_prodState.deliverables || []).find(item => String(item && item.id || '') === String(id || ''));
-            if (!row) return;
-            row.brief = value;
-            if (updatedAt) row.updated_at = updatedAt;
-            _prodState.adapter = null;
-        }
+        const PROD_DESC_CHANGED = 'Description changed elsewhere. Your draft is preserved; review it against the refreshed version and save again.';
+        // What the server holds: from a read, or from the answer to a save.
         function _prodAdoptDescriptionValue(id, value, updatedAt) {
             const state = _prodDescriptionState(id);
             if (!state) return null;
             const next = _prodDescriptionText(value);
-            const previousBaseline = state.baseline;
-            const cleanDraft = state.editing && state.draft === previousBaseline;
-            state.value = next;
+            Object.assign(state, {
+                value: next, hasValue: true, status: 'ready', refreshing: false, refreshError: '',
+                sourceUpdatedAt: updatedAt || state.sourceUpdatedAt || ''
+            });
+            // While a text of this person is on its way, its own answer says what became of it (_prodDescriptionRefused).
+            if (_prodSavesText(_prodIssue(id)) !== null) return state;
+            const before = state.baseline;
             state.baseline = next;
-            state.hasValue = true;
-            state.status = 'ready';
-            state.refreshing = false;
-            state.refreshError = '';
-            state.sourceUpdatedAt = updatedAt || state.sourceUpdatedAt || '';
-            if (state.editing) {
-                if (cleanDraft) {
-                    state.draft = next;
-                    state.selectionStart = Math.min(state.selectionStart, next.length);
-                    state.selectionEnd = Math.min(state.selectionEnd, next.length);
-                    state.remoteChanged = false;
-                    state.error = '';
-                } else if (previousBaseline !== next) {
-                    state.remoteChanged = true;
-                    state.error = 'Description changed elsewhere. Your draft is preserved; review it against the refreshed version and save again.';
-                    state.requestId = '';
-                }
-            } else {
+            if (!state.editing || state.draft === before) {
                 state.draft = next;
                 state.remoteChanged = false;
                 state.error = '';
-                _prodDescDraftRestore(id, state, next);
+                state.selectionStart = Math.min(state.selectionStart, next.length);
+                state.selectionEnd = Math.min(state.selectionEnd, next.length);
+            } else if (before !== next) {
+                state.remoteChanged = true;
+                state.error = PROD_DESC_CHANGED;
             }
             return state;
         }
+        // A read has ended, well or not: draw it, and open the editor that was asked for before it did.
+        function _prodDescriptionLanded(id) {
+            const state = _prodState.descriptions.get(id);
+            const asked = state && state.openWhenRead;
+            if (asked) state.openWhenRead = null;
+            if (!document.getElementById('prodRoot') || _prodOpenRowId() !== id) return;
+            _prodRender();
+            if (asked && state.hasValue) _prodBeginDescriptionEdit(id, asked);
+        }
         /* Unsaved description text outlives the tab (OPEN_REPAIRS 314, item 3).
            Every edit is mirrored to the shared draft store (131), keyed by the
-           deliverable. It is dropped when a save is acknowledged or the person
-           cancels, and kept when a save fails or the tab closes. When the
-           description loads and a draft is waiting, the editor opens on it with a
-           small "Restored" line; if the description changed elsewhere since, the
-           existing "changed elsewhere" notice says so and nothing is sent. */
+           deliverable. It is dropped when the text is on the save line (235, which
+           keeps it from there) or the person cancels, and it comes back when a
+           save is refused. When the issue is opened and a draft is waiting, the
+           editor opens on it with a small "Restored" line; if the description
+           changed elsewhere since, the existing "changed elsewhere" notice says
+           so and nothing is sent. */
         function _prodDescDraftClient(id) {
             const issue = _prodIssue(id);
             return String((issue && (issue.project || issue.clientSlug)) || '');
@@ -76,29 +72,48 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (_svDraftNorm(state.draft) === _svDraftNorm(state.baseline)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return; }
             _svDraftSave('prod', _prodDescDraftClient(id), String(id), 'description', state.draft, { base: state.baseline });
         }
-        function _prodDescDraftRestore(id, state, serverValue) {
-            if (!state || state.editing || state.saving) return;
+        // shown: the text the issue shows now. True when the editor is open on the draft.
+        function _prodDescDraftRestore(id, state, shown) {
             const kept = _svDraftRead('prod', _prodDescDraftClient(id), String(id), 'description');
-            if (!kept) return;
-            if (_svDraftNorm(kept.text) === _svDraftNorm(serverValue)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return; }
-            const issue = _prodIssue(id);
-            if (!issue || !_prodCanWrite(issue, _prodDescriptionOperation(issue))) return;   // kept for when writing is allowed
-            state.editing = true;
-            state.preview = false;
-            state.draft = kept.text;
-            state.requestId = '';
-            state.source = !_prodDescRichRoundTrips(state.draft);
-            state.sourceReason = state.source ? 'This description uses Markdown the visual editor cannot keep exactly, so it opened as Markdown.' : '';
-            state.selectionStart = state.draft.length;
-            state.selectionEnd = state.draft.length;
-            state.caretBlock = state.draft.split('\n').length - 1;
-            state.caretOffset = 1e9;
+            if (!kept) return false;
+            if (_svDraftNorm(kept.text) === _svDraftNorm(shown)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return false; }
+            _prodDescriptionEditorOpen(state, kept.text);
             state.restoredDraft = true;
-            if (typeof _prodDescLayer === 'function') _prodDescLayer(id);
-            if (kept.meta.base != null && _svDraftNorm(kept.meta.base) !== _svDraftNorm(serverValue)) {
+            if (kept.meta.base != null && _svDraftNorm(kept.meta.base) !== _svDraftNorm(shown)) {
                 state.remoteChanged = true;
-                state.error = 'Description changed elsewhere. Your draft is preserved; review it against the refreshed version and save again.';
+                state.error = PROD_DESC_CHANGED;
             }
+            return true;
+        }
+        /* The editor, in place, in its rendered form, unless the text cannot come back out of the visual editor byte for
+           byte. Then it opens as Markdown and says why, because silently normalising a description is worse than a
+           textarea. The caret goes to the end. */
+        function _prodDescriptionEditorOpen(state, text) {
+            const source = !_prodDescRichRoundTrips(text);
+            Object.assign(state, {
+                editing: true, preview: false, draft: text, error: '', refreshError: '', remoteChanged: false, draftOffered: true,
+                selectionStart: text.length, selectionEnd: text.length, caretBlock: text.split('\n').length - 1, caretOffset: 1e9,
+                source, sourceReason: source ? 'This description uses Markdown the visual editor cannot keep exactly, so it opened as Markdown.' : ''
+            });
+        }
+        function _prodDescriptionEditorClose(id, state) {
+            Object.assign(state, {
+                editing: false, preview: false, source: false, sourceReason: '', wasSource: state.source, draft: state.value, error: '', remoteChanged: false, restoredDraft: false
+            });
+            svLayerRelease('prod-desc:' + id);
+            _prodDescLinkPopHide(true);
+        }
+        /* After every draw of the open issue: a draft that waits for it opens its editor (once: one that was set aside with
+           Escape waits for the Edit button), and an editor that is on screen closes with Escape or a click elsewhere. */
+        function _prodDescriptionDrawn(id) {
+            const issue = _prodIssue(id);
+            const state = issue && _prodDescriptionState(id);
+            if (!state) return;
+            if (state.hasValue && !state.editing && !state.draftOffered && _prodCanWrite(issue, _prodDescriptionOperation(issue))) {
+                state.draftOffered = true;
+                const waiting = _prodSavesText(issue);
+                if (_prodDescDraftRestore(id, state, waiting === null ? state.value : waiting)) _prodRender();
+            } else if (state.editing) _prodDescLayer(id);
         }
         function _prodDescriptionDraftDiscard(id) {
             const state = _prodDescriptionState(id);
@@ -561,7 +576,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             id = String(id || '');
             const issue = _prodIssue(id);
             const state = issue && _prodDescriptionState(id);
-            if (!issue || !state || state.saving) return state || null;
+            if (!issue || !state) return state || null;
             if (issue.syntheticBatchParent === true) {
                 /* ONE OWNER for a batch description, and this panel is not it.
 
@@ -608,7 +623,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         _prodAdoptDescriptionValue(id, loadedRow.description, loadedRow.updated_at);
                         const reconciled = _prodState.descriptions.get(id);
                         if (reconciled) reconciled.scopeSignature = _prodIssueScopeSignature(issue);
-                        if (document.getElementById('prodRoot') && _prodOpenRowId() === id) _prodRender();
+                        _prodDescriptionLanded(id);
                         return state;
                     }
                 }
@@ -672,7 +687,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     state.refreshError = '';
                     state.status = state.hasValue ? 'stale' : 'idle';
                 }
-                if (document.getElementById('prodRoot') && _prodOpenRowId() === id) _prodRender();
+                _prodDescriptionLanded(id);
                 return state;
             }
             if (!force && (state.status === 'ready' || state.refreshing || state.status === 'error' || state.refreshError)) return state;
@@ -682,7 +697,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 state.status = state.hasValue ? 'stale' : 'error';
                 state.error = state.hasValue ? state.error : 'Staff sign-in is required to load this description.';
                 state.refreshError = state.hasValue ? 'Staff sign-in is required to refresh this description.' : '';
-                if (document.getElementById('prodRoot') && _prodOpenRowId() === id) _prodRender();
+                _prodDescriptionLanded(id);
                 return null;
             }
             const clientSlug = String(issue.authorityProject || issue.storedClientSlug || issue.project || '').trim();
@@ -737,15 +752,15 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 /* The native `media` projection is a READ-ONLY rendering aid,
                    never the canonical text: `render_brief` rewrites image
                    references to short-lived (5-minute) signed storage URLs,
-                   and row.brief -- the value _prodSyncDescriptionRow and
-                   _prodAdoptDescriptionValue seed the editable draft/baseline
-                   from -- stays the untouched server brief so an unrelated
+                   and row.brief -- the value _prodAdoptDescriptionValue seeds
+                   the editable draft/baseline from -- stays the untouched
+                   server brief so an unrelated
                    edit can never persist an expiring signed URL over the
                    original Linear-hosted one. The projection is attached
                    separately, below, as state.renderValue -- read only by the
                    display line, never by _prodBeginDescriptionEdit or
                    _prodSaveDescription. */
-                _prodSyncDescriptionRow(id, row.brief, row.updated_at);
+                _prodAdoptRow(row);
                 _prodAdoptDescriptionValue(id, row.brief, row.updated_at);
                 const media = json && json.media;
                 const renderBrief = (media && media.complete === true && typeof media.render_brief === 'string')
@@ -775,7 +790,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     adopted.renderValue = renderBrief;
                     adopted.renderExpiresAt = renderExpiresAt;
                 }
-                if (document.getElementById('prodRoot') && _prodOpenRowId() === id) _prodRender();
+                _prodDescriptionLanded(id);
                 return state;
             } catch (error) {
                 if (!requestStillCurrent()) return null;
@@ -787,7 +802,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     state.status = 'error';
                     state.error = 'Description could not load.';
                 }
-                if (document.getElementById('prodRoot') && _prodOpenRowId() === id) _prodRender();
+                _prodDescriptionLanded(id);
                 return null;
             }
         }
@@ -799,14 +814,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
         }
         function _prodDescriptionDraftInput(id, value, input) {
             const state = _prodDescriptionState(id);
-            if (!state || state.saving) return;
+            if (!state) return;
             value = String(value == null ? '' : value);
-            if (state.draft !== value) state.requestId = '';
             state.draft = value;
             _prodDescDraftKeep(id, state);
-            state.error = state.remoteChanged
-                ? 'Description changed elsewhere. Your draft is preserved; review it against the refreshed version and save again.'
-                : '';
+            state.error = state.remoteChanged ? PROD_DESC_CHANGED : '';
             _prodDescriptionRememberSelection(id, input);
             const panel = input && input.closest('[data-prod-description]');
             const counter = panel && panel.querySelector('[data-prod-description-count]');
@@ -832,42 +844,21 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 _prodToast(_prodWriteGateText(issue, _prodDescriptionOperation(issue)));
                 return false;
             }
-            if (state.status !== 'ready' || state.refreshing) {
-                // Not "press Refresh" any more -- that control is gone, and
-                // the next line already performs the read it was asking for.
-                _prodToast('Loading the current description…');
-                _prodEnsureDescription(id, true);
+            /* It opens at the press, on the text that is on screen: one that is being read again behind it is taken over when
+               it lands, and one that is still being saved is simply edited further. Only a text nobody has seen yet has to
+               be waited for (_prodDescriptionLanded). */
+            const waiting = _prodSavesText(issue);
+            if (waiting === null && !state.hasValue) {
+                state.openWhenRead = options;
+                _prodEnsureDescription(id, state.status === 'error');
                 return false;
             }
-            state.baseline = state.value;
-            _prodDescDraftRestore(id, state, state.value);   // a draft kept by Escape or a click elsewhere comes back
-            if (state.editing) {
-                _prodDescLayer(id);
-                _prodRender();
-                _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state), options);
-                return false;
+            if (!state.editing) {
+                state.baseline = waiting === null ? state.value : waiting;
+                // A draft kept by Escape or a click elsewhere comes back.
+                if (!_prodDescDraftRestore(id, state, state.baseline)) _prodDescriptionEditorOpen(state, state.baseline);
             }
-            state.editing = true;
-            state.preview = false;
-            state.saving = false;
-            state.draft = state.value;
-            state.baseline = state.value;
-            state.error = '';
-            state.refreshError = '';
-            state.remoteChanged = false;
-            state.requestId = '';
-            state.selectionStart = state.draft.length;
-            state.selectionEnd = state.draft.length;
-            /* In place, in its rendered form, unless the text cannot come
-               back out of the visual editor byte for byte. Then it opens as
-               Markdown and says why, because silently normalising a
-               description that Linear mirrors is worse than a textarea. */
-            state.source = !_prodDescRichRoundTrips(state.draft);
-            state.sourceReason = state.source ? 'This description uses Markdown the visual editor cannot keep exactly, so it opened as Markdown.' : '';
-            state.caretBlock = state.draft.split('\n').length - 1;
-            state.caretOffset = 1e9;
             _prodRender();
-            _prodDescLayer(id);
             _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state), options);
             return false;
         }
@@ -886,7 +877,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
            screen, when the current draft would not survive the trip. */
         function _prodSetDescriptionMode(id, mode) {
             const state = _prodDescriptionState(id);
-            if (!state || !state.editing || state.saving) return false;
+            if (!state || !state.editing) return false;
             const toSource = mode === 'source';
             if (!toSource && !_prodDescRichRoundTrips(state.draft)) {
                 state.sourceReason = 'This Markdown cannot be shown exactly in the visual editor. Keep editing it as Markdown.';
@@ -925,20 +916,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         function _prodCloseDescriptionEditKeepDraft(id) {
             const state = _prodDescriptionState(id);
             if (!state || !state.editing) return false;
-            if (state.saving) return false;
             if (_svDraftNorm(state.draft) === _svDraftNorm(state.baseline)) return _prodCancelDescriptionEdit(id);
             _prodDescDraftKeep(id, state);
-            state.editing = false;
-            state.preview = false;
-            state.source = false;
-            state.sourceReason = '';
-            state.draft = state.value;
-            state.error = '';
-            state.remoteChanged = false;
-            state.requestId = '';
-            state.restoredDraft = false;
-            svLayerRelease('prod-desc:' + id);
-            _prodDescLinkPopHide(true);
+            _prodDescriptionEditorClose(id, state);
             _prodRender();
             _prodToast('Your edit is kept as a draft. Press Edit to carry on.');
             return false;
@@ -957,19 +937,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         }
         function _prodCancelDescriptionEdit(id) {
             const state = _prodDescriptionState(id);
-            if (!state || state.saving) return false;
-            state.editing = false;
-            state.preview = false;
-            state.source = false;
-            state.sourceReason = '';
-            state.draft = state.value;
-            state.error = '';
-            state.remoteChanged = false;
-            state.requestId = '';
-            state.restoredDraft = false;
-            svLayerRelease('prod-desc:' + id);
+            if (!state) return false;
+            _prodDescriptionEditorClose(id, state);
             _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description');
-            _prodDescLinkPopHide(true);
             _prodRender();
             _prodFocusDescriptionControl(id, 'edit');
             return false;
@@ -978,7 +948,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
            shortcuts, the DOM tidy, and the Markdown the draft is made of. */
         function _prodDescriptionRichInput(id, root) {
             const state = _prodDescriptionState(id);
-            if (!state || !root || state.saving) return false;
+            if (!state || !root) return false;
             _prodDescRichShortcut(root);
             _prodDescRichNormalize(root);
             _prodDescriptionRememberCaret(id, root);
@@ -2089,7 +2059,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             state.uploading = Math.max(0, (Number(state.uploading) || 0) + delta);
             const panel = document.querySelector('[data-prod-description="' + CSS.escape(String(id || '')) + '"]');
             const save = panel && panel.querySelector('[data-prod-description-control="save"]');
-            if (save) save.disabled = state.saving || state.uploading > 0 || String(state.draft || '').length > 100000;
+            if (save) save.disabled = state.uploading > 0 || String(state.draft || '').length > 100000;
             const hint = panel && panel.querySelector('[data-prod-description-hint]');
             if (hint) hint.textContent = state.uploading > 0
                 ? 'Uploading ' + (state.uploading === 1 ? 'image' : state.uploading + ' images') + '…'
@@ -2098,7 +2068,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         function _prodDescriptionInsertImages(id, input, files) {
             const issue = _prodIssue(id);
             const state = issue && _prodDescriptionState(id);
-            if (!issue || !state || !state.editing || state.saving) return false;
+            if (!issue || !state || !state.editing) return false;
             if (!_prodCanWrite(issue, _prodDescriptionOperation(issue))) {
                 _prodToast(_prodWriteGateText(issue, _prodDescriptionOperation(issue)));
                 return false;
@@ -2275,198 +2245,76 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 _prodDescriptionImageOpen(event);
             });
         }
-        async function _prodSaveDescription(event, id, healedClock) {
+        /* Save closes the editor at the press. From there the text is on the save line (235): it is on the page, it survives a
+           refresh, and it is saved behind it. Its answer comes back to the two functions below. */
+        function _prodSaveDescription(event, id) {
             if (event) {
                 event.preventDefault();
                 event.stopPropagation();
             }
             const issue = _prodIssue(id);
             const state = issue && _prodDescriptionState(id);
-            if (!issue || !state || !state.editing || state.saving) return false;
-            if (!_prodCanWrite(issue, _prodDescriptionOperation(issue))) {
-                _prodToast(_prodWriteGateText(issue, _prodDescriptionOperation(issue)));
+            if (!issue || !state || !state.editing) return false;
+            const operation = _prodDescriptionOperation(issue);
+            if (!_prodCanWrite(issue, operation)) {
+                _prodToast(_prodWriteGateText(issue, operation));
                 return false;
             }
             const description = String(state.draft == null ? '' : state.draft);
-            if (description.includes('\0')) {
-                state.error = 'Descriptions cannot contain NUL characters.';
+            /* A placeholder is not a description. Saving it would store the
+               literal text "Uploading image 1…" and lose the URL that arrives
+               a second later. */
+            const trouble = description.includes('\0') ? 'Descriptions cannot contain NUL characters.'
+                : state.uploading > 0 || PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE.test(description)
+                    ? 'An image is still uploading. Save once it has finished.'
+                    : description.length > 100000 ? 'Descriptions can contain at most 100,000 characters.' : '';
+            if (trouble) {
+                state.error = trouble;
                 _prodRender();
                 _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state));
                 return false;
             }
-            /* A placeholder is not a description. Saving it would mirror the
-               literal text "Uploading image 1…" to Linear and lose the URL
-               that arrives a second later. */
-            if (state.uploading > 0 || PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE.test(description)) {
-                state.error = 'An image is still uploading. Save once it has finished.';
-                _prodRender();
-                _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state));
-                return false;
-            }
-            if (description.length > 100000) {
-                state.error = 'Descriptions can contain at most 100,000 characters.';
-                _prodRender();
-                _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state));
-                return false;
-            }
-            if (!state.requestId) state.requestId = _prodWriteRequestId('description');
-            const previous = {
-                value: state.value,
-                baseline: state.baseline,
-                hasValue: state.hasValue,
-                status: state.status,
-                updatedAt: state.sourceUpdatedAt,
-                renderValue: state.renderValue,
-                renderExpiresAt: state.renderExpiresAt
+            const shelf = _prodDescDraftClient(id);
+            const seen = {
+                value: state.baseline, stamp: state.sourceUpdatedAt, shelf,
+                batch: issue.syntheticBatchParent === true ? String(issue.batchId || '') : ''
             };
-            _prodNextDescriptionRequestToken(id);
-            state.refreshing = false;
-            state.saving = true;
-            state.preview = false;
-            state.value = description;
-            state.hasValue = true;
-            state.status = 'ready';
-            state.error = '';
-            state.refreshError = '';
-            state.remoteChanged = false;
-            /* The rendered projection was computed against the PREVIOUS text.
-               Saving new text makes it stale immediately -- keeping it would
-               show the old media-rewritten brief over the just-saved one. */
-            state.renderValue = '';
-            state.renderExpiresAt = 0;
-            if (issue.syntheticBatchParent === true) _prodSyncBatchDescriptionRow(id, description, '');
-            else _prodSyncDescriptionRow(id, description, '');
-            _prodRender();
-            try {
-                /* A batch parent writes the POST's description onto the batch
-                   row, so it uses its own operation and answers with a batch
-                   rather than a deliverable. Everything downstream of the two
-                   lines below is shared, because from the panel's point of view
-                   the only difference is which field carried the committed
-                   text back. */
-                const batchParent = issue.syntheticBatchParent === true;
-                const json = await _prodGatewayWrite(
-                    issue,
-                    _prodDescriptionOperation(issue),
-                    { description },
-                    state.requestId
-                );
-                const committedRow = batchParent ? (json && json.batch) : (json && json.row);
-                if (!json || !committedRow) throw new Error('write_failed');
-                /* The batch answer carries its text at the TOP LEVEL, not on
-                   the row: publicRow is the shared deliverable projection and
-                   has no description field. Reading it off the row returned
-                   undefined on every successful save, which this then wrote
-                   back over the text the user had just typed. Raised by review
-                   on #1203. */
-                const committed = _prodDescriptionText(
-                    batchParent ? json.description : committedRow.brief
-                );
-                state.value = committed;
-                state.baseline = committed;
-                state.draft = committed;
-                state.hasValue = true;
-                state.status = 'ready';
-                state.saving = false;
-                state.editing = false;
-                state.preview = false;
-                state.error = '';
-                state.remoteChanged = false;
-                state.requestId = '';
-                state.sourceUpdatedAt = committedRow.updated_at || state.sourceUpdatedAt;
-                state.restoredDraft = false;
-                _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description');   // acknowledged: nothing is left unsaved
-                if (batchParent) _prodSyncBatchDescriptionRow(id, committed, committedRow.updated_at);
-                else _prodSyncDescriptionRow(id, committedRow.brief, committedRow.updated_at);
-                _prodToast('Description updated');
-                _prodRender();
-                _prodFocusDescriptionControl(id, 'edit');
-            } catch (error) {
-                /* A write_conflict hands back the row that won. For a batch
-                   parent that is a BATCH carrying `description`, not a
-                   deliverable carrying `brief` -- reading the wrong field would
-                   silently replace the loser's text with an empty string and
-                   present it as the server's answer. */
-                const parentConflict = issue.syntheticBatchParent === true;
-                /* The winning row arrives as `batch` with its text beside it,
-                   because publicRow has no description field. Reading `brief`
-                   off it -- which the first version did -- found nothing, so
-                   the loser kept its own stale text and, worse, its own stale
-                   CLOCK, and every retry conflicted again forever. */
-                const serverRow = parentConflict
-                    ? (error && error.batch && typeof error.batchDescription === 'string' ? error.batch : null)
-                    : (error && error.row
-                        && Object.prototype.hasOwnProperty.call(error.row, 'brief') ? error.row : null);
-                /* THE CLOCK MOVED, THE TEXT DID NOT (OPEN_REPAIRS 459).
-                   The save is compared on updated_at, and a server-side job
-                   bumps that clock without touching the text: the thumbnail
-                   titles job stamps a freshly created card about 30 to 60
-                   seconds after Create Post, with outcome plan_empty and the
-                   description unchanged. A person who saves in that window was
-                   refused with write_conflict, was told the description
-                   "changed elsewhere", and had to press Save a second time.
-                   When the row that won carries exactly the text this draft
-                   was started from, nobody else's words are at stake, so adopt
-                   the new clock and send the same draft once more. Any other
-                   difference is a real concurrent edit and falls through to
-                   the existing review-and-save-again path. Once only, so a
-                   clock that keeps moving cannot loop. */
-                const winnerText = serverRow ? _prodDescriptionText(
-                    parentConflict ? error.batchDescription : serverRow.brief
-                ) : null;
-                if (serverRow && !healedClock
-                    && String(error && error.code || '') === 'write_conflict'
-                    && winnerText === previous.baseline) {
-                    state.value = winnerText;
-                    state.baseline = winnerText;
-                    state.hasValue = true;
-                    state.status = 'ready';
-                    state.sourceUpdatedAt = serverRow.updated_at || state.sourceUpdatedAt;
-                    if (parentConflict) _prodSyncBatchDescriptionRow(id, winnerText, serverRow.updated_at);
-                    else _prodSyncDescriptionRow(id, serverRow.brief, serverRow.updated_at);
-                    state.saving = false;
-                    state.requestId = '';
-                    return _prodSaveDescription(null, id, true);
-                }
-                _writeUiRecordFailure('production', 'description', error, { id: String(id) });
-                if (serverRow) {
-                    state.value = _prodDescriptionText(
-                        parentConflict ? error.batchDescription : serverRow.brief
-                    );
-                    state.baseline = state.value;
-                    state.hasValue = true;
-                    state.status = 'ready';
-                    state.sourceUpdatedAt = serverRow.updated_at || state.sourceUpdatedAt;
-                    if (parentConflict) _prodSyncBatchDescriptionRow(id, state.value, serverRow.updated_at);
-                    else _prodSyncDescriptionRow(id, serverRow.brief, serverRow.updated_at);
-                } else {
-                    state.value = previous.value;
-                    state.baseline = previous.baseline;
-                    state.hasValue = previous.hasValue;
-                    state.status = previous.status;
-                    state.sourceUpdatedAt = previous.updatedAt;
-                    // The genuine revert: the text itself did not change, so
-                    // whatever rendered projection was valid for it before
-                    // the failed attempt is still valid for it now.
-                    state.renderValue = previous.renderValue;
-                    state.renderExpiresAt = previous.renderExpiresAt;
-                    if (parentConflict) _prodSyncBatchDescriptionRow(id, previous.value, previous.updatedAt);
-                    else _prodSyncDescriptionRow(id, previous.value, previous.updatedAt);
-                }
-                state.saving = false;
-                state.editing = true;
-                state.preview = false;
-                /* The SAME operation the write used. Computing the refusal
-                   text with the other name is what turned a gate that had
-                   already decided into the last-resort sentence. */
-                state.error = _prodWriteErrorText(error, issue, _prodDescriptionOperation(issue));
-                state.remoteChanged = !!serverRow;
-                if (String(error && error.code || '') === 'write_conflict') state.requestId = '';
-                _prodToast(state.error);
-                _prodRender();
-                _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state));
-            }
+            _prodDescriptionEditorClose(id, state);
+            if (_prodSavesPut(operation, issue, description, seen, 'Description updated').kept) _svDraftClear('prod', shelf, String(id), 'description');
+            _prodFocusDescriptionControl(id, 'edit');
             return false;
+        }
+        /* The save line knows what the server holds now (item.base, since item.stamp). A post with videos and graphics has
+           two parent issues over the one text of its batch. */
+        function _prodDescriptionSaved(item) {
+            const twin = id => {
+                const issue = item.batch && _prodIssue(id);
+                return !!issue && issue.syntheticBatchParent === true && String(issue.batchId || '') === item.batch;
+            };
+            if (item.batch) _prodSyncBatchDescriptionRow(item.id, item.base);
+            [..._prodState.descriptions.keys()].filter(id => id === item.id || twin(id)).forEach(id => {
+                _prodNextDescriptionRequestToken(id);
+                const state = _prodAdoptDescriptionValue(id, item.base, item.stamp);
+                Object.assign(state, { renderValue: '', renderExpiresAt: 0 });
+                // Only the server can show an old picture: its address is signed with the text, so the text is read again.
+                if (/uploads\.linear\.app|syncview-media:/.test(item.base)) Object.assign(state, { status: 'stale', refreshSilent: true });
+            });
+            _svDraftClearIf('prod', item.shelf, item.id, 'description', item.base);
+        }
+        /* The text was refused: it goes back to the person. The editor opens on it again, with the reason; when the issue is
+           not on screen it waits as a draft and opens with it. An editor that is open by now keeps what is in it. */
+        function _prodDescriptionRefused(item, reason) {
+            _prodDescriptionSaved(item);
+            let state = _prodState.descriptions.get(item.id);
+            if (!state || !state.editing) {
+                _svDraftSave('prod', item.shelf, item.id, 'description', item.value, { base: item.base });
+                if (state && _prodState.view === 'detail' && _prodOpenRowId() === item.id) {
+                    _prodDescriptionEditorOpen(state, item.value);
+                    // In the view it was typed in. Somebody else's text is there now: typing on does not take that notice away.
+                    Object.assign(state, { restoredDraft: true, source: state.source || state.wasSource === true, remoteChanged: item.theirs === true });
+                } else if (state) state.draftOffered = false;
+            }
+            if (state && state.editing) state.error = reason;
         }
         function _prodRefreshDescription(id) {
             // Same acknowledgement rule as the manual refresh: the fetch may
@@ -2480,6 +2328,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const state = _prodDescriptionState(issue && issue.id);
             if (!issue || !state) return '';
             const id = String(issue.id || '');
+            const waiting = _prodSavesText(issue);
             const status = state.refreshing ? 'refreshing' : state.status;
             const count = String(state.draft || '').length;
             /* The Edit control is gated on the operation the save will send, so a
@@ -2503,11 +2352,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         + ' onselect="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
                         + ' onkeyup="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
                         + ' onclick="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
-                        + handlers + (state.saving ? ' disabled' : '') + '>' + _calEsc(state.draft) + '</textarea>'
+                        + handlers + '>' + _calEsc(state.draft) + '</textarea>'
                         + '<div class="prod-description-footer"><span class="prod-description-count' + (count > 100000 ? ' is-invalid' : '') + '" data-prod-description-count>' + count.toLocaleString() + ' / 100,000</span>'
                         + '<span class="prod-description-hint" data-prod-description-hint>Paste or drop an image to add it</span>'
                         + '</div></div>'
-                    : '<div class="prod-description-rich prod-desc' + (String(state.draft || '').trim() ? '' : ' is-empty') + '" data-prod-description-control="rich" contenteditable="' + (state.saving ? 'false' : 'true') + '" role="textbox" aria-multiline="true" aria-label="Description" spellcheck="true"'
+                    : '<div class="prod-description-rich prod-desc' + (String(state.draft || '').trim() ? '' : ' is-empty') + '" data-prod-description-control="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description" spellcheck="true"'
                         + ' oninput="_prodDescriptionRichInput(' + _jsAttrArg(id) + ',this)"'
                         + ' onkeyup="_prodDescriptionRememberCaret(' + _jsAttrArg(id) + ',this)"'
                         + ' onclick="_prodDescriptionRememberCaret(' + _jsAttrArg(id) + ',this)"'
@@ -2519,30 +2368,30 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     ? '<div class="prod-description-state is-error" data-prod-description-write-error>' + _calEsc(state.error) + '</div>'
                     : state.refreshing
                         ? '<div class="prod-description-state" data-prod-description-refreshing>Refreshing the server description. Your draft and cursor are preserved.</div>'
-                        : state.saving
-                            ? '<div class="prod-description-state" data-prod-description-saving>Saving description…</div>'
-                            : state.sourceReason
-                                ? '<div class="prod-description-state" data-prod-description-source-notice>' + _calEsc(state.sourceReason) + '</div>'
-                                : '';
-                const restoredNote = (state.restoredDraft && !state.saving)
+                        : state.sourceReason
+                            ? '<div class="prod-description-state" data-prod-description-source-notice>' + _calEsc(state.sourceReason) + '</div>'
+                            : '';
+                const restoredNote = state.restoredDraft
                     ? _svDraftNoteHtml('onclick="return _prodDescriptionDraftDiscard(' + _jsAttrArg(id) + ')"') : '';
                 return '<section class="prod-description" data-prod-description="' + _calEscAttr(id) + '" data-prod-description-state="' + _calEscAttr(status) + '" data-prod-description-mode="' + (source ? 'source' : 'rich') + '" aria-labelledby="prod-description-title-' + _calEscAttr(id) + '">'
                     + '<div class="prod-description-head"><span class="prod-description-title" id="prod-description-title-' + _calEscAttr(id) + '">Description</span>'
                     + '<div class="prod-description-actions">'
-                    + '<button class="prod-description-action' + (source ? ' is-active' : '') + '" type="button" data-prod-description-control="markdown-tab" aria-pressed="' + (source ? 'true' : 'false') + '" onclick="return _prodSetDescriptionMode(' + _jsAttrArg(id) + ',' + _jsAttrArg(source ? 'rich' : 'source') + ')"' + (state.saving ? ' disabled' : '') + '>Markdown</button>'
-                    + '<button class="prod-description-action" type="button" data-prod-description-control="cancel" onclick="return _prodCancelDescriptionEdit(' + _jsAttrArg(id) + ')"' + (state.saving ? ' disabled' : '') + '>Cancel</button>'
-                    + '<button class="prod-description-action prod-description-save" type="button" data-prod-description-control="save" onclick="return _prodSaveDescription(event,' + _jsAttrArg(id) + ')"' + (state.saving || count > 100000 || state.uploading > 0 ? ' disabled' : '') + '>' + (state.saving ? svBusyHtml('Saving…') : 'Save') + '</button>'
+                    + '<button class="prod-description-action' + (source ? ' is-active' : '') + '" type="button" data-prod-description-control="markdown-tab" aria-pressed="' + (source ? 'true' : 'false') + '" onclick="return _prodSetDescriptionMode(' + _jsAttrArg(id) + ',' + _jsAttrArg(source ? 'rich' : 'source') + ')">Markdown</button>'
+                    + '<button class="prod-description-action" type="button" data-prod-description-control="cancel" onclick="return _prodCancelDescriptionEdit(' + _jsAttrArg(id) + ')">Cancel</button>'
+                    + '<button class="prod-description-action prod-description-save" type="button" data-prod-description-control="save" onclick="return _prodSaveDescription(event,' + _jsAttrArg(id) + ')"' + (count > 100000 || state.uploading > 0 ? ' disabled' : '') + '>Save</button>'
                     + '</div></div>' + restoredNote + editor + editorState + '</section>';
             }
             /* The read view is click-to-edit where a write is allowed: the
                text is the control, the way it is in Linear. The Edit button
                stays for the keyboard and for the gate's own copy when a write
                is refused. */
-            const clickEdit = writable && state.status === 'ready' && !state.refreshing;
-            const body = state.status === 'error'
+            const failed = state.status === 'error' && waiting === null;
+            const loaded = state.hasValue || waiting !== null;
+            const clickEdit = writable && loaded;
+            const body = failed
                 ? ''
-                : '<div class="prod-description-body prod-desc"' + (clickEdit ? ' data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodDescriptionHTML(state.renderValue || state.value, state.hasValue, 'No description.', true) + '</div>';
-            const readState = state.status === 'error'
+                : '<div class="prod-description-body prod-desc"' + (clickEdit ? ' data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodDescriptionHTML(waiting === null ? state.renderValue || state.value : waiting, loaded, 'No description.', true) + '</div>';
+            const readState = failed
                 ? '<div class="prod-description-state is-error" data-prod-description-error>' + _calEsc(state.error || 'Description could not load.')
                     + '<button type="button" onclick="return _prodRefreshDescription(' + _jsAttrArg(id) + ')">Retry</button></div>'
                 : state.refreshError
@@ -2567,7 +2416,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 /* "Write title" beside Edit on a thumbnail sub-issue, and under the header what that run is
                    doing for it (OPEN_REPAIRS 481; every signed-in staff member). */
                 + _prodTtDescButtonHTML(issue)
-                + '<button class="prod-description-action" type="button" data-prod-description-control="edit" data-prod-description-edit="1" data-prod-description-ready="' + (state.status === 'ready' && !state.refreshing ? '1' : '0') + '" onclick="return _prodBeginDescriptionEdit(' + _jsAttrArg(id) + ')"' + gateAttrs + '>Edit</button>'
+                + '<button class="prod-description-action" type="button" data-prod-description-control="edit" data-prod-description-edit="1" data-prod-description-ready="' + (loaded ? '1' : '0') + '" onclick="return _prodBeginDescriptionEdit(' + _jsAttrArg(id) + ')"' + gateAttrs + '>Edit</button>'
                 + '</div></div>' + _prodTtDescSlotHTML(issue) + body + readState + '</section>';
         }
         function _prodFileLinkLabel(file) {
@@ -2614,22 +2463,23 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const specs = PROD_ASSET_SPECS.filter(spec => allowedSlots.has(spec.key));
             const graphics = _prodWriteTeam(issue.team) === 'graphics';
             const editorHTML = spec => {
-                const operation = spec.write || '';
-                const pending = state.saving || _prodWritePending(id, operation);
-                const batchWide = operation === 'batch_asset';
+                const batchWide = spec.write === 'batch_asset';
+                const pending = state.saveAsked;   // Save was pressed before it was read what this link replaces
                 return '<form class="prod-assets-editor" data-prod-assets-editor="' + _calEscAttr(id) + '"'
                     + ' data-prod-assets-editor-slot="' + _calEscAttr(spec.key) + '"'
-                    + ' onsubmit="return _prodSaveAsset(event,' + _jsAttrArg(id) + ')">'
+                    + ' onsubmit="return _prodSaveAsset(event,' + _jsAttrArg(id) + ')"'
+                    + ' onkeydown="return _prodAssetEditorKey(event,' + _jsAttrArg(id) + ')">'
                     + '<input class="prod-assets-input" data-prod-asset-input="' + _calEscAttr(id) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="'
                     + _calEscAttr(batchWide ? 'Paste a supported HTTPS folder link, or clear it to empty' : 'Paste a supported HTTPS deliverable link')
-                    + '" value="' + _calEscAttr(state.draft) + '" oninput="_prodAssetDraftInput(' + _jsAttrArg(id) + ',this.value)"' + (pending ? ' disabled' : '') + '>'
+                    + '" value="' + _calEscAttr(state.draft) + '"' + (state.draft === String((state.assets && state.assets[spec.key] || {}).url || '') ? '' : ' data-sv-unsaved-edit="1"')
+                    + ' oninput="_prodAssetDraftInput(' + _jsAttrArg(id) + ',this.value)">'
                     /* Say the blast radius before the press, not after. These
                        two links live on the batch, so this edit is visible on
                        every sibling sub-issue and on the parent -- which is the
                        point, and exactly the kind of thing a reader should not
                        have to discover by watching another issue change. */
                     + (batchWide ? '<div class="prod-assets-scope">Shared by the whole post — the parent issue and every sub-issue show this link.</div>' : '')
-                    + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return _prodCancelAssetEdit(' + _jsAttrArg(id) + ')"' + (pending ? ' disabled' : '') + '>Cancel</button><span class="prod-spacer"></span>'
+                    + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return _prodCancelAssetEdit(' + _jsAttrArg(id) + ')">Cancel</button><span class="prod-spacer"></span>'
                     + '<button class="prod-assets-action prod-assets-save" type="submit"' + (pending ? ' disabled' : '') + '>'
                     + (pending ? svBusyHtml('Saving…') : (batchWide ? 'Save for the batch' : 'Save deliverable')) + '</button></div>'
                     + (state.writeError ? '<div class="prod-assets-error" role="alert">' + _calEsc(state.writeError) + '</div>' : '') + '</form>';
@@ -2637,7 +2487,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
             // Trial reels on a v2 card (245; Sidney, 18 Nov): the versions are a block of their own right after Assets.
             let trialBlock = '';
             const rows = specs.map(spec => {
-                const asset = state.assets && state.assets[spec.key] || { url: '', state: 'missing' };
+                const held = state.assets && state.assets[spec.key] || { url: '', state: 'missing' };
+                const waiting = _prodSavesLink(issue, spec.key);   // changed a moment ago: it is shown while it is saved
+                const asset = waiting === null ? held : _prodAssetWith(held, spec.key, waiting);
+                const refused = state.refused[spec.key];
                 const url = String(asset.url || '').trim();
                 const rawAssetState = String(asset.state || (url ? 'checking' : 'missing'));
                 /* UNVERIFIED IS NOT UNAVAILABLE, and the gateway already knows
@@ -2781,7 +2634,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" aria-description="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
                     + (trial ? trial.actions || '' : '') + (trialLine ? trialLine.actions || '' : '')
                     + (trialLocked ? '' : rowEdit) + '</div>'
-                    + (state.editing === spec.key ? editorHTML(spec) : '')
+                    + (state.editing === spec.key ? editorHTML(spec)
+                        : refused ? '<div class="prod-assets-error" role="alert">' + _calEsc(refused.error) + '</div>' : '')
                     + (trial ? trial.after : '') + (trialLine ? trialLine.after : '');
             }).join('');
             /* Attach is no longer graphics-only. The database learned the video
@@ -2844,7 +2698,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
     });
 export {
   _prodAssetStateLabel, _prodAssetsPanelHTML, _prodCaptureDescriptionFocus, _prodCaptureFocus,
-  _prodDescriptionPanelHTML, _prodEnsureBatchDescription, _prodEnsureDescription,
+  _prodDescriptionDrawn, _prodDescriptionPanelHTML, _prodDescriptionRefused, _prodDescriptionSaved,
+  _prodEnsureBatchDescription, _prodEnsureDescription,
   _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads, _prodNextBatchDescriptionToken,
   _prodPlacePop, _prodRestoreDescriptionFocus, _prodRestoreFocus
 };

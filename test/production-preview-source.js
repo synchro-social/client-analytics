@@ -155,9 +155,11 @@ check('preview preserves safe project/batch descriptions while invalidating scop
   && /mergedClients = _prodPreserveProjectedFields\(clients, _prodState\.clients, 'slug', \['board_desc', 'desc'\]\)/.test(prodBlock)
   && /mergedBatches = _prodCarryBatchDescriptions\(batches, _prodState\.batches\)/.test(prodBlock)
   /* Deliverables are never field-preserved across a refresh (that is the
-     property here); the only thing the fresh set gains is a deep-linked row
-     the boot-time fast paint read a moment earlier, see _prodCarryDeepLinkRows. */
-  && /_prodCarryDeepLinkRows\(deliverables\)/.test(prodBlock)
+     property here); the only things the fresh set gains are a row this person
+     saved while that read was under way (_prodReceiptsOver) and a deep-linked
+     row the boot-time fast paint read a moment earlier (_prodCarryDeepLinkRows). */
+  && /const liveRows = _prodReceiptsOver\(deliverables, loadStartedAt, _prodState\.deliverables\);/.test(prodBlock)
+  && /_prodCarryDeepLinkRows\(liveRows\)/.test(prodBlock)
   && !/_prodPreserveProjectedFields\(deliverables/.test(prodBlock)
   && /_prodInvalidateScopedReads\(\)/.test(prodBlock)
   && /_prodState\.adapter = _prodAdapter\(\{ clients: mergedClients, members, batches: mergedBatches, deliverables: mergedDeliverables \}\)/.test(prodBlock));
@@ -168,11 +170,14 @@ check('preview distinguishes pending descriptions from authoritative empty value
   && /projectionGeneration === _prodState\.projectionGeneration/.test(prodBlock)
   && /state\.status = 'error'/.test(prodBlock)
   && /state\.status = 'stale'/.test(prodBlock)
-  && /_prodDescriptionHTML\(state\.renderValue \|\| state\.value, state\.hasValue, 'No description\.', true\)/.test(prodBlock));
+  // What this person just saved is a text like any other: shown at once, not a skeleton until it is confirmed.
+  && /const loaded = state\.hasValue \|\| waiting !== null;/.test(prodBlock)
+  && /_prodDescriptionHTML\(waiting === null \? state\.renderValue \|\| state\.value : waiting, loaded, 'No description\.', true\)/.test(prodBlock));
 check('preview maps project and batch descriptions through the shared loaded-state renderer',
   /descField = _prodHasOwn\(c, 'board_desc'\)/.test(prodBlock)
   && /_prodDescriptionHTML\(c\.desc, !!c\.descLoaded, 'No project description\.', false\)/.test(prodBlock)
-  && /_prodDescriptionHTML\(desc, !!descField \|\| descReadFailed, descReadFailed \? 'Description could not load\.' : 'No batch description\.', 'links'\)/.test(prodBlock));
+  && /const descShown = !!descField \|\| waiting !== null \|\| descReadFailed \|\| descBefore !== undefined;/.test(prodBlock)
+  && /_prodDescriptionHTML\(desc, descShown, descReadFailed \? 'Description could not load\.' : 'No batch description\.', 'links'\)/.test(prodBlock));
 check('preview filters Linear webhook delete/archive markers out of live issues but keeps canceled rows visible', /function _prodDeliverableLive\(d\)/.test(prodBlock)
   && /webhook_delete/.test(prodBlock)
   && /raw\.issue && raw\.issue\.archivedAt/.test(prodBlock)
@@ -181,8 +186,8 @@ check('preview filters Linear webhook delete/archive markers out of live issues 
   && /hasProjectedMarkers = projectedMarkers\.some/.test(prodBlock)
   && /!hasProjectedMarkers && _prodRawHasAny/.test(prodBlock)
   && /raw_issue_archived_at/.test(prodBlock)
-  && /deliverables = \(raw\.deliverables \|\| \[\]\)\.filter\(_prodDeliverableLive\)/.test(prodBlock));
-check('preview fetch helper uses default GET with retry', /async function _prodRestPage\(url, table, page\)/.test(prodBlock) && /fetch\(url, \{ headers: _prodHeaders\(\) \}\)/.test(prodBlock) && /resp\.status === 429 \|\| resp\.status >= 500/.test(prodBlock));
+  && /deliverables = _prodSavesOver\(raw\.deliverables \|\| \[\]\)\.filter\(_prodDeliverableLive\)/.test(prodBlock));
+check('preview fetch helper uses default GET with retry', /async function _prodRestPage\(url, table, page\)/.test(prodBlock) && /fetch\(url, \{ headers: _prodHeaders\(\), signal: limit\.signal \}\)/.test(prodBlock) && /resp\.status === 429 \|\| resp\.status >= 500/.test(prodBlock));
 check('preview read helper takes explicit page size and max page cap', /async function _prodRestRows\(table, select, params, pageSize, maxPages, options\)/.test(prodBlock) && /page < cap/.test(prodBlock) && /read exceeded pagination cap/.test(prodBlock));
 // F95 read path: the deliverable projection walks the primary key instead of
 // OFFSET, so no page re-sorts the whole relation and no request burst runs.
@@ -240,7 +245,7 @@ check('preview block has no Supabase write helpers', !/\.(insert|update|upsert|r
 check('topbar has no New issue button (only draft recovery) plus the F95 freshness control, and no scaffold Refresh pill',
   /function _prodCreateTopbarButton\(clientSlug, team\)[\s\S]*?if \(!recovering\) return '';[\s\S]*?data-prod-create-trigger="1"/.test(prodBlock)
   && !/: 'New issue'\)/.test(prodBlock)
-  && /function _prodFreshnessHTML\(\)[\s\S]{0,900}data-prod-refresh="1"/.test(prodBlock)
+  && /function _prodFreshnessHTML\(\)[\s\S]{0,1100}data-prod-refresh="1"/.test(prodBlock)
   && (prodBlock.match(/_prodFreshnessHTML\(\)/g) || []).length >= 4
   && !/<button class="prod-tab" type="button" onclick="_prodRefresh\(\)">Refresh<\/button>/.test(prodBlock));
 check('visible write and creation affordances are guarded without scaffold pills',

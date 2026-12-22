@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const vm = require('vm');
+const { world } = require('./helpers/prod-save-line-bench');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
@@ -406,9 +407,8 @@ function extractFunction(source, name) {
     edge.indexOf('\n  } else {', attachmentWriteStart),
   );
   ok(/write_conflict[\s\S]{0,300}row: publicArtifactRow\(current \|\| existing\)/.test(attachmentWriteBranch)
-      && /winning link was reloaded; your attempted link is still in the editor/.test(ui)
-      && /state\.draft/.test(ui.slice(ui.indexOf('async function _prodSaveAsset'), ui.indexOf('function _prodArchiveDefaultState'))),
-  'attachment CAS returns the authorized winning URL while UI retains the attempted draft');
+      && /assertCas\(body, existing, publicArtifactRow\);/.test(attachmentWriteBranch),
+  'attachment CAS returns the authorized winning URL, whether it was overtaken before the save or during it');
 
   const operationalUrl = 'https://uploads.linear.app/operational.png';
   const archiveUrl = 'https://uploads.linear.app/archive.png';
@@ -758,66 +758,38 @@ function extractFunction(source, name) {
   ok(archiveContext._prodState.archiveRepair.detail === null,
   'an archive detail response that lands after a verification-epoch change is discarded (no rescued links rendered post sign-out)');
 
-  const assetCalls = [];
-  const assetContext = {
-    URL,
-    PROD_ASSET_SPECS: null,
-    _prodState: { assets: new Map() },
-    _prodIssue() {
-      return { id: 'asset-row', team: 'graphics', assets: {}, updatedRaw: '2026-07-23T00:00:00Z' };
-    },
-    _prodRefreshAssetSurfaces() {},
-    _prodWriteRequestId() { return 'attachment-request-1'; },
-    async _prodGatewayWrite(issue, operation, fields, requestId, sourceEditedAt) {
-      assetCalls.push({ issue, operation, fields, requestId, sourceEditedAt });
-      throw new Error('ambiguous-network-failure');
-    },
-    _prodWriteErrorText() { return 'Retry the same intent.'; },
-    _prodToast() {},
-    async _prodEnsureAssets() {},
-    // Both asset guidance constants sit above PROD_ASSET_SPECS in
-    // index.html, outside the slice this harness takes.
-    PROD_BATCH_ASSET_GUIDANCE: 'Held on the post, not readable here. Open a sub-issue to see it.',
-    PROD_ASSET_UNREAD_GUIDANCE: 'Not readable until asset access is checked.',
-  };
-  vm.createContext(Object.assign(assetContext, { _writeUiRecordFailure: assetContext._writeUiRecordFailure || (() => {}) }));
   const assetSpecsStart = ui.indexOf('const PROD_ASSET_SPECS = Object.freeze([');
   const assetSpecsEnd = ui.indexOf('\n        const PROD_GROUP_KEYS', assetSpecsStart);
-  vm.runInContext([
-    ui.slice(assetSpecsStart, assetSpecsEnd),
-    extractFunction(ui, '_prodAssetDefaultEvidence'),
-    extractFunction(ui, '_prodAssetState'),
-    extractFunction(ui, '_prodAssetDraftInput'),
-    extractFunction(ui, '_prodSaveAsset'),
-    'this.assetState = _prodAssetState;',
-    'this.assetInput = _prodAssetDraftInput;',
-    'this.saveAsset = _prodSaveAsset;',
-  ].join('\n'), assetContext);
-  assetContext.assetInput('asset-row', driveStable);
-  /* `editing` names the SLOT being edited since 2026-08-31 (raw footage and the
-     frame folder became writable, so a boolean could no longer say WHICH slot a
-     save belongs to). The real panel always sets it before a save is reachable;
-     the harness has to as well, or the save correctly refuses a slotless
-     request rather than guessing it meant the canonical deliverable. */
-  assetContext.assetState('asset-row').editing = 'deliverable_file';
-  await assetContext.saveAsset(null, 'asset-row');
-  const firstIntent = {
-    requestId: assetContext.assetState('asset-row').requestId,
-    sourceEditedAt: assetContext.assetState('asset-row').sourceEditedAt,
-  };
-  await assetContext.saveAsset(null, 'asset-row');
-  ok(assetCalls.length === 2
-      && firstIntent.requestId
-      && firstIntent.sourceEditedAt
-      && assetCalls[0].requestId === assetCalls[1].requestId
-      && assetCalls[0].sourceEditedAt === assetCalls[1].sourceEditedAt
-      && assetCalls[1].requestId === firstIntent.requestId
-      && assetCalls[1].sourceEditedAt === firstIntent.sourceEditedAt,
-  'ambiguous attachment retry reuses both request_id and source_edited_at');
-  assetContext.assetInput('asset-row', dropboxStable);
-  ok(assetContext.assetState('asset-row').requestId === ''
-      && assetContext.assetState('asset-row').sourceEditedAt === '',
-  'changing the attachment draft starts a fresh idempotency identity and source clock');
+  /* The save itself, on the shipped save line against a stand-in for the gateway
+     (helpers/prod-save-line-bench.js); the link editor in front of it is
+     executed in prod-asset-attach-gate.js. */
+  {
+    const w = world({ rows: [{ id: 'asset-row', team: 'graphics' }] });
+    const page = w.page();
+    const put = (value, before) => page.put('attachment', 'asset-row', value, { slot: 'deliverable_file', value: before });
+    const sends = () => w.server.log.map(entry => entry.body);
+    w.server.next({ lose: true });   // done, but the answer never arrives
+    put(driveStable, '');
+    await w.pass(30000);
+    const [first, again] = sends();
+    ok(sends().length === 2 && first.operation === 'attachment' && first.file_url === driveStable && !!first.request_id && !!first.source_edited_at
+        && again.request_id === first.request_id && again.source_edited_at === first.source_edited_at
+        && again.file_url === first.file_url,
+    'ambiguous attachment retry reuses both request_id and source_edited_at');
+    ok(w.server.rows.get('asset-row').file_url === driveStable && page.recorded.length === 0, 'so the link that had landed after all is confirmed, not refused');
+    put(dropboxStable, driveStable);
+    await w.pass(5000);
+    const next = sends()[2];
+    ok(sends().length === 3 && next.file_url === dropboxStable && next.request_id !== first.request_id && next.source_edited_at > first.source_edited_at,
+      'another link starts a fresh idempotency identity and source clock');
+    w.server.change('asset-row', { file_url: 'https://drive.google.com/file/d/theirs/view' });
+    put(driveStable, dropboxStable);
+    await w.pass(5000);
+    const [outcome, item] = page.linkCalls[page.linkCalls.length - 1];
+    ok(outcome === 'refused' && item.value === driveStable && item.base === 'https://drive.google.com/file/d/theirs/view'
+        && w.server.rows.get('asset-row').file_url === item.base,
+    'an overtaken link keeps the winning one on the server, and hands what was typed back to its editor');
+  }
 
   let resolveHeldAssetRead;
   let scopedIssue = {
@@ -846,6 +818,7 @@ function extractFunction(source, name) {
       projectionGeneration: 1,
     },
     _prodIssue() { return scopedIssue; },
+    _prodLinkSeen() {},   // no editor is open here: prod-asset-attach-gate.js
     _prodWriteTeam(value) { return String(value || '').trim().toLowerCase(); },
     _prodRefreshAssetSurfaces() {},
     _syncviewStaffIdentityForHeaders() {
@@ -874,6 +847,7 @@ function extractFunction(source, name) {
     extractFunction(ui, '_prodIssueScopeSignature'),
     extractFunction(ui, '_prodAssetReadErrorText'),
     extractFunction(ui, '_prodEnsureAssets'),
+    extractFunction(ui, '_prodDescriptionReread'),
     extractFunction(ui, '_prodInvalidateScopedReads'),
     'this.ensureAssets = _prodEnsureAssets;',
     'this.invalidateScopedReads = _prodInvalidateScopedReads;',
@@ -1015,7 +989,7 @@ function extractFunction(source, name) {
       && /Raw footage/.test(ui)
       && /Frame folder/.test(ui)
       && /Thumbnail file/.test(ui)
-      && /Canonical deliverable/.test(ui)
+      && /Deliverable file/.test(ui)
       && /missing:'Missing'|missing: 'Missing'/.test(ui)
       && /permission_denied: 'Permission denied'/.test(ui),
   'Production renders four independent typed assets and explicit access states');
@@ -1095,31 +1069,34 @@ this.normalizeAssets = _prodAssetDefaultEvidence;`,
       && /url: clean\(values\[slot\.key\]\) \|\| null,/.test(edge)
       && /\.\.\.\(slot\.key === "deliverable_file" && deliverableFileSource/.test(edge)
       && /url: String\(asset\.url \|\| ''\)\.trim\(\)/.test(ui)
-      /* The draft is seeded in _prodOpenAssetEditor since 2026-08-25, when
-       * _prodBeginAssetEdit was split so an UNREAD asset state loads and then
-       * opens instead of bouncing the reader. The guarantee is unchanged and is
-       * still pinned here: the draft comes from the guarded read's asset state,
-       * and the only way to reach the editor is through the gate. */
-      /* Since 2026-08-31 the editor is per SLOT, so the seed reads
-         state.assets[slot] rather than the one hardcoded slot. The guarantee is
-         unchanged and is what this still pins: the draft comes from the guarded
-         read's asset state -- never from the anonymous bootstrap row, whose
-         typed asset fields are always empty by construction. */
+      /* The editor is per SLOT since 2026-08-31, and _prodFillAssetEditor fills
+         it since 2026-12-21. The guarantee is unchanged and is what this pins:
+         the draft comes from the guarded read's asset state -- never from the
+         anonymous bootstrap row, whose typed asset fields are always empty by
+         construction. */
       && /state\.assets && state\.assets\[slot\][\s\S]{0,100}state\.assets\[slot\]\.url/.test(
-        extractFunction(ui, '_prodOpenAssetEditor'),
+        extractFunction(ui, '_prodFillAssetEditor'),
       )
+      && /_prodFillAssetEditor\(issue, _prodAssetState\(id, issue\), slot\);/.test(extractFunction(ui, '_prodOpenAssetEditor'))
       && /_prodOpenAssetEditor\(id, slot\)/.test(extractFunction(ui, '_prodBeginAssetEdit'))
       && !/state\.editing = true/.test(extractFunction(ui, '_prodBeginAssetEdit')),
   'typed asset URLs leave anonymous bootstrap and reach display/edit only through the guarded read');
-  /* And the gate itself still stands in front of every path to the editor:
-   * the write gate is checked first, a read FAILURE still refuses, and an
-   * unread state may only open after a fresh guarded read reports ready. */
+  /* And the gate itself still stands in front of every path to the editor: the
+   * write gate is checked first, and again at the save. Since 2026-12-21 the
+   * editor opens at the press, also before the guarded read has answered; what
+   * an unverified snapshot or a failed read refuses now is the SAVE. That is
+   * executed in prod-asset-attach-gate.js: nothing is sent until the read has
+   * said what it would replace. */
   {
     const begin = extractFunction(ui, '_prodBeginAssetEdit');
-    ok(begin.indexOf("_prodCanWrite(issue, 'attachment')") < begin.indexOf('_prodEnsureAssets')
-        && /if \(state\.status === 'error'\)[\s\S]{0,200}return false;/.test(begin)
-        && /fresh\.status !== 'ready' \|\| fresh\.complete !== true/.test(begin),
-      'the attachment write gate, a read failure, and an unverified snapshot all still refuse the editor');
+    const gateAt = begin.indexOf('_prodCanWrite(issue, operation)');
+    ok(gateAt > 0 && gateAt < begin.indexOf('_prodOpenAssetEditor(id, slot)') && gateAt < begin.indexOf('_prodEnsureAssets(')
+        && /if \(!_prodCanWrite\(issue, operation\)\) return/.test(extractFunction(ui, '_prodLinkTrouble')),
+      'the attachment write gate refuses the editor before it opens, and the save after it');
+    const save = extractFunction(ui, '_prodSaveAsset');
+    ok(/state\.saveAsked = !state\.writeError && !state\.seen;/.test(save)
+        && save.indexOf('if (state.writeError || state.saveAsked) {') < save.indexOf('_prodSavesPut('),
+      'an unverified snapshot and a read failure still refuse the save');
   }
   const projectionLoader = extractFunction(ui, '_prodLoadDeliverableProjection');
   const descriptionLoader = extractFunction(ui, '_prodEnsureDescription');

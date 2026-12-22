@@ -1634,8 +1634,9 @@
         .prod-title-editable { cursor: text; border-radius: 4px; }
         .prod-title-editable:hover, .prod-title-editable:focus-visible { background: var(--prod-hover, rgba(0,0,0,.04)); }
         .prod-title-editable .prod-title-prefix { opacity: .6; }
-        .prod-title-editable.is-saving { opacity: .75; transition: opacity .15s ease; }
-        .prod-title-input { font: inherit; color: inherit; background: transparent; border: 0; outline: none; padding: 0; width: 70%; }
+        .prod-title-editable.is-editing { display: flex; }
+        .prod-title-editable.is-editing .prod-title-prefix { flex: none; white-space: pre; }
+        .prod-title-input { flex: 1; min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; outline: none; padding: 0; }
         .cal-name-sync-retry { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
         .cal-linear-slot { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
         .cal-linear-slot:empty { display: none; }
@@ -1720,7 +1721,7 @@
            belong to the client, not to one component. */
         .cal-linear-btn.cal-files-btn { box-sizing: border-box; padding: 0; border: 1.5px solid var(--border); background: var(--surface-raised); color: var(--text-secondary); font: inherit; cursor: pointer; }
         /* The button's hover tip would sit on top of the open menu. */
-        body:has(#calFilesMenu) #globalTooltip { display: none; }
+        body:has(> #calFilesMenu) #globalTooltip { display: none; }
         .cal-linear-btn.cal-files-btn:hover, .cal-linear-btn.cal-files-btn[aria-expanded="true"] { background: var(--field-bg-hover); border-color: var(--text-muted); color: var(--text-primary); }
         .cal-linear-btn.cal-files-btn:focus-visible, .cal-linear-btn.cal-prod-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--focus-ring); }
         /* Per-card files menu: the toolbar menus' chrome (.dropdown-menu), placed
@@ -3613,7 +3614,8 @@
         .cal-preview-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--sv-bg-rgba-0-0-0-0_35); z-index: 250; align-items: center; justify-content: center; }
         .cal-preview-overlay.open { display: flex; }
         /* Not the class cal-modal-open: Notes or a picture opened above this window takes that off when it closes. */
-        body:has(:is(#calPreviewOverlay.open, #svReviewStage.one)) { overflow: hidden; }
+        /* Not in SyncLinear: "somewhere in the page" is looked up again after every small change, 24 ms in its long lists. */
+        body:not(.prod-page):has(:is(#calPreviewOverlay.open, #svReviewStage.one)) { overflow: hidden; }
         .cal-preview { --cal-preview-h: min(700px, 92vh); display: flex; flex-direction: column; width: 860px; max-width: 94vw; height: var(--cal-preview-h); box-sizing: border-box; background: var(--white); border-radius: 14px; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
         .cal-preview-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
         .cal-preview-day { flex: 1; min-width: 0; margin: 0 0 0 8px; font-size: 0.95rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3972,7 +3974,7 @@
         .msg-nav-btn[hidden] { display: none; }
         .msg-nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         /* The Messages page uses the whole width under the header. */
-        body:has(#msgPage) .main { padding: 0; }
+        .main:has(> #content > #msgPage) { padding: 0; }
         .msg-page { padding: 14px 16px 16px; display: flex; flex-direction: column; }
         .msg-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; min-height: 25px; }
         .msg-page-head h1 { margin: 0; font-size: 1.3rem; color: var(--text-primary); }
@@ -4835,7 +4837,7 @@
         .sv-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--toast-bg); color: var(--toast-color); border-radius: 12px; padding: 11px 16px; display: flex; align-items: center; gap: 14px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 10px 32px var(--sv-shadow-rgba-0-0-0-0_28); z-index: 3000; opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; max-width: min(92vw, 480px); }
         .sv-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
         /* Reserve the review controls' room even before the optional header chrome has mounted. */
-        body:has(.sv-toast) #svReviewStage { --rs-toast: 96px; }
+        body:has(> .sv-toast) #svReviewStage { --rs-toast: 96px; }
         .sv-toast-msg { line-height: 1.35; }
         .sv-toast-action { background: var(--sv-bg-rgba-255-255-255-0_16); border: none; color: var(--sv-fg-fff); font-family: inherit; font-size: 0.8rem; font-weight: 800; border-radius: 8px; padding: 6px 13px; cursor: pointer; flex-shrink: 0; transition: background 0.13s; }
         .sv-toast-action:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
@@ -7549,6 +7551,7 @@
             html.fph-on[data-fph="production"] .prod-crumb-link { min-height: 44px; min-width: 44px; padding: 0 6px; }
             html.fph-on[data-fph="production"] .prod-freshness { flex: none; gap: 0; }
             html.fph-on[data-fph="production"] .prod-freshness-age { display: none; }
+            html.fph-on[data-fph="production"] .prod-freshness[data-prod-freshness="unsaved"] .prod-freshness-age { display: inline; }
             html.fph-on[data-fph="production"] .prod-icon-btn { width: 44px; height: 44px; min-width: 44px; }
             /* A fourth column: a project page has three icons here, and with room for two the third fell to a row of its own (polish audit 18 Nov 2026, finding 5). */
             html.fph-on[data-fph="production"] .prod-subbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px 4px; height: auto; padding: 8px 8px 8px 12px; }

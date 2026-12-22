@@ -280,15 +280,21 @@ catch (e) { threw = true; }
 ok(!threw, 'and never throws -- a focus restore must not be able to take the whole render down with it');
 ok(ctx.restore(null, rootWith({})) === false, 'no snapshot restores nothing');
 
-/* ---- 9. _prodRender wires it around the destructive write ---------------- */
+/* ---- 9. _prodRender wires it around the write ------------------------------ */
 
+/* Since 21 Dec 2026 the page is written by _prodPaintPage, which patches it in
+   place: a control that is still there keeps its focus by itself. One the write
+   did replace (another kind of control, a full first drawing) still needs this
+   rescue, so the order is unchanged: capture, write, restore. */
 const render = grabFunc('function _prodRender(');
 const iCapture = render.indexOf('_prodCaptureFocus(root)');
-const iWipe = render.indexOf('root.innerHTML =');
+const iWipe = render.indexOf('_prodPaintPage(root, prodHtml');
+ok(!/root\.innerHTML =/.test(render) && /root\.innerHTML = html/.test(grabFunc('function _prodPaintPage(')),
+  'nothing but _prodPaintPage writes the page');
 const iRestore = render.indexOf('_prodRestoreFocus(focusSnapshot, root)');
 ok(iCapture > -1 && iWipe > -1 && iRestore > -1, '_prodRender captures and restores around the rebuild');
 ok(iCapture < iWipe,
-  'the capture runs BEFORE innerHTML is replaced -- after it, the focused element no longer exists to read');
+  'the capture runs BEFORE the page is written -- after it, the focused element may no longer exist to read');
 ok(iRestore > iWipe,
   'and the restore runs after, against the nodes that actually came back');
 

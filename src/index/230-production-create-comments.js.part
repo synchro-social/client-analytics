@@ -17,26 +17,26 @@ import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteO
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
-  _prodAssetDefaultEvidence, _prodAssetState, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
-  _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodNextLabelRequestToken,
+  _prodAssetState, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
+  _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodLinkSource, _prodLinkTrouble, _prodNextLabelRequestToken,
   _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, _prodSmmArtifactGate,
   _prodState
 } from './210-production-state-writes.js';
 import {
-  _prodAttributionResolved, _prodAvatar, _prodBatch, _prodCanWrite, _prodClearLayer, _prodClient,
+  _prodAttributionResolved, _prodAvatar, _prodCanWrite, _prodClearLayer, _prodClient,
   _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateValidDate,
-  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodOpenRowId, _prodPersistCreateDraft,
+  _prodIdentityRepairGateText, _prodIssue, _prodListsFollow, _prodNormalizeCreateAssignees, _prodOpenRowId, _prodPersistCreateDraft,
   _prodPickerEmptyState, _prodReadonlyGuard, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
   _prodRenderCreateModal, _prodRenewCreateIntent, _prodTeamLabel, _prodToast, _prodWriteGateText,
   _prodWriteRequestId, _prodWriteTeam
 } from './220-production-attribution-views.js';
+import { _prodReceiptKeep, _prodSavesLink, _prodSavesPick, _prodSavesPut, _prodStampNewer } from './235-production-save-line.js';
 import {
   _prodAssetStateLabel, _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads,
   _prodNextBatchDescriptionToken, _prodPlacePop
 } from './240-production-description.js';
-import { svTrialProdMoved, svTrialProdMoving } from './245-production-trial-versions.js';
 import {
-  _prodIsoFromDate, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
+  _prodIsoFromDate, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
 } from './250-production-controls-data.js';
 import {
   _isClientLink, _prodRender, _syncviewClientEntryCapability, _syncviewClientEntryDataRun,
@@ -47,7 +47,6 @@ import {
   _sxrClientVisibleLegacyRows, _sxrCommentsFor, _sxrOpenCommentsPid, _sxrRenderCommentsModal,
   _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor
 } from './280-samples-cards-notes.js';
-import { _svWait } from './133-core-loading-skeletons.js';
         function _prodCreateParentChange(value) {
             const draft = _prodState.createDraft;
             const parent = _prodIssue(value);
@@ -343,16 +342,27 @@ import { _svWait } from './133-core-loading-skeletons.js';
         function _prodWritePending(id, operation) {
             return _prodState.writes.has(String(id || '') + ':' + String(operation || ''));
         }
+        /* What the server just said about an issue, over the page's copy of it. All of it: a new time stamp over old values
+           would let the next pick overwrite somebody else's change without a word. An answer that a newer one overtook
+           changes nothing. */
+        function _prodAdoptRow(row) {
+            const rows = _prodState.deliverables || [];
+            const at = rows.findIndex(item => String(item && item.id || '') === String(row.id));
+            const held = rows[at];
+            if (!held || (row.updated_at && _prodStampNewer(held.updated_at, row.updated_at))) return;
+            _prodKeepWatermark();
+            rows[at] = Object.assign({}, held);   // replaced, never changed in place: see _prodListsFollow
+            ['status', 'status_at', 'due_date', 'title', 'assignee_id', 'brief', 'file_url', 'artifact_revision', 'sync_state',
+                'updated_at', 'linear_raw', 'identity_repair_state', 'identity_repair_reason'].forEach(field => {
+                if (Object.prototype.hasOwnProperty.call(row, field)) rows[at][field] = row[field];
+            });
+            _prodListsFollow();
+        }
         function _prodApplyGatewayRow(row) {
             if (!row || !row.id) return;
-            const target = (_prodState.deliverables || []).find(item => String(item && item.id || '') === String(row.id));
-            if (target) {
-                ['status', 'status_at', 'due_date', 'title', 'assignee_id', 'brief', 'file_url', 'sync_state', 'updated_at',
-                    'linear_raw', 'identity_repair_state', 'identity_repair_reason'].forEach(field => {
-                    if (Object.prototype.hasOwnProperty.call(row, field)) target[field] = row[field];
-                });
-                _prodState.adapter = null;
-            }
+            _prodAdoptRow(row);
+            _prodReceiptKeep(row);
+            _prodState.events.delete(String(row.id));   // its history has one more line now
             // A native gateway receipt is also the authoritative local Workload
             // projection for any currently-visible issue. Its deliverable cursor
             // stays separate from workload_issues.synced_at and the authority
@@ -478,14 +488,43 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (shared && shared.text) return shared.text;
             return 'The change was not saved. Please try again.';
         }
-        async function _prodGatewayWrite(issue, operation, fields, requestId, sourceEditedAt) {
-            if (!issue || !_prodCanWrite(issue, operation)) {
+        /* ONE SAVE AT A TIME PER ROW, AND THE CLOCK MOVES WITH OUR OWN SAVES (2026-12-21).
+           Every save names the row's time stamp as this page last saw it, and the server refuses any other. So two quick
+           edits of one item (its status, then its description) left with the same stamp, and the second was refused for a
+           change the same person had made a second earlier. Now a save waits for the one before it on the same row and
+           counts from the stamp that one left behind. Only our own saves move it: when somebody else changed the row in
+           between, the server still refuses, and says so. */
+        const _prodRowTurns = new Map();   // row -> the last save in line, kept when that one is done
+        const _prodRowMoves = new Map();   // row + stamp before one of our saves -> row + stamp after it
+        async function _prodRowTurn(row) {
+            const before = _prodRowTurns.get(row);
+            let done;
+            const mine = new Promise(resolve => { done = resolve; });
+            _prodRowTurns.set(row, mine);
+            await before;
+            return () => {
+                if (_prodRowTurns.get(row) === mine) _prodRowTurns.delete(row);
+                done();
+            };
+        }
+        function _prodRowClock(row, stamp) {
+            let at = row + '@' + stamp;
+            while (_prodRowMoves.has(at)) at = _prodRowMoves.get(at);
+            return at.slice(row.length + 1);
+        }
+        const PROD_WRITE_ANSWER_MS = 45 * 1000;   // no answer for this long: the save counts as failed, not as saving forever
+        /* opts, all for the save line (235): line = its own gate, pending marks and redraws are used, not the ones here;
+           again = this request may have been carried out already, so its answer does not say what moved the row;
+           leaving = the page is going away, send at once and let the request outlive it. */
+        async function _prodGatewayWrite(issue, operation, fields, requestId, sourceEditedAt, opts) {
+            const { line = false, again = false, leaving = false, answerMs = PROD_WRITE_ANSWER_MS } = opts || {};
+            if (!issue || (!line && !_prodCanWrite(issue, operation))) {
                 const blocked = new Error('write_gate_closed');
                 blocked.code = 'write_gate_closed';
                 throw blocked;
             }
             const pendingKey = issue.id + ':' + operation;
-            if (_prodState.writes.has(pendingKey)) return null;
+            if (!line && _prodState.writes.has(pendingKey)) return null;
             const payload = Object.assign({
                 operation,
                 surface: 'production',
@@ -496,77 +535,33 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 source_edited_at: sourceEditedAt || new Date().toISOString()
             }, fields || {});
             if (operation === 'batch_asset' || operation === 'batch_description') {
-                /* The target is the BATCH, not the deliverable whose panel is
-                   open. Every sub-issue of a post shows the same two folder
-                   links because they are one row, so the write names that row
-                   and its clock -- reusing the updated_at of the deliverable
-                   here would compare a value against a timestamp from a
-                   different table and fail its CAS forever.
-                   batch_description rides the same retarget for the same
-                   reason: the text is on the batch row, so the CAS has to be
-                   against the batch clock. */
+                /* The target is the BATCH, not the deliverable whose panel is open. Every sub-issue of a post shows the
+                   same two folder links because they are one row, so the write names that row and its clock (both come with
+                   the wish, see _prodLinkSource and _prodSaveDescription): the deliverable's updated_at is a time stamp from
+                   another table and would fail the check forever. */
                 payload.entity = 'batch';
                 payload.id = String(issue.batchId || '');
-                let batchClock = '';
-                if (operation === 'batch_asset') {
-                    const writeSlot = String(fields && fields.slot || '');
-                    /* THE ROW THIS SLOT LIVES ON, NOT THIS DELIVERABLE'S
-                       (2026-09-05). The two folder links belong to the post,
-                       and 44 of 1,138 measured posts spread their rows over
-                       more than one batch row -- so writing the open row's own
-                       batch is how a link typed on the parent stayed invisible
-                       to all 32 sub-issues. The read names a target PER SLOT,
-                       because a post's slots can sit on different rows: aiming
-                       a whole panel at one row would point the Frame folder
-                       editor at a row whose column is empty, so clearing the
-                       link on screen would write a blank over a blank and the
-                       value would reappear. Editing a value where it already
-                       is means the edit lands where every seat reads it,
-                       instead of forking a second copy onto whichever row the
-                       editor happened to open.
-                       The CAS clock moves with the target: comparing this row's
-                       updated_at against another row's fails its CAS forever,
-                       the same trap batch_description was retargeted to avoid.
-                       Both come from the same read, so they cannot disagree.
-                       No target means an older gateway, an unread panel, or a
-                       gateway that could not establish which bucket belongs to
-                       this post alone -- all three fall back to the open row's
-                       own batch, exactly what shipped before 2026-09-05.
-                       THAT FALLBACK IS NOT A SAFE DEFAULT, it is the status quo
-                       one: if the reader is sitting on a bucket shared with
-                       another post, the write reaches that post too. It is left
-                       permissive deliberately. AGENTS.md's standing owner
-                       directive (2026-08-27, "I prefer things to be not strict
-                       than strict") says the browser must not encode a guess
-                       about state it cannot see as a refusal -- and a refusal
-                       here would be a dead end on a save that has always
-                       worked, to avert a case the gateway's own measurements
-                       put out of reach. Raised by Codex on #1294; the finding
-                       is right about the mechanism and the remedy belongs to
-                       the owner, not to this line. */
-                    const assetState = _prodState.assets.get(String(issue.id));
-                    const evidence = assetState && assetState.assets
-                        && assetState.assets[writeSlot] || null;
-                    const target = String(evidence && evidence.writeBatchId || '').trim();
-                    if (target) {
-                        payload.id = target;
-                        batchClock = String(evidence.writeBatchUpdatedAt || '').trim();
-                    }
-                }
-                const batch = _prodBatch(payload.id);
-                payload.expected_updated_at = batchClock
-                    || (batch ? String(batch.updated_at || '') : '');
-            } else if (operation !== 'comment') {
-                payload.expected_updated_at = issue.updatedRaw;
-                if (operation === 'status') payload.expected_status = issue.sourceStatus;
             }
+            if (operation !== 'comment') payload.expected_updated_at = issue.updatedRaw;
+            if (operation === 'status') payload.expected_status = issue.sourceStatus;
             const previousDueDate = issue.dueRaw ? String(issue.dueRaw).slice(0, 10) : null;
-            _prodState.writes.set(pendingKey, payload.request_id);
-            _prodRender();
+            if (!line) {
+                _prodState.writes.set(pendingKey, payload.request_id);
+                _prodRender();
+            }
+            const row = operation === 'comment' ? '' : payload.entity + ':' + payload.id;
+            const abort = new AbortController();
+            let endTurn = null;
+            let answerTimer = 0;
             try {
+                if (row && !leaving) endTurn = await _prodRowTurn(row);
+                if (row) payload.expected_updated_at = _prodRowClock(row, payload.expected_updated_at);
+                answerTimer = setTimeout(() => abort.abort(), answerMs);
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
                     cache: 'no-store',
+                    keepalive: leaving,
+                    signal: abort.signal,
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -575,7 +570,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     }, PROD_WRITE_EF_URL),
                     body: JSON.stringify(payload)
                 });
-                const json = await response.json().catch(() => ({}));
+                const json = await response.json().catch(error => {
+                    if (abort.signal.aborted) throw error;   // half an answer is no answer
+                    return {};
+                });
                 if (json && json.row) _prodApplyGatewayRow(json.row);
                 if (!response.ok || !json || json.ok !== true || json.native_committed !== true) {
                     const error = new Error(String(json && json.error || 'write_failed'));
@@ -589,15 +587,19 @@ import { _svWait } from './133-core-loading-skeletons.js';
                        against the same obsolete timestamp. Raised by review on
                        #1203. */
                     error.batch = json && json.batch || null;
-                    error.batchDescription = json && typeof json.description === 'string'
-                        ? json.description
-                        : null;
+                    error.batchDescription = json && typeof json.description === 'string' ? json.description : undefined;
+                    error.batchUrl = json && json.url !== undefined ? String(json.url || '') : undefined;
                     error.assetState = String(json && json.asset_state || '');
                     error.guidance = String(json && json.guidance || '');
                     if (error.code === 'team_is_linear_authoritative' || error.code === 'legacy_parity_not_allowed') {
                         _prodRefreshAuthority({ silent: true });
                     }
                     throw error;
+                }
+                const saved = json.row || json.batch;
+                const stamp = String(saved && saved.updated_at || '');
+                if (row && !again && stamp && stamp !== payload.expected_updated_at) {
+                    _prodRowMoves.set(row + '@' + payload.expected_updated_at, row + '@' + stamp);
                 }
                 const rowHasDueDate = !!json.row
                     && Object.prototype.hasOwnProperty.call(json.row, 'due_date');
@@ -612,42 +614,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 }
                 return json;
             } finally {
-                _prodState.writes.delete(pendingKey);
-                if (document.getElementById('prodRoot')) _prodRender();
+                clearTimeout(answerTimer);
+                if (endTurn) endTurn();
+                if (!line) {
+                    _prodState.writes.delete(pendingKey);
+                    if (document.getElementById('prodRoot')) _prodRender();
+                }
             }
-        }
-        /* Does this row still hold exactly what we optimistically wrote?
-         *
-         * A 409 write_conflict carries the authoritative row and
-         * _prodGatewayWrite applies it through _prodApplyGatewayRow BEFORE it
-         * throws, so on a conflict the row already holds the SERVER's values.
-         * Rolling back then discards the reload the toast is simultaneously
-         * telling the reader about, and leaves the OLD local status attached to
-         * the SERVER's updated_at -- a pair that fails its own CAS forever, so
-         * the retry the toast asks for can never succeed. Anything that no
-         * longer matches our patch is owned by something newer than us.
-         */
-        function _prodOptimisticStillOurs(entry) {
-            if (!entry || !entry.row || !entry.patch) return false;
-            /* Comparing the PATCHED FIELDS alone is not enough, and the case it
-             * misses is not exotic: another tab (or the same person on their
-             * phone) sets the SAME status, our write conflicts, and the 409
-             * carries an authoritative row whose status equals what we
-             * optimistically painted. Field-only, that reads as "untouched, roll
-             * it back" -- so the old value goes back on while the row keeps the
-             * SERVER's updated_at, and that pair fails its own CAS on every
-             * retry. The toast says "try again" and trying again can never work.
-             *
-             * `updated_at` is the discriminator that cannot coincide.
-             * `_prodApplyGatewayRow` mutates THIS row object and copies
-             * updated_at across, and a conflict exists precisely because the
-             * server's version differed from ours -- so if the server spoke, the
-             * version moved, whatever it said about the field. */
-            if (String(entry.row.updated_at == null ? '' : entry.row.updated_at)
-                !== String(entry.beforeUpdatedAt == null ? '' : entry.beforeUpdatedAt)) return false;
-            return Object.keys(entry.patch).every(field =>
-                String(entry.row[field] == null ? '' : entry.row[field])
-                    === String(entry.patch[field] == null ? '' : entry.patch[field]));
         }
         /* VIDEOS HANDED TO THE SMM WITH NO FILE (Sidney, 2026-12-10).
            An editor moved a video to For SMM Approval with nothing in its file
@@ -667,6 +640,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const PROD_NO_FILE_CHECK_MS = 4000;
         async function _prodVideoFileMissing(issue) {
             if (!issue || _prodWriteTeam(issue.team) !== 'video' || issue.syntheticBatchParent === true) return false;
+            if (_prodSavesLink(issue, 'deliverable_file')) return false;   // pasted a moment ago: it is saved before the status
             const read = () => {
                 const state = _prodAssetState(issue.id, issue);
                 if (!state || state.status !== 'ready' || state.complete !== true) return null;
@@ -726,7 +700,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const form = pop.querySelector('[data-prod-nofile]');
             const input = pop.querySelector('[data-prod-nofile-input]');
             const errorEl = pop.querySelector('[data-prod-nofile-error]');
-            const buttons = () => Array.from(pop.querySelectorAll('button'));
             const sendStatus = () => {
                 _prodClearLayer();
                 _prodRunPickerWrite('status', ids, 'smm', { skipFileCheck: true });
@@ -741,178 +714,60 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 _prodClearLayer();
                 _prodOpenDeliverable(single ? single.id : missing[0].id);
             });
-            let requestId = '';
-            let sourceEditedAt = '';
-            let lastValue = '';
-            form.addEventListener('submit', async e => {
+            form.addEventListener('submit', e => {
                 e.preventDefault();
                 if (!canAttach || !input) return;
                 const value = String(input.value || '').trim();
-                const showError = text => {
-                    errorEl.textContent = text;
-                    errorEl.hidden = !text;
-                };
-                if (!value) {
-                    showError('Paste the video link first, or send without a file.');
-                    try { input.focus(); } catch (err) {}
+                const trouble = value ? _prodLinkTrouble(single, 'attachment', value) : 'Paste the video link first, or send without a file.';
+                errorEl.textContent = trouble;
+                errorEl.hidden = !trouble;
+                if (trouble) {
+                    input.focus();
                     return;
                 }
-                if (value !== lastValue || !requestId) {
-                    requestId = _prodWriteRequestId('attachment');
-                    sourceEditedAt = new Date().toISOString();
-                    lastValue = value;
-                }
-                showError('');
-                const save = pop.querySelector('[data-prod-nofile-save]');
-                buttons().forEach(b => { b.disabled = true; });
-                input.disabled = true;
-                if (save) save.innerHTML = svBusyHtml('Saving…');
-                try {
-                    const result = await _prodGatewayWrite(single, 'attachment', { file_url: value }, requestId, sourceEditedAt);
-                    if (!result) throw new Error('attachment_not_saved');
-                    _prodEnsureAssets(single.id, true);
-                    sendStatus();
-                } catch (error) {
-                    _writeUiRecordFailure('production', 'attachment', error, { id: String(single.id) });
-                    if (!pop.isConnected) {
-                        _prodToast(_prodWriteErrorText(error, single, 'attachment'));
-                        return;
-                    }
-                    buttons().forEach(b => { b.disabled = false; });
-                    input.disabled = false;
-                    if (save) save.textContent = 'Save and send';
-                    showError(_prodWriteErrorText(error, single, 'attachment'));
-                }
+                // Both go into the save line: the file first, and without it the status does not go either (235).
+                _prodSavesPut('attachment', single, value, _prodLinkSource(single, 'deliverable_file'), 'Deliverable file updated');
+                sendStatus();
             });
             if (input) setTimeout(() => { try { input.focus(); } catch (e) {} }, 0);
             return pop;
         }
+        /* A pick in the status, assignee or due menu, for one issue or a whole selection. The save line (235) shows it at once
+           and saves it behind the scenes; what cannot take the change is left alone and named, the rest still goes. */
         async function _prodRunPickerWrite(kind, ids, value, opts) {
             const operation = kind === 'assign' ? 'assignee' : kind;
-            const issues = (ids || []).map(_prodIssue).filter(Boolean);
-            if (!issues.length) return;
-            if (kind === 'status' && value === 'smm') {
-                const blockedArtifact = issues.map(_prodSmmArtifactGate).find(gate => !gate.ok);
-                if (blockedArtifact) {
-                    _prodToast(blockedArtifact.guidance);
-                    _prodEnsureAssets(blockedArtifact.issue.id, true);
-                    return;
-                }
-                if (!(opts && opts.skipFileCheck)) {
-                    const videos = issues.filter(issue => _prodWriteTeam(issue.team) === 'video'
-                        && !['smm', 'smm_approval'].includes(String(issue.status || '')));
-                    if (videos.length) {
-                        const flags = await Promise.all(videos.map(issue => _prodVideoFileMissing(issue).catch(() => false)));
-                        const missing = videos.filter((issue, n) => flags[n]);
-                        if (missing.length) {
-                            _prodOpenNoFilePop(ids, missing);
-                            return;
-                        }
-                    }
-                }
-            }
-            if (kind === 'assign' && new Set(issues.map(issue => _prodWriteTeam(issue.team))).size > 1) {
+            const picked = (ids || []).map(_prodIssue).filter(Boolean);
+            if (!picked.length) return;
+            if (kind === 'assign' && value !== '_' && new Set(picked.map(issue => _prodWriteTeam(issue.team))).size > 1) {
                 _prodToast('Choose issues from one team before assigning.');
                 return;
             }
-            const blocked = issues.find(issue => !_prodCanWrite(issue, operation));
-            if (blocked) {
-                _prodToast(_prodWriteGateText(blocked, operation));
-                return;
-            }
-            let completed = 0;
-            const fieldsFor = () => (kind === 'status'
-                ? { status: PROD_STATUS_FROM_ARTIFACT[value] || value }
-                : kind === 'assign'
-                    ? { assignee_id: value === '_' ? '' : value }
-                    : { due_date: value || '' });
-            /* Paint first, then persist.
-             *
-             * This loop is deliberately SEQUENTIAL -- the catch below names the
-             * failing issue by how many completed, which is the difference
-             * between "3 of 15 failed, here they are" and one vague toast. But
-             * nothing used to move on screen until a write came back, so even a
-             * single sub-issue sat unchanged for a full gateway round-trip, and
-             * fifteen sat for fifteen of them in series. Owner report
-             * 2026-08-25: "it takes quite a lot of time to change. It should be,
-             * like, immediate."
-             *
-             * So the rows take the new value locally up front and the writes
-             * confirm it. `_prodGatewayWrite` still applies the authoritative
-             * row on success (_prodApplyGatewayRow), so a server value that
-             * differs from the optimistic one still wins. Only rows that were
-             * never written are rolled back -- rolling back a completed one
-             * would discard a receipt that already landed.
-             */
-            const optimistic = issues.map(issue => {
-                const row = (_prodState.deliverables || [])
-                    .find(item => String(item && item.id || '') === String(issue.id));
-                if (!row) return null;
-                const patch = fieldsFor();
-                const before = {};
-                Object.keys(patch).forEach(field => { before[field] = row[field]; });
-                // The row's version BEFORE the optimistic paint. `patch` never
-                // contains updated_at (see fieldsFor), so this is untouched by
-                // the Object.assign below and only the server can move it.
-                const beforeUpdatedAt = row.updated_at;
-                Object.assign(row, patch);
-                return { row, before, patch, beforeUpdatedAt };
-            });
-            if (optimistic.some(Boolean)) {
-                _prodState.adapter = null;
-                if (kind === 'status') svTrialProdMoving(ids, value);
-                _prodRender();
-            }
-            /* Every selected issue gets its own try. A bulk change used to stop at the first
-               refusal and snap every later row back, so "Unassigned" on three cards changed one
-               and the other two reverted (reported 2026-11-30). Now a refused or held issue is
-               rolled back alone, the rest are still sent, and the toast says how many landed. */
-            const rollBackEntry = entry => {
-                /* Only roll back a row that still holds exactly what we optimistically wrote.
-                 * A 409 write_conflict carries the authoritative row, and _prodGatewayWrite applies
-                 * it through _prodApplyGatewayRow BEFORE it throws. Rolling that back would discard
-                 * the reload the toast is telling the reader about, and leave the OLD local value on
-                 * the SERVER's updated_at, a pair that fails its own CAS forever. If the field no
-                 * longer matches our patch, something newer than us owns it; leave it alone. */
-                if (!entry || !_prodOptimisticStillOurs(entry)) return false;
-                Object.assign(entry.row, entry.before);
-                return true;
-            };
-            const failed = [];
-            for (let n = 0; n < issues.length; n++) {
-                const issue = issues[n];
-                try {
-                    /* null means an earlier change to this same field on this issue is still
-                       saving, so nothing was sent. Counting it as written toasted "Status updated"
-                       for a value the server never saw. */
-                    const receipt = await _prodGatewayWrite(issue, operation, fieldsFor());
-                    if (!receipt) throw Object.assign(new Error('write_pending'), { code: 'write_pending' });
-                    completed++;
-                    if (kind === 'status') svTrialProdMoved([issue.id]);
-                } catch (error) {
-                    const pendingOnly = !!error && error.code === 'write_pending';
-                    // OPEN_REPAIRS 101: leave a server record of the refusal (no UI).
-                    // A change held back by this tab's own in-flight write was never sent, so it is not one.
-                    if (!pendingOnly) _writeUiRecordFailure('production', kind, error, { id: String(issue && issue.id || '') });
-                    failed.push({ issue, error, pendingOnly });
-                    if (kind === 'status') svTrialProdMoving([issue.id], '');
-                    if (rollBackEntry(optimistic[n])) { _prodState.adapter = null; _prodRender(); }
+            const toSmm = kind === 'status' && value === 'smm';
+            const refused = [];
+            const issues = picked.filter(issue => {
+                let text = _prodCanWrite(issue, operation) ? '' : _prodWriteGateText(issue, operation);
+                if (!text && toSmm) {
+                    const file = _prodSmmArtifactGate(issue);
+                    if (!file.ok) {
+                        text = file.guidance;
+                        _prodEnsureAssets(issue.id, true);
+                    }
                 }
-            }
-            if (!failed.length) {
-                _prodToast(completed > 1 ? completed + ' issues updated' : (kind === 'status' ? 'Status updated' : kind === 'assign' ? 'Assignee updated' : 'Due date updated'));
-            } else if (issues.length === 1) {
-                const only = failed[0];
-                _prodToast(only.pendingOnly
-                    ? 'Another change to this sub-issue is still saving. Try again in a moment.'
-                    : _prodWriteErrorText(only.error, only.issue, operation));
-            } else {
-                const first = failed[0];
-                _prodToast(completed + ' of ' + issues.length + ' updated, ' + failed.length + ' not changed. '
-                    + (first.pendingOnly
-                        ? 'Another change to the same card is still saving; try those again in a moment.'
-                        : _prodWriteErrorText(first.error, first.issue, operation)));
-            }
+                if (text) refused.push({ id: issue.id, title: issue.title, text });
+                return !text;
+            });
+            const missing = [];
+            await _prodSavesPick(operation, issues, kind === 'status' ? PROD_STATUS_FROM_ARTIFACT[value] || value
+                : kind === 'assign' && value === '_' ? '' : value, {
+                refused,
+                check: issue => (!toSmm || (opts && opts.skipFileCheck) || _prodWriteTeam(issue.team) !== 'video'
+                    || ['smm', 'smm_approval'].includes(String(issue.status || '')) ? null
+                    : _prodVideoFileMissing(issue).then(none => {
+                        if (none) missing.push(issue);
+                        return !none;
+                    }, () => true))
+            });
+            if (missing.length) _prodOpenNoFilePop(missing.map(issue => issue.id), missing);
         }
         function _prodLabelColorStyle(label) {
             return label && /^#[0-9a-f]{6}$/i.test(String(label.color || ''))
@@ -926,10 +781,15 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 + ' aria-description="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
                 + '<span class="prod-label-dot"></span><span>' + _calEsc(label.name) + '</span></span>';
         }
+        // Stand-ins for the label list: the same check box, dot and name in the same places.
+        function _prodLabelWaitRows(rowClass, count) {
+            return Array.from({ length: count }, (_, i) => '<div class="' + rowClass + ' prod-label-wait" aria-hidden="true"><i class="prod-skeleton"></i><i class="prod-skeleton"></i>'
+                + '<i class="prod-skeleton" style="width:' + [46, 62, 38, 54, 70][i % 5] + '%"></i></div>').join('');
+        }
         function _prodLabelsButtonHTML(issue) {
             const state = _prodLabelState(issue && issue.id);
-            let content = _svWait('Loading labels', ['84px']);
-            let info = 'Loading labels';
+            let content = '<span class="prod-skeleton prod-label-wait-line"></span>';
+            let info = 'Labels';
             if (state && state.status === 'error') {
                 content = '<span class="prod-label-muted">Labels unavailable</span>';
                 info = state.error || 'Labels unavailable';
@@ -939,7 +799,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                    gateway cannot keep. */
                 content = '<span class="prod-label-muted">No labels</span>';
                 info = "This is the post's batch parent — open its sub-issues to work on it.";
-            } else if (state && state.status === 'ready') {
+            } else if (state && (state.status === 'ready' || state.known)) {
                 content = state.selected.length
                     ? state.selected.map(_prodLabelChipHTML).join('')
                     : '<span class="prod-label-muted">Add labels</span>';
@@ -964,8 +824,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
         function _prodLabelsPopHTML(id) {
             const issue = _prodIssue(id);
             const state = _prodLabelState(id);
-            if (!state || state.status === 'loading') {
-                return '<div class="prod-label-state" data-prod-label-state="loading">' + _svWait('Loading labels', ['46%', '60%', '38%', '54%']) + '</div>';
+            const search = '<div class="prod-pop-search"><input data-prod-label-search-input placeholder="Search labels…" aria-label="Search labels"></div>';
+            if (!state || state.status === 'loading' || state.status === 'idle') {   // known ones too: a tick would count from an old set
+                return search + '<div class="prod-pop-list" data-prod-label-list data-prod-label-state="loading" aria-busy="true">' + _prodLabelWaitRows('prod-label-option', 9) + '</div>';
             }
             if (state.structural === true) {
                 /* No Retry here. A Retry is an offer to try again, and this one
@@ -996,8 +857,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }).join('');
             const empty = '<div class="prod-label-state" data-prod-label-state="empty">No labels are available in the Linear catalog.</div>';
             const gate = writable ? '' : _prodWriteGateText(issue, 'labels');
-            return '<div class="prod-pop-search"><input data-prod-label-search-input placeholder="Search labels…" aria-label="Search labels"></div>'
-                + '<div class="prod-pop-list" data-prod-label-list>' + (rows || empty) + '</div>'
+            return search + '<div class="prod-pop-list" data-prod-label-list>' + (rows || empty) + '</div>'
                 + (state.saving ? '<div class="prod-label-lock">Saving the complete selected label set…</div>'
                     : gate ? '<div class="prod-label-lock">' + _calEsc(gate) + '</div>' : '');
         }
@@ -2837,7 +2697,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (state && state.scopeSignature) {
                 const liveIssue = _prodIssue(id);
                 if (liveIssue && _prodIssueScopeSignature(liveIssue) !== state.scopeSignature) {
-                    if (state.editing || state.saving) {
+                    if (state.editing) {
                         // The draft is the user's own text and is never another
                         // client's; only the server baseline is dropped.
                         state.value = '';
@@ -2869,7 +2729,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (state && state.renderValue && state.renderExpiresAt && Date.now() >= state.renderExpiresAt) {
                 state.renderValue = '';
                 state.renderExpiresAt = 0;
-                if (state.status === 'ready' && !state.editing && !state.saving) {
+                if (state.status === 'ready' && !state.editing) {
                     state.status = 'stale';
                     state.refreshSilent = true;
                 }
@@ -2886,7 +2746,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 draft: value,
                 editing: false,
                 preview: false,
-                saving: false,
+                // Edit was pressed before the first read had landed: the editor opens when it does (how it was asked).
+                openWhenRead: null,
+                // A kept draft opened its editor, or was set aside, already: it opens again with the Edit button.
+                draftOffered: false,
                 refreshing: false,
                 // Background revalidation is silent by default: the cached text
                 // stays visible with no "Refreshing…" banner. Only the explicit
@@ -2896,7 +2759,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 refreshError: '',
                 error: '',
                 remoteChanged: false,
-                requestId: '',
                 uploading: 0,
                 selectionStart: value.length,
                 selectionEnd: value.length,
@@ -2932,6 +2794,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _prodState.descriptionRequestTokens.set(id, token);
             return token;
         }
+        /* This description is read again at the next draw of its issue, quietly. The text on screen stays until then, and so
+           does an editor that is open: if the answer says something else, _prodAdoptDescriptionValue tells it. An answer
+           that is still on its way is an old one now. */
+        function _prodDescriptionReread(id) {
+            const state = _prodState.descriptions.get(id);
+            _prodNextDescriptionRequestToken(id);
+            if (!state || !(state.hasValue || state.editing || state.openWhenRead)) {
+                _prodState.descriptions.delete(id);
+                return;
+            }
+            Object.assign(state, { refreshing: false, refreshError: '', refreshSilent: true, status: state.hasValue ? 'stale' : 'idle' });
+        }
         function _prodInvalidateScopedReads() {
             /* THE PILLS STAY UP WHILE THEY RE-ASK (2026-09-05).
                The file-pill cache used to be cleared here outright, so every
@@ -2948,9 +2822,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _prodState.batchFilesStatus.clear();
             _prodState.assetRequestTokens.forEach((token, id) => {
                 _prodState.assetRequestTokens.set(id, Number(token || 0) + 1);
-            });
-            _prodState.descriptionRequestTokens.forEach((token, id) => {
-                _prodState.descriptionRequestTokens.set(id, Number(token || 0) + 1);
             });
             /* THIS NO LONGER DELETES, and that is the second half of the
                owner's 2026-08-31 report.
@@ -2976,9 +2847,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                longer matches the row. So the values survive a refresh that
                changes nothing -- the overwhelmingly common case, and the whole
                complaint -- and are dropped on sight for the row that actually
-               moved. The description cache below has preserved values for
-               longer than this one; it is now stamped and gated too, which it
-               was not.
+               moved. The descriptions below follow the same rule.
 
                Status goes to `idle` rather than staying `ready`, so
                _prodEnsureAssets still re-reads. The difference is only what is
@@ -2998,10 +2867,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                    once (the synthetic batch-parent branch, #1201 review).
                    An unstamped state is simply dropped, exactly as before.
 
-                   A pending attachment write is preserved on its own terms:
-                   _prodRefresh used to filter for those separately, one line
-                   after calling this, which is what silently undid the whole
-                   preservation on the real refresh path.
+                   What a person typed is kept whatever happens to the read: an
+                   open editor, and a link the server refused.
 
                    STAMPED, not COMPLETE (2026-09-05). The rule used to require
                    both, and that was the flicker the owner still saw after
@@ -3016,10 +2883,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                    needs; `complete` only says whether the LATEST read landed,
                    which has nothing to do with whether the values already on
                    screen are safe to keep showing. */
-                const preservable = !!state.scopeSignature
-                    || state.editing
-                    || state.saving
-                    || _prodState.writes.has(String(id || '') + ':attachment');
+                const preservable = !!state.scopeSignature || state.editing || Object.keys(state.refused).length;
                 if (!preservable) {
                     _prodState.assets.delete(id);
                     return;
@@ -3027,46 +2891,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 state.status = 'idle';
                 state.complete = false;
                 state.error = '';
-                state.remoteChanged = true;
-                if (state.editing || state.saving) {
-                    // An open editor's own row is being re-read under it; the
-                    // server values go, the draft stays. Unchanged behaviour.
-                    state.assets = _prodAssetDefaultEvidence(null);
-                    state.scopeSignature = '';
-                }
             });
-            _prodState.descriptions.forEach((state, id) => {
-                if (!state) {
-                    _prodState.descriptions.delete(id);
-                    return;
-                }
-                if (!state.editing && !state.saving) {
-                    // Keep an already-loaded value visible across a projection
-                    // swap instead of deleting it back to a skeleton: every tab
-                    // return runs _prodLoadData -> this invalidation, and the
-                    // deletion made the open issue description flash empty and
-                    // refetch loudly on each visit. The request-token bump above
-                    // still quarantines held old-scope responses, and the state
-                    // is stale so the next render revalidates (silently) and
-                    // adopts the server value. Valueless states have nothing to
-                    // show and are dropped as before.
-                    if (!state.hasValue) {
-                        _prodState.descriptions.delete(id);
-                        return;
-                    }
-                    state.refreshing = false;
-                    state.status = 'stale';
-                    state.refreshError = '';
-                    state.refreshSilent = true;
-                    state.requestId = '';
-                    return;
-                }
-                state.refreshing = false;
-                state.status = state.hasValue ? 'stale' : 'idle';
-                state.refreshError = '';
-                state.remoteChanged = true;
-                state.requestId = '';
-            });
+            new Set([..._prodState.descriptionRequestTokens.keys(), ..._prodState.descriptions.keys()]).forEach(_prodDescriptionReread);
             _prodState.linearRaw.clear();
         }
         function _prodMarkDescriptionsStale() {
@@ -3074,35 +2900,24 @@ import { _svWait } from './133-core-loading-skeletons.js';
                retry for a batch description that failed to load, and leaving
                'error' behind would make that failure permanent for the session. */
             _prodInvalidateBatchDescriptionReads(null);
-            _prodState.descriptions.forEach((state, id) => {
-                if (!state || state.saving) return;
-                _prodState.descriptionRequestTokens.set(id, Number(_prodState.descriptionRequestTokens.get(id) || 0) + 1);
-                state.refreshing = false;
-                state.refreshError = '';
-                state.refreshSilent = true;
-                state.status = state.hasValue ? 'stale' : 'idle';
-            });
+            [..._prodState.descriptions.keys()].forEach(_prodDescriptionReread);
         }
-        /* The batch twin of _prodSyncDescriptionRow.
-           A synthetic parent has no deliverable row to write back into: its
-           `desc` is derived from the BATCH each time _prodAdapter runs, so the
-           optimistic value has to land on the batch or the next render paints
-           the pre-save text over the one just typed. Resolved through the
+        /* A synthetic parent has no deliverable row to write back into: its
+           `desc` is derived from the BATCH each time _prodAdapter runs, so what
+           the server holds has to land on the batch. Resolved through the
            issue's own batchId rather than its node id, because a two-team batch
            mints a suffixed parent per team and only one of those strings is a
            real batch id. */
-        function _prodSyncBatchDescriptionRow(id, value, updatedAt) {
+        function _prodSyncBatchDescriptionRow(id, value) {
             const issue = _prodIssue(id);
             const batchId = String(issue && issue.batchId || '');
             if (!batchId) return;
             const row = (_prodState.batches || []).find(item => String(item && item.id || '') === batchId);
             if (!row) return;
             row.description = value == null ? '' : String(value);
-            if (updatedAt) row.updated_at = updatedAt;
-            /* Every write to a batch row's description funnels through here --
-               the optimistic pre-save value, the committed save, and both
-               conflict restores -- so this is where an in-flight direct
-               `?batch=` read is retired. Without it a read that started before
+            /* Every save of a batch row's description ends here (saved, or
+               refused with the text that won), so this is where an in-flight
+               direct `?batch=` read is retired. Without it a read that started before
                a save lands after it and silently reverts the text the user just
                committed. The token only; the read state belongs to whoever is
                reading, and the row now carries a description anyway. */
@@ -3118,13 +2933,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _prodProjectCanonicalCardComments, _prodSubmitComment, _prodSubmitCreate, _prodToggleCreateLabel
     });
 export {
-  _prodApplyGatewayRow, _prodBoardDragOver, _prodBoardDragStart, _prodBoardDrop,
+  _prodAdoptRow, _prodApplyGatewayRow, _prodBoardDragOver, _prodBoardDragStart, _prodBoardDrop,
   _prodCanonicalCommentGate, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClearBoardDropFx, _prodClientCommentGatewayContext,
-  _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionState,
+  _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionReread, _prodDescriptionState,
   _prodDescriptionText, _prodDueIso, _prodGatewayWrite, _prodInvalidateScopedReads,
-  _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLinkify,
+  _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLabelWaitRows, _prodLinkify,
   _prodLoadCreateOptions, _prodMarkDescriptionsStale, _prodNextDescriptionRequestToken,
   _prodProjectCanonicalCardComments, _prodRunPickerWrite, _prodSyncBatchDescriptionRow,
-  _prodSendWaitingComment, _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText,
-  _prodWritePending
+  _prodSendWaitingComment, _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText
 };

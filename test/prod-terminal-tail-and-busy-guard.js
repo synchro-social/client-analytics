@@ -17,8 +17,14 @@
  *    background tick for an open menu layer and for an in-flight write. It did
  *    NOT defer for a caret in a field, so a tick could land mid-keystroke and
  *    `_prodRender()` would rebuild `#prodRoot` under it, taking the caret and
- *    selection with it. Workload has guarded its search input since it shipped
- *    and Calendar defers on the same condition; this closes the third case.
+ *    selection with it.
+ *
+ *    Since 22 Dec 2026 the page is redrawn in place around the field (257,
+ *    test/prod-page-paint-browser.js), so what is left to protect is the
+ *    typing itself: a KEY in the last two seconds holds back a full read. A
+ *    caret that only rests in a field holds back nothing (one left in the
+ *    comment box kept everybody else's changes off the page for as long as it
+ *    stood there), and a few rows by name come in between two letters.
  *
  *    The guard is deliberately the EXISTING one extended, not a second
  *    mechanism. An earlier draft of this change added a separate deferred
@@ -33,6 +39,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 // Never hand-roll a block-comment regex over index.html: OPEN_REPAIRS 145.
 const { stripComments } = require('./helpers/strip-comments');
+const { extractFunction } = require('./helpers/extract-function');
 
 const ROOT = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -177,19 +184,24 @@ ok(TERMINAL_FULL_MS > RECONCILE_MS,
 }
 
 // ---- 2d. a late tail must not revert a row that moved on -------------------
-/* Codex on #1366, second finding: `_prodMergeDeliverableRows` replaces on any
+/* Codex on #1366, second finding: `_prodMergeDeliverableRows` replaced on any
    timestamp DIFFERENCE, not only a newer one. Safe for the delta, whose
    watermark is the whole projection's max; unsafe here, where the watermark is
    the archive's and the read spans seconds. The case that bites is a row
-   LEAVING the archive mid-read. */
+   LEAVING the archive mid-read. Since 22 Dec 2026 the merge itself refuses an
+   older copy, for every read that uses it. */
+const MERGE = ['_prodById', '_prodStampNewer', '_prodRowUpdatedMs', '_prodDeliverableWatermark', '_prodKeepWatermark',
+  '_prodRowIsNews', '_prodMergeDeliverableRows', '_prodMergeRows'].map(name => extractFunction(html, name)).join('\n') + '\n';
 {
-  const sandbox = { console, Map, Array, Number, String, Date };
+  const sandbox = { console, Map, Array, Number, String, Date, Object, JSON, _prodState: {} };
   vm.createContext(sandbox);
-  vm.runInContext(
-    grabFunc('function _prodRowUpdatedMs(row)') + '\n'
-    + grabFunc('function _prodDropSupersededRows(rows, previous)') + '\n',
-    sandbox);
-  const drop = vm.runInContext('_prodDropSupersededRows', sandbox);
+  vm.runInContext(MERGE, sandbox);
+  // What the page holds after a read lands, and the ids it reports as changed.
+  const merge = (rows, before) => {
+    sandbox._prodState.deliverables = before;
+    const changed = vm.runInContext('_prodMergeDeliverableRows', sandbox)(rows);
+    return { rows: sandbox._prodState.deliverables, changed: Array.from(changed) };
+  };
 
   const held = [
     { id: 'a', status: 'in_progress', updated_at: '2026-09-09T12:00:00Z' },
@@ -202,20 +214,25 @@ ok(TERMINAL_FULL_MS > RECONCILE_MS,
     { id: 'b', status: 'archived', updated_at: '2026-09-09T09:00:00Z' },
     { id: 'c', status: 'posted', updated_at: '2026-09-05T00:00:00Z' },
   ];
-  const kept = drop(late, held);
-  ok(!kept.some(row => row.id === 'a'),
+  const after = merge(late, held);
+  const one = (result, id) => result.rows.find(row => row.id === id) || {};
+  ok(one(after, 'a').status === 'in_progress',
     'a tail row older than the copy held is dropped, so a reopened row is not reverted');
-  ok(kept.some(row => row.id === 'b' && row.status === 'archived'),
+  ok(one(after, 'b').status === 'archived',
     'a genuinely newer tail row still lands');
-  ok(kept.some(row => row.id === 'c'),
-    'a row not held at all is always kept');
+  ok(one(after, 'c').status === 'posted' && after.rows.length === 3,
+    'a row not held at all always lands, and nothing is doubled');
+  ok(after.changed.sort().join() === 'b,c',
+    'and only the rows that say something new are reported as changed');
 
-  ok(drop([{ id: 'a', status: 'approved', updated_at: '2026-09-09T12:00:00Z' }], held).length === 1,
-    'an identical stamp is kept, so a same-second echo is not mistaken for a stale one');
-  ok(drop([{ id: 'a', status: 'approved' }], [{ id: 'a', status: 'x' }]).length === 1,
-    'a row with no parseable stamp on either side is kept: absence of proof is not proof');
-  ok(drop([], held).length === 0 && drop(null, held).length === 0,
-    'an empty or missing response is handled without throwing');
+  ok(one(merge([{ id: 'a', status: 'approved', updated_at: '2026-09-09T12:00:00Z' }], held), 'a').status === 'approved',
+    'an identical stamp with another value lands, so a same-second change is not mistaken for a stale one');
+  ok(merge([Object.assign({}, held[0])], held).changed.length === 0,
+    'and the very same row again is no change at all');
+  ok(one(merge([{ id: 'a', status: 'approved' }], [{ id: 'a', status: 'x' }]), 'a').status === 'approved',
+    'a row with no parseable stamp on either side lands: absence of proof is not proof');
+  ok(merge([], held).rows === held && merge(null, held).rows === held,
+    'an empty or missing response is handled without throwing, and leaves the list as it was');
 }
 
 // ---- 3. the reader itself, executed ---------------------------------------
@@ -230,6 +247,8 @@ function makeTail() {
     Map,
     Number,
     String,
+    Object,
+    JSON,
     document: { getElementById: () => null },
     _prodTerminalTailRunning: false,
     _prodTerminalTailRerun: false,
@@ -263,11 +282,8 @@ function makeTail() {
     + "const PROD_TERMINAL_FILTER = 'status=in.(' + PROD_CACHE_TERMINAL.join(',') + ')';\n"
     + 'const PROD_TERMINAL_FULL_MS = ' + TERMINAL_FULL_MS + ';\n'
     + grabFunc('function _prodCacheIsTerminal(row)') + '\n'
-    + grabFunc('function _prodRowUpdatedMs(row)') + '\n'
-    + grabFunc('function _prodDeliverableWatermark(rows)') + '\n'
+    + MERGE
     + grabFunc('function _prodTerminalWatermark()') + '\n'
-    + grabFunc('function _prodMergeDeliverableRows(changed)') + '\n'
-    + grabFunc('function _prodDropSupersededRows(rows, previous)') + '\n'
     + grabFunc('async function _prodLoadTerminalTail(opts)') + '\n',
     sandbox);
   return { sandbox, calls, run: (opts) => vm.runInContext('_prodLoadTerminalTail', sandbox)(opts) };
@@ -350,7 +366,7 @@ function makeTail() {
 {
   const deltaStart = html.indexOf('async function _prodDeltaRefresh(options)');
   const delta = html.slice(deltaStart, html.indexOf('\n        }\n        let _prodOperationalTimer', deltaStart));
-  ok(/if \(!opts\.force && _prodRefreshBusy\(\)\) return null/.test(delta),
+  ok(/if \(!opts\.force && _prodRefreshBusy\(!needsFull\)\) return null/.test(delta),
     'a background tick still consults the busy guard, and an explicit force still bypasses it');
   ok(/if \(repaint && document\.getElementById\('prodRoot'\)\) _prodRender\(\);/.test(delta),
     'the tick repaints directly once it has decided to run: the deferral is the tick, not the paint');
@@ -371,12 +387,27 @@ function makeTail() {
 function makeBusy() {
   const sandbox = {
     console,
+    now: 1_000_000,
+    Date: { now: () => sandbox.now },
     _prodState: { writes: new Set() },
-    document: { activeElement: null, getElementById: () => null },
+    document: {
+      activeElement: null,
+      getElementById: () => null,
+      addEventListener: (type, listener) => { if (type === 'input') sandbox.typed = listener; },
+    },
   };
   vm.createContext(sandbox);
-  vm.runInContext(grabFunc('function _prodRefreshBusy()'), sandbox);
-  return { sandbox, busy: () => vm.runInContext('_prodRefreshBusy()', sandbox) };
+  const typing = html.indexOf('const PROD_TYPING_MS = ');
+  const end = 'const _prodTyping = () => Date.now() - _prodTypedAt < PROD_TYPING_MS;';
+  vm.runInContext(html.slice(typing, html.indexOf(end, typing) + end.length) + '\n'
+    + grabFunc('function _prodRefreshBusy(few)'), sandbox);
+  return {
+    sandbox,
+    busy: () => vm.runInContext('_prodRefreshBusy()', sandbox),
+    busyForAFewRows: () => vm.runInContext('_prodRefreshBusy(true)', sandbox),
+    // A letter typed in a field, on the board or somewhere else on the page.
+    type: onBoard => sandbox.typed({ target: { closest: selector => (onBoard && selector === '#prodRoot' ? {} : null) } }),
+  };
 }
 
 {
@@ -388,32 +419,42 @@ function makeBusy() {
   ok(g.busy() === false, 'an idle board is not busy');
 
   layer.childElementCount = 1;
-  ok(g.busy() === true, 'an open menu, picker or context popover still defers the tick');
+  ok(g.busy() === true && g.busyForAFewRows() === true,
+    'an open menu, picker or context popover still defers the tick, and a few rows too: it stands on them');
   layer.childElementCount = 0;
 
   g.sandbox._prodState.writes = new Set(['w1']);
-  ok(g.busy() === true, 'an in-flight write still defers the tick');
+  ok(g.busy() === true && g.busyForAFewRows() === true, 'an in-flight write still defers both');
   g.sandbox._prodState.writes = new Set();
 
-  // The case this change adds.
+  // A key in a field of the board: the description, the comment box, the search, a link.
+  g.type(true);
+  ok(g.busy() === true, 'typing on the board defers the full read: the whole list goes in place under the keys');
+  ok(g.busyForAFewRows() === false, 'but not a few changed rows, which come in between two letters');
+  g.sandbox.now += 1900;
+  g.type(true);
+  g.sandbox.now += 1900;
+  ok(g.busy() === true, 'and every new key keeps it away');
+  g.sandbox.now += 200;
+  ok(g.busy() === false, 'two seconds after the last key it may come');
+
+  // The rule this replaced: whatever the caret stands in, resting there is not typing.
   g.sandbox.document.activeElement = { tagName: 'DIV', isContentEditable: true, __inRoot: true };
-  ok(g.busy() === true, 'a caret in the description editor defers the tick');
-
-  g.sandbox.document.activeElement = { tagName: 'INPUT', isContentEditable: false, __inRoot: true };
-  ok(g.busy() === true, "a caret in the board's own filter or search input defers the tick");
-
-  g.sandbox.document.activeElement = { tagName: 'TEXTAREA', isContentEditable: false, __inRoot: true };
-  ok(g.busy() === true, 'a caret in a textarea on the board defers the tick');
+  ok(g.busy() === false, 'a caret that only rests in a field keeps nobody\'s changes away');
+  g.sandbox.document.activeElement = null;
 
   // Scope: another surface's field must not freeze this board forever.
-  g.sandbox.document.activeElement = { tagName: 'INPUT', isContentEditable: false, __inRoot: false };
-  ok(g.busy() === false, 'a field focused OUTSIDE the board does not defer the board');
+  g.type(false);
+  ok(g.busy() === false, 'typing in a field OUTSIDE the board does not defer the board');
 
-  g.sandbox.document.activeElement = { tagName: 'DIV', isContentEditable: false, __inRoot: true };
-  ok(g.busy() === false, 'a merely focused non-editable node is not busy');
-
-  g.sandbox.document.activeElement = null;
-  ok(g.busy() === false, 'nothing focused is not busy');
+  // The card that edits one link of the description hangs on <body>, and its Apply looks that link up again.
+  const card = { hidden: false, editing: true, classList: { contains: name => name === 'is-editing' && card.editing } };
+  g.sandbox.document.getElementById = id => (id === 'prodDescLinkPop' ? card : null);
+  ok(g.busy() === true && g.busyForAFewRows() === true, 'an open link card that is being edited defers both');
+  card.editing = false;
+  ok(g.busy() === false, 'one that only shows its link does not');
+  card.editing = true; card.hidden = true;
+  ok(g.busy() === false, 'nor does one that was closed');
 }
 
 console.log(failures ? '\nprod-terminal-tail-and-busy-guard: ' + failures + ' FAILED'

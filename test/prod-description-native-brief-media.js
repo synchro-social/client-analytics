@@ -93,7 +93,9 @@ function freshCtx() {
     },
     _prodIssue(id) { return String(id) === row.id ? row : null; },
     _prodRender() {},
-    _prodDescDraftRestore() {},   // draft store: lost-work-drafts.js
+    _prodSavesText() { return null; },   // nothing of this person is being saved: prod-save-line.js
+    _prodListsFollow() {},
+    _prodKeepWatermark() {},
     _prodAssetDefaultEvidence() { return {}; },
     _syncviewStaffIdentityForHeaders() { return { key: 'staff-a', role: 'creative', team: 'graphics' }; },
     _syncviewStaffIdentitySignature(v) { return JSON.stringify(v || null); },
@@ -107,8 +109,11 @@ function freshCtx() {
     grabFunc('function _prodIssueScopeSignature('),
     grabFunc('function _prodDescriptionState('),
     grabFunc('function _prodNextDescriptionRequestToken('),
-    grabFunc('function _prodSyncDescriptionRow('),
+    grabFunc('function _prodStampNewer('),
+    grabFunc('function _prodAdoptRow('),
     grabFunc('function _prodAdoptDescriptionValue('),
+    grabFunc('function _prodDescriptionReread('),
+    grabFunc('function _prodDescriptionLanded('),
     grabFunc('function _prodInvalidateScopedReads('),
     grabFunc('async function _prodEnsureDescription('),
     'this.descriptionState = _prodDescriptionState;',

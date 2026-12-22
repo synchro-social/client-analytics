@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { pathToFileURL } = require('url');
+const { through } = require('./helpers/prod-save-line-bench');
 
 const ROOT = path.resolve(__dirname, '..');
 const SPA_PATH = path.join(ROOT, 'index.html');
@@ -150,6 +151,7 @@ const SERVICE_ONLY_TEST_CONTRACT = Object.freeze({
     _syncviewClientWriteToken: () => '',
     _prodClient: () => ({ raw: { active: true, kind: 'test' } }),
     document: { getElementById: () => null },
+    AbortController, setTimeout, clearTimeout,
     fetch: async (url, options) => {
       captured = { url, options };
       return {
@@ -167,7 +169,8 @@ const SERVICE_ONLY_TEST_CONTRACT = Object.freeze({
     // longer derive the flag at all. The assertions below are unchanged and
     // still require the browser body to carry no test_override, which is now
     // guaranteed by construction rather than by the override returning false.
-    extractFunction(spa, '_prodGatewayWrite'),
+    // The send function, with the line that saves of one row wait in.
+    through('const _prodRowTurns = new Map();', '_prodGatewayWrite'),
   ].join('\n'), context);
 
   await context._prodGatewayWrite({

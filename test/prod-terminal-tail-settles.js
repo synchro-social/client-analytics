@@ -116,6 +116,8 @@ function harness(opts) {
   vm.runInContext('const Date = { now: () => 12345 };', ctx);
   vm.runInContext(grabLet('_prodTerminalTailRunning') + '\n'
     + grabLet('_prodTerminalTailRerun') + '\n'
+    + ['_prodById', '_prodStampNewer', '_prodRowIsNews', '_prodRowUpdatedMs', '_prodDeliverableWatermark', '_prodKeepWatermark']
+      .map(grabFunc).join('\n') + '\n'
     + grabFunc('_prodLoadTerminalTail'), ctx);
   return { ctx, calls, run: e => vm.runInContext(e, ctx) };
 }

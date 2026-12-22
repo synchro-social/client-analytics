@@ -782,6 +782,9 @@ function extractFunction(name, bodyMarker = '{') {
   let executablePublicDescriptionRow = extractFunction('publicDescriptionRow')
     .replace('value: unknown', 'value')
     .replace(': JsonMap', '');
+  const executablePublicArtifactRow = extractFunction('publicArtifactRow')
+    .replace('value: unknown', 'value')
+    .replace(': JsonMap', '');
   const publicRowContext = {
     parseJson: value => value && typeof value === 'object' ? value : {},
     clean: value => String(value == null ? '' : value).trim(),
@@ -791,6 +794,7 @@ function extractFunction(name, bodyMarker = '{') {
   vm.runInContext(executableIdentityRepair, publicRowContext);
   vm.runInContext(executablePublicRow, publicRowContext);
   vm.runInContext(executablePublicDescriptionRow, publicRowContext);
+  vm.runInContext(executablePublicArtifactRow, publicRowContext);
   const ordinaryPublicRow = publicRowContext.publicRow({
     id: 'deliverable-root',
     client_slug: 'test-client',
@@ -825,9 +829,10 @@ function extractFunction(name, bodyMarker = '{') {
   const executableAssertCas = extractFunction('assertCas')
     .replace('body: JsonMap', 'body')
     .replace('existing: JsonMap', 'existing')
+    .replace('answerRow: (value: unknown) => JsonMap', 'answerRow')
     .replace(': void', '');
   vm.runInContext(executableAssertCas, publicRowContext);
-  const casConflict = includeDescription => {
+  const casConflict = (...answerRow) => {
     try {
       publicRowContext.assertCas(
         { expected_updated_at: 'old' },
@@ -837,21 +842,28 @@ function extractFunction(name, bodyMarker = '{') {
           team: 'video',
           title: 'CAS',
           brief: markdownDescription,
+          file_url: 'https://example.com/current-file',
           updated_at: 'new',
         },
-        includeDescription,
+        ...answerRow,
       );
       return null;
     } catch (error) {
       return error.details;
     }
   };
-  const ordinaryCas = casConflict(false);
-  const descriptionCas = casConflict(true);
-  ok(ordinaryCas && !Object.prototype.hasOwnProperty.call(ordinaryCas.row, 'brief')
-    && descriptionCas && descriptionCas.row.brief === markdownDescription,
+  const ordinaryCas = casConflict();
+  const descriptionCas = casConflict(publicRowContext.publicDescriptionRow);
+  const attachmentCas = casConflict(publicRowContext.publicArtifactRow);
+  const names = (conflict, field) => Object.prototype.hasOwnProperty.call(conflict.row, field);
+  ok(ordinaryCas && !names(ordinaryCas, 'brief')
+    && descriptionCas && descriptionCas.row.brief === markdownDescription
+    && attachmentCas && !names(attachmentCas, 'brief'),
   'pre-CAS conflicts expose brief only for the authenticated F202 operation');
-  ok(/assertCas\(body, existing, operation === "description"\)/.test(entityHandler)
+  ok(!names(ordinaryCas, 'file_url') && !names(descriptionCas, 'file_url')
+    && attachmentCas.row.file_url === 'https://example.com/current-file',
+  'pre-CAS conflicts name the link a deliverable holds only for the attachment operation');
+  ok(/assertCas\(body, existing, operation === "description" \? publicDescriptionRow : publicRow\)/.test(entityHandler)
     && /row: operation === "description"[\s\S]{0,80}publicDescriptionRow\(result\)[\s\S]{0,100}operation === "comment"[\s\S]{0,80}publicRow\(existing\)/.test(entityHandler)
     && /row: operation === "description"[\s\S]{0,100}publicDescriptionRow\(current \|\| existing\)[\s\S]{0,100}publicRow\(current \|\| existing\)/.test(entityHandler)
     && /row: operation === "description"[\s\S]{0,80}publicDescriptionRow\(current\)[\s\S]{0,80}operation === "attachment"[\s\S]{0,80}publicArtifactRow\(current\)[\s\S]{0,80}publicRow\(current\)/.test(reconcile)
@@ -1163,7 +1175,7 @@ function extractFunction(name, bodyMarker = '{') {
     && /production_deliverable_write/.test(migration)
     && /production_batch_write/.test(migration),
   'semantic idempotency is locked and enforced inside the row/event/outbox transaction');
-  ok(/if \(!replay\)[\s\S]{0,300}assertCas\(body, existing, operation === "description"\)/.test(edge),
+  ok(/if \(!replay\)[\s\S]{0,300}assertCas\(body, existing, operation === "description" \? publicDescriptionRow : publicRow\)/.test(edge),
     'an exact retry is recognized before stale CAS values can reject it');
   ok(/cas_required/.test(edge)
     && /expected_status/.test(migration)
@@ -1205,7 +1217,7 @@ function extractFunction(name, bodyMarker = '{') {
     && /deterministicNativeId\("pc", `\$\{entity\}:\$\{id\}`, suppliedNativeId\)/.test(edge)
     && /v_existing_native_dedup is distinct from v_dedup_key/.test(migration),
   'a stable Calendar/SXR native comment id owns exactly one semantic outbox intent across request-id retries');
-  ok(/const row = includeDescription \? publicDescriptionRow\(existing\) : publicRow\(existing\)/.test(edge)
+  ok(/answerRow: \(value: unknown\) => JsonMap = publicRow\): void \{\s*const row = answerRow\(existing\);/.test(edge)
     && /conflict: true, row \}/.test(edge)
     && /error\.code === "write_conflict"/.test(edge)
     && /row: operation === "description"[\s\S]{0,100}publicDescriptionRow\(current \|\| existing\)[\s\S]{0,100}publicRow\(current \|\| existing\)/.test(edge),

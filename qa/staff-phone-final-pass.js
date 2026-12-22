@@ -54,6 +54,7 @@ for(const scenario of core.filter(s=>s.name==='linear-detail'||s.name.startsWith
     const row=detailFixture.rest.deliverables.find(row=>String(row.id)===String(body.id));
     assert.ok(row,'Native detail reads stay on a fictional deliverable');
     if(body.action==='labels_read') return {ok:true,complete:true,authority:'syncview',catalog_version:'fixture-1',catalog:[],selected_label_ids:[],selected_labels:[]};
+    if(body.action==='assignee_options') return {ok:true,complete:true,assignees:[]};
     if(body.action==='description_read') return {ok:true,complete:true,row:{id:body.id,client_slug:body.client_slug,team:row.team,brief:'Review the fictional morning routine clip and keep the opening clear.',updated_at:'2026-10-01T12:00:00Z'}};
     if(body.action==='asset_access_read') return {ok:true,complete:true,id:body.id,client_slug:body.client_slug,team:row.team,assets:['filming_plan','raw_footage','delivery_folder','deliverable_file'].map(slot=>({slot,url:'https://example.invalid/'+slot,state:'available',guidance:'Fictional access checked.'}))};
     return {ok:false,error:'offline_harness'};

@@ -304,14 +304,12 @@
     "230-production-create-comments.js.part|_prodGatewayWrite|PROD_WRITE_EF_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
-        "_prodRunPickerWrite",
+        "_prodSavesJudge",
+        "_prodSavesFailed",
         "_prodRunLabelsWrite",
-        "_prodSubmitComment",
-        "_prodSaveDescription",
-        "_prodSaveAsset",
-        "_prodTitleEditCommit"
+        "_prodSubmitComment"
       ],
-      "note": "The Production gateway write (status, assignee, due, labels, comments, title, description). Recorded by each caller."
+      "note": "The Production gateway write. Status, assignee, due date, names, links and descriptions go through the save line, which records a refusal where it takes the change back; labels and comments are recorded by their caller."
     },
     "230-production-create-comments.js.part|_prodLoadCreateOptions|PROD_WRITE_EF_URL|POST": {
       "status": "read",

@@ -1,0 +1,221 @@
+import { svCalmHtml, svCalmNode } from './097-today.js';
+import { _prodState } from './210-production-state-writes.js';
+import { _prodDescRichSerialize } from './240-production-description.js';
+    /* PUTTING SYNCLINEAR'S PAGE ON SCREEN (owner, 21 Dec 2026: "everything seems as quick as possible").
+
+       _prodRender (260) writes down what the page should look like; this file makes the screen match it. Every redraw used
+       to throw the whole page away and write it again. Measured on the real list that day (2,166 rows, 52,815 nodes):
+       ticking one box took 411 ms, and one change by anybody froze every open tab for 1.7 s. It also ate clicks: a redraw
+       that landed between pressing and letting go removed the button that was being pressed, so on an issue that was still
+       loading 5 of 9 unhurried clicks did nothing.
+
+       Now the page stays and only what differs is written:
+         - the frame (side bar, top bar, an opened issue) is patched in place by the same patcher Today and Workload use;
+         - the issues list is drawn row by row. A row remembers the markup it was drawn from: the same markup leaves it
+           alone, other markup patches that one row, and a row that changed place moves. The rows around the ones on
+           screen are brought up to date at once, the rest right after in small steps, so a redraw costs the same on a
+           list of 50 and on a list of 5,000. */
+
+    /* What a drawn node is about. The first of these a node carries names it. */
+    const PROD_PAINT_KEYS = [
+        'data-prod-detail', 'data-prod-batch-detail', 'data-prod-project-detail', 'data-prod-subrow', 'data-prod-project-issue',
+        'data-prod-group', 'data-prod-client-card', 'data-prod-col', 'data-prod-comment-id', 'data-prod-comment-form',
+        'data-prod-description', 'data-prod-description-control', 'data-prod-assets', 'data-prod-asset-slot',
+        'data-prod-assets-editor-slot', 'data-trl-slot', 'data-trl-editor', 'data-prod-prop', 'data-prod-section',
+        'data-prod-subissue-of', 'data-prod-row-check', 'data-prod-assign'
+    ];
+    function _prodPaintKey(n) {
+        if (n.nodeType !== 1) return '';
+        for (const name of PROD_PAINT_KEYS) {
+            const value = n.getAttribute(name);
+            if (value) return name + '=' + value;
+        }
+        return '';
+    }
+    /* A drawn node may only become a node that is the same thing: the same part of the page (tag, id, own class), about the
+       same item, and not doing something else on a click (it may start or stop being clickable). Anything else is replaced,
+       so a press or a key that started on one control can never end on another one that slid into its place. */
+    function _prodPaintSame(a, b) {
+        if (a.nodeType !== b.nodeType) return false;
+        if (a.nodeType !== 1) return true;
+        const other = name => a.hasAttribute(name) && b.hasAttribute(name) && a.getAttribute(name) !== b.getAttribute(name);
+        return a.tagName === b.tagName && a.id === b.id && a.classList[0] === b.classList[0]
+            && !other('onclick') && !other('href') && _prodPaintKey(a) === _prodPaintKey(b);
+    }
+    const PROD_PAINT_DELAY_RX = /animation-delay:[^;"]*;?/;
+    const PROD_PAINT_RULES = {
+        key: _prodPaintKey,
+        same: _prodPaintSame,
+        /* A grey loading shape carries the moment it was drawn (_prodSkeletonPhaseStyle). Its own animation is already
+           running: only a different size is news to it. */
+        attr(a, name, value) {
+            const now = name === 'style' && value ? a.getAttribute('style') || '' : '';
+            return !(PROD_PAINT_DELAY_RX.test(now) && now.replace(PROD_PAINT_DELAY_RX, '') === value.replace(PROD_PAINT_DELAY_RX, ''));
+        },
+        inside(a) {
+            if (a.hasAttribute('data-prod-rows')) return false;
+            if (a.getAttribute('data-prod-description-control') !== 'rich') return true;
+            /* The description being written: while the box holds exactly the draft, its text, caret, selection and undo
+               are the person's. Only a draft that was changed for them (an image that finished uploading) is written. */
+            const panel = a.closest('[data-prod-description]');
+            const state = panel && _prodState.descriptions.get(panel.getAttribute('data-prod-description'));
+            return !(state && _prodDescRichSerialize(a) === String(state.draft == null ? '' : state.draft).replace(/\r\n?/g, '\n'));
+        },
+        typed: true
+    };
+
+    /* "updated 3s ago" changes every second by itself (_prodSyncFreshnessControl rewrites it in place): the page is
+       compared without it. */
+    function _prodPaintFrameKey(html) {
+        return html.replace(/(data-prod-freshness-age[^>]*>)[^<]*/, '$1').replace(/data-prod-tip="updated [^"|]*\|/g, 'data-prod-tip="updated|');
+    }
+    /* `parts` are the rows of the issues list (null on every other view), see _prodPaintRows. */
+    function _prodPaintPage(root, html, parts) {
+        const frame = _prodPaintFrameKey(html);
+        const before = root.querySelector('[data-prod-rows]');
+        const about = before ? before.getAttribute('data-prod-rows') : root.__prodListAside ? root.__prodListAside.getAttribute('data-prod-rows') : '';
+        /* Leaving the list for an issue: the drawn list is set aside whole, so coming back does not draw it again. */
+        if (before && !parts) { root.__prodListAside = before; before.remove(); }
+        if (!root.__prodKey || !root.firstElementChild) root.innerHTML = html;
+        else if (root.__prodKey !== frame) svCalmHtml(root, html, PROD_PAINT_RULES);
+        root.__prodKey = frame;
+        if (!parts) return;
+        let list = root.querySelector('[data-prod-rows]');
+        const aside = root.__prodListAside;
+        root.__prodListAside = null;
+        const now = list.getAttribute('data-prod-rows');
+        if (aside && !list.firstChild) { aside.setAttribute('data-prod-rows', now); list.replaceWith(aside); list = aside; }
+        const same = about === now || !about;
+        const top = same ? Number(_prodState.listScrollTop) || 0 : 0;
+        _prodPaintRows(list, parts, top);
+        /* A list that was not on screen goes to where the person left it, and another list starts at its top. One that
+           was already there stays by itself: the browser holds the rows being looked at still when others come and go
+           above them. */
+        if ((list !== before || !same) && list.scrollTop !== top) list.scrollTop = top;
+    }
+
+    /* ---- the list ------------------------------------------------------------------------------------------------- */
+    const PROD_ROWS_WHOLE = 300;       // a list this short is drawn whole, at once
+    const PROD_ROWS_STEP = 40;         // rows per step before looking at the clock
+    const PROD_ROWS_STEP_MS = 10;      // how long one step may hold the page
+    /* Measured 2026-09-23 at 1440x950: every row is 44 px tall, group headers 30. Only used to guess which rows are on screen. */
+    const PROD_ROWS_PX = 44, PROD_ROWS_HEAD_PX = 30;
+    let _prodRowsTurn = 0;             // every drawing takes a new turn; a step still waiting for an older one stops
+
+    /* One part of the list is { key, html } (a group header, a notice) or { key, draw } (an issue, whose markup is only
+       written down when it is needed). Every part is exactly one element. */
+    function _prodRowsHtml(part) {
+        if (part.html === undefined) part.html = part.draw();
+        return part.html;
+    }
+    /* The longest run of rows that already stand in the right order. Only the others have to move. */
+    function _prodRowsStanding(at) {
+        const ends = [];
+        const before = new Array(at.length).fill(-1);
+        for (let i = 0; i < at.length; i++) {
+            let lo = 0;
+            let hi = ends.length;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (at[ends[mid]] < at[i]) lo = mid + 1; else hi = mid; }
+            if (lo) before[i] = ends[lo - 1];
+            ends[lo] = i;
+        }
+        const stay = new Set();
+        for (let i = ends.length ? ends[ends.length - 1] : -1; i >= 0; i = before[i]) stay.add(i);
+        return stay;
+    }
+    function _prodRowsArrange(list, parts, drawn) {
+        const place = new Map();
+        let n = 0;
+        for (let node = list.firstChild; node; node = node.nextSibling) place.set(node, n++);
+        const nodes = parts.map(part => drawn.get(part.key)).filter(Boolean);
+        const at = nodes.map(node => place.get(node));
+        if (at.every((v, i) => !i || at[i - 1] < v)) return;
+        const stay = _prodRowsStanding(at);
+        let next = null;
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            if (!stay.has(i)) list.insertBefore(nodes[i], next);
+            next = nodes[i];
+        }
+    }
+    function _prodRowsPatch(node, part) {
+        const html = _prodRowsHtml(part);
+        if (node.__prodPart.html === html) return;
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        svCalmNode(node, t.content.firstElementChild, PROD_PAINT_RULES);
+        node.__prodPart.html = html;
+    }
+    /* Draws the parts from..to that are not on screen yet, each run of them in one go, in front of the part that follows. */
+    function _prodRowsAdd(list, parts, drawn, from, to) {
+        let next = null;
+        for (let i = to; i < parts.length && !next; i++) next = drawn.get(parts[i].key) || null;
+        let run = [];
+        const flush = () => {
+            if (!run.length) return;
+            run.reverse();
+            const t = document.createElement('template');
+            t.innerHTML = run.map(_prodRowsHtml).join('');
+            const nodes = [...t.content.children];
+            nodes.forEach((node, i) => { node.__prodPart = { key: run[i].key, html: run[i].html }; drawn.set(run[i].key, node); });
+            list.insertBefore(t.content, next);
+            next = nodes[0];
+            run = [];
+        };
+        for (let i = to - 1; i >= from; i--) {
+            const node = drawn.get(parts[i].key);
+            if (node) { flush(); next = node; } else run.push(parts[i]);
+        }
+        flush();
+    }
+    function _prodPaintRows(list, parts, scrollTop) {
+        const turn = ++_prodRowsTurn;
+        const drawn = new Map();
+        const wanted = new Set(parts.map(part => part.key));
+        for (const node of [...list.childNodes]) {
+            if (node.__prodPart && wanted.has(node.__prodPart.key)) drawn.set(node.__prodPart.key, node);
+            else node.remove();
+        }
+        _prodRowsArrange(list, parts, drawn);
+        /* At once: a screen above, the screen itself and one below; the headers (their counts); and every row still missing
+           above the end of that, because the scroll position counts on them. */
+        const screen = Math.max(700, Number(window.innerHeight) || 0);
+        const top = scrollTop - screen;
+        const bottom = scrollTop + 2 * screen;
+        const whole = parts.length <= PROD_ROWS_WHOLE;
+        const later = [];
+        let end = parts.length;
+        let y = 0;
+        parts.forEach((part, i) => {
+            const near = whole || (y >= top && y <= bottom);
+            if (!whole && y > bottom && end === parts.length) end = i;
+            y += part.draw ? PROD_ROWS_PX : PROD_ROWS_HEAD_PX;
+            const node = drawn.get(part.key);
+            if (!node) return;
+            if (near || !part.draw) _prodRowsPatch(node, part); else later.push(part);
+        });
+        _prodRowsAdd(list, parts, drawn, 0, end);
+        /* The rest: first the rows still missing, so the list reaches its full length, then the ones to bring up to date. */
+        let at = end;
+        let checked = 0;
+        const more = () => at < parts.length || checked < later.length;
+        const step = () => {
+            if (turn !== _prodRowsTurn || !list.isConnected) return;
+            const began = performance.now();
+            do {
+                if (at < parts.length) {
+                    const from = at;
+                    at = Math.min(parts.length, at + PROD_ROWS_STEP);
+                    _prodRowsAdd(list, parts, drawn, from, at);
+                } else {
+                    later.slice(checked, checked + PROD_ROWS_STEP).forEach(part => _prodRowsPatch(drawn.get(part.key), part));
+                    checked += PROD_ROWS_STEP;
+                }
+            } while (more() && (document.hidden || performance.now() - began < PROD_ROWS_STEP_MS));
+            if (more()) setTimeout(step, 0);
+        };
+        if (!more()) return;
+        // After the frame that shows this drawing, not before it. A hidden tab gets no frames, so it goes straight to a task.
+        if (document.hidden) setTimeout(step, 0);
+        else requestAnimationFrame(() => setTimeout(step, 0));
+    }
+export { _prodPaintPage };

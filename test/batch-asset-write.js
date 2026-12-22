@@ -26,6 +26,9 @@
  */
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const { extractFunction } = require('./helpers/extract-function.js');
+const { world } = require('./helpers/prod-save-line-bench');
 
 const ROOT = path.resolve(__dirname, '..');
 const GATEWAY = fs.readFileSync(
@@ -161,50 +164,94 @@ function grabFunc(source, name) {
 
   ok(/body\.expected_updated_at !== undefined[\s\S]{0,120}clean\(existing\.updated_at\)/.test(handler),
     'the CAS compares the batch updated_at, not a deliverable one');
-  const write = grabFunc(UI, '_prodGatewayWrite');
-  ok(/payload\.entity = 'batch';/.test(write)
-    && /payload\.id = String\(issue\.batchId \|\| ''\);/.test(write)
-    && /_prodBatch\(payload\.id\)/.test(write),
-    'and the browser sends the batch id and the batch clock, never the deliverable ones');
+  /* The browser's half runs here: which row a link lives on (_prodLinkSource), and the request that its save sends
+     (test/helpers/prod-save-line-bench.js).
 
-  /* THE TARGET IS PER SLOT (2026-09-05). A post's slots can sit on different
+     THE TARGET IS PER SLOT (2026-09-05). A post's slots can sit on different
      batch rows -- on the post the owner reported, the raw footage is on the
      native batch and the frame folder on the mirror -- so a panel-wide target
      would aim the Frame folder editor at a row whose column is empty. Clearing
      the link on screen would then write a blank over a blank and the value
      would simply reappear; replacing it would leave a stale duplicate that
      resurfaces the moment the new one is cleared. Raised by review on #1287. */
-  ok(/const writeSlot = String\(fields && fields\.slot \|\| ''\);/.test(write)
-    && /assetState\.assets\[writeSlot\]/.test(write),
-    'a batch-asset write reads the target for the SLOT being saved, not one target for the whole panel');
-  ok(/if \(target\) \{\s*\n\s*payload\.id = target;\s*\n\s*batchClock = String\(evidence\.writeBatchUpdatedAt \|\| ''\)\.trim\(\);/.test(write),
-    'and takes the CAS clock from the same slot, since comparing one row\'s updated_at against another row\'s fails its CAS forever');
-  ok(/payload\.expected_updated_at = batchClock\s*\n\s*\|\| \(batch \? String\(batch\.updated_at \|\| ''\) : ''\);/.test(write),
+  const w = world({
+    rows: [{ id: 'sub', batch_id: 'native' }],
+    batches: [{ id: 'native', links: { raw_footage: 'https://drive.test/raw' } }, { id: 'mirror', links: { delivery_folder: 'https://frame.test/old' } }]
+  });
+  const clock = id => w.server.batches.get(id).updated_at;
+  const read = {
+    raw_footage: { url: 'https://drive.test/raw', writeBatchId: 'native', writeBatchUpdatedAt: clock('native') },
+    delivery_folder: { url: 'https://frame.test/old', writeBatchId: 'mirror', writeBatchUpdatedAt: clock('mirror') }
+  };
+  const page = w.page();
+  const source = assets => vm.runInNewContext(
+    /const PROD_ASSET_SPECS = Object\.freeze\(\[[\s\S]*?\]\);/.exec(UI)[0]
+    + ['_prodAssetSpec', '_prodAssetWriteOperation', '_prodLinkSource'].map(name => extractFunction(UI, name)).join('\n') + ' _prodLinkSource;',
+    { _prodAssetState: () => ({ assets }), _prodBatch: id => page.state.batches.find(batch => batch.id === id) });
+  const save = async (assets, slot, url) => {
+    page.put('batch_asset', 'sub', url, source(assets)(page.issue('sub'), slot));
+    await w.pass(2000);
+    return w.server.log[w.server.log.length - 1].body;
+  };
+  const before = clock('mirror');
+  const frame = await save(read, 'delivery_folder', 'https://frame.test/new');
+  ok(frame.entity === 'batch' && frame.id === 'mirror' && frame.expected_updated_at === before,
+    'the browser sends the batch id and the batch clock of the SLOT being saved, never the deliverable ones and not one target for the whole panel');
+  ok(frame.operation === 'batch_asset' && frame.slot === 'delivery_folder' && frame.url === 'https://frame.test/new' && !('file_url' in frame),
+    'with the slot and the url');
+  ok(w.server.batches.get('mirror').links.delivery_folder === 'https://frame.test/new' && !w.server.batches.get('native').links.delivery_folder,
+    'so the new link lands where the old one was, and leaves no second copy on the other row');
+  const raw = await save(read, 'raw_footage', '');
+  ok(raw.id === 'native' && raw.url === '' && w.server.batches.get('native').links.raw_footage === null, 'and clearing the raw footage clears the row that holds it');
+  const plain = await save({ raw_footage: { url: '' } }, 'raw_footage', 'https://drive.test/first');
+  ok(plain.id === 'native' && w.server.batches.get('native').links.raw_footage === 'https://drive.test/first',
     'with no target -- an older gateway, an unread panel, or a gateway with nothing safe to offer -- it writes the row it is already on, exactly what shipped before');
-
-  /* A deliverable-shaped CAS against a batch row can never match, so it would
-     refuse the write forever rather than occasionally. */
-  ok(!/payload\.expected_updated_at = issue\.updatedRaw;[\s\S]{0,80}batch_asset/.test(write),
-    'the deliverable CAS branch does not also run for a batch write');
+  ok(page.recorded.length === 0, 'and none of them ran into a clock: a deliverable clock against a batch row would be refused forever rather than occasionally');
+  page.put('attachment', 'sub', 'https://drive.test/file', { slot: 'deliverable_file', value: '' });
+  await w.pass(2000);
+  const file = w.server.log[w.server.log.length - 1].body;
+  ok(file.entity === 'deliverable' && file.id === 'sub' && file.file_url === 'https://drive.test/file' && !('slot' in file) && !('url' in file),
+    'the canonical deliverable is still saved on its own row, as file_url');
 
   /* ---- 6. One row, many panels ------------------------------------------ */
 
-  /* The invalidation follows the POST, not the batch id (2026-09-05). Matching
+  /* The saved link follows the POST, not the batch id (2026-09-05). Matching
      on batchId dropped exactly the set that does not need it on a split post --
      rows sharing the written row's batch -- while the parent on another batch
      row kept painting its stale cached read after a sub-issue write, and every
      sub-issue kept painting theirs after a write from the parent. A sibling on
      the shared row is still covered, because it is also a row of this post. */
-  const invalidate = grabFunc(UI, '_prodInvalidateBatchAssetReads');
-  ok(/const rows = _prodPostRows\(issue\);/.test(invalidate),
-    'after a batch write, the cached reads of every row of the POST are marked stale -- the parent and every sub-issue, whatever batch row each of them names');
-  ok(!/_prodState\.assets\.delete\(/.test(invalidate)
-    && /state\.assets\[writtenSlot\] = Object\.assign\(\{\}, state\.assets\[writtenSlot\], \{[\s\S]{0,80}url: writtenUrl,[\s\S]{0,40}state: 'checking'/.test(invalidate),
-    'stale, not gone (2026-09-05): the written value is put into each cached slot as `checking` and the state goes idle, so the next open shows the new link at once instead of a skeleton and re-reads underneath');
-  ok(/String\(row\.id\) === keep\) return;/.test(invalidate),
-    'except the row that was just written, whose caller re-reads it immediately');
-  ok(/if \(!state \|\| state\.editing \|\| state\.saving\) return;/.test(invalidate),
-    'and except any row someone is mid-edit on, whose draft must not be thrown away');
+  ok(page.linkCalls.length === 4 && page.linkCalls[0][1].slot === 'delivery_folder' && page.linkCalls[0][1].base === 'https://frame.test/new'
+    && page.linkCalls[0][1].batch === 'mirror' && page.linkCalls[0][1].stamp === clock('mirror'),
+    'a saved link is handed to the panels with its slot, its address, its batch and that row\'s new clock');
+  const issues = [
+    { id: 'parent', batchId: 'mirror' }, { id: 'one', parent: 'parent', batchId: 'native' }, { id: 'two', parent: 'parent', batchId: 'native' },
+    { id: 'typing', parent: 'parent', batchId: 'native' }, { id: 'elsewhere', batchId: 'other' }
+  ];
+  const panel = more => Object.assign({
+    status: 'ready', complete: true, editing: '', draft: '', seen: null,
+    assets: { raw_footage: { url: 'old raw', state: 'available', writeBatchId: 'native', writeBatchUpdatedAt: 'T1' }, delivery_folder: { url: 'folder', state: 'available' } }
+  }, more);
+  const assets = new Map([
+    ['parent', panel()], ['one', panel()], ['two', panel({ editing: 'delivery_folder', draft: 'a folder', seen: 'as read' })],
+    ['typing', panel({ editing: 'raw_footage', draft: 'my own link', seen: { value: 'old raw' } })], ['elsewhere', panel()]
+  ]);
+  const tokens = [];
+  const linkSaved = vm.runInNewContext(['_prodAssetWith', '_prodPostRows', '_prodLinkSaved'].map(name => extractFunction(UI, name)).join('\n') + ' _prodLinkSaved;', {
+    _prodState: { assets }, _prodNextAssetRequestToken: id => tokens.push(id), _prodIssue: id => issues.find(one => one.id === id),
+    _prodChildrenOf: id => issues.filter(one => one.parent === id), _prodIssues: () => issues
+  });
+  linkSaved({ id: 'one', slot: 'raw_footage', base: 'new raw', stamp: 'T2', batch: 'native' });
+  const slot = id => assets.get(id).assets.raw_footage;
+  ok(['parent', 'one', 'two', 'typing'].every(id => slot(id).url === 'new raw') && slot('elsewhere').url === 'old raw',
+    'after a batch write, every row of the POST shows it -- the parent and every sub-issue, whatever batch row each of them names -- and no other post does');
+  ok(slot('parent').state === 'checking' && assets.get('parent').status === 'idle' && slot('parent').writeBatchUpdatedAt === 'T2',
+    'stale, not gone (2026-09-05): the written value is there as `checking` with its row\'s new clock, so the next open shows it at once instead of a skeleton and re-reads underneath');
+  ok(assets.get('one').assets.delivery_folder.state === 'available', 'and the other links keep saying what they said');
+  ok(tokens.sort().join() === 'one,parent,two,typing', 'a read that is still on its way with the old link is refused when it lands');
+  ok(assets.get('typing').draft === 'my own link' && assets.get('typing').seen.value === 'new raw' && assets.get('typing').seen.stamp === 'T2',
+    'a row someone is mid-edit on keeps its draft, and its save now replaces the link that is really there');
+  ok(assets.get('two').draft === 'a folder' && assets.get('two').seen === 'as read', 'and an editor on another link of the same post is not touched at all');
 
   const postRows = grabFunc(UI, '_prodPostRows');
   ok(/_prodChildrenOf\(root\.id\)/.test(postRows)
@@ -213,13 +260,13 @@ function grabFunc(source, name) {
   ok(/String\(row\.batchId \|\| ''\) === batchId/.test(postRows),
     "with every sibling on the same batch row still included, since one batch row can carry work the projection does not draw under this post");
 
-  const save = grabFunc(UI, '_prodSaveAsset');
-  ok(/operation === 'batch_asset' \? \{ slot, url: value \} : \{ file_url: value \}/.test(save),
-    'the save sends the slot and url for a batch asset, and file_url for the canonical deliverable');
-  ok(/if \(!value && operation !== 'batch_asset'\)/.test(save),
+  /* What may be sent at all. Clearing a wrong folder link has to be possible; clearing the finished file is what the
+     calendar's own remove control is for. */
+  const trouble = vm.runInNewContext(extractFunction(UI, '_prodLinkTrouble') + ' _prodLinkTrouble;', {
+    URL, _prodCanWrite: () => true, _prodWriteErrorText: error => error.code, _prodWriteGateText: () => ''
+  });
+  ok(/^Paste or select/.test(trouble({}, 'attachment', '')) && trouble({}, 'batch_asset', '') === '',
     'an empty value is refused for the canonical deliverable and allowed for a batch folder');
-  ok(/_prodInvalidateBatchAssetReads\(issue, id, slot, value\)/.test(save),
-    'and a successful batch write invalidates the rest of the post -- carrying the slot and value it just wrote -- before re-reading this row');
 
   console.log(failures === 0
     ? '\nBatch asset write checks passed'
