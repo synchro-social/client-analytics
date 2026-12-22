@@ -1,12 +1,13 @@
 // studio_action "frame_plan", "frame_upload", "frame_version" and "frame_finish": put a client's finished videos
 // into the client's Frame.io folder, optionally stacked as a new version on top of the old file, then share the folder.
-// Built on frameuploadtest.mjs (the live write test): same folder search (CLIENTS project > "2026" > "<N>. <Month> 2026" >
-// client folder), same Frame.io V4 calls through deps.call. The cloud NEVER gets file bytes: frame_upload returns one-time
+// Built on frameuploadtest.mjs (the live write test): same folder search (CLIENTS project > "<year>" > "<N>. <Month> <year>" >
+// client folder; a missing folder for the current or asked month is made on go, never an older month used instead), same Frame.io V4 calls through deps.call. The cloud NEVER gets file bytes: frame_upload returns one-time
 // upload addresses and the person's PC helper PUTs the bytes. Nothing in Frame.io is ever deleted, renamed or overwritten.
 // Plain JavaScript with no Deno parts, so a unit test can run it. deps (same object as the write test's, plus an optional clock):
 //   allowed()                          -> true or false (Sidney's and Kasper's own links only)
 //   call(method, path, body)           -> { status, json, text } for one Frame.io V4 call (path starts with /accounts), or throws
 //   now()                              -> milliseconds (optional; Date.now by default)
+//   today()                            -> a Date, which month it is (optional; the real date by default)
 //
 // V4 FIELD NAMES NOT YET CONFIRMED LIVE (each sits in ONE small function below so a live failure is a one-line fix; every
 // failure answers with Frame.io's status and message, never a key or token):
@@ -21,7 +22,7 @@
 //                   the short link in data.short_url (must start https://f.io/)                              (listShares, makeShare)
 // local_upload (name, file_size -> upload_urls[], media_type) is the same call the live write test already uses.
 
-import { MONTH_RE, Step, ask, clean, findProject, folderIn, isFolder, listAll, safeText, same, squash } from "./frameuploadtest.mjs";
+import { Step, ask, clean, findProject, folderIn, isFolder, listAll, safeText, same, squash } from "./frameuploadtest.mjs";
 
 export const MAX_FILES = 40;
 export const MAX_BYTES = 20 * 1024 * 1024 * 1024;
@@ -94,29 +95,75 @@ async function makeFolder(deps, acct, parentId, name, what) {
 
 // ---------- finding the client's folder ----------
 
-const monthMatches = (monthName, want) => {
-  const w = clean(want).toLowerCase();
-  if (!w) return true;
-  if (/^\d{1,2}$/.test(w)) return Number(MONTH_RE.exec(clean(monthName))[1]) === Number(w);
-  return clean(monthName).toLowerCase().includes(w) || squash(monthName) === squash(w);
-};
-
-// { acct, project, months (newest first, filtered by month), clientFolder|null, inMonth, newest, kids|null }
-async function locate(deps, client, month) {
-  const { acct, root, project } = await findProject(deps);
-  const year = (await folderIn(deps, "reading the project's folders", acct, root)).find((f) => isFolder(f) && same(f.name, "2026"));
-  if (!year) throw new Step('Failed: the CLIENTS project has no "2026" folder. Nothing was changed.');
-  const all = (await folderIn(deps, 'reading the "2026" folder', acct, clean(year.id)))
-    .filter((f) => isFolder(f) && MONTH_RE.test(clean(f.name)))
-    .sort((x, y) => Number(MONTH_RE.exec(clean(y.name))[1]) - Number(MONTH_RE.exec(clean(x.name))[1]));
-  const months = all.filter((m) => monthMatches(m.name, month));
-  if (!months.length) throw new Step(clean(month) ? `Failed: no month folder matching "${clean(month)}" inside "2026". Nothing was changed.` : 'Failed: no month folder like "11. November 2026" inside "2026". Nothing was changed.');
-  for (const m of months) {
-    const hit = (await folderIn(deps, `reading the "${nameOf(m)}" folder`, acct, clean(m.id))).find((f) => isFolder(f) && squash(f.name) === squash(client));
-    if (hit) return { acct, project, months, clientFolder: hit, inMonth: nameOf(m), newest: months[0], kids: await folderIn(deps, "reading the client folder", acct, clean(hit.id)) };
-  }
-  return { acct, project, months, clientFolder: null, inMonth: "", newest: months[0], kids: null };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const NAMED_MONTH = /^(?:\d{1,2}\s*[.\-_)]*\s*)?([a-z]{3,9})\.?,?\s*(20\d\d)?$/i;
+const isYear = (f) => isFolder(f) && /^20\d\d$/.test(clean(f.name));
+const monthName = (t) => `${t.m}. ${MONTHS[t.m - 1]} ${t.y}`;
+// "11. November 2026", "12. Dec", "December 2026" -> { m, y } (y is 0 when not written). Null when it is not a month.
+export function readMonth(raw) {
+  const hit = NAMED_MONTH.exec(clean(raw));
+  if (!hit) return null;
+  const m = MONTHS.findIndex((x) => x.toLowerCase().startsWith(hit[1].toLowerCase())) + 1;
+  return m ? { m, y: Number(hit[2]) || 0 } : null;
 }
+// The month it is now for the team (Costa Rica, UTC-6).
+function thisMonth(deps) {
+  const d = new Date((typeof deps.today === "function" ? deps.today() : new Date()).getTime() - 6 * 3600000);
+  return { m: d.getUTCMonth() + 1, y: d.getUTCFullYear() };
+}
+// The month a person asked for ("12", "December", "December 2026"). Without a year: up to two months ahead, else the latest past one.
+function askedMonth(raw, now) {
+  const t = clean(raw);
+  const got = /^(?:[1-9]|0[1-9]|1[0-2])$/.test(t) ? { m: Number(t), y: 0 } : readMonth(t);
+  if (!got || got.y) return got;
+  const ahead = (got.m - now.m + 12) % 12;
+  return { m: got.m, y: ahead <= 2 ? now.y + (got.m < now.m ? 1 : 0) : now.y - (got.m > now.m ? 1 : 0) };
+}
+
+// { acct, project, months (searched, newest first), clientFolder|null, inMonth, target, old, similar, odd, kids|null }
+// target is where a new client folder goes: { name, id ("" when it must be made), yearId ("" when it must be made), year }.
+async function locate(deps, client, month) {
+  const now = thisMonth(deps);
+  const asked = clean(month) ? askedMonth(month, now) : null;
+  if (clean(month) && !asked) throw new Step(`Failed: "${clean(month).slice(0, 40)}" is not a month. Give a month name or number. Nothing was changed.`);
+  const want = asked || now;
+  const { acct, root, project } = await findProject(deps);
+  const years = (await folderIn(deps, "reading the project's folders", acct, root)).filter(isYear);
+  // In January and February last year's folders are still in use.
+  const look = new Set(asked ? [want.y] : now.m <= 2 ? [now.y, now.y - 1] : [now.y]);
+  const all = [], odd = [];
+  for (const y of years.filter((f) => look.has(Number(clean(f.name))))) {
+    for (const f of (await folderIn(deps, `reading the "${nameOf(y)}" folder`, acct, clean(y.id))).filter(isFolder)) {
+      const got = readMonth(f.name);
+      if (got && (!got.y || got.y === Number(clean(y.name)))) all.push({ f, m: got.m, y: Number(clean(y.name)) }); else odd.push(nameOf(f));
+    }
+  }
+  all.sort((a, b) => (b.y - a.y) || (b.m - a.m));
+  const isWanted = (x) => x.m === want.m && x.y === want.y;
+  const hitMonth = all.find(isWanted);
+  const year = years.find((f) => Number(clean(f.name)) === want.y);
+  const target = { name: hitMonth ? nameOf(hitMonth.f) : monthName(want), id: hitMonth ? clean(hitMonth.f.id) : "", yearId: year ? clean(year.id) : "", year: String(want.y) };
+  const search = asked ? all.filter(isWanted) : all;
+  const base = { acct, root, project, months: search.map((x) => x.f), target, odd };
+  const similar = [], me = squash(client);
+  for (const x of search) {
+    const inside = (await folderIn(deps, `reading the "${nameOf(x.f)}" folder`, acct, clean(x.f.id))).filter(isFolder);
+    const hit = inside.find((f) => squash(f.name) === me);
+    if (hit) return { ...base, clientFolder: hit, inMonth: nameOf(x.f), old: !asked && !isWanted(x), similar: [], kids: await folderIn(deps, "reading the client folder", acct, clean(hit.id)) };
+    for (const f of inside) { const n = squash(f.name); if (Math.min(n.length, me.length) >= 4 && (n.includes(me) || me.includes(n))) similar.push(`"${nameOf(f)}" in "${nameOf(x.f)}" (folder_id: ${clean(f.id)})`); }
+  }
+  return { ...base, clientFolder: null, inMonth: "", old: false, similar, kids: null };
+}
+// Things the person should see before saying go.
+function monthNotes(where) {
+  if (where.direct) return [];
+  const out = [];
+  if (where.old) out.push(`Check the month: this is an older month's folder. Right for changes to that batch. For a new batch, call again with month "${where.target.name.replace(/^\d+\.\s*/, "")}".`);
+  if (where.similar.length) out.push(`A folder with a similar name is already there: ${where.similar.slice(0, 5).join("; ")}. If that is this client, use its folder_id instead of making a new folder.`);
+  if (!where.clientFolder && where.odd.length) out.push(`Folders not read as a month: ${where.odd.slice(0, 10).join(", ")}.`);
+  return out;
+}
+const newPlace = (where) => `"${where.target.name}"${where.target.id ? "" : " (that month folder is missing, so it is made too)"}`;
 
 // ---------- any folder in the CLIENTS project (folder_id) or the folder of an old file (old_file_id) ----------
 
@@ -157,7 +204,7 @@ async function resolveDirect(deps, a) {
   }
   const folder = await insideClients(deps, acct, root, folderId);
   const kids = await folderIn(deps, "reading the folder", acct, folder.id);
-  return { where: { acct, project, months: [], clientFolder: folder, inMonth: "", newest: folder, kids, direct: true }, oldRef };
+  return { where: { acct, project, months: [], clientFolder: folder, inMonth: "", kids, direct: true }, oldRef };
 }
 
 // For each wanted file name, the existing same-name files or stacks in the client folder.
@@ -172,7 +219,7 @@ function matchesFor(kids, names) {
 
 const describe = (where) => where.direct ? `the folder "${nameOf(where.clientFolder)}" you pointed at` : where.clientFolder
   ? `found in "${where.inMonth}"`
-  : `not there yet; it would be made in "${nameOf(where.newest)}" (looked in: ${where.months.map(nameOf).join(", ")})`;
+  : `not there yet; it would be made in ${newPlace(where)} (looked in: ${where.months.map(nameOf).join(", ") || "no month folder found"})`;
 
 function parseFiles(raw) {
   if (!Array.isArray(raw) || !raw.length) return { error: "Give files: a list like [{name, size}] of the finished videos to upload (size in bytes)." };
@@ -211,7 +258,7 @@ export async function framePlan(deps, args) {
     const dir = await resolveDirect(deps, a);
     const where = dir ? dir.where : await locate(deps, client, a.month);
     if (!client) client = nameOf(where.clientFolder);
-    const lines = [`Frame.io plan for ${client} (read only, nothing changed):`, `${dir ? "Folder" : "Client folder"}: ${describe(where)}.`];
+    const lines = [`Frame.io plan for ${client} (read only, nothing changed):`, `${dir ? "Folder" : "Client folder"}: ${describe(where)}.`, ...monthNotes(where)];
     if (dir && dir.oldRef) lines.push(`The old ${dir.oldRef.type === "version_stack" ? "version stack" : "file"} ${dir.oldRef.name || ""} (${dir.oldRef.id}) is in the folder "${nameOf(where.clientFolder)}" (folder_id: ${clean(where.clientFolder.id)}). A new file uploaded there stacks on it.`);
     if (where.kids) {
       const files = where.kids.filter((k) => k && k.type === "file"), stacks = where.kids.filter((k) => k && k.type === "version_stack"), dirs = where.kids.filter(isFolder);
@@ -278,9 +325,10 @@ export async function frameUpload(deps, args) {
     const sizeLine = (f) => `${f.name} (${mb(f.size)})`;
     if (!go) {
       const lines = ["Frame.io upload plan (nothing is uploaded yet):", `Client: ${client}`,
-        tl.label ? `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)}` : `"${nameOf(where.newest)}" > ${client} (will be created)`} > ${trial.trials ? `"${TRIALS_FOLDER}"` : `"${TRIALS_FOLDER}" (will be created)`} > ${trial.sub ? `"${tl.label}"` : `"${tl.label}" (will be created)`}. Trial versions go there, next to the batch videos, never mixed in with them.`
+        tl.label ? `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)}` : `"${where.target.name}" > ${client} (will be created)`} > ${trial.trials ? `"${TRIALS_FOLDER}"` : `"${TRIALS_FOLDER}" (will be created)`} > ${trial.sub ? `"${tl.label}"` : `"${tl.label}" (will be created)`}. Trial versions go there, next to the batch videos, never mixed in with them.`
         : dir ? `Folder: "${nameOf(where.clientFolder)}" (${describe(where)}; folder_id: ${clean(where.clientFolder.id)})${dir.oldRef ? `. The new file stacks on the old ${dir.oldRef.type === "version_stack" ? "version stack" : "file"} ${dir.oldRef.name || ""} in that folder.` : ""}`
-        : `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${nameOf(where.newest)}" > ${client} (will be created: ${describe(where)})`}`,
+        : `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${where.target.name}" > ${client} (will be created: ${describe(where)})`}`,
+        ...monthNotes(where),
         `Files (${files.length}):`, ...files.map((f, i) => `${i + 1}. ${sizeLine(f)}`)];
       if (stack === "yes") lines.push(matches.length ? `Stacking: YES. The new file goes on top of the old one for: ${matches.map((m) => m.name).join(", ")}. The old ones stay underneath.` : "Stacking: YES, but nothing has the same name yet, so these are plain new files.");
       else if (stack === "no") lines.push(matches.length ? `Stacking: NO. These will be separate files next to the old ones with the same name: ${matches.map((m) => m.name).join(", ")}.` : "Stacking: NO (nothing has the same name anyway).");
@@ -295,10 +343,16 @@ export async function frameUpload(deps, args) {
     let folder = where.clientFolder;
     if (dir) steps.push(`used the folder "${nameOf(folder)}" you pointed at`);
     else if (!folder) {
-      const made = await ask(deps, `creating the client folder in "${nameOf(where.newest)}"`, "POST", `/accounts/${where.acct}/folders/${clean(where.newest.id)}/folders`, { data: { name: client } });
-      folder = (made.json && made.json.data) || {};
-      if (!clean(folder.id)) throw new Step(`Failed at creating the client folder: Frame.io answered ${made.status} but gave no folder. Check "${nameOf(where.newest)}" before trying again.`);
-      steps.push(`created the client folder in "${nameOf(where.newest)}"`);
+      const to = where.target;
+      let monthId = to.id;
+      if (!monthId) {
+        let yearId = to.yearId;
+        if (!yearId) { yearId = clean((await makeFolder(deps, where.acct, where.root, to.year, `creating the "${to.year}" folder`)).id); steps.push(`created the "${to.year}" folder`); }
+        monthId = clean((await makeFolder(deps, where.acct, yearId, to.name, `creating the "${to.name}" folder`)).id);
+        steps.push(`created the "${to.name}" folder`);
+      }
+      folder = await makeFolder(deps, where.acct, monthId, client, `creating the client folder in "${to.name}"`);
+      steps.push(`created the client folder in "${to.name}"`);
     } else steps.push(`used the existing client folder in "${where.inMonth}"`);
     let target = folder;
     if (tl.label) {

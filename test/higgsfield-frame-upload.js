@@ -22,6 +22,7 @@ function fake(over = {}) {
   return {
     log, tree, shares, files, stacks,
     allowed: async () => over.allowed !== false,
+    today: () => new Date(over.today || '2026-11-15T12:00:00Z'),
     now: () => (over.now ? over.now() : 1000),
     call: async (method, p, body) => {
       log.push(method + ' ' + p);
@@ -58,7 +59,7 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   assert(/found in "11\. November 2026"/.test(t) && /stack candidates\): reel-1\.mp4/.test(t) && t.includes('folder_id: ' + FOLD), t);
   assert.strictEqual(posts(d).length, 0);
   assert(/not there yet; it would be made in "11\. November 2026"/.test(await m.framePlan(fake(), { client: 'Client Z' })));
-  assert(/Failed: no month folder matching "march"/.test(await m.framePlan(fake(), { client: 'Client A', month: 'march' })));
+  assert(/Failed: "someday" is not a month/.test(await m.framePlan(fake(), { client: 'Client A', month: 'someday' })));
   assert(/found in "10\. October 2026"|not there yet; it would be made in "10\. October 2026"/.test(await m.framePlan(fake(), { client: 'Client A', month: '10' })));
 
   // gate: team link refused, nothing called
@@ -97,6 +98,37 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   d = fake();
   t = await m.frameUpload(d, { client: 'Client Z', files: [files[1]], go: true });
   assert.deepStrictEqual(posts(d), ['POST /accounts/acct/folders/m11/folders', 'POST /accounts/acct/folders/new-Client Z/files/local_upload'], t);
+  // the current month's folder is missing: it is made, the older month is never used for a new client folder
+  const DEC = '2026-12-21T17:00:00Z';
+  d = fake({ today: DEC });
+  t = await m.frameUpload(d, { client: 'Client Z', files: [files[1]] });
+  assert(/"12\. December 2026" > Client Z \(will be created/.test(t) && /month folder is missing, so it is made too/.test(t) && posts(d).length === 0, t);
+  t = await m.frameUpload(d, { client: 'Client Z', files: [files[1]], go: true });
+  assert.deepStrictEqual(posts(d), ['POST /accounts/acct/folders/y26/folders', 'POST /accounts/acct/folders/new-12. December 2026/folders', 'POST /accounts/acct/folders/new-Client Z/files/local_upload'], t);
+  // a second client the same month uses the folder just made
+  d.log.length = 0;
+  await m.frameUpload(d, { client: 'Client Y', files: [files[1]], go: true });
+  assert.deepStrictEqual(posts(d).slice(0, 1), ['POST /accounts/acct/folders/new-12. December 2026/folders']);
+  // a client whose newest folder is an older month: still used (tweaks), but the plan says so; naming the month starts the new one
+  t = await m.framePlan(fake({ today: DEC }), { client: 'Client A' });
+  assert(/found in "11\. November 2026"/.test(t) && /older month's folder/.test(t) && /month "December 2026"/.test(t), t);
+  assert(!/older month/.test(await m.framePlan(fake(), { client: 'Client A' })));
+  assert(!/older month/.test(await m.framePlan(fake({ today: DEC }), { client: 'Client A', month: 'November' })));
+  assert(/would be made in "12\. December 2026"/.test(await m.framePlan(fake({ today: DEC }), { client: 'Client A', month: 'December 2026' })));
+  // a month folder written another way is still that month; a folder that is no month is named
+  const y26 = [{ type: 'folder', id: 'm12', name: 'December' }, { type: 'folder', id: 'mx', name: 'Old stuff' }];
+  t = await m.framePlan(fake({ today: DEC, tree: { y26, m12: [{ type: 'folder', id: SUB, name: 'Dr. Client Zed' }] } }), { client: 'Client Zed' });
+  assert(/made in "December" \(looked in: December\)/.test(t) && /similar name is already there: "Dr\. Client Zed" in "December"/.test(t) && /not read as a month: Old stuff/.test(t), t);
+  // January: last year's folders are still searched, a new folder goes in the new year (made when missing)
+  const JAN = '2027-01-04T17:00:00Z';
+  assert(/found in "11\. November 2026"/.test(await m.framePlan(fake({ today: JAN }), { client: 'Client A' })));
+  assert(/made in "12\. December 2026"/.test(await m.framePlan(fake({ today: JAN }), { client: 'Client Z', month: '12' })));
+  assert(/made in "1\. January 2027"/.test(await m.framePlan(fake({ today: DEC }), { client: 'Client Z', month: 'January' })));
+  d = fake({ today: JAN });
+  await m.frameUpload(d, { client: 'Client Z', files: [files[1]], go: true });
+  assert.deepStrictEqual(posts(d).slice(0, 3), ['POST /accounts/acct/folders/root/folders', 'POST /accounts/acct/folders/new-2027/folders', 'POST /accounts/acct/folders/new-1. January 2027/folders']);
+  // the month turns over on Costa Rica time
+  assert(/made in "11\. November 2026"/.test(await m.framePlan(fake({ today: '2026-12-01T03:00:00Z' }), { client: 'Client Z' })));
   // two old files with the same name: stack yes is refused
   d = fake({ tree: { [FOLD]: [{ type: 'file', id: U1, name: 'reel-1.mp4' }, { type: 'file', id: U3, name: 'REEL-1.mp4' }] } });
   assert(/^Stopped: cannot stack/.test(await m.frameUpload(d, { client: 'Client A', files, stack: 'yes', go: true })));
