@@ -3452,6 +3452,7 @@
         .cal-tile-pic .cal-week-card-thumb > svg { width: 30px; height: 30px; }
         .cal-tile-pic .sv-pm-badge { box-sizing: border-box; max-width: calc(100% - 8px); left: 4px; bottom: 4px; }
         .cal-tile-lock { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; box-sizing: border-box; width: max-content; max-width: calc(100% - 4px); padding: 3px 5px; border-radius: 5px; background: var(--white); text-align: center; font-size: 0.62rem; line-height: 1.15; font-weight: 700; color: var(--text-secondary); pointer-events: none; }
+        .cal-tile-pic:has(> .cal-tile-lock) > :is(.cal-month-pill-thumb, .cal-week-card-thumb) > svg { display: none; }   /* no picture yet: the words say it */
         .cal-tile-side { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 7px 6px 4px 7px; }
         #calView .cal-tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: none; overflow: hidden; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.25; text-align: left; overflow-wrap: anywhere; cursor: inherit; }
         #calView .cal-tile :is(.cal-tile-name, .cal-tile-notes, .cal-fld-substatus-trigger, .cal-title-status-sq):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 5px; }
