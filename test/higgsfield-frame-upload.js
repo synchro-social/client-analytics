@@ -276,6 +276,20 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   d = fake({ shares: [{ id: 's1', asset_ids: [FOLD], short_url: 'https://next.frame.io/share/x/view/f1' }] });
   t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD, share: true });
   assert(/no short link/.test(t) && !/next\.frame\.io/.test(t), t);
+  // one file: a share of that file alone, asked for first, reused after, never the folder's
+  d = fake({ shares: [{ id: 's1', name: 'Client A delivery', asset_ids: [FOLD], short_url: 'https://f.io/old111' }] });
+  t = await m.frameFinish(d, { file_id: U1 });
+  assert(/no share for this one file yet/.test(t) && posts(d).length === 0, t);
+  t = await m.frameFinish(d, { file_id: U1, share: true });
+  assert(/this one file only\): https:\/\/f\.io\/abc123/.test(t) && !/old111/.test(t) && posts(d).length === 1, t);
+  d.shares.push({ id: 's2', name: `reel-1.mp4 (one file ${U1.toLowerCase()})`, asset_ids: [U1], short_url: 'https://f.io/one222' });
+  t = await m.frameFinish(d, { file_id: U1, share: true });
+  assert(/one222/.test(t) && posts(d).length === 1, t);
+  delete d.shares[1].asset_ids;
+  t = await m.frameFinish(d, { file_id: U1, share: true });
+  assert(/abc123/.test(t) && posts(d).length === 2, 'a share whose contents are unknown is not reused: ' + t);
+  d = fake({ parents: { y26: 'elsewhere' } });
+  assert(/not inside the CLIENTS project/.test(await m.frameFinish(d, { file_id: U1, share: true })) && posts(d).length === 0);
   assert(/not Client B/.test(await m.frameFinish(fake(), { client: 'Client B', folder_id: FOLD })));
 
 
