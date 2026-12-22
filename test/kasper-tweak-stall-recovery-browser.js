@@ -134,7 +134,8 @@ async function runEngine(type, origin) {
       const seen = [];
       for (let i = 0; i < 24; i++) { await sleep(500); seen.push((await partIssue(t))); }
       const calm = await t.page.evaluate(() => { const e = document.getElementById('svReviewStage').shadowRoot.querySelector('.cp-st'); return e && e.offsetWidth ? e.textContent.trim() : ''; });
-      expect(t.state.refused > 0, 'offline: the note was tried (' + t.state.refused + ')');
+      // The page waits for the connection before it sends (863), so no request has to leave the browser here.
+      expect(t.state.comments.length === 0, 'offline: the note has not gone out yet (' + t.state.comments.length + ')');
       expect(!(await notices(t)).length, 'offline: no dialog (' + JSON.stringify((await notices(t)).map(n => n.title)) + ')');
       expect(!seen.some(s => s.err || s.retry), 'offline: never "Not saved", never Try again (' + JSON.stringify(seen.find(s => s.err || s.retry) || {}) + ')');
       expect(/^Waiting for your connection\. It sends by itself\.$/.test(calm), 'offline: one calm line says it waits, not "Sent" (' + JSON.stringify(calm) + ')');
