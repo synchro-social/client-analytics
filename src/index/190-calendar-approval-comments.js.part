@@ -9,7 +9,7 @@ import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
   _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
-  _writeUiComponentHasWorkItem, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
+  _writeUiComponentHasWorkItem, _writeUiConnectionBack, _writeUiOnlineFirst, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
   _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus, _calYtTitleOf, _calTitleCardEligible
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -42,7 +42,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import {
   _calForgetUnsent,
-  _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
+  _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
@@ -1234,6 +1234,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const keepStatus = !!(opts && opts.keepStatus);
         const initialPost = calState.posts.find(p => p.id === pid);
         if (!initialPost) return;
+        const slugAtStart = calClientSlug(calState.client), hereStill = () => calClientSlug(calState.client) === slugAtStart;
         const key = pid + '|' + comp;
         const rawDraft = String(_calReviewState.drafts[key] || '');
         const body = rawDraft.trim();
@@ -1416,8 +1417,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         round: newComment.round,
                         repairEdits: Object.assign({}, repairEdits),
                         reserveStatusIntent: keepStatus ? null : { status: post[comp + '_status'] },
+                        waitOnline: _isClientLink ? false : hereStill,   // a client's request has its own waiting line (185)
                         deferLegacyUntilSourceSave: true
                     });
+                if (!_isClientLink && !(acknowledgement && acknowledgement.native_committed)) await _writeUiOnlineFirst(hereStill).catch(error => { if (hereStill()) throw error; });
                 const deferredLegacyComment =
                     !!(acknowledgement && acknowledgement.deferred_until_source_save);
                 deferredLegacyAttempt = deferredLegacyComment;
@@ -1458,6 +1461,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         _writeUiLegacyPinnedSourceTransport('calendar', deferredLegacyOutboxIds);
                 }
 
+                // Behind another save of this card the request keeps its own words: that save, ending on another client, parks what is left without them.
+                while (_calSaveInFlight[pid]) await _calSaveInFlight[pid];
                 const pending = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
                 _writeUiMergeCommittedBatch(pending, committedBatch);
                 /* Skip this save's own status push ONLY for a part with no work item.
@@ -1470,6 +1475,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                    OPEN_REPAIRS 429. A linked part now always pushes its status to the
                    gateway, which either moves the work item or refuses out loud. */
                 if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _calNoLinearPush.add(pid + '|' + comp);
+                /* Another client was opened meanwhile. Saved from here this card would be written under that one, as a blank
+                   card. It is kept for its own client, said out loud, and saved when that client is open again. */
+                if (!_isClientLink && _calParkRequestIfAway(slugAtStart, pid, {
+                    comp, comment: newComment, serverId: String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || ''),
+                    was: previousFields[comp + '_status'], statusKeys: Object.keys(repairEdits).filter(k => !/_tweaks$/.test(k))
+                })) return { state: 'parked' };
                 await _calFlushCardSave(pid);
                 return {
                     state: 'saved',
@@ -1481,6 +1492,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             }
         )).then(async outcome => {
             _calReviewState.saving[key] = false;
+            if (outcome && outcome.state === 'parked') { if (deferredLegacyOutboxIds.length) _writeUiScheduleDeferredLegacyTweak('calendar'); return; }
             const current = calState.posts.find(p => p.id === pid)
                 || (action && action.post)
                 || initialPost;
@@ -2457,16 +2469,22 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         for (const until = Date.now() + 10000; !_calCurrentAuthorId() && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 100));
         return entry.owner === _noteOutboxOwner();
     }
+    /* With no internet a note waits for it (120, _writeUiConnectionBack). Not a client's message on the Review page: it
+       would hold back their Approve, which has its own waiting line and goes by itself (185). */
+    function _noteOutboxWaits(entry) { return !(_isClientLink && entry && entry.kind === 'review-comment'); }
     /* Tries that fail on the way (no connection, a server error) are repeated with the same id; a refusal is not.
        Null: stopped with nothing decided, so the entry stays as it is and goes on when its thread is next open. */
     async function _noteOutboxTry(entry, send) {
-        for (const wait of [800, 2500, 6000, 0]) {
+        const waits = [800, 2500, 6000, 0], from = Date.now();
+        for (let i = 0; i < waits.length; i++) {
+            const wait = waits[i];
             if (!await _noteOutboxWriterHere(entry)) return null;
             try { return await send(); }
             catch (error) {
                 const status = Number(error && error.status || 0);
                 const again = error && !error.noRetry && error.code !== 'write_gate_closed' && (!status || status === 408 || status === 429 || status >= 500);
-                if (!again || !wait) throw error;
+                if (again && Date.now() - from < 30 * 60 * 1000 && await _writeUiConnectionBack('kept')) { i = -1; continue; }   // offline: wait, then all tries again
+                if (!again || !wait || navigator.onLine === false) throw error;   // still offline: waited long enough
                 await new Promise(resolve => setTimeout(resolve, wait));
             }
         }
@@ -2528,6 +2546,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             _outboxError: e.error || ''
         };
     }
+    /* The client asked for a change from the notes and it is on its way: the post as every label should read it now, that
+       part in "Changes in progress", and not "Ready for your review" until the server answers. Drawing only. */
+    function _calClientAsked(post) {
+        if (!_isClientLink || !_noteOutboxLive.size || !post || svTrialRouted(post)) return post;
+        const asked = _noteOutboxFor(post.id, e => e.is_tweak && !e.parent_id && _noteOutboxLive.has(e.id)
+            && _calNormStatus(post[(e.comp || 'video') + '_status'] || '') === 'Client Approval');
+        return asked.length ? Object.assign({}, post, ...asked.map(e => ({ [(e.comp || 'video') + '_status']: 'Tweaks Needed' }))) : post;
+    }
+    function _calClientAskedPaint(pid) {
+        if (!_isClientLink) return;
+        if (calState.view === 'month' || calState.view === 'week') _calRenderBody({ preserveScroll: true });
+        else _calUpdateCardStatusDisplay(pid);
+    }
     function _noteOutboxInList(post, id) {
         if (!post || !id) return false;
         const saved = (_noteOutboxGet(id) || {}).server_id;   // the thread as read again has it under the server's own id
@@ -2540,6 +2571,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        Retry and Discard. */
     function _noteOutboxStatusHtml(c) {
         if (!c || !c._outbox || c._outbox === 'sent') return '';
+        if (c._outbox === 'sending' && !c._outboxRequest && navigator.onLine === false && _noteOutboxWaits(_noteOutboxGet(c.id))) return `<div class="sv-note-outbox is-sending" role="status"><span>Waiting for your connection. It sends by itself.</span></div>`;
         // Round 7 (staff): a spinner, never the word "Sending…" (owner, 2026-10-24).
         if (c._outbox === 'sending' && svBusyOn()) return `<div class="sv-note-outbox is-sending">${svSpinHtml('Sending')}</div>`;
         if (c._outbox === 'sending') return `<div class="sv-note-outbox is-sending" role="status"><span class="sv-note-outbox-dot" aria-hidden="true"></span>Sending…</div>`;
@@ -2638,7 +2670,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         await _calWaitNotesLoaded(pid, entry);
                         if (!await _noteOutboxWriterHere(entry)) { ok = null; break; }
                         ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
-                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true
+                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true, waitOnline: _noteOutboxWaits(entry)
                         });
                         if (ok !== null || entry.surface !== 'msg') break;
                         if (go === 2 || !document.getElementById('msgPage')) {
@@ -2701,6 +2733,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (e.surface === 'msg' && typeof window._msgSendQueued === 'function') { window._msgSendQueued(id); return; }
         _noteOutboxSend(id);
     }
+    // The line under a waiting note follows the connection.
+    if (typeof window !== 'undefined' && window.addEventListener) ['offline', 'online'].forEach(type => window.addEventListener(type, () => {
+        new Set(Array.from(_noteOutboxLive, id => (_noteOutboxGet(id) || {}).pid).filter(Boolean)).forEach(_noteOutboxRepaint);
+    }));
     // A held client change request is re-sent by the client send queue (185).
     function _noteOutboxRetryRequest() { _calCrqResend(); }
     function _noteOutboxDiscard(id) {
@@ -4241,7 +4277,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (parentId) { delete _calReplyDrafts[parentId]; _calReplyDraftsPersist(pid); }
         else { _calRootDraft = ''; _calRootDraftRestored = ''; _calNoteDraftSet(pid, ''); }
         _calReplyTarget = null;
-        _noteOutboxSend(entry.id);
+        const sent = _noteOutboxSend(entry.id);
+        if (isTweak) { _calClientAskedPaint(pid); sent.finally(() => _calClientAskedPaint(pid)); }
         if (_calOpenCommentsPid === pid) {
             _calRenderCommentsModal();
             setTimeout(() => {
@@ -4372,6 +4409,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     post, component: comp, comment: msg, parentId: msg.parent_id,
                     audience: _calMsgAudience(rootMsg), isTweak: isRoot && _calMsgIsTweak(msg),
                     round: rootMsg && Number.isInteger(rootMsg.round) ? rootMsg.round : null,
+                    waitOnline: o.background && o.waitOnline ? 'kept' : false,   // kept in this browser (the note outbox)
                     canonicalUnlinked
                 });
                 committedBatch = {};
@@ -5019,7 +5057,7 @@ export {
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
+  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,

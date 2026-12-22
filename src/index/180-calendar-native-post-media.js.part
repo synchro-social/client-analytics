@@ -56,7 +56,7 @@ import {
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calOnFieldBlur, _calOnFieldInput
 } from './170-calendar-links-status.js';
-import { _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn } from './190-calendar-approval-comments.js';
+import { _calClientAsked, _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn } from './190-calendar-approval-comments.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
@@ -4081,7 +4081,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
-            const ok = _calClientMustOk(p);
+            const ok = _calClientMustOk(_calClientAsked(p));
             return `<span class="cal-status cal-status-${ok ? 'client-approval' : 'in-progress'}">${ok ? 'Needs your OK' : 'In progress'}</span>`;
         }
         const cls = 'cal-status-' + s.toLowerCase().replace(/\s+/g, '-');

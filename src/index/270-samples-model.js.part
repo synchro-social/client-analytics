@@ -42,7 +42,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import {
   _SXR_ROLLBACK_FIELDS, _sxrApprovalBadgeCount, _sxrAwaitCardSave, _sxrCommentsBtnHtml, _sxrFlushAllPending,
-  _sxrFlushCardSave, _sxrIsBusy, _sxrIsClientReady, _sxrMarkKasperSeen, _sxrMarkLocalStatus,
+  _sxrCommentsFor, _sxrSetCommentsFor, _sxrFlushCardSave, _sxrIsBusy, _sxrIsClientReady, _sxrMarkKasperSeen, _sxrMarkLocalStatus,
   _sxrMergeServerRows, _sxrOnFieldBlur, _sxrOnFieldInput, _sxrPostsEqualForRender,
   _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
   _sxrSetPendingBackgroundRender, _sxrUpdateReviewBadge
@@ -1681,7 +1681,25 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
      * engine, which does. */
     const _sxrParkedEdits = Object.create(null);
     const SXR_PARKED_EDIT_MAX_CARDS = 50;
-    function _sxrParkEditsForClient(slug, pid) {
+    /* A change request whose save is about to write its card (`note`: comp, comment, the status the part had, the edits
+       that carry the new one). When another client was opened meanwhile, or this one again but its cards are not in yet,
+       it is parked and true comes back: saved from here it would be written as a blank card. When the card was only
+       loaded again without the note (away and back within a second), the note goes back into its thread first. */
+    function _sxrParkRequestIfAway(slug, pid, note) {
+        const here = sxrClientSlug(sxrState.client) === String(slug || '');
+        const shown = here && sxrState.posts.find(p => p && p.id === pid);
+        if (shown) { _sxrNoteBackOnCard(shown, note); return false; }
+        _sxrParkEditsForClient(slug, pid, Object.assign({ quiet: here }, note));
+        return true;
+    }
+    // The save sends the thread as the card on screen holds it.
+    function _sxrNoteBackOnCard(shown, note) {
+        const list = _sxrCommentsFor(shown, note.comp).slice(), id = note.comment.id;
+        if (list.some(c => c && (c.id === id || c.native_comment_id === id || (note.serverId && c.id === note.serverId)))) return;
+        list.push(note.comment);
+        _sxrSetCommentsFor(shown, note.comp, list);
+    }
+    function _sxrParkEditsForClient(slug, pid, note) {
         const edits = _sxrPendingEdits[pid];
         delete _sxrPendingEdits[pid];
         const key = String(slug || '');
@@ -1712,6 +1730,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const previous = forClient[pid];
         forClient[pid] = {
             principal: _writeUiPrincipalKey(),
+            notes: (previous && previous.notes || []).concat(note ? [note] : []),
             edits: Object.assign({}, previous && previous.edits, edits)
         };
         _writeUiQueueDiagnostic('sxr', 'queued_edit_parked_off_client',
@@ -1720,6 +1739,11 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
            nowhere else: it does not survive a reload, and promising that it
            "saves itself" would be a promise a page refresh breaks (Codex P1,
            fifth pass). So it says what is true and what to do about it. */
+        if (note) {
+            if (!note.quiet) showNotify('Your change request is not on the card yet',
+                'Another client was opened before it was saved. Open ' + key + ' again in this tab and it saves by itself. Do that before you reload this page.');
+            return;
+        }
         showNotify('That edit is not saved yet',
             'A change you typed could not be saved while the client changed, so nothing was written to the wrong one. Open ' + key + ' again in this tab and it will save. If you reload first, retype it.');
     }
@@ -1780,6 +1804,15 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                as typing does; statuses stay with the save, which rolls them back on failure. */
             const shown = (sxrState.posts || []).find(post => post && post.id === pid);
             if (shown) {
+                (entry.notes || []).forEach(note => {
+                    _sxrNoteBackOnCard(shown, note);
+                    /* Somebody moved a part with no work item on meanwhile (the client approved it): the note is saved,
+                       their status stays. A part with a work item is checked against it by the save itself. */
+                    const edits = _sxrPendingEdits[pid], now = String(shown[note.comp + '_status'] || '');
+                    if (!note.was || now === note.was || !((note.comp + '_status') in edits) || (edits._writeUiCompanionRepairs || []).some(c => c && c.component === note.comp)) return;
+                    note.statusKeys.forEach(k => { delete edits[k]; });
+                    showNotify('Your note is on the card', 'The status changed while you were on another client, so it stays at ' + now + '.');
+                });
                 Object.keys(_sxrPendingEdits[pid]).forEach(k => {
                     if (k.charAt(0) !== '_' && _SXR_ROLLBACK_FIELDS.indexOf(k) < 0) shown[k] = _sxrPendingEdits[pid][k];
                 });
@@ -3178,7 +3211,7 @@ export {
   _sxrCacheWrite, _sxrClearStaleApprovals, _sxrClientCompPillsHtml, _sxrDeriveThumbInfo,
   _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrFollowClientId, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
   _sxrLastNetworkLoadAt, _sxrLinkFieldHtml, _sxrLoadPrefs, _sxrLoaderHtml, _sxrMigrateShape,
-  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrPendingEdits,
+  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits,
   _sxrAssertSavingOn, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
   _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason, _sxrSaveInFlight,
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
