@@ -55,7 +55,7 @@ import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialClientAsk, svTrialClientName, svTrialClientWords, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { CLIENT_SCRAP_ICON, _calClientScrapOffered } from './197-client-scrap.js';
@@ -2557,7 +2557,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         await _calWaitNotesLoaded(pid, entry);
                         if (!await _noteOutboxWriterHere(entry)) { ok = null; break; }
                         ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
-                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, named: entry.named || '', background: true
+                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, named: entry.named || '', seen: entry.seen || null, background: true
                         });
                         if (ok !== null || entry.surface !== 'msg') break;
                         if (go === 2 || !document.getElementById('msgPage')) {
@@ -4141,7 +4141,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             audience: parentId ? undefined : (role === 'client' ? 'client' : _calComposeAudience),
             is_tweak: isTweak, round: isTweak ? _calNextTweakRound(post, comp) : undefined,
             // A client's change on a trial card: the version it is filed under (189), never shown to them.
-            named: isTweak ? svTrialClientName(post, comp) : '',
+            named: isTweak ? svTrialClientName(post, comp) : '', seen: isTweak ? svTrialClientSeen(post, comp) : null,
             created_at: now, at: Date.now(), state: 'sending'
         });
         // The words are safe in the outbox now: the box is free for the next note.
@@ -4299,7 +4299,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         }
         // A trial card's version takes the change itself (189). The team has the words by now, whatever it says.
         const asked = isRoot && role === 'client' && msg.is_tweak && !_calReviewBlockReason(post, comp, 'Tweaks Needed')
-            && await svTrialClientAsk(calState.posts.find(p => p.id === pid) || post, comp, body, msg.id);
+            && await svTrialClientAsk(calState.posts.find(p => p.id === pid) || post, comp, body, msg.id, o.seen, msg.created_at);
         /* The thread as it is NOW, not the copy taken before the send (session Trialchange, OPEN_REPAIRS 634).
            `arr` was copied before the awaits above (the route check and the gateway send). Two notes sent close
            together each held their own copy, and the one answered last wrote its copy back over the other: the

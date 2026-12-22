@@ -271,6 +271,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _isClientLink && _trlPartOf(comp) && svTrialRouted(post) && _trlClientEntry(post).cards[post.id];
         return shape ? svTrialNoteName(shape.card_letter || 'A', _trlPartOf(comp)) : '';
     }
+    // The version, and the number of that part of it, which the client was looking at as they asked: kept with the note, so
+    // one sent late never marks a newer cut as changed. null on any other card, or before the list was read.
+    function svTrialClientSeen(post, comp) {
+        const part = _trlPartOf(comp), shape = _isClientLink && part && svTrialRouted(post) && _trlClientEntry(post).cards[post.id];
+        const letter = (shape && shape.card_letter) || 'A', v = shape && (shape.versions || []).find(x => x.letter === letter);
+        return v && v.revs && Number.isInteger(v.revs[part]) ? { letter, rev: v.revs[part] } : null;
+    }
     // A note as the client reads it. Names stay where they are shown versions: older trials, or more than one to answer.
     function svTrialClientWords(post, note) {
         const text = String((note && note.body) || ''), hit = TRL_NAMED.exec(text);
@@ -283,15 +290,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        card the version holds the status, so the change is asked of it, under the note's own id: asked again, it lands once.
        True when the version has it. A refusal (scheduled by now, the test is over) leaves the words with the team as a
        note. A line that stays lost is thrown, and the box keeps the note to send again. */
-    async function svTrialClientAsk(post, comp, text, id) {
+    async function svTrialClientAsk(post, comp, text, id, seen, at) {
         const slug = _trlSlug(post.client || calState.client);
         if (!_isClientLink || !_trlPartOf(comp) || !svTrialVersionsV2On(slug)) return false;
         if (!_trlClientEntry(post).read) await Promise.race([svTrialClientList(slug).catch(() => {}), new Promise(r => setTimeout(r, TRL_SCRAP_WAIT_MS))]);
         const shape = svTrialRouted(post) && _trlClientEntry(post).cards[post.id];
         if (!shape || shape.scheduled) return false;
+        const part = _trlPartOf(comp), letter = (seen && seen.letter) || shape.card_letter || 'A';
+        // Asked before the list was read and sent much later: only when nothing on the version moved since.
+        const own = (shape.versions || []).find(v => v.letter === letter);
+        if (!seen && own && Date.now() - Date.parse(at) > 300000 && Date.parse(own.updated_at) > Date.parse(at)) return false;
         for (let tries = 0; ; tries++) {
             try {
-                const json = await svTrialCall({ action: 'answer', client: slug, post_id: post.id, stage: 'client', kind: 'change', letter: shape.card_letter || 'A', part: _trlPartOf(comp), note: text, request_id: id });
+                const json = await svTrialCall({ action: 'answer', client: slug, post_id: post.id, stage: 'client', kind: 'change', letter, part, note: text, request_id: id, expected_revision: seen ? { part, rev: seen.rev } : undefined });
                 const review = svAreaApi('reviewstage');
                 if (review) review.trialTook(slug, post.id, json); else svTrialTakeCard(slug, post.id, json);
                 post[comp + '_status'] = 'Tweaks Needed'; post.status = computeOverallStatus(post);
@@ -4041,7 +4052,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
-  svTrialClientAsk, svTrialClientName, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
+  svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml

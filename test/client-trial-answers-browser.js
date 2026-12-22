@@ -234,6 +234,36 @@ for (const kind of ['approve', 'change']) parts['a reload while the line is down
   ok(await stepOf(C, 'caption') === (kind === 'approve' ? 'ok' : 'chg'), 'and stays');
   if (kind === 'change') ok(notes(C, 'rs1', 'caption').filter(t => /Shorter, please/.test(t)).length === 1, 'the team has the words once'); clean(ok, C);
 };
+// The Sheet and Month do not load the review page's code by themselves: an answer kept on the last visit goes all the same.
+for (const kind of ['approve', 'change']) for (const view of ['organizer', 'month']) parts['kept, and the next visit opens on ' + view + ', ' + kind] = async (ok, go) => {
+  const C = await go({ trials: { rs1: { letters: 'AB' } } });
+  C.hook = b => (b.action === 'answer' ? { drop: true } : null);
+  if (kind === 'approve') await approve(C, 'graphic'); else await change(C, 'graphic', 'Shorter, please.');
+  await C.until(() => answers(C).length > 0); await sleep(300); await C.shut();
+  C.hook = null; await C.go(view);
+  const want = kind === 'approve' ? 'Approved' : 'Tweaks Needed';
+  ok(await C.until(() => C.part('rs1', 'thumbnail') === want, 20000), 'it lands (' + place(C, 'rs1') + ')'); await sleep(900);
+  ok(C.card('rs1').graphic_status === want && new Set(answers(C).map(b => b.request_id)).size === 1, 'once, and the card says the same'); clean(ok, C);
+};
+for (const how of ['the answer was lost', 'the line was down', 'the line was down, then a reload']) for (const k of KEYS) parts['change my mind on the ' + k + ' while the OK is on its way: ' + how] = async (ok, go) => {
+  const C = await go({ trials: { rs1: { letters: 'AB' } } });
+  let down = true;
+  C.hook = b => (b.action !== 'answer' || !down ? null : /lost/.test(how) ? (down = false, { lose: true }) : { drop: true });
+  await approve(C, k); await C.until(() => answers(C).length > 0); await sleep(1500);   // the page has moved on to the next part by itself
+  await mind(C, k, 'On second thought, brighter.');
+  if (/reload/.test(how)) await C.go('review');
+  down = false;
+  ok(await C.until(() => C.part('rs1', PART[k]) === 'Tweaks Needed', 40000), 'the version has the change (' + place(C, 'rs1') + ')'); await sleep(2500);
+  ok(C.part('rs1', PART[k]) === 'Tweaks Needed' && C.card('rs1')[k + '_status'] === 'Tweaks Needed' && await stepOf(C, k) === 'chg', 'and the old OK never comes after it');
+  ok(notes(C, 'rs1', k).filter(t => /On second thought/.test(t)).length === 1, 'the team has the words once'); clean(ok, C);
+};
+parts['a change refused for a reason this page does not know'] = async (ok, go) => {
+  const C = await go({ trials: { rs1: { letters: 'AB' } } });
+  C.hook = b => (b.action === 'answer' ? { status: 422, error: 'fixture_new_reason' } : null);
+  await change(C, 'graphic', 'Shorter, please.');
+  ok(await C.until(() => answers(C).length > 0 && C.page.evaluate(() => !/"rs1"/.test(localStorage.getItem('syncview_trv_pending_v1') || '')), 6000), 'it is not sent again and again');
+  ok(notes(C, 'rs1', 'graphic').some(t => /Shorter, please/.test(t)), 'and the team has the words'); clean(ok, C);
+};
 for (const kind of ['approve', 'change']) for (const k of ['video', 'graphic', 'caption']) parts['a press before the list of trials was read, ' + kind + ' ' + k] = async (ok, go) => {
   const C = await go({ view: '', trials: { rs1: { letters: 'AB' } } });
   C.hook = b => (b.action === 'list' && C.calls.filter(x => x.action === 'list').length < 3 ? { wait: 3500 } : null);
@@ -478,6 +508,14 @@ for (const closed of [false, true]) parts['from the Notes box, ' + (closed ? 'cl
   if (await again.count()) await again.click();
   ok(await C.until(() => C.part('rs1', 'thumbnail') === 'Tweaks Needed', 15000), 'and sends them (' + place(C, 'rs1') + ')'); await sleep(1200);
   ok(notes(C, 'rs1', 'graphic').join(' ; ') === 'Version A, thumbnail: Bluer, please.' && new Set(answers(C).map(b => b.request_id)).size === 1, 'one change, once with the team (' + notes(C, 'rs1', 'graphic').join(' ; ') + ')'); clean(ok, C);
+};
+parts['from the Notes box, sent late, after a new cut'] = async (ok, go) => {
+  const C = await go({ view: 'month', trials: { rs1: { letters: 'AB' } } });
+  C.hook = b => (b.action === 'answer' ? { drop: true } : null);
+  await say(C, 'graphic', 'Bluer, please.'); await C.until(() => answers(C).length > 0);
+  renew(C, 'rs1', 'graphic'); C.hook = null;
+  ok(await C.until(() => notes(C, 'rs1', 'graphic').some(t => /Bluer, please/.test(t)), 30000), 'the team has the words'); await sleep(900);
+  ok(C.part('rs1', 'thumbnail') === 'Client Approval' && C.card('rs1').graphic_status === 'Client Approval', 'and the new cut still asks (' + place(C, 'rs1') + ')'); clean(ok, C);
 };
 parts['from the Notes box, before the list of trials was read'] = async (ok, go) => {
   const C = await go({ view: '', trials: { rs1: { letters: 'AB' } } });

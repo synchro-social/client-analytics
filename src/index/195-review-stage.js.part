@@ -20,7 +20,7 @@ import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-cale
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { _trvTook, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
-import { svTrialClientCanReopen, svTrialClientChange, svTrialClientEdited, svTrialClientSending, svTrialClientState } from './194-review-trial-client.js';
+import { svTrialClientCanReopen, svTrialClientChange, svTrialClientEdited, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -5348,6 +5348,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // A trial card's change keeps the version it was asked on: it may leave after a look at another one.
         q.push(Object.assign({ id: 'cq' + Date.now() + '_' + q.length, body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' }, nc ? { nc: true } : {}));
         _rsCpQSave(m.id + '|' + k, q);
+        if (R.mode === 'client') svTrialClientTakeBack(m.post, k);
         if (!q.busy) _rsCpDrain(m, k);
         _rsPersistCur();
         _rsRender({ force: true });
@@ -6247,4 +6248,4 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const again = () => { if (R.host && !R.host.hidden && R.mode === 'kasper' && R.kparts && (R.l2 || svRsKasperLayout2On())) _rsKasperDraw(R.kparts); };
         if (mq.addEventListener) mq.addEventListener('change', again); else if (mq.addListener) mq.addListener(again);
     } catch (e) {}
-    svAreaRegister('reviewstage', { trialsTab: svRsTrialsTab, trialTook: _trvTook, cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });
+    svAreaRegister('reviewstage', { trialsTab: svRsTrialsTab, trialTook: _trvTook, trialResume: svTrialClientResume, cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });

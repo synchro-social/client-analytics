@@ -205,6 +205,49 @@ parts['the phone puts the page away right after the press'] = async (ok, go) => 
   ok(await C.until(() => C.na('rs1') && !C.models.rs1.enabled, 1200), 'the scrap goes at once');
   ok(await C.until(() => C.page.evaluate(() => localStorage.getItem('sv-client-scraps-v1') === '{}'), 9000) && C.na('rs1') && C.notes('rs1').length === 1 && ids(C) === 1, 'and the page that lives on finishes it, once');
 };
+// The page goes away in the same moment as the yes: only what is sent then can still ask the server.
+const gone = C => C.page.evaluate(() => {
+  document.getElementById('confirmYes').click();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+});
+// The save's own rule (calendar-upsert): a card changed after the copy the page names is not written over.
+const guard = C => C.ctx.route('**/functions/v1/calendar-upsert', route => {
+  let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+  const row = b.post && C.card(b.post.id), base = String(b.comments_base_at || '');
+  (C.saves || (C.saves = [])).push(b);
+  if (!row || !base || !(String(row.updated_at) > base) || !Object.keys(b.post).some(k => /_status$/.test(k) && b.post[k] !== row[k])) return route.fallback();
+  return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"conflict":true,"error":"Not saved: someone else updated this card."}' });
+});
+const team = (C, word) => { const c = C.card('rs1'); ['video', 'graphic', 'caption'].forEach(k => { c[k + '_status'] = word; }); c.status = word; c.updated_at = new Date(Date.now() + 1000).toISOString(); };
+parts['no trial, the team scheduled it while the client was deciding'] = async (ok, go) => {
+  const C = await go({ view: 'organizer', trials: { rs3: { letters: 'AB' } } }); await guard(C);
+  await press.organizer(C); await sleep(500); team(C, 'Scheduled'); await gone(C); await sleep(1500);
+  ok((C.saves || []).length > 0 && C.saves.every(b => b.comments_base_at), 'the save says which copy of the card it means');
+  ok(C.card('rs1').video_status === 'Scheduled' && C.card('rs1').caption_status === 'Scheduled', 'the card stays scheduled');
+  ok(await C.until(async () => /not scrapped/.test(((await C.box()) || {}).title || '')), 'and the client is told');
+};
+parts['no trial, closed with older notes on the card'] = async (ok, go) => {
+  const old = { id: 'old-note-1', parent_id: '', author: 'Client', role: 'client', body: 'An older note.', created_at: '2026-01-02T03:04:05.000Z', updated_at: '2026-01-02T03:04:05.000Z' };
+  const C = await go({ view: 'organizer', trials: { rs3: { letters: 'AB' } }, prep: (s, card) => { card('rs1').video_tweaks = JSON.stringify([old]); } }); await guard(C);
+  await press.organizer(C); await sleep(500); await gone(C);
+  ok(await C.until(() => C.na('rs1')), 'the clip is scrapped');
+  ok(C.saves[0].comments_base_at && /old-note-1/.test(C.saves[0].post.video_tweaks) && /scrapped this clip/.test(C.saves[0].post.video_tweaks), 'the older note goes along, so the server keeps it');
+};
+for (const closed of [false, true]) parts['the team brings the card back, ' + (closed ? 'after the page closed on it' : 'with the note still owed')] = async (ok, go) => {
+  const C = watch(await go({ view: 'organizer', trials: { rs1: { letters: 'ABC' } } }));
+  let on = !closed;
+  await C.ctx.route('**/functions/v1/production-write', route => (on && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"fixture_refused"}' }) : route.fallback()));
+  await press.organizer(C); await yes(C);
+  if (!closed) await C.until(async () => /Clip scrapped/.test(await C.toast()));
+  await C.shut(); on = false;
+  ok(await C.until(() => C.na('rs1')), 'the clip was scrapped');
+  await sleep(500); team(C, 'Client Approval'); C.models.rs1.enabled = true;
+  await C.go('organizer');
+  ok(await C.until(() => C.page.evaluate(() => localStorage.getItem('sv-client-scraps-v1') === '{}'), 9000), 'the next visit lets it go');
+  await sleep(600);
+  ok(C.card('rs1').video_status === 'Client Approval' && await shown(C, 'rs1'), 'and the card stays on the calendar (' + C.card('rs1').video_status + ')');
+};
 parts['closed trial, then the note is refused'] = async (ok, go) => {
   const C = watch(await go({ view: 'organizer', trials: { rs1: { letters: 'ABC' } } }));
   let on = true;

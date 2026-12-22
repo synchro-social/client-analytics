@@ -42,11 +42,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const CLIENT_SCRAP_PARTS = ['video', 'graphic', 'caption'];
     const CLIENT_SCRAP_CHANGED = 'It was scheduled, posted or changed in the meantime. Please message your team.';
 
-    /* The scraps written down in this browser: "slug|post id" -> { pid, at, on, note, seen, state, landed, tries }.
+    /* The scraps written down in this browser: "slug|post id" -> { pid, at, on, note, seen, state, landed, left, tries }.
        state 'going': on its way. 'failed': the server said no; only the note is kept, so pressing again never leaves a
-       second one. landed: the trial function already scrapped the card, only the note and the row are still owed. */
+       second one. landed: the trial function already scrapped the card, only the note and the row are still owed.
+       left: the page closed on it and its row save went alone, meant for the card as last changed at that moment. */
     let _cscKept = null, _cscNoStore = false;   // _cscNoStore: this browser would not keep it, so the page's own copy is all there is
     const _cscBusy = new Set(), _cscSaid = new Set(), _cscLeft = new Set();
+    const _cscBase = new Map();   // pid -> the row as this page last read it, with its notes and the moment of its last change
     let _cscTimer = 0, _cscStep = 0;
     const _cscKey = pid => { try { return calClientSlug(calState.client) + '|' + pid; } catch (e) { return '|' + pid; } };
     const _cscPost = pid => (calState.posts || []).find(p => p.id === pid);
@@ -99,6 +101,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = _cscPost(pid);
         if (!_calClientScrapOffered(post)) { _cscNotNow(pid); return; }
         const n = svTrialLiveCount(post);
+        // Read while they decide, so a page closed right after the yes can still say which copy of the card it means.
+        _cscBase.delete(pid);
+        _cscRow(pid).then(row => { if (row && _cscSeen(row) === _cscSeen(post)) _cscKeepBase(row); }).catch(() => {});
         showConfirm('Scrap this clip?',
             (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, thumbnail and caption')
                 + ' will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
@@ -133,7 +138,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _cscOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
     // The post as the server holds it now, never this page's copy: scheduled since, the client's page may not know yet.
     async function _cscRow(pid) {
-        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=id,video_status,graphic_status,caption_status,asset_url,caption&client=eq.'
+        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=id,video_status,graphic_status,caption_status,asset_url,caption,updated_at,video_tweaks,graphic_tweaks&client=eq.'
             + encodeURIComponent(calClientSlug(calState.client)) + '&id=eq.' + encodeURIComponent(pid) + '&limit=2',
             { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
         if (!resp.ok) {
@@ -142,6 +147,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return _cscPost(pid) || null;   // this read is not allowed: the page's own copy, and the saves still ask the server
         }
         return ((await resp.json()) || []).find(r => r && String(r.id) === String(pid)) || null;
+    }
+    const _cscKeepBase = row => { if (row.updated_at) _cscBase.set(String(row.id), row); };
+    // The notes on that row, every one of them, or null when they cannot all be sent back as they are.
+    function _cscNotes(row, on) {
+        let list = [];
+        try { list = JSON.parse(String(row[on + '_tweaks'] || '').trim() || '[]'); } catch (e) { return null; }
+        return Array.isArray(list) && list.every(n => n && n.id) ? list : null;
     }
     // An answer the client gave on this card a moment ago is saved first; one that hangs counts as a lost connection.
     async function _cscTurn(pid) {
@@ -194,12 +206,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try {
             if (_cscOffline()) throw Object.assign(new Error('offline'), { transient: true });
             await _cscTurn(pid);
+            const row = await _cscRow(pid);
+            // Scrapped on an earlier try, and the team brought the card back since: that is theirs to say.
+            if (rec.landed && !(row && _cscIn(row))) return _cscForget(key);
             if (!rec.landed) {
-                const row = await _cscRow(pid);
-                if (!row || _cscOut(row) || (Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS && !_cscIn(row) && _cscSeen(row) !== rec.seen)) throw _cscNo(CLIENT_SCRAP_CHANGED);
+                if (!row || _cscOut(row) || (Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS && !_cscIn(row) && _cscSeen(row) !== rec.seen)
+                    || (rec.left && !_cscIn(row) && String(row.updated_at) !== rec.left)) throw _cscNo(CLIENT_SCRAP_CHANGED);
+                _cscKeepBase(row);
                 const trial = await svTrialScrapOfferNow(_cscPost(pid));
                 if (trial === false && !_cscIn(row)) throw _cscNo(CLIENT_SCRAP_CHANGED);
                 const did = trial ? await svTrialScrap(calState.client, pid, rec.note.id) : {};
+                // The function took this press on an earlier try. Still on the calendar now, so the team brought it back.
+                if (did.already && !_cscIn(await _cscRow(pid) || {})) return _cscForget(key);
                 // Also when an earlier try got there and only its answer was lost.
                 if (did.scrapped === true || _cscIn(row)) { rec = Object.assign({}, rec, { landed: true }); _cscPut(key, { landed: true }); }
             }
@@ -226,6 +244,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // What was already said about a scrap on this page: a held one is said once, not at every try.
     const _cscForgetSaid = key => ['|held', '|done'].forEach(what => _cscSaid.delete(key + what));
+    function _cscForget(key) { _cscPut(key, null); _cscForgetSaid(key); _cscDraw(); }
     function _cscFailed(key, rec, e) {
         const lost = _cscLost(e), once = (what, say) => { if (!_cscSaid.has(key + what)) { _cscSaid.add(key + what); say(); } };
         const tries = rec.tries + (_cscOffline() ? 0 : 1);
@@ -271,8 +290,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
     /* The client closes the page with a scrap still on its way. What is left goes now, all at once, and the browser finishes
-       it without the page. A trial card's one call marks the card N/A by itself; any other card gets its row save. The
-       record stays: the next visit checks it, and sends again what did not land. */
+       it without the page. A trial card's one call marks the card N/A by itself; any other card gets its row save, with the
+       moment of the card's last change, so the server refuses it when the team touched the card since, and the notes of that
+       moment, or it would drop them. Without those it waits for the next visit. The record stays: that visit checks it, and
+       sends again what did not land. */
     function _cscLeave() {
         if (typeof _isClientLink === 'undefined' || !_isClientLink || _cscOffline()) return;
         const mine = _cscKey(''), all = _cscAll();
@@ -281,10 +302,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // One that waited longer must first be compared with the post as it is now.
             if (rec.state !== 'going' || !post || _cscOut(post) || Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS) return;
             const trial = rec.landed ? null : svTrialScrapOffer(post), slug = calClientSlug(calState.client);
-            if (trial === false) return;
+            const base = _cscBase.get(rec.pid), notes = base && _cscNotes(base, rec.on);
+            if (trial === false || (!trial && !notes)) return;
+            if (!trial) _cscPut(key, { left: String(base.updated_at) });
             _cscLeft.add(rec.note.id);
             [trial ? svTrialScrap(slug, rec.pid, rec.note.id)
-                : _calUpsertFetch(slug, { client: slug, post: Object.assign({ id: rec.pid }, _cscFields(post, rec.on, [rec.note])), comments_base_at: '' }, 'ui'),
+                : _calUpsertFetch(slug, { client: slug, post: Object.assign({ id: rec.pid }, _cscFields(post, rec.on, notes.filter(n => n.id !== rec.note.id).concat(rec.note))), comments_base_at: String(base.updated_at) }, 'ui'),
             _cscTell(post, rec)].forEach(sent => sent.catch(() => {}));
         });
     }

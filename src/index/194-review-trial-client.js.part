@@ -70,7 +70,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // only, which they never sign off, nor once it is out: those take their words as a note.
     function svTrialClientCanReopen(post, comp) {
         const own = CTC_PART[comp] && !svTrialOffCalendar(post) && svTrialClientOwn(post);
-        return !!own && !_ctcCard(post).scheduled && _calNormStatus(post[comp + '_status'] || '') !== 'Posted' && _ctcWordOf(own.v, CTC_PART[comp]) === 'Approved';
+        return !!own && !_ctcCard(post).scheduled && _calNormStatus(post[comp + '_status'] || '') !== 'Posted'
+            // Their own OK still on its way counts: the change takes its place (185 _calCrqBegin).
+            && (_ctcWordOf(own.v, CTC_PART[comp]) === 'Approved' || _ctcSending(own.slug, post.id, comp) === 'approve');
     }
 
     /* APPROVE. 190 asks here first (calSetTrialApprove). The part reads approved from the press; the answer is kept by the
@@ -92,6 +94,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const all = _trvPending(), i = all.findIndex(j => j.held && j.slug === slug && j.pid === pid && j.part === CTC_PART[comp]);
         return i < 0 ? null : all.splice(i, 1)[0];
     }
+    // They ask for a change while their OK is still on its way: the OK is taken back, so the change need not wait for it.
+    // One already with the server is no harm, the change comes after it; one that lands later finds the part moved.
+    const _ctcBack = new Set();
+    function svTrialClientTakeBack(post, comp) {
+        const entry = _calCrqEntry(post.id, comp), t = entry && entry.kind === 'approve' && entry.trial;
+        if (!t || t.to !== undefined) return;
+        _ctcBack.add(t.id);
+        _calCrqResolve(post.id, comp);
+        _calReviewState.saving[post.id + '|' + comp] = false;
+    }
     // `words`: { from, to }, the caption they rewrote. The server then asks for exactly those: the old ones were theirs to
     // approve and the card holds the new ones.
     function _ctcApprove(own, pid, comp, words) {
@@ -106,6 +118,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // One try. Resolves 'done', 'moved' (the team changed it since), or the error.
     async function _ctcSend(slug, pid, comp, t, looks) {
+        if (_ctcBack.has(t.id)) return 'done';
         try {
             _trvTook(slug, pid, await svTrialCall(Object.assign({ action: 'answer', client: slug, post_id: pid, stage: 'client', kind: 'approve', letter: t.letter, request_id: t.id },
                 t.to === undefined ? { expected_revision: t.expect } : { edited_from: t.from, edited_to: t.to }, t.whole ? {} : { part: CTC_PART[comp] })));
@@ -135,6 +148,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _ctcSettle(slug, pid, comp, t, r) {
         const key = pid + '|' + comp, S = _calReviewState, entry = _calCrqEntry(pid, comp);
         // A change asked on this part meanwhile took the approve's place.
+        if (_ctcBack.has(t.id)) return;
         if (entry && !(entry.trial && entry.trial.id === t.id)) return;
         const done = r === 'done', moved = r === 'moved', words = done || moved ? '' : svTrialErrorText(r).replace(/^This did not save\. /, '');
         // The line was lost: it stays as pressed and goes again by itself (185).
@@ -220,6 +234,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (own) _ctcApprove(own, post.id, 'caption', { from: String(was || ''), to: _ctcEdited[post.id] });
     }
 
+    /* What an earlier visit left here, sent whatever view this one opened on (185 loads this code for it). Each goes the way
+       it goes when the line comes back. */
+    async function svTrialClientResume() {
+        await svRsFlagsReady();
+        _trvPending().filter(j => !j.inFlight && !j.retryT && _trvMine(j)).forEach(_trvResend);
+    }
+
     /* The client closes the page right after a press. An answer already on its way is finished by the browser (189 svTrialCall);
        one still waiting for the card's earlier answer goes now, beside it, and the server takes both. Everything stays written
        down in this browser until the server has it, so the next visit sends again what did not land. */
@@ -228,4 +249,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     window.addEventListener('pagehide', _ctcLeaving, true);
     // A phone may never say more than this before it stops the page.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _ctcLeaving(); });
-export { svTrialClientCanReopen, svTrialClientChange, svTrialClientDropped, svTrialClientEdited, svTrialClientOwn, svTrialClientPlace, svTrialClientSending, svTrialClientState };
+export { svTrialClientCanReopen, svTrialClientChange, svTrialClientDropped, svTrialClientEdited, svTrialClientOwn, svTrialClientPlace, svTrialClientResume, svTrialClientSending, svTrialClientTakeBack, svTrialClientState };

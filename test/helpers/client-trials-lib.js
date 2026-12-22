@@ -89,7 +89,7 @@ async function clientTrials(browser, origin, opt) {
   C.shape = shape;
   const scrap = b => {
     const M = C.models[b.post_id], c = card(b.post_id);
-    if (C.seen[b.request_id]) return [200, { ok: true, already: true, scrapped: false, enabled: false }];
+    if (C.seen[b.request_id]) return [200, { ok: true, already: true, scrapped: true, enabled: false }];
     if (!M || !M.enabled) return [200, { ok: true, scrapped: false, enabled: false }];
     if (M.sw.winner_letter || M.sw.scheduled_at || M.versions.some(v => v.status === 'on trial') || PARTS.some(k => ['Scheduled', 'Posted'].includes(c[k]))) return [409, { ok: false, error: 'card_scheduled' }];
     if (M.meta.swap) return [409, { ok: false, error: 'swap_in_progress' }];

@@ -932,6 +932,8 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
                 _trvDropKept(job, code);
                 return 'dropped';
             }
+            // The client's own answer refused for a reason no later try can change. Their words are with the team already.
+            if (job.name && !(err && err.transient) && err && err.status >= 400 && err.status < 500 && !['conflict', 'swap_in_progress'].includes(code)) { _trvDropKept(job, code); return 'dropped'; }
             // A staff write against an older version, or a swap in the middle: read again, then decide (the read's
             // flush sends it only if the version did not move).
             if (code === 'conflict' || code === 'swap_in_progress') _trvLoad(job.slug, true);

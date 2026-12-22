@@ -1,11 +1,11 @@
-import { hideToast, showNotify, showToast } from './040-shared-briefs.js';
+import { hideToast, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _writeRefusalNewId, _writeRefusalStageAttempt, _writeUiFailureSentence } from './120-calendar-flags-write-repair.js';
 import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsCalOn, svRsClientPolishOn, svRsFlagsReady, svTrialReelsOn } from './188-review-stage-switch.js';
 import { _calMintCommentId, _calReviewRequestTweak } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Client review send queue: a client's Approve or Request changes is
@@ -333,11 +333,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // It resolves 'done', 'wait' or 'changed', or false for any other card. Until that code is here, such an entry waits.
     let _crqTrial = null;
     function calCrqSetTrial(fn) { _crqTrial = typeof fn === 'function' ? fn : null; }
+    // The Sheet, Month and Week do not load the review stage by themselves on a client link.
+    async function _crqTrialCode() {
+        try { await svRsFlagsReady(); if (svTrialReelsOn(_crqSlug())) return await svArea('reviewstage'); } catch (e) {}
+        return null;
+    }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
         const comps = _crqCompsOf(entry.comp);
         let row;
         _crqRun.inflight.add(key);
+        if (!_crqTrial) await _crqTrialCode();
         const trial = _crqTrial ? await _crqTrial(entry) : entry.trial ? 'wait' : false;
         if (trial) { if (trial === 'wait') _crqRun.inflight.delete(key); return trial; }
         try { row = await _crqReadServerRow(entry); }
@@ -407,6 +413,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             setTimeout(() => _crqResumeWhenLoaded(tries + 1), 1000); return;
         }
         if (_crqMine().length) _calCrqResend();
+        // A change on a trial card's version is kept by the review stage itself (194-review-trial-versions).
+        let kept = ''; try { kept = localStorage.getItem('syncview_trv_pending_v1') || ''; } catch (e) {}
+        if (kept) _crqTrialCode().then(api => { if (api && api.trialResume) api.trialResume(); });
     }
 
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
