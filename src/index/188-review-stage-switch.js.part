@@ -825,23 +825,25 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         // The client page's Review while its cards load: the new page draws its skeleton, the old loader steps aside.
         de.classList.toggle('sv-rs-skel', !!full && !!_isClientLink && calState && calState.view === 'review' && !!calState.loading && !calState.error);
     }
-    // The Sheet centres its cards in the space under the header (above), so the page needs the header's height.
+    // The Sheet centres its cards in the space under the header (above), and Month and Week keep their bars below it, so
+    // the page needs the header's height. On Review the same element is the whole page, not a header.
+    function svRsHeadSize() {
+        const h = document.getElementById('svReviewStage'), de = document.documentElement;
+        if (!h || h.hidden || !h.offsetHeight || de.classList.contains('sv-rs-cal')) return;
+        const v = h.offsetHeight + 'px';
+        if (de.style.getPropertyValue('--sv-rs-head') !== v) de.style.setProperty('--sv-rs-head', v);
+    }
     let _rsHeadRo = null;
     function _rsHeadWatch() {
         const h = document.getElementById('svReviewStage');
         if (!h || (_rsHeadRo && _rsHeadRo.el === h) || typeof ResizeObserver === 'undefined') return;
         if (_rsHeadRo) _rsHeadRo.disconnect();
-        const set = () => {
-            if (!h.isConnected || h.hidden || !h.offsetHeight) return;
-            const v = h.offsetHeight + 'px', de = document.documentElement;
-            if (de.style.getPropertyValue('--sv-rs-head') !== v) de.style.setProperty('--sv-rs-head', v);
-        };
         // Written on the next frame, never inside the observation (OPEN_REPAIRS 633).
         let raf = 0;
-        _rsHeadRo = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; set(); }); });
+        _rsHeadRo = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; svRsHeadSize(); }); });
         _rsHeadRo.el = h;
         _rsHeadRo.observe(h);
-        set();
+        svRsHeadSize();
     }
     let _rsCalQueued = false;
     // Called at the start of every Calendar body paint, and by the Review tab's renderer. Draws (or removes) the
@@ -1004,5 +1006,5 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _kasperPaintReview();
         }
     });
-export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
+export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
 export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };

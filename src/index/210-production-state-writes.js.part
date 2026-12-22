@@ -19,6 +19,7 @@ import { _prodAssetStateLabel } from './240-production-description.js';
 import { _prodApplyDeepLinkFallback, _prodCurVal, _prodPickerHTML, _prodWirePicker } from './250-production-controls-data.js';
 import { _prodRender } from './260-production-refresh-boot.js';
 import { SXR_CACHE_PREFIX } from './270-samples-model.js';
+import { _svWait } from './133-core-loading-skeletons.js';
         /* ============================================================
            PRODUCTION PREVIEW (Track B B2) / AUTHORITY-GATED WRITE UI
            Hidden behind ?prod=1 / verified staff navigation. Reads the native
@@ -2590,11 +2591,11 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             const items = (state.issues || []).map(issue => '<button class="prod-archive-item' + (state.selectedId === issue.linear_uuid ? ' is-active' : '') + '" type="button" onclick="return _prodArchiveOpenIssue(' + _jsAttrArg(issue.linear_uuid) + ',false)">'
                 + '<b>' + _calEsc(issue.title || issue.identifier || 'Archived issue') + '</b>'
                 + '<span>' + _calEsc([issue.identifier, _prodTeamLabel(_prodWriteTeam(issue.team)), issue.state].filter(Boolean).join(' · ')) + '</span></button>').join('');
-            if (state.loading && !items) return '<div class="prod-asset-value">Loading archived issues…</div>';
+            if (state.loading && !items) return '<div class="prod-asset-value">' + _svWait('Loading archived issues', ['78%', '52%', '70%', '48%', '74%', '50%']) + '</div>';
             return items || '<div class="prod-asset-value">No archived issues in this repair scope.</div>';
         }
         function _prodArchiveDetailHTML(state) {
-            if (state.detailLoading && !state.detail) return '<div class="prod-asset-value">Loading protected history…</div>';
+            if (state.detailLoading && !state.detail) return '<div class="prod-asset-value">' + _svWait('Loading the history', ['42%', '90%', '84%', '66%']) + '</div>';
             if (state.detailError) return '<div class="prod-assets-error">' + _calEsc(state.detailError)
                 + ' <button class="prod-archive-more" type="button" onclick="return _prodArchiveOpenIssue('
                 + _jsAttrArg(state.selectedId) + ',' + (state.detailRetryAppend ? 'true' : 'false')

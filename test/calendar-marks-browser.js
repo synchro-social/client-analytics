@@ -25,6 +25,14 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 // Days near today, all in today's month, so Month shows them: late in a month they count back.
 const BACK = new Date().getDate() > 24 ? -1 : 1;
 const iso = d => { const x = new Date(Date.now() + BACK * d * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+// A day with no post: one of this month, and one of this week (Monday first).
+const local = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+const free = days => days.map(local).find(d => ![0, 1, 2, 3].map(iso).includes(d));
+const T = new Date();
+const EMPTY = {
+  month: free(Array.from({ length: 28 }, (_, i) => new Date(T.getFullYear(), T.getMonth(), i + 1))),
+  week: free(Array.from({ length: 7 }, (_, i) => new Date(T.getFullYear(), T.getMonth(), T.getDate() - (T.getDay() + 6) % 7 + i))),
+};
 const mkCards = slug => Array.from({ length: 4 }, (_, i) => ({ id: 'c' + (i + 1), client: slug, name: 'Video ' + (i + 1), status: 'Scheduled', order_index: i + 1, updated_at: '2026-10-08T12:00:00.000Z', scheduled_date: iso(i), video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', caption: 'Test caption.', cta: 'Book a call', thumbnail_url: '', asset_url: 'https://f.io/x', comments: [], graphic_comments: [], caption_comments: [] }));
 
 let checks = 0;
@@ -173,9 +181,11 @@ const count = (page, sel) => page.locator(sel).count();
     }
     // 3c. a phone
     {
-      const { ctx, page, errors } = await newPage(browser, { origin, phone: true, flag: { enabled: true, all: true }, marks: [{ kind: 'day', key: iso(0), label: 'Shoot day' }] });
+      const { ctx, page, errors } = await newPage(browser, { origin, phone: true, flag: { enabled: true, all: true }, marks: [{ kind: 'day', key: iso(0), label: 'Shoot day' }, { kind: 'day', key: EMPTY.month, label: 'Live talk' }, { kind: 'day', key: EMPTY.week, label: 'Live talk' }] });
       for (const v of ['month', 'week']) {
         await view(page, v);
+        const line = await page.evaluate(d => { const e = document.querySelector(`[data-iso="${d}"] .pocket-run-label`); return e && e.getClientRects().length ? e.textContent : ''; }, EMPTY[v]);
+        ok(new RegExp('^\\w{3} ' + Number(EMPTY[v].slice(8)) + 'Live talk$').test(line), `phone, ${v}: a day with a label and no post is a line of its own (${line})`);
         const at = await page.evaluate(() => { const day = document.querySelector('.cal-month-cell.today, .cal-week-col.today'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.bottom].map(Math.round); };
           return { label: box(day.querySelector('[data-sv-mark="day"]')), post: box(day.querySelector('.cal-month-pill, .cal-week-card')), ghosts: document.querySelectorAll('.sv-pm-lab.ghost').length }; });
         ok(at.label[0] === at.post[0] && at.label[1] < at.post[1] && at.label[2] - at.post[1] <= 11, `phone, ${v}: the label stands above the day's cards, in line with them (${JSON.stringify(at)})`);

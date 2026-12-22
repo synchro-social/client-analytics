@@ -47,6 +47,7 @@ import {
   _sxrClientVisibleLegacyRows, _sxrCommentsFor, _sxrOpenCommentsPid, _sxrRenderCommentsModal,
   _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor
 } from './280-samples-cards-notes.js';
+import { _svWait } from './133-core-loading-skeletons.js';
         function _prodCreateParentChange(value) {
             const draft = _prodState.createDraft;
             const parent = _prodIssue(value);
@@ -927,7 +928,7 @@ import {
         }
         function _prodLabelsButtonHTML(issue) {
             const state = _prodLabelState(issue && issue.id);
-            let content = '<span class="prod-label-muted">Loading labels…</span>';
+            let content = _svWait('Loading labels', ['84px']);
             let info = 'Loading labels';
             if (state && state.status === 'error') {
                 content = '<span class="prod-label-muted">Labels unavailable</span>';
@@ -964,7 +965,7 @@ import {
             const issue = _prodIssue(id);
             const state = _prodLabelState(id);
             if (!state || state.status === 'loading') {
-                return '<div class="prod-label-state" data-prod-label-state="loading">Loading the Linear label catalog…</div>';
+                return '<div class="prod-label-state" data-prod-label-state="loading">' + _svWait('Loading labels', ['46%', '60%', '38%', '54%']) + '</div>';
             }
             if (state.structural === true) {
                 /* No Retry here. A Retry is an offer to try again, and this one
@@ -2343,7 +2344,7 @@ import {
                 const rows = svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).map(_prodCommentHTML).join('');
                 const refreshError = state.refreshError ? '<div class="prod-comment-state is-error">' + _calEsc(state.refreshError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
                 const more = state.hasMore
-                    ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled' : '') + '>' + (state.loadingMore ? 'Loading older comments…' : 'Load older comments') + '</button>'
+                    ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled aria-busy="true"' : '') + '>Load older comments</button>'
                     : '';
                 const moreError = state.moreError ? '<div class="prod-comment-state is-error">' + _calEsc(state.moreError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
                 return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + waiting + '</div>' + moreError + more + feedback;

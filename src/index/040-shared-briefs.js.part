@@ -22,7 +22,7 @@ import {
   _syncviewSyncClientEntryRunHref
 } from './260-production-refresh-boot.js';
 import { _sxrFollowClientId } from './270-samples-model.js';
-import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
     const SYNCVIEW_THEME_KEY = 'syncview_theme';
     const SYNCVIEW_STATUS_PALETTE_KEY = 'syncview_status_palette';
     /*
@@ -102,13 +102,13 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const api = _svAreaApis[name];
         if (api) { draw(api); return; }
         // While the code downloads, the tab's own grey shape where there is one, so the page that
-        // follows grows out of it; a bare "Loading…" line flashed on every Kasper refresh (session Lantern, 2026-10-18).
+        // follows grows out of it; a tab without one shows grey lines, never a waiting word.
         let page = '';
         try { page = String(svRoute.hash() || '').replace('#', '').split('/')[0]; } catch (e) {}
         const skel = _svAreaWaitShape(name, page);
         content.innerHTML = skel
             ? '<div class="sv-area-loading" data-sv-area-wait="' + seq + '" role="status" aria-live="polite" aria-label="Loading">' + skel + '</div>'
-            : '<div class="sv-area-loading" data-sv-area-wait="' + seq + '" role="status" aria-live="polite" style="padding:48px 24px;text-align:center;opacity:.7;">Loading…</div>';
+            : '<div class="sv-area-loading" data-sv-area-wait="' + seq + '" role="status" aria-live="polite" style="padding:48px 24px;">' + _svWait('Loading', ['32%', '86%', '74%', '80%']) + '</div>';
         const stillWaiting = () => seq === _svAreaDrawSeq && !!content.querySelector('[data-sv-area-wait="' + seq + '"]');
         svArea(name).then(loaded => { if (stillWaiting()) draw(loaded); }, () => {
             if (!stillWaiting()) return;

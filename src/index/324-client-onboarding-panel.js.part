@@ -4,6 +4,7 @@ import { showConfirm, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
+import { _svWait } from './133-core-loading-skeletons.js';
     // ── Onboarding on the Clients profile (step 2.4 of docs/plans/2026-10-01-onboarding-checklist-and-profile.md) ──
     // Three sections under a client's details: Sales (deal, contract, payment and
     // onboarding email, read from the lead linked to this client in Leads), Resources
@@ -189,7 +190,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         const open = lead && lead.id
             ? ` <a class="cb-sales-link" href="${_calEscAttr('/leads?v=' + encodeURIComponent('person:' + lead.id))}" target="_blank" rel="noopener noreferrer">Open in Leads</a>` : '';
         let body;
-        if (!d) body = `<p class="cb-lead">${_cbState.error ? 'Could not load the sales details.' : 'Loading…'}</p>`;
+        if (!d) body = `<p class="cb-lead">${_cbState.error ? 'Could not load the sales details.' : _svWait('Loading the sales details', ['62%', '48%'])}</p>`;
         else if (!lead) body = `<p class="cb-lead">No lead is linked to this client yet. Link one in Leads, on the Clients page.</p>`;
         else {
             const when = (iso, yes, no) => iso ? `${yes} ${_calEsc(_cbWhen(iso))}` : `<span class="ca-empty">${no}</span>`;
@@ -265,7 +266,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
     }
     const CB_STATUS_WORDS = { found: 'Found', missing: 'Missing', unknown: 'Unknown', not_applicable: 'Not needed' };
     function _cbResourcesHtml() {
-        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbResources"><h4>Resources</h4><p class="cb-lead">Loading…</p></section>`;
+        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbResources"><h4>Resources</h4><p class="cb-lead">${_svWait('Loading resources', ['66%', '58%', '70%', '52%'])}</p></section>`;
         if (!_cbState.data) return '';
         const list = _cbResourceList();
         const counts = list.reduce((a, r) => { a[r.status] = (a[r.status] || 0) + 1; return a; }, {});
@@ -334,7 +335,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         </li>`;
     }
     function _cbChecklistHtml() {
-        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4><p class="cb-lead">Loading…</p></section>`;
+        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4><p class="cb-lead">${_svWait('Loading the checklist', ['44%', '82%', '76%', '80%', '68%'])}</p></section>`;
         if (_cbState.error && !_cbState.data) return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4><div class="cb-msg is-error" role="alert">${_calEsc(_cbState.error)} <button type="button" class="cc-btn cb-btn" onclick="_cbReload()">Try again</button></div></section>`;
         const data = _cbState.data;
         if (!data) return '';
@@ -358,7 +359,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
     // One line for the folded Onboarding header: "19 of 24 required steps done".
     function _cbSummaryText() {
         const steps = (_cbState.data && _cbState.data.steps) || [];
-        if (!steps.length) return _cbState.loading ? 'Loading…' : '';
+        if (!steps.length) return '';
         const required = steps.filter(s => s.required);
         const done = required.filter(s => s.status === 'done').length;
         return required.length && required.every(s => s.status !== 'todo') ? 'Onboarded' : `${done} of ${required.length} required steps done`;
@@ -575,7 +576,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
                 </label>
                 <div class="cn-slug" id="cnSlug" aria-live="polite"></div>
                 <label class="cn-field"><span class="cn-label">Social media manager</span>
-                    <select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)"><option value="">Loading managers…</option></select>
+                    <select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)" disabled><option value="">Pick a manager</option></select>
                 </label>
                 <label class="cn-field"><span class="cn-label">Email <span class="cn-opt" id="cnEmailNote">optional, needed for Slack channels</span></span>
                     <input class="ca-input" id="cnEmail" type="email" autocomplete="off" spellcheck="false" maxlength="254" placeholder="name@example.com" value="${_calEscAttr(_cnState.email)}" data-cn="email" oninput="_cnInput(this)">
@@ -596,7 +597,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         const restoreFocus = (wrap || sel).contains(document.activeElement);
         if (_cnPhoneMedia.matches) {
             const managers = _cnState.managers;
-            const placeholder = _cnState.managersError ? 'Managers unavailable' : !managers ? 'Loading managers…' : !managers.length ? 'No managers available' : 'Pick a manager';
+            const placeholder = _cnState.managersError ? 'Managers unavailable' : managers && !managers.length ? 'No managers available' : 'Pick a manager';
             const items = (managers || []).map(m => ({ value: m.slug, label: m.name + (m.slack_id === false ? ' (no Slack id yet)' : '') }));
             if (wrap) _svSelectClose('cnManager');
             (wrap || sel).outerHTML = _svSelectHtml('cnManager', items, _cnState.manager, placeholder, { disabled: _cnState.busy || !managers || !managers.length || !!_cnState.managersError, onchange: '_cnInput(this)' });
@@ -608,7 +609,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         }
         if (wrap) {
             _svSelectClose('cnManager');
-            wrap.outerHTML = '<select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)"><option value="">Loading managers…</option></select>';
+            wrap.outerHTML = '<select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)" disabled><option value="">Pick a manager</option></select>';
             sel = document.getElementById('cnManager');
         }
         if (_cnState.managersError) { sel.innerHTML = `<option value="">${_calEsc(_cnState.managersError)}</option>`; sel.disabled = true; return; }
@@ -672,7 +673,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         if (_cnState.error) { box.innerHTML = `<div class="ca-msg is-error" role="alert">${_calEsc(_cnState.error)}</div>`; return; }
         if (_cnPhoneMedia.matches && Array.isArray(_cnState.managers) && !_cnState.managers.length) { box.innerHTML = '<div class="cn-hint">No managers are available yet. A manager must be added before you can create a client.</div>'; return; }
         if (!_cnState.name.trim() || !_cnState.manager) { box.innerHTML = `<div class="cn-hint">Type a name and pick a manager. SyncView checks it before anything is made.</div>`; return; }
-        if (!fresh || _cnState.checking) { box.innerHTML = `<div class="cn-hint">Checking…</div>`; return; }
+        if (!fresh || _cnState.checking) { box.innerHTML = `<div class="cn-hint">${_svWait('Checking the name', ['74%', '52%'])}</div>`; return; }
         if (!p.ready) {
             const sl = p.slack || {};
             const fixes = [];

@@ -11,7 +11,7 @@ import { _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calComponentsFor } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calMsgAudience, _calMsgIsTweak, _calSetCommentsFor } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import {
   _kasperGetSeenAt, _kasperLatestInternalComp, _kasperMarkSeenAt, _kasperOwnedThreadRoots,
@@ -828,7 +828,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     function _caHistoryHtml() {
         if (!_caState.historyOpen) return '';
         const h = _caState.history;
-        if (!h) return '<div class="ca-hist"><div class="ca-hist-row">Loading the history…</div></div>';
+        if (!h) return '<div class="ca-hist"><div class="ca-hist-row">' + _svWait('Loading the history', ['70%', '54%', '63%']) + '</div></div>';
         if (h.error) return `<div class="ca-hist"><div class="ca-hist-row is-error">Could not load the history (${_calEsc(h.error)}).</div></div>`;
         const mgr = s => { if (!s) return 'nobody'; const m = (_caState.managers || []).find(x => x.slug === s); return m ? m.name : s; };
         const val = v => (String(v == null ? '' : v).trim() ? `“${_calEsc(String(v).trim().slice(0, 80))}”` : '<i>empty</i>');
@@ -1032,7 +1032,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             .map(([k, label, icon]) => { const l = _caLinkFor(k, r[k]); return l ? `<a class="ca-reach-btn" href="${_calEscAttr(l.href)}" target="_blank" rel="noopener" data-ca-reach="${k}">${icon}<span>${label}</span></a>` : ''; }).join('');
         const m = _caManager(r.slug);
         const canEdit = !r.archived_at && _syncviewStaffCan('clients-admin');
-        const mgrLabel = _caState.managers ? (m ? _calEsc(m.name) : 'Nobody yet') : 'Loading…';
+        const mgrLabel = _caState.managers ? (m ? _calEsc(m.name) : 'Nobody yet') : _svWait('Loading the manager', ['72px']);
         // A failed manager load offers to try again instead of a dead chip.
         const mgrRetry = !_caState.managers && _caState.managersError && !_caState.managersLoading
             ? `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" onclick="_caLoadManagers()"><span class="ca-mgr-lbl">Manager not loaded.</span><span class="ca-mgr-cur">Try again</span></button></div>` : '';
@@ -1083,7 +1083,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         _caBindOutside();
         const body = document.getElementById('caBody');
         if (!body) return;
-        if (_caState.loading && !_caState.loaded) { body.innerHTML = `<div class="ca-status">Loading clients…</div>`; return; }
+        if (_caState.loading && !_caState.loaded) { body.innerHTML = '<div class="ca-status">' + _svWait('Loading clients', ['34%', '88%', '80%', '86%', '76%', '84%']) + '</div>'; return; }
         if (_caState.error && !_caState.loaded) { body.innerHTML = `<div class="ca-status is-error">${_calEsc(_caState.error)} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>`; return; }
         const selected = (_caState.rows || []).find(r => r.slug === _caState.selected) || null;
         const staleNote = _caState.error ? `<div class="ca-stale" role="alert">Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded. <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';

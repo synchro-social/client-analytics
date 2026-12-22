@@ -52,8 +52,10 @@ async function tab(t, v) {
 function look(page) {
   return page.evaluate(() => {
     const vis = el => !!el && el.isConnected && !el.closest('[hidden]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    // In Month and Week the header is pinned to the top of the screen, so there its place on the screen is what counts.
+    const pinned = getComputedStyle(document.getElementById('svReviewStage') || document.body).position === 'sticky';
     // y is the place on the page, not on the screen: Month scrolls to today when today sits in a low row, which moves everything on screen (it failed on 21 Dec 2026) without the header moving on the page.
-    const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y + scrollY), Math.round(r.width), Math.round(r.height)].join(','); };
+    const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y + (pinned ? 0 : scrollY)), Math.round(r.width), Math.round(r.height)].join(','); };
     const host = document.getElementById('svReviewStage');
     const r = host && host.shadowRoot;
     const q = id => r ? r.getElementById(id) : null;

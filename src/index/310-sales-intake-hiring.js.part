@@ -4,6 +4,7 @@ import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calEsc } from './131-core-html.js';
 import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
+import { _svWait } from './133-core-loading-skeletons.js';
     /* ============================================================
        KASPER REVIEW TAB
        Hidden top-level nav unlocked by visiting ?Kasper=1.
@@ -468,7 +469,7 @@ import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
             <div class="hp-workspace">
                 <aside class="hp-list" aria-label="Applications">
                     <div class="hp-list-head"><span class="hp-list-title">Applications</span><span class="hp-list-count" id="hpListCount"></span></div>
-                    <div id="hpListBody"><div class="hp-loading">Loading applications...</div></div>
+                    <div id="hpListBody"><div class="hp-loading">${_svWait('Loading applications', ['58%', '40%', '64%', '44%', '52%', '38%'])}</div></div>
                 </aside>
                 <section class="hp-detail" aria-live="polite">
                     <div class="hp-detail-head"><span class="hp-detail-title">Application detail</span><span class="hp-muted" id="hpDetailMeta"></span></div>
@@ -491,9 +492,9 @@ import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
         const body = document.getElementById('hpListBody');
         const count = document.getElementById('hpListCount');
         if (!body || !count) return;
-        count.textContent = _hpState.loadingList ? 'Loading...' : String(_hpState.list.length);
+        count.textContent = _hpState.loadingList ? '' : String(_hpState.list.length);
         if (_hpState.loadingList && !_hpState.list.length) {
-            body.innerHTML = '<div class="hp-loading">Loading applications...</div>';
+            body.innerHTML = '<div class="hp-loading">' + _svWait('Loading applications', ['58%', '40%', '64%', '44%', '52%', '38%']) + '</div>';
             return;
         }
         if (_hpState.listError) {
@@ -533,8 +534,8 @@ import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
         const meta = document.getElementById('hpDetailMeta');
         if (!body || !meta) return;
         if (_hpState.loadingDetail && !_hpState.detail) {
-            meta.textContent = 'Loading...';
-            body.innerHTML = '<div class="hp-loading">Loading application details...</div>';
+            meta.textContent = '';
+            body.innerHTML = '<div class="hp-loading">' + _svWait('Loading the application', ['36%', '92%', '84%', '58%', '30%', '88%', '70%']) + '</div>';
             return;
         }
         if (_hpState.detailError) {

@@ -15,6 +15,7 @@ import {
 } from './110-time-off.js';
 import { _srpPurgeSensitiveState } from './112-smm-weekly-reports.js';
 import { _jsAttrArg } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
 import { _thumbCompareScheduleAvailability } from './160-calendar-organize-ui.js';
 import { _kasperApplyAccess, _kasperForgetAdmin, _linearIntakePurgeSensitiveState } from './200-intake-data-startup.js';
 import { PROD_CREATE_DRAFT_KEY, _prodCachePurge, _prodState } from './210-production-state-writes.js';
@@ -1893,22 +1894,35 @@ import {
         };
         document.addEventListener('keydown', overlay._syncviewKeydown, true);
     }
+    const SYNCVIEW_STAFF_AUTH_SECURE_HTML = '<div class="staff-auth-secure" id="staffIdentitySecure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/></svg><span>Your role key stays on this device and is sent only to SyncView secure functions.</span></div>';
+    /* The top of the sign-in card and its note are the same while the staff list loads and once it is there, so nothing moves. */
+    function _syncviewStaffAuthTopHtml(entry) {
+        return '<div class="staff-auth-head"><span class="staff-auth-mark" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.2 14.2 4v4.1c0 3.4-2 5.9-5.2 7.7-3.2-1.8-5.2-4.3-5.2-7.7V4L9 2.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="m6.8 8.8 1.5 1.5 3-3.1" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+            + '<div class="staff-auth-title-wrap"><div class="staff-auth-eyebrow">SyncView staff</div><h2 id="staffIdentityTitle">Staff sign in</h2></div></div>'
+            + '<p class="staff-auth-intro" id="staffIdentityIntro">' + (entry
+                ? 'Choose your name and enter your personal role key to open SyncView.'
+                : 'Choose your roster name and enter the role key for your work.') + '</p>';
+    }
+    /* The card while the staff list loads: the two fields and the button in grey, the words for screen readers only. */
+    function _syncviewStaffAuthLoadingHtml(entry) {
+        const field = (label, cls) => '<div class="staff-auth-field"><label>' + label + '</label>' + _svSkel('staff-auth-skel' + cls) + '</div>';
+        return '<div class="staff-auth-card" role="dialog" aria-modal="true" aria-label="Preparing staff sign in" aria-busy="true" tabindex="-1">' + _syncviewStaffAuthTopHtml(entry)
+            + '<div class="staff-auth-fields staff-auth-loading" role="status" aria-label="Loading the staff list">' + field('Your name', ' is-picker') + field('Role key', '') + '</div><div class="staff-auth-error"></div>'
+            + SYNCVIEW_STAFF_AUTH_SECURE_HTML
+            + '<div class="staff-auth-actions">' + _svSkel('staff-auth-skel is-send') + '</div></div>';
+    }
     function _syncviewRenderStaffIdentityForm(overlay, roster, entry) {
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
         const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.map(member => ({ value: String(member.id), label: String(member.name) })));
         const memberSelectHtml = _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
         overlay.innerHTML = '<form class="staff-auth-card" id="staffIdentityForm" role="dialog" aria-modal="true" aria-labelledby="staffIdentityTitle" aria-describedby="staffIdentityIntro staffIdentitySecure">'
-            + '<div class="staff-auth-head"><span class="staff-auth-mark" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.2 14.2 4v4.1c0 3.4-2 5.9-5.2 7.7-3.2-1.8-5.2-4.3-5.2-7.7V4L9 2.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="m6.8 8.8 1.5 1.5 3-3.1" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
-            + '<div class="staff-auth-title-wrap"><div class="staff-auth-eyebrow">SyncView staff</div><h2 id="staffIdentityTitle">Staff sign in</h2></div></div>'
-            + '<p class="staff-auth-intro" id="staffIdentityIntro">' + (entry
-                ? 'Choose your name and enter your personal role key to open SyncView.'
-                : 'Choose your roster name and enter the role key for your work.') + '</p>'
+            + _syncviewStaffAuthTopHtml(entry)
             + '<div class="staff-auth-fields">'
             + '<div class="staff-auth-field"><label for="staffIdentityMemberBtn">Your name</label>' + memberSelectHtml + '</div>'
             + '<div class="staff-auth-field"><label for="staffIdentityKey">Role key</label><div class="cc-password-wrap"><input id="staffIdentityKey" type="password" autocomplete="current-password" placeholder="Enter role key" aria-describedby="staffIdentityError" required><button class="cc-pass-toggle" type="button" id="staffIdentityKeyToggle" data-tip="Show role key" aria-label="Show role key" aria-pressed="false" onclick="_syncviewToggleStaffRoleKey(this)">' + CC_ICON_EYE + '</button></div></div>'
             + '</div><div class="staff-auth-error" id="staffIdentityError" role="alert"></div><div class="staff-auth-status" id="staffIdentityStatus" role="status" aria-live="polite"></div>'
-            + '<div class="staff-auth-secure" id="staffIdentitySecure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/></svg><span>Your role key stays on this device and is sent only to SyncView secure functions.</span></div>'
+            + SYNCVIEW_STAFF_AUTH_SECURE_HTML
             + '<div class="staff-auth-actions">' + (entry ? '' : '<button class="cal-import-btn-ghost" type="button" id="staffIdentityCancel">Not now</button>')
             + '<button class="cal-import-btn-primary" type="submit" id="staffIdentitySubmit">Continue</button></div>'
             + '</form>';
@@ -2007,12 +2021,12 @@ import {
             overlay.className = 'cal-import-overlay open staff-auth-overlay';
             if (typeof overlay.setAttribute === 'function') overlay.setAttribute('data-backdrop-dismiss', '');
             const result = new Promise(resolve => { overlay._syncviewResolve = resolve; });
-            overlay.innerHTML = '<div class="staff-auth-card" role="dialog" aria-modal="true" aria-label="Preparing staff sign in" aria-busy="true" tabindex="-1"><div class="staff-auth-loading"><span class="staff-auth-spinner" aria-hidden="true"></span><strong>Preparing secure sign-in</strong><span>Loading the active staff roster…</span></div></div>';
+            overlay.innerHTML = _syncviewStaffAuthLoadingHtml(options.entry);
             document.body.appendChild(overlay);
             // .cal-import-overlay's z-index (260) is declared later in the
             // sheet than .staff-auth-overlay's, so it wins. Entry mode has to
             // sit ON the gate cover (9990), and only entry mode does.
-            if (options.entry) { overlay.style.zIndex = '9995'; overlay.classList.add('is-entry'); }
+            if (options.entry) { overlay.style.zIndex = '9995'; overlay.classList.add('is-entry'); document.getElementById('staffGateOverlay')?.classList.add('is-carded'); }
             _syncviewBindStaffIdentityOverlay(overlay, options.entry);
             setTimeout(() => overlay.querySelector('[role="dialog"]')?.focus(), 0);
             try {
@@ -2020,7 +2034,6 @@ import {
                 if (!overlay.isConnected || overlay._syncviewClosed) return await result;
                 if (!roster.length) throw new Error('No active staff roster rows are available');
                 _syncviewRenderStaffIdentityForm(overlay, roster, options.entry);
-                if (options.entry) document.getElementById('staffGateOverlay')?.classList.add('is-carded');
                 return await result;
             } catch (error) {
                 _syncviewCloseStaffIdentity(null, { restoreFocus: !options.silent });
@@ -2046,7 +2059,8 @@ import {
     }
     function _syncviewSetStaffGateNote(text, retry) {
         const note = document.getElementById('staffGateNote');
-        if (note) note.textContent = text;
+        // Nothing to say yet: the note is a grey line, not a waiting text.
+        if (note) { note.textContent = text; note.classList.toggle('sv-skeleton', !text); }
         const button = document.getElementById('staffGateRetry');
         if (button) button.hidden = !retry;
     }
@@ -2069,7 +2083,7 @@ import {
         document.documentElement.classList.add('boot-gate');
         const overlay = document.getElementById('staffGateOverlay');
         if (overlay) overlay.style.display = 'flex';
-        _syncviewSetStaffGateNote('Preparing secure sign-in…', false);
+        _syncviewSetStaffGateNote('', false);
     }
     let _syncviewGatePromptOpen = false;
     function _syncviewOpenStaffGate() {
