@@ -2410,6 +2410,14 @@
       "ci": "representative"
     },
     {
+      "file": "card-download-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. The Download button on the Sheet's card and in the window a post opens in saves the full-size video and the thumbnail as two files, never a zip, and copies the caption; a carousel saves every picture; missing parts, a refused copy and a video with no full-size copy are said in words; a client link and a phone have no button.",
+      "reproduce": "node test/card-download-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "month-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

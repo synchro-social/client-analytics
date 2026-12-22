@@ -4130,6 +4130,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const l = String(v.frame_url || (v.letter === _trlCmpCardLetter(shape) ? post.asset_url : '') || '').trim();
         return !l ? '' : /^https?:\/\//i.test(l) ? l : 'https://' + l;
     }
+    /* What the card's download button (193) takes from the version on show: its own link, and the thumbnail and caption it
+       shows. null on an ordinary card, and while the version the card itself carries is on show. */
+    function svTrialShownFiles(post) {
+        const shape = _trlShape(post), v = _trlTabsSel(post, shape);
+        if (!v || v.on_card) return null;
+        const box = document.querySelector('.cal-card[data-pid="' + CSS.escape(post.id) + '"] .trl-cap-in');
+        return { asset_url: _trlCmpLink(post, shape, v), thumbnail_url: _trlCmpField(post, shape, v, 'thumbnail_url').trim(),
+            caption: (box && box.value.trim()) || _trlCmpField(post, shape, v, 'caption') };
+    }
     function _trlCmpColHtml(post, shape, v) {
         const p = _calEscAttr(post.id), l = _calEscAttr(v.letter), onCard = v.letter === _trlCmpCardLetter(shape);
         const tone = _trlTabTone(v), say = v.status === 'on trial' && !v.client_pass_at ? 'on trial' : _trlTabSay(v);
@@ -4283,5 +4292,5 @@ export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
-  svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
+  svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };
