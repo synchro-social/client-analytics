@@ -1796,8 +1796,8 @@ Deno.serve(async (req: Request) => {
       }
       if (action === "version_new_cut") {
         const r = (v2 ? V2.newCutPatchV2(vs, letter, clean(body.part, 12).toLowerCase() || "video", { cardLetter }) : newCutPatch(vs, letter)) as V2Result;
-        if (r.error || !r.patch) throw new Refusal(400, r.error || "version_not_change_asked");
-        return { changes: changed(r.patch) };
+        if (r.error) throw new Refusal(400, r.error);
+        return { changes: r.patch ? changed(r.patch) : [], already: !r.patch };
       }
       if (action === "trial_start") {
         // The trial starts by itself once the card is Posted (above); asked for before that, it is refused.

@@ -666,6 +666,9 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.newCutPatchV2([Aok, Object.assign({}, held, { frame_url: null })], 'B', 'video', { cardLetter: 'A' }), { error: 'version_has_no_link' }, 'new cut: not without a video');
     eq(V.newCutPatchV2([Aok, Object.assign({}, held, { thumbnail_url: null })], 'B', 'thumbnail', { cardLetter: 'A' }), { error: 'part_inherited' }, 'new cut: nor for a thumbnail it takes from Version A');
     eq(V.newCutPatchV2([Aok, B], 'B', 'video', { cardLetter: 'A' }), { error: 'version_not_change_asked' }, 'new cut: nor for one that is already with a reviewer');
+    eq(V.newCutPatchV2([Aok, v('B', { parts: allParts() })], 'B', 'video', { cardLetter: 'A' }), { patch: null, already: true }, 'new cut: one that is back with the SMM is as asked (two editors at once)');
+    eq(V.newCutPatchV2([Aok, v('B', { thumbnail_url: null, parts: allParts() })], 'B', 'thumbnail', { cardLetter: 'A' }), { error: 'version_not_change_asked' }, 'new cut: a thumbnail it takes from Version A is not its own to hand over');
+    eq(V.newCutPatchV2([Aok, Object.assign({}, B, { status: 'dropped' })], 'B', 'video', { cardLetter: 'A' }), { error: 'version_dropped' }, 'new cut: none on a dropped version, and it says so');
   }
 
   // ---- Trial only cards skip the client (Sidney, 21 Dec 2026) ----

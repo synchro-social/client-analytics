@@ -744,16 +744,18 @@ export function linkPatchV2(versions, letter, link, opts) {
 
 /* "New cut ready" / "New thumbnail ready" on a v2 version (step 2, round 8 M4): the part with a change asked starts
    again at the SMM. Also a version's first hand-over (21 Dec 2026): a part still In Progress that has its file goes to the SMM,
-   and that is no new cut of an older one (revision stays). */
+   and that is no new cut of an older one (revision stays). A part that is with the SMM is as asked (two editors at once). */
 export function newCutPatchV2(versions, letter, part, opts) {
   const p = part || "video";
   if (!["video", "thumbnail"].includes(p)) return { error: "part_invalid" };
   const v = versions.find((x) => x.letter === letter);
   if (!v) return { error: "version_not_found" };
-  if (!live(v) || [STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
-  const fixes = ownPartWord(v, p) === TWEAKS, first = !fixes && partRecord(v, p).held;
-  if (first && inherits(v, p, opts && opts.cardLetter)) return { error: "part_inherited" };
-  if (!fixes && !first) return { error: "version_not_change_asked" };
+  if (!live(v)) return { error: "version_dropped" };
+  if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  const word = ownPartWord(v, p), fixes = word === TWEAKS, first = !fixes && partRecord(v, p).held;
+  const itsOwn = !inherits(v, p, opts && opts.cardLetter);
+  if (first && !itsOwn) return { error: "part_inherited" };
+  if (!fixes && !first) return itsOwn && word === "For SMM Approval" ? { patch: null, already: true } : { error: "version_not_change_asked" };
   if (p === "video" && !clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
   const parts = restartPart(explicitParts(v), p);
   parts[p].held = false;

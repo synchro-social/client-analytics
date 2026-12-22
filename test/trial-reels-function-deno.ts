@@ -1529,6 +1529,15 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const link = await ask("tb", { action: "version_link_set", letter: "B", link: "https://f.io/tb-late" });
     ok(link.status >= 400 && ver("tb", "B").status === "dropped" && ver("tb", "B").frame_url === "https://f.io/tb-b", "a link pasted on a version somebody just dropped is refused, never half written (" + why(link) + ")");
     meanwhile.run = null;
+    // Two editors say the same new cut is ready: one new round, and both are told it is done.
+    trial("tc", { A: "done done done", B: "smm smm smm" });
+    Object.assign(ver("tc", "B"), { status: "change asked", revision: 1 });
+    Object.assign(partOf("tc", "B", "video"), { change: { by: "kasper", note: "Shorter", at: T0, needs_client: true }, rev: 1 });
+    const cut: Row = { post_id: "tc", action: "version_new_cut", letter: "B", part: "video" };
+    const [c1, c2] = await together([cut, "creative"], [cut, "smm"]);
+    const c3 = await ask("tc", { ...cut }, "creative");
+    ok([c1, c2, c3].every((r) => r.body.ok === true && word(r.body, "B", "video") === "For SMM Approval") && c3.body.already === true && partOf("tc", "B", "video").rev === 2 && ver("tc", "B").revision === 2 && lines("tc").length === 1,
+      "New cut ready pressed by two at once, and once more later: one new round, nobody is refused (" + [c1, c2, c3].map(why).join(", ") + "; " + lines("tc").length + " line)");
   }
 
   /* 4. AN ANSWER NAMES WHAT IT WAS GIVEN ON (`expected`): the review bot, the client's page and Kasper's tab answer what they
