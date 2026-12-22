@@ -69,7 +69,7 @@ async function openBoard(browser, server, { rows, seedCache, off = [], trials = 
     if (/\/rest\/v1\/syncview_runtime_flags\?/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(state.off.length ? [{ key: 'trial_reels_pages', value: { all: true } }] : []) });
     if (/[?&]id=in\./.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(state.off.filter(r => decodeURIComponent(url).includes('"' + r.id + '"'))) });
     if (/\/rest\/v1\/calendar_posts\?/.test(url) && !/id\.gt\./.test(url)) {
-      if (!/client=eq\./.test(url)) state.fullReads++;
+      if (/_status\.ilike\./.test(url)) state.fullReads++;   // the board's own read (Today, fetched ahead, reads cards too)
       const body = /client=eq\./.test(url) && !/client=eq\.sidneylaruel/.test(url) ? [] : state.rows;
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     }
@@ -111,6 +111,17 @@ const stageHas = (sel) => { const h = document.getElementById('svReviewStage'); 
 const eventually = (page, sel) => page.waitForFunction(stageHas, sel, { timeout: 12000 }).then(() => true, () => false);
 const onBoard = (page, id) => eventually(page, CHIP(id));
 const inUrgent = (page, id) => eventually(page, CHIP(id, true));
+/* The board's opening reads are over (it reads again once its trial and client lists are in) and the gap after the last of them has passed, so a
+   change is read at once. Asked of the page's own clock, so it holds on a slow machine too. Returns how long ago the last read landed (ms). */
+async function quiet(page) {
+  for (let i = 0; i < 60; i++) {
+    const since = await page.evaluate(() => (_kasperState.loading || !_kasperState.lastLoaded || !wlRosterIsReady() ? 0 : Date.now() - _kasperState.lastLoaded));
+    if (since > 10500) return since;
+    if (since) await page.clock.fastForward(10600 - since);
+    await page.waitForTimeout(150);
+  }
+  return 0;
+}
 const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {}, closed: {}, smmByClient: [], sxrRepairs: [] }, extra || {});
 
 (async () => {
@@ -170,12 +181,13 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
     {
       const { context, page, state } = await openBoard(browser, server, { rows: [row('p_burst_a')] });
       await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
-      // Let the board's own opening reads finish (it reads again once its trial and client lists are in).
-      await page.clock.fastForward(22000); await page.waitForTimeout(1500);
+      const still = await quiet(page);
       const opened = state.fullReads;
       await page.evaluate(() => window.__rts['kasper-cal']({}));
-      await page.clock.fastForward(1600); await page.waitForTimeout(800);   // changes 1.5 s apart or less count as one
-      record('a change after a quiet while is read at once (' + (state.fullReads - opened) + ')', state.fullReads - opened === 1);
+      await page.clock.fastForward(1600);   // changes 1.5 s apart or less count as one
+      for (let i = 0; i < 40 && state.fullReads === opened; i++) await page.waitForTimeout(100);   // well inside the gap, however slow the machine
+      await page.waitForTimeout(300);
+      record('a change after a quiet while is read at once (' + (state.fullReads - opened) + ')', still > 0 && state.fullReads - opened === 1);
       const before = state.fullReads;
       state.rows = [row('p_burst_a'), urgent('p_burst_b')];
       for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__rts['kasper-cal']({})); await page.clock.fastForward(400); }
@@ -189,19 +201,19 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
     }
     /* 3. A trial version sent to him while his page is open. The card's own status says nothing (another version is still In
           Progress), so the board's own read does not find it: only the trial versions name it. First the change comes with
-          another card's change, 12 s after the board opened; then the trial change is all there is to hear. */
-    for (const [how, channel, message] of [['another card\'s change 12 s after opening', 'kasper-cal', {}], ['a trial change alone', 'trial-reels', { payload: { h: '0123456789ab' } }]]) {
+          another card's change, about 11 s after the board opened; then the trial change is all there is to hear. */
+    for (const [how, channel, message] of [['another card\'s change soon after opening', 'kasper-cal', {}], ['a trial change alone', 'trial-reels', { payload: { h: '0123456789ab' } }]]) {
       const version = (letter, waits) => ({ id: 'v' + letter, letter, status: 'waiting', revision: 0, frame_url: 'https://example.invalid/' + letter, smm_ok_at: '2026-09-30T10:00:00Z', place: waits ? 'kasper' : 'smm', waits: { smm: !waits, kasper: waits, client: false }, parts: {} });
       const trials = waits => ({ sidneylaruel: { p_trial: { enabled: true, rules: 'v2', winner_letter: null, versions: [version('A', false), version('B', waits)] } } });
       const { context, page, state } = await openBoard(browser, server, { rows: [row('p_trial_other')], off: [row('p_trial', { status: 'In Progress', video_status: 'In Progress', caption_status: 'In Progress' })], trials: trials(false) });
       await page.waitForFunction(name => typeof (window.__rts && window.__rts[name]) === 'function', channel, { timeout: 15000 });
       const before = await onBoard(page, 'p_trial_other') && !await page.evaluate(stageHas, CHIP('p_trial'));
+      const since = await quiet(page);   // about 11 s: the versions read at the opening are younger than the 30 s they may be used again for
       const asked = state.trialReads;
-      await page.clock.fastForward(12000);
       state.trials = trials(true);
       await page.evaluate(([name, msg]) => window.__rts[name](msg), [channel, message]);
       await page.clock.fastForward(1600);
-      record(how + ' brings in a card whose version was just sent to him', before && await onBoard(page, 'p_trial') && state.trialReads === asked + 1, (state.trialReads - asked) + ' trial read');
+      record(how + ' brings in a card whose version was just sent to him', before && since > 0 && since < 25000 && await onBoard(page, 'p_trial') && state.trialReads === asked + 1, (state.trialReads - asked) + ' trial read, ' + Math.round(since / 1000) + ' s after the last one');
       await context.close();
     }
     /* 2. An unsent draft must not freeze the live refresh. */
