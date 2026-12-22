@@ -2688,6 +2688,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-opening-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that the client link asks for its switches, trial cards and cards once and early, that a refused link gets no cards, that a refresh shows its own tab's loading shape, that the next waiting video is ready, and that the next part comes without waiting for the server.",
+      "reproduce": "node test/client-opening-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-client-never-lost-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
