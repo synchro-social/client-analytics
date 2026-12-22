@@ -60,6 +60,7 @@ let _sxrRecentSaveFields = new Map();
 `;
 
 const REAL = [
+  grabFunc('svReactAdopt'),
   grabFunc('_sxrNormStatus'),
   grabFunc('computeSampleOverallStatus'),
   grabFunc('_sxrCommentsFor'),

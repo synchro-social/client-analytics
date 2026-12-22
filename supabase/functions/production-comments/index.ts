@@ -588,7 +588,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 const INBOX_POST_SELECT = [
   "id", "client", "name", "status", "posted_at", "thumbnail_url", "asset_url",
   "video_tweaks", "graphic_tweaks", "caption_tweaks", "title_tweaks",
-  "video_deliverable_id", "graphic_deliverable_id", "updated_at",
+  "video_deliverable_id", "graphic_deliverable_id", "note_reactions", "updated_at",
 ].join(",");
 
 async function inboxPosts(supabase: SupabaseClient, scope: "all" | Set<string>, postId = ""): Promise<JsonMap[]> {

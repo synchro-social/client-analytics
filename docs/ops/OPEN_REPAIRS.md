@@ -38345,3 +38345,13 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - A third, narrow review of those four found three: Enter twice on a reply in Samples (and, since before, the Calendar) also sent the half-written note that comes back into the box; a Messages reply that was saved after the person left Messages was called "Not sent" and drawn twice; one Messages save that never answers held every other conversation (now 20 seconds at most). Cases Q and R.
 - Known limits: editing a comment in SyncLinear still waits for the server. A save whose connection hangs without an answer holds the next comments on that item until a reload. After switching client mid-send the card's own copy waits until its notes are opened again. No function, table or live setting changed. Undo: revert the merge.
 - `comments-instant-send-browser.js` drives both surfaces in a real browser with a slow, failing and refusing server.
+
+## 847. [2026-12-22 UTC, branch] Emoji reactions on notes; plain client notes lose "Mark done"
+
+- Owner decision (21 Dec 2026, card): staff can put an emoji on a note in Notes, Samples and Messages. A client's plain note now has emojis, Reply and Delete; "Mark done" stays on change requests, and "No reply needed", which only one browser knew, is gone. An emoji on a client's plain note counts as answered for the whole team. The client reads "❤️ Synchro team" and cannot react in this version.
+- The reactions live on the card (`note_reactions`, migration `20261222000000`), written by the function `note-reactions` under the card's row lock. `updated_at` is left alone, so an emoji never makes a teammate's save be refused.
+- **Order: the migration is applied BEFORE the merge.** `production-comments` reads the column, and the page offers emojis as soon as a card carries the list. Undo: revert the merge, let `production-comments` deploy, then drop the column.
+- In Messages the open conversation no longer jumps to its end on every refresh while someone reads an older message, and a reply or emoji there keeps the reader's place.
+- A press on a message at the bottom of the page (Retry, Undo) no longer counts as a click outside an open window, which closed Notes.
+- Known limits: SyncLinear does not show the emojis yet. A note imported in October 2026 or before (270 client notes, none in the last two months) can show its emoji only on the page it was given on. Staff names are in the card's data as they are for the notes themselves; the client's page never draws them.
+- Proof: `note-reactions-browser.js` (Notes, Samples, Messages, the client's link, phone, a slow, failing and refusing server) and `test/note-reactions.js`.

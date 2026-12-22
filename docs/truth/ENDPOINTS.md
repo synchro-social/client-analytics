@@ -417,6 +417,9 @@ Other:
   no automatic resend. The dedicated interview booking reaches the existing iClosed booked-call
   receiver through a strict first branch and writes only the hiring status mirror, never the sales
   flow. The browser never calls iClosed, Gmail, n8n, or PostgREST directly.
+- `functions/v1/note-reactions` — staff-only (2026-12-22): puts one person's emoji on a note, or takes it back. Staff role key plus an
+  active member of that role; calls `note_reaction_set`, which writes `note_reactions` on the card and leaves `updated_at` alone.
+  Client links have no key and cannot react.
 - `functions/v1/staff-usage` — staff-only usage log (2026-12-21): pages and tabs opened, how long they took, and the tab an SMM
   approval came from. Staff role key plus an active member of that role; writes `staff_usage_events`, reads nothing back.
   Fire-and-forget. See `docs/ops/STAFF_USAGE.md`.

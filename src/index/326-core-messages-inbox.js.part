@@ -1,3 +1,4 @@
+import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svFocusKeep, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { CAL_SUPABASE_URL, _syncviewCloseStaffAccount, _syncviewStaffIdentityForHeaders, _syncviewStaffRoleValue } from './100-onboarding-staff-controls.js';
 import { showToast } from './040-shared-briefs.js';
@@ -458,7 +459,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return `${dayRow}${m.id===firstUnread?'<div class="thumb-msg-new" role="separator">New messages</div>':''}<div class="msg-b${mine ? ' is-me' : ''}${isRoot ? '' : ' is-reply'}" data-msg-id="${_calEscAttr(m.id)}">
                 <div class="msg-b-meta"><b>${_calEsc(mine ? 'You' : _calNoteAuthorName(m))}</b>${role && !mine && (!phone || role.toLowerCase()!==_calNoteAuthorName(m).toLowerCase()) ? `<span>${_calEsc(role)}</span>` : ''}${isRoot ? _msgPartTag(m) + tweak + _msgToTag(m) : ''}<span>${_calEsc(_calFmtCommentTime(m.created_at))}</span></div>
                 <div class="msg-b-text">${_calCaptionEditBodyHtml(m)}</div>
-                <button type="button" class="msg-b-reply" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)})">Reply</button>
+                ${phone ? '' : svReactChipsHtml('calendar', c, m)}
+                ${phone ? `<div class="msg-b-acts"><button type="button" class="msg-b-reply" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)})">Reply</button>${svReactBtnsHtml('calendar', c, m)}${svReactChipsHtml('calendar', c, m)}</div>`
+                    : `<button type="button" class="msg-b-reply" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)})">Reply</button>`}
             </div>`;
         }).join('') + _noteOutboxFor(c.post_id, e => {
             // Cut off by leaving Messages: the rest (the card's own copy) goes on now that the conversation is open.
@@ -592,14 +595,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return _msgIsPhone() ? html.replace('<div class="msg-list">','<div class="msg-list">'+_msgPhoneSearchHtml(false)) : html;
     }
     /* Repaint every mounted inbox (Kasper tab and/or the staff panel),
-       keeping a reply being typed: never rebuild under the caret. */
+       keeping a reply being typed: never rebuild under the caret. Whoever has
+       scrolled up in the open conversation stays there: a refresh that runs by
+       itself, or an emoji put on an older message, never throws them to its end. */
+    let _msgPaintedId = '';
     function _msgPaint() {
         const roots = document.querySelectorAll('[data-msg-root]');
         if (!roots.length) return;
         const box = document.getElementById('msgReplyBox');
         const typing = box && document.activeElement === box;
         const previous=document.getElementById('msgBubbles');
-        const scroll=previous?{top:previous.scrollTop,pinned:previous.scrollHeight-previous.clientHeight-previous.scrollTop<40}:null;
+        const scroll=previous&&_msgPaintedId===_msgState.openId?{top:previous.scrollTop,pinned:previous.scrollHeight-previous.clientHeight-previous.scrollTop<40}:null;
         roots.forEach(root => {
             if (typing && root.contains(box)) {
                 const list = root.querySelector('.msg-convs');
@@ -623,15 +629,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             root.innerHTML = _msgInboxHtml();
             restore();
         });
+        _msgPaintedId = _msgState.openId;
+        // Before the scroll is set: it changes the messages' heights.
+        if (typeof svuAfterMsgPaint === 'function') svuAfterMsgPaint();
         const bubbles = document.getElementById('msgBubbles');
         if(bubbles&&!typing){
             const divider=bubbles.querySelector('.thumb-msg-new');
             if(_msgIsPhone()&&_msgPhone.firstOpen&&divider)bubbles.scrollTop=divider.getBoundingClientRect().top-bubbles.getBoundingClientRect().top+bubbles.scrollTop;
-            else if(_msgIsPhone()&&scroll&&!scroll.pinned&&!_msgPhone.firstOpen)bubbles.scrollTop=scroll.top;
+            else if(scroll&&!scroll.pinned&&!_msgPhone.firstOpen)bubbles.scrollTop=scroll.top;
             else bubbles.scrollTop=bubbles.scrollHeight;
         }
         _msgPhone.firstOpen=false;_msgPhoneLayout();
-        if (typeof svuAfterMsgPaint === 'function') svuAfterMsgPaint();
     }
     function _msgRenderInto(root) {
         if (!root) return;

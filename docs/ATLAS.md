@@ -105,7 +105,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Unread badges
 
 - Unread badges (staff, desktop only; permanent since 2026-10-29, no switch): a card's Notes button shows one round picture per person with something for you, coloured by kind (orange change request, blue client comment, grey team, violet Kasper). A small number on the picture's corner = new; a plain coloured number beside it = already read but still needs you (a change not done, a client comment to answer). At most three people, then "+N"; hover lists who and what.
-- Inside Notes: Slack-style notes with New and "Waiting for your answer" tags; hover a note for Reply (comments only), No reply needed, Mark done, Delete. "No reply needed" and "Mark unread" are remembered in your browser only.
+- Inside Notes: Slack-style notes with New and "Waiting for your answer" tags; hover a note for the emojis, Reply (comments only), Mark done (change requests only), Delete. "Mark unread" is remembered in your browser only.
 - Messages: New, To answer and All tabs; the header button counts new only.
 - Clients: with `review_client_polish` (on for all clients) the client link gets the same badges, counting only the team's notes. The team shows as one person, "Synchro team"; no staff names or pictures.
 
@@ -314,7 +314,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - With the eye set to **To client**, Send and Enter send an ordinary comment the client can see. Replies stay in their own conversation.
   - In Notes, Escape leaves full screen first. If you are replying or editing, Escape returns to the main box. Open the reply again to continue typing. Another Escape closes Notes.
   - Tab and Shift+Tab move through Notes and the player. Press Up or Down on the arrow beside Send to open **Comment**. Tab or Escape leaves that menu.
-  - Each note has Reply, Edit, **Mark done** / Reopen, and Delete. Resolved notes are kept under their own filter.
+  - Each note has emojis, Reply, Edit and Delete; a change request also has **Mark done** / Reopen. Resolved notes are kept under their own filter.
+  - **Emoji reactions** (since 22 Dec 2026, no switch): ❤️ and 👍 are one click, the smiley opens the rest (🔥 😂 🎉 🙏). The emoji shows under the note with your first name; click it again to take yours back. On a client's plain comment it counts as answered for the whole team: no longer New, and gone from To answer in Messages. The client sees it as "Synchro team", in Notes and on the review page. It also works on change requests and team notes, but a change request still has to be done. In Calendar Notes, Samples Notes and Messages. Clients can't react yet, and SyncLinear does not show reactions yet.
   - **Mark done, Reopen and Delete show at once** (since 21 Dec 2026), also while the notes are still being read. The save runs behind the click and retries by itself, also after a reload or a lost connection, in the same browser and for the same person. If it can't be saved, the note goes back and a message says why. If someone else changed the note after a click that waited over a minute, theirs stays. The same on the review page, Samples and SyncLinear. Team only: nothing changes for the client. No switch.
   - When you resolve the last change request and pick where the card goes, the card moves at once. If the note itself then can't be saved, the message says the card was already sent on; press Retry for the note.
   - Frame.io comments appear as rows marked "Frame.io". No switch: permanent for every signed-in staff member since 2026-10-29, no switch; never the client.
@@ -672,7 +673,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Comments ("Feedback & tweaks")
 
 - **Writing:** type in the box and press **Comment**.
-- **Each comment has:** Reply, Edit, Resolve/Reopen (on top-level threads) and Delete. Which of these you see depends on your rights. **Delete asks first** (since 19 Nov 2026): the first click turns the button into "Delete?" for 4 seconds, a second click deletes; left alone it goes back to Delete. A deleted comment stays as "Comment deleted." with no labels.
+- **Each comment has:** Reply, Edit, Resolve/Reopen (on top-level threads, not on a client's plain comment) and Delete. Which of these you see depends on your rights. **Delete asks first** (since 19 Nov 2026): the first click turns the button into "Delete?" for 4 seconds, a second click deletes; left alone it goes back to Delete. A deleted comment stays as "Comment deleted." with no labels.
 - **Labels on each comment:** Team only or Client can see (called Internal and Client-visible until 19 Nov 2026), where it came from (Written here, Linear import, Imported feedback, Linked feedback, Calendar or Samples source), Video or Graphics, and "Tweak · Round N" with Open or Resolved.
 - **Who can see a comment:** a new comment is **Team only**. The Team only/Client can see switch is offered only when a matching Samples card is linked; otherwise it is greyed out with that reason.
 - **Notes from the Calendar card** show up here as feedback.
@@ -977,7 +978,7 @@ Double click the video to fill the screen. Double click again to return to the s
   - grey: team
   - violet: Kasper
 - A filled number means new. A plain coloured number means you have read it but it still needs you.
-- Hovering a note gives Reply, **No reply needed**, Mark done and Delete. "No reply needed" and "Mark unread" are kept only in your browser for now.
+- Hovering a note gives the emojis, Reply, Mark done (change requests only) and Delete. An emoji on a client's plain comment counts as its answer for everyone; it replaced "No reply needed" on 22 Dec 2026. "Mark unread" is kept only in your browser for now.
 
 **Client link (`review_client_polish`, on for all clients):** the same badges, but only the team's notes count for the client.
 
@@ -1569,6 +1570,7 @@ There are 75 entrypoint folders and one shared helper folder (`_shared`) here (c
 | <!-- atlas:edge thumbnail-folder-resolve -->[`thumbnail-folder-resolve`](../supabase/functions/thumbnail-folder-resolve/index.ts) | Calendar and Samples resolve a public Drive folder reference. | Live v73. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml); no manual lane. |
 | <!-- atlas:edge thumbnail-revision-read -->[`thumbnail-revision-read`](../supabase/functions/thumbnail-revision-read/index.ts) | Staff and scoped client reviews obtain signed thumbnail revisions. | Live v77. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge thumbnail-revision-scan -->[`thumbnail-revision-scan`](../supabase/functions/thumbnail-revision-scan/index.ts) | The scheduled scanner (pg_cron dispatch every 10 minutes) discovers Drive thumbnail changes. | Live v80. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
+| <!-- atlas:edge note-reactions -->[`note-reactions`](../supabase/functions/note-reactions/index.ts) | Signed-in staff put an emoji on a note, or take their own back; kept on the card (`note_reactions`). | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge staff-usage -->[`staff-usage`](../supabase/functions/staff-usage/index.ts) | Signed-in staff pages report the pages and tabs opened, how long they took and which tab an SMM approval came from ([guide](ops/STAFF_USAGE.md)). Write only. | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge weekly-backup -->[`weekly-backup`](../supabase/functions/weekly-backup/index.ts) | Weekly off-site backup: the Cloudflare Worker `syncview-weekly-backup` (Sundays 07:17 UTC) starts it with `WEEKLY_BACKUP_KEY`; it copies every `public` table in small signed gzip parts into a new folder in the SyncView Backups Shared Drive and starts its own next step until `manifest.json` is written. Read only on the database. [Runbook](ops/WEEKLY_BACKUP.md). | Live v7 (deployed by hand 15 Dec, full run tested). [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge workload-plan -->[`workload-plan`](../supabase/functions/workload-plan/index.ts) | Staff reads native Workload; admin and SMM edit internal plan dates. | Live v65. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml); fallback [deploy-single-function.yml](../.github/workflows/deploy-single-function.yml) |

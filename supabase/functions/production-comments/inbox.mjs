@@ -150,11 +150,16 @@ export function collectMessages(post, canonicalRows) {
       });
     }
   }
+  // A note the team put an emoji on (note_reactions on the card; an entry names the note by either of its ids).
+  // Only a plain thread: a client's reply under a change request belongs to the change (the page's svReactAnswered).
+  const reacted = new Set((Array.isArray(post && post.note_reactions) ? post.note_reactions : [])
+    .flatMap((r) => (r && Array.isArray(r.n) ? r.n : [])).map(toListed));
   // A reply carries its first message's part and audience.
   const byId = new Map(out.map((m) => [m.id, m]));
   for (const m of out) {
     const root = m.parent_id && byId.has(m.parent_id) ? byId.get(m.parent_id) : m;
     m.root_id = root.id;
+    if (reacted.has(m.id) && isClientMessage(m) && root.is_tweak !== true) m.reacted = true;
     m.component = root.component;
     m.audience = root.audience === "client" ? "client" : "internal";
   }
@@ -256,9 +261,11 @@ export function isAutomaticRecord(m) {
 //     automatic records still show, but never count.
 //   - SMM view: any person's message, a client's plain note included (as
 //     before). Automatic records never count.
+//   - a client's plain note with an emoji from the team is answered: it never counts (owner, 2026-12-21).
 // Your own messages never count in either view.
 export function countsAsNew(m, member, view) {
   if (isMine(m, member) || isAutomaticRecord(m)) return false;
+  if (m && m.reacted) return false;
   return !(view === "reviewer" && isClientMessage(m));
 }
 
@@ -304,6 +311,7 @@ export function buildConversation(post, messages, member, lastReadAt, nowMs, vie
     last_body: last ? last.body.slice(0, 160) : "",
     unread: unreadCount(messages, member, lastReadAt, nowMs, view),
     first_unread_id: firstUnreadId(messages, member, lastReadAt, nowMs, view),
+    ...(Array.isArray(post.note_reactions) ? { note_reactions: post.note_reactions } : {}),
     messages,
   };
 }

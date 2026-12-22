@@ -286,6 +286,13 @@
       "status": "read",
       "note": "Reads the label catalogue."
     },
+    "197-note-reactions.js.part|_svReactSend|CAL_SUPABASE_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_svReactSave"
+      ],
+      "note": "An emoji on a note (note-reactions). Retried on a network failure or a 5xx; a refusal takes it off again, says so with Retry, and is recorded as reaction."
+    },
     "230-production-create-comments.js.part|_prodGatewayWrite|PROD_WRITE_EF_URL|POST": {
       "status": "reports-in-callers",
       "callers": [

@@ -1,5 +1,7 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
+import { svuFitNotes } from './327-core-unread-badges.js';
+import { svReactAdopt, svReactAnswered, svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { _prodCrosswalkInFlight,
@@ -1809,7 +1811,7 @@ import {
             for (const m of list) {
                 if (!m || m.deleted || m.role === myRole) continue;
                 const t = String(m.updated_at || m.created_at || '');
-                if (t && (!seen || t > seen)) return true;
+                if (t && (!seen || t > seen) && !svReactAnswered('sxr', post, m, m.parent_id ? list.find(x => x && x.id === m.parent_id) : m)) return true;
             }
         }
         return false;
@@ -2014,7 +2016,7 @@ import {
                     '<a class="prod-comment-attachment" href="' + _sxrEscAttr(item.url) + '" target="_blank" rel="noopener noreferrer">' + _sxrEsc(item.name || 'Attachment') + '</a>'
                 ).join('') + '</div>'
                 : '';
-            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div>${_noteOutboxStatusHtml(c)}</div>${c._outbox ? '' : _sxrCommentActionsHtml(c, isReply)}</div>`;
+            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div>${c.deleted ? '' : svReactChipsHtml('sxr', post, c)}${_noteOutboxStatusHtml(c)}</div>${c._outbox ? '' : _sxrCommentActionsHtml(c, isReply, post)}</div>`;
         };
         const renderThread = (entry) => { const replies = _sxrCommentReplies(entry.list, entry.root.id); return `<div class="cal-cm-thread${entry.root.done ? ' is-done' : ''}" data-thread="${entry.root.id}">${renderRow(entry.root, false, entry.comp)}${replies.map(r => renderRow(r, true, entry.comp)).join('')}</div>`; };
         const emptyMsg = _sxrShowResolved
@@ -2046,6 +2048,7 @@ import {
             <div class="cal-comments-feed" id="sxrCommentsFeed"><div class="cal-comments-feed-inner">${feedHtml}</div></div>
             ${_sxrComposerHtml(post, videoComments)}`;
         _svPhoneNotesPresentation();
+        svuFitNotes('sxrCommentsModal');
         modal.setAttribute('data-feed-pid', pid);
         { const feed = document.getElementById('sxrCommentsFeed'); if (feed) feed.scrollTop = atBottom ? feed.scrollHeight : prevTop; }
         const ta = document.getElementById('sxrCommentComposer');
@@ -2054,7 +2057,7 @@ import {
     function _sxrCanDeleteComment(c) { return _sxrCommentRole() === 'smm' || c.role === 'client'; }
     function _sxrCanResolveComment() { return _sxrCommentRole() === 'smm'; }
     // Never switched off: see the calendar twin, _calCommentActionsHtml.
-    function _sxrCommentActionsHtml(c, isReply) {
+    function _sxrCommentActionsHtml(c, isReply, post) {
         if (c.deleted) return '';
         const replyIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5L1.5 8L5 11.5M1.5 8h7a4 4 0 0 1 4 4"/></svg>`;
         const checkIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
@@ -2064,12 +2067,13 @@ import {
         const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button" onclick="_sxrBeginReply(${_sxrJsArg(rootId)})" data-tip="Reply">${replyIco}<span>Reply</span></button>`;
         const editBtn = c.canonical && c.can_edit ? `<button class="cal-cm-action" type="button" onclick="_sxrBeginCommentEdit(${_sxrJsArg(c.id)})" data-tip="Edit"><span>Edit</span></button>` : '';
         // can_resolve may have been saved on the card by a staff read: it never gives a client the button.
-        const canResolve = _sxrCanResolveComment() && (c.canonical ? c.can_resolve : _sxrMsgIsTweak(c));
+        const canResolve = _sxrCanResolveComment() && (c.done || _sxrMsgIsTweak(c)) && (c.canonical ? c.can_resolve : _sxrMsgIsTweak(c));
         const doneBtn = (!isReply && canResolve) ? (c.done ? `<button class="cal-cm-action is-done-on" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>` : `<button class="cal-cm-action" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Mark thread done">${checkIco}<span>Mark done</span></button>`) : '';
         const canDelete = c.canonical ? c.can_delete : _sxrCanDeleteComment(c);
         const delBtn = canDelete ? `<button class="cal-cm-action is-danger" type="button" onclick="_sxrDeleteComment(${_sxrJsArg(c.id)})" data-tip="Delete">${trashIco}<span>Delete</span></button>` : '';
-        if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
-        return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
+        const reactBtns = svReactBtnsHtml('sxr', post, c);
+        if (!reactBtns && !replyBtn && !editBtn && !doneBtn && !delBtn) return '';
+        return `<div class="cal-cm-actions">${reactBtns}${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
     }
     function _sxrComposePlaceholder(role) {
         if (role === 'client') return 'Message your Synchro Social team…';
@@ -2569,6 +2573,7 @@ import {
             }
             // Comment arrays via the accessor so the comments/video_comments duality
             // (and the graphic list) is compared exactly as the renderer reads it.
+            if (JSON.stringify(a[i].note_reactions || []) !== JSON.stringify(b[i].note_reactions || [])) return false;
             for (const comp of SXR_COMPONENTS) {
                 if (JSON.stringify(_sxrCommentsFor(a[i], comp) || []) !== JSON.stringify(_sxrCommentsFor(b[i], comp) || [])) return false;
             }
@@ -2647,6 +2652,7 @@ import {
         const out = [], serverIds = new Set();
         const adoptThumbnailMeta = (post, serverPost) => {
             if (!post || !serverPost) return post;
+            post = svReactAdopt(post, serverPost);
             if (String(post.thumbnail_url || '').trim() !== String(serverPost.thumbnail_url || '').trim()) return post;
             const keys = ['thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at'];
             let changed = false;

@@ -12,7 +12,7 @@
  *     review page's rule, 195 _rsCpBadge); a statement never waits; never both (new wins);
  *   - the client's own notes and change requests never count, and there is no "N open" any more;
  *   - team-only notes never show or count; the hover lists the team's lines;
- *   - Notes: rows as the team has them, "Synchro team" and "You", "New" on what is new, no "No reply needed";
+ *   - Notes: rows as the team has them, "Synchro team" and "You", "New" on what is new, no emojis to give;
  *   - no Messages inbox read.
  * Switch off: today's button ("N open", the dot), today's Notes, no html.sv-unread2.
  * SHOTS=<dir> writes the PR screenshots (1440 and 390, light and dark, switch on and off).
@@ -80,7 +80,7 @@ async function openNotes(t, pid) {
 const notesRows = page => page.evaluate(() => Array.from(document.querySelectorAll('#calCommentsModal .cal-cm-row[data-cm-row]')).map(r => ({
   id: r.getAttribute('data-cm-row'), who: ((r.querySelector('.cal-cm-author') || {}).textContent || '').trim(),
   tags: Array.from(r.querySelectorAll('.svu-tag')).map(x => x.textContent), text: r.innerText.replace(/\s+/g, ' '),
-  noReply: !!r.querySelector('.svu-noreply'), av: ((r.querySelector('.cal-cm-avatar') || {}).textContent || '').trim(),
+  react: !!r.querySelector('.sv-react-e'), av: ((r.querySelector('.cal-cm-avatar') || {}).textContent || '').trim(),
 })));
 async function closeNotes(t) { await t.page.keyboard.press('Escape'); await sleep(700); }
 
@@ -139,7 +139,7 @@ async function shots(browser, origin) {
       expect(rows.length === 2 && !rows.some(r => r.id === 'b3'), 'the team-only aside is not in the client\'s Notes');
       expect(rows.every(r => r.who === 'Synchro team' && r.av === 'S'), 'every team note reads "Synchro team" with the "S" picture');
       expect((rows.find(r => r.id === 'b2') || {}).tags.join() === 'New' && !(rows.find(r => r.id === 'b1') || {}).tags.length, 'only the note since the last look says New');
-      expect(!rows.some(r => r.noReply) && !(await t.page.locator('#calCommentsModal .svu-noreply').count()), 'no "No reply needed" for a client');
+      expect(!rows.some(r => r.react) && !(await t.page.locator('#calCommentsModal .sv-react-e').count()), 'no emoji buttons for a client');
       expect(!STAFF_WORDS.test(await t.page.locator('#calCommentsModal').innerText()), 'no staff name anywhere in Notes');
       await closeNotes(t);
       const back = await foot(t.page, 'rs3');

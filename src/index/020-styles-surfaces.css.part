@@ -3658,6 +3658,19 @@
         .cal-cm-action svg { width: 12px; height: 12px; }
         .cal-cm-action.is-done-on { color: var(--sv-fg-166534); }
         .cal-cm-action.is-danger:hover { color: var(--sv-fg-b91c1c); background: var(--sv-bg-fee2e2); }
+        /* Emoji reactions (197): the emojis in a note's actions, the picker, and the chips under a note. */
+        .sv-react-bar { display: inline-flex; align-items: center; gap: 2px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--border); }
+        .sv-react-e { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 1rem; line-height: 1; cursor: pointer; }
+        .sv-react-e:hover, .sv-react-e:focus-visible, .sv-react-e:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--border); color: var(--text-primary); }
+        .sv-react-more svg { width: 17px; height: 17px; }
+        .sv-react-pick { position: fixed; z-index: 1300; display: flex; gap: 2px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); box-shadow: 0 6px 20px var(--sv-shadow-rgba-0-0-0-0_12); }
+        .sv-react-pick .sv-react-e { min-width: 36px; height: 34px; font-size: 1.25rem; }
+        .sv-reacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .sv-react-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text-secondary); font: inherit; font-size: .74rem; font-weight: 600; line-height: 1; }
+        .sv-react-chip i { font-style: normal; font-size: .88rem; }
+        button.sv-react-chip { cursor: pointer; }
+        button.sv-react-chip:hover, button.sv-react-chip:focus-visible, .sv-react-chip.is-mine { color: var(--text-primary); }
+        .sv-react-chip.is-mine { border-color: var(--text-muted); }
         .cal-cm-reply-form { padding: 4px 22px 10px 64px; }
         .cal-cm-reply-form .cal-cm-composer { background: var(--bg); border: 1px solid var(--border); }
         .cal-cm-composer-wrap { padding: 10px 18px 16px; background: var(--white); border-top: 1px solid var(--border); flex-shrink: 0; }
@@ -5127,7 +5140,15 @@
         @media (hover: none) {
             .cal-cm-row { flex-wrap: wrap; }
             .cal-cm-actions { position: static; opacity: 1; pointer-events: auto; flex-basis: 100%; width: max-content; margin: 2px 0 0 43px; box-shadow: none; }
-            .cal-cm-action { padding: 7px 10px; }
+            .cal-cm-action { padding: 7px 10px; white-space: nowrap; }
+            .sv-react-e { min-width: 36px; height: 34px; font-size: 1.1rem; }
+            .sv-react-bar { gap: 0; padding-right: 0; }
+            .sv-react-bar .sv-react-e:nth-child(2) { display: none; }   /* one emoji and the picker: the row fits a phone */
+            .msg-b-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -4px 0 -10px; }
+            .msg-b-acts .sv-react-bar { order: -1; border: 0; margin: 0; }
+            .msg-b-acts .sv-reacts { margin: 0; }
+            .sv-react-pick .sv-react-e { min-width: 44px; height: 44px; font-size: 1.4rem; }
+            .sv-react-chip { height: 28px; }
             .pin-pill .pin-remove { width: 20px; height: 20px; }
         }
         /* >>> SXR_BEGIN */
@@ -10072,13 +10093,15 @@ html.sv-unread2[data-theme="dark"] {
 .svu-text-btn { border: 0; background: transparent; color: var(--svu-link); font: inherit; font-size: .78rem; font-weight: 600; padding: 4px 6px; cursor: pointer; border-radius: 6px; }
 .svu-text-btn:hover { background: var(--svu-hover); text-decoration: none; }
 .svu-tags { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.svu-tags:empty { display: none; }
 
 /* ---- Notes on a card, Slack-like ---- */
 html.sv-unread2 .cal-cm-thread { border: 0; background: transparent; box-shadow: none; padding: 0; margin: 0; }
 html.sv-unread2 .cal-cm-row { padding: 8px 20px 8px 20px; border-radius: 0; background: transparent; position: relative; column-gap: 10px; }
 html.sv-unread2 .cal-cm-row:hover { background: var(--svu-hover); }
 html.sv-unread2 .cal-cm-row.svu-flash { background: var(--svu-comment-soft); }
-html.sv-unread2 .cal-cm-avatar { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; padding: 0; background: transparent; flex: none; }
+html.sv-unread2 .cal-cm-avatar { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; padding: 0; flex: none; }
+html.sv-unread2 .cal-cm-avatar:has(.svu-slack-av) { background: transparent; }   /* Samples has no picture there: it keeps its letter on a colour */
 html.sv-unread2 .svu-slack-av { width: 36px; height: 36px; border-radius: 8px; display: block; }
 html.sv-unread2 .cal-cm-row.is-reply { padding-left: 66px; }
 html.sv-unread2 .cal-cm-row.is-reply .cal-cm-avatar, html.sv-unread2 .cal-cm-row.is-reply .cal-cm-avatar .svu-slack-av { width: 24px; height: 24px; border-radius: 6px; }
@@ -10178,7 +10201,7 @@ html.sv-unread2 #msgPage .svu-time { color: var(--text-muted); }
 html.sv-unread2 #msgPage .msg-b:has(> .svu-msg-acts) { padding-bottom: 28px; }
 html.sv-unread2 .svu-msg-acts { position: absolute; z-index: 2; grid-column: 2; bottom: 8px; left: 0; display: flex; gap: 12px; padding: 0 8px 0 0; line-height: 16px; background: var(--svu-hover-solid); opacity: 0; pointer-events: none; }
 html.sv-unread2 #msgPage .msg-b:hover .svu-msg-acts, html.sv-unread2 #msgPage .msg-b:focus-within .svu-msg-acts { opacity: 1; pointer-events: auto; }
-html.sv-unread2 .svu-msg-acts button { border: 0; background: transparent; padding: 0; font: inherit; font-size: .74rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+html.sv-unread2 .svu-msg-acts button:not(.sv-react-e) { border: 0; background: transparent; padding: 0; font: inherit; font-size: .74rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
 html.sv-unread2 .svu-msg-acts button:hover, html.sv-unread2 .svu-msg-acts button:focus-visible { color: var(--text-primary); text-decoration: none; }
 html.sv-unread2 #msgPage .svu-bub, html.sv-unread2 #msgPage .svu-bub-more { cursor: help; }
 /* Round 6 E (owner's rule swept over Messages and Notes): status words are quiet coloured words, never filled pills;
@@ -10210,7 +10233,7 @@ html.sv-unread2 .cal-cm-row .cal-cm-head-line > .cal-cm-comp-label { position: a
 /* Round 7 (owner, 2026-10-24): the hover toolbar sits at the bottom right of a note or message. When the last line of
    words runs under it, the note gets the toolbar's height of room at the bottom (327 _svuFitBars), so it never covers
    a word and adds no space anywhere else. */
-html.sv-unread2 .cal-cm-row.svu-bar-room { padding-bottom: 28px; }
+html.sv-unread2 .cal-cm-row.svu-bar-room { padding-bottom: 34px; }
 html.sv-unread2 #msgPage .msg-b.svu-bar-room { padding-bottom: 30px; }
 /* Round 8 (owner, 2026-10-24): threads like Reddit, as in Notes: replies indented under what they answer, on a thin
    line; at most two levels, then "replying to <first name>". The header: Open card as a word, then a plain × at the far
