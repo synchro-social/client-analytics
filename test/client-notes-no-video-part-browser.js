@@ -177,7 +177,7 @@ async function suite(engineName, browser, origin) {
         const el = v === 'Sheet' ? document.querySelector('.cal-card[data-pid="rs1"] [data-comp-pill="graphic"]') : document.querySelector('.cal-month-pill[data-preview-post="rs1"] .cal-status');
         return el ? el.textContent.trim() : '';
       }, view);
-      const [ready, asked] = view === 'Sheet' ? ['Thumbnail: Ready for your review', 'Thumbnail: Changes in progress'] : ['Needs your OK', 'In progress'];
+      const [ready, asked] = view === 'Sheet' ? ['Thumbnail: Needs your OK', 'Thumbnail: Changes in progress'] : ['Needs your OK', 'In progress'];
       if (view === 'Month') { await t.page.getByRole('button', { name: 'Month', exact: true }).first().click(); await t.page.locator('.cal-month-pill[data-preview-post="rs1"]').waitFor({ timeout: 15000 }); }
       expect(await label() === ready, 'label, ' + view + ': before the request it reads "' + ready + '" (' + await label() + ')');
       if (view === 'Sheet') await openNotes(t, 'rs1');

@@ -54,7 +54,8 @@ ok(!/id="staffIdentity(?:Name|Other)"/.test(source), 'identity modal has no free
 ok(/id="staffIdentityKeyToggle"[^>]+aria-label="Show role key"[^>]+onclick="_syncviewToggleStaffRoleKey\(this\)"/.test(source), 'role key has an accessible visibility toggle');
 ok(/function _syncviewToggleStaffRoleKey\(button\)[\s\S]{0,260}button\.setAttribute\('aria-label', label\)/.test(source), 'role-key visibility toggle updates its accessible label');
 ok(/\.staff-auth-overlay\s*\{[^}]*background:\s*var\(--sv-bg-rgba-0-0-0-0_5\)[^}]*backdrop-filter:\s*blur\(3px\)/.test(source), 'staff sign-in overlay uses a stronger blurred scrim');
-ok(/aria-busy="true"[^>]*>[\s\S]{0,240}Preparing secure sign-in/.test(source), 'roster loading has a calm dialog busy state');
+ok(/aria-label="Preparing staff sign in" aria-busy="true"/.test(source) && /_syncviewStaffAuthLoadingHtml\(options\.entry\)/.test(source), 'roster loading has a calm dialog busy state');
+ok(!/Preparing secure sign-in|Loading the active staff roster/.test(source), 'the sign-in card and its cover show grey shapes, not waiting words');
 ok(/setBusy\(true\)/.test(formSource) && /Verifying…/.test(formSource) && /staffIdentityStatus/.test(formSource), 'verification exposes busy, spinner, and live status copy');
 ok(/event\.target === overlay[^\n]+_syncviewCloseStaffIdentity/.test(functionSource('_syncviewBindStaffIdentityOverlay')), 'clicking the sign-in backdrop closes it');
 ok(/event\.key === 'Escape'/.test(functionSource('_syncviewBindStaffIdentityOverlay')) && /event\.key !== 'Tab'/.test(functionSource('_syncviewBindStaffIdentityOverlay')), 'sign-in supports Escape and traps keyboard focus');

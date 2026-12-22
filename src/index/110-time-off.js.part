@@ -16,6 +16,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _jsAttrArg } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
 import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperState } from './305-core-kasper-shared.js';
     function _ptoClearValidation(errorId, controlIds) {
         const errorBox = document.getElementById(errorId);
@@ -353,8 +354,49 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             _ptoPaint();
         }
     }
-    function _ptoLoadingHtml(label) {
-        return '<div class="pto-card pto-signin" role="status"><span class="pto-spinner" aria-hidden="true"></span><strong>' + _ptoEsc(label || 'Loading Time Off') + '</strong><span>Balances and requests are loaded securely for the signed-in staff member.</span></div>';
+    /* While Time Off loads, each page shows its own cards in grey: the real
+       cards' classes, so they sit where the loaded ones land at every width.
+       The label is for screen readers only (Sidney: no loading words on screen). */
+    function _ptoSkLines(first, second) {
+        return '<div style="display:grid;gap:7px;">' + _svSkel('sv-skeleton-line', 'width:' + first + 'px;height:14px;max-width:100%;') + _svSkel('sv-skeleton-line', 'width:' + second + 'px;height:10px;max-width:100%;') + '</div>';
+    }
+    // `is-label` stands for a label with an explanation, which is a taller touch target on a phone.
+    function _ptoSkField(cls, label, extra) {
+        return '<div class="pto-field' + (cls ? ' ' + cls : '') + '">' + _svSkel('sv-skeleton-line pto-sk-line' + (label ? ' is-label' : ''), 'width:74px;') + (extra || _svSkel('pto-sk-box')) + '</div>';
+    }
+    function _ptoSkRows(count) {
+        return Array.from({ length: count }, (_, i) => '<div style="display:flex;justify-content:space-between;gap:20px;padding:13px 9px;border-bottom:1px solid var(--border-light);">' + _svSkel('sv-skeleton-line', 'width:' + (i % 2 ? 34 : 42) + '%;height:12px;') + _svSkel('sv-skeleton-line', 'width:16%;height:12px;') + '</div>').join('');
+    }
+    function _ptoSkMonth() {
+        return '<div class="pto-calendar-scroll"><div class="pto-calendar">'
+            + Array.from({ length: 7 }, () => '<div class="pto-cal-weekday">' + _svSkel('sv-skeleton-line', 'width:24px;height:10px;margin:2px auto;max-width:100%;') + '</div>').join('')
+            + Array.from({ length: 42 }, (_, i) => '<div class="pto-cal-day' + (i % 7 === 0 || i % 7 === 6 ? ' weekend' : '') + '">' + _svSkel('sv-skeleton-line', 'width:16px;height:11px;') + '</div>').join('')
+            + '</div></div>';
+    }
+    function _ptoSkeletonHtml(label) {
+        return '<div class="pto-layout" role="status" aria-label="' + _ptoAttr(label) + '"><div class="pto-stack">'
+            + '<section class="pto-card pto-balance-card">' + _svSkel('sv-skeleton-line pto-sk-line is-label', 'width:112px;') + '<div class="pto-balance-number">' + _svSkel('', 'width:1.5em;height:1em;') + '</div>'
+            + '<div class="pto-balance-metrics">' + Array.from({ length: 5 }, () => '<div class="pto-balance-metric">' + _svSkel('sv-skeleton-line', 'width:44%;') + _svSkel('sv-skeleton-line pto-sk-line is-label', 'width:78%;') + '</div>').join('') + '</div>'
+            + '<div class="pto-yearline">' + _svSkel('sv-skeleton-line', 'width:210px;height:10px;') + '</div></section>'
+            + '<section class="pto-card"><div class="pto-card-head">' + _ptoSkLines(124, 280) + '</div><div class="pto-form">' + _ptoSkField('full', true) + _ptoSkField() + _ptoSkField() + _ptoSkField('full', true, _svSkel('pto-sk-box') + _svSkel('sv-skeleton-line pto-sk-line', 'width:62%;')) + _ptoSkField('full', false, _svSkel('pto-sk-box is-note')) + _svSkel('pto-sk-box is-send') + '</div></section>'
+            + '</div><div class="pto-stack">'
+            + '<section class="pto-card"><div class="pto-card-head">' + _ptoSkLines(98, 270) + '</div>' + _ptoSkRows(5) + '</section>'
+            + '<section class="pto-card"><div class="pto-card-head">' + _ptoSkLines(110, 240) + '</div>' + _ptoSkRows(6) + '</section>'
+            + '</div><section class="pto-card pto-calendar-card"><div class="pto-calendar-toolbar">' + _ptoSkLines(104, 250) + _svSkel('', 'width:196px;height:34px;border-radius:9px;') + '</div>' + _ptoSkMonth() + '</section></div>';
+    }
+    function _ptoAdminHeadHtml(loading) {
+        return '<div class="pto-card-head"><div><div class="pto-card-title">Time Off</div><div class="pto-card-sub">Approve requests, review balances, and maintain contractor PTO setup.</div></div><button class="pto-refresh" type="button"' + (loading ? ' disabled' : '') + ' onclick="_ptoLoadAdmin(true)">Refresh</button></div>';
+    }
+    function _ptoAdminSkeletonHtml(label) {
+        const title = (first, second) => '<div style="margin-bottom:14px;">' + _ptoSkLines(first, second) + '</div>';
+        const pair = '<div class="pto-form">' + _ptoSkField() + _ptoSkField() + '</div>';
+        const form = (first, second, fields) => '<section class="pto-admin-card">' + title(first, second) + '<div class="pto-admin-form">' + fields + _svSkel('pto-sk-box is-send') + '</div></section>';
+        return '<div class="pto-admin" role="status" aria-label="' + _ptoAttr(label) + '">' + _ptoAdminHeadHtml(true) + '<div class="pto-admin-grid">'
+            + '<section class="pto-admin-card full">' + title(140, 240) + '<div class="pto-admin-queue">' + Array.from({ length: 2 }, () => '<div class="pto-request-card">' + _ptoSkLines(150, 220) + _svSkel('', 'height:38px;margin-top:14px;border-radius:10px;') + '</div>').join('') + '</div></section>'
+            + '<section class="pto-admin-card full pto-cal-admin"><div class="pto-cal-head">' + _ptoSkLines(104, 330) + _svSkel('', 'width:330px;height:40px;max-width:100%;border-radius:11px;') + '</div><div class="pto-cal-stats">' + Array.from({ length: 3 }, () => '<div class="pto-cal-stat">' + _svSkel('sv-skeleton-line', 'width:18px;height:16px;') + _svSkel('sv-skeleton-line', 'width:84px;height:10px;margin-top:3px;') + '</div>').join('') + '</div>' + _svSkel('sv-skeleton-line', 'width:420px;height:11px;max-width:100%;margin-bottom:12px;') + _ptoSkMonth() + '</section>'
+            + '<section class="pto-admin-card full">' + title(124, 340) + _ptoSkRows(8) + '</section>'
+            + form(100, 260, _ptoSkField() + _ptoSkField() + pair + _ptoSkField() + _ptoSkField()) + form(116, 280, _ptoSkField() + pair + _ptoSkField() + _ptoSkField()) + form(104, 250, _ptoSkField() + _ptoSkField())
+            + '</div></div>';
     }
     function _ptoPaint() {
         const root = document.getElementById('ptoRoot');
@@ -365,13 +407,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             root.innerHTML = '<div class="pto-card pto-signin"><strong>Staff sign-in required</strong><span>Sign in with your verified staff identity to load private Time Off details.</span><button class="pto-refresh" type="button" onclick="_ptoLoadOverview(true)">Staff sign in</button></div>';
             return;
         }
-        if (_ptoState.loading && !_ptoState.overview) { root.innerHTML = _ptoLoadingHtml('Loading your balance'); return; }
+        if (_ptoState.loading && !_ptoState.overview) { root.innerHTML = _ptoSkeletonHtml('Loading Time Off'); return; }
         if (_ptoState.error && !_ptoState.overview) {
             root.innerHTML = '<div class="pto-card pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadOverview(true)">Try again</button></div>';
             return;
         }
         const overview = _ptoState.overview;
-        if (!overview) { root.innerHTML = _ptoLoadingHtml('Preparing Time Off'); return; }
+        if (!overview) { root.innerHTML = _ptoSkeletonHtml('Loading Time Off'); return; }
         const balance = _ptoBalance(overview);
         const enabled = balance.pto_enabled !== false;
         const writeLocked = _ptoState.writeOutcomeUnknown;
@@ -692,13 +734,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             _kasperSetTabCount('time-off', '—');
             return;
         }
-        if (_ptoAdminState.loading && !_ptoAdminState.overview) { root.innerHTML = _ptoLoadingHtml('Loading Time Off approvals'); return; }
+        if (_ptoAdminState.loading && !_ptoAdminState.overview) { root.innerHTML = _ptoAdminSkeletonHtml('Loading Time Off approvals'); return; }
         if (_ptoAdminState.error && !_ptoAdminState.overview) {
             root.innerHTML = '<div class="pto-admin-card"><div class="pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoAdminState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Try again</button></div></div>';
             return;
         }
         const overview = _ptoAdminState.overview;
-        if (!overview) { root.innerHTML = _ptoLoadingHtml('Preparing Time Off approvals'); _ptoLoadAdmin(false); return; }
+        if (!overview) { root.innerHTML = _ptoAdminSkeletonHtml('Loading Time Off approvals'); _ptoLoadAdmin(false); return; }
         const pending = _ptoAdminPending(overview);
         const upcoming = _ptoAdminUpcoming(overview);
         const recent = _ptoAdminRecent(overview);
@@ -737,7 +779,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const logMemberItems = memberItems.filter(item => enabledIds.has(item.value));
         const asOf = String(overview.as_of_date || _ptoTodayIso());
         const writeUnknownHtml = writeLocked ? '<div class="pto-notice" role="status">SyncView could not confirm the last admin change. Select Refresh before making another update.</div>' : '';
-        root.innerHTML = '<div class="pto-admin"><div class="pto-card-head"><div><div class="pto-card-title">Time Off</div><div class="pto-card-sub">Approve requests, review balances, and maintain contractor PTO setup.</div></div><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Refresh</button></div>' + writeUnknownHtml + '<div class="pto-admin-grid">'
+        root.innerHTML = '<div class="pto-admin">' + _ptoAdminHeadHtml() + writeUnknownHtml + '<div class="pto-admin-grid">'
             + '<section class="pto-admin-card full"><div class="pto-admin-title-row">' + _svExplainLabel('pending-requests', 'Pending requests', 'The server re-checks policy and available balance at the moment an approval is saved.', 'pto-admin-title') + '<span class="pto-status pending">' + pending.length + '</span></div><div class="pto-admin-sub">Review the request, then approve or deny it.</div><div class="pto-admin-queue">' + queue + '</div><div class="pto-admin-section-break"><div><div class="pto-admin-title">Upcoming approved leave</div><div class="pto-admin-sub">Future approvals can be cancelled here without erasing the original decision record.</div></div><span class="pto-status approved">' + upcoming.length + '</span></div><div class="pto-upcoming-list">' + upcomingRows + '</div><details class="pto-admin-history"><summary>Recent decisions and cancellations <span>' + recent.length + '</span></summary><div class="pto-history-list">' + recentRows + '</div></details></section>'
             + '<section class="pto-admin-card full pto-cal-admin" id="ptoAdminCalendarCard">' + _ptoRenderAdminCalendar(overview) + '</section>'
             + '<section class="pto-admin-card full"><div class="pto-admin-title-row">' + _svExplainLabel('member-balances', 'Member balances', 'Available equals granted minus approved leave, plus or minus adjustments. Credits are shown separately so usage stays understandable.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Approved leave and corrections are separated; negative availability stays red.</div>' + (balanceRows ? '<div class="pto-table-scroll-cue">Swipe sideways to view all balance columns →</div><div class="pto-table-scroll" tabindex="0" aria-label="Member balances; scroll horizontally to view all columns"><table class="pto-table"><thead><tr><th>Member</th><th>Start date</th><th>Granted</th><th>Approved</th><th>Adjustments</th><th>Available</th><th>Sick left</th><th>PTO</th></tr></thead><tbody>' + balanceRows + '</tbody></table></div>' : '<div class="pto-empty">No PTO members have been configured.</div>') + '</section>'

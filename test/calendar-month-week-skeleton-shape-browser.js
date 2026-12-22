@@ -192,13 +192,14 @@ function stripMeasure() {
   };
 }
 // Every frame for ms: the top of the grid (or the phone timeline) below the strip, and whether the room is closing.
+// The place on the page, not on the screen: when Month has scrolled to today, the browser holds today still while the room above it closes.
 function watchGridTop(ms) {
   return new Promise(resolve => {
     const out = []; const t0 = performance.now();
     const tick = () => {
       const b = document.getElementById('calBody');
       const g = b && b.querySelector('.cal-month-grid, .cal-week-viewport, .pocket-cal-timeline-loading');
-      out.push({ top: g ? Math.round(g.getBoundingClientRect().top) : null, closing: !!(b && b.querySelector('.cal-undated-collapse')), skel: !!(b && b.querySelector('.cal-grid-skeleton, .cal-skeleton-loader')) });
+      out.push({ top: g ? Math.round(g.getBoundingClientRect().top + scrollY) : null, closing: !!(b && b.querySelector('.cal-undated-collapse')), skel: !!(b && b.querySelector('.cal-grid-skeleton, .cal-skeleton-loader')) });
       if (performance.now() - t0 < ms) requestAnimationFrame(tick); else resolve(out);
     };
     requestAnimationFrame(tick);

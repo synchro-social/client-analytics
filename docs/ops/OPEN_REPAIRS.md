@@ -38753,6 +38753,22 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - Page only: no function, table or setting. Undo: revert the merge.
 - Proof: `test/review-stage-kit-browser.js` (graphics board unchanged, no choice on any part of the main board, a lasting wish sent once, word for word).
 
+## 878. [2026-12-22 UTC, branch] No loading words anywhere on the page: grey shapes instead, and three small faults of the Month cards
+
+- Sidney's rule: never the word "Loading", always the grey shapes. After 870 (phones) about 20 places still wrote one: Time Off, staff sign in, and lines inside windows, side panels and lists (onboarding, briefs, archive, uploads, Kasper's dashboard, SyncLinear's pickers). They now draw grey lines about as long as the text that follows (133 `_svWait`). The words stay for screen readers. `test/loading-family.js` fails on a new visible one.
+- Set all with one part refused by the server: the refused part kept showing the new status, on the Sheet too. `_calSetAllStage` (170) now puts back the status it had, as `_calStatusPick` did.
+- Client's phone Month: on a today without posts the weekday sat on top of the black circle. Team's phone: the status square of a YouTube title was 44px large; it is 22px again inside a 44px touch area.
+- Proof: `test/month-small-card-browser.js`, two new cases, both red on the code before. Page files only. Undo for 878 and 879: revert the merge.
+
+## 879. [2026-12-22 UTC, branch] A client's own Month and Week
+
+- Month opened at the 1st after a refresh, because the browser put the page back where it was a moment after today was shown. The page now holds that off while it loads (160 `_calMonthRevealToday`). Until the posts and the client's header are there, today is put back in view on every frame, and a person who scrolls is left alone. On a slow tablet the header arrived after the posts and pushed today under the bars; the test fails on that without this.
+- The tabs, the month's name, the arrows and the weekday names stay on screen while the days scroll, on a computer and a tablet. The header's height is measured by `svRsHeadSize` (188), never on Review, where the same element is the whole page.
+- One set of words for a client on the Sheet, Month, Week and Samples (160 `_calStatusLabel`): "Needs your OK", "In progress", "Changes in progress". Before, the Sheet said "Ready for your review" where Month said "Needs your OK". The team's words are the same as before.
+- "In production" on a blurred picture is a small white label that can be read. Where the picture is too narrow for it, it is left out, since the tag beside it says In progress.
+- Phones, client and team: a post's name takes two lines in the same card, and a day label shows on a day without posts. Tablets: the pictures in Month are larger and no word in Week is cut.
+- What a client can do is the same. Proof: `test/month-client-review-browser.js` (three widths, opened and refreshed), `test/calendar-marks-browser.js`. Page files only, no live setting.
+
 ## 881. [2026-12-22 UTC, branch] SyncLinear: every change shows at the click, none is lost, and the page no longer freezes
 
 Sidney, 21 Dec: what happens in a batch when we change the status, the assignee, a date, a link, the description, or many sub-issues at once? "Nothing should ever be lost", and it should be immediate. Everything below was measured on real rows with a fake server that answers as slowly as the real one.
