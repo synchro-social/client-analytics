@@ -10,7 +10,7 @@ import {
   _tplSetPinsEditMode, _tplViewColor, _tplViewProse, _tplViewText, templatesLoadError
 } from './050-market-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
-import { getClientRoster, wlNormalizeClient } from './070-core-client-names.js';
+import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
 import { _linearInvalidatePlanMap, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
@@ -791,7 +791,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
 
     /* ── Templates pinned clients (per-user, localStorage) ──────────────── */
-    function _tplGetPins() { try { return JSON.parse(localStorage.getItem(TPL_PINS_KEY) || '[]'); } catch { return []; } }
+    function _tplGetPins() { try { return [...new Set(JSON.parse(localStorage.getItem(TPL_PINS_KEY) || '[]').map(wlCanonicalClient))]; } catch { return []; } }
     function _tplSavePins(p) { localStorage.setItem(TPL_PINS_KEY, JSON.stringify(p)); }
     function _tplTogglePin(name) {
         let pins = _tplGetPins();
@@ -931,7 +931,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
 
     /* ── Templates search bar (mirrors the analytics search bar) ────────── */
-    function _tplGetRecent() { try { return JSON.parse(localStorage.getItem(TPL_RECENT_KEY) || '[]'); } catch { return []; } }
+    function _tplGetRecent() { try { return [...new Set(JSON.parse(localStorage.getItem(TPL_RECENT_KEY) || '[]').map(wlCanonicalClient))]; } catch { return []; } }
     function _tplAddRecent(name) { let r = _tplGetRecent().filter(n => n !== name); r.unshift(name); r = r.slice(0,3); localStorage.setItem(TPL_RECENT_KEY, JSON.stringify(r)); }
     function _tplAllNames() { return getClientRoster(); }
     function _tplMatches(q) {
@@ -1082,14 +1082,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 
     function _tplBrainPost(payload) {
         const url = _tplBrainUrl();
+        // The brain finds the client's folder by their id, not by today's name.
+        payload = Object.assign({}, payload, { clientName: calClientSlug(payload.clientName) });
         const send = () => fetch(url, {
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Actor': 'SyncView', 'X-Syncview-Role': 'smm', 'X-Syncview-Source': 'brain' }, url),
             body: JSON.stringify(payload),
         });
         // Only "Send a change" is a save; reading facts and folders is not.
-        return (payload && payload.action === 'change'
-            ? _writeUiTrackSave('templates', 'templates_brain_change', () => ({ client_slug: calClientSlug(payload.clientName) }), send)
+        return (payload.action === 'change'
+            ? _writeUiTrackSave('templates', 'templates_brain_change', () => ({ client_slug: payload.clientName }), send)
             : send()).then(async r => {
             const j = await r.json().catch(() => ({}));
             if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
@@ -2303,7 +2305,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _fpSavingSlug = '__new';
         _fpSetStatus('Saving...');
         try {
-            const saved = await _fpPostPlan({ clientName, docUrl });
+            const saved = await _fpPostPlan({ clientName, clientSlug: calClientSlug(clientName), docUrl });
             _fpUpsertLocal(saved);
             _fpAddOpen = false;
             _fpQuery = clientName;

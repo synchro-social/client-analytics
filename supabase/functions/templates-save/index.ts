@@ -51,7 +51,9 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({})) as Record<string, unknown>;
     const clientName = clean(body.clientName);
-    const clientSlug = normalizeBrowserWriteClient(clientName);
+    // The page sends the client's id beside the name: after a rename the name
+    // alone spells another one.
+    const clientSlug = normalizeBrowserWriteClient(body.clientSlug || clientName);
     if (!clientName || !clientSlug) return json({ ok: false, error: "clientName required" }, 400);
 
     const patch = patchObject(body.patch);

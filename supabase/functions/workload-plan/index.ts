@@ -451,21 +451,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const nativeTarget=await nativePlanTarget(db,issueId);
     let result: {updated:number;plan:PlanRow|null};
     if (nativeTarget) {
+      // The page sends the client's name. A renamed client keeps their id, so
+      // the name spells something else: either one names the card's own client,
+      // and the day is always stored under the id (a later rename keeps it).
+      const owner=clean(nativeTarget.client_slug);
+      const theirs=[owner,normalizeBrowserWriteClient(nativeTarget.client_name)];
       if (nativeTarget.active!==true || nativeTarget.is_sub_issue!==true
-          || normalizeBrowserWriteClient(nativeTarget.client_name)!==client
+          || !theirs.includes(client)
           || !["linear","syncview"].includes(clean(nativeTarget.authority))
           || (nativeTarget.authority==="linear"
-            && normalizeBrowserWriteClient(nativeTarget.provider_client_name)!==client)) {
+            && !theirs.includes(normalizeBrowserWriteClient(nativeTarget.provider_client_name)))) {
         throw new WorkloadPlanError(409,"issue_not_writable");
       }
       const {data,error}=await db.rpc("workload_native_plan_set_v1",{
-        p_native_id:clean(nativeTarget.id),p_client_slug:clean(nativeTarget.client_slug),
-        p_client:client,p_plan_date:planDate,p_actor:principal.actor,
+        p_native_id:clean(nativeTarget.id),p_client_slug:owner,
+        p_client:owner,p_plan_date:planDate,p_actor:principal.actor,
         p_provider_client_name:nativeTarget.provider_client_name || null,
       });
       if (error) throw new WorkloadPlanError(409,"native_plan_write_refused");
       if (!data || data.ok!==true || data.updated!==1 || !data.plan
-          || data.plan.issue_id!==nativeTarget.id || data.plan.client!==client
+          || data.plan.issue_id!==nativeTarget.id || data.plan.client!==owner
           || data.plan.plan_date!==planDate) {
         throw new WorkloadPlanError(409,"short_write");
       }

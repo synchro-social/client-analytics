@@ -83,6 +83,19 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+// One client_access row with its client, both from the same statement, and
+// whether `token` proves that client.
+function accessOf(row: unknown, token: string) {
+  const access = (row || {}) as JsonMap;
+  const rawClient = access.client;
+  const client = (Array.isArray(rawClient) ? rawClient[0] : rawClient) as JsonMap | null | undefined;
+  const slug = clean(access.slug);
+  const stored = clean(access.review_token);
+  const active = !!client && client.active === true && clean(client.slug) === slug;
+  const valid = active && !!stored && !!token && timingSafeEqual(token, stored);
+  return { slug, name: clean(client?.display_name), stored, active, valid };
+}
+
 function ipFrom(req: Request): string | null {
   const h = req.headers;
   const chain = h.get("x-forwarded-for") || h.get("x-real-ip") || h.get("cf-connecting-ip") || "";
@@ -140,7 +153,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!url || !key) return json({ ok: false, error: "server_not_configured" }, 500);
 
     const body = await req.json().catch(() => ({})) as JsonMap;
-    const slug = normalizeClient(body.slug || body.client_slug || body.client);
+    let slug = normalizeClient(body.slug || body.client_slug || body.client);
     const token = clean(body.token || req.headers.get("x-syncview-client-token"));
     const view = clean(body.view || "analytics").toLowerCase();
     const strict = body.strict === true;
@@ -166,19 +179,27 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // Resolve the current token and active client in one PostgREST statement so
     // a concurrent deactivation/rotation cannot be split across two snapshots.
-    const { data: access, error } = await bounded("token_lookup", READ_TIMEOUT_MS, (signal) => supabase
-      .from("client_access")
-      .select("slug,review_token,client:clients!inner(slug,display_name,active)")
-      .eq("slug", slug)
-      .abortSignal(signal)
-      .maybeSingle());
-    if (error) throw error;
-
-    const rawClient = (access as JsonMap | null)?.client;
-    const client = (Array.isArray(rawClient) ? rawClient[0] : rawClient) as JsonMap | null | undefined;
-    const stored = clean((access as JsonMap | null)?.review_token);
-    const active = !!client && client.active === true && clean(client.slug) === slug;
-    const valid = active && !!stored && !!token && timingSafeEqual(token, stored);
+    const access = await bounded("token_lookup", READ_TIMEOUT_MS, async (signal) => {
+      const read = () => supabase
+        .from("client_access")
+        .select("slug,review_token,client:clients!inner(slug,display_name,active)")
+        .abortSignal(signal);
+      const own = await read().eq("slug", slug).maybeSingle();
+      if (own.error) throw own.error;
+      const named = accessOf(own.data, token);
+      if (named.valid || !token) return named;
+      // A renamed client keeps their id, and a link carries the client's name,
+      // which then spells something else. Such a link is good when its token is
+      // one active client's own AND the name on it is that client's name now.
+      const all = await read();
+      if (all.error) throw all.error;
+      const renamed = (all.data || []).map((row) => accessOf(row, token))
+        .filter((owner) => owner.valid && normalizeClient(owner.name) === slug);
+      return renamed.length === 1 ? renamed[0] : named;
+    });
+    const { active, stored, valid } = access;
+    // From here on the client is their id: what the page and the log go by.
+    if (valid) slug = access.slug;
     const reason = valid
       ? "valid"
       : (!active ? "unknown_or_inactive_client" : (!stored ? "no_token_row" : (!token ? "missing_token" : "invalid_token")));
@@ -194,7 +215,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       strict,
       protocol: strict ? CLIENT_ENTRY_PROTOCOL : undefined,
       active: valid ? true : undefined,
-      display_name: valid ? clean(client?.display_name) : undefined,
+      display_name: valid ? access.name : undefined,
       reason: !allowed && strict ? "invalid_link" : reason,
       error: allowed ? undefined : "fresh_link_required",
     }, allowed ? 200 : 410);

@@ -5,7 +5,7 @@ import {
   _svPreserveFocus, fetchEssentials, showConfirm, showNotify, showToast
 } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { _svClientPhoneMount, _svClientPhoneRestore, svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _svReadWithRetry, _syncviewRequireStaffIdentity, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import {
@@ -247,6 +247,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     const sxrState = {
         view: 'organizer',          // 'organizer' (Sheet) | 'smmreview' (Review)
         client: null,
+        slug: '',                   // the address its cards were read at (_sxrFollowClientId)
         posts: [],
         loading: false,
         error: null,
@@ -560,6 +561,9 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (!sxrState.client || _sxrHash.indexOf('sample-reviews/' + encodeURIComponent(sxrClientSlug(sxrState.client)) + '/') !== 0) _sxrSyncUrlCard(null);
         if (sxrState.client) loadSxrCards();
         else _sxrRenderBody();
+        // Opened directly, this page never reads the client list. A browser that
+        // has not seen the clients' ids yet reads it once, for renamed clients.
+        if (!wlClientIdsKnown()) fetchEssentials().catch(() => {});
     }
 
     /* Card deep links (#sample-reviews/<slug>/<card>): open that client as a
@@ -575,7 +579,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const pending = _sxrPendingDeepLink;
         _sxrPendingDeepLink = null;
         if (!pending || currentNav !== 'sample-reviews' || sxrState.embedded) return;
-        const match = WL_CLIENT_NAMES.find(n => _sxrNormalizeClient(n) === pending.slug) || null;
+        const match = wlClientAtAddress(pending.slug);
         if (!match) {
             showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
             const pins = _sxrGetPins();
@@ -587,6 +591,13 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         sxrState.view = 'organizer';
         _sxrRenderShell();
         onSxrClientChange(match);
+    }
+    // Same as the calendar's _calFollowClientId (134): a renamed client whose id
+    // this browser only just learned is opened again at the right address.
+    function _sxrFollowClientId() {
+        if (!sxrState.client || sxrState.embedded || !document.getElementById('sxrView')) return;
+        const name = wlCanonicalClient(sxrState.client);
+        if (name !== sxrState.client || sxrClientSlug(name) !== sxrState.slug) onSxrClientChange(name);
     }
     function _sxrSyncUrlCard(pid) {
         if (sxrState.embedded || currentNav !== 'sample-reviews') return;
@@ -1076,7 +1087,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         _sxrAbortActiveLoad();
         if (!sxrState.client) { _sxrRenderBody(); return; }
         const seq = ++_sxrLoadSeq;
-        const slug = sxrClientSlug(sxrState.client);
+        const slug = sxrState.slug = sxrClientSlug(sxrState.client);
         const cached = !opts.skipCache ? _sxrCacheRead(slug) : null;
         const haveCache = !!(cached && cached.posts.length > 0);
         if (haveCache && sxrState.posts.length === 0) {
@@ -3162,7 +3173,7 @@ export {
   SXR_RT_CHANNEL_PREFIX, SXR_TABLE, _sxrAbortActiveLoad, _sxrAdoptLinksAfterCreate,
   _sxrApplyClearSentinels, _sxrApplyZoom, _sxrBgLoadInFlight, _sxrBlankSample, _sxrCacheRead,
   _sxrCacheWrite, _sxrClearStaleApprovals, _sxrClientCompPillsHtml, _sxrDeriveThumbInfo,
-  _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
+  _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrFollowClientId, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
   _sxrLastNetworkLoadAt, _sxrLinkFieldHtml, _sxrLoadPrefs, _sxrLoaderHtml, _sxrMigrateShape,
   _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrPendingEdits,
   _sxrAssertSavingOn, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
