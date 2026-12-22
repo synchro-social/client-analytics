@@ -57,6 +57,17 @@ function normPart(p) {
 }
 const hasParts = (v) => !!(v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts));
 
+/*
+ * A second change on a part that is still being fixed is added to the first, never put in its place: whoever fixes it needs
+ * both. `note` is everything asked, for whoever reads the change as one text; `notes` is each reviewer's own words, so one
+ * can be taken back alone (withdrawPatchV2). A change nobody wrote words for (a status pick) gives way to the first words.
+ */
+const notesOf = (change) => (Array.isArray(change.notes) ? change.notes : [{ by: change.by || null, note: change.note || null, at: change.at || null }]);
+function changeOf(notes, needsClient) {
+  const last = notes[notes.length - 1];
+  return Object.assign({ by: last.by, note: notes.map((n) => n.note).filter(Boolean).join("\n\n") || null, at: last.at, needs_client: needsClient }, notes.length > 1 ? { notes } : {});
+}
+
 /** The part as stored, or, with parts null, the version's one status and stamps read as that part (today's meaning). */
 export function partRecord(v, part) {
   if (hasParts(v)) return normPart(v.parts[part]);
@@ -155,14 +166,22 @@ export function inherits(v, part, cardLetter) {
   return !own(v, PART_FIELD[part]);
 }
 
-/** A part's word as everyone reads it: an inherited part is Version A's, otherwise the version's own. */
+/*
+ * The version an empty thumbnail, caption or call to action follows: Version A, and once A is dropped the card's own
+ * version. Nobody can answer a dropped version, so a part that went on reading A's word there could never be approved
+ * again. Falls back to A when the card's version is not known.
+ */
+export function followed(versions, cardLetter) {
+  const vs = versions || [];
+  const a = vs.find((x) => x.letter === "A") || null;
+  return a && a.status !== STATUS.dropped ? a : vs.find((x) => cardLetter && x.letter === cardLetter && x.status !== STATUS.dropped) || a;
+}
+
+/** A part's word as everyone reads it: an inherited part is the version's it follows, otherwise the version's own. */
 export function partWord(v, part, versions, opts) {
   const o = opts || {};
-  if (inherits(v, part, o.cardLetter)) {
-    const a = (versions || []).find((x) => x.letter === "A");
-    if (a) return ownPartWord(a, part, o.current && o.current.A ? o.current.A[part] : undefined);
-  }
-  return ownPartWord(v, part, o.current && o.current[v.letter] ? o.current[v.letter][part] : undefined);
+  const of = (inherits(v, part, o.cardLetter) && followed(versions, o.cardLetter)) || v;
+  return ownPartWord(of, part, o.current && o.current[of.letter] ? o.current[of.letter][part] : undefined);
 }
 
 /** All three parts approved, inherited ones read through Version A (16.1's approvedByParts). */
@@ -190,7 +209,7 @@ export function gate(versions, opts) {
     if (lifecycleOf(v) && lifecycleOf(v) !== STATUS.trial) continue;
     for (const p of PARTS) {
       if (partWord(v, p, vs, opts) !== "Approved") {
-        return { ok: false, reason: "not_approved", letter: v.letter, part: p, borrowed_from: inherits(v, p, opts && opts.cardLetter) ? "A" : null };
+        return { ok: false, reason: "not_approved", letter: v.letter, part: p, borrowed_from: inherits(v, p, opts && opts.cardLetter) ? (followed(vs, opts && opts.cardLetter) || { letter: "A" }).letter : null };
       }
     }
   }
@@ -211,8 +230,26 @@ export function routeStatusFor(versions, card) {
   if (clean(c.winner_letter, 1)) return "Posted";
   const vs = versions || [];
   if (c.scheduled_at || vs.some((v) => v.status === STATUS.trial)) return "Scheduled";
-  const words = vs.filter((v) => counted(v) && !lifecycleOf(v)).map((v) => partWord(v, part, vs, { cardLetter: c.card_letter, current: c.current }));
-  return leastWord(words);
+  const open = vs.filter((v) => counted(v) && !lifecycleOf(v)), theirs = open.filter((v) => !botFixes(v, part));
+  // Every one of them is with the trial bot: nothing for the team to do, and nothing to review.
+  if (open.length && !theirs.length) return "In Progress";
+  return leastWord(theirs.map((v) => partWord(v, part, vs, { cardLetter: c.card_letter, current: c.current })));
+}
+
+/*
+ * Whose change is it to fix (21 Dec 2026, Sidney: a change goes back to who made the version)? The trial bot's, when it made this
+ * version, works for this client, and the change is on the video; the team's in every other case. index.ts puts
+ * `bot_made` and `bot_on` on the rows (_shared/trial-maker.mjs). A version the bot is fixing asks nothing of the team,
+ * so the work item does not go to Tweaks Needed for it: an editor, or the editor bot, would start on the same change.
+ */
+export function botFixes(v, part) {
+  return part === "video" && v.bot_made === true && v.bot_on === true && counted(v) && !lifecycleOf(v) && ownPartWord(v, part) === TWEAKS;
+}
+/* Who made a version, for staff: the trial bot, or a person by name. No name for a row whose maker nobody wrote down. */
+const NOT_A_NAME = /^(staff|client|system):|^syncview$/i;
+function madeBy(v) {
+  const bot = v.bot_made === true, name = clean(v.member, 80);
+  return { bot, name: bot || v.video !== "card" || NOT_A_NAME.test(name) ? null : name || null };
 }
 
 /** May the client answer this part of this version now (stage order on parts; never from the card's status)? */
@@ -242,6 +279,7 @@ export function scheduledClientRefusal(versions, { kind, letter, part, cardLette
  * The effective thumbnail, caption or call to action of a version (3.3, Q-U). v1 and null keep today's reading,
  * coalesce(version, card). On v2: the card's version reads the card; any other version its own value, else Version
  * A's: the card's column while A is the card's version (or until the one-time settle is done, 2.2), A's row otherwise.
+ * Once A is dropped it is the card's own version instead (`followed`).
  */
 export const FIELDS = ["thumbnail_url", "caption", "cta"];
 export function effectiveField(v, field, ctx) {
@@ -254,8 +292,9 @@ export function effectiveField(v, field, ctx) {
   const mine = pick(v && v[field]);
   if (mine) return mine;
   if (cardLetter === "A" || x.settled === false) return pick(card[field]);
-  const a = (x.versions || []).find((r) => r.letter === "A");
-  return pick(a && a[field]);
+  // The version it follows: Version A's row, or the card once A is dropped (its own version keeps its fields there).
+  const of = followed(x.versions, cardLetter);
+  return of && of.letter === cardLetter ? pick(card[field]) : pick(of && of[field]);
 }
 export function effectiveFields(v, ctx) {
   return Object.fromEntries(FIELDS.map((f) => [f, effectiveField(v, f, ctx)]));
@@ -328,7 +367,8 @@ export function answerParts(v, { stage, kind, parts, note, toClient, needsClient
     // A reviewer's answer moves the part on, as it would a card's status (item 2): it is no longer held at In Progress.
     r.held = false;
     if (kind === "change") {
-      r.change = { by: stage, note: clean(note, 4000), at: now, needs_client: needsClient !== false };
+      r.change = changeOf([...(r.change ? notesOf(r.change).filter((n) => n.note) : []), { by: stage, note: clean(note, 4000), at: now }],
+        needsClient !== false || (!!r.change && r.change.needs_client !== false));
       r.rev += 1;
       continue;
     }
@@ -377,7 +417,7 @@ const PLACE_OF_WORD = Object.freeze({ "In Progress": "smm", "For SMM Approval": 
 const WAIT_WORD = Object.freeze({ smm: ["For SMM Approval"], alfred: [ALFRED], kasper: ["Kasper Approval"], client: ["Client Approval"] });
 // Alfred is the team's own step: a client link reads what waits on him as waiting on Kasper, as it always has.
 const clientWord = (w) => (w === ALFRED ? "Kasper Approval" : w);
-export function readShapeV2(base, versions, { client, cardLetter, card, mainLink }) {
+export function readShapeV2(base, versions, { client, cardLetter, card, mainLink, posted }) {
   const vs = versions || [];
   const byId = new Map(vs.map((v) => [v.id, v]));
   // What each part is now, from the server's own reads (the card's columns, the work item's link), so an approval whose
@@ -399,8 +439,9 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // Step 4 (16.1): On trial is a lifecycle state, not an approval: an On-trial version stays editable, and a part an
     // edit restarted waits on its reviewer again (the SMM tab, Kasper, Today), the version staying On trial.
     const routed = !life || life === STATUS.trial;
+    // A card that is Posted is out: nobody asks the client about it any more (scheduledClientRefusal would refuse their answer).
     const waits = Object.fromEntries(Object.entries(WAIT_WORD).filter(([stage]) => !client || stage !== "alfred").map(([stage, ws]) =>
-      [stage, routed && counted(v) && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
+      [stage, routed && counted(v) && !(posted && stage === "client") && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
     const least = life || (passed(v) ? "client_dropped" : PLACE_OF_WORD[leastWord(PARTS.map((p) => words[p]))] || "smm");
     // Each part's rev, which a part-scoped write sends back as expected_revision {part, rev} (16.6, round 9 M3).
     const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
@@ -412,7 +453,14 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // and edit it on the version's tab (step 3). The client link reads only the effective one.
     // Step 4: each part's own word under a lifecycle word too (an On-trial version's part pills on the card, the Post
     // tab's "all three parts approved"); `parts` keeps the lifecycle word where a surface shows one word per version.
-    if (!client) Object.assign(out, { cta: v.cta || null, part_words: real, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
+    out.part_words = client ? Object.fromEntries(PARTS.map((p) => [p, clientWord(real[p])])) : real;
+    if (!client) {
+      // changes: what is asked on each of its own parts, by whom and when, for the team only. made_by and bot_fixing: who made it, and
+      // whether the trial bot is on its change now (botFixes).
+      const asked = own.map((p) => [p, partRecord(v, p).change]).filter(([, c]) => c);
+      Object.assign(out, { cta: v.cta || null, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])), made_by: madeBy(v),
+        changes: Object.fromEntries(asked.map(([p, c]) => [p, { by: c.by || null, note: c.note || null, at: c.at || null }])) }, botFixes(v, "video") ? { bot_fixing: true } : {});
+    }
     // Step 8 (16.2, 16.3): the client link says "Your team is updating Version C" for a live, counted version that does
     // not wait on the client yet but will (one of its own parts still needs the client's OK and is with the team).
     else out.updating = routed && counted(v) && !life && !waits.client
@@ -527,7 +575,7 @@ export function expectedCheck(versions, expected, writes) {
  */
 function alreadyAnswered(v, part, { stage, kind, note, toClient, skipAlfred, rev }, current) {
   const r = partRecord(v, part);
-  if (kind === "change") return !!r.change && r.change.by === stage && clean(r.change.note, 4000) === clean(note, 4000);
+  if (kind === "change") return !!r.change && notesOf(r.change).some((n) => n.by === stage && clean(n.note, 4000) === clean(note, 4000));
   if (r.change || (rev !== undefined && rev !== r.rev)) return false;
   const past = RANK.indexOf(ownPartWord(v, part, current));
   if (stage === "smm") return past > RANK.indexOf(toClient ? "Kasper Approval" : skipAlfred ? ALFRED : "For SMM Approval");
@@ -667,19 +715,26 @@ export function skipClientStep(versions, cardLetter) {
   });
 }
 /*
- * Trial only switched on or off: the card's own version is the one whose route changes. On, a version that was only waiting on
- * the client is approved now, and its row says so. Off, every part the client has not approved asks them again, but never on
- * a card that is scheduled, running or won (`locked`): there the client can no longer answer. `versions` are the rows
- * as stored.
+ * Trial only switched on or off: the versions the client is asked about change route, the card's own one, and every other one too while
+ * clients review trials (`review`). On, a version that was only waiting on the client is approved now, and its row says so. Off,
+ * every part the client has not approved asks them again, but never on a card that is scheduled, running or won
+ * (`locked`): there the client can no longer answer. `versions` are the rows as stored.
  */
-export function feedPatchV2(versions, { cardLetter, trialOnly, locked }) {
-  const v = (versions || []).find((x) => x.letter === (cardLetter || "A"));
-  if (!v || !hasParts(v) || !live(v) || lifecycleOf(v) || (!trialOnly && locked)) return [];
-  const parts = explicitParts(v);
-  for (const p of PARTS) parts[p] = Object.assign({}, parts[p], { client_needed: trialOnly || parts[p].client_ok_at ? false : true });
-  const patch = withStatus(v, versions, parts, { cardLetter });
-  const same = patch.status === v.status && PARTS.every((p) => parts[p].client_needed === partRecord(v, p).client_needed);
-  return same ? [] : [{ id: v.id, letter: v.letter, from: v.status, patch }];
+export function feedPatchV2(versions, { cardLetter, trialOnly, locked, review }) {
+  if (!trialOnly && locked) return [];
+  const asked = (v) => (review || v.letter === (cardLetter || "A")) && hasParts(v) && live(v) && !lifecycleOf(v);
+  const partsOf = (v) => {
+    const parts = explicitParts(v);
+    for (const p of PARTS) parts[p] = Object.assign({}, parts[p], { client_needed: trialOnly || parts[p].client_ok_at ? false : true });
+    return parts;
+  };
+  // Each one's word is read with the others on their new route too: a version may show Version A's thumbnail or caption.
+  const after = (versions || []).map((v) => (asked(v) ? Object.assign({}, v, { parts: partsOf(v) }) : v));
+  return (versions || []).filter(asked).flatMap((v) => {
+    const parts = partsOf(v), patch = withStatus(v, after, parts, { cardLetter });
+    const same = patch.status === v.status && PARTS.every((p) => parts[p].client_needed === partRecord(v, p).client_needed);
+    return same ? [] : [{ id: v.id, letter: v.letter, from: v.status, patch }];
+  });
 }
 /* A part starts again through the SMM (16.1, 21.3): its stamps, change and approved value go, its rev goes up; the
    route is the full one again (Kasper back on it, the client at the end). */
@@ -780,9 +835,9 @@ export function newCutPatchV2(versions, letter, part, opts) {
  * as on v1 ("ask again", 21.8). A word that is already so writes nothing ({ patch: null }): Tweaks Needed again never wipes
  * the note of the change that is open. A part set back to the team starts a new round, so its rev goes up (what a
  * reviewer still has on screen no longer matches); moved on, or back to Kasper by his own Undo, it is the same one.
- * `alfred`: the Alfred step is on for this client, and only then is Alfred Review a word here.
+ * `alfred`: the Alfred step is on for this client, and only then is Alfred Review a word here. `by`: who asks a change.
  */
-export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient, alfred }, now) {
+export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient, alfred, by }, now) {
   const words = ["In Progress", "For SMM Approval", ...(alfred ? [ALFRED] : []), "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
   const word = clean(status, 40);
   if (!words.includes(word)) return { error: "status_invalid" };
@@ -811,7 +866,7 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
     else if (word === ALFRED || word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
     else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
     else if (word === "Approved") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
-    else r.change = { by: "smm", note: null, at: now, needs_client: needsClient !== false };
+    else r.change = { by: by || "smm", note: null, at: now, needs_client: needsClient !== false };
     if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = [ALFRED, "Kasper Approval", "Client Approval"].includes(word) ? valueKey(p, cur[p]) : null;
     parts[p] = r;
   }
@@ -822,8 +877,9 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
 /*
  * Step 8 (plan 3.6): deleting a change comment reopens that part. The part's change record goes and the part reads
  * where its stamps put it again (a change never clears them). Only the change the comment asked for: with `note`, the
- * open change must carry those words (a deleted older comment never withdraws a newer change). A client withdraws
- * only their own change.
+ * open change must carry those words (a deleted older comment never withdraws a newer change), and what others asked
+ * on the same part stays asked. A client withdraws only their own change, also one that came in without its words
+ * (route.mjs carried).
  */
 export function withdrawPatchV2(versions, { letter, part, note, by, cardLetter }) {
   const v = versions.find((x) => x.letter === letter);
@@ -833,9 +889,12 @@ export function withdrawPatchV2(versions, { letter, part, note, by, cardLetter }
   const parts = explicitParts(v);
   const r = Object.assign({}, parts[part]);
   if (!r.change) return { error: "no_change" };
-  if (by === "client" && r.change.by !== "client") return { error: "not_yours" };
-  if (note != null && clean(note, 4000) && clean(r.change.note, 4000) !== clean(note, 4000)) return { error: "change_moved" };
-  r.change = null;
+  const notes = notesOf(r.change), words = clean(note, 4000), mine = (n) => by !== "client" || n.by === "client";
+  const said = words ? notes.filter((n) => clean(n.note, 4000) === words || (by === "client" && n.by === "client" && !n.note)) : notes;
+  if (!notes.some(mine)) return { error: "not_yours" };
+  if (!said.some(mine)) return { error: said.length ? "not_yours" : "change_moved" };
+  const gone = words ? said.filter(mine).slice(-1) : said.filter(mine), left = notes.filter((n) => !gone.includes(n));
+  r.change = left.length ? changeOf(left, r.change.needs_client !== false) : null;
   parts[part] = r;
   return { patch: withStatus(v, versions, parts, { cardLetter }) };
 }
@@ -891,8 +950,10 @@ export function revisionCheck(v, expected, opts) {
  *   - nothing of what the press wanted (`asked`, worked out on `before`) is left out in silence: a part that `changes` no
  *     longer write reads as asked already, or its version is dropped.
  * `change`: a change is asked on the cut they saw, so an OK somebody gave that same cut meanwhile never loses it.
+ * `approve`: a part that is as far as they wanted it, or further, and has no change open, is as asked (two people
+ * approved it, and the next reviewer was quick).
  */
-export function sameGround(before, fresh, changes, { change, asked } = {}) {
+export function sameGround(before, fresh, changes, { change, approve, asked } = {}) {
   const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
   const asSeen = (was, is) => same(was, is) || (!!change && was.rev === is.rev && same(was.change, is.change));
   const of = (vs, c) => (vs || []).find((v) => v.id === c.id);
@@ -909,8 +970,11 @@ export function sameGround(before, fresh, changes, { change, asked } = {}) {
   const writes = (c, v, p) => !!(c && c.patch && c.patch.parts) && !same(c.patch.parts[p], partRecord(v, p));
   return fits && (asked || []).every((c) => {
     const was = of(before, c), is = of(fresh, c), now = (changes || []).find((x) => x.id === c.id);
-    return !!was && !!is && (!live(is) || PARTS.every((p) => !writes(c, was, p) || writes(now, is, p)
-      || ownPartWord(is, p) === ownPartWord(Object.assign({}, was, { parts: c.patch.parts }), p)));
+    return !!was && !!is && (!live(is) || PARTS.every((p) => {
+      if (!writes(c, was, p) || writes(now, is, p)) return true;
+      const wanted = ownPartWord(Object.assign({}, was, { parts: c.patch.parts }), p), there = ownPartWord(is, p);
+      return there === wanted || (!!approve && there !== TWEAKS && RANK.indexOf(there) > RANK.indexOf(wanted));
+    }));
   });
 }
 
@@ -1161,6 +1225,31 @@ export function fileCardFieldsPatch(versions, cardLetter, card) {
   const patch = {};
   for (const f of FIELDS) if (pick(card && card[f]) !== pick(v[f])) patch[f] = pick(card && card[f]);
   return Object.keys(patch).length ? patch : null;
+}
+
+/*
+ * Version A is dropped and other versions show its thumbnail or caption. Where the card holds the same value they follow
+ * the card's version from now on (`followed`) and nothing changes on screen. Where it does not (the new card version has
+ * its own), A's value and the answers it has so far become the version's own: it goes on showing what it showed, and the
+ * part can still be answered. `card` is the card as it is after the drop. Answers changes for applyChanges.
+ */
+export function keepDroppedPatches(versions, letter, { card, cardLetter }) {
+  const a = (versions || []).find((v) => v.letter === "A");
+  if (letter !== "A" || !a) return [];
+  const out = [];
+  for (const v of versions) {
+    if (!live(v) || v.letter === "A" || v.letter === cardLetter) continue;
+    const patch = {};
+    for (const [part, fields] of [["thumbnail", ["thumbnail_url"]], ["caption", ["caption", "cta"]]]) {
+      if (!inherits(v, part, cardLetter)) continue;
+      if (!fields.some((f) => own(a, f)) || fields.every((f) => clean(a[f], 20000) === clean(card && card[f], 20000))) continue;
+      for (const f of fields) if (own(a, f)) patch[f] = a[f];
+      const parts = patch.parts || explicitParts(v);
+      patch.parts = Object.assign({}, parts, { [part]: Object.assign({}, partRecord(a, part), { rev: (Number(parts[part] && parts[part].rev) || 0) + 1 }) });
+    }
+    if (patch.parts) out.push({ id: v.id, letter: v.letter, from: v.status, patch });
+  }
+  return out;
 }
 
 /* The pick (3.4 point 5): the winner becomes 'winner', every other On-trial version 'lost' ("Not chosen"); dropped and

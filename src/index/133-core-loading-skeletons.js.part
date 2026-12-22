@@ -1,6 +1,7 @@
 import { wlState } from './066-core-workload-state.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calIsoFirstOfMonth, _calMonthDays } from './132-calendar-dates-ids.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Modern animated loader — a single rotating ring with a subtle label.
        The visible arc is drawn as a short stroke-dasharray segment so the
@@ -175,64 +176,38 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ${_svCalendarPhoneSheetSkeletonHtml()}
         </div>`;
     }
+    // A phone lists the days: a card for each, with its date, then the post's picture and name.
     function _svCalendarPhoneTimelineSkeletonHtml(label) {
         return `<div class="cal-loader cal-skeleton-loader pocket-cal-timeline-loading" role="status" aria-label="${_calEscAttr(label || 'Loading your calendar')}">
-            <span class="pocket-cal-timeline-loading-label">${_calEsc(label || 'Loading your calendar')}</span>
             <div class="pocket-cal-timeline-loading-rows" aria-hidden="true">${[0, 1, 2].map(i => `<div class="pocket-cal-timeline-loading-row">
                 ${_svSkel('pocket-cal-timeline-loading-day')}
+                ${_svSkel('pocket-cal-timeline-loading-pic')}
                 <div class="pocket-cal-timeline-loading-lines">${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '64%' : '82%') + ';')}${_svSkel('sv-skeleton-line', 'width:46%;')}</div>
             </div>`).join('')}</div>
         </div>`;
     }
-    function _svCalendarMonthSkeletonHtml(label) {
-        if (window.matchMedia('(max-width: 767px)').matches) return _svCalendarPhoneTimelineSkeletonHtml(label);
-        const cells = Array.from({ length: 42 }, (_, i) => `<div class="cal-month-cell${i < 3 || i > 36 ? ' out' : ''}">
-            <div class="cal-month-cellhead">
-                ${_svSkel('sv-skeleton-line', 'width:28px;height:10px;')}
-                ${_svSkel('sv-skeleton-pill', 'width:24px;height:18px;')}
-            </div>
-            ${(i % 4 === 0) ? _svSkel('sv-skeleton-pill', 'width:82%;height:24px;margin-top:10px;') : ''}
-            ${(i % 9 === 0) ? _svSkel('sv-skeleton-pill', 'width:62%;height:24px;margin-top:6px;') : ''}
-        </div>`).join('');
-        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
-            <div class="cal-month-wrap">
-                <div class="cal-month-header">
-                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
-                    ${_svSkel('sv-skeleton-line', 'width:156px;height:20px;')}
-                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
-                    ${_svSkel('sv-skeleton-pill', 'width:62px;height:32px;')}
-                </div>
-                <div class="cal-month-grid">
-                    ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(() => `<div class="cal-month-head">${_svSkel('sv-skeleton-line', 'width:34px;height:10px;')}</div>`).join('')}
-                    ${cells}
-                </div>
+    // Month and Week until the Calendar draws its own loading grid (160 _calLoadingGridHtml): the same header, weekday
+    // names and days, so nothing moves when that one takes over.
+    function _svCalendarDatesSkeletonHtml(label, wrap, nameWidth, days) {
+        const button = width => _svSkel('', `--sv-skel-base:var(--white);box-sizing:border-box;width:${width}px;height:32px;border:1px solid var(--border);border-radius:7px;`);
+        return `<div class="cal-grid-skeleton" role="status" aria-label="${_calEscAttr(label || 'Loading your calendar')}">
+            <div class="${wrap}" aria-hidden="true">
+                <div class="cal-month-header">${button(66)}${button(32)}${button(32)}${_svSkel('sv-skeleton-line', `--sv-skel-base:var(--border);width:${nameWidth}px;height:20px;margin-left:6px;`)}</div>
+                ${days}
             </div>
         </div>`;
     }
+    function _svCalendarMonthSkeletonHtml(label) {
+        if (window.matchMedia('(max-width: 767px)').matches) return _svCalendarPhoneTimelineSkeletonHtml(label);
+        const first = calState.monthCursor || _calIsoFirstOfMonth(new Date());
+        return _svCalendarDatesSkeletonHtml(label, 'cal-month-wrap', 156, `
+                <div class="cal-month-heads">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(name => `<div class="cal-month-head">${name}</div>`).join('')}</div>
+                <div class="cal-month-grid">${_calMonthDays(first).map(iso => `<div class="cal-month-cell${iso.slice(0, 7) === first.slice(0, 7) ? '' : ' out'}"></div>`).join('')}</div>`);
+    }
     function _svCalendarWeekSkeletonHtml(label) {
         if (window.matchMedia('(max-width: 767px)').matches) return _svCalendarPhoneTimelineSkeletonHtml(label);
-        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
-            <div class="cal-week-wrap">
-                <div class="cal-month-header">
-                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
-                    ${_svSkel('sv-skeleton-line', 'width:190px;height:20px;')}
-                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
-                    ${_svSkel('sv-skeleton-pill', 'width:62px;height:32px;')}
-                </div>
-                <div class="cal-week-viewport">
-                    <div class="cal-week-grid">
-                        ${[0, 1, 2, 3, 4, 5, 6].map(i => `<div class="cal-week-day">
-                            <div class="cal-month-cellhead">
-                                ${_svSkel('sv-skeleton-line', 'width:34px;height:10px;')}
-                                ${_svSkel('sv-skeleton-pill', 'width:24px;height:18px;')}
-                            </div>
-                            ${_svSkel('sv-skeleton-pill', 'width:86%;height:28px;margin-top:14px;')}
-                            ${(i % 2 === 0) ? _svSkel('sv-skeleton-pill', 'width:66%;height:28px;margin-top:8px;') : ''}
-                        </div>`).join('')}
-                    </div>
-                </div>
-            </div>
-        </div>`;
+        return _svCalendarDatesSkeletonHtml(label, 'cal-week-wrap', 190, `
+                <div class="cal-week-viewport"><div class="cal-week-grid" style="--cal-week-colw:calc((100% - 48px) / 7)">${'<div class="cal-week-col"><div class="cal-week-head"><div class="cal-week-day">&nbsp;</div><div class="cal-week-num">&nbsp;</div></div></div>'.repeat(7)}</div></div>`);
     }
     // The Trials tab: its line of text, then a list of picture tiles under a heading.
     function _svCalendarTrialsSkeletonHtml(label) {

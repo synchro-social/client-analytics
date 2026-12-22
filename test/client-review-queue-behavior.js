@@ -105,7 +105,7 @@ function sandbox(opts) {
         setTimeout: () => 0, clearTimeout: () => {},
     };
     const names = Object.keys(env);
-    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
+    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWordsLanded, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
         (...names.map(n => env[n]));
     return { api, env, log, post, o };
 }
@@ -399,6 +399,19 @@ const DAY = 24 * 60 * 60 * 1000;
         passed.api._calCrqFailed('p1', 'video', 'Failed to fetch');
         await passed.api._calCrqResend();
         t(passed.log.flushes === 1 && !passed.api._crqRun.checking.size, 'a held answer that passed its check goes, and is no longer marked as being checked');
+    }
+    // 3f2b. A change whose status got through on an earlier try: its words have to be on the card before it is called done.
+    {
+        const ask = o => { const a = sandbox(Object.assign({ post: { video_status: 'Client Approval' } }, o)); a.api._calCrqBegin('request', 'p1', 'video', { body: 'cut the start', actionId: 'v1' }); return a; };
+        const gave = ask({ serverRow: { video_status: 'Tweaks Needed', video_tweaks: '[]' } });
+        await gave.api._calCrqWordsLanded('p1', 'video');
+        t(gave.log.patches.some(p => /cut the start/.test(p.video_tweaks || '')), 'the status is there and the words are not: the words go now');
+        const there = ask({ serverRow: { video_status: 'Tweaks Needed', video_tweaks: JSON.stringify([{ id: 'v1', body: 'cut the start' }]) } });
+        await there.api._calCrqWordsLanded('p1', 'video');
+        t(!there.log.patches.length, 'the words are there already: nothing is sent twice');
+        const line = ask({ fetchFails: true });
+        let held = ''; try { await line.api._calCrqWordsLanded('p1', 'video'); } catch (e) { held = e.message; }
+        t(/Failed to fetch/.test(held) && line.api._crqMine().length === 1, 'no answer: the change is not called done');
     }
     // 3f3. What an answer was given to decides whether it may still land.
     {

@@ -390,15 +390,15 @@ async function clientLanes(browser, origin, view) {
     check(saved('Client outbox comment G') === 1, tag('G: saved once'));
 
     // H refused, refresh, retry
-    upsert.delay = 0; upsert.fail = 6;
+    upsert.delay = 0; upsert.fail = 999;   // busy until after the refresh: once it answers, the client's page sends a kept comment by itself (OPEN_REPAIRS 862)
     await type('Client outbox comment H');
     await press('.cal-review-comment-btn');
     check(await until(async () => (await rowState(page, 'Client outbox comment H')).some(r => r.failed && r.retry), 8000), tag('H: a refused comment says "Not sent" with Tap to retry'));
     await shot(page, `client-comment-failed-${view.name}`);
     check((upsert.diag || 0) > 0, tag('H: the refusal is in the write-refusal log'));
-    upsert.fail = 0;
     await load();
     check(await until(async () => (await rowState(page, 'Client outbox comment H')).some(r => r.failed && r.retry), 6000), tag('H: after a refresh it is still there, with its words'));
+    upsert.fail = 0;
     await page.click('.cal-review-comment.is-outbox-failed .sv-note-outbox-retry');
     check(await until(() => saved('Client outbox comment H') === 1, 8000), tag('H: Retry saves it, once'));
     check(await until(async () => { const r = await rowState(page, 'Client outbox comment H'); return r.length === 1 && !r[0].failed && !r[0].sending; }, 6000), tag('H: then it reads as a normal comment'));

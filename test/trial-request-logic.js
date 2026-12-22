@@ -73,6 +73,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.changeOf({ change_part: 'caption', parts: { caption: { change: { note: 'cap' } }, video: { change: { note: 'vid' } } } }).note === 'cap', 'the asked part first');
   ok(L.changeOf({ parts: [] }).note === '' && L.changeOf(null).note === '', 'nothing to read');
   ok(/"shorter intro"/.test(L.changeText({ postId: 'p', letter: 'C', ...L.changeOf(v2) })), 'the wake text carries the v2 note');
+  // A change goes back to who made the version (Sidney, 21 Dec 2026).
+  const onPart = (part, at) => ({ [part]: { change: { by: 'smm', note: 'x', at } } });
+  ok(L.changeWanted(V({ parts: onPart('caption') })) === 'no_video_change' && L.changeWanted(V({ parts: onPart('video') })) === '' && L.changeWanted(V({ parts: {} })) === '', 'a change that is only on the caption or thumbnail does not wake it; a card without parts as before');
+  const early = V({ parts: onPart('video', '2026-12-18T10:04:00Z'), change_at: null }), late = Object.assign({}, C, { parts: onPart('video', '2026-12-18T10:06:00Z'), change_at: null });
+  ok(L.wokenBy(late, [early, late]) === 'B' && L.wokenBy(early, [early, late]) === null, 'one wake a burst also where the time stands on the part');
+  const not = (people) => L.changeText({ postId: 'p', letter: 'B', people });
+  ok(not([]).endsWith('with a change asked.') && not(['D']).endsWith('with a change asked, but not version D: a person made it.') && not(['C', 'D']).endsWith('but not versions C, D: a person made those.'), 'the bot is told which versions a person made');
   ok(!L.ACTIONS.includes(L.WAKE_ACTION), 'change_wake is never a browser action');
   console.log('\ntrial-request-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);

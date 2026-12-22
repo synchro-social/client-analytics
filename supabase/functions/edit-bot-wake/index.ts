@@ -9,7 +9,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { frameLink } from "../higgsfield-mcp/editbot.mjs";
 import { lookup, tokenSource } from "../frameio-view/logic.mjs";
-import { answerSweep, clean, clientWanted, FN, outcome, stillBot, wakeText } from "./logic.mjs";
+import { anotherVersion, answerSweep, byTrial, clean, clientWanted, FN, outcome, stillBot, wakeText } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -45,13 +45,22 @@ async function wakeCard(supabase: Db, id: string, reason: string): Promise<{ sta
   const url = Deno.env.get("CLAUDE_EDIT_BOT_URL") || "", token = Deno.env.get("CLAUDE_EDIT_BOT_TOKEN") || "";
   if (!url || !token) { log({ event: "skipped", reason: "secrets_unset", id }); return { skipped: "secrets_unset" }; }
 
-  const postId = clean(del!.card_id, 120);
+  const postId = clean(del!.card_id, 120), tweaks = reason === "tweaks" || reason === "answer";
+  if (reason === "tweaks" && postId) {
+    // A look-up that fails wakes the bot as before.
+    const [{ data: sw }, { data: versions }, { data: moves }] = await Promise.all([
+      supabase.from("trial_reel_cards").select("enabled,rules,card_letter,trial_closed_at").eq("client", slug).eq("post_id", postId).maybeSingle(),
+      supabase.from("studio_trial_versions").select("letter,status,parts").eq("post_id", postId),
+      supabase.from("deliverable_events").select("payload").eq("deliverable_id", id).eq("action", "status_change").order("id", { ascending: false }).limit(1),
+    ]);
+    if (anotherVersion(sw, versions) && byTrial(moves && moves[0])) { log({ event: "skipped", reason: "another_version", id, post_id: postId }); return { skipped: "another_version" }; }
+  }
   const [{ data: card }, { data: cl }] = await Promise.all([
     postId ? supabase.from("calendar_posts").select("name").eq("id", postId).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("clients").select("display_name").eq("slug", slug).maybeSingle(),
   ]);
   const text = wakeText({ postId, client: clean((cl as JsonMap | null)?.display_name, 80) || slug,
-    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200), by: "", tweaks: reason === "tweaks" });
+    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200), by: "", tweaks });
   try {
     const r = await fetch(url, {
       method: "POST",
@@ -97,7 +106,7 @@ function answerDeps(supabase: Db) {
       return !!(rows as JsonMap[] | null)?.length;
     },
     wake: async (d: JsonMap) => {
-      const r = await wakeCard(supabase, String(d.id), "tweaks");
+      const r = await wakeCard(supabase, String(d.id), "answer");
       return r.unsent ? "unsent" : r.skipped ? "skipped" : outcome(r.status);
     },
   };

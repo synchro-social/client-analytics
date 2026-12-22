@@ -74,8 +74,8 @@
  * usage log, which returns at once on a client link; the recorded client requests above are unchanged.
  *
  * OPEN_REPAIRS 862 (2026-12-22): the _calReviewRequestTweak and _writeUiGatewayPost hashes were re-pinned. A change
- * request takes its round and time from the send queue's entry, so one that is sent again keeps its own, and asks
- * _calSaveFailure whether its save failed. On a client link the gateway request goes out with keepalive (it survives a
+ * request takes its round and time from the send queue's entry, so one that is sent again keeps its own, asks
+ * _calSaveFailure whether its save failed, and puts its words on the row that is on the page when it saves. On a client link the gateway request goes out with keepalive (it survives a
  * closed tab) and uses an authority read of the last minutes. The requests above were compared with main's recording
  * before the pins moved: unchanged.
  *

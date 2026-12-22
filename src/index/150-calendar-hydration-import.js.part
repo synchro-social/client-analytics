@@ -1878,8 +1878,9 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                     // tie the two are almost always the same version. Where they
                     // differ, this browser saved last and somebody else wrote just
                     // before it: their fields come in, and what is still unsaved
-                    // here stays.
-                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return (lT === fT && _calV2Enabled() && _calRecentSaveReconcile(lp, fp, {}, _held)) || lp;
+                    // here stays. A row still from the cache was not saved here: a
+                    // change made to it while this read was on its way wins.
+                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return (lT === fT && !previewRows?.has(lp) && _calV2Enabled() && _calRecentSaveReconcile(lp, fp, {}, _held)) || lp;
                     // Taking the server copy — but never silently drop edits
                     // the user has queued locally that haven't been written
                     // yet (e.g. a debounced field still waiting on its timer,

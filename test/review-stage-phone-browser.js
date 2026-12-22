@@ -209,18 +209,11 @@ async function clientJourney(t, origin, label, profile) {
   await layout(t, label + '/caption editor');
   await disconnectDuring(t, () => tap(inS(t.page, '#capSave')));
   await until(async () => /did not save|not saved|connection|try again/i.test(await inS(t.page, '#drow, #flash, #tcard').allTextContents().then(x => x.join(' '))), 'no caption failure message');
-  check(await inS(t.page, '#capTa').inputValue().catch(() => '') === 'A caption draft kept across a reload.', label + ': failed caption save keeps editable words');
+  // Since OPEN_REPAIRS 862 a caption the line dropped is held in the browser and goes by itself: nothing to press or type again.
+  check((await inS(t.page, '#rsApp').textContent()).includes('A caption draft kept across a reload.') || await inS(t.page, '#capTa').inputValue().catch(() => '') === 'A caption draft kept across a reload.',
+    label + ': a caption the line dropped stays on the page');
   await shot(t, label.replaceAll('/', '-') + '-offline-caption', '#tcard');
-  // Cancel, then open the editor again: the old "did not save" line must not follow a fresh edit.
-  if (await inS(t.page, '#capCancel').count()) {
-    await tap(inS(t.page, '#capCancel'));
-    await tap(inS(t.page, '#editBtn'));
-    check(!/did not save/i.test(await inS(t.page, '.cap-edit .hint').textContent()), label + ': a fresh caption edit does not show the old failure line');
-    await inS(t.page, '#capTa').fill('A caption draft kept across a reload.');
-  }
-  await reconnect(t);
-  if (!await inS(t.page, '#capTa').count()) { await tap(inS(t.page, '#editBtn')); await inS(t.page, '#capTa').fill('A caption draft kept across a reload.'); }
-  await sent(t, () => tap(inS(t.page, '#capSave')), u => u.caption === 'A caption draft kept across a reload.', label + ': caption retry saves');
+  await sent(t, () => reconnect(t), u => u.caption === 'A caption draft kept across a reload.', label + ': the caption goes by itself once the line is back');
   await step(t, 'video');
   await tap(inS(t.page, '[data-chg="video"]'));
   await inS(t.page, '#ta').fill('Keep these change request words after a reload.');
