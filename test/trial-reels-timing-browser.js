@@ -55,7 +55,7 @@ const SLOW_MS = 3000;
     let res = null;
     if (b.action === 'winner_set') {
       if (T.winnerDelay) await sleep(T.winnerDelay);
-      if (T.refuseWinner) return reply({ ok: false, error: 'write_failed' }, 500);
+      if (T.refuseWinner) return reply({ ok: false, error: 'trial_not_over' }, 409);
       res = L.winnerPatches(T.versions, b.letter, mainLink()); if (!res.error) apply(res.patches);
     } else if (b.action === 'winner_undo') { res = L.undoWinnerPatches(T.versions, mainLink()); if (!res.error) apply(res.patches); }
     if (!res) return reply({ ok: false, error: 'unknown_action' }, 400);
