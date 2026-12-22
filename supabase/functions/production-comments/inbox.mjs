@@ -113,6 +113,9 @@ export function collectMessages(post, canonicalRows) {
   // thread root are database row ids: translate those to the listed ids.
   const rows = (Array.isArray(canonicalRows) ? canonicalRows : []).filter((row) => row && !row.deleted_at);
   const listedId = new Map(rows.map((row) => [clean(row.id), clean(row.native_comment_id) || clean(row.id)]));
+  // The card can hold a note under either id. A row above is that message already; one deleted on the server stays gone.
+  const gone = new Set((Array.isArray(canonicalRows) ? canonicalRows : []).filter((row) => row && row.deleted_at)
+    .flatMap((row) => [clean(row.id), clean(row.native_comment_id)]).filter(Boolean));
   const toListed = (v) => (clean(v) ? listedId.get(clean(v)) || clean(v) : "");
   for (const row of rows) {
     const id = clean(row.native_comment_id) || clean(row.id);
@@ -134,10 +137,10 @@ export function collectMessages(post, canonicalRows) {
   for (const comp of COMPONENTS) {
     const list = parseList(post && post[comp + "_tweaks"]);
     for (const m of list) {
-      if (!m || m.deleted || m.hidden || !clean(m.id)) continue;
+      if (!m || m.deleted || m.hidden || !clean(m.id) || listedId.has(clean(m.id)) || gone.has(clean(m.id))) continue;
       push({
         id: clean(m.id),
-        parent_id: clean(m.parent_id) || null,
+        parent_id: toListed(m.parent_id) || null,
         author: clean(m.author),
         author_member_id: clean(m.author_member_id),
         role: clean(m.role),

@@ -10,7 +10,7 @@ import { _svClientPhoneMount, _svClientPhoneRestore, svSharedClientFor, svShared
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _svReadWithRetry, _syncviewRequireStaffIdentity, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import {
   WRITE_UI_NO_WORK_ITEM_TEXT, _calAssertFlagAllows, _calRuntimeFlagClient, _calRuntimeFlagClients, _kasperUrgentPingOn,
-  _kasperUrgentPingOnLive, _prodMarkLegacyReadIncomplete, _prodStripEphemeralCanonicalPosts,
+  _kasperUrgentPingOnLive, _prodDropCanonicalTwins, _prodMarkLegacyReadIncomplete, _prodStripEphemeralCanonicalPosts,
   _syncviewEfHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeUiAuthoritySnapshot,
   _writeUiFilterCachedPosts, _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive,
   _writeUiLinkSlotSealedNotice, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic,
@@ -1027,6 +1027,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                         if (Array.isArray(parsed)) {
                             arr = parsed.filter(x => x && x.id);
                             _prodMarkLegacyReadIncomplete(p, c, arr.length !== parsed.length);
+                            arr = _prodDropCanonicalTwins(arr);   // a note and the server's copy of it are one note
                         } else _prodMarkLegacyReadIncomplete(p, c, true);
                     } catch (e) { _prodMarkLegacyReadIncomplete(p, c, true); }
                 } else _prodMarkLegacyReadIncomplete(p, c, !!raw);

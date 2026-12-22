@@ -1234,12 +1234,13 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         if (!legacy.length) return true;
         const canonical = Array.isArray(canonicalRows) ? canonicalRows : [];
         if (!canonical.length) return false;
-        const available = new Map();
+        const available = new Map(), gone = _prodDeletedInstants(canonical);
         for (const row of canonical) {
             const key = _prodCommentProvenanceKey(row);
             available.set(key, (available.get(key) || 0) + 1);
         }
         for (const row of legacy) {
+            if (gone.has(_prodCommentInstant(row))) continue;   // deleted on the server: nothing is lost
             const key = _prodCommentProvenanceKey(row);
             const remaining = available.get(key) || 0;
             // Absent entirely, or every canonical copy already spoken for by
@@ -1248,6 +1249,17 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             available.set(key, remaining - 1);
         }
         return true;
+    }
+    /* A note deleted on the server comes back with other words ("Comment deleted."), so its words no longer find the
+       browser's own copy, and that copy stood there as a live note. The instant it was written still does. */
+    function _prodCommentInstant(row) {
+        const ms = Date.parse(String(row && (row.source_created_at || row.created_at || row.at || row.ts) || ''));
+        return isFinite(ms) ? ms : null;
+    }
+    function _prodDeletedInstants(rows) {
+        const gone = new Set((rows || []).filter(row => row && row.canonical === true && row.deleted).map(_prodCommentInstant));
+        gone.delete(null);
+        return gone;
     }
     /* Drops the browser's own copy of a note when the stored list also holds its
        canonical twin (same words, author and time). Saving a card after a note
@@ -1260,25 +1272,26 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        server thread is the authority. */
     function _prodDropCanonicalTwins(rows) {
         if (!Array.isArray(rows) || rows.length < 2) return rows;
-        const available = new Map();
+        const available = new Map(), gone = new Map();
         for (const row of rows) {
-            if (row && row.canonical === true) {
-                const key = _prodCommentProvenanceKey(row);
-                available.set(key, (available.get(key) || 0) + 1);
-            }
+            if (!row || row.canonical !== true) continue;
+            const key = _prodCommentProvenanceKey(row), at = _prodCommentInstant(row);
+            available.set(key, (available.get(key) || []).concat([row.id]));
+            if (row.deleted && at !== null) gone.set(at, row.id);
         }
         if (!available.size) return rows;
-        let dropped = false;
+        const twinOf = new Map();
         const kept = rows.filter(row => {
             if (!row || row.canonical === true) return true;
-            const key = _prodCommentProvenanceKey(row);
-            const left = available.get(key) || 0;
-            if (left <= 0) return true;
-            available.set(key, left - 1);
-            dropped = true;
+            const at = _prodCommentInstant(row);
+            const twin = gone.has(at) ? gone.get(at) : (available.get(_prodCommentProvenanceKey(row)) || []).shift();
+            if (twin === undefined) return true;
+            twinOf.set(row.id, twin);
             return false;
         });
-        return dropped ? kept : rows;
+        if (!twinOf.size) return rows;
+        // A reply that names the dropped copy now hangs under the one that stays, or it would be drawn nowhere.
+        return kept.map(row => row && twinOf.has(row.parent_id) ? Object.assign({}, row, { parent_id: twinOf.get(row.parent_id) }) : row);
     }
     /* Reads the crosswalk columns the anon role is granted on `deliverables`
        (id, client_slug, team, origin, card_id — the same five the F42 exporter

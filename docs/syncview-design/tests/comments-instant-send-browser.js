@@ -20,6 +20,7 @@
  *   Q Samples and Calendar: a double press on a reply never sends the half-written note as well
  *   R Messages: left mid-send, a saved reply is never called not sent; one that did not go says so; a hung save frees the rest
  *   L SyncLinear: cancelling an edit while it saves leaves the next words alone
+ *   S Samples: a note the card holds twice (the page's copy and the server's) shows once, under the writer's name; a deleted one stays gone
  *
  * The mock server takes 1.5 s, so "at once" cannot pass by luck.
  */
@@ -489,9 +490,43 @@ const R = async () => {
       ok(await until(() => saved(S, 'After it') === 1), 'R: Messages: a save that never answers does not hold the other conversations (' + held + ' held)');
     } finally { await S.close(); } }
 };
+const S2 = async () => {
+  const at = n => '2026-10-0' + n + 'T09:00:00.000Z';
+  const { S, net, page } = await world([
+    row('n1', 'Held twice', { deliverable_id: 'del_smp_1', role: 'admin', author: 'Browser Staff', author_name: 'Browser Staff', audience: 'internal', is_tweak: false, native_comment_id: 'c_1', created_at: at(2) }),
+    row('n2', 'Comment deleted.', { deliverable_id: 'del_smp_1', role: 'admin', author: 'Browser Staff', author_name: 'Browser Staff', audience: 'internal', is_tweak: false, native_comment_id: 'c_2', created_at: at(3), deleted: true })]);
+  try {
+    await openSamples(S, page, []);
+    await page.evaluate(() => openSxrComments('sr_t1'));
+    await until(() => page.evaluate(() => _prodCanonicalCommentGate(sxrState.posts[0], 'video').ready)); await sleep(300);
+    // The card arrives again as it is stored after a second save: the page's copy beside the server's.
+    await page.evaluate(([t2, t3]) => {
+      const own = (id, body, at) => ({ id, body, role: 'smm', author: 'Synchro Social', audience: 'internal', is_tweak: false, done: false, created_at: at, updated_at: at });
+      const srv = (id, body, at, more) => Object.assign(own(id, body, at), { canonical: true, author: 'Browser Staff', component: 'video' }, more);
+      const list = [own('c_1', 'Held twice', t2), srv('n1', 'Held twice', t2), own('c_2', 'Gone', t3), srv('n2', 'Comment deleted.', t3, { deleted: true })];
+      const old = sxrState.posts[0];
+      const fresh = Object.assign({}, old, { video_tweaks: JSON.stringify(list), updated_at: '2026-10-09T09:00:00.000Z' });
+      ['comments', 'video_comments', 'graphic_comments', 'tweaks'].forEach(k => delete fresh[k]);
+      _sxrMigrateShape(fresh);
+      sxrState.posts = _sxrMergeServerRows([fresh]);
+      // And from the page's own copy, not read again since.
+      _sxrMergePostComments(sxrState.posts[0], { video_comments: list, graphic_comments: [] });
+      _sxrRenderCommentsModal();
+    }, [at(2), at(3)]);
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('#sxrCommentsFeed .cal-cm-row-body')].map(x => x.textContent.trim()));
+    const v = await shown();
+    ok(count(v, 'Held twice') === 1 && !v.includes('Gone'), 'S: Samples: a note held twice shows once, a deleted one stays gone ' + JSON.stringify(v));
+    net.write = 1500;
+    await page.click('#sxrCommentComposer'); await page.keyboard.type('Who wrote this'); await page.keyboard.press('Enter'); await sleep(80);
+    const who = await page.evaluate(() => { const r = [...document.querySelectorAll('#sxrCommentsFeed .cal-cm-row')].find(x => /Who wrote this/.test(x.textContent)); return r ? r.textContent : ''; });
+    ok(/Browser Staff/.test(who) && !/Synchro Social/.test(who), 'S: Samples: a new note says who wrote it from the first moment ' + JSON.stringify(who.slice(0, 80)));
+    ok(await until(() => saved(S, 'Who wrote this') === 1), 'S: Samples: and is saved');
+    ok(!page.errors.length, 'S: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S: S2 }).filter(([k]) => !only || only.includes(k));
   // Side by side: each has its own server, browser and mock backend.
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('comments-instant-send-browser: ' + failures + ' failed'); process.exit(1); }
