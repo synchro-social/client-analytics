@@ -3361,26 +3361,29 @@ import { svNotesStatusSync } from './198-notes-status.js';
         }
         const month = calState.monthCursor;
         let tries = 0;
-        let left = null; // where the skeleton was left, once it has been moved: the page, and today in the window, frame by frame
+        let left = null; // how far down the page was left, frame by frame, once the skeleton has been looked at
+        // Until the posts and a client link's header are there, today is put back in view on every frame, so only a person,
+        // or a page grown shorter than its scroll, moves the page: the browser does not follow what arrives above today.
+        const page = document.documentElement;
+        page.style.overflowAnchor = 'none';
+        const done = () => { page.style.overflowAnchor = ''; };
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return;
+            if (seq !== _calMonthRevealSeq) return;
+            if (calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return done();
             const cell = document.querySelector('#calBody .cal-month-cell.today');
             if (!cell) {
                 if (calState.loading || ++tries < 240) requestAnimationFrame(step);
+                else done();
                 return;
             }
+            const y = window.scrollY;
+            const end = page.scrollHeight - window.innerHeight;
+            if (left === null ? !requested && y > 2 : y > left + 2 || (y < left - 2 && y < end - 2)) return done(); // the person scrolled
+            const wide = window.innerWidth >= 768;
+            const busy = calState.loading || (wide && _isClientLink && !document.getElementById('svReviewStage')?.offsetHeight && ++tries < 240);
             const r = cell.getBoundingClientRect();
-            // Today moved in the window by what the page moved: the person scrolled. Otherwise something above it grew, such as
-            // the header of a client link, which arrives after the skeleton.
-            const moved = left === null ? 0 : window.scrollY - left.y;
-            if (left === null ? !requested && window.scrollY > 2 : Math.abs(moved) > 2 && Math.abs(r.top - left.top + moved) <= 2) return;
-            if (left !== null && calState.loading) {
-                left = { y: window.scrollY, top: r.top };
-                requestAnimationFrame(step);
-                return;
-            }
             const over = r.bottom + 12 - window.innerHeight;
-            if (window.innerWidth >= 768 && (over > 0 || requested)) {
+            if (wide && (over > 0 || requested || left !== null)) {
                 // A busy day can be taller than the window. Keep the date
                 // itself below the weekday names, the lowest bar that stays
                 // on screen (020), even when the whole row won't fit.
@@ -3389,10 +3392,10 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 const covered = names ? parseFloat(getComputedStyle(names).top) + names.offsetHeight : 0;
                 const room = r.top - covered - 12;
                 const shift = Math.min(Math.max(0, over), room);
-                if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
-            } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
-            if (!calState.loading) return;
-            left = { y: window.scrollY, top: cell.getBoundingClientRect().top };
+                if (shift) window.scrollBy(0, Math.ceil(shift));
+            } else if (over > 0 && (left === null || !busy)) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
+            if (!busy) return done();
+            left = window.scrollY;
             requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
