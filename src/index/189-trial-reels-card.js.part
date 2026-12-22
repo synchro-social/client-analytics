@@ -1472,6 +1472,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (part === 'caption') return !String(v.caption || '').trim() && !String(v.cta || '').trim();
         return !String(v.thumbnail_url || '').trim();
     }
+    // Is a change asked on this part the trial bot's to make? Only a video of its own: the function says while it has
+    // the fix (`bot_fixing`); an answer without that word says who made the version (`made_by`).
+    const _trlBotFixes = (v, part) => part === 'video' && ('bot_fixing' in v ? !!v.bot_fixing : !!(v.made_by && v.made_by.bot));
     const _trlDateWords = iso => { try { return _calFmtDateShort(String(iso || '').slice(0, 10)) || ''; } catch (e) { return String(iso || '').slice(0, 10); } };
     // The gate's one reason, in words (3.4: "the strip says why"); '' when it passes.
     function _trlGateWords(shape, scheduled) {
@@ -3827,6 +3830,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
+  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

@@ -11,7 +11,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
+import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
@@ -398,7 +398,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const live = (card.versions || []).filter(v => !['winner', 'lost', 'dropped', 'no clear winner'].includes(v.status));
             const asked = !v2 ? live.filter(v => part === 'video' && v.status === 'change asked')
                 : live.filter(v => !_trlInherits(card, v, part) && _trlPartWord(v, part) === 'Tweaks Needed');
-            const own = asked.filter(v => !(v.made_by && v.made_by.bot)).map(v => v.letter);
+            const own = asked.filter(v => !_trlBotFixes(v, part)).map(v => v.letter);
             // Only the bot has work left here: not when another version of an open sub-issue is still being made.
             if (!own.length && !(asked.length && opened && !live.some(v => _trlPartWord(v, part) === 'In Progress'))) return null;
             // A sub-issue its editor moved to To Do or In Progress keeps that place; the row names the version all the same.

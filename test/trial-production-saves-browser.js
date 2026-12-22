@@ -229,7 +229,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
   page = await open();
   await page.locator('[data-prod-prop="status"]').click();
   r = await page.evaluate(() => document.querySelector('#prodLayer').innerText.replace(/\s+/g, ' '));
-  ok(r.includes('Moves the sub-issue, not its versions. For SMM approval also sends Versions A and B.'), `the status menu says what it moves (${(/Moves.{0,90}/.exec(r) || [''])[0]})`);
+  ok(r.includes('Moves only the sub-issue. For SMM approval also sends Versions A and B.'), `the status menu says what it moves (${(/Moves.{0,90}/.exec(r) || [''])[0]})`);
   await page.keyboard.press('Escape');
   S.behave['gw:status'] = { delay: 800 };
   await pick(page, 'For SMM approval');

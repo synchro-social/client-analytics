@@ -4,7 +4,7 @@ import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calMapNativeStatusStrict } from './134-calendar-prefs-mount.js';
 import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { _trlInherits, _trlLinkError, _trlPartWord, svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
+import { _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
 import { PROD_STATUS_FROM_ARTIFACT } from './210-production-state-writes.js';
 import { _prodCanWrite, _prodIssue, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteGateText, _prodWriteRequestId } from './220-production-attribution-views.js';
 import { _prodRender } from './260-production-refresh-boot.js';
@@ -306,7 +306,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
     async function _trlProdSend(c, op, body, landed) {
         for (let i = 0; ; i++) {
             let no;
-            try { return await _trlProdCall(body); } catch (err) { no = err; }
+            try {
+                const json = await _trlProdCall(body);
+                op.second = !i && !!(json && json.already);
+                return json;
+            } catch (err) { no = err; }
             // Somebody else was first: no refusal when they did the very same.
             const second = ['conflict', 'version_not_change_asked'].includes(no.code);
             if (!no.transient && !i && !second) throw no;
@@ -432,7 +436,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 if (c.ops.some(op => op.late && op.slot === slot)) return '<span class="trl-prod-fix trl-prod-note" role="status">Not saved yet, trying again</span>';
                 const due = _trlProdDue(issue, shape, v, part);
                 // Who made the version makes its new cut (Sidney, 21 Dec 2026): the editor is not asked for the bot's.
-                if (due === 'fix' && v.made_by && v.made_by.bot) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
+                if (due === 'fix' && _trlBotFixes(v, part)) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
                 return !due || readOnly ? none : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"'
                     + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')">' + (due === 'first' ? 'Ready for review' : h.graphics ? 'New thumbnail ready' : 'New cut ready') + '</button>';
             };
@@ -623,7 +627,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const lay = v => _trlProdLay(shape, (thumb ? 'thumb-' : '') + v.letter, word);
         if (vs.length === 1) { if (TRL_PROD_WORDS.includes(word)) lay(vs[0]); return; }
         if (word !== 'For SMM Approval' || !_trlProdMoves(shape)) return;
-        const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !(v.made_by && v.made_by.bot));
+        const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !_trlBotFixes(v, part));
         vs.filter(v => _trlPartWord(v, part) === 'In Progress' && _trlProdFile(shape, v, part)).concat(asked.length === 1 ? asked : []).forEach(lay);
     }
     // The status menu's one line on a trial: what the menu moves. '' for any other work item.
@@ -636,7 +640,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             return after.versions.filter((v, i) => part && _trlPartWord(v, part) !== _trlPartWord(now.versions[i], part) && !_trlInherits(now, v, part)).map(v => v.letter);
         });
         const letters = sent[0].length > 1 ? 'Versions ' + sent[0].slice(0, -1).join(', ') + ' and ' + sent[0].slice(-1) : 'Version ' + sent[0][0];
-        return 'Moves the sub-issue, not its versions.' + (!sent.some(l => l.length) ? '' : ' For SMM approval also sends ' + (trials.length > 1 ? 'the versions still In Progress' : letters) + '.');
+        return 'Moves only the sub-issue.' + (!sent.some(l => l.length) ? '' : ' For SMM approval also sends ' + (trials.length > 1 ? 'the versions still In Progress' : letters) + '.');
     }
     const _trlProdMove = (shape, m) => ['video', 'thumbnail'].forEach(part => { if (m[part]) _trlProdHandOver(shape, part, m[part]); });
     /* Called by the status save: at the click (`Moving`, before the page is drawn again; with '' when the save is
