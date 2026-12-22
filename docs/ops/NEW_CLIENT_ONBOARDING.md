@@ -497,11 +497,9 @@ The workflow posts to **Slack only**, using the `SyncView Bot` credential, plain
 Markdown Roam accepted — the brief-building code folds `**` to `*` right before posting so the same
 underlying content renders correctly on either platform.
 
-**Credentials are now inlined into the kickoff (first) message, by owner decision (2026-08-24).**
-The client onboarding-form link is still included in the Resources block for reference, but it is
-Admin-only and deliberately credential-stripped (an SMM-role identity cannot see account access
-through it) — so the kickoff message carries the raw account-access answers itself rather than
-relying on that link. The full posted brief retains **Account access** too, same as before.
+**No logins in Slack (owner's card, 2026-12-22; replaces the decision of 2026-08-24).** The kickoff's
+**Account access** part names the platforms the client filled in and links to SyncView, Client
+Credentials, where the logins are. A kickoff posted by hand follows the same rule.
 
 **The kickoff is built at finalize time (OPEN_REPAIRS 696, owner's go 3 Nov 2026: "change the n8n workflow").**
 Before, the finalizer posted the kickoff provisioning wrote at form time, before an SMM, a filming plan or any research

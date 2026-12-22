@@ -407,13 +407,11 @@ Do not run a fictional submission as TEST: there is no complete captured inverse
    used, confirmed against the real channels already in the workspace. The same run also creates the private client channel and writes `slack_channel_id` (read live 2026-10-01).
    Slack-post failures still fall back to a Slack DM (`DM Brief Fallback` →
    Sidney) — same rail, now the fallback path instead of the whole thing.
-   **P0 correction (F129) still stands — now by deliberate choice, not
-   drift.** The brief renders account-access answers, Instagram
-   backup/recovery codes and the LastPass line **inlined directly into the
-   kickoff (first) message**, not just the follow-up brief — owner decision
-   2026-08-24, credentials should be visible without a click and the
-   security tradeoff is accepted. That string is persisted in a Data Table
-   row (`form_brief`) **and** posted into the Slack channel.
+   **F129, closed for new clients on 2026-12-22 (owner's card):** the brief
+   no longer carries any login. Its "Account access" part names the platforms
+   the client filled in and links to SyncView, Client Credentials. The same
+   text is what the Data Table row (`form_brief`) holds and Slack shows. This
+   replaces the owner decision of 2026-08-24 to inline them.
 
 **Failure visibility** (added 2026-08-20): both IF nodes now have their
 false branch wired to a Slack DM — `Contact Found?` → *"no matching HubSpot
@@ -438,7 +436,7 @@ automated today:
 | 2 | Supabase `client_onboarding` / `ai_client_onboarding` | form submission | ✅ auto (form submit) |
 | 3 | Supabase `client_credentials` | login vault rows (`needs_review`) | ⚠️ fail-soft caller-derived owner; no canonical roster readback or joined receipt/resume (F69/F110) |
 | 4 | Google Drive "Clients" folder | client folder | ⚠️ unawaited provisioning attempt; no completion receipt (F110) |
-| 5 | **Slack creative channel** `{client}-creative` (Roam 2026-07-28→08-24, back to Slack 2026-08-24) | internal creative space + brief, credentials inlined in the first message | 🚨 public-triggered unawaited provisioning; the brief includes raw account-access answers by owner decision and is **persisted** in the `Slack Creative Channel Queue` Data Table as well as posted to Slack (F128/F129, §6) |
+| 5 | **Slack creative channel** `{client}-creative` (Roam 2026-07-28→08-24, back to Slack 2026-08-24) | internal creative space + brief (no logins since 2026-12-22: it links to SyncView, Client Credentials) | 🚨 public-triggered unawaited provisioning; the brief is **persisted** in the `Slack Creative Channel Queue` Data Table as well as posted to Slack (F128/F129, §6) |
 | 6 | Slack **client channel** | the private channel for the client (tweak pings; the weekly top-reel post is off since 2026-09-03) | ✅ auto: the Slack finalizer creates it with the creative channel and writes `slack_channel_id` (corrected 2026-10-01; do not create by hand or the job goes to manual) |
 | 7 | SYNCVIEW sheet → `Clients Info` | the **public, non-secret** row that puts the client live in SyncView (allowlist is sheet-driven): name, handles, competitors, keywords, `postforme_account_id` (the Slack channel ids are written by the finalizer, never typed) | ❌ manual |
 | 7a | Supabase `client_access` + authenticated link builder | service-role-only review token and the staff-authorized path that copies one exact client's link; **never put the token in Clients Info** (audit F33) | ❌ Track-B onboarding/distribution gap |

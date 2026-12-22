@@ -1113,13 +1113,17 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         return _sxrV2ClientPromise;
     }
     let _sxrV2Channel = null, _sxrV2SubSlug = null, _sxrV2RtTimer = null, _sxrV2RtPending = false, _sxrV2SubscribedOnce = false;
+    let _sxrV2Epoch = 0;   // moves on with every teardown (the calendar's _calV2Epoch)
     const SXR_RT_DEBOUNCE_MS = 350, SXR_RT_SELF_ECHO_MS = 4000;
     async function _sxrV2EnsureSubscribed(slug) {
         if (!_sxrReady() || !slug) return;
         if (_sxrV2SubSlug === slug && _sxrV2Channel) return;
         _sxrV2Teardown();
+        const epoch = _sxrV2Epoch;
         const client = await _sxrV2Client();
-        if (!client) return;
+        // Opened again, or left, while the library was loading: only the last opening connects. Two connections counted
+        // as a reconnection, which read every card again.
+        if (!client || epoch !== _sxrV2Epoch) return;
         if (sxrClientSlug(sxrState.client) !== slug) return;
         _sxrV2SubSlug = slug; _sxrV2SubscribedOnce = false;
         try {
@@ -1142,6 +1146,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
     }
     function _sxrV2DrainPending(slug) { if (_sxrV2RtPending) { _sxrV2RtPending = false; _sxrV2OnRealtimeChange(slug); } }
     function _sxrV2Teardown() {
+        ++_sxrV2Epoch;
         _sxrAbortActiveLoad();
         if (_sxrV2RtTimer) { clearTimeout(_sxrV2RtTimer); _sxrV2RtTimer = null; }
         if (_sxrV2Channel) { try { if (_sxrV2ClientObj && typeof _sxrV2ClientObj.removeChannel === 'function') _sxrV2ClientObj.removeChannel(_sxrV2Channel); else if (typeof _sxrV2Channel.unsubscribe === 'function') _sxrV2Channel.unsubscribe(); } catch (e) {} }
