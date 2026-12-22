@@ -250,8 +250,10 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
 - A query containing the `c` key is client-owned from the head prepaint onward. Before staff auth,
   cache hydration, data loading, or routing, the browser accepts only the exact `c`/`t`/supported
   `v` envelope and requires the strict `syncview-client-entry-v1` verifier response for one active
-  client, its current token, exact view, exact slug, and a canonical display name that normalizes
-  back to that slug. An older/permissive verifier response fails closed.
+  client, its current token, exact view, and that client's slug and display name. `c` must name the
+  client by that slug or by the display name they have now; from there on the page goes by the slug
+  (a renamed client's name no longer spells it, 2026-12-22, OPEN_REPAIRS 850). An older/permissive
+  verifier response fails closed.
 - Missing, malformed, duplicated, unknown, inactive, or mismatched credentials; unsupported views;
   mixed staff history/hash/Production state; and canonical-name mismatch all end on one client-safe
   invalid-link surface with no client-data request or staff fallback. Network, timeout, rate-limit,

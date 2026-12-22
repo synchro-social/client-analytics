@@ -96,6 +96,10 @@ function _calRenderBody(){ calls.renderBody++; }
 function loadCalendarPosts(){ calls.loadCalendarPosts++; }
 ${grabConst('CAL_PINS_KEY')}
 ${grabFunc('wlNormalizeClient')}
+${grabFunc('calClientSlug')}
+// By the list above; renamed clients have their own suite (renamed-client-address.js).
+function wlClientAtAddress(slug){ return WL_CLIENT_NAMES.find(n => wlNormalizeClient(n) === slug) || null; }
+function wlCanonicalClient(name){ return wlClientAtAddress(wlNormalizeClient(name)) || name; }
 ${grabFunc('_calGetPins')}
 ${grabFunc('_calSavePins')}
 ${grabFunc('_calSetClient')}

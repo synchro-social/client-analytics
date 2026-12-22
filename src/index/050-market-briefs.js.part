@@ -1325,7 +1325,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     const PIN_ICON_SVG='<svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M5 1h6v1l-1 4 2 2v1H9v5l-1 1-1-1V9H3V8l2-2L4 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><line x1="8" y1="9" x2="8" y2="15" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
     const PEN_ICON_SVG='<svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-8 8H3v-3l8-8z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const CHECK_SVG='<svg width="8" height="8" viewBox="0 0 10 10" fill="none"><path d="M2 5l2.5 2.5L8 3" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    function getPins(){try{return JSON.parse(localStorage.getItem(PINS_KEY)||'[]');}catch{return[];}}
+    function getPins(){try{return[...new Set(JSON.parse(localStorage.getItem(PINS_KEY)||'[]').map(wlCanonicalClient))];}catch{return[];}}
     function savePins(pins){try{localStorage.setItem(PINS_KEY,JSON.stringify(pins));}catch(e){}}
     function togglePin(name){let pins=getPins();if(pins.includes(name))pins=pins.filter(p=>p!==name);else{if(pins.length>=MAX_PINS)return;pins.push(name);}savePins(pins);renderPins();}
     function removePin(name){const pins=getPins().filter(p=>p!==name);savePins(pins);if(pins.length===0)pinsEditMode=false;pinSelectorOpen=false;renderPins();}
@@ -1421,6 +1421,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }, TPL_CATCHUP_POLL_MS);
     }
 
+    // Which client a saved row belongs to: the name they have now, by the row's
+    // id. The name saved inside the row is the one they had at the last save.
+    function _tplRowClient(row, data) {
+        const slug = String(row && row.client_slug || '').trim();
+        const now = wlCanonicalClient(slug);
+        return now !== slug ? now : String(data.client_name || slug).trim();
+    }
     async function _tplLoadFromSupabase() {
         if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) throw new Error('Supabase not configured');
         const url = CAL_SUPABASE_URL + '/rest/v1/templates?select=client_slug,data,updated_at&order=client_slug.asc';
@@ -1430,7 +1437,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const out = {};
         (Array.isArray(rows) ? rows : []).forEach(row => {
             const data = row && row.data && typeof row.data === 'object' ? row.data : {};
-            const name = String(data.client_name || row.client_slug || '').trim();
+            const name = _tplRowClient(row, data);
             if (!name) return;
             out[name] = Object.assign({}, data, { updated_at: row.updated_at || data.updated_at || '' });
         });
@@ -1449,7 +1456,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'templates' }, (payload) => {
                     const row = payload && payload.new ? payload.new : null;
                     const data = row && row.data && typeof row.data === 'object' ? row.data : null;
-                    const name = data ? String(data.client_name || row.client_slug || '').trim() : '';
+                    const name = data ? _tplRowClient(row, data) : '';
                     if (!name) return;
                     templatesData[name] = Object.assign({}, templatesData[name] || {}, data, { updated_at: row.updated_at || data.updated_at || '' });
                     _maybeRerenderTemplates();
@@ -1527,6 +1534,12 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         _maybeRerenderTemplates();
         return true;
     }
+    // Same as the calendar's _calFollowClientId (134): rows read before the
+    // client list came are filed under a renamed client's old name. Read again.
+    function _tplFollowClientId() {
+        if (_templatesSelected) _templatesSelected = wlCanonicalClient(_templatesSelected);
+        if (Object.keys(templatesData).some(name => wlCanonicalClient(name) !== name)) loadTemplates();
+    }
     function _maybeRerenderTemplates() {
         if (currentNav !== 'templates') return;
         const content = document.getElementById('content');
@@ -1578,7 +1591,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const resp = await _writeUiTrackSave('templates', 'templates_save', () => ({ client_slug: calClientSlug(name) }), () => fetch(writeUrl, {
                 method: 'POST',
                 headers: _settingsWriteHeaders('templates', writeUrl),
-                body: JSON.stringify({ clientName: name, patch }),
+                body: JSON.stringify({ clientName: name, clientSlug: calClientSlug(name), patch }),
             }), { requireOk: true });
             const json = await resp.json();
             if (!json.ok) throw new Error(json.error || 'Save failed');
@@ -1812,7 +1825,7 @@ export {
   _autoSummaryAttempted, _maybeRerenderTemplates, _mrExternalLink, _setTplStatus, _svCss, _svRgb,
   _templatesActiveTab, _templatesEditMode, _templatesSelected, _templatesSetActiveTab,
   _templatesSetEditMode, _templatesSetSelected, _tplClientReady, _tplDirty, _tplEsc, _tplEscAttr,
-  _tplFieldLink, _tplFlush, _tplGet, _tplGetColorSets, _tplPinSelectorOpen, _tplPinsEditMode,
+  _tplFieldLink, _tplFlush, _tplFollowClientId, _tplGet, _tplGetColorSets, _tplPinSelectorOpen, _tplPinsEditMode,
   _tplQueueSave, _tplSaveColorSets, _tplSaveErrorMsg, _tplSetPinSelectorOpen, _tplSetPinsEditMode,
   _tplViewColor, _tplViewProse, _tplViewText, clientSearchGhostHtml, clientSearchMatches,
   clientSearchResultsHtml, getRecent, highlightMatch, igUrl, loadTemplates, render, renderChart,

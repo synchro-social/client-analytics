@@ -1332,7 +1332,7 @@ async function installSyntheticNetwork(context, origin, config = {}) {
           ok: true,
           valid: true,
           allowed: true,
-          slug: CLIENT_A_SLUG,
+          slug: config.slugOverride || CLIENT_A_SLUG,
           display_name: config.displayNameOverride || CLIENT_A,
           view: body.view,
           strict: true,
@@ -2348,6 +2348,43 @@ async function runVerifierBoundaryScenario(browser, server, options) {
       [],
       `${label}: an incomplete or mismatched verifier response must be rejected before client data starts`,
     );
+    assertHealthyHarness(run, label);
+    passGroup(label);
+  } finally {
+    await run.context.close();
+  }
+}
+
+// The answer carries the client's own id and a name that no longer spells it: a
+// client who was renamed after this link was sent (OPEN_REPAIRS 850). Same
+// client, so the link opens, under the new name and on the id's own data.
+async function runRenamedClientScenario(browser, server) {
+  const label = 'a renamed client opens from a link sent before the rename';
+  const renamed = 'Renamed Fixture Brand';
+  const run = await openCase(browser, server, { network: { displayNameOverride: renamed } });
+  try {
+    const query = new URLSearchParams({ c: CLIENT_A, v: 'calendar', t: CURRENT_TOKEN });
+    await streamedNavigation(
+      run.page,
+      server,
+      () => run.page.goto(`${server.origin}/index.html?${query}`, { waitUntil: 'load', timeout: 15_000 }),
+      'static:client-verify',
+    );
+    await waitForCalendarSettled(run.page);
+    const frames = await traceOf(run.page);
+    assert.equal(frames.some(frame => frame.surface === 'entry:invalid'), false, `${label}: never refused on the way`);
+    assertTruthfulTrace(frames, label, { clientOwned: true });
+    assert.equal(run.network.verifierCalls.length, 1, `${label}: exactly one verifier call`);
+    assertVerifiedBeforeClientReads(run.network, label);
+    const cards = run.network.sensitiveClientReads.filter(read => read.kind === 'calendar_posts');
+    assert.equal(cards.length, 1, `${label}: the calendar is opened once, on the right client from the start`);
+    for (const read of cards) {
+      assert.equal(new URL(read.url).searchParams.get('client'), `eq.${CLIENT_A_SLUG}`, `${label}: cards are read by the client's id`);
+    }
+    const embeddedClient = await run.page.evaluate(() => (
+      document.querySelector('.cal-embed-title strong')?.textContent.trim() || ''
+    ));
+    assert.equal(embeddedClient, renamed, `${label}: the page shows the name they have now`);
     assertHealthyHarness(run, label);
     passGroup(label);
   } finally {
@@ -4684,9 +4721,10 @@ async function main() {
       network: { verifierShape: 'legacy-missing-contract' },
     });
     await runVerifierBoundaryScenario(browser, server, {
-      label: 'F102 canonical display-name slug mismatch',
-      network: { displayNameOverride: 'Mismatched Fixture Client' },
+      label: 'F102 verifier answers for another client',
+      network: { slugOverride: 'mismatchedfixtureclient', displayNameOverride: 'Mismatched Fixture Client' },
     });
+    await runRenamedClientScenario(browser, server);
     await runVerifierRetryScenario(browser, server, 408);
     await runVerifierRetryScenario(browser, server, 500);
     await runRotatedTokenReloadScenario(browser, server);
@@ -4697,7 +4735,7 @@ async function main() {
     await runLegacySamplesScenario(browser, server);
     await runStaffCalendarOwnedTailAndBfcacheScenario(browser, server);
     await runClientLegacyResumeLeaseScenario(browser, server);
-    assert.equal(passedGroups, 23, 'visible client-entry boot lane must run exactly 23 scenario groups');
+    assert.equal(passedGroups, 24, 'visible client-entry boot lane must run exactly 24 scenario groups');
     console.log(`SUMMARY ${passedGroups} scenario groups passed (${Date.now() - startedAt} ms, one attempt per navigation)`);
   } finally {
     if (browser) await browser.close();

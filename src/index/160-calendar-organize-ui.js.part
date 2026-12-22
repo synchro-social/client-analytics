@@ -934,11 +934,12 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
     }
     async function _notifyClientCall(body) {
         let resp;
+        const client = calClientSlug(body.client);   // by id: a renamed client's name spells another one
         try {
-            resp = await _writeUiTrackSave('notify', 'client_alert', () => ({ client_slug: calClientSlug(body.client) }), () => fetch(CLIENT_REVIEW_ALERT_URL, {
+            resp = await _writeUiTrackSave('notify', 'client_alert', () => ({ client_slug: client }), () => fetch(CLIENT_REVIEW_ALERT_URL, {
                 method: 'POST',
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CLIENT_REVIEW_ALERT_URL),
-                body: JSON.stringify(body)
+                body: JSON.stringify(Object.assign({}, body, { client }))
             }));
         } catch (e) { return { ok: false, code: 'network', status: 0, json: {} }; }
         let json = null; try { json = await resp.json(); } catch (e) {}
@@ -5026,7 +5027,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         fetch(url, {
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Actor': 'SyncView', 'X-Syncview-Role': 'smm', 'X-Syncview-Source': 'brain' }, url),
-            body: JSON.stringify({ action: 'folders', clientName: name })
+            body: JSON.stringify({ action: 'folders', clientName: calClientSlug(name) })
         }).then(async r => {
             const j = await r.json().catch(() => ({}));
             if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));

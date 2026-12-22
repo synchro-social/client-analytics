@@ -4,17 +4,24 @@
     // normalised so "Dr. Erica Matluck" / "Dr Erica Matluck" / "Erica
     // Matluck" all match the same canonical entry, and "Eben & Annie" /
     // "Eben and Annie" collapse to one too.
-    function wlNormalizeClient(s) {
+    // The answer is the client's address: the id everything of theirs is saved
+    // under. That is what the name spells, except for a renamed client, who
+    // keeps the id they were created with (wlLearnClientIds below). Pass
+    // `true` for the bare spelling, renames left out.
+    function wlNormalizeClient(s, spellingOnly) {
         if (!s) return '';
         const cache = wlNormalizeClient._cache || (wlNormalizeClient._cache = new Map());
         const cacheKey = String(s);
-        const cached = cache.get(cacheKey);
+        const cached = spellingOnly === true ? undefined : cache.get(cacheKey);
         if (cached !== undefined) return cached;
         let t = String(s).toLowerCase().trim()
             .normalize('NFD').replace(/[̀-ͯ]/g, '');
         t = t.replace(/^dr\.?\s+/, '');
         t = t.replace(/\s+(?:and|&)\s+/g, '&');
         t = t.replace(/[^a-z0-9&]+/g, '');
+        if (spellingOnly === true) return t;
+        const book = wlNormalizeClient._book;
+        if (book) t = book.names.get(cacheKey.trim()) || (cacheKey.trim() !== t && book.spellings.get(t)) || t;
         if (cache.size > 4000) cache.clear();
         cache.set(cacheKey, t);
         return t;
@@ -67,8 +74,84 @@
     // entry everywhere clients are read.
     const WL_CLIENT_CANONICAL = new Map(WL_CLIENT_NAMES.map(n => [wlNormalizeClient(n), n]));
     function wlCanonicalClient(name) {
-        return WL_CLIENT_CANONICAL.get(wlNormalizeClient(name)) || name;
+        const id = wlNormalizeClient(name), book = wlNormalizeClient._book;
+        return WL_CLIENT_CANONICAL.get(id) || (book && book.now.get(id)) || name;
     }
+    /* A RENAMED CLIENT KEEPS THEIR ADDRESS (owner, 2026-12-21).
+       A client's id is what their name spelled on the day they were created, and
+       everything of theirs is saved under it for good. A client renamed on
+       purpose (a person who becomes a brand) spells something else from then on,
+       and the page opened an empty calendar at that spelling. The client list
+       carries the id beside the name (client_slug, client_name), so the page
+       learns from it which names belong to which id, and keeps that small book
+       in this browser so the first paint is right too.
+
+       ONE CLIENT NEVER OPENS AS ANOTHER. A name leads to an id only when it
+       cannot mean anybody else:
+         - the exact name of one single client in the list is that client;
+         - a value already written as an id stays what it is;
+         - any other way of writing a name, or a former name (pins, old links),
+           counts only while no second client's name, and no client's id, spells
+           the same. */
+    const WL_CLIENT_IDS_KEY = 'syncview_client_ids_v1';
+    const _wlSeedIds = [...WL_CLIENT_CANONICAL.keys()];
+    // A client link neither reads nor writes the book: it learns its own client
+    // from the verified answer (260), so staff see a link as the client does.
+    let _wlKeepsClientIds = false;
+    try { _wlKeepsClientIds = !new URLSearchParams(svRoute.search()).has('c'); } catch (e) {}
+    function wlLearnClientIds(rows) {
+        const listed = (Array.isArray(rows) ? rows : [])
+            .map(r => ({ id: String(r && r.client_slug || '').trim(), name: String(r && r.client_name || '').trim() }))
+            .filter(r => r.id && r.name && wlNormalizeClient(r.id, true) === r.id);
+        if (!listed.length) return;   // a list saved before it carried ids teaches nothing
+        const ids = new Set([..._wlSeedIds, ...listed.map(r => r.id)]);
+        const names = new Map(), spellings = new Map(), now = new Map();
+        // Shared by two clients: '' (it then means what it spells, as before).
+        const claim = (map, key, id) => map.set(key, map.has(key) && map.get(key) !== id ? '' : id);
+        listed.forEach(({ id, name }) => {
+            claim(names, name, id);
+            claim(spellings, wlNormalizeClient(name, true), id);
+            now.set(id, name);
+        });
+        const before = wlNormalizeClient._book;
+        if (before) before.names.forEach((id, name) => {
+            const spelled = wlNormalizeClient(name, true);
+            if (names.has(name) || ids.has(spelled) || (spellings.has(spelled) && spellings.get(spelled) !== id)) return;
+            names.set(name, id);
+            spellings.set(spelled, id);
+            if (!now.has(id) && before.now.has(id)) now.set(id, before.now.get(id));
+        });
+        // Only what the spelling alone gets wrong is worth keeping.
+        names.forEach((id, name) => { if (!id || ids.has(name) || wlNormalizeClient(name, true) === id) names.delete(name); });
+        spellings.forEach((id, spelled) => { if (!id || ids.has(spelled)) spellings.delete(spelled); });
+        // So is the name of today, for a client who has one of those, as long as
+        // it leads back to them.
+        const renamed = new Set([...names.values(), ...spellings.values()]);
+        now.forEach((name, id) => { if (!renamed.has(id) || (names.get(name) || wlNormalizeClient(name, true)) !== id) now.delete(id); });
+        _wlUseClientIds({ names, spellings, now });
+        if (_wlKeepsClientIds) try { localStorage.setItem(WL_CLIENT_IDS_KEY, JSON.stringify([[...names], [...spellings], [...now]])); } catch (e) {}
+    }
+    function _wlUseClientIds(book) {
+        wlNormalizeClient._book = book;
+        wlNormalizeClient._cache = null;
+        // The names on hand follow: one per client, the one they have now.
+        const held = WL_CLIENT_NAMES.map(name => [wlNormalizeClient(name), name]);
+        WL_CLIENT_CANONICAL.clear();
+        held.forEach(([id, name]) => { if (!WL_CLIENT_CANONICAL.has(id)) WL_CLIENT_CANONICAL.set(id, book.now.get(id) || name); });
+        WL_CLIENT_NAMES.splice(0, WL_CLIENT_NAMES.length, ...WL_CLIENT_CANONICAL.values());
+    }
+    // False until this browser has read a list that carries ids.
+    function wlClientIdsKnown() { return !!wlNormalizeClient._book; }
+    // The client an address names (/calendar/<id>). An address this page wrote
+    // before it knew the id spells the client's name instead: same client.
+    function wlClientAtAddress(slug) {
+        const book = wlNormalizeClient._book;
+        return WL_CLIENT_CANONICAL.get(slug) || (book && WL_CLIENT_CANONICAL.get(book.spellings.get(slug))) || null;
+    }
+    if (_wlKeepsClientIds) try {
+        const [names, spellings, now] = JSON.parse(localStorage.getItem(WL_CLIENT_IDS_KEY)).map(pairs => new Map(pairs));
+        _wlUseClientIds({ names, spellings, now });
+    } catch (e) {}
     function wlIsAllowedClient(name) {
         return WL_CLIENT_CANONICAL.has(wlNormalizeClient(name));
     }
@@ -93,8 +176,10 @@
             if (!name) continue;
             const slug = wlNormalizeClient(name);
             if (!slug || WL_CLIENT_CANONICAL.has(slug)) continue;
-            WL_CLIENT_CANONICAL.set(slug, name);
-            WL_CLIENT_NAMES.push(name);
+            // A list without ids may still carry a renamed client's old name.
+            const now = wlCanonicalClient(name);
+            WL_CLIENT_CANONICAL.set(slug, now);
+            WL_CLIENT_NAMES.push(now);
         }
         _wlRosterIsReady = true;
         _wlRosterReadyResolve();
@@ -109,6 +194,6 @@
     function wlRosterReady() { return _wlRosterReadyPromise; }
 
 export {
-  WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlIsAllowedClient,
-  wlMergeClientsFromSheet, wlNormalizeClient, wlRosterIsReady, wlRosterReady
+  WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient,
+  wlLearnClientIds, wlMergeClientsFromSheet, wlNormalizeClient, wlRosterIsReady, wlRosterReady
 };
