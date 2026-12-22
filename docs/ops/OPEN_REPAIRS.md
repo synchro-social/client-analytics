@@ -38746,14 +38746,14 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - In full screen the arrow keys no longer reach the page underneath (they moved the review to its next part).
 - Proof: `test/carousel-flip-browser.js` (new), `test/carousel-preview-browser.js` (card view, computer and phone), `test/carousel-folder-preview-resolver.js`. Undo: revert the merge; the function's extra answer is only sent to a page that asks for it.
 
-## 877. [2026-12-22 UTC, branch] No loading words anywhere on the page: grey shapes instead, and three small faults of the Month cards
+## 878. [2026-12-22 UTC, branch] No loading words anywhere on the page: grey shapes instead, and three small faults of the Month cards
 
 - Sidney's rule: never the word "Loading", always the grey shapes. After 870 (phones) about 20 places still wrote one: Time Off, staff sign in, and lines inside windows, side panels and lists (onboarding, briefs, archive, uploads, Kasper's dashboard, SyncLinear's pickers). They now draw grey lines about as long as the text that follows (133 `_svWait`). The words stay for screen readers. `test/loading-family.js` fails on a new visible one.
 - Set all with one part refused by the server: the refused part kept showing the new status, on the Sheet too. `_calSetAllStage` (170) now puts back the status it had, as `_calStatusPick` did.
 - Client's phone Month: on a today without posts the weekday sat on top of the black circle. Team's phone: the status square of a YouTube title was 44px large; it is 22px again inside a 44px touch area.
-- Proof: `test/month-small-card-browser.js`, two new cases, both red on the code before. Page files only. Undo for 877 and 878: revert the merge.
+- Proof: `test/month-small-card-browser.js`, two new cases, both red on the code before. Page files only. Undo for 878 and 879: revert the merge.
 
-## 878. [2026-12-22 UTC, branch] A client's own Month and Week
+## 879. [2026-12-22 UTC, branch] A client's own Month and Week
 
 - Month opened at the 1st after a refresh, because the browser put the page back where it was a moment after today was shown. The page now holds that off while it loads (160 `_calMonthRevealToday`). Until the posts and the client's header are there, today is put back in view on every frame, and a person who scrolls is left alone. On a slow tablet the header arrived after the posts and pushed today under the bars; the test fails on that without this.
 - The tabs, the month's name, the arrows and the weekday names stay on screen while the days scroll, on a computer and a tablet. The header's height is measured by `svRsHeadSize` (188), never on Review, where the same element is the whole page.
