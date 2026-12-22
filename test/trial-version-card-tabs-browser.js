@@ -220,7 +220,7 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
       await tab(page, 'A');
       V = await view(page);
       ok(V && V.tabs[0].on && V.capShown && !V.capView && !V.img && /^Version A\b/.test(V.row), `${label}: A again puts the card's own back`);
-      // Month and Week: a dot per live version, in its status colour; the Week card also says each letter. Opened on the
+      // Month and Week: a dot per live version, in its status colour, with its letter. Opened on the
       // card's own month and week, never today's (CLAUDE.md: a fixture date must not depend on the month the run is in).
       if (w >= 600) {
         const mk = async (viewName) => {
@@ -230,7 +230,7 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
           return page.evaluate(() => { const m = document.querySelector('.trl-mk'); return m ? { n: m.querySelectorAll('.trl-mk-v').length, text: m.innerText.replace(/\s+/g, ''), name: m.getAttribute('aria-label'), dots: [...m.querySelectorAll('.trl-tab-d')].map(d => getComputedStyle(d).backgroundColor) } : null; });
         };
         const mm = await mk('month');
-        ok(mm && mm.n === 3 && !mm.text && mm.dots[0] !== mm.dots[1] && /Version A approved/.test(mm.name), `${label}: Month shows a dot per version in its status colour, named in words (${JSON.stringify(mm)})`);
+        ok(mm && mm.n === 3 && mm.text === 'ABC' && mm.dots[0] !== mm.dots[1] && /Version A approved/.test(mm.name), `${label}: Month shows the versions with their letters, a dot each in its status colour, named in words (${JSON.stringify(mm)})`);
         const wk = await mk('week');
         ok(wk && wk.n === 3 && wk.text === 'ABC', `${label}: Week shows the three versions with their letters (${JSON.stringify(wk)})`);
         await page.evaluate(() => onCalViewChange('organizer')); await sleep(800);

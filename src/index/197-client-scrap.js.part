@@ -81,7 +81,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _calClientScrapOffered(post) {
         return _isClientLink && !!post && !_calIsBlankId(post.id) && !_cscOut(post) && !_calClientScrapped(post) && svTrialScrapOffer(post) !== false;
     }
-    // The Month and Week shortcut, shown on hover. The mini card is itself a button, so this is a mouse-only span; keyboards
+    // The Month and Week shortcut, shown on hover. A mouse-only span; keyboards
     // and touch screens use Scrap clip in the box the card opens (openCalPreview).
     function _calClientScrapMiniHtml(p) {
         return _calClientScrapOffered(p)

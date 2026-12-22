@@ -68,7 +68,7 @@ export const WHO_REQUIRED_ACTIONS = new Set([
   "tool_save", "tool_undo", "graphic_kit_save", "graphic_kit_undo", "guide_save",
   "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_upload", "pizarra_image",
   "review_decide", "calendar_move", "calendar_caption", "calendar_placeholder", "calendar_day_label", "calendar_trial_only", "card_edit",
-  "frame_comment", "edit_bot_ask", "frame_upload_test", "frame_upload", "frame_version", "frame_finish",
+  "frame_comment", "edit_bot_ask", "frame_upload_test", "frame_upload", "frame_version", "frame_finish", "look_learned",
   "vault_save", "vault_upload_link", "vault_link_videos", "vault_delete",
   // Card and calendar reads: the shared link is let in by first name, so ask for it instead of answering "not allowed".
   "work_items", "calendar_read", "review_queue", "change_history",

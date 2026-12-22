@@ -49,7 +49,7 @@ import {
 import {
   COMP_LABELS, _CAL_REVIEW_CFG, _calHasBeenToKasper, _calHasUnreadNotes,
   _calRecordKasperSeenOnPost, _calReviewComponentActive, _calReviewMode, _calReviewState,
-  _calShowApprovedAfterTweaks, _notesMarkSeen
+  _calShowApprovedAfterTweaks, _calTileBarsSync, _calTileNotesSync, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _calCrqWordsLanded } from './185-client-review-queue.js';
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments, _prodSendWaitingComment } from './230-production-create-comments.js';
@@ -1643,7 +1643,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        card, and follows every repaint of the board (160 _calRenderBody) the way a card on the Sheet does. */
     const CAL_PREVIEW_TAB = ':is(button, a[href], input, textarea, [tabindex="0"]):not([tabindex="-1"])';
     let _calPreviewDrawn = { id: '', bar: '', card: '' };   // the post shown last, and its markup
-    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"]');
+    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name');
     function _calPreviewBarHtml(p) {
         const id = _calEscAttr(p.id);
         const day = p.scheduled_date
@@ -3066,6 +3066,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
     }
     function _calRefreshAllCommentsBtns() {
+        _calTileNotesSync();
         const buttons = document.querySelectorAll('.cal-foot-tweaks[data-comments-wrap]');
         if (!buttons.length) return;
         const posts = new Map(calState.posts.map(p => [String(p.id), p]));
@@ -3075,6 +3076,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         });
     }
     function _calRefreshCommentsBtn(pid) {
+        _calTileNotesSync(pid);
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-foot-tweaks[data-comments-wrap="${sel}"]`);
         if (!wrap) return;
@@ -4913,7 +4915,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // mutation like _calApplyAutoStatus) would leave the pill DOM
         // stale and the dropdown's "active" highlight would disagree with
         // the visible label.
-        for (const c of _calComponentsFor(post)) for (const subWrap of document.querySelectorAll(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`)) {
+        for (const c of _calComponentsFor(post)) for (const subWrap of document.querySelectorAll(`.cal-fld-substatus-wrap:not(.is-small)[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`)) {
             const cs = _calNormStatus(post[c + '_status'] || post.status || 'In Progress');
             // data-val stays the STORED status; only the visible pill is
             // substituted, and by the same helper the full render uses.
@@ -4984,6 +4986,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // at the old count until the next full re-render). Before the early
         // return: the badge is toolbar DOM, independent of this card's element.
         if (typeof _calUpdateReviewBadge === 'function') _calUpdateReviewBadge();
+        _calTileBarsSync(post);
         svNotesStatusSync();
         const card = document.querySelector(`.cal-card[data-pid="${sel}"]`);
         if (!card) return;
@@ -5033,7 +5036,7 @@ function _calCaptionEditBodyHtml(c) {
     });
 export {
   closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
-  _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
+  _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
   _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,

@@ -1205,6 +1205,11 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     "step 5 (16.7): End the trial without a winner: no clear winner, trial_closed_at set");
   const end2 = await step({ action: "trial_end", post_id: "pw5" }, "admin");
   ok(end2.status === 409 && end2.body.error === "trial_not_running", "step 5: a second End is refused");
+  for (const body of [{ action: "version_add", link: "https://f.io/after-the-end" }, { action: "versions_import", items: [{ letter: "D", link: "https://f.io/after-the-end" }] }]) {
+    const late = await step({ ...body, post_id: "pw5" }, "admin");
+    ok(late.status === 409 && late.body.error === "trial_closed" && !tables.studio_trial_versions.some((r) => r.post_id === "pw5" && /after-the-end/.test(String(r.frame_url))),
+      "step 5: an ended trial takes no new versions (" + body.action + ": " + late.body.error + ")");
+  }
 
   // Q-W: a v2 card with a winner cannot be switched back on.
   Object.assign(sw5(), { winner_letter: "B", trial_closed_at: null, enabled: false });

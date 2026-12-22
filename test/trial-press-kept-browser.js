@@ -242,6 +242,28 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const now = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .cal-card-status-row')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()).join());
     ok(!T.done.length && !/Trial/.test(now) && !/Pick the winner/.test(now), 'end: the trial reads ended at the click (' + now.slice(0, 80) + ')');
     ok(await till(() => T.done.length === 1, 5000) && T.done[0].action === 'trial_end', 'end: and it is saved');
+    await sleep(500);
+    const row = () => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); return { plus: !!c.querySelector('.trl-tab-add'), word: (c.querySelector('.trl-word') || {}).textContent || '' }; });
+    let r = await row();
+    ok(!r.plus && r.word === 'Ended', 'end: no version can be added to an ended trial, and the row says Ended (' + JSON.stringify(r) + ')');
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-menu-btn:visible').last().click(); await sleep(300);
+    const menu = (await page.locator('.trl-dd .trl-dd-t').allTextContents()).join('|');
+    ok(!/Drop Version|Bring back|Make trial/.test(menu) && /Turn off trial reels/.test(menu), 'end: its dropdown offers nothing that an ended trial cannot use (' + menu + ')');
+    await page.keyboard.press('Escape');
+    // One version left, made by the bot long ago: Ended is what matters, not that the bot was once done.
+    T.versions.slice(1).forEach((v) => { v.status = 'dropped'; });
+    await page.evaluate(() => { _rsFlags.trq = { all: true }; _trm.p_t1 = { at: Date.now() + 60000, row: { status: 'done', versions: 3, result_link: '' } }; Object.assign(_trlPost('p_t1'), { video_status: 'Approved' }); return _trlFresh(_trlPost('p_t1')).then(() => _trlRepaintField('p_t1')); });
+    await sleep(400); r = await row();
+    ok(r.word === 'Ended' && await page.evaluate(() => !!_trmState(_trlPost('p_t1'))), 'end: and it says Ended, not Ready, where the bot made the versions (' + JSON.stringify(r) + ')');
+  });
+  await run('clear', () => { T.versions.forEach((v) => { v.status = v.letter === 'B' ? 'winner' : 'lost'; }); Object.assign(T.sw, { winner_letter: 'B', card_letter: 'B', swap_record: { state: 'done', direction: 'pick', before: { card_letter: 'A' } } }); Object.assign(card, { video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', status: 'Posted' }); }, async (page) => {
+    T.wait = 1200;
+    await page.evaluate(() => { window.svTrialClear('p_t1'); });
+    await yes(page); await sleep(250);
+    const word = await page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); return (c.querySelector('.trl-word') || {}).textContent || ''; });
+    ok(!T.done.length && word === 'Saving', 'clear: the card says Saving at the click (' + word + ')');
+    T.wait = 0;
+    ok(await till(() => !T.sw.winner_letter, 9000), 'clear: and the winner is cleared');
   });
   await run('pick stops', null, async (page) => {
     T.fault = (b) => (b.action === 'winner_set' ? 409 : null);

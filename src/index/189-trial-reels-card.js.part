@@ -1455,17 +1455,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return tabs || add ? '<div class="trl-tabs' + placement + '" role="group" aria-label="Versions" onclick="event.stopPropagation()">' + tabs + add + '</div>' : '';
     }
     /* Polish (Sidney, 17 Nov, item 6): "Add a version" is a small + right after the tabs, never in a menu. Only while a
-       version can still be added (no trial started, fewer than five on a v2 card). */
+       version can still be added (no trial started or ended, fewer than five on a v2 card). */
     function _trlAddNext(post, shape) {
         const vs = shape.versions || [];
-        if (shape.rules !== 'v2' || vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) || vs.length >= 5) return '';
+        if (shape.rules !== 'v2' || shape.trial_closed || vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) || vs.length >= 5) return '';
         return _trlNextLetter(post, vs);
     }
     function _trlTabAddHtml(pid, post, shape) {
         const vs = shape.versions || [];
         // Only a v2 card has the +: a card on the old rules keeps its list, with "+ Add version" and the folder beside it.
         if (shape.rules !== 'v2') return '';
-        const next = _trlAddNext(post, shape), folder = _trlImportOn(post, vs);
+        const next = _trlAddNext(post, shape), folder = !shape.trial_closed && _trlImportOn(post, vs);
         if (!next && !folder) return '';
         // Sidney, 18 Nov: the Frame.io folder is the +'s second choice, never in the Versions menu. With one way to add
         // (no version yet, so no folder), the + opens the paste field at once.
@@ -1480,7 +1480,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         const post = _trlPost(pid), shape = post && _trlShape(post);
         if (!shape || !btn || shape.rules !== 'v2') return;
-        const next = _trlAddNext(post, shape), folder = _trlImportOn(post, shape.versions || []);
+        const next = _trlAddNext(post, shape), folder = !shape.trial_closed && _trlImportOn(post, shape.versions || []);
         if (next && !folder) return svTrialEdit(pid, '+');
         if (!next && !folder) return;
         const p = _calEscAttr(pid);
@@ -1702,9 +1702,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return l ? '<div class="trl-grid-key">·' + l + ': uses Version ' + l + '\'s</div>' : '';
     };
     let _trlPop = null, _trlPopFor = null;
+    const _trlPopName = pill => pill.querySelector('.cal-tile-name') || pill;   // the control that takes the focus says the grid
     function _trlPopHide() {
         if (_trlPop) _trlPop.hidden = true;
-        if (_trlPopFor) { _trlPopFor.removeAttribute('aria-describedby'); _trlPopFor = null; }
+        if (_trlPopFor) { _trlPopName(_trlPopFor).removeAttribute('aria-describedby'); _trlPopFor = null; }
     }
     function _trlPopShow(pill) {
         const mk = pill && pill.querySelector('.trl-mk[data-trl-pop]');
@@ -1718,7 +1719,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid + _trlGridKey(grid);
         _trlPop.hidden = false;
-        _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
+        _trlPopFor = pill; _trlPopName(pill).setAttribute('aria-describedby', 'trlMkPop');
         _trlPopPlace();
     }
     // Under the pill (above it when there is no room below); a scroll moves it with the pill, and hides it once the
@@ -2005,8 +2006,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const swap = shape.swap || null, busy = k => _trlBusy.has(post.id + '|' + k);
         const btn = (label, key) => ({ label, on: !busy(key), why: '', key });
         let line = '', word = null, acts = [btn('Clear winner', 'clear')];
-        if (swap && swap.state === 'pending' && swap.direction === 'clear') {
-            const stuck = _trlSwapStuck(post.id, swap);
+        const going = busy('swap') && busy('clear');   // from the press on, before the function has answered
+        if (going || (swap && swap.state === 'pending' && swap.direction === 'clear')) {
+            const stuck = !going && _trlSwapStuck(post.id, swap);
             line = stuck ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
             word = stuck ? { k: 'failed', t: 'Unfinished', say: line } : { k: 'making', t: 'Saving', say: line };
             acts = stuck ? [btn('Finish', 'finish'), btn('Put back', 'putback')] : [];
@@ -2043,10 +2045,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + b.icon + '<span class="cal-fld-setall-label">' + _calEsc(b.label) + '</span>' + (b.menu ? TRL_SETALL_CHEV : '') + '</button>';
     }
     /* The one short word beside the arrow, only when somebody has to know: the bot's job (until its versions are on the
-       card), else what the trial itself needs. */
+       card), else what the trial itself needs. A trial that ended says so, also where the bot once made its versions. */
     function _trlRowWord(post, shape) {
         const own = _trlCardState(post, shape).word, make = _trmState(post);
-        const made = _trlV2On(post, shape) && (shape.versions || []).filter(TRL_LIVE).length > 1;
+        const made = _trlV2On(post, shape) && (shape.trial_closed || (shape.versions || []).filter(TRL_LIVE).length > 1);
         return make && !(own && own.k === 'failed') && (!made || make.k === 'queued' || make.k === 'making') ? make : own;
     }
     function svTrialMenuBtnHtml(post) {
@@ -2098,9 +2100,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ]),
             group(st.acts.map(a => !taken.includes(a.key) && { label: a.label, off: !a.on, why: a.why, onclick: 'svTrialStripAct(event,\'' + p + '\',\'' + a.key + '\',this)' }), st.line),
             group([
-                !make && !decided && (can || (!on && svTrialRequestOn())) && { label: 'Make trial reels', off: !can, why: 'Once the video is Approved.', onclick: 'svTrialMakePick(event,\'' + p + '\',this)' },
+                !make && !decided && !(v2 && shape.trial_closed) && (can || (!on && svTrialRequestOn())) && { label: 'Make trial reels', off: !can, why: 'Once the video is Approved.', onclick: 'svTrialMakePick(event,\'' + p + '\',this)' },
                 on && (!won || shape.trial_only === true) && { label: 'Trial only, not on the feed', tick: shape.trial_only === true, off: !!swap, why: swap, onclick: 'svTrialFeedSet(\'' + p + '\',' + (shape.trial_only !== true) + ')' },
-                ...(v2 && !won ? _trlVersionsItems(post, shape) : []).map(x => ({ label: x.label, off: !!x.off, why: x.off, onclick: 'svTrialVersionsPick(\'' + p + '\',\'' + x.what + '\',\'' + _calEscAttr(x.letter) + '\')' })),
+                ...(v2 && !won && !shape.trial_closed ? _trlVersionsItems(post, shape) : []).map(x => ({ label: x.label, off: !!x.off, why: x.off, onclick: 'svTrialVersionsPick(\'' + p + '\',\'' + x.what + '\',\'' + _calEscAttr(x.letter) + '\')' })),
                 svTrialSwitchStaffOn() && { label: on ? 'Turn off trial reels' : 'Turn on trial reels', off: !!swap, why: swap, onclick: 'svTrialMenuToggle(\'' + p + '\',' + !on + ',this)' },
             ]),
         ];
@@ -2238,6 +2240,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 line = swap.direction === 'clear' ? 'The winner is being cleared…' : who + ' is being made the card…';
                 word = { k: 'making', t: 'Saving', say: line };
             }
+        } else if (busy('swap')) {
+            // The press is on its way and the function has not answered yet: said at once, and nothing else can be pressed.
+            line = busy('pick') ? 'The winner is being saved…' : 'Saving the change…';
+            word = { k: 'making', t: 'Saving', say: line };
         } else if (running) {
             // Trial only (Sidney, 7 Dec 2026): it never goes to the feed, so there is no winner to pick.
             if (shape.trial_only !== true) acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick'));
@@ -2331,6 +2337,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return false;
         const shape = _trlShape(post);
         return !!_trlV2CardOn(post, shape) && _trlOneVersion(post, shape);
+    }
+    // Month and Week (180): the versions carry this card's status, so its own three parts are not shown, here or on the Sheet.
+    function svTrialVersionsCarryStatus(post) {
+        if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return false;
+        const shape = _trlShape(post);
+        return !!_trlV2CardOn(post, shape) && !_trlOneVersion(post, shape);
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {
@@ -2572,6 +2584,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = _trlPost(pid), key = pid + '|' + begin.direction;
         if (!post || _trlBusy.has(pid + '|swap')) return Promise.resolve(null);
         _trlBusy.add(pid + '|swap'); _trlBusy.add(key);
+        _trlRepaintField(pid);
         return _trlWhole(pid, async () => {
             const attempt = _trlAttempt(), out = {};
             const begun = await _trlRun(pid, 'swap-begin', Object.assign({ action: 'swap_begin', attempt_id: attempt }, begin), what, out);
@@ -3329,6 +3342,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v || shape.rules !== 'v2') return true;
         return _trlPartWord(v, part) !== 'In Progress';
     }
+    // Said only when the answer has that part waiting on the SMM: a first caption on a version nobody has looked at starts at
+    // In Progress, also where it replaces the approved one it followed.
+    const _trlBackAtSmm = (json, letter, part) => {
+        const v = json && json.restarted && _trlFind(json, letter);
+        return !!v && (json.rules !== 'v2' || _trlPartWord(v, part) === 'For SMM Approval');
+    };
     // A version edit belongs to one staff member in this tab. Keep an
     // in-memory copy if browser storage is blocked. Letters can be reused.
     const TRL_NOT_SAVED = 'Not saved.';
@@ -3432,7 +3451,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
             if (!v || v.on_card || !key || key !== _trlTextKey(post, v, field)) return null;
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [field]: value }, what);
-            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+            if (undoes && _trlBackAtSmm(json, letter, 'caption')) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
         }).then(res => {
             // The next edit can be several keystrokes ahead of this reply.
@@ -3517,7 +3536,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const out = {}, undoes = _trlUndoesReview(pid, letter, k === 'thumbnail_url' ? 'thumbnail' : 'caption');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x[k] = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [k]: value }, what, out);
-            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+            if (undoes && _trlBackAtSmm(json, letter, k === 'thumbnail_url' ? 'thumbnail' : 'caption')) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
         }).then(res => {
             if (!res && thumbRow && value) _trlFieldEdit[pid] = { letter, k, draft: value, err: _trlDraftWords(out) };
@@ -4246,7 +4265,7 @@ export {
   TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };

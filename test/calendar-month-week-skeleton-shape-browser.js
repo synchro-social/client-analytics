@@ -417,7 +417,7 @@ async function storageRefuses(browser, origin) {
       for (const which of ['month', 'week']) for (const theme of ['light', 'dark']) await view(browser, origin, `${day} ${which}-${theme}`, which, theme);
       // Month at the other desktop sizes: its tile is as wide as a day, so a day's height follows the window width.
       for (const vp of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) await view(browser, origin, `${day} month-light ${vp.width}`, 'month', 'light', vp);
-      // And at the smaller and larger tile sizes: the tile's height follows the card size (--cal-month-w).
+      // And at the smaller and larger card sizes, which a Month day must not follow: its card is as wide as the day.
       for (const zoom of ['s', 'l']) await view(browser, origin, `${day} month-light zoom ${zoom}`, 'month', 'light', null, zoom);
     }
     TODAY = DAYS[0][1];
