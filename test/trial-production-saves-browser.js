@@ -146,6 +146,9 @@ const T0 = '2026-12-10T10:00:00.000Z';
     await page.locator('#prodLayer [data-prod-pick]', { hasText: name }).first().click();
   };
   const cuts = () => T.calls.filter((c) => c.action === 'version_new_cut');
+  // What the page asks of the browser for each action: a write has to outlive a closed tab. Whether it then does cannot
+  // be seen here, where requests are answered inside the browser (OPEN_REPAIRS 853 has the measurement).
+  await S.ctx.addInitScript(() => { const was = window.fetch; window.__kept = {}; window.fetch = (u, o) => { if (/\/trial-reels/.test(String(u))) window.__kept[JSON.parse(o.body).action] = !!o.keepalive; return was(u, o); }; });
   // Close the tab, as a person does: true when the page asks first (and it is told to stay).
   const leave = async (page) => {
     let asked = false;
@@ -164,6 +167,8 @@ const T0 = '2026-12-10T10:00:00.000Z';
   r = [await leave(page), await page.evaluate(() => svTrialProdBusy()), !!(await said(page))];
   ok(r[0] && r[1] && !r[2] && !page.isClosed(), `closing the tab before the answer asks first, and it does not reload itself (${r[0]}, ${r[1]})`);
   await until(async () => /new cut is ready/.test(await said(page)));
+  r = await page.evaluate(() => window.__kept);
+  ok(r.version_new_cut === true && r.read === false && r.list_many === false, `a write is sent to outlive the page, a read is not (${JSON.stringify(r)})`);
   ok(cuts().length === 1 && cuts()[0].letter === 'B' && cuts()[0].part === 'video' && /^[A-Za-z0-9_-]{8,64}$/.test(cuts()[0].request_id || ''), `a double click sends it once, with a request id (${cuts().length}: ${(cuts()[0] || {}).request_id})`);
   ok(word('B') === 'For SMM Approval' && await said(page) === 'Version B\'s new cut is ready: it goes back to the SMM.', `it is saved and said (${await said(page)})`);
 

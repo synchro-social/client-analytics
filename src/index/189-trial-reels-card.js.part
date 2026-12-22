@@ -167,12 +167,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return !_isClientLink && !!post && !!post.id && svTrialReelsOn(post.client || calState.client);
     }
     async function svTrialCall(body, surface) {
+        const sent = JSON.stringify(body);
         let resp;
         try {
             resp = await fetch(TRIAL_REELS_EF_URL, {
             method: 'POST', cache: 'no-store',
+            // A press has to arrive when the tab closes right after it: a plain request dies with the page while the
+            // browser is still asking for permission (the CORS preflight). Such requests share 64 KB per page.
+            keepalive: sent.length < 8000 && !['read', 'list', 'list_many', 'waiting'].includes(body.action),
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, TRIAL_REELS_EF_URL),
-            body: JSON.stringify(body),
+            body: sent,
             });
         } catch (netErr) {
             // Never reached the function (offline, a dropped connection): worth a retry for a read. The browser's own
