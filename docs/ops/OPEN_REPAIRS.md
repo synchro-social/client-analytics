@@ -38327,6 +38327,14 @@ A client on a call found Month too full: trial reels sat among the feed posts, p
 - Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
 - Known limits: a trial version card's own status picks, approvals and tabs on Samples, approvals on the Production board, `/hub`, `/team` and the inner views of Leads are not counted.
 
+## 844. [2026-12-21 UTC, branch] Create Post left open while its batch moved was refused, and could not be retried
+On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52 and 19:50:13 UTC) between two that worked. Read from the request log: several Create Post windows had been opened side by side (batch list read at 19:47:48, 19:47:57 and 19:48:06). A post created in one of them, and then a thumbnail added to that post, each moved the batch's clock, so the other windows held an old time. Pressing Create again in such a window could never work, although the message said to try again. Nothing was lost and nothing was created twice.
+
+- After that refusal the page reads the batch and its posts again and brings the open window up to date. When only the clock moved and no post was added that could be the same one, it sends once more by itself, under the SAME request id, so the ids of the new rows are the same and a post cannot be made twice.
+- It stops, says why, and lets the next press go through when: a post with that name is already in the batch, another post landed and this one has no name, or the batch itself was renamed, archived or changed. A second refusal, or a batch that cannot be read, is not retried.
+- The server check is unchanged. No function, table or live setting changed. Undo: revert the merge.
+- Proof: section T6 of `docs/syncview-design/tests/lost-work-conflict-browser.js`.
+
 ## 846. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
 - Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.

@@ -16,6 +16,7 @@ const cards = [
   { ...base, id: 'c4', name: 'Has another caption', order_index: 4, caption_alt: 'Second caption', caption_alt_platform: 'linkedin' },
   { ...base, id: 'c5', name: 'Two people', order_index: 5, youtube_title: 'A saved title', title_status: 'For SMM Approval' },
   { ...base, id: 'c6', name: 'Not in review yet', order_index: 6, youtube_title: 'A saved title' },
+  { ...base, id: 'c7', name: 'TikTok only', order_index: 7, platforms: 'tiktok' },
 ];
 
 (async () => {
@@ -39,8 +40,18 @@ const cards = [
     // Switch off: no tab until it is asked for.
     assert.equal(await tab('c1').count(), 0);
     await add('c2').click();
-    assert.equal(await item.count(), 0, 'a card for other platforms only is not offered a YouTube title');
-    await page.keyboard.press('Escape');
+    assert.equal(await item.count(), 1, 'a card marked for other platforms is offered it too');
+    await item.click();
+    await card('c2').locator('[data-fld="youtube_title"]').fill('Only on Instagram so far');
+    await card('c2').locator('[data-fld="youtube_title"]').blur();
+    await saved('c2', p => p.youtube_title === 'Only on Instagram so far');
+    assert(!saves.some(s => 'platforms' in s.post && s.post.platforms !== 'instagram'), 'adding a title changes no platform');
+    await page.evaluate(() => { _calYtTitleAdded.clear(); _calRenderBody(); });
+    assert.equal(await tab('c2').count(), 1, 'its text keeps the tab');
+    await page.evaluate(() => { calState.posts.find(p => p.id === 'c2').title_status = 'Client Approval'; });
+    assert(await page.evaluate(() => _calComponentsFor(calState.posts.find(p => p.id === 'c2')).includes('title')), 'and it can be reviewed');
+    await page.evaluate(() => { calState.posts.find(p => p.id === 'c2').title_status = ''; });
+    saves.length = 0;
 
     // An empty tab opens on its box and closes without a save.
     await add('c1').click();
@@ -134,9 +145,9 @@ const cards = [
     await card('c6').locator('.cal-conflict').waitFor();
     assert(!saves.slice(count).some(s => s.post.id === 'c6'), 'nothing is cleared before the choice');
 
-    // Platforms decide who can have a title, and the card follows at once.
+    // Marking platforms never takes an added title away.
     await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'instagram'));
-    assert.equal(await tab('c1').count(), 0);
+    assert.equal(await tab('c1').count(), 1);
     await page.evaluate(() => _calTogglePostPlatform(new Event('click'), 'c1', 'youtube'));
     assert.equal(await tab('c1').count(), 1);
 
@@ -147,11 +158,15 @@ const cards = [
     assert.equal(await card('c4').locator('.cal-cap-tab[data-captab]').count(), 3);
     assert.equal(await add('c4').count(), 0, 'nothing left to add');
 
-    // Switch on: every eligible card starts with the tab, and it has no x.
+    // Switch on: every card for YouTube, or with no platforms, starts with the tab and has no x. Others still use the +.
     await page.evaluate(() => { calState.settings = { ...calState.settings, title_review: true }; _calRenderBody(); });
     assert.equal(await tab('c3').count(), 1);
-    assert.equal(await tab('c2').count(), 0);
-    assert.equal(await page.locator('.cal-yt-tab-x').count(), 0);
+    assert.equal(await tab('c3').count() + await x('c3').count(), 1);
+    assert.equal(await tab('c7').count(), 0);
+    await add('c7').click();
+    await item.click();
+    await x('c7').click();
+    assert.equal(await tab('c7').count(), 0, 'and there the x takes it off again');
     assert.deepEqual(errors, []);
     console.log('PASS the YouTube title is added and removed per card');
   } finally { await browser.close(); server.close(); }
