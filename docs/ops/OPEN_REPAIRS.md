@@ -38399,12 +38399,6 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
-## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
-
-- When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
-- Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
-- Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
-
 ## 856. [2026-12-22 UTC, branch] The video window shows the status, so a card is reviewed where its video plays
 
 - Owner, 21 Dec 2026: SMMs look at a video in the window opened from the play button or Notes, but had to close it to change the status. Asked for: the video's status there, with the Sheet's saving line round the window; no Approve button, "just the status so SMM can choose freely where it should go to"; the thumbnail left out; fewer words.
@@ -38415,3 +38409,19 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits, both as before: a phone turned on its side redraws the calendar and closes the window. On Kasper's page the list behind the window keeps the old status until it refreshes. Samples keeps its own bar.
 - No function, table or live setting changed. Undo: revert the merge.
 - Checks: `test/notes-status-browser.js`, `test/trial-notes-status-browser.js`, and the Month and Week part of `test/calendar-notes-prev-next-browser.js`.
+
+## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
+
+- When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
+- Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
+- Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
+
+## 855. [2026-12-22 UTC, branch] The review gauntlet broke off on Kasper's page now and then; the page was fine
+
+- Seen on 21 and 22 Dec in six runs of `review-gauntlet-pr`: one to three checks of 162 stopped with "Execution context was destroyed, most likely because of a navigation". Always Kasper's page, always where the test has the cards read again (no video, new version, status moved). It held up merges that had nothing to do with it.
+- **The page does not load itself again on a person who is reviewing.** Watched on GitHub in all 24 tries that broke off: the same page before and after, a mark left on it still there, the list already read, and no navigation.
+- **What it was.** The test handed the page's own promise of the read to the browser tool to wait on. The Chromium that the checks run on (141) dropped that wait while it cleaned its memory ("Promise was collected"), and Playwright 1.56 words every error of that kind as a navigation. A wait that nobody can ever answer, made on purpose in the same browser, gives the same words three times out of three.
+- **Now** the page keeps the promise and the test asks it whether the read is over. Side by side on GitHub, same machine and browser: 24 of 786 tries broke off the old way, 0 of 786 the new way. A page that really loads itself again fails by that name, and so does a read that never ends.
+- Not known: why that browser lets go of a promise the page still holds. Chromium 159 never did in 246 tries.
+- Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
+- One test only: no page, function, table or live setting changed. Undo: revert the merge.

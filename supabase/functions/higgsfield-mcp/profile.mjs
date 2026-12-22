@@ -290,6 +290,15 @@ export function extractProfileJson(text) {
   }
 }
 
+// The change files that may hold a save newer than the profile file. A file name holds only the day and a random
+// ending, so the newest save of a day can sort anywhere in it: every file of the days in question is read and
+// pickPendingProfile compares the times inside. The cap only stops a runaway (the busiest client day had 37).
+export const PENDING_READ_MAX = 200;
+export function pendingChangeNames(names, sinceIso) {
+  const day = String(sinceIso || "1970-01-01").slice(0, 10);
+  return (names || []).filter((n) => n.slice(0, 10) >= day).sort().slice(-PENDING_READ_MAX);
+}
+
 // A save is filed as a brain input and written to the file a few minutes
 // later, so a second save moments after the first must start from the first
 // one, not from the old file. files are filed profile changes for the client

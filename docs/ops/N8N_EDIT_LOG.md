@@ -734,3 +734,11 @@ Why: the owner wants every new client's kickoff to tag Rocío to start the camer
 Not changed: every other node, the trigger, the posts and invites.
 Tested: repo test 33 of 33; the live code was byte-identical to the script before the edit. Not run by hand (it posts in a client channel); the next real new client kickoff is the end-to-end check.
 Undo: restore `f2bf8c50-df81-4e76-aab5-f41a910878b5` in n8n's workflow history and publish.
+
+## 2026-12-22 01:30 UTC, Client Onboarding Provisioning: no client logins in the kickoff any more (owner's card, 22 Dec 01:27 UTC)
+Why: the brief this workflow writes is posted in Slack and kept in a Data Table, and it carried the account logins from the form. The owner chose a link to SyncView instead.
+- Client, Onboarding Provisioning (`t2RP7QNHrbQx52f4`): before `e181a22f-16cd-42f1-a891-6b1a0880e534`, after `6ff33d56-9787-429d-a952-90f8b00151a7` (published).
+  - Node "Build Onboarding Brief": "Account access" names the platforms that were filled in and links to `https://syncview.synchrosocial.com/#client-credentials`. An answer the code does not know is left out when its key looks like a login.
+Not changed: every other node, the save of the logins in SyncView, and the finalizer (it copies the Account access block as it stands, so `scripts/n8n-finalizer-build-kickoff.js` stays byte for byte the live code; its comment and test still say "logins stay in Slack", which is out of date).
+Tested: old and new code run side by side on invented forms, also through the finalizer's code: no login came out, everything else the same. The live code was read back. Not run by hand; the next real new client is the end-to-end check.
+Undo: restore the "before" version in n8n's workflow history and publish.
