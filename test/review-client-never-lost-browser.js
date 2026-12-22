@@ -20,6 +20,8 @@
  *   place    a refresh opens on the post and the part the client was on;
  *   second   a second click that lands as the page moves to the next part does not approve that part;
  *   picked   an Approve on a part the client picked themselves counts, also right after the page moved by itself;
+ *   phone    on a phone the next step tapped at any moment around the page's own move: that Approve counts, and a part
+ *            picked while the page was about to move stays on show; a third quick press on Approve counts as well;
  *   own      an answer the page had to hold and send again is never announced as somebody else's, and after a refresh
  *            the page says at once that nothing is lost.
  * Every part fails on main. Run one part: --only=words
@@ -321,6 +323,29 @@ async function change(t, part, words) {
       expect(await until(() => t.page.evaluate(() => window.__picked), 6000), 'picked: (control) the part they picked was approved right away');
       expect(await until(() => card(t).caption_status === 'Approved', 6000) && card(t).graphic_status === 'Client Approval', 'picked: that Approve counts (' + card(t).caption_status + ')');
     });
+
+    // The page moves about 0.6 s after an approval, with a short fade. A tap on a step before, in and after that fade.
+    for (const ms of [300, 420, 500, 620, 680, 740]) await part('phone', async t => {
+      const got = await R(t, async (r, ms) => {
+        const wait = n => new Promise(done => setTimeout(done, n)), on = () => (r.querySelector('.stp.on') || { dataset: {} }).dataset.step;
+        r.querySelector('#dec [data-ok="video"]').click(); await wait(ms);
+        r.querySelector('[data-step="graphic"]').click(); for (let i = 0; i < 100 && on() !== 'graphic'; i++) await wait(5);
+        await wait(230);
+        const b = r.querySelector('#dec [data-ok="graphic"]'); if (b) b.click(); return !!b;
+      }, ms);
+      expect(got && await until(() => card(t).graphic_status === 'Approved', 6000), 'phone: Approve counts on a step tapped ' + ms + ' ms after the last approval (' + card(t).graphic_status + ')');
+    }, { width: 375, height: 667, isMobile: true, hasTouch: true });
+
+    await part('phone', async t => {
+      await R(t, async r => { r.querySelector('#dec [data-ok="video"]').click(); await new Promise(done => setTimeout(done, 420)); r.querySelector('[data-step="caption"]').click(); });
+      await sleep(1500);
+      expect((await at(t)).part === 'caption', 'phone: the part they picked stays on show (' + (await at(t)).part + ')');
+      const press = n => R(t, (r, n) => { const b = r.querySelector('#dec [data-ok="caption"]'); if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: n })); }, n);
+      await press(2); await sleep(300);
+      expect(card(t).caption_status === 'Client Approval', 'phone: (control) the second click of a double click approves nothing');
+      await press(3);
+      expect(await until(() => card(t).caption_status === 'Approved', 6000), 'phone: the third press counts (' + card(t).caption_status + ')');
+    }, { width: 375, height: 667, isMobile: true, hasTouch: true });
 
     await part('own', async t => {
       const elsewhere = /another window|by your team/i;
