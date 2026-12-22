@@ -19,6 +19,7 @@ import {
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
 import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, changeOf, changeText, changeWanted, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, WAKE_ACTION, withoutPostId, wokenBy } from "./logic.mjs";
+import { maybeBotMade } from "../_shared/trial-maker.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -114,7 +115,7 @@ async function changeWake(req: Request, body: JsonMap): Promise<Response> {
   const id = clean(body.version_id, 60);
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ ok: false, error: "version_id_required" }, 400);
   const skip = (reason: string) => { console.log(JSON.stringify({ fn: FN, event: "change_skipped", reason, id })); return json({ ok: true, skipped: reason }); };
-  const { data: v } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_by,change_note,change_at,parts").eq("id", id).maybeSingle();
+  const { data: v } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_by,change_note,change_at,parts,video,hook,hook_type").eq("id", id).maybeSingle();
   const why = changeWanted(v);
   if (why) return skip(why);
   const ver = v as JsonMap;
@@ -122,11 +123,17 @@ async function changeWake(req: Request, body: JsonMap): Promise<Response> {
   const { data: card } = await supabase.from("calendar_posts").select("id,client,name").eq("id", postId).maybeSingle();
   const slug = clean((card as JsonMap | null)?.client, 80);
   if (!card || !botWanted(slug, Deno.env.get("CLAUDE_TRIAL_BOT_CLIENTS") || "")) return skip(card ? "client_not_listed" : "card_not_found");
-  const { data: sibs } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_at").eq("post_id", postId);
-  const first = wokenBy(ver, (sibs || []) as JsonMap[]);
+  // A version the bot made goes back to the bot, one a person made goes to that person (_shared/trial-maker.mjs). When the
+  // request cannot be read, the bot is told as before: better one look too many than a change nobody makes.
+  const { data: asked, error: askedError } = await supabase.from("studio_trial_requests").select("id").eq("post_id", postId).limit(1);
+  const botMade = (x: JsonMap) => maybeBotMade(x) && (!!askedError || !!(asked || []).length);
+  if (!botMade(ver)) return skip("person_made");
+  const { data: rows } = await supabase.from("studio_trial_versions").select("id,letter,status,post_id,change_part,change_at,parts,video,hook,hook_type").eq("post_id", postId);
+  const sibs = (rows || []) as JsonMap[];
+  const first = wokenBy(ver, sibs.filter(botMade));
   if (first) return skip("card_woken_by_" + first);
   const text = changeText({ postId, client: await clientName(supabase, slug), cardName: clean((card as JsonMap).name, 200), letter: clean(ver.letter, 1),
-    ...changeOf(ver) });
+    ...changeOf(ver), people: sibs.filter((x) => !botMade(x) && !changeWanted(x)).map((x) => clean(x.letter, 1)).sort() });
   const outcome = await postToBot(text, id);
   console.log(JSON.stringify({ fn: FN, event: "change_bot_" + outcome, id, post_id: postId, letter: clean(ver.letter, 1) }));
   return json({ ok: true, bot: outcome });

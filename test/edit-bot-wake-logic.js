@@ -14,6 +14,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: 'Test Person' }).endsWith('assigned by Test Person.'), 'with a name');
   const tw = L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: '', tweaks: true });
   ok(tw.startsWith('Tweaks needed on edit bot card p_t1: Fixture Client, Video 1.') && tw.includes('project pack'), 'the tweak text names the card and the pack (' + tw + ')');
+  // A trial card's work item also goes to Tweaks Needed for a change on Version B to E, which is not this bot's video (Sidney, 21 Dec 2026).
+  const sw = (o) => Object.assign({ enabled: true, rules: 'v2', card_letter: 'A', trial_closed_at: null }, o);
+  const ver = (letter, asked, status) => ({ letter, status: status || 'waiting', parts: { video: { change: asked ? { by: 'smm', note: 'x' } : null }, thumbnail: { change: null } } });
+  ok(L.anotherVersion(sw(), [ver('A'), ver('B', true)]) && L.anotherVersion(sw({ card_letter: 'B' }), [ver('A', true), ver('B')]), 'a change only on another version: it stays asleep');
+  ok(!L.anotherVersion(sw(), [ver('A', true), ver('B', true)]) && !L.anotherVersion(sw(), [ver('A'), ver('B')]), 'a change on the card\'s own video wakes it, and so does a hand move with nothing asked');
+  ok(!L.anotherVersion(null, null) && !L.anotherVersion(sw({ enabled: false }), [ver('B', true)]) && !L.anotherVersion(sw({ rules: 'v1' }), [ver('B', true)]) && !L.anotherVersion(sw({ trial_closed_at: 't' }), [ver('B', true)])
+    && !L.anotherVersion(sw(), [ver('B', true, 'dropped')]), 'no trial running, the old rules, or a dropped version: as before');
+  const move = (id) => ({ payload: { request_id: id } });
+  ok(L.byTrial(move('trial-route:p1:video:x')) && L.byTrial({ payload: { outbound: { dedup_key: 'write-ui:status:deliverable:d1:trial-route:p1:video:x' } } }), 'the trial\'s own move of the work item is known by its request id');
+  ok(!L.byTrial(move('calendar:p1:trial-route:x')) && !L.byTrial(move('')) && !L.byTrial(null), 'a person\'s move, or no history line: it wakes');
   ok(L.outcome(200) === 'sent' && L.outcome(429) === 'daily_cap' && L.outcome(500) === 'status_500', 'call outcomes');
   // The answer sweep: one wake per answer to the bot's question.
   const NOW = Date.parse('2026-12-22T12:00:00Z'), at = (m) => new Date(NOW - m * 60000).toISOString();

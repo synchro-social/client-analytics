@@ -7,6 +7,9 @@
  *  - Staff NOT on the switch: no "+", existing placeholders still show, nothing is editable.
  *  - Client review link: sees the placeholders in Month and Week, read only (no "+", no click, no drag).
  *  - A placeholder never appears in the Sheet.
+ *  - On a staff phone the "+" is a small square inside its day (it used to hang over the day's edge), 44px to touch.
+ *  - On a phone, staff and client, a placeholder is a row as tall as a post, in a day with its own date (on a client's phone
+ *    the date of a day with only a placeholder used to sit at the top of the page, over the buttons).
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -41,16 +44,25 @@ async function ready(t, tab) {
   await t.page.waitForFunction(x => calState.view === x, tab, { timeout: 15000 });
   await sleep(1200);
 }
-async function openStaff(browser, origin, flagValues, rows, writes) {
-  const t = await open(browser, origin, { stage: 'smm', staff: STAFF, finished: true, flagValues });
+async function openStaff(browser, origin, flagValues, rows, writes, size) {
+  const t = await open(browser, origin, { stage: 'smm', staff: STAFF, finished: true, flagValues, ...size });
   await mockPlaceholders(t, rows, writes);
   await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
   return t;
 }
+async function phoneRow(t, tab) {
+  const rows = await t.page.evaluate(() => Array.from(document.querySelectorAll('.cal-ph')).map(ph => {
+    const day = ph.closest('[data-iso]'), box = day.getBoundingClientRect(), date = day.querySelector('.cal-month-num, .cal-week-num').getBoundingClientRect();
+    return { height: Math.round(ph.getBoundingClientRect().height), dated: date.top >= box.top && date.bottom <= box.bottom, says: [day, day.querySelector('.cal-week-stack')].map(e => e ? getComputedStyle(e, '::after').content : 'none').join() };
+  }));
+  expect(rows.length > 0 && rows.every(r => r.height <= 70 && r.dated && !/Nothing/.test(r.says)), 'on a phone the placeholders in ' + tab + ' are rows like a post, beside their own date (' + JSON.stringify(rows) + ')');
+}
 const today = new Date().toISOString().slice(0, 10);
-const nextDay = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+// The day beside today, in today's month, so Month shows it.
+const nextDay = new Date(Date.now() + (new Date().getUTCDate() > 24 ? -1 : 1) * 86400000).toISOString().slice(0, 10);
+const phoneRows = () => [today, nextDay].map((scheduled_date, i) => ({ id: 'ph_seed001' + i, scheduled_date, kind: 'Reel', title: 'plan' }));
 
 (async () => {
   const server = await serveStatic();
@@ -111,6 +123,21 @@ const nextDay = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
       expect(t.errors.length === 0, 'no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
+    console.log('--- staff phone: the "+" and the row ---');
+    {
+      const t = await openStaff(browser, origin, { calendar_placeholders_staff: { all: true } }, phoneRows(), [], { width: 390, height: 844, context: { isMobile: true, hasTouch: true } });
+      for (const tab of ['month', 'week']) {
+        await ready(t, tab);
+        const adds = await t.page.evaluate(() => Array.from(document.querySelectorAll('.cal-ph-add')).filter(e => e.checkVisibility()).map(e => {
+          const b = e.getBoundingClientRect(), day = e.closest('[data-iso]').getBoundingClientRect(), edge = parseFloat(getComputedStyle(e, '::before').left);
+          return { touch: Math.min(b.width, b.height), square: b.width - edge * 2, inside: b.left + edge >= day.left && b.top + edge >= day.top && b.bottom - edge <= day.bottom };
+        }));
+        expect(adds.length > 0 && adds.every(a => a.inside && a.square <= 30 && a.touch >= 44), 'on a phone each "+" in ' + tab + ' is a small square inside its day, 44px to touch (' + JSON.stringify(adds[0]) + ')');
+        await phoneRow(t, tab);
+      }
+      expect(t.errors.length === 0, 'no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
     console.log('--- staff NOT on the switch ---');
     {
       const rows = [{ id: 'ph_seed0002', scheduled_date: today, kind: 'Reel', title: 'x' }];
@@ -138,6 +165,18 @@ const nextDay = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
       await t.page.evaluate(() => onCalViewChange('organizer'));
       await sleep(900);
       expect(await t.page.locator('.cal-ph').count() === 0, 'not in the Sheet');
+      await t.ctx.close();
+    }
+    console.log('--- client phone: the row ---');
+    {
+      const t = await openClient(browser, origin, { flags: 'off', finished: true, width: 390, height: 844, context: { isMobile: true, hasTouch: true } });
+      await mockPlaceholders(t, phoneRows(), []);
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      for (const tab of ['month', 'week']) {
+        await ready(t, tab);
+        await t.page.waitForSelector('.cal-ph', { timeout: 10000 });
+        await phoneRow(t, tab);
+      }
       await t.ctx.close();
     }
   } finally {
