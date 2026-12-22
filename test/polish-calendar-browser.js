@@ -437,7 +437,7 @@ async function previewKeys(page, source, label) {
     await client.page.locator('#svReviewStage #oneBar .cal-preview-close').waitFor({ state: 'visible' });
     await client.page.waitForFunction(() => document.getElementById('svReviewStage').shadowRoot.activeElement?.classList.contains('cal-preview-close'));
     await client.page.keyboard.press('Escape');
-    await client.page.waitForFunction(() => !calState.previewId);
+    await client.page.waitForFunction(() => !document.getElementById('calView').inert);   // the window goes on the next frame
     expect(await post.evaluate(el => el === document.activeElement), 'client Escape returns to the same post');
     await client.page.locator('#rsTabs [data-tab="organizer"]').click();
     await content(client.page, 'Scheduled');
