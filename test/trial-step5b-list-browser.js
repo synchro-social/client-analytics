@@ -5,7 +5,8 @@
  * trial-reels list_many readonly: true, once per listed client. IN A REAL BROWSER, fully offline. The list row shows
  * every version's least-advanced part; the video sub-issue's Status reads "Trial · 4 versions" with each version's video
  * part, the thumbnail sub-issue's with each one's thumbnail part; after a winner, or on a v1 card, today's row and
- * Status. At 1440 and 390, no sideways scroll, no page errors. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
+ * Status. At 1440 and 390, no sideways scroll, no page errors. On the page of the batch, from 1024 to 1440, the video's
+ * own name keeps its place beside the versions' words. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  *
  * (Shared fixture with the step 5b part 1 test:
  * S5, M10, L4): the editor's and designer's side in Production, IN A REAL BROWSER, fully offline
@@ -148,8 +149,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     page = await open(w, h, 'del_gra_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     p = await props(page);
-    ok(p.label === 'Trial · 4 versions' && p.words === 'A · Approved / B · Tweaks Needed / C · Trial / D · Approved',
-      `${label}: the thumbnail sub-issue's Status shows each version's thumbnail status (${p.words})`);
+    ok(p.label === 'Trial · 4 versions' && p.words === 'A · Approved / B · Tweaks Needed / C · Trial',
+      `${label}: the thumbnail sub-issue's Status shows each thumbnail's status, D shares Version A's and is not a thumbnail of its own (${p.words})`);
     ok(!(await wide(page)), `${label}: no sideways scroll on the issue page`);
     await page.close();
     // After a winner the line is gone: an ordinary work item.
@@ -174,6 +175,21 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(!p.words && !(await rowWords(page, 'del_vid_1')), `${label}: a v1 card keeps today's Status and row (${p.label})`);
     await page.close();
   }
+  // A small laptop window, on the page of the batch: the item's own name keeps its place beside the versions' words.
+  T.winner = null; T.rules = 'v2'; vid.title = 'Video 1, why your morning routine fails';
+  const small = await open(1440, 900, '');
+  small.on('pageerror', (e) => errs.push('small window: ' + String(e && e.message || e)));
+  await small.evaluate(() => _prodOpenBatch('b1'));
+  for (const w of [1440, 1280, 1180, 1024]) {
+    await small.setViewportSize({ width: w, height: 900 }); await sleep(400);
+    const r = await small.evaluate(() => {
+      const n = [...document.querySelectorAll('#prodRoot .trl-prod-roww')].find((x) => x.offsetParent), row = n && n.parentElement, name = row && row.querySelector('.prod-title');
+      const end = n && n.getBoundingClientRect().right, words = n ? [...n.children].filter((x) => x.offsetParent) : [];
+      return n && { name: Math.round(name.getBoundingClientRect().width), words: words.map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' / '), cut: words.filter((x) => x.getBoundingClientRect().right > end + 0.5).length, sign: getComputedStyle(n).textOverflow, over: end > row.getBoundingClientRect().right + 0.5 };
+    });
+    ok(r && r.name >= 90 && (!r.cut || r.sign === 'ellipsis') && !r.over, `${w}px ${ENGINE}: on the batch page the video's own name keeps its place beside the versions' words (${JSON.stringify(r)})`);
+  }
+  await small.close();
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.close();
   console.log(`\ntrial-step5b-list-browser (${ENGINE}): ${passed} passed, ${failures.length} failed`);

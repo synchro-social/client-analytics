@@ -172,12 +172,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return !_isClientLink && !!post && !!post.id && svTrialReelsOn(post.client || calState.client);
     }
     async function svTrialCall(body, surface) {
+        const sent = JSON.stringify(body);
         let resp;
         try {
             resp = await fetch(TRIAL_REELS_EF_URL, {
             method: 'POST', cache: 'no-store',
+            // A press has to arrive when the tab closes right after it: a plain request dies with the page while the
+            // browser is still asking for permission (the CORS preflight). Such requests share 64 KB per page.
+            keepalive: sent.length < 8000 && !['read', 'list', 'list_many', 'waiting'].includes(body.action),
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, TRIAL_REELS_EF_URL),
-            body: JSON.stringify(body),
+            body: sent,
             });
         } catch (netErr) {
             // Never reached the function (offline, a dropped connection): worth a retry for a read. The browser's own
@@ -1521,6 +1525,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (part === 'caption') return !String(v.caption || '').trim() && !String(v.cta || '').trim();
         return !String(v.thumbnail_url || '').trim();
     }
+    // Is a change asked on this part the trial bot's to make? Only a video of its own: the function says while it has
+    // the fix (`bot_fixing`); an answer without that word says who made the version (`made_by`).
+    const _trlBotFixes = (v, part) => part === 'video' && ('bot_fixing' in v ? !!v.bot_fixing : !!(v.made_by && v.made_by.bot));
     const _trlDateWords = iso => { try { return _calFmtDateShort(String(iso || '').slice(0, 10)) || ''; } catch (e) { return String(iso || '').slice(0, 10); } };
     // The gate's one reason, in words; '' when it passes.
     function _trlGateWords(shape, scheduled) {
@@ -3853,6 +3860,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml
 };

@@ -248,7 +248,7 @@ async function shot(page, name) {
     await sleep(1500);
     r = await rows(page);
     const saved = T.calls.filter(c => c.action === 'version_link_set');
-    ok(saved.length === 2 && saved[1].letter === 'E' && saved[1].link === LINK('E') && saved[1].post_id === 'p_t1' && T.versions[4].frame_url === LINK('E'), "Video E's link saved through the function's version_link_set");
+    ok(saved.length === 1 && saved[0].letter === 'E' && saved[0].link === LINK('E') && saved[0].post_id === 'p_t1' && T.versions[4].frame_url === LINK('E'), "Video E's link saved through the function's version_link_set; the refused one never left the page");
     const rowE = r.find(x => x.label === 'Deliverable file · Video E');
     ok(!(await page.$('[data-trl-editor]')) && /^Open link/.test(rowE.value) && rowE.state === 'Available'
       && await page.evaluate(l => !!document.querySelector('.trl-prod-v[data-trl-slot="E"] a[href="' + l + '"]'), LINK('E')), 'the field closes and the row opens the new link, checked again');
@@ -284,16 +284,24 @@ async function shot(page, name) {
     await page.close();
 
     // A read that fails for any reason but "no versions here" never hides the versions: it says so, with Retry.
+    const readCount = () => T.calls.filter(c => c.action === 'read').length, before = readCount();
     T.down = true;
     page = await open(1440, 900);
     r = await rows(page);
     const errText = await page.evaluate(() => ((document.querySelector('[data-trl-read-error]') || {}).innerText || '').replace(/\s+/g, ' ').trim());
     ok(/Could not be read/.test(errText) && /Retry/.test(errText) && r.some(x => x.today), 'a failed versions read: today\'s row and "Could not be read" with Retry, never a silent fallback (' + errText + ')');
+    // The page tries again by itself, 2, 5 and 15 s after a failure; pressed in between, Retry asks at once.
+    for (let i = 0; i < 100 && readCount() < before + 2; i++) await sleep(50);
+    ok(readCount() === before + 2, 'a failed read is tried again by itself');
+    await sleep(300);
+    const downReads = readCount();
     T.down = false;
-    await page.click('[data-trl-read-error] button');
-    await sleep(1500);
+    await page.evaluate(() => document.querySelector('[data-trl-read-error] button').click());
+    await sleep(120);
+    const asked = readCount() - downReads;
+    await sleep(1400);
     r = await rows(page);
-    ok(r.filter(x => x.trial && /· Video/.test(x.label)).length === 5 && !(await page.$('[data-trl-read-error]')), 'Retry reads again and draws the five rows');
+    ok(asked === 1 && r.filter(x => x.trial && /· Video/.test(x.label)).length === 5 && !(await page.$('[data-trl-read-error]')), 'Retry reads again and draws the five rows (' + asked + ' read, ' + r.filter(x => x.trial).length + ' rows)');
     T.down = true;
     await page.evaluate(() => svTrialProdRetry('del_vid_1'));
     await sleep(1500);
