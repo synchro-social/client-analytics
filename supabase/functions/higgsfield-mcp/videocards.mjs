@@ -22,7 +22,7 @@
 //   frameio(link) (optional)-> the frameio-view lookup body ({ video, comments, comments_error, open_url }) or throws
 
 import { SAVE_REMINDER } from "./profile.mjs";
-import { isOwnComment } from "./editbot.mjs";
+import { BOT_LABEL, isOwnComment } from "./editbot.mjs";
 
 export const MAX_VIDEOS = 30;
 export const MAX_FRAMEIO = 8;
@@ -182,6 +182,17 @@ function workItemNotes(rows) {
   }));
 }
 
+// SyncMate has one Frame.io login, a person's, so Frame shows that person's name on everything posted through it.
+// frame_comment opens each of those with a label: say who really wrote it. Only our own bots' labels count, so what a
+// person wrote always keeps their name.
+const FRAME_BOTS = ["ALFRED", BOT_LABEL, "Trial Bot", "Graphics Bot"];
+export function frameAuthor(author, text) {
+  const name = clean(author) || "a guest";
+  const label = (clean(text).match(/^\[([^\]]{1,20})\]/) || [])[1] || "";
+  const bot = FRAME_BOTS.find((b) => b.toLowerCase() === label.trim().toLowerCase());
+  return bot ? `${bot} (a bot, posted through ${name}'s Frame.io login; ${name} did not write this)` : name;
+}
+
 function frameNotes(found) {
   const out = [];
   for (const c of (found && found.comments) || []) {
@@ -191,14 +202,14 @@ function frameNotes(found) {
     const at = c.time_seconds == null ? "" : clock(c.time_seconds);
     out.push({
       from: "Frame.io",
-      who: clean(c.author) || "a guest",
+      who: frameAuthor(c.author, c.text),
       when: time(c.created_at),
       at: clean(c.created_at),
       time_in_video: at || null,
       seconds: c.time_seconds == null ? null : c.time_seconds,
       text: clean(c.text),
       done: c.done === true,
-      replies: (c.replies || []).filter((r) => clean(r.text)).map((r) => ({ who: clean(r.author) || "a guest", when: time(r.created_at), text: clean(r.text) })),
+      replies: (c.replies || []).filter((r) => clean(r.text)).map((r) => ({ who: frameAuthor(r.author, r.text), when: time(r.created_at), text: clean(r.text) })),
       ...(own ? { written_by_edit_bot: "The bot wrote this comment itself. Only the replies are notes." } : {}),
     });
   }

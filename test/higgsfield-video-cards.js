@@ -95,6 +95,11 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.strictEqual(v.namedNumber('Video 3 — 5 things to know'), null, 'a number in a sentence is not a video number');
   assert.strictEqual(v.namedNumber('Video 1 — Trailer'), null);
   assert.strictEqual(v.namedNumber('Video 7'), null);
+  // A bot's Frame comment carries the name of the one shared login: the label says who wrote it. A person keeps their name.
+  assert.strictEqual(v.frameAuthor('Pat Example', '[ALFRED] Raise the subtitle'), "ALFRED (a bot, posted through Pat Example's Frame.io login; Pat Example did not write this)");
+  assert.ok(/^Edit Bot \(a bot/.test(v.frameAuthor('Pat Example', '[edit bot] Done in v2')));
+  for (const t of ['Raise the subtitle', '[music] too loud', 'ALFRED said [ALFRED] was fine', '[ALFREDO] pasta shot', '']) assert.strictEqual(v.frameAuthor('Pat Example', t), 'Pat Example', t);
+  assert.strictEqual(v.frameAuthor('', 'hi'), 'a guest');
   assert.strictEqual(v.clock(75.4), '1:15');
   assert.strictEqual(v.clock(3725), '1:02:05');
   assert.deepStrictEqual(v.parseVideos([12, 7, 8]), [7, 8, 12]);
