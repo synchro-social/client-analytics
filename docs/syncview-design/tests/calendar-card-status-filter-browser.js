@@ -44,7 +44,8 @@ async function shot(page, name) {
    its other lanes are Posted. */
 function fixturePosts(today) {
   const lanes = (v, g, c) => ({ video_status: v, graphic_status: g, caption_status: c });
-  const day = n => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  // Days in today's month, so Month shows them: late in a month they count back.
+  const day = n => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() + (d.getDate() > 24 ? -n : n)); return d.toISOString().slice(0, 10); };
   const mk = (id, name, date, l) => ({ ...BASE_ROW, id, name, scheduled_date: date, thumbnail_url: '', ...l });
   return [
     mk('p_sf_posted', 'Posted card', day(0), lanes('Posted', 'Posted', 'Posted')),

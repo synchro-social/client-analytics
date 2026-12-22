@@ -62,6 +62,7 @@ import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, 
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
+import { svNotesStatusSync } from './198-notes-status.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
@@ -2066,13 +2067,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const ta = document.getElementById('calCommentComposer');
         if (ta && !_calReplyTarget && !_calEditTarget) ta.placeholder = _calComposePlaceholder('smm');
     }
+    // Team only is the lock in the box, without words (Sidney, 21 Dec 2026). A note the client will read says so.
     function _calComposeQuietLine() {
-        const open = _calComposeComp === 'video' && calState && Array.isArray(calState.posts) ? calState.posts.find(p => p.id === _calOpenCommentsPid) : null;
-        const letter = open ? svTrialNotesLetter(open) : '';
-        const comp = letter ? svTrialWord(open) + letter : (COMP_LABELS[_calComposeComp] || 'Video');
-        return _calComposeAudience === 'client'
-            ? 'The client will see this · ' + comp
-            : 'Team only · ' + comp;
+        return _calComposeAudience === 'client' ? 'The client will see this' : '';
     }
     function _calCloseSendMenu() {
         svLayerRelease('cal-sendmenu');
@@ -2235,7 +2232,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
         const was = _calComposeComp;
         _calComposeComp = _calComposeCompOf(post, val);
-        if (_calComposeComp !== was) _calCancelHeldEnter();
+        if (_calComposeComp !== was) { _calCancelHeldEnter(); svNotesStatusSync(); }
         // Each part has its own thread: a Production-linked Video or Thumbnail is team only, an unlinked Caption can
         // go to the client. When the new part's thread differs, the box is drawn again so the eye button (and Send's
         // wait for a canonical read) match it at once (session Notesfix, 2026-10-27).
@@ -3218,6 +3215,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const shell = document.getElementById('calNotesShell');
         const stage = document.getElementById('calNotesStage');
         if (!shell || !stage) return false;
+        const active = document.activeElement;
         // Trial reels (189): the version on screen plays, and its switch sits under the player.
         const vp = post ? svTrialNotesPost(post) : post;
         // Collablock (170): a video the client may not see yet does not play here, and a locked picture is not shown.
@@ -3244,6 +3242,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (foot && !(window.matchMedia && window.matchMedia('(max-width: 767px)').matches)) { foot.classList.add('trl-foot'); foot.insertAdjacentHTML('afterbegin', sw); }
             else stage.insertAdjacentHTML('afterend', '<div class="trl-notes-bar">' + sw + away + '</div>');
         }
+        if (post) svNotesStatusSync(active);   // the status bar stands under what plays (198)
         return on;
     }
     function _calNotesPhoneWithVideo() {
@@ -3292,7 +3291,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (stage?.hasAttribute('data-car')) {
                 const focused = stage.contains(document.activeElement) ? svLayerLocate(document.activeElement) : null;
                 _calNotesStageSync(post);
-                if (focused) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
+                if (focused && !stage.contains(document.activeElement)) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
             }
             // A folder reply changes only the picture and its count. Leave
             // the caption, video and notes editor in the reader's hands.
@@ -3300,10 +3299,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (about) {
                 const t = document.createElement('template');
                 t.innerHTML = svAboutThisPostHtml(post, _calDeriveThumbInfo(post));
-                about.querySelector('.sv-car-about-th')?.replaceWith(t.content.querySelector('.sv-car-about-th'));
+                const was = about.querySelector('.sv-car-about-th'), now = t.content.querySelector('.sv-car-about-th');
+                const held = was === document.activeElement;
+                was?.replaceWith(now);
+                if (held) now.focus({ preventScroll: true });
                 about.querySelector('.sv-car-about-sub')?.remove();
                 const sub = t.content.querySelector('.sv-car-about-sub');
-                if (sub) about.querySelector('.sv-car-about-lab')?.after(sub);
+                if (sub) about.querySelector('.sv-car-about-txt')?.append(sub);
             }
             return;
         }
@@ -3378,6 +3380,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             key: 'cal-notes',
             holdRefresh: false,   // lives outside the redrawn card list
             region: '#calNotesShell',
+            // On a phone the status list dims the page through #calView, and its Close presses the body (099). Neither can
+            // be pressed past this window, so neither is a press beside it.
+            alsoInside: t => t === document.body || t.id === 'calView',
             opener: () => opener?.isConnected ? opener
                 : document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
             isOpen: () => !!document.querySelector('#calCommentsOverlay.open'),
@@ -3423,16 +3428,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (n && n.classList.contains('open') && !(_calReplyTarget || _calEditTarget)) { e.preventDefault(); closeCalComments(); }
     });
     /* PREVIOUS AND NEXT CARD (Sidney, 2026-12-14). Two arrows step the open Notes view to the card before or after it,
-       in the order the Sheet shows right now (its sort and filters). The order is read from the Sheet when Notes opens;
-       opened from somewhere without the Sheet (the Review tab, a phone's single card), the last order is kept if it
-       holds the card, otherwise there are no arrows. With a player, the arrows sit in the top corners beside the video;
-       without one, in the Notes header. */
+       in the order the view shows right now: the Sheet's (its sort and filters), or that of the small cards of Month, Week
+       and Trials, without those of a folded group. The order is read when Notes opens; opened from somewhere without
+       them (the Review tab, a phone's single card), the last order is kept if it holds the card, otherwise there are no
+       arrows. With a player, the arrows sit in the top corners beside the video; without one, in the Notes header. */
     let _calNotesOrder = [];
     function _calNotesOrderRead(pid) {
         const known = new Set((calState.posts || []).map(p => p.id));
         const ids = [];
-        document.querySelectorAll('#calStrip .cal-card[data-pid]:not(.is-blank)').forEach(n => {
-            const id = n.getAttribute('data-pid');
+        const sheet = [...document.querySelectorAll('#calStrip .cal-card[data-pid]:not(.is-blank)')];
+        const small = sheet.length ? [] : [...document.querySelectorAll('#calBody [data-preview-post]')].filter(n => n.getClientRects().length && !n.closest('[inert]'));
+        [...sheet, ...small].forEach(n => {
+            const id = n.getAttribute('data-pid') || n.getAttribute('data-preview-post');
             if (id && known.has(id) && !ids.includes(id)) ids.push(id);
         });
         if (ids.length > 1 && ids.includes(pid)) _calNotesOrder = ids;
@@ -3482,6 +3489,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calNotesStageSync(null);
         const pid = _calOpenCommentsPid;
         _calOpenCommentsPid = null;
+        svNotesStatusSync();
         _calReplyTarget = null;
         _calEditTarget = null;
         // Caught up while it was open — re-stamp seen and refresh the button so
@@ -3817,6 +3825,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             while (modal.firstChild !== wrap) modal.firstChild.remove();
             wrap.insertAdjacentHTML('beforebegin', discussion);
         } else modal.innerHTML = discussion + composer;
+        svNotesStatusSync(active);
         _svPhoneNotesPresentation();
         modal.setAttribute('data-feed-pid', pid);
         if (_calEnterWhenReady) _calCheckHeldEnter(modal);
@@ -4023,7 +4032,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ${compPicker}
             ${changeToggle}
             <div class="cal-cm-composer${toClient ? ' is-to-client' : ''}"${staffRoot ? ' data-cm-staff-root="1"' : ''}>
-                ${audienceIcon || `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`}
+                ${audienceIcon || (staffRoot
+                    ? `<span class="cal-cm-lock" role="img" data-tip="Team only. The client can’t see this." aria-label="Team only. The client can’t see this.">${_CAL_LOCK_ICO}</span>`
+                    : `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`)}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
                 <div class="cal-cm-composer-actions${staffRoot ? ' is-split' : ''}">
                     <button class="cal-cm-send${staffRoot && !toClient ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" data-tip="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
@@ -4877,9 +4888,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // mutation like _calApplyAutoStatus) would leave the pill DOM
         // stale and the dropdown's "active" highlight would disagree with
         // the visible label.
-        for (const c of _calComponentsFor(post)) {
-            const subWrap = document.querySelector(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`);
-            if (!subWrap) continue;
+        for (const c of _calComponentsFor(post)) for (const subWrap of document.querySelectorAll(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`)) {
             const cs = _calNormStatus(post[c + '_status'] || post.status || 'In Progress');
             // data-val stays the STORED status; only the visible pill is
             // substituted, and by the same helper the full render uses.
@@ -4895,6 +4904,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     text(labelEl, label);
                 }
             }
+            // The "!" ping belongs to the card's own bars, not to the video window's (198).
+            if (!subWrap.closest('.cal-card')) continue;
             // Reconcile the URGENT badge in place, same predicates as the full
             // render — otherwise it lingered next to "For Client Approval" after
             // a tweak was resolved and the component left Tweaks Needed. Both
@@ -4948,6 +4959,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // at the old count until the next full re-render). Before the early
         // return: the badge is toolbar DOM, independent of this card's element.
         if (typeof _calUpdateReviewBadge === 'function') _calUpdateReviewBadge();
+        svNotesStatusSync();
         const card = document.querySelector(`.cal-card[data-pid="${sel}"]`);
         if (!card) return;
         const chip = card.querySelector('.cal-client-status');
@@ -5010,5 +5022,6 @@ export {
   _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
-  _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml
+  _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,
+  _calComposeComp, _calComposeCompOf, _calNotesStageSync
 };

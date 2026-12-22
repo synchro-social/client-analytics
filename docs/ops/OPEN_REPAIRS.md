@@ -38335,6 +38335,26 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - The server check is unchanged. No function, table or live setting changed. Undo: revert the merge.
 - Proof: section T6 of `docs/syncview-design/tests/lost-work-conflict-browser.js`.
 
+## 861. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+
+- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
+- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
+- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
+- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
+- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
+- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
+- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
+- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
+
+## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
+
+- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
+- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
+- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
+- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
+- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
+- No function, table or live setting changed. Undo: revert the merge.
+
 ## 846. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
 - Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.
@@ -38399,6 +38419,17 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
+## 856. [2026-12-22 UTC, branch] The video window shows the status, so a card is reviewed where its video plays
+
+- Owner, 21 Dec 2026: SMMs look at a video in the window opened from the play button or Notes, but had to close it to change the status. Asked for: the video's status there, with the Sheet's saving line round the window; no Approve button, "just the status so SMM can choose freely where it should go to"; the thumbnail left out; fewer words.
+- Staff see the Sheet's own status bar under the video, for the part picked in "About the…". It is one function now, for the card and the window (`_calStatusBarHtml`, 170; `svTrialNotesBarHtml`, 189, for the version picked on a trial card), so the menu, the save and the refusals cannot differ. Where the bar stands and the line round the window are `198-notes-status.js.part`; it decides no status. The Review tab, Kasper's "Watch here" and Messages open the same window and show the same bar. A client link never has it.
+- A trial version's status now runs the saving line as well, on the card and round the window. Before, its save showed nothing.
+- The window's arrows follow the view behind it. From Month and Week there were none.
+- Fewer words, client links included: the labels "About this post", "Thumbnail" and "Caption" are gone, and the line under the note box shows only when the client will see the note. A small lock says team only. "Show more" no longer lies over the caption's third line. For staff the small picture opens the thumbnail full size, and "Open in Frame.io" is an icon. On a phone with the browser's bars showing, the writing box no longer ends below the screen.
+- Known limits, both as before: a phone turned on its side redraws the calendar and closes the window. On Kasper's page the list behind the window keeps the old status until it refreshes. Samples keeps its own bar.
+- No function, table or live setting changed. Undo: revert the merge.
+- Checks: `test/notes-status-browser.js`, `test/trial-notes-status-browser.js`, and the Month and Week part of `test/calendar-notes-prev-next-browser.js`.
+
 ## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
 
 - When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
@@ -38426,22 +38457,16 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Page only: no function, table or live setting changed, and every action calls what it called before. A card on the old rules keeps its versions list. Undo: revert the merge.
 - Proof: `test/trial-one-menu-browser.js` (the dropdown, its lines, the same height with trials on and off), `test/trial-request-button-browser.js` (Make), `test/trial-kasper-ping-browser.js` (P9: the letter follows when Kasper answered meanwhile), and the other trial suites, which now press the new controls.
 
-## 861. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+## 859. [2026-12-22 UTC, branch] Month and Week: a calmer page around the cards
+Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. This entry is the page around the cards. The cards themselves, the window a card opens in and the client's own rules ship separately.
 
-- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
-- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
-- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
-- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
-- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
-- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
-- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
-- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
-
-## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
-
-- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
-- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
-- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
-- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
-- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
-- No function, table or live setting changed. Undo: revert the merge.
+- The header stands together on the left: Today, the two arrows, then the month or week. A month or week with nothing in it says so there. The gap where the Sheet's zoom stands is gone.
+- Month names the weekdays once, in a row that stays in view, and draws only the weeks that hold a day of the month (four to six, `_calMonthDays` in 132). It always drew six.
+- Unscheduled is one row that scrolls sideways and folds behind its own line. The browser remembers open or folded (`syncview_cal_tray`). Until someone chooses it is open, and folded on a phone.
+- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window, never both at once. The dates above, and the day a refresh or an arrow starts from, follow the days as they move; they waited until the wheel had stopped. A refresh that lands meanwhile waits until the days rest. Every day keeps room for its label, so a label that arrives late moves nothing.
+- On a phone a day's label stands above its posts and "+" is a small square inside the day.
+- For the team, Month opens at today after a refresh too, also when an earlier week turns out taller than its loading shape or the posts are slow; it opened at the first of the month. A client's Month still does, until the client's part ships.
+- On a phone, the team's and the client's, a placeholder is a row as tall as a post; it was two to four times taller. On a client's phone a day that held only a placeholder drew its date at the top of the page, over the date buttons, and said "Nothing scheduled" beside the placeholder. A month with nothing in it said so twice.
+- The loading shapes (133 and 160) have the loaded page's header, weekday names, weeks and sizes, and no longer show the word "Loading" on a phone.
+- Known limit, as before: on a phone, days without posts fold into one line, so a label on such a day is not seen there. No function, table or live setting changed. Undo: revert the merge.
+- Proof: `polish-calendar-browser.js`, `calendar-month-week-skeleton-shape-browser.js` (a four week month joined the five and six week ones), `calendar-marks-browser.js`, `calendar-placeholders-browser.js`, `staff-calendar-expanded-browser.js`.
