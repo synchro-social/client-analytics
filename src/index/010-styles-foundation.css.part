@@ -2124,10 +2124,9 @@
         /* The undated strip the skeleton keeps room for (OPEN_REPAIRS 632): blank pills of the loaded pills' size,
            shimmering; and the room closing when the strip turns out empty (160 _calCollapseUndatedReserve). */
         .cal-month-pill-reserve { cursor: default; pointer-events: none; }
-        .cal-month-pill-reserve .cal-month-pill-thumb { position: relative; overflow: hidden; }
         .cal-month-pill-reserve .cal-month-pill-thumb::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, var(--border-light) 50%, transparent 100%); opacity: 0.6; transform: translateX(-100%); animation: sv-shimmer-sweep var(--sv-sheen-dur) var(--sv-sheen-ease) infinite; }
-        .cal-month-pill-reserve .cal-month-pill-name { width: 70%; border-radius: 4px; background: var(--border-light); color: transparent; }
-        .cal-month-pill-reserve .cal-status { width: 46%; background: var(--border-light); color: transparent; }
+        .cal-month-pill-reserve .cal-tile-name { width: 70%; border-radius: 4px; background: var(--border-light); color: transparent; }
+        .cal-month-pill-reserve .cal-tile-all { height: 20px; border-radius: 5px; background: var(--border-light); color: transparent; }
         .cal-undated-collapse { overflow: hidden; transition: height 0.32s cubic-bezier(.2,.7,.2,1); }
         @media (prefers-reduced-motion: reduce) { .cal-month-pill-reserve .cal-month-pill-thumb::after { animation: none; } .cal-undated-collapse { transition: none; } }
         .cal-skeleton-review { display: flex; flex-direction: column; gap: 12px; }

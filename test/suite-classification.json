@@ -2369,6 +2369,14 @@
       "ci": "representative"
     },
     {
+      "file": "month-small-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. The small card of Month and Week shows one status bar when every part agrees and three when they differ, sends the same saves as the Sheet, changes together with the open post, says when a save failed, moves by its name or picture and never by a bar, and opens the video and the notes; on a phone the bars only show, and a client gets one label.",
+      "reproduce": "node test/month-small-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "month-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

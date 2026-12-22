@@ -43,7 +43,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calWireDragOnCard,
-  _nativePostViewSlug, archiveCalPost
+  _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqFailed } from './185-client-review-queue.js';
 import {
@@ -127,9 +127,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const attrs = pid == null ? 'role="checkbox" tabindex="-1"' : `onclick="_calCardSelectClick(event,'${pid}')"`;
         return `<div class="cal-card-select-overlay" ${attrs}><span class="cal-card-select-check">${selChk}</span></div>`;
     }
-    /* The status bar of one part, the same on every surface: the Sheet's card and the video window (198) both draw it
-       here, so a change to it reaches both. `beside` is what follows the button on the Sheet, its "!" ping. */
-    function _calStatusBarHtml(p, c, beside = '') {
+    /* The status bar of one part, the same on every surface: the Sheet's card, the video window (198) and the small card
+       of Month and Week (180) all draw it here, so a change to it reaches all three. `beside` is what follows the button
+       on the Sheet, its "!" ping. `small` says the status in a word or two, with the full words in its tooltip. */
+    const _calStatusShort = label => label.replace(/^For /, '').replace(/ (Approval|Review|Needed)$/, '').replace('In Progress', 'In progress');
+    function _calStatusBarHtml(p, c, beside = '', small = false) {
         const pid = _calEscAttr(p.id);
         // Don't fall back to overall — overall is lower-priority-wins,
         // so seeding a blank sub from it would lie about state. Migrate
@@ -162,11 +164,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const shownStatus = _calPillDisplayStatus(p, c, cs);
         const slug = _calStatusSlug(shownStatus);
         const shownLabel = _calCompStatusLabel(p, c, shownStatus);
-        return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
+        return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}${small ? ' is-small' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
                 <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
                     <span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
                     <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>
-                    <span class="cal-fld-substatus-label" data-tip="${_calEscAttr(shownLabel)}">${_calEsc(shownLabel)}</span>
+                    <span class="cal-fld-substatus-label" data-tip="${_calEscAttr((small ? COMP_LABELS[c] + ': ' : '') + shownLabel)}">${_calEsc(small ? _calStatusShort(shownLabel) : shownLabel)}</span>
                 </button>${beside}
             </div>`;
     }
@@ -326,7 +328,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     // Where the Sheet's card stands: on the Sheet, and in the window a post opens in from Month, Week or Trials (190).
     const CAL_CARD_HOME = ':is(#calStrip, #calPreview)';
     function _calDesktopSheetMenu(trigger) {
-        return !!trigger?.closest(CAL_CARD_HOME + ', #calNotesShell') && matchMedia('(min-width: 1024px)').matches;
+        return !!trigger?.closest(CAL_CARD_HOME + ', #calNotesShell, .cal-tile') && matchMedia('(min-width: 1024px)').matches;
     }
     function _calPrepareSheetMenu(menu, trigger) {
         if (!_calDesktopSheetMenu(trigger)) return false;
@@ -441,6 +443,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // auto-status mutated post.* while the user wasn't actively
         // editing, the pill DOM may be stale relative to calState.posts.
         _calUpdateCardStatusDisplay(pid, _calDesktopSheetMenu(triggerEl));
+        if (!triggerEl.isConnected) return;   // a small card's bars were behind and are redrawn now: the next press is on the true ones
         const currentStatus = which
             ? (post[which + '_status'] || 'In Progress')
             : (post.status || 'In Progress');
@@ -606,7 +609,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!post) return;
             const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
             // The same bar can be on screen twice: on the card and in the video window over it (198).
-            CAL_COMPONENTS.forEach(c => document.querySelectorAll(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`).forEach(wrap => {
+            CAL_COMPONENTS.forEach(c => document.querySelectorAll(`.cal-fld-substatus-wrap:not(.is-small)[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`).forEach(wrap => {
                 const cs = post[c + '_status'];
                 if (wrap.getAttribute('data-val') === cs) return;
                 wrap.setAttribute('data-val', cs);
@@ -624,6 +627,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 const lbl = wrap.querySelector('.cal-fld-status-label');
                 if (lbl) lbl.textContent = _calStatusLabel(post.status);
             }
+            _calTileBarsSync(post);
             svNotesStatusSync();
         } catch (e) { /* the repaint right after shows the truth */ }
     }
@@ -3518,7 +3522,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // committed status that is still syncing reads as saved there.
         _svSaveIndApply(document.querySelector(`[data-sv-save-ind="${pid}"]`), state === 'syncing' ? 'saved' : state, msg);
         // Wherever the card is on screen, and round the video window while it is open on this card.
-        [...document.querySelectorAll(`.cal-card[data-pid="${pid}"]`), svNotesLine(pid, state, edits)].forEach(card => {
+        [...document.querySelectorAll(`.cal-card[data-pid="${pid}"], .cal-tile[data-preview-post="${pid}"]`), svNotesLine(pid, state, edits)].forEach(card => {
             if (!card) return;
             card.classList.toggle('is-saving', state === 'saving'); card.classList.toggle('is-error', state === 'error');
             /* The line round the card turns green for a moment when the save lands (owner, 7 Dec),
@@ -4664,5 +4668,5 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml
 };

@@ -1355,9 +1355,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // Trialcheck 19: the grid's one short mark, said once under it when it is there ("·A" beside a part that follows A's).
     const _trlGridKey = grid => (/trl-grid-a|·\s*A</.test(grid) ? '<div class="trl-grid-key">·A: uses Version A\'s</div>' : '');
     let _trlPop = null, _trlPopFor = null;
+    const _trlPopName = pill => pill.querySelector('.cal-tile-name') || pill;   // the control that takes the focus says the grid
     function _trlPopHide() {
         if (_trlPop) _trlPop.hidden = true;
-        if (_trlPopFor) { _trlPopFor.removeAttribute('aria-describedby'); _trlPopFor = null; }
+        if (_trlPopFor) { _trlPopName(_trlPopFor).removeAttribute('aria-describedby'); _trlPopFor = null; }
     }
     function _trlPopShow(pill) {
         const mk = pill && pill.querySelector('.trl-mk[data-trl-pop]');
@@ -1371,7 +1372,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid + _trlGridKey(grid);
         _trlPop.hidden = false;
-        _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
+        _trlPopFor = pill; _trlPopName(pill).setAttribute('aria-describedby', 'trlMkPop');
         _trlPopPlace();
     }
     // Under the pill (above it when there is no room below); a scroll moves it with the pill, and hides it once the
@@ -1974,6 +1975,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return false;
         const shape = _trlShape(post);
         return !!_trlV2CardOn(post, shape) && _trlOneVersion(post, shape);
+    }
+    // Month and Week (180): the versions carry this card's status, so its own three parts are not shown, here or on the Sheet.
+    function svTrialVersionsCarryStatus(post) {
+        if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return false;
+        const shape = _trlShape(post);
+        return !!_trlV2CardOn(post, shape) && !_trlOneVersion(post, shape);
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {
@@ -3860,6 +3867,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml
 };

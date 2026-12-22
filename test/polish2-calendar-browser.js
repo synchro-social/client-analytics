@@ -57,7 +57,8 @@ async function carry(t, id, iso, opts = {}) {
   const from = '#calBody [data-cal-move="' + id + '"]', to = '#calBody [data-iso="' + iso + '"]';
   await t.page.locator(from).first().scrollIntoViewIfNeeded();
   await sleep(150);
-  const a = await centre(t, from + (opts.grip ? ' .cal-move-grip' : ''));
+  // By its grip, or by its name: a press on a status bar opens the menu and never carries the card.
+  const a = await centre(t, from + (opts.grip ? ' .cal-move-grip' : ' .cal-tile-name'));
   if (opts.grip) await t.page.evaluate(sel => {
     window.dragJump = null;
     document.addEventListener('dragstart', e => {

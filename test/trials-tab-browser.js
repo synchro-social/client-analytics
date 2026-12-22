@@ -118,7 +118,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     ok(!/p_both|p_only_ok|p_only_wait|p_only_done|p_only_undated/.test(bins), L + ' trials: no scrap bin on a running trial (' + bins + ')');
     ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
     await shot(t, 'trials-' + width + '-' + flags);
-    await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
+    await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-tile-name').click(); await sleep(300);
     // The new page opens a post in the client's Review page for just that post (OPEN_REPAIRS 851), the old one in the Sheet's card.
     ok(flags === 'on' ? await t.page.locator('#svReviewStage #oneBar .cal-preview-close').isVisible() : await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
     await t.page.evaluate(() => closeCalPreview());

@@ -150,7 +150,8 @@ const cases = ['calendar-sheet','calendar-empty','calendar-more','calendar-tabs'
   'calendar-caption-prompt-normal','calendar-caption-prompt-empty'];
 async function phoneMeasure(page) {
   return page.evaluate(() => {
-    const visible = el => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('dialog:not([open]), .header');
+    // On a phone the status bars of a small Month card only show: a finger on them opens the post (month-small-card-browser).
+    const visible = el => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('dialog:not([open]), .header') && !(el.closest('.cal-tile') && getComputedStyle(el).pointerEvents === 'none');
     const controls = [...document.querySelectorAll('button, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select, [role=button], [contenteditable=true], .prod-asset-value a[href], .sv-phone-tabs-grid [data-nav]')].filter(visible);
     return { width: innerWidth, height: innerHeight, pageWidth: document.documentElement.scrollWidth,
       small: controls.map(el => { const r = el.getBoundingClientRect(); return { selector: el.id || el.className, w: r.width, h: r.height }; }).filter(r => r.w < 43.5 || r.h < 43.5),
