@@ -56,7 +56,7 @@ import {
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calOnFieldBlur, _calOnFieldInput
 } from './170-calendar-links-status.js';
-import { _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calClientAsked, _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
@@ -4082,7 +4082,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
-            const ok = _calClientMustOk(p);
+            const ok = _calClientMustOk(_calClientAsked(p));
             return `<span class="cal-status cal-status-${ok ? 'client-approval' : 'in-progress'}">${ok ? 'Needs your OK' : 'In progress'}</span>`;
         }
         const cls = 'cal-status-' + s.toLowerCase().replace(/\s+/g, '-');
@@ -4112,7 +4112,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     /* Phone client links: the few Month and Week thumbnails are fetched at once, so a Week opened from Month never shows empty grey squares while a lazy image waits for its turn. */
     function _calMiniThumbTag(info) {
-        const tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        let tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        // A client moves nothing here, so the browser does not drag a ghost of the picture either.
+        if (_isClientLink) tag = tag.replace(/<img /g, '<img draggable="false" ');
         return _calPhoneClient() ? tag.replace('loading="lazy"', 'loading="eager"') : tag;
     }
     function _calPhoneRunClass(run) { return run ? (run.head ? ' pocket-run-head' : ' pocket-run-rest') : ''; }

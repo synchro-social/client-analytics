@@ -237,6 +237,25 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   const SeC = V.readShapeV2(L.readShape(RVe, { client: true, mainLink: RVe[1].frame_url, cardStatus: null, card: cardB }), RVe, { client: true, cardLetter: 'B', card: cardB });
   ok(SeC.versions.every((x) => !('cta' in x)), 'readShapeV2 (step 3, client link): no own call to action on a client read, only the effective one');
   eq((SeC.versions.find((x) => x.letter === 'C') || {}).effective, { thumbnail_url: 'https://e.example/a-own.jpg', caption: 'A own words', cta: 'A own call' }, 'readShapeV2 (step 3, client link): the same inheritance');
+  // Version A dropped (22 Dec 2026): nobody can answer it any more, so what followed it follows the card's own version. Its
+  // word stayed A's before, and a card dropped in the middle of its review could never be approved whole again.
+  {
+    const gone = [v('A', { status: 'dropped', parts: allParts({ smm_ok_at: T0 }), thumbnail_url: 'https://e.example/shared.jpg', caption: 'Shared words' }), v('B', { parts: approved() }), v('C', { parts: approved() })];
+    const shared = { thumbnail_url: 'https://e.example/shared.jpg', caption: 'Shared words', cta: null }, o = { cardLetter: 'B' };
+    eq(words(gone[2], gone, o), ['Approved', 'Approved', 'Approved'], 'A dropped: C\'s shared parts follow the card\'s version, never the dropped A (Kasper Approval for good)');
+    ok(V.gate(gone, o).ok && V.routeStatusFor(gone, { component: 'caption', card_letter: 'B' }) === 'Approved', 'A dropped: the gate and the card\'s caption follow it too');
+    gone[1].parts = allParts({ smm_ok_at: T0 }); gone[1].parts.video = approved().video;
+    eq(V.gate([gone[2], Object.assign({}, gone[1], { letter: 'D', status: 'dropped' }), gone[0], gone[1]], o), { ok: false, reason: 'not_approved', letter: 'B', part: 'thumbnail', borrowed_from: null }, 'A dropped: the gate names the card\'s version, where the part can be answered');
+    eq(V.gate([gone[0], Object.assign({}, gone[1], { letter: 'D' }), gone[2]], { cardLetter: 'D' }), { ok: false, reason: 'not_approved', letter: 'C', part: 'thumbnail', borrowed_from: 'D' }, 'A dropped: a borrowed part names the version it follows');
+    eq(V.effectiveFields(gone[2], { rules: 'v2', cardLetter: 'B', card: shared, versions: gone }), shared, 'A dropped: C shows the card\'s thumbnail and caption');
+    // The card's new version has its own thumbnail: C keeps the one it showed, with A's answers on it, and can be asked about it.
+    const had = [v('A', { parts: allParts({ smm_ok_at: T0 }), thumbnail_url: 'https://e.example/shared.jpg', caption: 'Shared words' }), v('B', { parts: approved(), thumbnail_url: 'https://e.example/b.jpg' }), v('C', { parts: allParts() }), v('D', Object.assign({ parts: allParts() }, ownFields)), v('E', { status: 'dropped', parts: allParts() })];
+    const kept = V.keepDroppedPatches(had, 'A', { card: { thumbnail_url: 'https://e.example/b.jpg', caption: 'Shared words' }, cardLetter: 'B' });
+    eq(kept.map((x) => [x.letter, x.patch.thumbnail_url, x.patch.caption, x.patch.parts.thumbnail.smm_ok_at, x.patch.parts.thumbnail.rev, x.patch.parts.caption.smm_ok_at]), [['C', 'https://e.example/shared.jpg', undefined, T0, 1, null]], 'A dropped: C keeps the thumbnail it showed as its own, with its answers so far; the same caption goes on following the card; D (its own) and E (dropped) are left alone');
+    const then = had.map((x) => (x.letter === 'A' ? Object.assign({}, x, { status: 'dropped' }) : x.letter === 'C' ? Object.assign({}, x, kept[0].patch) : x));
+    eq(words(then[2], then, o), ['For SMM Approval', 'Kasper Approval', 'Approved'], 'A dropped: C\'s kept thumbnail still waits on Kasper, on C itself');
+    eq(V.keepDroppedPatches(had, 'C', { card: {}, cardLetter: 'B' }), [], 'only a dropped Version A hands anything on');
+  }
   // With A on the card, every version that owns nothing reads the card (A's), as today.
   const SeA = V.readShapeV2(L.readShape(RVe, { client: false, mainLink: RVe[0].frame_url, cardStatus: null, card: cardB }), RVe, { client: false, cardLetter: 'A', card: cardB });
   eq((SeA.versions.find((x) => x.letter === 'C') || {}).effective, { thumbnail_url: 'https://e.example/b-on-card.jpg', caption: 'B words on the card', cta: 'B link in bio' }, 'readShapeV2 (step 3): with A on the card, an inherited field is the card\'s');
@@ -634,7 +653,7 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq([V.ownPartWord(tweak[1], 'video'), tweak[1].parts.video.rev], ['Tweaks Needed', 4], 'a change moves the part\'s number');
     eq(names(AP(tweak, { stage: 'kasper', kind: 'change', note: 'Tighter', letter: 'B', part: 'video', expected: { B: { video: 3 } } })), 'already', 'twice: the same change sent again is already there, looked at before the old number');
     eq(names(AP(tweak, { stage: 'smm', kind: 'change', note: 'Tighter', letter: 'B', part: 'video', expected: { B: { video: 3 } } })), 'conflict', 'twice: somebody else\'s change on the old cut is a conflict');
-    eq(AP(tweak, { stage: 'kasper', kind: 'change', note: 'And shorter', letter: 'B', part: 'video' }).patches[0].patch.parts.video.change.note, 'And shorter', 'twice: new words are a new change');
+    eq(AP(tweak, { stage: 'kasper', kind: 'change', note: 'And shorter', letter: 'B', part: 'video' }).patches[0].patch.parts.video.change.note, 'Tighter\n\nAnd shorter', 'twice: new words are added to what was asked: whoever fixes it needs both');
     eq(names(AP(tweak, { stage: 'kasper', kind: 'approve', letter: 'B', part: 'video' })), 'nothing_waiting', 'twice: an approve on a part with a change open is still refused');
     eq(names(AP(tweak, { stage: 'smm', kind: 'approve', letter: 'B', part: 'video' })), 'nothing_waiting', 'twice: the same for the SMM');
 
@@ -859,6 +878,43 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     const back = clear({ state: 'done', direction: 'clear', put_back: true, before: { card_letter: 'A' } });
     eq([back.error || '', back.record && back.record.target], ['', 'A'], 'Clear winner, put back, then asked again: it runs (it was refused for good), back to the version from before the pick');
     eq(clear({ state: 'done', direction: 'put_back', before: { card_letter: 'A' } }).error, 'clear_needs_pick', 'a pick that was put back left no winner of its own to clear');
+  }
+
+  // Server part 2 (22 Dec 2026)
+  {
+    const asked = (by, note) => ({ by, note, at: T0, needs_client: true });
+    const two = [v('B', { status: 'change asked', parts: Object.assign(approved(), { video: part({ rev: 1, change: { by: 'client', note: 'Shorter\n\nLouder', at: T0, needs_client: true, notes: [asked('smm', 'Shorter'), asked('client', 'Louder')] } }) }) })];
+    const back = (o) => V.withdrawPatchV2(two, Object.assign({ letter: 'B', part: 'video', cardLetter: 'A' }, o));
+    const left = (r) => r.error || (r.patch.parts.video.change && r.patch.parts.video.change.note) || 'none';
+    eq([left(back({ by: 'client', note: 'Louder' })), left(back({ by: 'client', note: 'Shorter' })), left(back({ by: 'staff', note: 'Shorter' })), left(back({ by: 'client' })), left(back({ by: 'staff', note: 'Other' }))],
+      ['Shorter', 'not_yours', 'Louder', 'Shorter', 'change_moved'], 'two reviewers asked: taking one change back leaves the other, and a client only takes back their own');
+
+    const bot = (l, o) => v(l, Object.assign({ status: 'change asked', video: '7', hook: 'Fictional', bot_made: true, bot_on: true, parts: Object.assign(approved(), { video: part({ rev: 1, change: asked('kasper', 'Calmer') }) }) }, o));
+    eq([V.botFixes(bot('B'), 'video'), V.botFixes(bot('B'), 'caption'), V.botFixes(bot('B', { bot_on: false }), 'video'), V.botFixes(bot('B', { bot_made: false }), 'video'), V.botFixes(bot('B', { status: 'dropped' }), 'video')],
+      [true, false, false, false, false], 'the trial bot fixes a video change on a version it made, where it works, and nothing else');
+    const A = v('A', { status: 'approved', parts: approved(), video: 'card', member: 'Fictional Person' });
+    const base = (vs) => ({ versions: vs.map((x) => ({ id: x.id, letter: x.letter, status: x.status })) });
+    const shape = (vs, o) => V.readShapeV2(base(vs), vs, Object.assign({ client: false, cardLetter: 'A', card: { caption: 'Card words' }, mainLink: A.frame_url }, o || {})).versions;
+    const staff = shape([A, bot('B')]), theirs = shape([A, bot('B')], { client: true });
+    eq([staff[1].made_by, staff[1].bot_fixing, staff[1].changes.video.note, staff[0].made_by, staff[0].bot_fixing], [{ bot: true, name: null }, true, 'Calmer', { bot: false, name: 'Fictional Person' }, undefined],
+      'staff read who made a version, what is asked on it, and that the bot is on it');
+    eq([theirs[1].made_by, theirs[1].changes, theirs[1].bot_fixing, !!theirs[1].part_words.video], [undefined, undefined, undefined, true], 'a client link gets the words of the parts, never who made it or what the team asked');
+    const waits = [v('A', { parts: Object.assign(approved(), { video: part({ smm_ok_at: T0, kasper_ok_at: T0 }) }) })];
+    eq([shape(waits, { client: true })[0].waits.client, shape(waits, { client: true, posted: true })[0].waits.client], [true, false], 'a card that is Posted asks the client for nothing');
+
+    // Version A dropped: whoever showed its thumbnail or caption follows the card's version from then on.
+    const gone = v('A', { status: 'dropped', parts: approved({ kasper_ok_at: null }) }), B = v('B', { parts: approved(), thumbnail_url: 'https://e/b.jpg', caption: 'B' }), C = v('C', { parts: allParts() });
+    eq([V.followed([v('A'), B, C], 'A').letter, V.followed([gone, B, C], 'B').letter, V.partWord(C, 'thumbnail', [gone, B, C], { cardLetter: 'B' })], ['A', 'B', 'Approved'], 'an empty field follows Version A, and the card\'s own version once A is dropped');
+    const keep = V.keepDroppedPatches([v('A', { thumbnail_url: 'https://e/a.jpg', caption: 'A', parts: approved() }), B, C], 'A', { card: { thumbnail_url: 'https://e/b.jpg', caption: 'B' }, cardLetter: 'B' });
+    eq([keep.length, keep[0] && keep[0].letter, keep[0] && keep[0].patch.thumbnail_url, keep[0] && keep[0].patch.caption], [1, 'C', 'https://e/a.jpg', 'A'], 'where the card shows something else, what it showed of A becomes its own');
+
+    // Clients who review trials: Trial only changes the route of every version they were asked about.
+    const both = [v('A', { parts: approved({ client_ok_at: null }) }), v('B', { parts: approved({ client_ok_at: null }) })];
+    eq([false, true].map((review) => V.feedPatchV2(both, { cardLetter: 'A', trialOnly: true, locked: false, review }).map((c) => c.letter + ' ' + c.patch.status)), [['A approved'], ['A approved', 'B approved']], 'Trial only: the card\'s version skips the client, and every version where clients review them');
+    // Two people approve the same version at once.
+    const seen = [v('B', { parts: Object.assign(approved(), { video: part() }) })], further = [v('B', { parts: Object.assign(approved(), { video: part({ smm_ok_at: T0, kasper_ok_at: T0 }) }) })];
+    const ap = V.answerPatchesV2(seen, { stage: 'smm', kind: 'approve', letter: 'B', part: 'video', cardLetter: 'A', card: {}, mainLink: '' }, NOW).patches;
+    eq([V.sameGround(seen, further, [], { approve: true, asked: ap }), V.sameGround(seen, further, [], { asked: ap })], [true, false], 'an approve on what somebody already moved further is as asked, not a conflict');
   }
 
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);

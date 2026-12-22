@@ -3324,6 +3324,39 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         } catch (e) {}
         return error;
     }
+    /* The internet dropped as a note went out: wait for it here, with the note still "saving", instead of failing it.
+       Resolves true once the browser is online again, false when it was online all along (the failure was something
+       else) or after half an hour. The next try sends the same request id, so the note can never be made twice.
+       waitOnline says who waits: 'kept' = the note outbox holds the words too; anything else = they are only on this page,
+       so leaving it asks first; a function = also stop (false) as soon as it no longer holds, for example because another
+       client was opened, whose card this save must never touch. */
+    const WRITE_UI_ONLINE_WAIT_MS = 30 * 60 * 1000;
+    let _writeUiWaitingHere = 0;
+    async function _writeUiConnectionBack(waitOnline) {
+        const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+        const writer = _writeUiPrincipalKey();
+        // Nor under the name of somebody who signed in meanwhile.
+        const stillHere = () => { const now = _writeUiPrincipalKey(); return (!now || !writer || now === writer) && (typeof waitOnline !== 'function' || waitOnline()); };
+        const onlyHere = waitOnline !== 'kept';
+        if (!offline()) return false;
+        if (onlyHere) _writeUiWaitingHere++;
+        try {
+            for (const until = Date.now() + WRITE_UI_ONLINE_WAIT_MS; offline(); ) {
+                if (Date.now() > until || !stillHere()) return false;
+                await new Promise(resolve => setTimeout(resolve, 300));
+            }
+            await new Promise(resolve => setTimeout(resolve, 500));   // the first request after a reconnect often fails
+            return stillHere();
+        } finally { if (onlyHere) _writeUiWaitingHere--; }
+    }
+    /* Before a note that is saved with its card only (a caption or a title, a plain note of Kasper's). */
+    async function _writeUiOnlineFirst(waitOnline) {
+        if (navigator.onLine !== false || await _writeUiConnectionBack(waitOnline)) return;
+        throw new TypeError('Failed to fetch');
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', e => {
+        if (_writeUiWaitingHere) { e.preventDefault(); e.returnValue = ''; }
+    });
     async function _writeUiGatewayPost(intent, hooks) {
         try {
             const resumeOwner = intent && intent.legacyResumeOwner || null;
@@ -3335,7 +3368,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             requireResumeOwner();
             const requestId = String(intent.requestId || _writeUiIntentId(intent.surface, intent.operation, [Date.now()]));
             const sourceEditedAt = _writeUiSourceTime(intent.sourceEditedAt);
-            const authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            let authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            while (!authority && intent.waitOnline && await _writeUiConnectionBack(intent.waitOnline)) authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             requireResumeOwner();
             if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
             if (!_writeUiHasCredential()) throw _writeUiGatewayError(401, 'credentials_required');
@@ -3406,6 +3440,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                     lastError = e;
                     if (e && e.noTransportRetry) throw e;
                     if (attempt === 0 && (!e.status || e.status >= 500)) { ambiguousSeen = true; continue; }
+                    if (intent.waitOnline && !e.status && await _writeUiConnectionBack(intent.waitOnline)) { attempt = -1; continue; }
                     throw e;
                 }
             }
@@ -4190,7 +4225,7 @@ export {
   _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiAuthorityPromise, _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
-  _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem,
+  _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem, _writeUiConnectionBack, _writeUiOnlineFirst,
   _writeUiExpireV1Caches, _writeUiFailureSentence, _writeUiFreeRebuildableStorage, _writeUiFailureText, _writeUiFilterCachedPosts,
   _writeUiGatewayError, _writeUiGatewayPost, _writeUiGatewayWithRepair, _writeUiHasCredential,
   _writeUiHealRerouteFlag, _writeUiIdentifierAllowed, _writeUiIntentId,

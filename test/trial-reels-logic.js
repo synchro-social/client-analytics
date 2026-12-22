@@ -280,9 +280,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // The function and the migration, read as source
   const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 2 && /update\(\{ caption_status: to \}\)/.test(code)
+  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 2 && /update\(\{ \.\.\.patch, updated_at/.test(code)
+    && (code.match(/await writeCard\(supabase, client, postId, /g) || []).length === 3 && /\{ \[column\]: to \}/.test(code) && /unused\.map\(\(c\) => \[c \+ "_status", "In Progress"\]\)/.test(code)
     && /const s = scrapCardPatch\(whole, now\);\s*let q = supabase\.from\("calendar_posts"\)\.update\(s\.patch\)/.test(code),
-    'the function writes the card only to move its caption_status after the video (Sidney, 23 Nov 2026) and to scrap the clip (21 Dec 2026, every part N/A); no other video status, no link');
+    'the function writes the card only to move the status of a part without a work item (22 Dec 2026), with the card\'s one status, and to scrap the clip (21 Dec 2026, every part N/A); no other field, no link');
   // Step 4 (plan 2.2 item 1): the placement reconcile calls production-write's status operation, server to server, with its
   // compare-and-set; that is the only call to it. The function still never writes the sub-issue's row itself, never
   // attaches, and never touches production_artifact_write.

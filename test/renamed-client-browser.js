@@ -34,7 +34,8 @@ const card = (id, client, name, status) => ({ id, client, name, status, video_st
 const TABLES = {
   team_members: [Object.assign({ active: true }, ADMIN)],
   calendar_posts: [card('p_ada_1', ADA.id, 'Ada one', 'Kasper Approval'), card('p_ada_2', ADA.id, 'Ada two', 'Client Approval'), card('p_bea_1', BEA.id, 'Bea one', 'Client Approval')],
-  sample_reviews: [card('s_ada_1', ADA.id, 'Ada sample one', 'Client Approval'), card('s_ada_2', ADA.id, 'Ada sample two', 'Client Approval'), card('s_bea_1', BEA.id, 'Bea sample', 'Client Approval')],
+  // A sample says its status only once a work item is behind it.
+  sample_reviews: [card('s_ada_1', ADA.id, 'Ada sample one', 'Client Approval'), { ...card('s_ada_2', ADA.id, 'Ada sample two', 'Client Approval'), video_deliverable_id: 'del_s_ada_2' }, { ...card('s_bea_1', BEA.id, 'Bea sample', 'Client Approval'), video_deliverable_id: 'del_s_bea_1' }],
   // Saved before the rename, so the row still carries the name of that day.
   templates: [{ client_slug: ADA.id, updated_at: '2026-12-01T12:00:00.000Z', data: { client_name: ADA.was, thumbnails_canva_link: 'https://example.invalid/ada', thumbnails_canva_link_list: '["https://example.invalid/ada"]' } }],
 };
@@ -136,6 +137,9 @@ async function visitor(browser, base, opt = {}) {
       ok(same(got, ONLY[screen]), 'first visit after the rename: the client\'s cards show once the client list is in (' + got + ')');
       const tabs = () => v.page.evaluate(() => [...document.querySelectorAll('.cal-tabs .cal-tab')].map(e => e.querySelector('.cal-tab-name').textContent + (e.classList.contains('active') ? '*' : '')).join(', '));
       ok(/^Stone Studio\*(, Bea Field)?$/.test(await tabs()), 'one tab for the client, under today\'s name (' + await tabs() + ')');
+      // The small labels cut a name to its first word, but never a brand's: the picker in the top bar and the status bar.
+      const labels = pid => v.page.evaluate(pid => document.getElementById('svClientBadgeLabel').textContent + ' | ' + [...new Set([...document.querySelectorAll('.cal-card[data-pid="' + pid + '"] .cal-fld-substatus-label')].map(e => e.textContent.trim()).filter(t => /Approval/.test(t)))].join(', '), pid);
+      ok(await labels(linked) === 'Stone Studio | Stone Studio Approval', 'the small labels say the whole brand name (' + await labels(linked) + ')');
 
       v.world.listDelay = 6000;
       await v.go('/' + screen);
@@ -146,6 +150,7 @@ async function visitor(browser, base, opt = {}) {
       v.world.listDelay = 0;
       await v.page.evaluate(name => svSharedClientPick(name), BEA.name);
       ok(same(await v.shows(beas), beas), 'the other client shows only their own cards (' + await v.cards() + ')');
+      ok(await labels(beas[0]) === 'Bea | Bea Approval', 'and their first name on the small labels (' + await labels(beas[0]) + ')');
       await v.page.evaluate(name => svSharedClientPick(name), ADA.name);
       ok(same(await v.shows(ONLY[screen]), ONLY[screen]), 'and back');
       ok(await v.at() === '/' + screen + '/' + ADA.id, 'the address carries the id (' + await v.at() + ')');

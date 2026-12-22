@@ -374,6 +374,7 @@ function samplesSandbox({ fresh, finishFails = false }) {
     fetch: async () => ({ ok: !!fresh, json: async () => [fresh] }),
     _sxrKasperState: { items: [it], saving: {}, writeGen: 0, drafts: {} },
     _kasperState: { sxrRepairs: [] },
+    _writeUiOnlineFirst: async () => {},
     _sxrSetLastLocalWriteAt: () => {}, _sxrKasperRepaint: () => { calls.repaint++; },
     _kasperSetSaveAlert: (...a) => calls.alerts.push(a), _kasperPaintReview: () => {},
     _sxrLinearUrlFor: () => '', _sxrCommentsFor: () => [], COMP_LABELS: { video: 'Video', graphic: 'Thumbnail' },

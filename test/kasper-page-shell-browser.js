@@ -12,7 +12,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, open, openClient, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, open, openClient, readAgain, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -189,7 +189,8 @@ async function hardRefresh(browser, origin, o) {
       await t.page.goto(origin + '/index.html#kasper', { waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => !!document.getElementById('svReviewStage')?.shadowRoot?.querySelector('#recap:not([hidden]) .rc-card') && !_kasperState.loading);
       t.state.cards.push(...cards);
-      await t.page.evaluate(name => { wlMergeClientsFromSheet([name]); return _kasperLoadReview(true); }, CLIENT);
+      await t.page.evaluate(name => wlMergeClientsFromSheet([name]), CLIENT);
+      await readAgain(t.page, 'kasper');
       await stageUp(t.page);
       await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
       const shown = await t.page.evaluate(() => window.__frames.filter(f => f.mainShown));

@@ -2,7 +2,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { setClientViewTab, svArea, svAreaApi } from './040-shared-briefs.js';
 import { _templatesSetSelected, selectClient } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlShortName } from './070-core-client-names.js';
 import { _navFitSchedule, _navPillSync, navTo } from './092-core-submit-form-navigation.js';
 import { tdyMyClientNames } from './097-today.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
@@ -171,13 +171,8 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     function _svClientDot(name) {
         return `<span class="sv-client-dot" style="--sv-client-h:${_svClientHue(name)}" aria-hidden="true">${_calEsc(_svClientInitials(name))}</span>`;
     }
-    // The badge shows the first name only (full name on hover and for
+    // The badge shows the short name only (full name on hover and for
     // assistive tech), tinted in the client's own colour.
-    function _svClientShortName(name) {
-        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-        if (!words.length) return '';
-        return /\.$/.test(words[0]) && words[1] ? words[0] + ' ' + words[1] : words[0];
-    }
     function svClientBarRender() {
         const bar = document.getElementById('svClientBar');
         if (!bar) return;
@@ -185,7 +180,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         const badge = document.getElementById('svClientBadge');
         const label = document.getElementById('svClientBadgeLabel');
         const dot = document.getElementById('svClientBadgeDot');
-        const nextLabel = cur ? _svClientShortName(cur) : 'Client';
+        const nextLabel = cur ? wlShortName(cur) : 'Client';
         // A new label width changes the room left for the tab row: re-fit it.
         if (label && label.textContent !== nextLabel) { label.textContent = nextLabel; requestAnimationFrame(() => _navPillSync(false)); }
         if (badge) {

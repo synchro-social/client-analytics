@@ -2917,7 +2917,7 @@
            (tweaks, approved, etc.) reads with proper contrast against the
            tinted background. The slight alpha differentiates label vs. comp
            without falling back to muted gray. */
-        .cal-fld-substatus-comp { color: inherit; opacity: 0.78; font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
+        .cal-fld-substatus-comp { color: inherit; opacity: 0.78; font-weight: 700; flex: 0 0 auto; white-space: nowrap; margin-right: -2px; } /* 2px more for a long brand beside THUMBNAIL (861); shorter names do not move */
         /* Every status row stays one line, the same height as the rest, with
            or without the URGENT mark beside it: a status name that no longer
            fits ends in an ellipsis and its title shows it in full. */
