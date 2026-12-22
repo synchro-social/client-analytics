@@ -29,7 +29,7 @@ const press = {
   organizer: C => C.page.locator('.cal-card[data-pid="rs1"] .cal-card-scrap').click(),
   mini: async (C, id) => { const m = C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').first(); await m.scrollIntoViewIfNeeded(); await m.hover(); await m.locator('.cal-mini-scrap').click(); },
   // The card opens the review page for that one post, with the same button.
-  box: async (C, id) => { await C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').locator('.cal-month-pill-meta, .cal-week-card-body').first().click(); await C.until(() => C.stage(r => { const b = r.querySelector('#cScrapBtn'); return !!b && !b.hidden && !!b.getClientRects().length; })); await press.review(C); },
+  box: async (C, id) => { await C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').locator('.cal-tile-name').first().click(); await C.until(() => C.stage(r => { const b = r.querySelector('#cScrapBtn'); return !!b && !b.hidden && !!b.getClientRects().length; })); await press.review(C); },
 };
 const yes = C => C.page.locator('#confirmYes').click();
 const shown = (C, id) => C.page.evaluate(x => !!document.querySelector('#calBody [data-preview-post="' + x + '"], #calBody .cal-card[data-pid="' + x + '"]'), id);

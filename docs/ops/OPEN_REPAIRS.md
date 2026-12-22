@@ -38689,3 +38689,18 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Issue #168 (Templates drawn over the Calendar) needed nothing more. The two reads it names already ask which page is open (`_maybeRerenderTemplates`, 050); the one that did not was the list of onboarding answers, fixed with 851 (060).
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
+
+## 871. [2026-12-22 UTC, branch] The small card of Month and Week does what the Sheet's card does
+Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. 859 is the page around the cards, 851 the post a card opens; this is the small card itself. A post that was still being worked on showed no status there at all.
+
+- One drawing for Month, Week, the undated rows and Trials (180 `_calMonthPillHtml`), and nothing of its own: the play button is the Sheet's (187), the status bars, their menu, their saves and the saving line are the Sheet's (170 `_calStatusBarHtml` with `small`), the notes sign opens the Sheet's notes. A change to those on the Sheet reaches Month.
+- One bar when every part says the same, and it opens Set all; three when they differ (Sidney, 22 Dec). A carousel without a video is judged without it, as before. A card with a part that has no work item yet keeps its three bars, so "Approved" never speaks for a video nobody has started. The YouTube title is a small square before the name.
+- A status changed with no repaint of the board (170 `_calPaintStatusNow`, 190 `_calUpdateCardStatusDisplay`) redraws those bars through `_calTileBarsSync`, so the small card and the open post always say the same, before the save is back.
+- A failed save shows on the small card with Retry; it could be seen only on the Sheet. A press on a bar never moves the card.
+- Gone: the corner triangles, the green ring of a posted card and the version dots without letters. The bars say it in words.
+- A trial card with several versions shows their letters, as on the Sheet, and once it is approved, scheduled, out on trial or posted that word too.
+- On a phone the bars only show and a finger on them opens the post. An approved part is only its sign, so the parts that wait on someone get the room.
+- For a client: the same card with the label it had. No status to change.
+- `staff-calendar-expanded-browser.js` measures the 44px targets of what a finger can press, so it leaves out the bars that only show.
+- Known cost: the card has twice the elements it had, so a month drawn with 165 posts on the calendar takes about 10 to 20 ms longer (Sheet to Month 61 against 50 ms, next month 38 against 22 ms, in a container). One container query on the grid, not one on each day, which had doubled that.
+- Guard: `test/month-small-card-browser.js`. No function, table or live setting changed. Undo: revert the merge.

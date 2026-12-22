@@ -360,10 +360,10 @@
 
         /* ── Content Calendar module ──────────────────────────────────────── */
         .cal-view { position: relative; padding: 8px 16px 32px;
-            --cal-card-w: 320px; --cal-thumb-h: 240px; --cal-month-w: 146px; --cal-week-h: 224px; }
-        .cal-view[data-zoom="xs"] { --cal-card-w: 212px; --cal-thumb-h: 132px; --cal-month-w: 116px; --cal-week-h: 172px; }
-        .cal-view[data-zoom="s"] { --cal-card-w: 268px; --cal-thumb-h: 178px; --cal-month-w: 116px;  --cal-week-h: 172px; }
-        .cal-view[data-zoom="l"] { --cal-card-w: 420px; --cal-thumb-h: 340px; --cal-month-w: 184px; --cal-week-h: 320px; }
+            --cal-card-w: 320px; --cal-thumb-h: 240px; --cal-week-h: 224px; }
+        .cal-view[data-zoom="xs"] { --cal-card-w: 212px; --cal-thumb-h: 132px; --cal-week-h: 172px; }
+        .cal-view[data-zoom="s"] { --cal-card-w: 268px; --cal-thumb-h: 178px;  --cal-week-h: 172px; }
+        .cal-view[data-zoom="l"] { --cal-card-w: 420px; --cal-thumb-h: 340px; --cal-week-h: 320px; }
         .cal-zoom { display: inline-flex; align-items: center; gap: 2px; background: var(--bg); border-radius: 7px; padding: 3px 6px; }
         .cal-zoom .cal-zoom-ico { width: 14px; height: 14px; color: var(--text-muted); margin: 0 3px; }
         .cal-zoom button { width: 26px; height: 26px; border-radius: 6px; border: 0; background: transparent; cursor: pointer; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
@@ -1251,17 +1251,17 @@
            sides + bottom. The overlay sits on top of every card child,
            shares the card's border-radius, and so the dark frame traces
            the full rounded shape including the top. */
-        :is(.cal-card, .cal-save-frame).is-saving::after, :is(.cal-card, .cal-save-frame).is-error::after { content: ''; position: absolute; inset: 0;
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-saving::after, :is(.cal-card, .cal-tile, .cal-save-frame).is-error::after { content: ''; position: absolute; inset: 0;
             border: 1.5px solid currentColor; border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; }
-        :is(.cal-card, .cal-save-frame).is-saving::after { color: var(--text-primary); }
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-saving::after { color: var(--text-primary); }
         /* Saving reads as a thin line running round the card's edge (owner, 7 Dec: the small
            spinning circle was too subtle). A 2px ring cut out of the overlay by a mask, with a
            bright stretch that travels round it over a faint full track; no layout change, so
            the card keeps its height. The circle stays for Saved (green check) and errors.
-           The video window has the same line round it (.cal-save-frame, put on by 198). */
+           The video window has the same line round it (.cal-save-frame, put on by 198), and the small card of Month and Week. */
         @property --sv-save-sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
         @keyframes sv-save-sweep { to { --sv-save-sweep: 360deg; } }
-        :is(.cal-card, .cal-save-frame).is-saving::after { border: 0; padding: 2px;
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-saving::after { border: 0; padding: 2px;
             background: conic-gradient(from var(--sv-save-sweep), transparent 0deg 210deg, currentColor 345deg, transparent 346deg),
                 linear-gradient(var(--border), var(--border));
             -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0); -webkit-mask-composite: xor;
@@ -1271,15 +1271,16 @@
         /* Saved: the whole line turns green for a moment, then fades. Error ("Save failed · Retry"):
            the whole line stays red, the same 2px, until the save is retried. */
         @keyframes sv-save-landed { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
-        :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
             border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; animation: sv-save-landed 1.6s ease forwards; }
-        :is(.cal-card, .cal-save-frame).is-error::after { border-width: 2px; }
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-error::after { border-width: 2px; }
         @media (prefers-reduced-motion: reduce) {
-            :is(.cal-card, .cal-save-frame).is-saving::after { animation: none; background: currentColor; }
-            :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
+            :is(.cal-card, .cal-tile, .cal-save-frame).is-saving::after { animation: none; background: currentColor; }
+            :is(.cal-card, .cal-tile, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
         }
-        :is(.cal-card, .cal-save-frame).is-error::after  { color: var(--dn); }
+        :is(.cal-card, .cal-tile, .cal-save-frame).is-error::after  { color: var(--dn); }
         .cal-save-frame:is(.is-saving, .is-saved, .is-error)::after { border-radius: inherit; z-index: 30; }
+        .cal-tile:is(.is-saving, .is-saved, .is-error)::after { border-radius: inherit; }
         :is(.cal-notes-shell, .cal-comments-modal).cal-save-frame { position: relative; }
         .cal-card.is-error { border-color: var(--dn); }
         /* Close-button × glyphs across the app are now SVG crosses instead of
@@ -1383,8 +1384,8 @@
         .cal-card-color-pick.is-clear::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: var(--text-secondary); transform: translateY(-50%) rotate(-45deg); }
         /* Month/week pills get a small color dot in the bottom-right
            corner so a batch reads at a glance without changing the pill's
-           shape. (Earlier rev used a left stripe — replaced because it
-           visually competed with the borders / posted ring.) */
+           shape. (Earlier rev used a left stripe, replaced because it
+           visually competed with the borders.) */
         .cal-month-pill[data-color], .cal-week-card[data-color] { position: relative; }
         .cal-month-pill[data-color]::before,
         .cal-week-card[data-color]::before {
@@ -3071,14 +3072,13 @@
         .cal-month-heads { position: sticky; top: 60px; z-index: 39; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--bg); }
         html.boot-client .cal-month-heads { top: 0; }
         .cal-month-head { padding: 0 9px 7px; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
-        /* An empty day is as tall as a day holding one tile (padding 12 + date row 22 + gap 4 + the tile: its square
-           thumbnail, var(--cal-month-w), plus 22 for its name, state and border), and never under 196, so the loading
+        /* An empty day is as tall as a day holding one small card (padding 12 + date row 22 + gap 4 + the card, whose
+           picture is at most 84 wide and 9:16, so 150 with its border), so the loading
            skeleton (the same grid with no posts) has the loaded rows' height and posts land without moving the weeks
            below (OPEN_REPAIRS 629; test/calendar-month-week-skeleton-shape-browser.js). The date row keeps 22 on every
            day, the height of today's circled date, so today's week is no taller than another. The columns are
-           minmax(0, 1fr): at the largest card size a tile is wider than a day at 1440, and a plain 1fr column grew to
-           hold it, so the loaded grid was wider than its skeleton; the tile (max-width 100%) now shrinks to its day. */
-        .cal-month-cell { background: var(--white); min-height: max(196px, calc(60px + var(--cal-month-w, 112px))); padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; transition: background 0.12s; }
+           minmax(0, 1fr), so a day never grows to hold what is in it. */
+        .cal-month-cell { background: var(--white); min-height: 190px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; transition: background 0.12s; }
         .cal-month-cell:hover { background: var(--sv-bg-fafaf9); }
         .cal-month-cell.out { background: var(--sv-bg-fafafa); }
         .cal-month-cell.out .cal-month-num { color: var(--sv-fg-c5c5c2); }
@@ -3090,8 +3090,6 @@
         /* The row above names the weekday, so in the grid only a screen reader hears it with each date. A phone lists the days and shows it. */
         @media (min-width: 768px) { .cal-month-dow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
         .cal-month-num { font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); }
-        .cal-month-pill { position: relative; display: flex; flex-direction: column; align-items: stretch; background: var(--white); border: 1px solid var(--border); border-radius: 8px; padding: 0; font-family: inherit; cursor: pointer; text-align: left; width: var(--cal-month-w, 112px); max-width: 100%; overflow: hidden; transition: border-color 0.12s, box-shadow 0.12s; }
-        .cal-month-pill[draggable="true"] { cursor: grab; }
         .cal-day-drop { outline: 2px dashed var(--text-primary); outline-offset: -3px; background: var(--sv-bg-f0f0ee) !important; }
         .cal-move-grip { position: absolute; top: 4px; left: 4px; z-index: 3; width: 18px; height: 18px; border-radius: 5px;
             background: var(--sv-bg-rgba-255-255-255-0_94); box-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_2); color: var(--text-muted);
@@ -3099,7 +3097,6 @@
         .cal-month-pill:hover .cal-move-grip, .cal-week-card:hover .cal-move-grip { opacity: 1; }
         .cal-move-grip svg { width: 11px; height: 11px; display: block; }
         .cal-card-dragging { opacity: 0.4; }
-        .cal-month-pill:hover { border-color: var(--sv-border-888); box-shadow: 0 3px 10px var(--sv-shadow-rgba-0-0-0-0_09); }
         /* Placeholders (planned content slots), Month and Week. Dashed so they never read as a real post. */
         .cal-ph { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1.5px dashed var(--sv-border-888); border-radius: 9px; background: var(--sv-bg-fafaf9); text-align: left; min-width: 0; }
         .cal-ph.is-editable { cursor: pointer; }
@@ -3126,13 +3123,6 @@
         .cal-ph-actions button { font: inherit; font-size: 0.74rem; font-weight: 700; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); cursor: pointer; }
         .cal-ph-actions .cal-ph-save { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .cal-ph-actions .cal-ph-del { color: var(--sv-fg-b91c1c); }
-        .cal-month-pill-thumb { width: 100%; aspect-ratio: 1 / 1; background: var(--sv-bg-f4f4f2); display: flex; align-items: center; justify-content: center; color: var(--text-muted); overflow: hidden; }
-        .cal-month-pill-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .cal-month-pill-thumb svg { width: 20px; height: 20px; }
-        .cal-month-pill-meta { padding: 4px 6px 5px; display: flex; flex-direction: column; gap: 3px; }
-        .cal-month-pill-name { font-size: 0.63rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
-        .cal-month-pill-meta .cal-status { font-size: 0.54rem; padding: 2px 7px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
-        .cal-month-pill.is-posted { border-color: var(--sv-border-15803d); box-shadow: 0 0 0 1px var(--sv-shadow-15803d); }
         /* Review tab — client-facing 3-panel approval queue. Reuses .kcard-*. */
         .cal-review-wrap { padding: 18px 12px 60px; max-width: 1100px; margin: 0 auto; }
         .cal-review-list { display: flex; flex-direction: column; gap: 14px; }
@@ -3384,14 +3374,6 @@
             background: var(--sv-bg-dcfce7); color: var(--sv-fg-166534);
             font-size: 0.62rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
         .cal-review-resolved-pill svg { width: 9px; height: 9px; }
-        .cal-month-pill[data-tweak-comp]::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-style: solid; border-width: 0 8px 8px 0; pointer-events: none; }
-        .cal-month-pill[data-tweak-comp="video"]::after   { border-color: transparent var(--sv-border-06b6d4) transparent transparent; }
-        .cal-month-pill[data-tweak-comp="graphic"]::after { border-color: transparent var(--sv-border-d946ef) transparent transparent; }
-        .cal-month-pill[data-tweak-comp="caption"]::after { border-color: transparent var(--sv-border-f59e0b) transparent transparent; }
-        .cal-week-card[data-tweak-comp]::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-style: solid; border-width: 0 10px 10px 0; pointer-events: none; }
-        .cal-week-card[data-tweak-comp="video"]::after   { border-color: transparent var(--sv-border-06b6d4) transparent transparent; }
-        .cal-week-card[data-tweak-comp="graphic"]::after { border-color: transparent var(--sv-border-d946ef) transparent transparent; }
-        .cal-week-card[data-tweak-comp="caption"]::after { border-color: transparent var(--sv-border-f59e0b) transparent transparent; }
         .cal-unscheduled, .cal-notyet { margin-top: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
         .cal-unscheduled.cal-unscheduled-top, .cal-notyet.cal-unscheduled-top { margin-top: 0; margin-bottom: 14px; }
         .cal-notyet-h { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
@@ -3417,16 +3399,12 @@
         .cal-trials-h span { margin-left: 4px; font-weight: 600; color: var(--text-muted); }
         .cal-trials-sub { margin: 2px 0 12px; font-size: 0.8rem; color: var(--text-secondary); }
         #calView .cal-trials .cal-today-btn { flex: none; border-radius: 10px; }
-        #calView .cal-trials-list .cal-month-pill .cal-status, html.boot-client #calView :is(.cal-month-pill, .cal-week-card) .cal-status { border-radius: 4px; }
-        .cal-trials-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-        @media (max-width: 767px) {
-            .cal-trials-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-            .cal-trials-list .cal-month-pill-meta .cal-status, .cal-notyet-list .cal-month-pill-meta .cal-status { padding: 2px 5px; letter-spacing: 0; }
-        }
+        .cal-trials-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+        @media (max-width: 767px) { .cal-trials-list { grid-template-columns: minmax(0, 1fr); } }
         .cal-unscheduled-list, .cal-notyet-list { display: flex; flex-wrap: wrap; gap: 6px; }
         /* Unscheduled is one row, however many posts it holds. A sideways swipe that reaches its end stays in it. */
         .cal-unscheduled-list { flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; }
-        .cal-unscheduled-list > * { flex: none; }
+        .cal-unscheduled-list > *, .cal-notyet-list > * { flex: none; }
 
         /* Week */
         .cal-week-wrap { padding: 4px 0; }
@@ -3436,12 +3414,12 @@
            columns) fully visible while hiding the horizontal overflow. */
         .cal-week-viewport { overflow-x: clip; }
         .cal-week-grid { display: flex; flex-wrap: nowrap; gap: 8px; will-change: transform; }
-        /* min-height holds one full card (thumb + 2-line title + badge) plus
+        /* min-height holds one full card (picture, 2-line name, three status bars, notes) plus
            the day header, so empty/sparse days reserve the same height as a
            day with a post and the strip never collapses as weeks slide by.
            Tied to --cal-week-h so it scales with the zoom level. Flex stretch
            then keeps every column in the strip the same height. */
-        .cal-week-col { flex: 0 0 var(--cal-week-colw, 200px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; min-height: calc(var(--cal-week-h, 320px) + 160px); display: flex; flex-direction: column; overflow: hidden; }
+        .cal-week-col { flex: 0 0 var(--cal-week-colw, 200px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; min-height: calc(min(var(--cal-week-h, 224px), 240px) + 252px); display: flex; flex-direction: column; overflow: hidden; }
         .cal-week-col.today { border-color: var(--sv-border-4f46e5); }
         /* The last 23px hold the day's label, in every day, so a label that arrives late moves nothing. */
         .cal-week-head { padding: 10px 12px 33px; border-bottom: 1px solid var(--border); background: var(--bg); }
@@ -3450,20 +3428,133 @@
         .cal-week-num { font-size: 1.1rem; font-weight: 800; color: var(--text-primary); margin-top: 2px; }
         .cal-week-col.today .cal-week-day, .cal-week-col.today .cal-week-num { color: var(--sv-fg-4f46e5); }
         .cal-week-stack { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-        .cal-week-card { display: flex; flex-direction: column; align-items: stretch; padding: 0; background: var(--white); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; text-align: left; font-family: inherit; overflow: hidden; transition: border-color 0.12s, box-shadow 0.12s; }
-        .cal-week-card:hover { border-color: var(--sv-border-888); box-shadow: 0 3px 12px var(--sv-shadow-rgba-0-0-0-0_10); }
-        .cal-week-card { position: relative; }
-        .cal-week-card.is-posted { border-color: var(--sv-border-15803d); box-shadow: 0 0 0 1px var(--sv-shadow-15803d); }
-        .cal-week-card[draggable="true"] { cursor: grab; }
-        .cal-week-card-thumb { width: 100%; height: var(--cal-week-h, 320px); flex-shrink: 0; background: var(--sv-bg-f4f4f2); display: flex; align-items: center; justify-content: center; color: var(--text-muted); overflow: hidden; }
-        .cal-week-card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .cal-week-card-thumb svg { width: 30px; height: 30px; }
-        .cal-week-card-body { padding: 8px 10px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-        .cal-week-card-body .cal-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
-        /* Clamp to two lines with a reserved two-line min-height so a card's
-           height never shifts with title length as days slide into view. */
-        .cal-week-card-name { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); line-height: 1.3;
-            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+
+        /* THE SMALL CARD of Month, Week, the undated rows and Trials (180 _calMonthPillHtml): the picture with the name, the
+           status bars and the notes sign beside it. In Week it stands up. */
+        #calView .cal-tile { position: relative; contain: layout style; display: flex; align-items: stretch; box-sizing: border-box; width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 7px; background: var(--white); color: var(--text-primary); text-align: left; cursor: pointer; transition: border-color 0.12s; }
+        #calView .cal-tile[draggable="true"] { cursor: grab; }
+        #calView .cal-tile:hover { border-color: var(--sv-border-888); }
+        .cal-tile-pic { position: relative; flex: 0 0 min(45%, 84px); align-self: flex-start; min-height: 100%; aspect-ratio: 9 / 16; overflow: hidden; }
+        .cal-tile-pic > :is(.cal-month-pill-thumb, .cal-week-card-thumb) { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--sv-bg-f4f4f2); color: var(--text-muted); }
+        /* The whole picture always fits, headline included. One of another shape (a carousel) stands on the card's own ground. */
+        .cal-tile-pic > :is(.cal-month-pill-thumb, .cal-week-card-thumb) img { display: block; width: 100%; height: 100%; object-fit: contain; }
+        .cal-tile-pic > .cal-month-pill-thumb:has(> img) { background: none; }
+        .cal-tile-pic .cal-month-pill-thumb > svg { width: 20px; height: 20px; }
+        .cal-tile-pic .cal-week-card-thumb > svg { width: 30px; height: 30px; }
+        .cal-tile-pic .sv-pm-badge { box-sizing: border-box; max-width: calc(100% - 8px); left: 4px; bottom: 4px; }
+        .cal-tile-lock { position: absolute; left: 0; right: 0; bottom: 8px; z-index: 3; text-align: center; font-size: 0.62rem; font-weight: 700; color: var(--text-secondary); }
+        .cal-tile-side { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 7px 6px 4px 7px; }
+        #calView .cal-tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: none; overflow: hidden; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.25; text-align: left; overflow-wrap: anywhere; cursor: inherit; }
+        #calView .cal-tile :is(.cal-tile-name, .cal-tile-notes, .cal-fld-substatus-trigger, .cal-title-status-sq):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 5px; }
+        .cal-tile-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+        #calView .cal-tile .cal-fld-substatus-wrap { border-radius: 5px; }
+        #calView .cal-tile .cal-fld-substatus-trigger { justify-content: flex-start; gap: 4px; height: 20px; min-height: 0; padding: 0 5px; border: 0; border-radius: 5px; font-size: 0.64rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
+        #calView .cal-tile .cal-tile-all { display: block; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+        #calView .cal-tile .cal-fld-substatus-label { flex: 1 1 0; font: inherit; letter-spacing: 0; text-align: left; text-transform: none; }
+        /* The part is its picture (play, photo, lines of text), and its name where there is room for it: Week and a wide day. */
+        #calView .cal-tile .cal-fld-substatus-comp { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); font: inherit; font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
+        #calView .cal-tile .cal-fld-substatus-dot { width: 11px; height: 11px; flex: none; border-radius: 0; box-shadow: none; background: currentColor !important; -webkit-mask: var(--cal-part) center / contain no-repeat; mask: var(--cal-part) center / contain no-repeat; }
+        .cal-tile .cal-comp-video { --cal-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.4v11.2L13.2 8z'/%3E%3C/svg%3E"); }
+        .cal-tile .cal-comp-graphic { --cal-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='1.8' y='2.8' width='12.4' height='10.4' rx='1.6'/%3E%3Cpath d='M2.5 12l3.7-4 2.8 2.8 1.8-1.7 2.8 2.9'/%3E%3C/svg%3E"); }
+        .cal-tile .cal-comp-caption { --cal-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M2.5 4h11M2.5 8h11M2.5 12h6.5'/%3E%3C/svg%3E"); }
+        /* The YouTube title keeps the Sheet's coloured square, before the name. It never makes the card taller. */
+        #calView .cal-tile-title { position: absolute; top: 9px; left: 7px; width: 11px; height: 11px; border-radius: 3px; }
+        #calView .cal-tile-title::after { content: ''; position: absolute; inset: -6px; }
+        #calView .cal-tile-name:has(+ .cal-tile-bars > .cal-tile-title) { text-indent: 16px; }
+        #calView .cal-tile.cal-tile .cal-status { align-self: flex-start; box-sizing: border-box; max-width: 100%; overflow: hidden; padding: 3px 6px; border-radius: 5px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+        .cal-tile .trl-mk { flex-wrap: wrap; margin: 0; }
+        .cal-tile .trl-only-tag { align-self: flex-start; }
+        .cal-tile-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin-top: auto; min-height: 20px; }
+        .cal-tile-notes { display: inline-flex; align-items: center; gap: 4px; height: 20px; margin-left: -5px; padding: 0 5px; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.68rem; font-weight: 700; cursor: pointer; opacity: 0; }
+        .cal-tile-notes svg { width: 13px; height: 13px; }
+        .cal-tile:hover .cal-tile-notes, .cal-tile-notes:is(:focus-visible, .is-on) { opacity: 1; }
+        .cal-tile-notes.is-on { color: var(--sv-fg-c2410c); }
+        .cal-tile.is-error .cal-tile-notes:not(.is-on) { display: none; }   /* its line starts at the left */
+        .cal-tile-notes:hover { background: var(--sv-bg-f4f4f2); }
+        #calView .cal-tile .cal-card-saving { font-size: 0.62rem; letter-spacing: 0; line-height: 1.2; text-align: left; text-transform: none; }
+        /* The Sheet's play button (fragment 187), smaller. */
+        html .cal-tile-pic .cal-thumb-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; background: var(--sv-fg-fff); color: var(--sv-bg-000); box-shadow: 0 0 0 1px var(--sv-shadow-rgba-0-0-0-0_12), 0 2px 8px var(--sv-shadow-rgba-0-0-0-0_30); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+        html .cal-tile-pic .cal-thumb-play svg { width: 12px; height: 12px; margin-left: 1px; }
+        html .cal-tile-pic .cal-thumb-play[hidden] { display: none; }
+        html .cal-tile-pic:hover .cal-thumb-play, html .cal-tile-pic .cal-thumb-play:focus-visible { opacity: 1; }
+        html .cal-tile-pic .cal-thumb-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        .cal-tile-pic .cal-thumb-play.is-sign { pointer-events: none; }
+        @media (hover: none) { html .cal-tile-pic .cal-thumb-play, .cal-tile-notes { opacity: 1; } }
+        /* Week: the card stands up, the picture on the Sheet's media ground, with room for the name of every part. */
+        #calView .cal-week-card { flex-direction: column; }
+        .cal-week-card > .cal-tile-pic { flex: none; align-self: auto; min-height: 0; aspect-ratio: auto; height: min(var(--cal-week-h, 224px), 240px); background: var(--media-tub-bg); }
+        .cal-week-card .cal-week-card-thumb:has(> img) { box-sizing: border-box; padding: 8px; background: none; }
+        .cal-week-card .cal-week-card-thumb > img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 7px; box-shadow: 0 6px 16px var(--sv-shadow-rgba-0-0-0-0_20); }
+        .cal-week-card > .cal-tile-side { flex: none; gap: 7px; padding: 9px 10px 6px; }
+        #calView .cal-week-card .cal-tile-name { align-content: start; min-height: 2.5em; font-size: 0.8rem; }
+        #calView .cal-week-card .cal-tile-title { top: 11px; left: 10px; }
+        #calView .cal-week-card .cal-fld-substatus-trigger { height: 22px; font-size: 0.7rem; }
+        #calView .cal-week-card .cal-fld-substatus-comp { position: static; width: auto; height: auto; flex: 1 1 auto; min-width: 0; clip-path: none; text-overflow: ellipsis; }
+        #calView .cal-week-card .cal-fld-substatus-label { flex: none; }
+        /* Month: the width of the grid decides (a card is a seventh of it, less 17px). A wide day names the parts; a narrow one
+           stands the card up. One container for the grid: one for each day doubled the time a month takes to draw. */
+        @media (min-width: 768px) {
+            #calView .cal-month-grid { container: month / inline-size; }
+            @container month (min-width: 1687px) {
+                #calView .cal-month-pill .cal-fld-substatus-comp { position: static; width: auto; height: auto; flex: 1 1 auto; min-width: 0; clip-path: none; text-overflow: ellipsis; }
+                #calView .cal-month-pill .cal-fld-substatus-label { flex: none; }
+            }
+            @container month (max-width: 1407px) {
+                #calView .cal-tile-side { gap: 5px; padding: 6px 5px 3px 6px; }
+                #calView .cal-tile .cal-fld-substatus-trigger { gap: 2px; padding: 0 3px; font-size: 0.62rem; }
+                #calView .cal-tile .cal-fld-substatus-dot { width: 10px; height: 10px; }
+                #calView .cal-tile.cal-tile .cal-status { padding: 3px 4px; font-size: 0.62rem; }
+                html.boot-client #calView .cal-month-pill > .cal-tile-pic { flex-basis: 38%; }   /* a client's label is longer */
+            }
+            @container month (max-width: 1141px) {
+                #calView .cal-month-pill.cal-tile > .cal-tile-pic, html.boot-client #calView .cal-month-pill.cal-tile > .cal-tile-pic { flex-basis: 34%; }
+                #calView .cal-tile.cal-tile .cal-status { padding: 3px 2px; font-size: 0.6rem; }
+                .cal-month-pill .cal-tile-lock { font-size: 0.52rem; }
+                #calView .cal-month-pill .cal-month-pill-thumb > img { object-position: top; }
+                .cal-month-pill .sv-pm-badge { left: 2px; max-width: calc(100% - 4px); padding: 0 3px; letter-spacing: 0; }
+                .cal-month-pill .sv-pm-badge svg { display: none; }
+            }
+            @container month (max-width: 1001px) {
+                #calView .cal-month-pill { flex-direction: column; }
+                #calView .cal-month-pill.cal-tile > .cal-tile-pic.cal-tile-pic { flex: none; align-self: auto; min-height: 0; height: 104px; aspect-ratio: auto; }
+                #calView .cal-month-pill > .cal-tile-side { flex: none; }
+            }
+            @container month (max-width: 749px) { #calView .cal-tile .cal-fld-substatus-trigger { gap: 1px; padding: 0 2px; font-size: 0.56rem; } }
+            #calView :is(.cal-unscheduled-list, .cal-notyet-list) > .cal-tile { width: 176px; }
+        }
+        /* A phone lists the days, so the card is a low row: the picture plays the video and the rest opens the post. The bars
+           only show, and a part that is approved is only its sign, so the parts that wait on someone get its room. */
+        @media (max-width: 767px) {
+            #calView .cal-tile.cal-tile { flex-direction: row; align-items: center; min-height: 64px; border-radius: 12px; }
+            #calView .cal-tile .cal-tile-pic.cal-tile-pic { flex: 0 0 64px; align-self: center; width: 64px; height: 64px; min-height: 0; aspect-ratio: auto; background: none; }
+            #calView .cal-tile .cal-tile-pic > :is(.cal-month-pill-thumb, .cal-week-card-thumb) { padding: 0; }
+            #calView .cal-tile .cal-tile-pic > :is(.cal-month-pill-thumb, .cal-week-card-thumb) > img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; object-position: 50% 30%; border-radius: 0; box-shadow: none; }
+            #calView .cal-tile .cal-tile-side { flex: 1 1 0; flex-flow: row wrap; align-items: center; gap: 0 8px; padding: 0 10px 7px 11px; }
+            /* 44 high to a finger, one line to the eye. */
+            #calView .cal-tile .cal-tile-name.cal-tile-name { display: block; flex: 1 1 0; height: 44px; min-height: 0; margin: -8px 0; min-width: 0 !important; font-size: 0.88rem; line-height: 44px; text-overflow: ellipsis; white-space: nowrap; }
+            #calView .cal-tile .cal-tile-foot { order: 1; margin: 0; min-height: 0; }
+            #calView .cal-tile .cal-tile-notes { min-width: 0 !important; min-height: 0 !important; height: 18px; margin: 0; padding: 0; pointer-events: none; }
+            #calView .cal-tile .cal-tile-notes:not(.is-on) { display: none; }
+            #calView .cal-tile .cal-tile-bars { order: 2; flex: 0 0 100%; flex-direction: row; gap: 4px; pointer-events: none; }
+            #calView .cal-tile .cal-tile-bars > .cal-fld-substatus-wrap { flex: 1 1 auto; min-width: 0; }
+            #calView .cal-tile.cal-tile .cal-fld-substatus-trigger { width: 100%; min-width: 0 !important; height: 20px; min-height: 0 !important; padding: 0 5px; border: 0; border-radius: 5px; font-size: 0.66rem; }
+            #calView .cal-tile.cal-tile .cal-fld-substatus-label { flex: 1 1 0; font-size: inherit; text-align: left; }
+            #calView .cal-tile.cal-tile .cal-fld-substatus-comp { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+            #calView .cal-tile.cal-tile .cal-tile-all { width: auto; min-width: 84px !important; }
+            #calView .cal-tile .cal-fld-substatus-wrap:has(> .cal-fld-status-approved) { flex: 0 0 26px; }
+            #calView .cal-tile .cal-fld-status-approved > .cal-fld-substatus-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+            #calView .cal-tile.cal-tile .cal-fld-substatus-wrap > .cal-fld-status-approved { justify-content: center; padding: 0; }
+            #calView .cal-tile.cal-tile .cal-tile-title { position: static; flex: 0 0 20px; width: 20px; height: 20px; min-width: 0 !important; min-height: 0 !important; border-radius: 5px; }
+            #calView .cal-tile .cal-tile-name.cal-tile-name { text-indent: 0; }
+            /* The whole picture plays; what shows is the small square in its middle. */
+            html #calView .cal-tile .cal-tile-pic .cal-thumb-play { inset: 0; width: 64px; height: 64px; transform: none; border-radius: 0; background: none; box-shadow: none; opacity: 1; }
+            html #calView .cal-tile .cal-tile-pic .cal-thumb-play svg { box-sizing: border-box; width: 24px; height: 24px; margin: 0; padding: 7px 7px 7px 8px; border-radius: 6px; background: var(--sv-fg-fff); box-shadow: 0 0 0 1px var(--sv-shadow-rgba-0-0-0-0_12), 0 2px 8px var(--sv-shadow-rgba-0-0-0-0_30); }
+            #calView .cal-tile .cal-tile-lock { bottom: 4px; font-size: 0.55rem; }
+            #calView .cal-tile .cal-move-grip { display: none; }
+            #calView :is(.cal-unscheduled, .cal-notyet).is-open :is(.cal-unscheduled-list, .cal-notyet-list) { flex-flow: column nowrap; gap: 8px; overflow: visible; }
+        }
+
+        @media (max-width: 374px) { #calView .cal-tile.cal-tile .cal-fld-substatus-trigger { gap: 2px; padding: 0 3px; font-size: 0.59rem; } }
 
         /* Opening a busy Month scrolls straight to today. Keep both rows
            in reach at their normal positions below the fixed site header.
@@ -3492,14 +3583,10 @@
             }
         }
 
-        /* In the desktop date grids the entire cover has to fit the
-           existing tile, including headlines at the sides and top. */
         @media (min-width: 1120px) {
-            #calView :is(.cal-month-pill-thumb, .cal-week-card-thumb) img { object-fit: contain; }
             #calView :is(.cal-month-cell.out .cal-month-num,
                 .cal-week-col:not(.today) .cal-week-day, .cal-notyet-h) { color: var(--text-secondary); }
-            #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-month-pill,
-                .cal-week-card, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
+            #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
         }
 
         /* A post opened from Month, Week or Trials (190 openCalPreview): the Sheet's own card in a window. The card keeps
@@ -5580,9 +5667,7 @@
             html.boot-client .cal-tab-view .cal-notyet { padding: 12px 0 12px 14px; border-radius: 14px; }
             html.boot-client .cal-tab-view .cal-notyet-h { padding-right: 14px; }
             html.boot-client .cal-tab-view .cal-unscheduled-list,
-            html.boot-client .cal-tab-view .cal-notyet-list { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 2px 14px 4px 0; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-            html.boot-client .cal-tab-view .cal-unscheduled-list .cal-month-pill,
-            html.boot-client .cal-tab-view .cal-notyet-list .cal-month-pill { flex: 0 0 104px; scroll-snap-align: start; }
+            html.boot-client .cal-tab-view .cal-notyet-list { padding: 2px 14px 4px 0; }
 
             /* Month: agenda. The weekday header row and every day without a
                post fold away; each remaining day is a row with a date badge
@@ -5611,19 +5696,6 @@
             html.boot-client .cal-tab-view .cal-month-num { font-size: 1.35rem; font-weight: 800; line-height: 1; color: var(--text-primary); }
             html.boot-client .cal-tab-view .cal-month-cell.today .cal-month-num { width: 36px; height: 36px; font-size: 1.05rem; }
 
-            /* A post: thumbnail beside its title and status, one tap target. */
-            html.boot-client .cal-tab-view .cal-month-cell .cal-month-pill,
-            html.boot-client .cal-tab-view .cal-week-card { width: 100%; flex-direction: row; align-items: center; min-height: 64px; border-radius: 12px; overflow: hidden; text-align: left; }
-            html.boot-client .cal-tab-view .cal-month-cell .cal-month-pill-thumb,
-            html.boot-client .cal-tab-view .cal-week-card-thumb { width: 64px; height: 64px; flex: 0 0 64px; aspect-ratio: auto; }
-            html.boot-client .cal-tab-view .cal-month-cell .cal-month-pill-meta,
-            html.boot-client .cal-tab-view .cal-week-card-body { flex: 1 1 auto; min-width: 0; padding: 8px 12px; gap: 5px; }
-            html.boot-client .cal-tab-view .cal-month-cell .cal-month-pill-name,
-            html.boot-client .cal-tab-view .cal-week-card-name { font-size: 0.9rem; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-            html.boot-client .cal-tab-view .cal-month-cell .cal-month-pill-meta .cal-status { font-size: 0.62rem; }
-            html.boot-client .cal-tab-view .cal-month-pill .cal-move-grip,
-            html.boot-client .cal-tab-view .cal-week-card .cal-move-grip { display: none; }
-
             /* Week: the 7 visible days as a vertical list. The desktop strip
                is 21 columns slid by an inline transform; on a phone only the
                middle 7 show, stacked, with no slide. */
@@ -5637,7 +5709,6 @@
             html.boot-client .cal-tab-view .cal-week-num { font-size: 1.35rem; line-height: 1; }
             html.boot-client .cal-tab-view .cal-week-stack { padding: 0; gap: 8px; min-width: 0; justify-content: center; }
             html.boot-client .cal-tab-view .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
-            html.boot-client .cal-tab-view .cal-week-card { width: 100%; }
         }
         /* CLIENT-PHONE:END */
         /* Pocket Expanded client Samples and Analytics. Desktop has no new
@@ -5962,10 +6033,6 @@
             html.boot-client .cal-tab-view .cal-month-cell:not(.out):not(:has(.cal-month-pill)):not(:has(.cal-ph))::after { content: 'Nothing scheduled'; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
             html.boot-client .cal-tab-view .cal-week-col { border: 1px solid var(--border); border-radius: 17px; background: var(--white); }
             html.boot-client .cal-tab-view .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { color: var(--text-secondary); }
-            html.boot-client .cal-tab-view .cal-unscheduled-list,
-            html.boot-client .cal-tab-view .cal-notyet-list { flex-wrap: wrap; overflow-x: visible; }
-            html.boot-client .cal-tab-view .cal-unscheduled-list .cal-month-pill,
-            html.boot-client .cal-tab-view .cal-notyet-list .cal-month-pill { flex: 1 1 110px; max-width: 164px; min-height: 44px; }
             html.boot-client .cal-tab-view .cal-preview-overlay,
             html.boot-client .cal-tab-view .cal-comments-overlay { padding: 0; align-items: flex-end; }
             html.boot-client .cal-tab-view .cal-preview,
@@ -7690,24 +7757,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-month-num { font-size: 1.35rem; font-weight: 800; line-height: 1; color: var(--text-primary); }
             #calView[data-pocket-staff-phone] .cal-month-cell.today .cal-month-num { width: 36px; height: 36px; font-size: 1.05rem; }
 
-            /* A post: thumbnail beside its title and status, one tap target. */
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill,
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill,
-            #calView[data-pocket-staff-phone] .cal-week-card { width: 100%; flex-direction: row; align-items: center; min-height: 64px; border-radius: 12px; overflow: hidden; text-align: left; }
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-thumb,
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-thumb,
-            #calView[data-pocket-staff-phone] .cal-week-card-thumb { width: 64px; height: 64px; flex: 0 0 64px; aspect-ratio: auto; }
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-meta,
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-meta,
-            #calView[data-pocket-staff-phone] .cal-week-card-body { flex: 1 1 auto; min-width: 0; padding: 8px 12px; gap: 5px; }
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-name,
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-name,
-            #calView[data-pocket-staff-phone] .cal-week-card-name { font-size: 0.9rem; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-meta .cal-status,
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-meta .cal-status { font-size: 0.62rem; }
-            #calView[data-pocket-staff-phone] .cal-month-pill .cal-move-grip,
-            #calView[data-pocket-staff-phone] .cal-week-card .cal-move-grip { display: none; }
-
             /* Week: the 7 visible days as a vertical list. The desktop strip
                is 21 columns slid by an inline transform; on a phone only the
                middle 7 show, stacked, with no slide. */
@@ -7722,7 +7771,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-week-col.today .cal-week-num { color: var(--sv-fg-4f46e5); }
             #calView[data-pocket-staff-phone] .cal-week-stack { padding: 0; gap: 8px; min-width: 0; justify-content: center; }
             #calView[data-pocket-staff-phone] .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
-            #calView[data-pocket-staff-phone] .cal-week-card { width: 100%; }
         }
 
         @media (max-width: 767px) {

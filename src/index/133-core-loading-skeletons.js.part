@@ -211,7 +211,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // The Trials tab: its line of text, then a list of picture tiles under a heading.
     function _svCalendarTrialsSkeletonHtml(label) {
-        const tiles = n => Array.from({ length: n }, () => `<span class="cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-month-pill-thumb"></span><span class="cal-month-pill-meta"><span class="cal-month-pill-name">&nbsp;</span><span class="cal-status">&nbsp;</span></span></span>`).join('');
+        const tiles = n => Array.from({ length: n }, () => '<span class="cal-tile cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-tile-pic"><span class="cal-month-pill-thumb"></span></span><span class="cal-tile-side"><span class="cal-tile-name">&nbsp;</span><span class="cal-tile-bars"><span class="cal-tile-all">&nbsp;</span></span></span></span>').join('');
         return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
             <div class="cal-trials">
                 <div class="cal-trials-intro">${_svSkel('sv-skeleton-line', 'width:min(420px,90%);height:12px;')}</div>

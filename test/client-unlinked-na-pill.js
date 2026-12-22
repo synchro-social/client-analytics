@@ -192,8 +192,8 @@ ok((source.match(/_calCompStatusLabel\(post, c, shown\)/g) || []).length === 1
 ok((source.match(/_calCompStatusLabel\(p, c, shownStatus\)/g) || []).length === 1
   && (source.match(/_sxrStatusLabel\(shownStatus\)/g) || []).length === 1,
 'both full card renders (calendar and samples) set the pill LABEL from the substituted status');
-ok((source.match(/_calPillDisplayStatus/g) || []).length === 5,
-  'exactly one definition and four call sites — no render path bypasses the rule');
+ok((source.match(/_calPillDisplayStatus/g) || []).length === 6,
+  'exactly one definition and five call sites (the small Month card is the fifth) — no render path bypasses the rule');
 
 if (failures) {
   console.error(`\n${failures} client unlinked-N/A check(s) failed.`);
