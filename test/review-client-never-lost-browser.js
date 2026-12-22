@@ -21,7 +21,7 @@
  *   second   a second click that lands as the page moves to the next part does not approve that part;
  *   picked   an Approve on a part the client picked themselves counts, also right after the page moved by itself;
  *   phone    on a phone the next step tapped at any moment around the page's own move: that Approve counts, and a part
- *            picked while the page was about to move stays on show; a third quick press on Approve counts as well;
+ *            picked while the page was about to move stays on show; quick presses in a row that run over the page's own move approve nothing on the new part;
  *   own      an answer the page had to hold and send again is never announced as somebody else's, and after a refresh
  *            the page says at once that nothing is lost.
  * Every part fails on main. Run one part: --only=words
@@ -334,18 +334,31 @@ async function change(t, part, words) {
         const b = r.querySelector('#dec [data-ok="graphic"]'); if (b) b.click(); return !!b;
       }, ms);
       expect(got && await until(() => card(t).graphic_status === 'Approved', 6000), 'phone: Approve counts on a step tapped ' + ms + ' ms after the last approval (' + card(t).graphic_status + ')');
-    }, { width: 375, height: 667, isMobile: true, hasTouch: true });
+    }, { width: 375, height: 667 });
 
     await part('phone', async t => {
       await R(t, async r => { r.querySelector('#dec [data-ok="video"]').click(); await new Promise(done => setTimeout(done, 420)); r.querySelector('[data-step="caption"]').click(); });
       await sleep(1500);
       expect((await at(t)).part === 'caption', 'phone: the part they picked stays on show (' + (await at(t)).part + ')');
-      const press = n => R(t, (r, n) => { const b = r.querySelector('#dec [data-ok="caption"]'); if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: n })); }, n);
-      await press(2); await sleep(300);
-      expect(card(t).caption_status === 'Client Approval', 'phone: (control) the second click of a double click approves nothing');
-      await press(3);
-      expect(await until(() => card(t).caption_status === 'Approved', 6000), 'phone: the third press counts (' + card(t).caption_status + ')');
-    }, { width: 375, height: 667, isMobile: true, hasTouch: true });
+    }, { width: 375, height: 667 });
+
+    await part('phone', async t => {
+      // Seven presses in the same place, 0.3 s apart: the browser numbers them on as one run (detail 1 to 7).
+      const seen = await R(t, async r => {
+        const on = [];
+        for (let n = 1; n <= 7; n++) {
+          const b = r.querySelector('#dec [data-ok]'); on.push(b ? b.dataset.ok : '');
+          if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: n }));
+          await new Promise(done => setTimeout(done, 300));
+        }
+        return on;
+      });
+      await sleep(1000);
+      expect(seen.filter(k => k === 'graphic').length >= 3, 'phone: (control) the run of presses goes on over the new part (' + seen.join(' ') + ')');
+      expect(card(t).video_status === 'Approved' && card(t).graphic_status === 'Client Approval', 'phone: it approves nothing there (' + card(t).graphic_status + ')');
+      await inS(t.page, '#dec [data-ok="graphic"]').click();
+      expect(await until(() => card(t).graphic_status === 'Approved', 6000), 'phone: a press of its own approves it');
+    }, { width: 375, height: 667 });
 
     await part('own', async t => {
       const elsewhere = /another window|by your team/i;

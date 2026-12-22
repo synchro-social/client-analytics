@@ -4504,8 +4504,7 @@ ${RS_CORNERS}
         }));
         el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', e => {
             // A client's second click of a double click, or one that lands as the page moves to the next part by itself.
-            // The third and later clicks of somebody pressing on count again: the browser numbers those on for as long as they go.
-            if (R.mode === 'client' && (e.detail === 2 || Date.now() - (S.movedAt || 0) < RS_MOVED_MS)) return;
+            if (R.mode === 'client' && (e.detail > 1 || Date.now() - (S.movedAt || 0) < RS_MOVED_MS)) return;
             _rsCountPress('approve', b.dataset.ok);
             if (_rsHoldPress(cur(), b.dataset.ok)) return;
             _rsApprove(cur(), b.dataset.ok, R.mode === 'smm' ? 'kasper' : '');
