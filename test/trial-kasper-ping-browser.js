@@ -134,7 +134,8 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       await shot(page, 'p2-version-b', w);
       ok(V && V.pills.every((x) => x === 'In Progress') && V.btns.length === 0, `${label} P2: with Version B on screen (${V && V.pills.join(', ')}) no pill has the button`);
       let ask = await line(page);
-      ok(await ask.innerText() === 'Ping Kasper about Version A' && await ask.isEnabled(), `${label} P2: and the dropdown offers it, for the version that waits ("${await ask.innerText()}")`);
+      const asks = async () => (await ask.innerText()).trim();   // Safari ends a button's text with a line break
+      ok(await asks() === 'Ping Kasper about Version A' && await ask.isEnabled(), `${label} P2: and the dropdown offers it, for the version that waits ("${await asks()}")`);
       ok(V && !V.wide, `${label} P1-P2: the page does not scroll sideways`);
 
       // ── P4: the ping itself, from Version B's tab (the dropdown's line) ──
@@ -155,7 +156,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       ok(marks.length === 1 && M.sw.kasper_ping && M.sw.kasper_ping.keys.join() === 'A.video.0,A.thumbnail.0,A.caption.0', `${label} P4: the marker is kept by trial-reels, for what waited (${M.sw.kasper_ping && M.sw.kasper_ping.keys.join()})`);
       ok(!S.upserts.some((u) => u.post && 'kasper_urgent_pinged_at' in u.post) && !card.kasper_urgent_pinged_at, `${label} P4: nothing is written to the card's own marker columns`);
       ask = await line(page);
-      ok(await ask.innerText() === 'Kasper was pinged about Version A' && await ask.isDisabled(), `${label} P4: the dropdown says he was pinged ("${await ask.innerText()}")`);
+      ok(await asks() === 'Kasper was pinged about Version A' && await ask.isDisabled(), `${label} P4: the dropdown says he was pinged ("${await asks()}")`);
       await page.keyboard.press('Escape');
       await tab(page, 'A');
       V = await view(page);
