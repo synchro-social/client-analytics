@@ -1,5 +1,6 @@
 // edit-bot-wake: wakes the Claude edit bot once when a video card is assigned to it (AI editor lane, 5 Dec 2026),
 // and when a video card assigned to it moves to Tweaks Needed (17 Dec 2026, migration 20261217220000).
+// Since 22 Dec 2026 also when a video already assigned to it moves into To Do (migration 20261222220000), worded as a new card.
 // Called only by the database trigger zzz_edit_bot_wake (migration 20261205040000). Plain JavaScript, unit tested
 // (test/edit-bot-wake-logic.js).
 import { isOwnComment, lockLive } from "../higgsfield-mcp/editbot.mjs";

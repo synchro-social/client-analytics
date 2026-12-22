@@ -53,9 +53,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     const TDY_SAVED_V = 3;
     const TDY_RT_DEBOUNCE_MS = 1500;
     const TDY_OPEN = ['todo', 'in_progress', 'tweak', 'smm_approval'];
-    const TDY_PAST_EDIT = ['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
+    const TDY_PAST_EDIT = ['rocio_approval', 'video_review', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
     const TDY_PAST_SMM = ['alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
-    const TDY_STAGE = { todo: 0, in_progress: 0, tweak: 0, rocio_approval: 1, smm_approval: 1, alfred_review: 2, kasper_approval: 2, client_approval: 3 };
+    const TDY_STAGE = { todo: 0, in_progress: 0, tweak: 0, rocio_approval: 1, video_review: 1, smm_approval: 1, alfred_review: 2, kasper_approval: 2, client_approval: 3 };
     // no-hardcoded-colors: allow-start (client avatar dots, same hues as the design mockups)
     const TDY_PALETTE = ['#7c5cff', '#e1306c', '#0e9f8e', '#2f7de1', '#d98a12', '#5b6b82', '#c2410c', '#16a34a', '#9333ea', '#0891b2'];
     // no-hardcoded-colors: allow-end
@@ -359,7 +359,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
             // A trial card past the editor can hold a version that was sent back (_tdyTrialAsks). Approved and Scheduled
             // work piles up over the months: only what got there in the last 60 days is asked for.
-            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&origin=eq.calendar&or=(status.' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&origin=eq.calendar&or=(status.' + _tdyIn(['rocio_approval', 'video_review', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])
                 + ',and(status.' + _tdyIn(['approved', 'scheduled']) + ',status_at.gte.' + new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) + '))').catch(() => [])
         ]);
         const names = {};

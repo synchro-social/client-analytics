@@ -41,8 +41,8 @@ export const MAX_BRIEF = 8000;
 export const MAX_TITLE = 200;
 
 // Kept equal to DELIVERABLE_STATUSES in production-write/policy.mjs (a test pins them together).
-export const STATUSES = ["triage", "backlog", "todo", "in_progress", "smm_approval", "alfred_review", "rocio_approval", "kasper_approval", "client_approval", "tweak", "approved", "scheduled", "posted", "canceled", "duplicate"];
-const STATUS_LABEL = { triage: "Triage", backlog: "Backlog", todo: "To do", in_progress: "In progress", smm_approval: "SMM approval", alfred_review: "Alfred review", rocio_approval: "Rocio approval", kasper_approval: "Kasper approval", client_approval: "Client approval", tweak: "Tweaks needed", approved: "Approved", scheduled: "Scheduled", posted: "Posted", canceled: "Canceled", duplicate: "Duplicate" };
+export const STATUSES = ["triage", "backlog", "todo", "in_progress", "smm_approval", "alfred_review", "rocio_approval", "video_review", "kasper_approval", "client_approval", "tweak", "approved", "scheduled", "posted", "canceled", "duplicate"];
+const STATUS_LABEL = { triage: "Triage", backlog: "Backlog", todo: "To do", in_progress: "In progress", smm_approval: "SMM approval", alfred_review: "Alfred review", rocio_approval: "Rocio approval", video_review: "Video review", kasper_approval: "Kasper approval", client_approval: "Client approval", tweak: "Tweaks needed", approved: "Approved", scheduled: "Scheduled", posted: "Posted", canceled: "Canceled", duplicate: "Duplicate" };
 const STATUS_ALIAS = { tweaks: "tweak", tweaks_needed: "tweak", tweak_needed: "tweak", to_do: "todo", inprogress: "in_progress", cancelled: "canceled" };
 export const statusLabel = (s) => STATUS_LABEL[s] || clean(s) || "none";
 export function statusKey(raw) {

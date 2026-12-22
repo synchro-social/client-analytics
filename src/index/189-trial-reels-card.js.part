@@ -3226,7 +3226,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        colours, and the card's rule that a review status needs something to review. Admin and SMM keys only, the line
        the trial-reels function holds too (narrower than the card for creatives, by Sidney's ask). The function stores
        the word in the review's own columns and logs it as trial_status; the card's status is never written here. */
-    const TRL_STATUS_WORDS = CAL_STATUSES.slice(0, CAL_STATUSES.indexOf('Approved') + 1).filter(s => s !== 'N/A' && s !== 'Rocio Approval');
+    const TRL_STATUS_WORDS = CAL_STATUSES.slice(0, CAL_STATUSES.indexOf('Approved') + 1).filter(s => s !== 'N/A' && s !== 'Rocio Approval' && s !== 'Video Review');
     // Alfred looks at trial versions once the function says so on the card (its own switch); until then his step is not offered.
     const _trlStatusWords = shape => TRL_STATUS_WORDS.filter(s => s !== 'Alfred Review' || (!!shape && shape.alfred === true && shape.rules === 'v2'));
     const TRL_STATUS_REVIEW = ['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Approved'];

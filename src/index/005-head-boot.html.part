@@ -432,7 +432,7 @@
             var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
             // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
             // admin (a paint hint only; the tab itself waits for the check).
-            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || q.get('board') === 'rocio'; } catch (e) { return false; } };
+            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || q.get('board') === 'graphics' || q.get('board') === 'video'; } catch (e) { return false; } };
             var sxrOn = function () {
                 // Must mirror _sxrEnabled(): GA default-ON, ?sxr=0 / sticky
                 // opt-out off, storage failure = ON (F73).
@@ -490,8 +490,8 @@
                     if (ksub) de.setAttribute('data-boot-subtab', ksub);
                     // Kasper's page stands on its own (Sidney, 2026-12-15): no SyncView bar, a side panel to reach it
                     // (030 #svKRail), and on the Review Session one calm frame until the page is ready (030
-                    // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred board keeps the bar; Rocio's board gets this page too.
-                    if (!q.get('board') || q.get('board') === 'rocio') {   // Rocio's board gets the same rail and panel (Sidney, 17 Dec)
+                    // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred board keeps the bar; the graphics and video boards get this page too.
+                    if (!q.get('board') || q.get('board') === 'graphics' || q.get('board') === 'video') {   // the same rail and panel (Sidney, 17 Dec)
                         de.classList.add('sv-kpage');
                         if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
                     }
@@ -507,7 +507,7 @@
                 if (!de.classList.contains('sv-kboot')) de.classList.add('sv-kpre');
                 // On a desktop refresh reserve space for the last first row's parts. A size hint only.
                 // No card details, permission check, fetch or decision depends on this.
-                if (window.innerWidth >= 1360 && !window.__svRocioBoard) {
+                if (window.innerWidth >= 1360 && !window.__svPartBoard) {
                     try {
                         var panes = sessionStorage.getItem(q.get('board') === 'alfred' ? 'sv-review-panes-side' : 'sv-review-panes');
                         if (/^(v|g|t|vg|vt|gt)$/.test(panes)) de.setAttribute('data-sv-panes', panes);
@@ -605,7 +605,7 @@
                         if (tdEditor) {
                             var tdMine = 'assignee_id=eq.' + encodeURIComponent(String(tdId.member.id));
                             tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['todo', 'in_progress', 'tweak']));
-                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
+                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['rocio_approval', 'video_review', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
                         } else {
                             tdRest(tdD, tdSel + '&status=' + tdIn(['todo', 'in_progress', 'tweak', 'smm_approval']));
                             tdRest(tdD, tdSel + '&status=' + tdIn(['alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
@@ -693,7 +693,7 @@
                             p.catch(function () {});
                             kqE.pages[url] = p;
                         });
-                        if (!window.__svRocioBoard && kqId.member.name && kqId.role) {   // Rocio's board lists graphics only: no trial reels
+                        if (!window.__svPartBoard && kqId.member.name && kqId.role) {   // a one-part board has no trial versions
                             var kqTrials = fetch(kqBase + '/functions/v1/trial-reels', {
                                 method: 'POST', cache: 'no-store',
                                 headers: { apikey: kqKey, Authorization: 'Bearer ' + kqKey, 'Content-Type': 'application/json', Accept: 'application/json', 'X-Syncview-Key': String(kqId.key), 'X-Syncview-Actor': String(kqId.member.name), 'X-Syncview-Role': String(kqId.role) },

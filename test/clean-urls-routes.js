@@ -28,6 +28,9 @@ const pairs = [
   ['', '#smm-weekly-reports?week=2026-09-21&smm=x', '/smm-weekly-reports?week=2026-09-21&smm=x'],
   ['', '#kasper/hiring-process', '/kasper/hiring-process'],
   ['?Kasper=1', '', '/kasper'],
+  ['?board=graphics', '#kasper', '/graphics_review'],
+  ['?board=rocio', '#kasper', '/graphics_review'],
+  ['?board=video', '#kasper', '/video_review'],
   ['?Kasper=1', '#workload', '/workload'],
   ['', '#staff-onboarding', '/onboarding'],
   ['', '#client-credentials', '/client-credentials'],
@@ -43,6 +46,8 @@ for (const [search, hash, clean] of pairs) {
   const back = r.toLegacy(u.pathname, u.search);
   assert.equal(r.toClean(back.search, back.hash), clean, `${clean} round-trips`); n++;
 }
+// The graphics board's first address still opens it.
+{ const old = r.toLegacy('/rocio', ''); assert.equal(r.toClean(old.search, old.hash), '/graphics_review', '/rocio opens /graphics_review'); n++; }
 // Never touched: client share links, onboarding forms, staff client profiles.
 for (const [search, hash] of [['?c=X&v=calendar&t=T', ''], ['?sxr=1&c=X&v=sample-reviews&t=T', ''], ['?c=X', '#X'], ['?onboarding=1', ''], ['?onboarding=ai', ''], ['', '#Some%20Client']]) {
   assert.equal(r.toClean(search, hash), null, `${search}${hash} stays as it is`); n++;
@@ -55,7 +60,7 @@ execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'build-rou
 // The rule file. Each rule is "<address> / 200": the host answers that address with the app page,
 // as it is, with no redirect (Cloudflare Pages; an address is exact or ends in "/*").
 const rules = redirectsText().split('\n').filter(line => line && line[0] !== '#');
-for (const rule of rules) assert.match(rule, /^\/[a-z-]+(\/\*)? \/ 200$/, `rule "${rule}" is an app address served the app page`);
+for (const rule of rules) assert.match(rule, /^\/[a-z_-]+(\/\*)? \/ 200$/, `rule "${rule}" is an app address served the app page`);
 n++;
 // Cloudflare reads at most 100 rules with a "*" and 2,000 without.
 assert.ok(rules.filter(x => x.includes('*')).length <= 100 && rules.length <= 2000, 'the rule file fits the host limits'); n++;

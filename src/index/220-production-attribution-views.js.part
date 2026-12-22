@@ -2393,6 +2393,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (current === 'rocio_approval' && !_prodCreativeOwnsTarget(issue)) {
                 return list.filter(s => s === 'tweak' || s === 'smm_approval');
             }
+            // The same on Video Review, open to every creative (VIDEO_REVIEW_OUTCOMES in the gateway).
+            if (current === 'video_review' && !_prodCreativeOwnsTarget(issue)) {
+                return list.filter(s => s === 'tweak' || s === 'smm_approval');
+            }
             return list.slice();
         }
         function _prodCreativeOwnsTarget(issue) {
@@ -2434,6 +2438,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
                carries no `write` key in PROD_ASSET_SPECS, so no Edit control is
                ever rendered for it. */
             if (operation === 'attachment') return !!memberTeam;
+            /* Video Review is open to every creative, either team, for a note and the board's two answers.
+               Mirrors staffOperationAllowed. */
+            if (memberTeam && _prodWriteTeam(issue.team) === 'video' && (operation === 'comment' || operation === 'status')
+                && String(issue.sourceStatus || '').trim().toLowerCase() === 'video_review') return true;
             if (!memberTeam || memberTeam !== _prodWriteTeam(issue.team)) return false;
             /* Renaming a sub-issue (owner decision 2026-09-23): an editor may
                rename exactly the sub-issues they can already edit -- their team
@@ -2877,7 +2885,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 value: issue.id,
                 label: (_prodIssueDisplayLabel(issue) ? _prodIssueDisplayLabel(issue) + ' · ' : '') + (_prodKnownName(issue) || 'Untitled issue')
             })));
-            const statusItems = PROD_STATUS_ORDER.map(status => {
+            const statusItems = PROD_STATUS_ORDER.filter(status => status !== 'vreview').map(status => {   // only the edit bot's videos reach it
                 const value = PROD_STATUS_FROM_ARTIFACT[status] || status;
                 return { value, label: _prodStatusLabel(status) };
             });

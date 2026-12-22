@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
-import { svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _syncviewCreativeMe, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -27,7 +27,7 @@ import {
   _prodCurIssuesUnfiltered, _prodDisplayClient, _prodEditors, _prodEnsureOverlays, _prodIcon,
   _prodIssue, _prodIssueOrderCompare, _prodIssues, _prodMatchFilters, _prodOpenRowId,
   _prodPickerEmptyState, _prodProjectGlyph, _prodProjects, _prodReadonlyGuard, _prodStatusLabel,
-  _prodStatusSVG, _prodToast, _prodUniqueRows, _prodWriteGateText
+  _prodStatusSVG, _prodToast, _prodUniqueRows, _prodWriteGateText, _prodWriteTeam
 } from './220-production-attribution-views.js';
 import {
   _prodComments, _prodDescriptionReread, _prodDueIso, _prodInvalidateScopedReads, _prodMarkDescriptionsStale,
@@ -241,6 +241,10 @@ import {
             }
             return blind.length + ' of these are not shown on ' + where + ' — those cards keep the status they have now.';
         }
+        // Video Review is offered only on the edit bot's own videos.
+        function _prodIsEditorBots(issue) {
+            return String(issue && issue.assignee || '') === SV_EDITOR_BOT_ID && _prodWriteTeam(issue.team) === 'video';
+        }
         function _prodPickerSpec(kind, ids) {
             const issue = ids && ids.length ? _prodIssue(ids[0]) : null;
             if (kind === 'status') {
@@ -258,7 +262,7 @@ import {
                 // Alfred Review is offered only where the switch (alfred_review_staff) names this person.
                 const statusOrder = (role === 'creative'
                     ? PROD_STATUS_ORDER.filter(key => creativeAllowed.has(key))
-                    : PROD_STATUS_ORDER).filter(key => key !== 'alfred' || svAlfredReviewOn()).filter(key => key !== 'rocio' || svRocioApprovalOn()).filter(key => !(key === 'kasper' && role === 'smm' && svAlfredReviewOn()));   // an SMM cannot skip Alfred
+                    : PROD_STATUS_ORDER).filter(key => key !== 'alfred' || svAlfredReviewOn()).filter(key => key !== 'rocio' || svRocioApprovalOn()).filter(key => key !== 'vreview' || targets.length > 0 && targets.every(_prodIsEditorBots)).filter(key => !(key === 'kasper' && role === 'smm' && svAlfredReviewOn()));   // an SMM cannot skip Alfred
                 const smmGate = (ids || []).map(_prodIssue).filter(Boolean)
                     .map(_prodSmmArtifactGate).find(gate => !gate.ok);
                 return {
@@ -1045,7 +1049,7 @@ import {
             if (_prodState.tab === 'backlog') return status === 'backlog' || status === 'triage';
             if (_prodState.tab === 'all') return true;
             // Active hides approved (owner decision 2026-07-18) - matches the artifact active set.
-            return ['todo','prog','rocio','smm','alfred','kasper','client','tweak','scheduled'].includes(_prodArtifactStatus(status));
+            return ['todo','prog','rocio','vreview','smm','alfred','kasper','client','tweak','scheduled'].includes(_prodArtifactStatus(status));
         }
         // F37 — "My issues" and "Assigned to me" bind to the member id the staff
         // sign-in verified, never to a name heuristic. The previous projection

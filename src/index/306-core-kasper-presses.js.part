@@ -15,7 +15,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
          sent and nothing is said to them: the entry stays for the next list of the one it belongs to.
 
        A trial card on the part by part rules keeps its answers in 194-review-trial-answers, the rest here; samples keep none. */
-    const KASPER_PRESS_KEY = 'syncview_kasper_press_v1' + (typeof window !== 'undefined' && window.__svAlfredBoard ? (window.__svRocioBoard ? '_rocio' : '_alfred') : '') + ':';   // and the press's id
+    const KASPER_PRESS_KEY = 'syncview_kasper_press_v1' + (typeof window !== 'undefined' && window.__svAlfredBoard ? ({ graphic: '_rocio', video: '_video' }[window.__svPartBoard] || '_alfred') : '') + ':';   // and the press's id
     const KASPER_PRESS_MAX_MS = 7 * 24 * 60 * 60 * 1000;   // as long as the saved list (321)
     const _kasperPage = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const _kasperPressesOut = new Map();   // this page's own, by id

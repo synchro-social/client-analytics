@@ -38887,6 +38887,20 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guard: `test/review-stage-kasper-scrap-browser.js` (double click, burst of eight, burst on Close, Approve on the next card right after a scrap).
 - Undo: revert the merge.
 
+## 889. [2026-12-22 UTC, branch] A review board for the edit bot's videos, and one name pattern for both bot boards
+
+- Asked by the owner on 22 Dec: the graphics board moves to `/graphics_review`, a second board at `/video_review` does the same for the edit bot's videos, anyone on the team can open them (normal sign-in), and a new status shows only when the video is the bot's.
+- **Addresses** (003): `/rocio` and `?board=rocio` are rewritten to `/graphics_review`. One table (`PARTS`) says for each board which part, which status and what Approve writes; the page reads it through `__svBoardAt`, `__svBoardNext` and friends, and `__svRocioBoard` is gone.
+- **Status** Video Review / `video_review`: the bot's `edit_bot_finish` hands a video in there (it was For SMM Approval). It shares rank 2 with Rocio Approval in the overall status, needs a video link like the other review steps, and clients read it as "In progress". The menus offer it only on a video assigned to the edit bot: SyncLinear knows the assignee, the calendar card does not, so its first menu may ask once and adds the choice at the end (160 `_calVideoIsBots`).
+- **On the board:** Approve writes `smm_approval`, a change is for this video only or for the video kit (the note starts with `KIT CHANGE: `, as on graphics). Kasper's page still has no kit choice (880).
+- **Who may save:** any creative, either team, may write a note or give the board's two answers on a video at `video_review` (`VIDEO_REVIEW_OUTCOMES` in policy.mjs, mirrored in 220). Every other step keeps its rules.
+- **Wake:** a video already assigned to the bot that moves into To Do now wakes it (reason `todo`); before, it waited for the sweep.
+- **Database:** `20261222220000_video_review_status.sql` first, then the merge. No functions-cope marker on purpose: without it Postgres refuses the hand-in, so the changed functions hold until it is applied. The deploy preflight pins the new status map, so a function deploy from an older main between the two steps is refused.
+- Slack: nothing is lost. The status ping needs a staff press, and the bot's hand-in is a system write: 0 of its 23 hand-ins between 4 and 22 Dec made one. Its note, when it leaves one, still posts as a new comment. An Approve on the board is a staff press, so it does post "Ready for SMM approval".
+- Known and left: For SMM Approval gives the SMM a row in Today, Video Review does not. Trial versions B to E do not use this step.
+- Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
+- Undo: revert the merge, then the rollback lines at the end of the migration.
+
 ## 890. [2026-12-22 UTC, branch] SyncLinear: a description somebody else changed is never replaced by leaving the editor, and no internet no longer switches editing off
 
 - Found on the live walk of 883, on test text. Two tabs edit one description. The second is told "changed elsewhere", leaves (kept as a draft), presses Edit again: the notice was gone, and the next click elsewhere saved over the first person's text without a word. The kept draft took the new text as the one it was started from.
@@ -38900,4 +38914,5 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Found on the way: typing after Ctrl+B or Ctrl+I put the letters in the wrong order ("abc" became "bca"); a date typed in the due box and Enter pressed the date button again, so the box (or Actions) opened a second time; "Trial versions: Could not be read" stayed after the connection was back.
 - Test only, from Kasper's review thread: `review-stage-gauntlet3-browser.js` opened its second tab between the question and the yes of Frame tweaks, and the question forgets itself after 4 seconds. And `prod-comments-browser.js` pretended that Linear was the source while the page's own re-read could put the live answer back (now and then on a loaded machine, also before this change); the pretence is held now.
 - Guards: `test/prod-page-paint-browser.js` (parts 10, 11 and 12), `test/production-write-ui-source.js` (which reads count as an answer), `test/create-post-batch-description-browser.js` (opened again twice). The new checks fail on c0a237b2.
+- Known and left: a note resolved on its Calendar card still says **Open** under Feedback & tweaks in SyncLinear. Steps: write a note on a test card's video in the Calendar, open that video in SyncLinear, resolve the note on the card, open the video again. Seen once on the live walk of 883; the cause was not looked for.
 - Page files only. Undo: revert the merge.

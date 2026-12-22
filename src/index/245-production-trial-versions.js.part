@@ -621,7 +621,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
     /* What a surface says of a running trial: the versions' own words and no overall status (Sidney, 6 Nov), except where
        the card moves as a whole: Posted, Scheduled, every version out on trial, or one version only (the function treats
        that card as an ordinary one; a thumbnail all versions share is one too). There the card's own status is said, and
-       only the versions that say something else (at Rocio Approval a version still reads In Progress: that says nothing).
+       only the versions that say something else (at Rocio Approval or Video Review a version still reads In Progress: that says nothing).
        `place` is where the sub-issue itself stands when no version stands there: a person moved it by hand (Alfred
        Review, Rocio Approval, Todo). Without it the status menu seemed to do nothing on a trial (22 Dec 2026). */
     function _trlProdTell(issue) {
@@ -630,7 +630,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         // A thumbnail that follows Version A's has no status of its own: it is not named.
         const part = _trlProdPart(issue), all = shape.versions.filter(v => v.status !== 'dropped' && !_trlInherits(shape, v, part)).map(v => ({ letter: v.letter, word: _trlProdWord(issue, v, part) }));
         const status = _trlProdStatus(issue.status), trial = all.every(v => v.word === 'Trial'), one = all.length === 1;
-        const quiet = trial ? 'Trial' : status === 'Scheduled' ? 'Approved' : one && status === 'Rocio Approval' ? 'In Progress' : status === 'Posted' || one ? status : '';
+        const quiet = trial ? 'Trial' : status === 'Scheduled' ? 'Approved' : one && (status === 'Rocio Approval' || status === 'Video Review') ? 'In Progress' : status === 'Posted' || one ? status : '';
         const there = all.some(v => v.word === status) && !['backlog', 'todo'].includes(PROD_STATUS_FROM_ARTIFACT[issue.status] || issue.status);
         return { all, quiet, words: all.filter(v => v.word !== quiet), count: _trlProdCount(shape), whole: trial ? 'On trial' : quiet ? _prodStatusLabel(issue.status) : '',
             place: quiet || there || !part ? '' : _prodStatusLabel(issue.status) };
