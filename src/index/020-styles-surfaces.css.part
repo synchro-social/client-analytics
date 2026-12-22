@@ -2511,11 +2511,19 @@
         .trl-prod-w[data-l="Tweaks Needed"] { color: var(--wl-tweaks-label); font-weight: 600; }
         .trl-prod-note { font-size: 12px; color: var(--prod-muted); white-space: nowrap; }
         .trl-prod-props { display: grid; gap: 3px; margin: -2px 0 6px; padding-left: 28px; }
-        .trl-prod-roww { display: inline-flex; align-items: center; gap: 4px 8px; margin-left: 8px; min-width: 0; overflow: hidden; white-space: nowrap; flex: 0 1 auto; }
+        .trl-prod-roww { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+        .trl-prod-roww > * + * { margin-left: 8px; }
         .trl-prod-rowl { font-size: 11px; font-weight: 600; color: var(--prod-muted); }
         .trl-prod-roww .trl-prod-w { font-size: 11px; }
         .trl-prod-more { display: none; font-size: 11px; color: var(--text-secondary); }
         @media (max-width: 600px) { .trl-prod-roww .trl-prod-w-x { display: none; } .trl-prod-roww .trl-prod-more { display: inline; } }
+        /* The item's own name stays readable beside them: in a narrow row the words get short, then the client's chip goes. */
+        :is(.prod-row, .prod-subrow):has(> .trl-prod-roww) { container: trl-row / inline-size; }
+        :is(.prod-row, .prod-subrow):has(> .trl-prod-roww) > .prod-title { min-width: min(120px, 22%); }
+        @media (min-width: 768px) {
+            @container trl-row (max-width: 760px) { .trl-prod-roww .trl-prod-w-x { display: none; } .trl-prod-roww .trl-prod-more { display: inline; } }
+            @container trl-row (max-width: 560px) { .prod-chip-client { display: none; } }
+        }
         /* The Trial block after Assets (Sidney, 18 Nov): one row per version: letter, link, status, what its maker has to
            do, Edit. The columns belong to the list, so they line up down the rows whatever a row holds. */
         .trl-prod-block { margin-top: -6px; }
@@ -2534,6 +2542,12 @@
             .trl-prod-row > .prod-asset-value > span:first-child { white-space: normal; } /* "Same as Version A" */
             .trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
             .trl-prod-row > .trl-prod-fix:empty { display: none; }
+        }
+        @media (max-width: 380px) {
+            .trl-prod-block .prod-assets-list { grid-template-columns: auto minmax(67px, 1fr) minmax(0, auto) auto; }
+            .prod-asset-row.trl-prod-row { gap: 5px; padding-inline: 6px; }
+            .trl-prod-row .prod-asset-label { padding-right: 0; }
+            .trl-prod-row > .trl-prod-pw { max-width: 100%; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
         }
         /* The Notes player (189 and 190): the version switch, beside Open in Frame.io; a slim bar under the player on a phone. */
         .trl-notes-sw { display: flex; align-items: center; gap: 8px; }

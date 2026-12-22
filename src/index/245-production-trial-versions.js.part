@@ -45,6 +45,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             slug, pid,
             shape: null,              // the newest answer; null: no versions here, or not read yet
             moving: null,             // a person's move of a sub-issue, until the function applied it: { at, video, thumbnail }
+            settle: false,            // that move is saved: the next read lets the function apply it to the versions first
             asked: 0,                 // when that answer was asked for
             wrote: 0,                 // when this page's last change was answered: an older read must not undo it
             sent: 0, at: 0,           // when the card's own read last left, and last ended
@@ -97,17 +98,17 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('no_answer'), { transient: true })), TRL_PROD_WAIT_MS); });
         return Promise.race([svTrialCall(body, 'production'), late]).finally(() => clearTimeout(timer));
     }
-    /* Read one card. `want`: { full } waits for every link check, { settle } lets the function apply a person's move of
-       the sub-issue to the versions first. */
+    // Read one card. `want.full` waits for every link check.
     function _trlProdRead(c, want = {}) {
         if (!_trlProdSignedIn()) { if (!c.promise) { c.shape = null; c.fails = 0; } return; }
         // One read at a time: this one goes out after the one on its way, which may have left before the change.
         if (c.promise) { c.again = Object.assign({ full: true }, c.again, want); return; }
         svTrialOnChange(_trlProdOnChange);
         clearTimeout(c.timer);
-        const asked = c.sent = Date.now(), before = _trlProdSaid(c), moving = want.settle && c.moving;
+        const asked = c.sent = Date.now(), before = _trlProdSaid(c), settle = c.settle, moving = settle && c.moving;
+        c.settle = false;
         c.promise = _trlProdCall(Object.assign({ action: 'read', client: c.slug, post_id: c.pid, probe: true },
-            want.settle ? { settle: true } : {}, want.full ? {} : { probe_budget_ms: TRL_PROD_PROBE_BUDGET_MS }))
+            settle ? { settle } : {}, want.full ? {} : { probe_budget_ms: TRL_PROD_PROBE_BUDGET_MS }))
             .then(json => {
                 // A card whose Trial reels switch is off answers { ok: true, enabled: false } (session Packet,
                 // OPEN_REPAIRS 557): no versions here, today's single row, and no red 409 in the console.
@@ -122,6 +123,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 // page never hides the versions on a state it could not establish (AGENTS.md). The function
                 // answered an off card with 409 trial_reels_off before session Packet, so that still counts.
                 if (TRL_PROD_NONE.has(String((err && err.code) || ''))) { c.fails = 0; _trlProdTake(c, null, asked); return; }
+                if (settle) c.settle = true;
                 const wait = TRL_PROD_RETRY_MS[c.fails++];
                 if (wait) c.timer = setTimeout(() => _trlProdRead(c, want), wait);
             })
@@ -293,7 +295,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const op = { slot, apply, late: false, second: false }, { letter } = _trlProdSlot(slot);
         const sent = { client: c.slug, post_id: c.pid, letter, request_id: _prodWriteRequestId('trial').replace(/:/g, '-') };
         c.ops.push(op);
-        _prodRender();
+        _trlProdDraw(slot);
         const run = c.chain.then(() => _trlProdSend(c, op, Object.assign(sent, body()), landed));
         c.chain = run.catch(() => {});
         return run.then(json => {
@@ -504,6 +506,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const input = document.querySelector('[data-trl-input="' + id + '"][data-prod-trl-input="' + slot + '"]');
         if (input) { input.focus(); input.select(); }
     }
+    // Draw after a press on this row. When that takes away what was pressed, the keyboard goes on from the row's Edit.
+    function _trlProdDraw(slot) {
+        const at = document.activeElement, here = !!at && at.matches('[data-trl-slot="' + slot + '"] *, [data-trl-editor="' + slot + '"] *');
+        _prodRender();
+        if (here && document.activeElement === document.body) document.querySelector('[data-trl-slot="' + slot + '"] .prod-asset-edit')?.focus({ preventScroll: true });
+    }
     function svTrialProdEdit(id, slot) {
         const issue = _prodIssue(id);
         if (!_trlProdMay(issue)) return false;
@@ -522,10 +530,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         _trlProdKeep(c);
     }
     function svTrialProdCancel(id, slot) {
-        const c = _trlProdOf(_prodIssue(id)), at = document.activeElement, inside = !!(at && at.closest && at.closest('[data-trl-editor="' + slot + '"]'));
+        const c = _trlProdOf(_prodIssue(id));
         if (c) { delete _trlProdOpen(c)[slot]; _trlProdKeep(c); }
-        _prodRender();
-        if (inside) document.querySelector('[data-trl-edit="' + slot + '"]')?.focus({ preventScroll: true });
+        _trlProdDraw(slot);
         return false;
     }
     function svTrialProdSave(ev, id, slot) {
@@ -676,7 +683,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
     }
     function svTrialProdMoved(ids) {
         if (!document.getElementById('prodRoot')) return;
-        new Set((ids || []).map(id => _prodIssue(id)).filter(issue => _trlProdRunning(issue)).map(_trlProdOf)).forEach(c => _trlProdRead(c, { settle: true }));
+        new Set((ids || []).map(id => _prodIssue(id)).filter(issue => _trlProdRunning(issue)).map(_trlProdOf)).forEach(c => { c.settle = true; _trlProdRead(c); });
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----

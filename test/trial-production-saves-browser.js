@@ -6,11 +6,13 @@
  *   1. a change shows at the click and is sent once, whatever the connection does (double click, a request that never
  *      left, an answer that never came back, was cut off or said the function failed), always under the same request id;
  *      leaving the page before it is confirmed asks first;
- *   2. a refusal takes it off again and says why; the same press by somebody else is not a refusal;
+ *   2. a refusal takes it off again and says why; the same press by somebody else is not a refusal; with the keyboard, a
+ *      press that takes the button away goes on from the row's Edit;
  *   3. a link that was typed is never lost: another row's Edit, a refresh, a refusal; Escape closes that box only; one
  *      that was saved while the page was gone does not come back over a newer link;
  *   4. the sub-issue's own status: handing it over moves the versions still In Progress at the click, a refused move puts
- *      them back, the menu says what it moves, and a version added later has its own "Ready for review";
+ *      them back, a lost read still applies it, the menu says what it moves, and a version added later has its own
+ *      "Ready for review";
  *   5. the trial bot's fix is not asked of the editor; a trial switched on elsewhere shows in the block and in the Status
  *      words at once; a Posted card's approved versions read Posted; nothing is cut off on a phone.
  */
@@ -33,7 +35,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
   vid.file_url = LINK('A'); card.asset_url = LINK('A');
 
   // ---- The copy of trial-reels.
-  const T = { on: true, rows: [], bot: '', calls: [], seen: {}, delay: 0, fail: [] };
+  const T = { on: true, rows: [], bot: '', calls: [], seen: {}, delay: 0, fail: [], lose: false };
   const part = (word, rev = 1) => Object.assign(V.emptyPart(), { rev },
     word === 'In Progress' ? { held: true } : word === 'Tweaks Needed' ? { change: { by: 'smm', note: 'Shorter', at: T0, needs_client: true } }
       : word === 'Kasper Approval' ? { smm_ok_at: T0 } : word === 'Approved' ? { smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0 } : {});
@@ -42,7 +44,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
     thumbnail_url: thumb ? 'https://e.example/' + letter + '.jpg' : null, parts: { video: part(video), thumbnail: part(thumb || 'Approved'), caption: part('Approved') } });
   const start = (words, column = 'in_progress') => {
     T.rows = Object.entries(words).map(([l, w]) => row(l, ...[].concat(w)));
-    Object.assign(T, { on: true, bot: '', calls: [], seen: {}, delay: 0, fail: [] });
+    Object.assign(T, { on: true, bot: '', calls: [], seen: {}, delay: 0, fail: [], lose: false });
     Object.assign(vid, { status: column, file_url: LINK('A') }); gra.status = 'in_progress'; S.behave = {};
     S.setCardField('p_t1', { asset_url: LINK('A'), video_status: S.SLUG_STATUS[column] });
   };
@@ -92,6 +94,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
     if (b.action === 'list') return reply([200, { ok: true, cards: T.on ? { p_t1: shape() } : {} }]);
     if (b.action === 'list_many') return reply([200, { ok: true, clients: { fixtureclient: { ok: true, cards: T.on ? { p_t1: shape() } : {} } } }]);
     if (b.action === 'read') {
+      if (b.settle && T.lose) { T.lose = false; return route.abort('failed').catch(() => {}); }
       if (b.settle) settle();
       return reply([200, Object.assign({ ok: true }, shape(), b.probe && T.on ? { link_states: Object.fromEntries(T.rows.map((v) => [v.letter, { state: 'available', http_status: 200 }])) } : {})]);
     }
@@ -136,7 +139,8 @@ const T0 = '2026-12-10T10:00:00.000Z';
   const side = (page) => page.evaluate(() => (document.querySelector('[data-trl-props]') || { innerText: '' }).innerText.replace(/\s*\n\s*/g, ', '));
   const said = (page) => page.evaluate(() => (window.__seen || []).filter((x) => x.kind === 'prodToast').map((x) => x.a).slice(-1)[0] || '');
   const until = async (fn, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(40); } };
-  const press = (page, slot) => page.locator('[data-trl-block] [data-trl-slot="' + slot + '"] [data-trl-fix]').click();
+  const press = (page, slot, key) => { const b = page.locator('[data-trl-block] [data-trl-slot="' + slot + '"] [data-trl-fix]'); return key ? b.press(key) : b.click(); };
+  const keys = (page) => page.evaluate(() => { const a = document.activeElement; return (a.dataset || {}).trlEdit || a.tagName; });   // the row whose Edit has the keyboard
   const edit = async (page, l, text) => {
     await page.locator('[data-trl-edit="' + l + '"]').click();
     if (text != null) await page.locator('[data-trl-editor="' + l + '"] input').fill(text);
@@ -192,8 +196,12 @@ const T0 = '2026-12-10T10:00:00.000Z';
   start({ A: 'Kasper Approval', B: 'Tweaks Needed', C: 'Tweaks Needed' }, 'tweak');
   await tell(page); await until(async () => (await see(page, 'C')).act);
   at('B').status = 'dropped';
-  await press(page, 'B');
+  T.delay = 300;
+  await press(page, 'B', 'Enter');
+  r = [(await see(page, 'B')).act, await keys(page)];
+  ok(!r[0] && r[1] === 'B', `Enter on New cut ready: the button goes, and the keyboard goes on from the row's Edit (${r[1]})`);
   await until(async () => (await see(page, 'B')).word === 'Dropped');
+  T.delay = 0;
   s = await see(page, 'B');
   ok(s.word === 'Dropped' && !s.act, `refused: the row shows what is true now (${s.word})`);
   Object.assign(at('C'), { parts: Object.assign({}, at('C').parts, { video: part('Kasper Approval', 4) }) });
@@ -208,8 +216,8 @@ const T0 = '2026-12-10T10:00:00.000Z';
   T.delay = 900;
   await edit(page, 'B', LINK('b2'));
   await page.keyboard.press('Enter');
-  s = await see(page, 'B');
-  ok(s.href === LINK('b2') && s.typed === null && s.word === 'For SMM Approval' && !s.act, `a saved link shows at once and its box closes (${s.href.slice(-10)}, ${s.word})`);
+  s = await see(page, 'B'); r = await keys(page);
+  ok(s.href === LINK('b2') && s.typed === null && s.word === 'For SMM Approval' && !s.act && r === 'B', `a link saved with Enter shows at once, its box closes, and the keyboard is on the row's Edit (${s.href.slice(-10)}, ${s.word}, ${r})`);
   await until(() => at('B').frame_url === LINK('b2') && T.calls.length); await sleep(1100);
   r = T.calls.filter((c) => c.action === 'version_link_set');
   ok(r.length === 1 && r[0].link === LINK('b2') && r[0].expected_revision && r[0].expected_revision.part === 'video' && r[0].expected_revision.rev === 1, `sent once, with the link's own number (${JSON.stringify(r.map((c) => c.expected_revision))})`);
@@ -278,6 +286,17 @@ const T0 = '2026-12-10T10:00:00.000Z';
   ok(word('E') === 'For SMM Approval' && await said(page) === 'Version E is ready: it goes to the SMM.', `and it goes to the SMM (${await said(page)})`);
   await page.close();
 
+  // The read that applies the move is lost, and somebody else's change makes the page read again before its next try.
+  start({ A: 'In Progress', B: 'In Progress' });
+  page = await open();
+  T.lose = true;
+  await pick(page, 'For SMM approval');
+  await until(() => !T.lose); await tell(page);
+  await until(() => word('B') === 'For SMM Approval', 1500); await sleep(300);
+  r = [word('A'), word('B'), await words(page)];
+  ok(r.join() === 'For SMM Approval,For SMM Approval,A For SMM Approval, B For SMM Approval', `the read that applies the move is lost: the next one applies it (${r.join(' | ')})`);
+  await page.close();
+
   start({ A: 'In Progress', B: 'In Progress' });
   page = await open();
   ok(!(await see(page, 'B')).act, 'before the hand-over no row asks for anything: the status menu says it');
@@ -317,11 +336,20 @@ const T0 = '2026-12-10T10:00:00.000Z';
   ok(r === 'A Posted, B Posted', `a Posted card: its approved versions read Posted, as on the calendar card (${r})`);
   await page.close();
 
+  // What the block cuts off, and what sticks out of it.
+  const fits = (page) => page.evaluate(() => {
+    const b = document.querySelector('[data-trl-block]'), all = [...b.querySelectorAll(':is(.prod-asset-label, .prod-asset-value > *, .trl-prod-pw, button)')].filter((n) => n.offsetParent), said = (n) => n.textContent.trim();
+    return { cut: all.filter((n) => n.scrollWidth > n.clientWidth + 1).map(said), out: all.filter((n) => n.getBoundingClientRect().right > b.getBoundingClientRect().right + 0.5).map(said), wide: document.documentElement.scrollWidth - window.innerWidth };
+  });
   start({ A: 'In Progress', B: ['Approved', 'Tweaks Needed'], C: 'Approved' });
   page = await open('del_gra_1', { width: 390, height: 844 });
-  r = await page.evaluate(() => ({ cut: [...document.querySelectorAll('[data-trl-block] :is(.prod-asset-label, .prod-asset-value > *, .trl-prod-pw, button)')].filter((n) => n.offsetParent && n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent.trim()),
-    wide: document.documentElement.scrollWidth - window.innerWidth, same: document.querySelector('[data-trl-slot="thumb-C"] .prod-asset-value').innerText.trim() }));
-  ok(!r.cut.length && r.wide <= 1 && r.same === 'Same as Version A', `390px: nothing in the block is cut off (${JSON.stringify(r)})`);
+  r = await fits(page); s = await page.locator('[data-trl-slot="thumb-C"] .prod-asset-value').innerText();
+  ok(!r.cut.length && !r.out.length && r.wide <= 1 && s.trim() === 'Same as Version A', `390px: nothing in the block is cut off (${JSON.stringify(r)})`);
+  await page.close();
+  start({ A: 'Kasper Approval', B: 'Tweaks Needed', C: 'For SMM Approval' }, 'tweak');
+  page = await open('del_vid_1', { width: 360, height: 800 });
+  r = await fits(page);
+  ok(!r.cut.length && !r.out.length && r.wide <= 1, `360px: every row keeps its link, its status and its buttons inside the block (${JSON.stringify(r)})`);
   await page.close();
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
