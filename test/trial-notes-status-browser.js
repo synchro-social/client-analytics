@@ -7,7 +7,9 @@
  * phone:
  *   - with Version B on screen the bar reads "Video B" with B's own status, never the card's;
  *   - a pick there goes to Version B only, shows at once, and the saving line runs round the window;
+ *   - after two quick picks the line ends with the second save, not with the first;
  *   - a refused pick puts the old status back, says why, and leaves no line running;
+ *   - "Save failed, Retry" of the card itself stays while a version's status is saved;
  *   - Version C brings C's status; a caption that follows Version A cannot be opened, as on the card;
  *   - a version that cannot play here (a Drive link) keeps the versions and the status at the top of the same window,
  *     which stays inside the screen (the versions used to stand beside it, over the page, and squeezed it on a phone).
@@ -69,6 +71,11 @@ async function walk(label, w, h) {
     expect(await until(() => !!V('B').parts.video.smm_ok_at) && !V('C').parts.video.smm_ok_at, label + ': the server has it on B, not on C');
     const line = () => page.evaluate(() => window.__line.filter((w, i, all) => w !== all[i - 1]).join(', '));
     expect(await until(async () => await line() === 'saving, saved'), label + ': the saving line runs round the window and ends green (' + await line() + ')');
+    // Two picks before the first is saved: they go one after the other.
+    await H.sleep(1700); M.calls.length = 0;
+    await page.evaluate(() => { window.__line = []; for (const word of ['Tweaks Needed', 'Kasper Approval']) svTrialPartPick('p_t1', 'B', 'video', word); });
+    expect(await until(() => M.calls.length === 2) && await line() === 'saving', label + ': when the first of two picks is saved the line still runs (' + await line() + ')');
+    expect(await until(async () => await line() === 'saving, saved'), label + ': it ends green with the second (' + await line() + ')');
     M.delay = 0; await H.sleep(900);
     expect(/^Video B ?Kasper Approval$/i.test((await see()).text), label + ': and it stays');
 
@@ -81,6 +88,20 @@ async function walk(label, w, h) {
     await page.keyboard.press('Escape'); await H.sleep(300);
     expect(await until(async () => /^Video B ?Kasper Approval$/i.test((await see()).text)) && await page.evaluate(() => !document.querySelector('.is-saving') && document.getElementById('calCommentsOverlay').classList.contains('open')), label + ': the old one is back, no line runs, the window is still open');
     M.refuse = null;
+
+    // The card's own save failed (its name, say; put on by hand here). A version's status is another save: it goes
+    // through, and the card still offers Retry.
+    await page.evaluate(() => { calState.posts.find(p => p.id === 'p_t1')._saveError = 'synthetic'; _calRenderBody({ preserveScroll: true }); window.__line = []; });
+    const retry = () => page.evaluate(() => [...document.querySelectorAll('[data-saving="p_t1"]')].map(e => e.hidden ? '' : e.textContent.trim()));
+    const before = await retry();
+    await page.click(BAR); await page.waitForSelector(ITEM); M.calls.length = 0;
+    await page.locator(ITEM, { hasText: 'Tweaks Needed' }).first().click();
+    expect(await until(() => M.calls.length === 1) && await until(async () => /^Video B ?Tweaks Needed$/i.test((await see()).text)), label + ': with the card\'s own save failed, a version\'s status still saves');
+    await H.sleep(500);
+    expect(before.length === (label === 'computer' ? 2 : 1) && before.every(w => /Retry/.test(w)) && JSON.stringify(await retry()) === JSON.stringify(before) && !/saved/.test(await line()), label + ': and Retry stays, in the window and on the card (' + (await retry()).join(', ') + ')');
+    await page.evaluate(() => { calState.posts.find(p => p.id === 'p_t1')._saveError = null; _calRenderBody({ preserveScroll: true }); });
+    await page.click(BAR); await page.waitForSelector(ITEM); await page.locator(ITEM, { hasText: 'Kasper Approval' }).first().click();
+    await until(async () => /^Video B ?Kasper Approval$/i.test((await see()).text)); await H.sleep(400);
 
     // A caption that follows Version A.
     await page.locator('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn', { hasText: 'Caption' }).click(); await H.sleep(250);

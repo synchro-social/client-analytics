@@ -2104,6 +2104,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         return json;
     }
+    const _trlStatusRuns = {};   // version statuses on their way, by card: the saving line ends with the last one
     function svTrialPartPick(pid, letter, part, status) {
         _calCloseStatusMenu();
         const post = _trlPost(pid);
@@ -2123,14 +2124,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         const nc = arguments[4] && arguments[4].needsClient === true;
         // The Sheet's saving line, as for any status: round the card, and round the video window over it (198). A refusal
-        // puts the word back and says why in its own message, so there the line only ends.
-        _calSetCardStatus(pid, 'saving');
+        // puts the word back and says why in its own message, so there the line only ends. A card whose own save failed
+        // keeps saying so, with its Retry.
+        const line = state => { if (!_trlPost(pid)?._saveError) _calSetCardStatus(pid, state); };
+        line('saving');
         const saved = _trlOptimistic(pid, s => {
             const x = _trlFind(s, letter);
             if (x) { x.part_words = Object.assign({}, x.part_words || x.parts || {}, { [part]: want }); if (!['on trial'].includes(x.status)) x.parts = Object.assign({}, x.parts || {}, { [part]: want }); }
             return s;
         }, () => _trlRun(pid, 'status-' + letter + '-' + part, Object.assign({ action: 'version_status_set', letter, part, status }, nc ? { needs_client: true } : {}), 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]));
-        saved.then(res => _calSetCardStatus(pid, res ? 'saved' : 'over'));
+        _trlStatusRuns[pid] = (_trlStatusRuns[pid] || 0) + 1;
+        saved.then(res => { if (!--_trlStatusRuns[pid]) line(res ? 'saved' : 'over'); });
         return saved;
     }
     // A v2 card that is Scheduled or Posted (trial-reels' `scheduled`, written before the card's status says so).

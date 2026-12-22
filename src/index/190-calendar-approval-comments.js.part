@@ -3290,7 +3290,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (stage?.hasAttribute('data-car')) {
                 const focused = stage.contains(document.activeElement) ? svLayerLocate(document.activeElement) : null;
                 _calNotesStageSync(post);
-                if (focused) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
+                if (focused && !stage.contains(document.activeElement)) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
             }
             // A folder reply changes only the picture and its count. Leave
             // the caption, video and notes editor in the reader's hands.
@@ -3379,6 +3379,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             key: 'cal-notes',
             holdRefresh: false,   // lives outside the redrawn card list
             region: '#calNotesShell',
+            // On a phone the status list dims the page through #calView, and its Close presses the body (099). Neither can
+            // be pressed past this window, so neither is a press beside it.
+            alsoInside: t => t === document.body || t.id === 'calView',
             opener: () => opener?.isConnected ? opener
                 : document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
             isOpen: () => !!document.querySelector('#calCommentsOverlay.open'),

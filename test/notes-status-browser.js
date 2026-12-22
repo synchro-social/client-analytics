@@ -11,9 +11,11 @@
  *   - a refused save turns the line red, puts the old status back and offers Retry, in the window;
  *   - a status someone else changed meanwhile asks in the window (Keep mine, Use theirs);
  *   - a note does not set the line off; the bar follows the part picked and the card on screen;
- *   - Escape closes the menu first and the window after it, and the keyboard stays on the status;
+ *   - Escape closes the menu first and the window after it, and the keyboard stays on the status; on a phone the same
+ *     goes for the list's own Close and for a tap beside it;
+ *   - under a carousel's picture, a folder that answers late leaves the keyboard on the status;
  *   - without a video the bar opens the note box; without a work item it says N/A and cannot be opened;
- *   - the labels Sidney marked in red are gone, and a client's link has no status at all.
+ *   - the labels Sidney marked in red are gone, and a client's link has no status at all, nor less room on a short phone.
  * A trial card's own bar is in trial-reels-notes-browser.js. SHOTS=<folder> also saves pictures.
  */
 const path = require('node:path');
@@ -126,6 +128,13 @@ async function staff(browser, origin, label, o) {
   await page.keyboard.press('Escape'); await sleep(200);
   s = await see(page);
   expect(!(await menuWords(page)).length && s.open && s.focus, label + ': Escape closes the menu, not the window, and the status keeps the keyboard');
+  // On a phone the list covers the lower half and dims the rest: its own Close and the dimmed part leave the list only.
+  if (phone) for (const [how, leave] of [['the list\'s Close', () => page.tap('.sv-phone-sheet-handle')], ['a tap on the dimmed video', () => page.touchscreen.tap(195, 60)]]) {
+    await page.tap(BAR); await page.waitForSelector(MENU_ITEM); await sleep(400);
+    await leave(); await sleep(500);
+    s = await see(page);
+    expect(!(await menuWords(page)).length && s.open && s.focus, label + ': ' + how + ' closes the menu, not the window');
+  }
 
   // A pick: at once in the window and on the card, one save, the line round the window.
   t.state.gatewayDelay = 700; t.state.writeDelay = 200;
@@ -234,6 +243,31 @@ async function staff(browser, origin, label, o) {
   await t.ctx.close();
 }
 
+// The picture's folder answers after the window opened. The status under the picture is not drawn again for it.
+async function carousel(browser, origin) {
+  console.log('--- a carousel ---');
+  const t = await openSheet(browser, origin, { width: 1440, height: 900 }), page = t.page;
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  let answer; const held = new Promise(done => { answer = done; });
+  await page.route('**/functions/v1/thumbnail-folder-resolve*', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    await held;
+    return route.fulfill({ headers: cors, json: { ok: true, enabled: true, state: 'ok', count: 3, has_video: false, first_file_id: 'SYNTHFILEAAAAAAAAAAAA1' } });
+  });
+  await page.route('https://drive.google.com/thumbnail*', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="#7c2d12"/></svg>' }));
+  await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rs1'); p.asset_url = ''; p.thumbnail_url = 'https://drive.google.com/drive/folders/SYNTHETICSHAREDFOLDER0001'; });
+  await openWindow(page, 'rs1');
+  await page.focus(BAR);
+  answer();
+  expect(await until(() => page.evaluate(() => /3 images/.test(document.getElementById('calNotesStage').textContent))), 'carousel: the folder answers while the keyboard is on the status');
+  await sleep(300);
+  const s = await see(page), picture = await page.evaluate(() => document.querySelector('#calNotesStage .sv-car-frame img').getBoundingClientRect().bottom);
+  expect(s.rows === 1 && s.focus && s.box.y >= picture, 'carousel: it is still there, under the picture');
+  await shot(page, 'carousel');
+  expect(!t.errors.length, 'carousel: no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
 async function client(browser, origin) {
   console.log('--- a client\'s link ---');
   const t = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, linkedParts: true }), page = t.page;
@@ -247,6 +281,22 @@ async function client(browser, origin) {
   expect(!t.errors.length, 'client: no page errors (' + t.errors.join(' | ') + ')');
   await t.ctx.close();
 }
+// A client's note box is taller than the team's. On the shortest phones the window scrolls down to it, and the picture and
+// the caption above the notes keep their room.
+async function clientPhone(browser, origin) {
+  console.log('--- a client\'s link, on a short phone ---');
+  const t = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, linkedParts: true, width: 375, height: 553, context: { isMobile: true, hasTouch: true } }), page = t.page;
+  await page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0 && typeof openCalComments === 'function', null, { timeout: 30000 });
+  await openWindow(page, 'rs1');
+  await shot(page, 'client-short-phone');
+  const s = await page.evaluate(() => {
+    const shell = document.getElementById('calNotesShell'), row = shell.querySelector('.sv-car-about-row'), cut = row.scrollHeight - row.clientHeight;
+    shell.scrollTop = shell.scrollHeight;
+    return { cut, send: Math.round(shell.querySelector('#calCommentsModal .cal-cm-send').getBoundingClientRect().bottom) };
+  });
+  expect(s.cut <= 1 && s.send <= 553, 'client: on a short phone nothing is squeezed and Send can be reached (' + JSON.stringify(s) + ')');
+  await t.ctx.close();
+}
 
 (async () => {
   const server = await serveStatic();
@@ -257,6 +307,8 @@ async function client(browser, origin) {
       staff(browser, origin, 'computer', { width: 1440, height: 900 }),
       staff(browser, origin, 'phone', { width: 390, height: 844, context: { isMobile: true, hasTouch: true } }),
       client(browser, origin),
+      clientPhone(browser, origin),
+      carousel(browser, origin),
     ]);
   } finally {
     await browser.close();
