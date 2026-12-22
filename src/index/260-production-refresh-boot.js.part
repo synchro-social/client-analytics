@@ -1,5 +1,6 @@
 import { svSharedClientGet } from './095-shared-client.js';
 import { _prodTtRowChipHTML, _prodTtSubheadHTML } from './255-production-thumbnail-titles.js';
+import { _prodPaintPage } from './257-production-page-paint.js';
 import {
   ANALYTICS_CACHE_KEY, _analyticsAppliedFp, _analyticsHoldExtras, _analyticsHydrateFromCache,
   _analyticsHydrateFromIdb, _analyticsIdbDelete, _analyticsLiveApplied,
@@ -34,7 +35,7 @@ import { _writeUiRefreshAuthority } from './120-calendar-flags-write-repair.js';
 import { _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender } from './125-title-name-rule.js';
 import { _calSetFocusRequest, _calSetPendingDeepLink, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _prodListSkeletonHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
 import {
   _calFlushAllPending, _calResolvePendingDeepLink, _calSetClient, _calSetLinearOutboxFlushTimer,
   _linearOutboxFlushTimer
@@ -49,26 +50,27 @@ import {
   PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BOARD_ORDER, PROD_DELETE_UNSUPPORTED,
   PROD_DELIVERABLE_SELECT, PROD_GROUP_SELECT_UNSUPPORTED, PROD_PROJECT_MOVE_UNSUPPORTED,
   _prodAssetState, _prodBatchFileFor, _prodBoardStatus, _prodBrowserProjectionRows,
-  _prodCacheWrite, _prodEnabled, _prodEnsureAssets, _prodEnsureBatchFiles, _prodEnsureLabels,
+  _prodCacheSoon, _prodEnabled, _prodEnsureAssets, _prodEnsureBatchFiles, _prodEnsureLabels,
   _prodHasOwn, _prodPostRows, _prodPreviewText, _prodState
 } from './210-production-state-writes.js';
 import {
-  PROD_FILE_LINK_ICON, _prodAdapter, _prodAssetEligibleRow, _prodAttributionResolved,
+  PROD_FILE_LINK_ICON, _prodAssetEligibleRow, _prodAttributionResolved,
   _prodAttributionSyncClientLabel, _prodAttributionSyncPending, _prodAvatar, _prodBatch,
   _prodBatchAssetSource, _prodBatchRows, _prodBoardLabel, _prodChildrenOf, _prodClearLayer,
   _prodClient, _prodClientFilterLabel, _prodCopyIssueIds, _prodCreateTopbarButton,
-  _prodDisplayClient, _prodEnsureOverlays, _prodFmtDate, _prodFmtDateFull, _prodHideTip, _prodIcon,
-  _prodIssue, _prodIssueDisplayLabel, _prodIssueIdHTML, _prodIssues, _prodKnownName,
+  _prodDisplayClient, _prodEnsureOverlays, _prodFmtDate, _prodFmtDateFull, _prodIcon,
+  _prodIssue, _prodIssueDisplayLabel, _prodIssueIdHTML, _prodIssues, _prodKnownName, _prodListsFollow,
   _prodMember, _prodParentNameHTML, _prodSafeName,
   _prodOpenRowId, _prodPickerEmptyState, _prodPillsHTML, _prodProjectGlyph, _prodReadonlyGuard,
   _prodRowOverdue, _prodRowOverdueText, _prodStatusAge, _prodStatusBreakdown, _prodStatusIcon,
-  _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodTeamLabel, _prodToast,
+  _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodSyncTip, _prodTeamLabel, _prodToast,
   _prodWriteGateAttrs
 } from './220-production-attribution-views.js';
 import { _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodLabelsButtonHTML } from './230-production-create-comments.js';
+import { _prodSavesSending, _prodSavesText } from './235-production-save-line.js';
 import {
-  _prodAssetsPanelHTML, _prodCaptureDescriptionFocus, _prodCaptureFocus, _prodDescriptionPanelHTML,
-  _prodEnsureBatchDescription, _prodEnsureDescription, _prodFileLinkLabel, _prodPlacePop,
+  _prodAssetsPanelHTML, _prodCaptureDescriptionFocus, _prodCaptureFocus, _prodDescriptionDrawn, _prodDescriptionPanelHTML,
+  _prodEnsureBatchDescription, _prodEnsureDescription, _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads, _prodPlacePop,
   _prodRestoreDescriptionFocus, _prodRestoreFocus
 } from './240-production-description.js';
 import { svTrialProdRowWords, svTrialProdStatusWords } from './245-production-trial-versions.js';
@@ -76,10 +78,10 @@ import {
   PROD_DELTA_REFRESH_MS, PROD_FULL_RECONCILE_MS, PROD_REFRESH_MAX_BACKOFF_MS, _prodBoardCardCounts,
   _prodBoardCardsForStatus, _prodCloseSub, _prodDeepLinkNoticeHTML, _prodDeliverableWatermark,
   _prodFirstLoadSettled, _prodFreshnessHTML, _prodGroupsFor, _prodInvalidateScopedReadsFor,
-  _prodIssueRows, _prodLayerPop, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
-  _prodMergeDeliverableRows, _prodMyQueueUnavailableText, _prodOpenSub, _prodProjectAllRows,
-  _prodProjectRows, _prodProjectScopeTeam, _prodRefreshAgeLabel, _prodRefreshDegraded,
-  _prodTargetIds, _prodTitleAttrs
+  _prodIssueRows, _prodIssuesOfBatches, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
+  _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMyQueueUnavailableText, _prodOpenSub, _prodProjectAllRows,
+  _prodProjectRows, _prodProjectScopeTeam, _prodReadNamed, _prodRefreshAgeLabel, _prodRefreshDegraded,
+  _prodTargetIds, _prodTitleAttrs, _prodWireSubHover
 } from './250-production-controls-data.js';
 import { SXR_CACHE_PREFIX, _sxrAbortActiveLoad, _sxrNextLoadSeq, sxrState } from './270-samples-model.js';
 import { _sxrFlushAllPending, _sxrLinearOutboxTimer, _sxrSetLinearOutboxTimer, mountSxrClientView } from './280-samples-cards-notes.js';
@@ -95,51 +97,36 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             _prodDeltaRefresh({ force: true, full: true });
             return false;
         }
-        // A background tick must never repaint under the user's hands. An open
-        // picker/menu layer or an in-flight write means "try again next tick";
-        // an explicit Retry press bypasses only the layer check, because the
-        // press itself closes the layer.
-        function _prodRefreshBusy() {
+        /* TYPING is a key in the last two seconds, not a cursor that rests in a
+           field: one left in the comment box used to keep everybody else's
+           changes away for as long as it stood there. */
+        const PROD_TYPING_MS = 2000;
+        let _prodTypedAt = 0;
+        document.addEventListener('input', e => {
+            if (e.target.closest && e.target.closest('#prodRoot')) _prodTypedAt = Date.now();
+        }, true);
+        const _prodTyping = () => Date.now() - _prodTypedAt < PROD_TYPING_MS;
+        /* Is now a bad moment to put other people's changes on the page? Then
+           the read waits for the next try; nothing is lost by that, and an
+           explicit Retry or Refresh press passes `force` past this check.
+
+           An open menu stands on what is under it, and a save on its way is
+           about to change the same rows. The link card sits on <body> and edits
+           one link of the text: a repaint replaces that link, and its Apply then
+           finds nothing (a card that only shows a link edits nothing and must
+           not freeze the refresh).
+
+           Typing holds back the full read only. The page is redrawn in place
+           around the field (257), so a few changed rows (`few`) can come in
+           between two letters; putting the whole list in place takes long enough
+           to be felt under the keys. */
+        function _prodRefreshBusy(few) {
             if (_prodState.writes && _prodState.writes.size) return true;
             const layer = document.getElementById('prodLayer');
             if (layer && layer.childElementCount) return true;
-            /* AND TYPING COUNTS, which is the case this guard was missing.
-
-               An open menu and an in-flight write already deferred the tick;
-               someone with a caret in a field did not. `_prodRender()` rebuilds
-               `#prodRoot` wholesale, so a tick landing mid-keystroke replaces
-               the node being typed into: the caret and the selection go with
-               it, and the board's own filter and search inputs have nothing
-               protecting them at all. Workload has guarded its search box this
-               way since it shipped (`document.activeElement !== searchInput`)
-               and Calendar defers on the same condition (`_calIsCalBusy`);
-               Production is the last of the three to get it.
-
-               This is deliberately the SAME answer a menu gets -- skip this
-               tick, try the next one -- rather than a second mechanism that
-               reads the data and defers the paint. Nothing is lost by waiting:
-               the next tick is 30 seconds away, the freshness age keeps
-               counting so the delay is visible, and an explicit Retry or the
-               Refresh button passes `force` straight past this check.
-
-               Scoped to the board. A field focused somewhere else on the page
-               is not this surface's business and must not freeze it. */
-            /* The link card is mounted on <body>, outside #prodRoot, so a field
-               focused inside it fails the `root.contains` test below -- yet a
-               repaint replaces the link the card is editing, and its Apply then
-               finds the link detached and drops the edit. Only a card in EDIT mode counts:
-               a view-only card (opened by hover or keyboard focus) edits nothing and
-               must not freeze the refresh. */
             const linkCard = document.getElementById('prodDescLinkPop');
             if (linkCard && !linkCard.hidden && linkCard.classList.contains('is-editing')) return true;
-            const el = document.activeElement;
-            if (!el) return false;
-            const typing = el.tagName === 'INPUT'
-                || el.tagName === 'TEXTAREA'
-                || el.isContentEditable === true;
-            if (!typing) return false;
-            const root = document.getElementById('prodRoot');
-            return !!(root && root.contains(el));
+            return !few && _prodTyping();
         }
         function _prodSyncFreshnessControl() {
             const button = document.querySelector('[data-prod-refresh="1"]');
@@ -147,40 +134,65 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // The saved-copy notice owns this control until a live read lands.
             if (_prodState.fromCache) return;
             const ageEl = document.querySelector('[data-prod-freshness-age]');
-            if (ageEl) {
-                ageEl.textContent = _prodState.lastSyncError
-                    ? 'Update failed · ' + _prodRefreshAgeLabel()
-                    : _prodRefreshAgeLabel();
-            }
+            if (!ageEl) return;   // "not saved yet" stands in its place
+            const age = _prodRefreshAgeLabel();
+            ageEl.textContent = _prodState.lastSyncError ? 'Update failed · ' + age : age;
+            const tip = button && button.getAttribute('data-prod-tip') || '';
+            if (tip.includes('|')) button.setAttribute('data-prod-tip', age + tip.slice(tip.indexOf('|')));
             const wrap = document.querySelector('[data-prod-freshness]');
             if (wrap) wrap.setAttribute('data-prod-freshness', _prodRefreshDegraded() ? 'degraded' : 'fresh');
         }
+        /* What other people changed, brought onto the page. `rows` and `batches`
+           are the ids a live update names: exactly those are read, beside
+           whatever else is running. Without them it is the poll: every issue
+           changed since the last time, or everything (`full`, and by itself
+           every ten minutes). Resolves to true when it is done, false when it
+           failed and null when now is a bad moment. */
+        const PROD_NAMED_MAX = 80;   // more at once (a robot at work): read everything
         async function _prodDeltaRefresh(options) {
             const opts = options || {};
-            if (!_prodEnabled() || !_prodState.loaded || _prodState.loading) return null;
-            if (_prodState.refreshInFlight) return null;
+            const rowIds = opts.rows || [];
+            const batchIds = opts.batches || [];
+            const named = rowIds.length + batchIds.length;
+            if (!_prodEnabled() || !_prodState.loaded || _prodState.loading || _prodState.refreshing) return null;
             if (_prodState.writes && _prodState.writes.size) return null;
-            if (!opts.force && _prodRefreshBusy()) return null;
             /* `catchUpSince` is left by a load that overlapped its two reads (see
-               _prodStartTailPrefetch): the next refresh starts from it when it is
-               earlier than the newest row held, so a card that moved between the
-               two halves is caught by the refresh that was going to run anyway,
-               with no extra request at load time. */
+               _prodStartTailPrefetch) and by a row that did not come from a
+               refresh (_prodKeepWatermark): the next one starts from it when it
+               is earlier than the newest row held, so a card that moved in
+               between is caught by the refresh that was going to run anyway,
+               with no extra request. */
             let watermark = _prodDeliverableWatermark(_prodState.deliverables);
             const catchUp = String(_prodState.catchUpSince || '');
             if (catchUp && !opts.full && watermark && Date.parse(catchUp) < Date.parse(watermark)) watermark = catchUp;
             const needsFull = !!opts.full
                 || !watermark
-                || (Date.now() - Number(_prodState.lastFullSyncAt || 0)) >= PROD_FULL_RECONCILE_MS;
-            _prodState.refreshInFlight = true;
-            _prodSyncFreshnessControl();
+                || named > PROD_NAMED_MAX
+                || (!named && !_prodTyping() && (Date.now() - Number(_prodState.lastFullSyncAt || 0)) >= PROD_FULL_RECONCILE_MS);
+            const byName = !!named && !needsFull;
+            if (_prodState.refreshInFlight && !byName) return null;
+            if (!opts.force && _prodRefreshBusy(!needsFull)) return null;
+            if (!byName) {
+                _prodState.refreshInFlight = true;
+                _prodSyncFreshnessControl();
+            }
             const hadError = !!_prodState.lastSyncError;
             // A background tick repaints only when something actually changed.
             // Repainting on every tick would rebuild the surface under the
             // user's pointer for no reason.
             let repaint = false;
             try {
-                if (needsFull) {
+                let read = null;
+                if (byName) read = await _prodReadNamed(rowIds, batchIds);
+                else if (!needsFull) {
+                    _prodState.catchUpSince = '';
+                    read = {
+                        rows: await _prodBrowserProjectionRows(PROD_DELIVERABLE_SELECT, 'updated_at=gte.' + encodeURIComponent(watermark)),
+                        batches: []
+                    };
+                }
+                if (byName && _prodState.refreshing) return null;   // a load began meanwhile, and may bring older copies: ask again after it
+                if (!read) {
                     // _prodLoadData renders its own result, and now reports
                     // whether it got one. A silent failure used to resolve
                     // indistinguishably from a success and be stamped as a
@@ -200,52 +212,28 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                         throw failed;
                     }
                     _prodState.lastFullSyncAt = Date.now();
-                    _prodState.catchUpSince = '';
                 } else {
-                    /* Deliverables only. A batch delta used to ride along here
-                       so a filming day planned since the last read appeared
-                       within 30s instead of at the ten-minute reconcile. It is
-                       gone, and removing it is the point rather than a casualty.
-
-                       It forced `batches.updated_at` to stop meaning "the CAS
-                       clock for this row" and start meaning "freshness of the
-                       last complete read", and those two readings fought across
-                       five findings on #1364: a complete row at the same stamp
-                       looked unchanged, the marker for that built a 30-second
-                       refetch loop, an older snapshot could overwrite a newer
-                       row, the CAS then sent pre-save clocks, and the separate
-                       clock added to fix THAT had its own lifecycle holes. Every
-                       one was a consequence of adding this read, and none of
-                       them touched the two changes this PR is actually for.
-
-                       So the row stamp goes back to meaning exactly what the
-                       gateway always took it to mean, and batches refresh where
-                       they always did: the ten-minute full reconcile, the manual
-                       Refresh, and any full load. The cost is bounded and
-                       stated -- a batch created elsewhere can be up to ten
-                       minutes stale in an open tab. Worth having back one day,
-                       as its own change with its own design. */
-                    const rows = await _prodBrowserProjectionRows(
-                        PROD_DELIVERABLE_SELECT,
-                        'updated_at=gte.' + encodeURIComponent(watermark)
-                    );
-                    const changedIds = _prodMergeDeliverableRows(rows);
-                    _prodState.catchUpSince = '';
-                    if (changedIds.length) {
+                    /* The poll reads deliverables only: a batch that changed comes
+                       by name, and with the live channel down it waits for the
+                       ten-minute full read, the manual Refresh or any full load.
+                       A batch row's `updated_at` is what a save counts from, so
+                       nothing but the row's own newer copy may move it (five
+                       findings on #1364 came from a batch delta that did). */
+                    if (byName) _prodKeepWatermark();
+                    const changedIds = _prodMergeDeliverableRows(read.rows);
+                    const movedBatches = _prodMergeBatchRows(read.batches);
+                    if (changedIds.length || movedBatches.length) {
                         repaint = true;
-                        _prodInvalidateScopedReadsFor(changedIds);
-                        _prodState.adapter = _prodAdapter(_prodState);
-                        _prodCacheWrite({
-                            clients: _prodState.clients,
-                            members: _prodState.members,
-                            batches: _prodState.batches,
-                            deliverables: _prodState.deliverables,
-                            authority: _prodState.authority
-                        });
+                        if (movedBatches.length) _prodState.adapter = null;
+                        else _prodListsFollow();
+                        _prodInvalidateScopedReadsFor(changedIds.concat(_prodIssuesOfBatches(movedBatches)));
+                        _prodInvalidateBatchDescriptionReads(movedBatches);
+                        _prodCacheSoon();
                     }
-                    if (_prodState.view === 'detail' && _prodState.openId) {
+                    if (!byName && _prodState.view === 'detail' && _prodState.openId) {
                         // The open thread is operational data too; refresh()
-                        // preserves the composer draft and scroll position.
+                        // preserves the composer draft and scroll position. (A
+                        // live update says it when a thread has changed.)
                         _prodComments.refresh(_prodOpenRowId());
                     }
                 }
@@ -254,6 +242,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 _prodState.refreshFailures = 0;
                 return true;
             } catch (error) {
+                if (!byName && !needsFull) _prodState.catchUpSince = watermark;   // not read after all
                 _prodState.refreshFailures = Number(_prodState.refreshFailures || 0) + 1;
                 const status = Number(error && error.status);
                 _prodState.lastSyncError = status === 401 || status === 403
@@ -262,7 +251,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 console.warn('[Production] operational refresh failed', error);
                 return false;
             } finally {
-                _prodState.refreshInFlight = false;
+                if (!byName) _prodState.refreshInFlight = false;
                 if (hadError !== !!_prodState.lastSyncError) repaint = true;
                 if (repaint && document.getElementById('prodRoot')) _prodRender();
                 else _prodSyncFreshnessControl();
@@ -272,28 +261,34 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
 
            The board used to learn about other people's changes only from the
            30-second delta tick, which also pauses on a hidden tab. It now opens
-           one supabase-js channel (postgres_changes on deliverables, batches
-           and deliverable_events -- all three are in the realtime publication
-           and readable by the page's key, the same way Workload subscribes)
-           and routes every event into the EXISTING refresh path,
-           `_prodDeltaRefresh`, so nothing about what is read, merged, cached or
-           painted changes. Only WHEN it runs changes:
+           one supabase-js channel (postgres_changes on deliverables and
+           batches: both are in the realtime publication and readable by the
+           page's key, the same way Workload subscribes) and has exactly the
+           rows an event names read again, by `_prodDeltaRefresh`:
 
+           - THE ROW'S OWN EVENT SAYS EVERYTHING (22 Dec 2026). The channel also
+             listened to `deliverable_events`, the history, and answered each of
+             its lines, each batch change and each delete with a full reload.
+             Every save writes such a line, and so does a robot that only says it
+             is alive (75 times a day), so any of them made every open page load
+             everything again: 13 requests, and up to 1.7 s in which the page did
+             not react. Whatever writes a line also changes the issue or the
+             batch itself, and that event names it. This holds for a title that a
+             calendar card passes on too: it leaves `updated_at` alone
+             (migrations/2026-09-23-rename-propagation.sql), so a read by time
+             stamp cannot see it and a read by name can. Only a delete still
+             needs the full read;
            - events are debounced (300 ms) and coalesced: a burst of ten row
-             changes is one read, and a batch change, a delete or a
-             deliverable_events insert in the burst upgrades that one read to a
-             full reload. The delta reads deliverables by `updated_at`
-             watermark and cannot see a batch change, a removed row, or a
-             rename propagated from a card: that drain rewrites the title and
-             inserts a deliverable_events row but deliberately leaves
-             `updated_at` alone (migrations/2026-09-23-rename-propagation.sql);
+             changes is one read;
            - an echo of this tab's own write is ignored: the gateway row was
              already adopted (`_prodApplyGatewayRow`), so an event whose
              `updated_at` AND visible fields equal the row this tab holds
              carries nothing new. Comparing `updated_at` alone is not enough,
-             for the same rename-propagation reason;
-           - a refresh that declines (write in flight, menu open, typing) is
-             retried rather than dropped, and nothing runs on a hidden tab --
+             for the same rename-propagation reason. The event can overtake the
+             save's own answer, so a row this tab is saving waits for that
+             answer first;
+           - a refresh that declines (write in flight, menu open) or fails is
+             tried again rather than dropped, and nothing runs on a hidden tab --
              the pending read runs when the tab is shown again;
            - the status is tracked honestly. The poll stays as the fallback:
              it slows to 90 s only while the channel reports SUBSCRIBED and is
@@ -340,7 +335,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 refreshes: 0, retries: 0, catchups: 0, lastEventAt: 0,
                 lastStatusAt: 0, lastProblem: '', reconnects: 0, commentSignals: 0
             };
-            let channel = null, client = null, timer = 0, pending = false, pendingFull = false, generation = 0;
+            let channel = null, client = null, timer = 0, timerAt = 0, generation = 0;
+            const wanted = new Map();   // the rows to read again: table:id -> { table, id, row (as the event gave it) }
+            let wantFull = false, reading = false, failures = 0;
             let reconnectTimer = 0, reconnectAttempt = 0, topicSerial = 0;
             let commentTimer = 0;
             const pendingComments = new Set();
@@ -349,9 +346,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 return st.status === 'SUBSCRIBED' ? d.slowPollMs : d.fastPollMs;
             }
             const ECHO_FIELDS = ['title', 'status', 'due_date', 'assignee_id', 'brief', 'file_url', 'batch_id', 'name'];
-            function isEcho(table, payload) {
-                const row = payload && payload.new;
-                if (!row || row.id == null || !row.updated_at) return false;
+            function isEcho(table, row) {
+                if (!row.updated_at) return false;
                 const local = d.localRow(table, String(row.id));
                 if (!local || String(local.updated_at || '') !== String(row.updated_at)) return false;
                 return ECHO_FIELDS.every(f => !Object.prototype.hasOwnProperty.call(row, f)
@@ -359,34 +355,48 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     || JSON.stringify(row[f]) === JSON.stringify(local[f]));
             }
             function arm(ms) {
-                if (timer) return;
+                const at = d.now() + ms;
+                if (timer && timerAt <= at) return;
+                if (timer) d.clearTimeout(timer);
+                timerAt = at;
                 timer = d.setTimeout(flush, ms);
             }
-            function queue(full) {
-                pending = true;
-                if (full) pendingFull = true;
-                arm(debounceMs);
+            function forget() {
+                wanted.clear();
+                wantFull = false;
+                failures = 0;
             }
-            function flush() {
+            async function flush() {
                 timer = 0;
-                if (!pending) return;
-                if (!d.active()) { pending = false; pendingFull = false; return; }
-                if (d.hidden()) return; // resume() runs it when the tab is shown
-                const full = pendingFull;
-                pending = false; pendingFull = false;
+                if (!d.active()) { forget(); return; }
+                if (reading || d.hidden()) return;   // the end of that read, or resume(), comes back here
+                // What this page has read or saved itself in the meantime.
+                wanted.forEach((want, key) => { if (isEcho(want.table, want.row)) wanted.delete(key); });
+                const full = wantFull;
+                const now = Array.from(wanted).filter(([, want]) => full || !d.saving(want.id));
+                if (!full && !now.length) {
+                    if (wanted.size) arm(retryMs);
+                    return;
+                }
+                now.forEach(([key]) => wanted.delete(key));
+                wantFull = false;
+                reading = true;
                 st.refreshes++;
-                let result;
-                try { result = d.refresh({ full }); } catch (e) { result = false; }
-                return Promise.resolve(result).then((ok) => {
-                    // null = the refresh declined (busy / already in flight).
-                    // Put the request back so a change is never dropped.
-                    if (ok === null && d.active()) {
-                        st.retries++;
-                        pending = true;
-                        if (full) pendingFull = true;
-                        arm(retryMs);
-                    }
-                }, () => {});
+                const ids = (table) => now.filter(([, want]) => want.table === table).map(([, want]) => want.id);
+                let ok = false;
+                try { ok = await d.refresh({ full, rows: ids('deliverables'), batches: ids('batches') }); } catch (e) {}
+                reading = false;
+                if (!d.active()) { forget(); return; }
+                if (ok) {
+                    failures = 0;
+                    if (wantFull || wanted.size) arm(debounceMs);
+                    return;
+                }
+                // Put it back, so a change is never dropped (a newer event of the same row stays).
+                now.forEach(([key, want]) => { if (!wanted.has(key)) wanted.set(key, want); });
+                wantFull = wantFull || full;
+                if (ok === null) { st.retries++; arm(retryMs); }   // the refresh declined
+                else arm(Math.min(60000, retryMs * Math.pow(2, failures++)));
             }
             function flushComments() {
                 commentTimer = 0;
@@ -416,17 +426,15 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 st.lastEventAt = d.now();
                 // A realtime event type, not an HTTP method.
                 const removed = /^DELETE$/.test(String(payload && payload.eventType || ''));
-                if (!removed && table === 'deliverables') noteCommentSignal(payload && payload.new);
-                if (!removed && table !== 'deliverable_events' && isEcho(table, payload)) {
-                    st.echoes++;
-                    return;
-                }
-                // A changed row that kept its updated_at (a propagated rename)
-                // sits below the watermark, so only a full read can see it.
                 const row = payload && payload.new;
-                const local = row && row.id != null ? d.localRow(table, String(row.id)) : null;
-                const stampKept = !!(local && row.updated_at && String(local.updated_at || '') === String(row.updated_at));
-                queue(table !== 'deliverables' || removed || stampKept);
+                if (removed || !row || row.id == null) {
+                    wantFull = true;
+                } else {
+                    if (table === 'deliverables') noteCommentSignal(row);
+                    if (isEcho(table, row)) { st.echoes++; return; }
+                    wanted.set(table + ':' + row.id, { table, id: String(row.id), row });
+                }
+                arm(debounceMs);
             }
             function onStatus(gen, status) {
                 if (gen !== generation) return; // a torn-down channel's CLOSED
@@ -436,7 +444,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 if (st.status === 'SUBSCRIBED') {
                     reconnectAttempt = 0;
                     if (reconnectTimer) { d.clearTimeout(reconnectTimer); reconnectTimer = 0; }
-                    if (st.subscribedOnce) { st.catchups++; queue(true); }
+                    if (st.subscribedOnce) { st.catchups++; wantFull = true; arm(debounceMs); }
                     st.subscribedOnce = true;
                 } else {
                     st.lastProblem = st.status;
@@ -482,7 +490,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     client = c;
                     try {
                         let ch = c.channel(topic);
-                        ['deliverables', 'batches', 'deliverable_events'].forEach((table) => {
+                        ['deliverables', 'batches'].forEach((table) => {
                             ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onEvent(table, p));
                         });
                         channel = ch;
@@ -514,7 +522,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 generation++;
                 if (timer) { d.clearTimeout(timer); timer = 0; }
                 if (commentTimer) { d.clearTimeout(commentTimer); commentTimer = 0; }
-                pending = false; pendingFull = false;
+                forget();
                 pendingComments.clear();
                 if (channel && client && typeof client.removeChannel === 'function') {
                     try { client.removeChannel(channel); } catch (e) {}
@@ -525,13 +533,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 if (wasSubscribed && d.onPollChange) d.onPollChange(pollInterval());
             }
             function resume() {
-                if (pending && !timer) arm(0);
+                if (wantFull || wanted.size) arm(0);
                 if (pendingComments.size && !commentTimer) commentTimer = d.setTimeout(flushComments, 0);
             }
             function status() {
                 return {
                     status: st.status, live: st.status === 'SUBSCRIBED', pollMs: pollInterval(),
-                    pending, pendingFull, events: st.events, echoesIgnored: st.echoes,
+                    pending: wantFull || wanted.size > 0, pendingFull: wantFull, events: st.events, echoesIgnored: st.echoes,
                     refreshes: st.refreshes, retries: st.retries, catchups: st.catchups,
                     lastEventAt: st.lastEventAt ? new Date(st.lastEventAt).toISOString() : '',
                     lastStatusAt: st.lastStatusAt ? new Date(st.lastStatusAt).toISOString() : '',
@@ -591,7 +599,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             active: _prodRtActive,
             enabled: () => _prodRtEnabled(),
             getClient: () => svArea('workload').then(wl => wl.v2Client(), () => null),
-            refresh: (o) => _prodDeltaRefresh({ full: !!(o && o.full) }),
+            refresh: (o) => _prodDeltaRefresh(o),
+            saving: (id) => _prodSavesSending(id),
             // Only the thread on screen is re-read; refresh() keeps the
             // composer draft and scroll, and skips a read already running.
             refreshComments: (ids) => {
@@ -657,11 +666,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             root = root || document.getElementById('prodRoot');
             const list = root && root.querySelector ? root.querySelector('.prod-listwrap') : null;
             if (list) _prodState.listScrollTop = list.scrollTop || 0;
-            /* The detail pane is rebuilt by every render (description/comments/
-               assets arriving, the 30s delta tick, authority changes), and an
-               innerHTML swap resets its scroll to 0 — so a reader partway down a
-               long issue was yanked back to the top. Capture per open id so the
-               restore never applies a stale offset to a different issue.
+            /* A pane that is drawn anew starts at 0, so a reader partway down a
+               long issue would be yanked back to the top. (A redraw of the same
+               issue keeps its pane, 257.) Capture per open id so the restore
+               never applies a stale offset to a different issue.
 
                THE KEY COMES FROM THE PAINTED PANE, and reading it from state
                instead is owner report 2026-09-02: opening a sub-issue and going
@@ -669,8 +677,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                snapped it to the top.
 
                `_prodRender` calls this AFTER the navigation has already written
-               the new id into `_prodState.openId`, and one line before the
-               innerHTML swap. So the offset read here belongs to the OUTGOING
+               the new id into `_prodState.openId`, and just before it draws. So the offset read here belongs to the OUTGOING
                item while the key stamped beside it named the INCOMING one. The
                restore below then matched — it compares the same state to itself
                — and pasted the sub-issue's offset onto the parent's fresh pane.
@@ -702,6 +709,19 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 window.scrollTo({ top: 0, left: 0 });
             }, 0);
         }
+        /* The way BACK to an issue, a batch or a project already read: it stands
+           where it was left. Noted while scrolling, because on the browser's own
+           Back the old page is gone before anything here runs. */
+        document.addEventListener('scroll', e => {
+            const pane = e.target;
+            if (pane.classList && pane.classList.contains('prod-detail-main')) _prodState.detailTops.set(_prodPaintedDetailKey(pane.closest('#prodRoot')), pane.scrollTop);
+        }, { capture: true, passive: true });
+        function _prodScrollDetailBack() {
+            const root = document.getElementById('prodRoot');
+            const pane = root && root.querySelector('.prod-detail-main');
+            const top = pane && _prodState.detailTops.get(_prodPaintedDetailKey(root));
+            if (top) pane.scrollTop = top;
+        }
         /* OPEN ON INTENT (2026-10-01). The reads an opened card needs (comments,
            assets, description, labels) are the ones the click starts anyway, asked
            for when the pointer settles on a row (120 ms) or presses it, so a
@@ -717,9 +737,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const rowId = String(row.id);
             if (_prodState.view === 'detail' && _prodOpenRowId() === rowId) return;
             /* Quiet while nobody has opened the row: these reads would otherwise
-               redraw the whole tab each time one starts or lands, which on a press
-               replaces the row between mouse-down and mouse-up and drops the click.
-               The render that opens the row removes it from the set. */
+               redraw the tab each time one starts or lands, for nothing that is
+               on screen. The render that opens the row removes it from the set. */
             if (_prodState.quietIds.size > 40) _prodState.quietIds.clear();
             _prodState.quietIds.add(rowId);
             _prodComments.ensure(rowId);
@@ -748,37 +767,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const id = _prodIntentRow(e);
             if (id) { clearTimeout(_prodIntentTimer); try { _prodPrefetchOpen(id); } catch (err) {} }
         }, true);
-        /* A status's age ("For Client Approval 39 minutes", and the status
-           history's last segment) is read from the clock at every draw, so in a
-           status's first hour it changes every minute, and with many recent
-           moves some row's minute ticks between almost every two draws. Left in
-           the comparison below, that rewrote the whole list on every background
-           refresh (53,923 nodes, 10 Nov 2026, OPEN_REPAIRS 721). The tags that
-           carry an age are marked data-prod-age; the page is compared without
-           their durations, and the drawn tooltips are brought up to date in place. */
-        const PROD_AGE_TAG_RX = /<[a-z][^<>]*?\sdata-prod-age[\s>][^>]*>/g;
-        const PROD_AGE_TEXT_RX = /\b\d+ (?:minute|hour|day)s?\b/g;
-        function _prodAgeFreeKey(html) {
-            return html.replace(PROD_AGE_TAG_RX, tag => tag.replace(PROD_AGE_TEXT_RX, '#'));
-        }
-        function _prodAttrValue(tag, name) {
-            const m = new RegExp('\\s' + name + '="([^"]*)"').exec(tag);
-            return m ? m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : null;
-        }
-        /* False when the drawn tags do not line up with the markup; the caller then rewrites. */
-        function _prodPatchAges(root, html) {
-            const tags = html.match(PROD_AGE_TAG_RX) || [];
-            const els = root.querySelectorAll('[data-prod-age]');
-            if (els.length !== tags.length) return false;
-            for (let i = 0; i < tags.length; i++) {
-                for (const name of ['aria-description', 'data-prod-tip']) {
-                    const want = _prodAttrValue(tags[i], name);
-                    if (want === null) { if (els[i].hasAttribute(name)) els[i].removeAttribute(name); }
-                    else if (els[i].getAttribute(name) !== want) els[i].setAttribute(name, want);
-                }
-            }
-            return true;
-        }
         function _prodRender() {
             const root = document.getElementById('prodRoot');
             if (!root) return;
@@ -789,47 +777,23 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                Refresh buttons, the comment composer, the sidebar -- is covered
                by the general snapshot below. */
             const focusSnapshot = _prodCaptureFocus(root);
+            const focused = document.activeElement;
+            const focusedText = _prodFocusedText(focused);
             const titleEditFocus = _prodTitleEditBeforeRender(root, _prodState.view === 'detail' ? _prodOpenRowId() : null);
             _prodEnsureOverlays();
-            _prodHideTip();
             _prodCaptureListScroll(root);
-            _prodListFillSeq++;
-            _prodListDeferred = [];
-            _prodListRowBudget = (!root.querySelector('.prod-row') && !_prodState.listScrollTop && !_prodState.focusRow)
-                ? _prodFirstScreenRows() : Infinity;
+            const detailBefore = root.querySelector('.prod-detail-main');
             try {
+                _prodListParts = null;
                 const prodHtml = _prodSidebar() + '<div class="prod-main">' + _prodBackToCardStrip() + _prodTopbar() + '<div class="prod-content">' + _prodBody() + '</div></div>';
-                /* A background refresh must not rebuild the page (owner,
-                   2026-10-20). When the markup is exactly what is already
-                   drawn, nothing is written, so rows, hover, focus, playing
-                   video and scroll stay where they are. A real change still
-                   rewrites the page (measured: patching this page node by
-                   node costs about three times more than rewriting it). */
-                /* "updated 3s ago" changes every second by itself (the ticker
-                   rewrites it in place); the page is compared without it. */
-                const prodKey = _prodAgeFreeKey(prodHtml.replace(/(data-prod-freshness-age[^>]*>)[^<]*/, '$1').replace(/data-prod-tip="updated [^"|]*\|/g, 'data-prod-tip="updated|'));
-                if (prodKey === root.__prodKey && root.firstElementChild && _prodPatchAges(root, prodHtml)) {
-                    const tipNew = /data-prod-tip="(updated [^"|]*)\|/.exec(prodHtml);
-                    const tipNode = root.querySelector('[data-prod-tip^="updated "]');
-                    if (tipNew && tipNode) {
-                        const old = tipNode.getAttribute('data-prod-tip') || '';
-                        const rest = old.indexOf('|') >= 0 ? old.slice(old.indexOf('|')) : '';
-                        const fresh = tipNew[1].replace(/&amp;/g, '&') + rest;
-                        if (old !== fresh) tipNode.setAttribute('data-prod-tip', fresh);
-                    }
-                    _prodSyncFreshnessControl();
-                } else {
-                    root.innerHTML = prodHtml;
-                }
-                root.__prodKey = prodKey;
+                /* A redraw writes only what differs (257), so rows, hover, focus, playing video and scroll stay where
+                   they are, and a click that lands during a background refresh still reaches its button. */
+                _prodPaintPage(root, prodHtml, _prodListParts);
             } finally {
-                _prodListRowBudget = Infinity;
                 _prodTitleEditAfterRender(root, titleEditFocus);
             }
-            const list = root.querySelector('.prod-listwrap');
-            if (list && _prodListDeferred.length) _prodListFill(list, _prodListDeferred);
-            _prodListDeferred = [];
-            if (list && _prodState.listScrollTop) list.scrollTop = _prodState.listScrollTop;
+            _prodSyncFreshnessControl();
+            _prodSyncTip();
             /* Symmetric with the capture: the pane that just painted is asked
                who it is, and the offset is only put back on the same item it
                was taken from. An empty key restores nothing, which also closes
@@ -837,7 +801,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                `''` (its slug lives in neither openId nor openBatchId), so every
                project matched every other project's saved offset. */
             const detailPane = root.querySelector('.prod-detail-main');
-            if (detailPane && _prodState.detailScrollTop && _prodState.detailScrollKey) {
+            if (detailPane && detailPane !== detailBefore && _prodState.detailScrollTop && _prodState.detailScrollKey) {
                 const painted = _prodPaintedDetailKey(root);
                 if (painted && painted === _prodState.detailScrollKey) detailPane.scrollTop = _prodState.detailScrollTop;
             }
@@ -847,6 +811,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 _prodComments.ensure(openRowId);
                 _prodLoadLinearRawFor(openRowId);
                 _prodEnsureLabels(openRowId, false);
+                _prodDescriptionDrawn(openRowId);
                 _prodEnsureDescription(openRowId, false);
                 _prodEnsureAssets(openRowId, false);
                 /* A batch parent takes its own one-row read inside the call
@@ -928,8 +893,17 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             /* Description first: its snapshot carries the caret from description
                state, which tracks edits the live element no longer shows. The
                general restore is the fallback for everything else, and for a
-               description editor whose panel did not come back. */
-            if (!_prodRestoreDescriptionFocus(descriptionFocus)) _prodRestoreFocus(focusSnapshot, root);
+               description editor whose panel did not come back. A control that
+               is still there, with the same text in it, kept its focus, caret
+               and selection by itself: putting them back would drop a
+               selection being made. */
+            if (document.activeElement !== focused || _prodFocusedText(focused) !== focusedText) {
+                if (!_prodRestoreDescriptionFocus(descriptionFocus)) _prodRestoreFocus(focusSnapshot, root);
+            }
+        }
+        function _prodFocusedText(el) {
+            if (!el) return '';
+            return typeof el.value === 'string' ? el.value : el.isContentEditable ? el.innerHTML : '';
         }
         function _prodNavItem(icon, label, active, onClick, cls, tip) {
             return '<button class="prod-nav-btn' + (cls ? ' ' + cls : '') + (active ? ' active' : '') + '" type="button" data-prod-tip="' + _calEscAttr(tip || label) + '" onclick="' + onClick + '"><span class="prod-nav-ico">' + icon + '</span><span>' + _calEsc(label) + '</span></button>';
@@ -954,7 +928,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             };
             return '<aside class="prod-side"><div class="prod-side-top">' + (_prodBackToCardHTML() || '<span class="prod-spacer"></span>') + '<button class="prod-search-btn" type="button" onclick="_prodOpenPalette()" aria-label="Search workspace (/)" data-prod-tip="Search workspace|/">' + _prodIcon('search') + '</button></div>'
                 + '<div class="prod-side-scroll"><div class="prod-nav">'
-                + _prodNavItem(_prodIcon('issues'), 'My issues', _prodState.view === 'my', '_prodSetView(' + _jsAttrArg('my') + ')')
+                + _prodNavItem(_prodIcon('issues'), 'My issues', _prodState.view === 'my', '_prodSetView(' + _jsAttrArg('my') + ',' + _jsAttrArg('all') + ')')
                 + '</div>' + favHTML
                 + '<button class="prod-nav-section' + (_prodState.secOpen.ws ? '' : ' collapsed') + '" type="button" data-prod-tip="Workspace" onclick="_prodToggleSection(' + _jsAttrArg('ws') + ')"><span class="prod-section-label">Workspace</span><span class="prod-section-chev">' + _prodIcon('chevD') + '</span></button>'
                 + (_prodState.secOpen.ws ? '<div class="prod-nav">' + _prodNavItem(_prodIcon('project'), 'Projects', _prodState.view === 'board' && _prodState.team === 'all', '_prodOpenTeamView(' + _jsAttrArg('all') + ',' + _jsAttrArg('board') + ')', '', 'All projects') + '</div>' : '')
@@ -1143,7 +1117,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                        would mean Enter fires a command the cursor is not on. */
                     sel = refusedRow(el) ? -1 : ix;
                     shown.forEach((row, i) => row.classList.toggle('sel', i === sel));
-                    _prodCloseSub();
                 });
                 el.addEventListener('click', e => {
                     e.preventDefault();
@@ -1151,6 +1124,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     activate(el);
                 });
             });
+            _prodWireSubHover(pop, _prodCloseSub);
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
@@ -1253,54 +1227,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<button class="abtn" type="button" id="prodBulkActions" onclick="return _prodOpenBulkActions(event,' + _jsAttrArg(first) + ')" data-prod-tip="Bulk actions for the selected issues"><span style="font-size:13px">⌘</span> Actions</button>'
                 + '<button class="ax" type="button" id="prodBulkClear" onclick="_prodState.selected.clear(); _prodState.selAnchor=' + _jsAttrArg('') + '; _prodState.focusRow=' + _jsAttrArg('') + '; _prodState.hoverRow=' + _jsAttrArg('') + '; _prodRender();" data-prod-tip="Clear · Esc">×</button></div>';
         }
-        /* FIRST SCREEN FIRST. Measured 2026-09-23: building the list's markup
-           cost ~400 ms (6.7 MB of HTML for ~1,570 rows) before a single row
-           could be seen, on every load and every switch into the tab. The
-           first paint now builds only what fits on screen, and the rest is
-           appended in order, a chunk per task, so the finished list is the
-           same markup in the same order.
-
-           Only the first paint of the list: a render that already has rows on
-           screen, a restored scroll offset or a keyboard focus row builds
-           everything at once, exactly as before, because each of those needs
-           rows that may be below the cut. Any render bumps the sequence, so a
-           fill still running for a replaced list stops instead of appending to
-           a list that is no longer there. */
-        let _prodListRowBudget = Infinity;
-        let _prodListDeferred = [];
-        let _prodListFillSeq = 0;
-        const PROD_LIST_FILL_CHUNK = 200;
-        /* Measured 2026-09-23 at 1440x950: every .prod-row is 44 px tall (group
-           headers 30 px). There are no rows on screen to measure at the first
-           paint, which is the only time this is asked, so the measured height
-           is a constant. Twice a screenful covers group headers and a fast
-           first scroll; the floor also covers a height that reads 0. */
-        const PROD_LIST_ROW_PX = 44;
-        function _prodFirstScreenRows() {
-            const screen = Number(window.innerHeight) || 0;
-            if (screen <= 0) return 60;
-            return Math.min(150, Math.max(60, Math.ceil(screen / PROD_LIST_ROW_PX) * 2));
-        }
-        function _prodListFill(list, parts) {
-            const seq = _prodListFillSeq;
-            let at = 0;
-            const step = () => {
-                if (seq !== _prodListFillSeq || !list.isConnected) return;
-                let html = '';
-                let built = 0;
-                while (at < parts.length && built < PROD_LIST_FILL_CHUNK) {
-                    const part = parts[at++];
-                    if (typeof part === 'string') html += part;
-                    else { html += _prodRow(part); built++; }
-                }
-                list.insertAdjacentHTML('beforeend', html);
-                if (at < parts.length) setTimeout(step, 0);
-            };
-            // After the frame that shows the first screen, not before it. A
-            // hidden tab gets no frames, so it goes straight to a task.
-            if (document.hidden || typeof requestAnimationFrame !== 'function') setTimeout(step, 0);
-            else requestAnimationFrame(() => setTimeout(step, 0));
-        }
+        /* The rows of the issues list, in order, as _prodList left them for the drawing that is being made
+           (_prodPaintPage writes them); null while another view is open. */
+        let _prodListParts = null;
         // PORT-DELTA: renderList consumes _prodAdapter live rows and preserves host type scale/classes.
         function _prodList() {
             const rows = _prodIssueRows();
@@ -1313,15 +1242,15 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 // work, so on the tab that shows it an empty list is this
                 // snapshot's silence, not an answer. Saying "no issues" here
                 // would be the same lie F37 exists to prevent, one source
-                // further back.
+                // further back: the rows are still coming, so their shape is
+                // what shows.
                 const historyPending = _prodState.cachePartial && _prodState.tab === 'all';
-                if (historyPending && !myGate) msg = 'Loading completed work...';
-                else if (myGate) msg = myGate;
+                if (myGate) msg = myGate;
                 else if (_prodState.filters && _prodState.filters.length) msg = 'No issues match your filters.';
                 else if (_prodState.view === 'my') msg = 'No issues assigned to you.';
                 else if (_prodState.tab === 'backlog') msg = 'Nothing in the backlog.';
                 else if (_prodState.tab === 'active') msg = 'No active issues.';
-                const emptyHTML = '<div class="prod-empty-state" data-prod-empty-state><span class="es-ico">' + (_prodState.view === 'my' ? _prodIcon('issues') : _prodIcon('issues')) + '</span><span>' + _calEsc(msg) + '</span>' + ((_prodState.filters || []).length ? '<button class="es-clear" type="button" onclick="_prodClearFilters()">Clear filters</button>' : '') + '</div>';
+                const emptyHTML = historyPending && !myGate ? _prodListSkeletonHtml() : '<div class="prod-empty-state" data-prod-empty-state><span class="es-ico">' + (_prodState.view === 'my' ? _prodIcon('issues') : _prodIcon('issues')) + '</span><span>' + _calEsc(msg) + '</span>' + ((_prodState.filters || []).length ? '<button class="es-clear" type="button" onclick="_prodClearFilters()">Clear filters</button>' : '') + '</div>';
                 // Only wrap when there is actually a notice to carry: prod-content
                 // is a flex row, so the empty state must stay the single child,
                 // and the unwrapped markup is what every pixel run measures.
@@ -1331,14 +1260,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     : emptyHTML;
             }
             const selected = _prodState.selected || new Set();
-            /* First paint builds a screenful; the rest is queued IN ORDER --
-               the rows past the cut and every later group header -- for
-               _prodListFill to append. Every other render has an infinite
-               budget, queues nothing, and produces the same markup as before. */
-            let budget = _prodListRowBudget;
-            const deferred = [];
-            _prodListDeferred = deferred;
-            return '<div class="prod-listwrap" tabindex="0" aria-label="Issues list">' + _prodDeepLinkNoticeHTML() + _prodGroupsFor(rows).map(group => {
+            const parts = [];
+            const notice = _prodDeepLinkNoticeHTML();
+            if (notice) parts.push({ key: 'notice', html: notice });
+            _prodGroupsFor(rows).forEach(group => {
                 const items = group.items || [];
                 const collapsed = _prodState.collapsed.has(group.key);
                 const selectedCount = items.filter(i => selected.has(i.id)).length;
@@ -1351,16 +1276,16 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     ? '<span class="prod-group-title navp" data-prod-project="' + _calEscAttr(group.key) + '" data-prod-tip="Open project" onclick="event.stopPropagation(); _prodOpenProject(' + _jsAttrArg(group.key) + ')">' + _calEsc(group.title) + '</span>'
                     : '<span class="prod-group-title">' + _calEsc(group.title) + '</span>';
                 const head = '<div class="prod-group' + (collapsed ? ' collapsed' : '') + '" data-prod-group="' + _calEscAttr(group.key) + '" onclick="_prodToggleGroup(' + _jsAttrArg(group.key) + ')"><span class="prod-group-chev" data-prod-group-toggle="' + _calEscAttr(group.key) + '">' + _prodIcon('chevD') + '</span><span class="prod-group-check' + checkClass + '" data-prod-group-check="' + _calEscAttr(group.key) + '" onclick="event.stopPropagation(); return _prodGuardGroupSelection(' + _jsAttrArg(group.key) + ')" data-prod-tip="' + _calEscAttr(PROD_GROUP_SELECT_UNSUPPORTED) + '"></span><span class="prod-group-ico prod-status">' + group.icon + '</span>' + title + '<span class="prod-group-count">' + items.length + '</span><span class="prod-spacer"></span></div>';
-                const shown = collapsed ? [] : items;
-                if (deferred.length || (budget <= 0 && shown.length)) {
-                    deferred.push(head, ...shown);
-                    return '';
-                }
-                const now = shown.length <= budget ? shown : shown.slice(0, budget);
-                budget -= now.length;
-                if (now.length < shown.length) deferred.push(...shown.slice(now.length));
-                return head + now.map(_prodRow).join('');
-            }).join('') + '</div>' + _prodSelectionBar();
+                parts.push({ key: 'group:' + group.key, html: head });
+                if (!collapsed) items.forEach(row => parts.push({ key: 'row:' + row.id, draw: () => _prodRow(row) }));
+            });
+            _prodListParts = parts;
+            return '<div class="prod-listwrap" tabindex="0" aria-label="Issues list" data-prod-rows="' + _calEscAttr(_prodListAbout()) + '"></div>' + _prodSelectionBar();
+        }
+        /* Which list this is. Another tab, team, filter or order is another list, and that one starts at its top; coming
+           back to the same one puts it where it was left. */
+        function _prodListAbout() {
+            return JSON.stringify([_prodState.view, _prodState.team, _prodState.tab, _prodState.clientSlug, _prodState.groupBy, _prodState.orderBy, _prodState.showSubIssues, _prodState.filters || []]);
         }
         // PORT-DELTA: rowHTML uses live ids/displayIds and read-only picker hooks.
         function _prodRow(d) {
@@ -1686,9 +1611,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 && !_prodState.terminalTailPending
                 && !_prodState.terminalTailFailed;
         }
-        /* SHIMMER THAT DOES NOT RESTART. `_prodRender` replaces the whole of
-           prodRoot, so every repaint during the wait builds a brand-new
-           skeleton node and CSS starts its animation over -- the owner's
+        /* SHIMMER THAT DOES NOT RESTART. A repaint during the wait can draw a
+           brand-new skeleton node (the first one after the boot skeleton
+           always does), and CSS starts its animation over -- the owner's
            "sometimes I have a double animation", which is really the same
            animation seen twice from the top.
 
@@ -1863,14 +1788,19 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // with a usable client scope (Codex, PR #1467).
             const assetRow = _prodAssetEligibleRow(rows) || rows[0];
             const descField = _prodHasOwn(batch, 'description') ? 'description' : _prodHasOwn(batch, 'desc') ? 'desc' : '';
-            const desc = descField ? (batch[descField] == null ? '' : batch[descField]) : '';
-            /* An absent column means "not read yet" and paints a skeleton, which
-               is honest only while a read is actually coming. Once the read has
-               failed, the same skeleton becomes a promise the view cannot keep,
-               so it says so instead. */
-            const descReadFailed = !descField && _prodState.batchDescriptionReads.get(String(batch.id || '')) === 'error';
+            // A description that is still on its way to the server is the one to show.
+            const waiting = _prodSavesText({ syntheticBatchParent: true, batchId: batch.id });
+            /* An absent column means "not read yet" and paints a skeleton (or the
+               words of before somebody changed the batch, while the new ones are
+               read), which is honest only while a read is actually coming. Once
+               the read has failed, the same skeleton becomes a promise the view
+               cannot keep, so it says so instead. */
+            const descReadFailed = !descField && waiting === null && _prodState.batchDescriptionReads.get(String(batch.id || '')) === 'error';
+            const descBefore = descReadFailed ? null : batch.description_before;
+            const desc = waiting !== null ? waiting : descField ? (batch[descField] == null ? '' : batch[descField]) : descBefore || '';
+            const descShown = !!descField || waiting !== null || descReadFailed || descBefore !== undefined;
             return '<div class="prod-detail" data-prod-batch-detail="' + _calEscAttr(batch.id) + '" oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('batch') + ',' + _jsAttrArg(batch.id) + ')"><div class="prod-detail-main"><div class="prod-detail-inner"><div class="prod-detail-id">' + _calEsc(batch.team || 'mixed') + ' batch</div><h1 class="prod-detail-title">' + _calEsc(batch.name || 'Untitled batch') + '</h1>'
-                + '<div class="prod-desc">' + _prodDescriptionHTML(desc, !!descField || descReadFailed, descReadFailed ? 'Description could not load.' : 'No batch description.', 'links') + '</div>'
+                + '<div class="prod-desc">' + _prodDescriptionHTML(desc, descShown, descReadFailed ? 'Description could not load.' : 'No batch description.', 'links') + '</div>'
                 /* Raw footage and Frame folder belong to the whole batch (the
                    batch_asset write saves them on the batch row), so the batch
                    page is the natural place to edit them. It used to be read
@@ -2033,7 +1963,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const trl = svTrialProdStatusWords(d, /graph/i.test(String(d.team || '')));
             return '<div class="prod-props">'
                 + '<div class="prod-side-card" data-prod-detail-card="properties"><div class="prod-side-card-head"><span>Properties</span></div>'
-                + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="status" data-prod-age' + _prodWriteGateAttrs(d, 'status', { info: (statusHistory ? statusHistory : 'Status: ' + _prodStatusLabel(d.status) + (_prodStatusAge(d) ? ' ' + _prodStatusAge(d) : '')) }) + ' onclick="return _prodOpenStatusMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodStatusIcon(d.status) + '<span>' + _calEsc(trl ? trl.label : _prodStatusLabel(d.status)) + '</span></button>')
+                + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="status"' + _prodWriteGateAttrs(d, 'status', { info: (statusHistory ? statusHistory : 'Status: ' + _prodStatusLabel(d.status) + (_prodStatusAge(d) ? ' ' + _prodStatusAge(d) : '')) }) + ' onclick="return _prodOpenStatusMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodStatusIcon(d.status) + '<span>' + _calEsc(trl ? trl.label : _prodStatusLabel(d.status)) + '</span></button>')
                 + (trl ? sideRow(trl.html, 'trl-prod-props-row') : '')
                 + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="assignee"' + _prodWriteGateAttrs(d, 'assignee', { info: assignee ? ('Assignee: ' + assignee.name) : 'Unassigned' }) + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '<span>' + _calEsc(assignee ? assignee.name : 'No assignee') + '</span></button>')
                 + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="due"' + _prodWriteGateAttrs(d, 'due', d.due ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d) } : { tip: 'Set due date' }) + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '<span>' + (d.due ? _calEsc(d.due) : muted('Add due date')) + '</span></button>', d.due && _prodRowOverdue(d) ? 'dueover' : '')
@@ -3181,7 +3111,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
 export {
   _isClientLink, _isIntake, _isOnboarding, _isOnboardingView, _isSmmWeeklyEntry,
   _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender,
-  _prodRowSetComplete, _prodScrollDetailToTop, _prodSmmPurgeSensitiveState,
+  _prodRowSetComplete, _prodScrollDetailBack, _prodScrollDetailToTop, _prodSmmPurgeSensitiveState,
   _prodStartOperationalRefresh, _syncviewAppBooted, _syncviewClientEntryCapability,
   _syncviewClientEntryDataRun, _syncviewClientEntryEnvelope, _syncviewClientEntryLoader,
   _syncviewClientEntryRunCurrent, _syncviewClientEntrySlug, _syncviewClientExtrasErrorScreen,

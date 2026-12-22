@@ -1,4 +1,5 @@
 import { _calEsc, _calEscAttr, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
 import { CAL_SUPABASE_ANON_KEY } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { PROD_BATCH_DESCRIPTION_SELECT, PROD_WRITE_EF_URL, _prodRestRows } from './210-production-state-writes.js';
@@ -99,7 +100,8 @@ import {
         const existing = target !== 'new';
         if (existing && (entry.status === 'idle' || entry.status === 'loading')) {
             if (entry.status === 'idle') setTimeout(() => _calNativeDescLoad(target), 0);
-            return '<div class="cal-native-desc-loading" role="status">Loading this batch’s description…</div>';
+            return '<div class="cal-native-desc-loading" role="status" aria-label="Loading this batch’s description">'
+                + _svSkel('sv-skeleton-line', 'width:128px;') + _svSkel('', 'height:92px;margin-top:8px;border-radius:10px;') + '</div>';
         }
         if (existing && entry.status === 'error') {
             return '<div class="cal-native-desc-err" role="alert">This batch’s description could not be loaded, so it cannot be edited here. '

@@ -1,0 +1,643 @@
+import { showToast } from './040-shared-briefs.js';
+import { _syncviewOpenStaffIdentity, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentitySignature } from './100-onboarding-staff-controls.js';
+import { _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { SYNC_TITLE_RULE, _renamePropPoke } from './125-title-name-rule.js';
+import { _calEsc } from './131-core-html.js';
+import { _prodLinkRefused, _prodLinkSaved, _prodPostRows, _prodState } from './210-production-state-writes.js';
+import { _prodEditors, _prodIssue, _prodListsFollow, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteRequestId } from './220-production-attribution-views.js';
+import { _prodGatewayWrite, _prodWriteErrorText } from './230-production-create-comments.js';
+import { _prodDescriptionRefused, _prodDescriptionSaved } from './240-production-description.js';
+import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
+    /* THE SAVE LINE: status, assignee, due date, name, links and descriptions (owner, 21 Dec 2026: nothing is ever lost,
+       and it is immediate).
+
+       A change used to be written into the page's own rows and sent once. Measured that day, on real data and real server
+       times: eight issues were saved one after the other (11.5 s); a second pick on an issue that was still saving was
+       refused; two changes to one issue ran into each other's time stamp and the second was put back (10 of the 21
+       refusals the team met in three weeks were the person's own change, 1 to 3 seconds earlier); a link kept its editor
+       shut for 2.4 s; and a refresh, a closed tab or one dropped request lost the change.
+
+       Now a change is written down here first, and the page is drawn from here:
+
+       - ONE WISH PER ISSUE AND FIELD, in this file's map and in this browser's storage. What the page read from the server
+         stays exactly that; the wishes are laid over it when the page is drawn (_prodSavesOver for the rows,
+         _prodSavesLink and _prodSavesText for links and descriptions). So nothing has to be put back by hand, and no
+         refresh can wipe a change.
+       - THE SAVE RUNS BEHIND IT, in the order made, several issues at a time, but one at a time per calendar card.
+         Changing it again only changes the wish; it is sent when the running save has answered.
+       - IT IS SENT AGAIN BY ITSELF when no answer came or the server was down, with the same request id and the same edit
+         time. The server recognises those, so a save whose answer was lost is never made twice. After a refresh, or in
+         another open SyncView page when this one is closed, the line goes on where it stopped.
+       - SOMEBODY ELSE'S CHANGE IS NEVER OVERWRITTEN. If the field now holds a value that is neither what the person saw
+         nor one of their own, theirs stays and the person is told.
+       - ONLY A REAL REFUSAL TAKES A CHANGE BACK, and then it is said. What was typed goes back into its editor, with the
+         reason. */
+    const PROD_SAVES_KEY = 'syncview_prod_save_outbox_v1:';   // one entry per open page, named by a random id
+    /* What can be changed, by the server's name for it, and the field its answers hold it in. The last two live on the
+       batch, for the whole post. */
+    const PROD_SAVES_FIELD = {
+        status: 'status', assignee: 'assignee_id', due: 'due_date', title: 'title', attachment: 'file_url', description: 'brief',
+        batch_asset: 'url', batch_description: 'description'
+    };
+    // Every list shows these, so they are laid over the rows. The others have an editor of their own, which gets a refused one back.
+    const PROD_SAVES_PICKS = ['status', 'assignee', 'due', 'title'];
+    const PROD_SAVES_FILE = 'deliverable_file';
+    const PROD_SAVES_AT_ONCE = 4;
+    const PROD_SAVES_ANSWER_MS = 20 * 1000;             // no answer for this long counts as a dropped connection
+    const PROD_SAVES_RETRY_MS = [1500, 4000, 8000, 15000, 30000, 60000];
+    const PROD_SAVES_BROKE_TRIES = 6;                   // the server answered "something broke" this often: a refusal
+    const PROD_SAVES_MOVED_TRIES = 8;                   // the issue had moved on this often, each time harmlessly: slow down
+    const PROD_SAVES_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    const PROD_SAVES_BEAT_MS = 5 * 1000;                // an open page writes down this often that it looks after its wishes
+    const PROD_SAVES_LEFT_MS = 25 * 1000;               // silent for longer: that page is gone and its wishes are free to take
+    const PROD_SAVES_SLOW_MS = 8 * 1000;                // a wish older than this is worth a word on the page
+    const _prodSaves = new Map();                       // _prodSavesKey -> the wish
+    const _prodSavesPage = PROD_SAVES_KEY + _prodWriteRequestId('page').split(':').pop();
+    let _prodSavesSeq = 0;
+    let _prodSavesTimer = 0;
+    let _prodSavesDrawTimer = 0;
+    let _prodSavesLoaded = false;
+    let _prodSavesSaid = '';
+    let _prodSavesPutAt = 0;
+    let _prodSavesKept = true;   // false: this browser had no room to write the line down
+
+    const _prodSavesPicked = item => PROD_SAVES_PICKS.includes(item.op);
+    const _prodSavesKey = (op, slot, id, owner) => [op + (slot ? ':' + slot : ''), id, owner].join('|');
+    const _prodSavesValue = (op, value) => {
+        const text = String(value == null ? '' : value);
+        return /description/.test(op) ? text : op === 'due' ? text.trim().slice(0, 10) : text.trim();
+    };
+    const _prodSavesNames = (op, row) => Object.prototype.hasOwnProperty.call(row, PROD_SAVES_FIELD[op]);
+    const _prodSavesHeld = (op, row) => _prodSavesValue(op, row[PROD_SAVES_FIELD[op]]);
+    /* The same value? The server tidies the address of a file (no "?usp=sharing", Drive in one spelling), so what it holds
+       is compared by the file it leads to. */
+    function _prodSavesSame(op, a, b) {
+        if (a === b || op !== 'attachment' || !a || !b) return a === b;
+        const file = link => {
+            try {
+                const url = new URL(link);
+                const drive = /(^|\.)google\.com$/i.test(url.hostname);
+                return drive && ((/\/(?:d|folders)\/([\w-]+)/.exec(url.pathname) || [])[1] || url.searchParams.get('id')) || url.hostname + url.pathname;
+            } catch (e) { return link; }
+        };
+        return file(a) === file(b);
+    }
+    const _prodSavesRow = id => (_prodState.deliverables || []).find(row => row && String(row.id) === id) || null;
+    const _prodSavesSignature = () => _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders());
+    /* Is this time stamp of a row newer than that one? The server writes microseconds and a browser date stops at the
+       millisecond: two saves inside one millisecond are told apart by the digits. */
+    function _prodStampNewer(a, b) {
+        const x = Date.parse(a), y = Date.parse(b);
+        if (x !== y || !Number.isFinite(x)) return Number.isFinite(x) && !(x < y);
+        const digits = stamp => ((/\.(\d+)/.exec(String(stamp)) || [])[1] || '').padEnd(6, '0').slice(0, 6);
+        return digits(a) > digits(b);
+    }
+
+    // ---- what is written down ----
+    function _prodSavesStore(beat) {
+        const saves = [..._prodSaves.values()].map(item => Object.assign({}, item, { group: null, sending: null }));
+        localStorage.setItem(_prodSavesPage, JSON.stringify({ beat, saves }));
+    }
+    // False: there was no room. The wish still lives in this page and is being saved.
+    function _prodSavesKeep() {
+        _prodSavesKept = true;
+        try {
+            if (_prodSaves.size) _prodSavesStore(Date.now());
+            else localStorage.removeItem(_prodSavesPage);
+        } catch (e) { _prodSavesKept = false; }
+        return _prodSavesKept;
+    }
+    // What an earlier visit, or a page that was closed, left behind.
+    function _prodSavesLoad() {
+        if (_isClientLink) return;
+        _prodSavesLoaded = true;
+        try {
+            const taken = Object.keys(localStorage).filter(key => {
+                if (!key.startsWith(PROD_SAVES_KEY) || key === _prodSavesPage) return false;
+                let box = null;
+                try { box = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+                if (!box || !Array.isArray(box.saves)) return true;
+                if (Date.now() - box.beat < PROD_SAVES_LEFT_MS) {   // that page is open and saves them itself
+                    if (!_prodSavesTimer) _prodSavesArm(PROD_SAVES_LEFT_MS);
+                    return false;
+                }
+                box.saves.sort((a, b) => a.seq - b.seq).forEach(_prodSavesTake);
+                return true;
+            });
+            if (!taken.length) return;
+            _prodSavesKeep();
+            taken.forEach(key => localStorage.removeItem(key));
+        } catch (e) {}
+        if (_prodSaves.size) { _prodSavesDraw(); _prodSavesArm(0); }
+    }
+    /* Both pages sending one wish is harmless (the same request id). Of two different wishes for one field the later pick
+       counts, and either may already be on the server. */
+    function _prodSavesTake(left) {
+        if (!left || !left.key || !PROD_SAVES_FIELD[left.op] || Date.now() - left.at > PROD_SAVES_MAX_AGE_MS) return;
+        const mine = _prodSaves.get(left.key);
+        const item = mine || { sending: null, group: null };
+        const was = [...new Set([...left.was, left.value, ...(mine ? [...mine.was, mine.value] : [])])];
+        if (mine && mine.at >= left.at) { mine.was = was; return; }
+        _prodSavesLeaveGroup(item);
+        Object.assign(item, left, {
+            was, seq: ++_prodSavesSeq, tries: 0, broke: 0, moved: 0, notBefore: 0, hold: '', why: '', group: null, sending: item.sending
+        });
+        _prodSaves.set(left.key, item);
+    }
+
+    // ---- what the page shows ----
+    // The rows as the person left them: what the server said, with every wish still on its way laid over it.
+    function _prodSavesOver(rows) {
+        if (!_prodSavesLoaded) _prodSavesLoad();
+        const me = _prodSaves.size ? _writeUiPrincipalKey() : '';
+        if (!me) return rows;
+        const over = new Map();
+        _prodSaves.forEach(item => {
+            if (item.owner !== me || !_prodSavesPicked(item)) return;
+            const patch = over.get(item.id) || {};
+            patch[PROD_SAVES_FIELD[item.op]] = item.value || null;
+            if (item.op === 'status') patch.status_at = item.editedAt;
+            over.set(item.id, patch);
+        });
+        return over.size ? rows.map(row => (row && over.has(String(row.id)) ? Object.assign({}, row, over.get(String(row.id))) : row)) : rows;
+    }
+    // A link that is still on its way: its address, '' while it is being cleared. Null: nothing waits.
+    function _prodSavesLink(issue, slot) {
+        const me = issue && _prodSaves.size ? _writeUiPrincipalKey() : '';
+        const mine = me ? [..._prodSaves.values()].filter(item => item.owner === me && item.slot === slot) : [];
+        if (!mine.length) return null;
+        // A folder link belongs to the whole post: every row of it shows the change.
+        const rows = mine[0].batch ? new Set(_prodPostRows(issue).map(row => String(row.id))) : new Set([String(issue.id)]);
+        const item = mine.find(one => rows.has(one.id));
+        return item ? item.value : null;
+    }
+    // A description that is still on its way, or null. A parent issue shows the one of its batch.
+    function _prodSavesText(issue) {
+        if (!issue || !_prodSaves.size) return null;
+        const batch = issue.syntheticBatchParent === true;
+        const item = _prodSaves.get(_prodSavesKey(batch ? 'batch_description' : 'description', '', batch ? issue.batchId : issue.id, _writeUiPrincipalKey()));
+        return item ? item.value : null;
+    }
+    // A saved wish changes nothing on screen, so eight answers in a row need one redraw, not eight.
+    function _prodSavesDraw(now) {
+        _prodListsFollow();
+        clearTimeout(_prodSavesDrawTimer);
+        const draw = () => { if (document.getElementById('prodRoot')) _prodRender(); };
+        if (now) draw(); else _prodSavesDrawTimer = setTimeout(draw, 80);
+    }
+    function _prodSavesSay(text) {
+        if (document.getElementById('prodRoot')) _prodToast(text);
+        else showToast(text, { duration: 7000 });
+    }
+    // One word for a whole pick, when the last of its issues has its answer.
+    function _prodSavesSayGroup(group) {
+        const first = group.refused[0];
+        if (first && group.total === 1) _prodSavesSay(_prodSavesNamed(first));
+        else if (first) {
+            _prodSavesSay((group.total - group.refused.length) + ' of ' + group.total + ' updated, ' + group.refused.length + ' not changed. '
+                + (first.title ? first.title + ': ' : '') + first.text);
+        } else if (group.saved && document.getElementById('prodRoot')) _prodToast(group.total > 1 ? group.total + ' issues updated' : group.said);
+    }
+    // The answer can come when the person is somewhere else already: then the issue is named.
+    function _prodSavesNamed(refused) {
+        const open = document.getElementById('prodRoot') && _prodOpenRowId();
+        return (refused.title && refused.id !== open ? refused.title + ': ' : '') + refused.text;
+    }
+    // Picked again before the first pick was saved: the new pick has its own word, the old one counts without this issue.
+    function _prodSavesLeaveGroup(item) {
+        const group = item.group;
+        item.group = null;
+        if (!group || !group.left.delete(item.key)) return;
+        group.total--;
+        if (!group.left.size && group.total) _prodSavesSayGroup(group);
+    }
+
+    // ---- a change ----
+    /* Writes a wish down: a new one (start: how it begins), or another value for one that is still on its way. Returns
+       null when there is nothing left to save. */
+    function _prodSavesWrite(key, wish, group, start) {
+        const now = Date.now();
+        let item = _prodSaves.get(key);
+        if (item) {
+            _prodSavesLeaveGroup(item);
+            // Back to what the server has before anything was sent: nothing to save.
+            if (!item.sent && item.base === wish) { _prodSaves.delete(key); return null; }
+        } else {
+            if (start.base === wish) return null;   // it is so already
+            item = Object.assign({ key, was: [], sent: false, sending: null, slot: '', batch: '' }, start);
+            _prodSaves.set(key, item);
+        }
+        if (item.value !== wish) {
+            if (item.sent) item.was.push(item.value);   // the server may hold it by now
+            Object.assign(item, { value: wish, requestId: _prodWriteRequestId(item.op), editedAt: new Date(now).toISOString(), renewed: false });
+        }
+        Object.assign(item, { at: now, seq: ++_prodSavesSeq, tries: 0, broke: 0, moved: 0, notBefore: 0, hold: '', why: '', needs: '', group });
+        group.left.add(key);
+        return item;
+    }
+    const _prodSavesStart = (op, issue, owner, row) => ({
+        op, id: String(issue.id), owner, client: String(issue.authorityProject || issue.storedClientSlug || issue.project || ''),
+        card: String(row.card_id || '') || String(issue.id), title: String(issue.title || '').slice(0, 60)
+    });
+    /* A pick in a menu, for one issue or a selection, or a new name. op: 'status' | 'assignee' | 'due' | 'title'; value:
+       the server's word for it, '' for none.
+       opts.refused: [{ id, title, text }], issues of the same selection that cannot take this change at all.
+       opts.check(issue): null, or a promise of true (save it) or false (take the pick back; the caller says why).
+       opts.seen: { base, stamp }, what a name was typed over; a pick counts from the page's row.
+       Returns a promise that is kept when every check has answered. */
+    function _prodSavesPick(op, issues, value, opts) {
+        if (!_prodSavesLoaded) _prodSavesLoad();
+        const owner = _writeUiPrincipalKey();
+        const refused = opts && opts.refused || [];
+        const group = {
+            total: issues.length + refused.length, refused: refused.slice(), left: new Set(), saved: false,
+            said: { status: 'Status updated', assignee: 'Assignee updated', due: 'Due date updated', title: 'Renamed. The card will follow.' }[op]
+        };
+        const checks = [];
+        issues.forEach(issue => {
+            const row = _prodSavesRow(String(issue.id)) || issue.raw || {};
+            const item = _prodSavesWrite(_prodSavesKey(op, '', issue.id, owner), _prodSavesValue(op, value), group, Object.assign(_prodSavesStart(op, issue, owner, row), {
+                base: _prodSavesHeld(op, row), stamp: String(row.updated_at || issue.updatedRaw || ''), status: String(row.status || issue.sourceStatus || '')
+            }, opts && opts.seen));
+            if (!item) return;
+            // The server refuses this status without a file. One that is still on its way goes first, and if it is refused
+            // the status is taken back too.
+            const file = _prodSavesKey('attachment', PROD_SAVES_FILE, issue.id, owner);
+            item.needs = op === 'status' && value === 'smm_approval' && _prodSaves.has(file) ? file : '';
+            const check = opts && opts.check && opts.check(issue);
+            if (!check) return;
+            const seq = item.seq;
+            item.hold = 'check';
+            checks.push(check.then(go => {
+                if (_prodSaves.get(item.key) !== item || item.seq !== seq) return;   // picked again meanwhile
+                item.hold = '';
+                if (go) { _prodSavesPump(); return; }
+                _prodSavesDrop(item);
+                _prodSavesKeep();
+                _prodSavesDraw(true);
+            }));
+        });
+        if (refused.length && !group.left.size) _prodSavesSayGroup(group);
+        _prodSavesKeep();
+        _prodSavesDraw(true);
+        _prodSavesPump();
+        return Promise.all(checks);
+    }
+    /* What was typed in an editor and saved with its button: a link or a description. seen: what the person was looking at
+       when the editor opened, { value, stamp }, with slot for a link, batch for what lives on a batch row, and shelf for a
+       description: where its draft is kept. said: the word when it is saved. Returns { key, kept }: the wish, '' when
+       nothing changed; kept: a refresh cannot lose it. */
+    function _prodSavesPut(op, issue, value, seen, said) {
+        if (!_prodSavesLoaded) _prodSavesLoad();
+        const owner = _writeUiPrincipalKey();
+        const { slot = '', batch = '', shelf = '' } = seen;
+        const start = _prodSavesStart(op, issue, owner, _prodSavesRow(String(issue.id)) || issue.raw || {});
+        const key = _prodSavesKey(op, slot, batch || issue.id, owner);
+        const item = _prodSavesWrite(key, _prodSavesValue(op, value), { total: 1, refused: [], left: new Set(), saved: false, said },
+            Object.assign(start, { slot, batch, shelf, base: _prodSavesValue(op, seen.value), stamp: String(seen.stamp || '') }, batch ? { card: batch } : null));
+        const kept = _prodSavesKeep();
+        _prodSavesPutAt = Date.now();
+        _prodSavesDraw(true);
+        _prodSavesPump();
+        return { key: item ? key : '', kept };
+    }
+    // Save closes its editor at the press, and something else is under the mouse then. The second half of a double click is
+    // not meant for that.
+    document.addEventListener('click', ev => {
+        if (ev.detail < 2 || Date.now() - _prodSavesPutAt > 500) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+    }, true);
+    function _prodSavesDrop(item) {
+        _prodSavesLeaveGroup(item);
+        _prodSaves.delete(item.key);
+    }
+
+    // ---- saving ----
+    function _prodSavesArm(ms) {
+        clearTimeout(_prodSavesTimer);
+        _prodSavesTimer = setTimeout(_prodSavesTick, ms);
+    }
+    function _prodSavesTick() {
+        _prodSavesTimer = 0;
+        _prodSavesLoad();
+        if (!_prodSaves.size) return;
+        _prodSavesKeep();
+        _prodSavesPump();
+    }
+    function _prodSavesPump() {
+        const me = _writeUiPrincipalKey();
+        const now = Date.now();
+        const cards = new Set();
+        let running = 0;
+        let next = me ? PROD_SAVES_BEAT_MS : 400;   // the sign-in is still being checked: look again soon
+        _prodSaves.forEach(item => { if (item.sending) { running++; cards.add(item.card); } });
+        [..._prodSaves.values()].filter(item => item.owner === me && !item.sending).sort((a, b) => a.seq - b.seq).forEach(item => {
+            // What was picked later for the same card waits for what was picked first, and a status for its file.
+            if (cards.has(item.card) || _prodSaves.has(item.needs) || !_prodSavesStillOurs(item)) return;
+            cards.add(item.card);
+            if (item.hold || navigator.onLine === false) return;
+            if (item.why === 'signin' && item.signature !== _prodSavesSignature()) item.notBefore = 0;   // signed in again
+            if (item.notBefore > now) { next = Math.min(next, item.notBefore - now); return; }
+            if (running >= PROD_SAVES_AT_ONCE) return;
+            running++;
+            _prodSavesSend(item);
+        });
+        if (_prodSaves.size) _prodSavesArm(next);
+        _prodSavesSayWaiting();
+    }
+    /* The copy of the issue a wish counts from. For a pick it is the page's row, unless that is an older one (the list a
+       refresh paints first) than the one the wish started from. What was typed counts from what the person saw, however new
+       the page's row is: the page may know that the issue moved on, but it never shows somebody else's text in an open
+       editor. */
+    function _prodSavesCopy(item) {
+        const row = _prodSavesRow(item.id);
+        return _prodSavesPicked(item) && row && !_prodStampNewer(item.stamp, row.updated_at) ? row : { updated_at: item.stamp, status: item.status };
+    }
+    function _prodSavesRequest(item, opts) {
+        const row = _prodSavesRow(item.id);
+        const from = _prodSavesCopy(item);
+        const fields = item.op === 'title' ? { name: SYNC_TITLE_RULE.nameOfTitle(item.value) }   // the number in front is the server's
+            : { [item.op === 'description' ? 'description' : PROD_SAVES_FIELD[item.op]]: item.value };
+        if (item.op === 'batch_asset') fields.slot = item.slot;
+        return _prodGatewayWrite(
+            { id: item.id, batchId: item.batch, authorityProject: item.client, updatedRaw: from.updated_at, sourceStatus: from.status, dueRaw: row && row.due_date },
+            item.op, fields, item.requestId, item.editedAt, Object.assign({ line: true }, opts)
+        );
+    }
+    // Is a change of this issue or batch on its way to the server right now?
+    const _prodSavesSending = id => [..._prodSaves.values()].some(item => item.sending && (item.batch || item.id) === id);
+    // The row an answer or a refusal names. A batch answers with its text or link beside it.
+    function _prodSavesAnswer(json) {
+        if (!json.batch) return json.row || {};
+        return Object.assign({}, json.batch, json.url === undefined ? null : { url: json.url }, json.description === undefined ? null : { description: json.description });
+    }
+    async function _prodSavesSend(item) {
+        const seq = item.seq;
+        const again = item.sent;
+        const from = again ? '' : String(_prodSavesCopy(item).updated_at || '');
+        Object.assign(item, { sending: true, sent: true, tries: item.tries + 1 });
+        _prodSavesKeep();
+        try {
+            const answer = await _prodSavesRequest(item, { again, answerMs: PROD_SAVES_ANSWER_MS });
+            _prodSavesLanded(item, seq, _prodSavesAnswer(answer), from);
+        } catch (error) {
+            _prodSavesFailed(item, seq, error);
+        }
+        item.sending = null;
+        _prodSavesKeep();
+        _prodSavesPump();
+    }
+    /* from: the time stamp of the copy this save counted from. The server takes a save only while the issue (or the batch)
+       still has that stamp, so nothing else happened to it in between. Empty when the save was sent more than once: that
+       answer can hold somebody else's later change as well. */
+    function _prodSavesLanded(item, seq, row, from) {
+        /* Our own save moved the issue on, and may have moved more than the one field (a new status also moves a due date
+           that has passed): the picks that still wait for this issue count from here. */
+        if (!item.batch) {
+            _prodSaves.forEach(other => { if (other.id === item.id && other.owner === item.owner && _prodSavesPicked(other)) _prodSavesFrom(other, row); });
+        }
+        // So does what was typed on that same copy, and the page's copy of the batch is the new one but for this field.
+        if (from && row.updated_at) {
+            const stamp = String(row.updated_at);
+            _prodSaves.forEach(other => {
+                if (other.owner === item.owner && other.stamp === from && (item.batch ? other.batch === item.batch : !other.batch && other.id === item.id)) other.stamp = stamp;
+            });
+            const batch = item.batch && (_prodState.batches || []).find(one => one && String(one.id) === item.batch);
+            if (batch && batch.updated_at === from) {
+                batch.updated_at = stamp;
+                _prodState.adapter = null;
+            }
+        }
+        _prodSavesFrom(item, row);
+        if (!_prodSavesPicked(item)) _prodSavesTold(item);
+        if (item.seq === seq || item.value === item.base) _prodSavesEnd(item);
+        else Object.assign(item, { tries: 0, broke: 0, moved: 0, notBefore: 0, why: '' });
+    }
+    function _prodSavesFrom(item, row) {
+        if (_prodSavesNames(item.op, row)) item.base = _prodSavesHeld(item.op, row);
+        if (row.updated_at) item.stamp = String(row.updated_at);
+        if (row.status) item.status = String(row.status);
+    }
+    // What the server holds now is what the panels go on from.
+    function _prodSavesTold(item) {
+        if (item.slot) _prodLinkSaved(item);
+        else _prodDescriptionSaved(item);
+    }
+    /* The server holds another copy of the issue than this wish started from. True: the field is as the person saw it, or
+       one of their own values, so the wish still stands. Otherwise the wish ends here: it is so already, or it is
+       somebody else's now. */
+    function _prodSavesJudge(item, row, error) {
+        const known = _prodSavesNames(item.op, row) || _prodSavesPicked(item);
+        const held = _prodSavesNames(item.op, row) ? _prodSavesHeld(item.op, row) : item.base;
+        if (known && _prodSavesSame(item.op, held, item.value)) {
+            _prodSavesFrom(item, row);
+            if (!_prodSavesPicked(item)) _prodSavesTold(item);
+            _prodSavesEnd(item);
+            return false;
+        }
+        if (known && [item.base, ...item.was].some(value => _prodSavesSame(item.op, held, value))) { _prodSavesFrom(item, row); return true; }
+        _writeUiRecordFailure('production', _prodSavesKind(item), error || { code: 'write_conflict', status: 409 }, { id: item.id });
+        _prodSavesFrom(item, row);
+        _prodSavesEnd(item, item.op === 'title'
+            ? 'Somebody else just renamed this to "' + held + '", so your name "' + SYNC_TITLE_RULE.nameOfTitle(item.value) + '" was not saved.'
+            : _prodSavesPicked(item)
+            ? _prodSavesTheirs(item.op, held) + ', so your change was not saved. Pick again if you still want it.'
+            : (item.slot ? 'Somebody else just changed this link.' : 'Somebody else just changed this description.')
+                + ' Yours was not saved, it is still in the editor. Save again to replace theirs.');
+        return false;
+    }
+    // The same question for a row the page read by itself. The list a refresh paints first is a memory, not news. The rows
+    // hold no links and no texts: about those only the server's answer decides.
+    function _prodSavesStillOurs(item) {
+        const row = _prodState.fromCache || !_prodSavesPicked(item) ? null : _prodSavesRow(item.id);
+        return !row || !_prodStampNewer(row.updated_at, item.stamp) || _prodSavesJudge(item, row);
+    }
+    function _prodSavesTheirs(op, held) {
+        if (op === 'status') return 'The status was just changed to ' + _prodStatusLabel(held);
+        if (op === 'due') {
+            return held ? 'The due date was just changed to ' + new Date(held + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                : 'The due date was just removed';
+        }
+        const person = held && _prodEditors()[held];
+        return person ? 'This was just assigned to ' + person.name : held ? 'The assignee was just changed' : 'The assignee was just removed';
+    }
+    const _prodSavesKind = item => (item.op === 'assignee' ? 'assign' : item.op);
+    function _prodSavesFailed(item, seq, error) {
+        const status = Number(error && error.status) || 0;
+        const code = String(error && error.code || '');
+        const wait = tries => { item.notBefore = Date.now() + PROD_SAVES_RETRY_MS[Math.min(tries, PROD_SAVES_RETRY_MS.length) - 1]; };
+        item.why = '';
+        if (code === 'write_conflict' && (error.row || error.batch)) {
+            const row = _prodSavesAnswer({ row: error.row, batch: error.batch, url: error.batchUrl, description: error.batchDescription });
+            if (_prodSavesJudge(item, row, error) && ++item.moved > PROD_SAVES_MOVED_TRIES) wait(item.moved - PROD_SAVES_MOVED_TRIES);
+            return;
+        }
+        if (item.seq !== seq) return;   // picked again meanwhile: the new pick is sent and gets its own answer
+        if (!status || status === 408 || status === 425 || status === 429) { wait(item.tries); return; }
+        if (status === 401) {
+            Object.assign(item, { why: 'signin', signature: _prodSavesSignature(), notBefore: Date.now() + 60 * 1000 });
+            return;
+        }
+        // A conflict that names nothing: two saves met inside the server. The next answer says what is there now.
+        if ((status >= 500 || code === 'write_conflict') && ++item.broke < PROD_SAVES_BROKE_TRIES) { wait(item.broke); return; }
+        if (code === 'idempotency_conflict' && !item.renewed) {
+            // The same request under another role (the person's rights changed meanwhile): it is a new request now.
+            Object.assign(item, { renewed: true, requestId: _prodWriteRequestId(item.op) });
+            return;
+        }
+        _writeUiRecordFailure('production', _prodSavesKind(item), error, { id: item.id });
+        _prodSavesEnd(item, status >= 500
+            ? 'The server could not save this change, so ' + (_prodSavesPicked(item) ? 'the old value is back' : 'it is back in the editor')
+                + '. Try again in a few minutes.'
+            : _prodWriteErrorText(error, _prodIssue(item.id), item.op));
+    }
+    // refusal: why the change was taken back. None: it is saved.
+    function _prodSavesEnd(item, refusal) {
+        const group = item.group;
+        const needed = refusal ? [..._prodSaves.values()].filter(other => other.needs === item.key) : [];
+        _prodSaves.delete(item.key);
+        needed.forEach(_prodSavesDrop);
+        if (needed.length) refusal += ' The status was not changed either.';
+        if (!refusal && item.op === 'title') _renamePropPoke();
+        if (refusal && item.slot) _prodLinkRefused(item, refusal);
+        else if (refusal && !_prodSavesPicked(item)) _prodDescriptionRefused(item, refusal);
+        _prodSavesKeep();
+        _prodSavesDraw(!!refusal);
+        if (!group) {   // made before a refresh
+            if (refusal) _prodSavesSay((item.title ? item.title + ': ' : '') + refusal);
+            return;
+        }
+        if (refusal) group.refused.push({ id: item.id, title: item.title, text: refusal });
+        else group.saved = true;
+        group.left.delete(item.key);
+        if (!group.left.size) _prodSavesSayGroup(group);
+    }
+
+    // ---- a word on the page while something is not saved yet ----
+    function _prodSavesWaiting() {
+        const me = _prodSaves.size ? _writeUiPrincipalKey() : '';
+        const mine = me ? [..._prodSaves.values()].filter(item => item.owner === me) : [];
+        const now = Date.now();
+        const what = mine.length === 1 ? '1 change' : mine.length + ' changes';
+        if (!mine.length) return null;
+        if (mine.some(item => item.why === 'signin')) return { text: 'Sign in again to save ' + what, act: 'Sign in' };
+        if (navigator.onLine === false) return { text: 'No connection. ' + what + ' will be saved when it is back' };
+        if (mine.some(item => item.tries > 1 || item.notBefore > now)) return { text: what + ' not saved yet, trying again', act: 'Try now' };
+        return mine.some(item => now - item.at > PROD_SAVES_SLOW_MS) ? { text: 'Saving ' + what } : null;
+    }
+    function _prodSavesWaitingHTML() {
+        const word = _prodSavesWaiting();
+        return word ? '<div class="prod-freshness" data-prod-freshness="unsaved"><span class="prod-freshness-age" aria-live="polite">' + _calEsc(word.text) + '</span>'
+            + (word.act ? '<button class="prod-freshness-act" type="button" onclick="return _prodSavesNow()">' + word.act + '</button>' : '') + '</div>' : '';
+    }
+    function _prodSavesSayWaiting() {
+        const word = _prodSavesWaiting();
+        const said = word ? word.text : '';
+        if (said === _prodSavesSaid) return;
+        _prodSavesSaid = said;
+        if (document.getElementById('prodRoot')) _prodRender();
+    }
+    function _prodSavesNow() {
+        if ([..._prodSaves.values()].some(item => item.why === 'signin')) _syncviewOpenStaffIdentity();
+        else _prodSavesRetry();
+        return false;
+    }
+    function _prodSavesRetry() {
+        _prodSaves.forEach(item => { item.notBefore = 0; });
+        _prodSavesPump();
+    }
+
+    /* The page's update check (350) asks this before it reloads a tab by itself. The line outlives a reload, so only what
+       is really on its way counts, and a line there was no room to write down; a label or a comment is sent once. */
+    window.svProdSaveBusy = () => _prodState.writes.size > 0 || (_prodSaves.size > 0 && (!_prodSavesKept || [..._prodSaves.values()].some(item => item.sending)));
+    window.addEventListener('online', _prodSavesRetry);
+    window.addEventListener('offline', _prodSavesSayWaiting);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) _prodSavesPump(); });
+    /* Another page wrote wishes down. If it is closed they are left with the time 0: a page that was only refreshed takes
+       them back itself within a moment, so this one waits a little longer. If it dies without a word, its beat stops. */
+    window.addEventListener('storage', ev => {
+        if (_isClientLink || !ev.newValue || !String(ev.key || '').startsWith(PROD_SAVES_KEY)) return;
+        if (ev.newValue.startsWith('{"beat":0,')) setTimeout(_prodSavesLoad, 10 * 1000);
+        else if (!_prodSavesTimer) _prodSavesArm(PROD_SAVES_LEFT_MS);
+    });
+    /* A page that goes away leaves its wishes to the next one, and sends the first of every card right now as well: a
+       closed tab may have no next page for hours. The next page asks again with the same request ids. */
+    window.addEventListener('pagehide', () => {
+        if (!_prodSaves.size) return;
+        try { _prodSavesStore(0); } catch (e) {}
+        const me = _writeUiPrincipalKey();
+        const cards = new Set();
+        [..._prodSaves.values()].sort((a, b) => a.seq - b.seq).forEach(item => {
+            if (item.owner !== me || cards.has(item.card)) return;
+            cards.add(item.card);
+            if (!item.hold) _prodSavesRequest(item, { again: true, leaving: true }).catch(() => {});
+        });
+    });
+    // Back from the browser's back/forward store: another page may have taken these long ago, and finished them.
+    window.addEventListener('pageshow', ev => {
+        if (!ev.persisted || !_prodSaves.size) return;
+        let kept = true;
+        try { kept = !!localStorage.getItem(_prodSavesPage); } catch (e) {}
+        if (!kept) _prodSaves.forEach((item, key) => { if (!item.sending) _prodSaves.delete(key); });
+        _prodSavesDraw(true);
+        _prodSavesPump();
+    });
+    setTimeout(() => { if (!_prodSavesLoaded) _prodSavesLoad(); }, 1500);
+
+    /* WHAT THE SERVER CONFIRMED, laid over every list that was read before it: a live read that was already on its way when
+       a save landed, and the saved list a refresh paints first. Without it a saved change jumped back for a moment. */
+    const PROD_RECEIPTS_KEY = 'syncview_prod_save_receipts_v1';
+    const PROD_RECEIPTS_MAX = 300;
+    const PROD_RECEIPTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+    let _prodReceipts = null;   // issue id -> { at, row }
+    function _prodReceiptsOpen() {
+        if (_prodReceipts) return _prodReceipts;
+        _prodReceipts = new Map();
+        try { _prodReceipts = new Map(JSON.parse(localStorage.getItem(PROD_RECEIPTS_KEY) || '[]')); } catch (e) {}
+        return _prodReceipts;
+    }
+    function _prodReceiptKeep(row) {
+        const receipts = _prodReceiptsOpen();
+        const kept = {};
+        ['status', 'status_at', 'due_date', 'title', 'assignee_id', 'file_url', 'updated_at'].forEach(field => {
+            if (Object.prototype.hasOwnProperty.call(row, field)) kept[field] = row[field];
+        });
+        const id = String(row.id);
+        const old = receipts.get(id);
+        if (old && _prodStampNewer(old.row.updated_at, row.updated_at)) return;   // a newer answer overtook this one
+        receipts.delete(id);   // the newest is last
+        receipts.set(id, { at: Date.now(), row: Object.assign({}, old && old.row, kept) });
+        receipts.forEach((receipt, key) => {
+            if (receipts.size > PROD_RECEIPTS_MAX || Date.now() - receipt.at > PROD_RECEIPTS_MAX_AGE_MS) receipts.delete(key);
+        });
+        try { localStorage.setItem(PROD_RECEIPTS_KEY, JSON.stringify([...receipts])); } catch (e) {}
+    }
+    /* rows: a list whose read started (or that was written down) at readAt. held: the rows the page has now; one that a
+       save brought into this list only after it was read (a finished issue reopened) stays. */
+    function _prodReceiptsOver(rows, readAt, held) {
+        const receipts = _prodReceiptsOpen();
+        const later = row => {
+            const receipt = row && receipts.get(String(row.id));
+            return receipt && receipt.at > readAt ? receipt.row : null;
+        };
+        if (!receipts.size) return rows;
+        const listed = new Set(rows.map(row => String(row && row.id)));
+        return rows.map(row => {
+            const saved = later(row);
+            return saved && !_prodStampNewer(row.updated_at, saved.updated_at) ? Object.assign({}, row, saved) : row;
+        }).concat((held || []).filter(row => later(row) && !listed.has(String(row.id))));
+    }
+    function _prodReceiptsPurge() {
+        _prodReceipts = null;
+        try { localStorage.removeItem(PROD_RECEIPTS_KEY); } catch (e) {}
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _prodSavesNow
+    });
+export {
+  _prodReceiptKeep, _prodReceiptsOver, _prodReceiptsPurge, _prodSavesLink, _prodSavesOver, _prodSavesPick, _prodSavesPut, _prodSavesSending, _prodSavesText,
+  _prodSavesWaitingHTML, _prodStampNewer
+};

@@ -483,7 +483,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             </div>`).join('')}
         </div>`;
     }
-    function _prodSkeletonHtml() {
+    function _prodListSkeletonHtml() {
         const rows = Array.from({ length: 9 }, (_, i) => `<div class="prod-loading-row">
             <span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span>
             <span class="prod-skeleton" style="height:13px;width:54px;"></span>
@@ -491,8 +491,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             <span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span>
             <span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span>
         </div>`).join('');
-        return `<div class="prod-loading-skeleton" role="status" aria-label="Loading">
-            <div class="prod-loading-list">${rows}</div>
+        return `<div class="prod-loading-list" role="status" aria-label="Loading issues">${rows}</div>`;
+    }
+    function _prodSkeletonHtml() {
+        return `<div class="prod-loading-skeleton">
+            ${_prodListSkeletonHtml()}
             <aside class="prod-loading-detail">
                 <span class="prod-skeleton" style="height:24px;width:70%;"></span>
                 <span class="prod-skeleton" style="height:14px;width:86%;"></span>
@@ -559,4 +562,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (t.includes('kasper') || t.includes('filming') || t.includes('linear') || t.includes('message')) return _svLoadingSkeletonHtml('kasper', { label: raw });
         return _svLoadingSkeletonHtml('calendar', { label: label ? raw : '' });
     }
-export { _calLoaderHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svSkel };
+export { _calLoaderHtml, _prodListSkeletonHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svSkel };

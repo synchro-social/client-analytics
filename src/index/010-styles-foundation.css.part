@@ -3210,6 +3210,11 @@
         .prod-freshness-age { font-size: 11px; font-weight: 500; color: var(--prod-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
         .prod-freshness[data-prod-freshness="degraded"] .prod-freshness-age { color: var(--prod-strong); }
         .prod-freshness[data-prod-freshness="degraded"] .prod-icon-btn { color: var(--prod-strong); }
+        /* A change that is not on the server yet: it takes the place of the age, on every width, until it is. */
+        .prod-freshness[data-prod-freshness="unsaved"] { flex: none; gap: 8px; }
+        .prod-freshness[data-prod-freshness="unsaved"] .prod-freshness-age { display: inline; max-width: min(360px, 44vw); color: var(--prod-strong); }
+        .prod-freshness-act { height: 24px; padding: 0 9px; border: 1px solid var(--prod-border); border-radius: 6px; background: var(--prod-surface); color: var(--prod-text); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+        .prod-freshness-act:hover { background: var(--prod-hover); }
         .prod-content { flex: 1; min-height: 0; overflow: hidden; display: flex; }
         .prod-listwrap { flex: 1; overflow: auto; }
         /* The list is the page's main scroll region; it is keyboard-focusable
@@ -3825,7 +3830,7 @@
         .prod-crumb-link:hover { text-decoration: underline; }
         .prod-layer { position: fixed; inset: 0; z-index: 9999; pointer-events: none; }
         .prod-pop-bd { position: fixed; inset: 0; }
-        .prod-pop { position: absolute; min-width: 190px; padding: 5px; border: 1px solid var(--prod-border); border-radius: 12px; background: var(--prod-surface); color: var(--prod-strong); box-shadow: var(--prod-shadow-pop); font-size: 13px; }
+        .prod-pop { position: absolute; min-width: 190px; outline: 0; padding: 5px; border: 1px solid var(--prod-border); border-radius: 12px; background: var(--prod-surface); color: var(--prod-strong); box-shadow: var(--prod-shadow-pop); font-size: 13px; }
         .prod-pop[data-prod-bulkcmd="1"] { width: min(720px, calc(100vw - 48px)); max-height: min(450px, calc(100vh - 120px)); padding: 8px; overflow: hidden; }
         .prod-bulk-chip { display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--prod-hover); color: var(--prod-muted); font-size: 12px; font-weight: 600; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .prod-bulk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 8px; color: var(--prod-muted); }
@@ -3837,6 +3842,8 @@
         .prod-pop-search input { width: 100%; box-sizing: border-box; height: 30px; border: 1px solid var(--prod-border); border-radius: 8px; background: var(--prod-surface); color: var(--prod-strong); font: inherit; font-size: 13px; padding: 0 8px; outline: 0; }
         .prod-pop[data-prod-bulkcmd="1"] .prod-pop-search input { min-width: 0; height: 34px; border-color: transparent; background: transparent; padding: 0; }
         .prod-pop-search input:focus { border-color: var(--prod-accent); }
+        /* A list longer than the window scrolls inside its menu (110px: the search box, the menu's own edges, a margin). */
+        .prod-pop-list { max-height: calc(100vh - 110px); overflow-y: auto; }
         .prod-pop[data-prod-bulkcmd="1"] .prod-pop-search input:focus { border-color: transparent; }
         .prod-pop[data-prod-bulkcmd="1"] .prod-pop-list { max-height: 344px; overflow-y: auto; padding-right: 2px; }
         .prod-pop[data-prod-bulkcmd="1"] .prod-mi { height: 38px; padding: 0 10px; font-weight: 600; }
@@ -3851,6 +3858,16 @@
         .prod-mi .chev { color: var(--prod-faint); display: flex; margin-left: 6px; }
         .prod-mi .tick { color: var(--prod-text); display: block; margin-left: 8px; }
         .prod-mi .dres { color: var(--prod-faint); font-size: 11px; margin-left: 14px; }
+        .prod-mi-wait { pointer-events: none; }
+        .prod-mi-wait .prod-skeleton { display: block; width: 16px; height: 16px; border-radius: 50%; }
+        .prod-mi-wait .mlbl .prod-skeleton { height: 9px; border-radius: 4px; }
+        .prod-label-wait { pointer-events: none; }
+        .prod-label-wait .prod-skeleton { display: block; width: 14px; height: 14px; border-radius: 4px; }
+        .prod-label-wait .prod-skeleton:nth-child(2) { width: 8px; height: 8px; border-radius: 50%; }
+        .prod-label-wait .prod-skeleton:nth-child(3), .prod-label-wait-line { height: 9px; border-radius: 4px; }
+        .prod-label-wait-line { display: block; width: 64px; }
+        .prod-archive-wait { pointer-events: none; }
+        .prod-archive-wait .prod-skeleton { display: block; height: 9px; margin: 6px 0; border-radius: 4px; }
         .prod-pop-empty { padding: 7px 11px; color: var(--prod-faint); font-size: 12.5px; }
         .prod-msep { height: 1px; margin: 5px 6px; background: var(--prod-divider); }
         .prod-cmd-bd { position: fixed; inset: 0; z-index: 9998; background: rgba(20,20,22,.28); display: flex; justify-content: center; align-items: flex-start; padding-top: 13vh; pointer-events: auto; }
@@ -3858,7 +3875,7 @@
         .prod-cmd-input { border: 0; outline: 0; font: inherit; font-size: 15px; font-weight: 450; padding: 13px 16px; background: var(--prod-surface); color: var(--prod-strong); border-bottom: 1px solid var(--prod-divider); }
         .prod-cmd-list { overflow-y: auto; padding: 6px; flex: 1; }
         .prod-cmd-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 450; color: var(--prod-strong); }
-        .prod-cmd-item.sel, .prod-cmd-item:hover { background: var(--prod-menu-hover); }
+        .prod-cmd-item.sel { background: var(--prod-menu-hover); }
         .prod-cmd-item .ci { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
         .prod-cmd-item .ct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .prod-cmd-item .cmeta { margin-left: auto; font-size: 11px; color: var(--prod-faint); flex: none; padding-left: 10px; }

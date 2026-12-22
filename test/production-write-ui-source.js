@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { world } = require('./helpers/prod-save-line-bench');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const edge = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/production-write/index.ts'), 'utf8');
@@ -380,8 +381,9 @@ ok(/identity_repair_state:linear_raw->identity_repair->>state/.test(source)
   && /_prodIdentityRepairGateText\(parent\)/.test(createGate)
   && /data-prod-identity-repair-notice="required"/.test(extract('_prodAttributionNoticeHTML'))
   && /status, description, label, due date, assignee, comment, or sub-issue write/.test(extract('_prodAttributionNoticeHTML'))
-  && /'sync_state'/.test(extract('_prodApplyGatewayRow'))
-  && /'identity_repair_state'/.test(extract('_prodApplyGatewayRow')),
+  && /'sync_state'/.test(extract('_prodAdoptRow'))
+  && /'identity_repair_state'/.test(extract('_prodAdoptRow'))
+  && /_prodAdoptRow\(row\);/.test(extract('_prodApplyGatewayRow')),
 'a deterministic create-id conflict survives refresh as a visible read-only quarantine for every mutable issue and child-create path');
 ok(/const lockedScope = draft\.mode === 'subissue' && !!parent/.test(createForm)
   && /_svSelectHtml\('prodCreateMode'[\s\S]{0,220}disabled: parentFixed \|\| recoveryLocked/.test(createForm)
@@ -479,21 +481,49 @@ ok(/action: 'description_read'/.test(extract('_prodEnsureDescription'))
 // selection moved into _prodDescriptionOperation the same day, because the two
 // gates around this call were still hardcoding `description` and refusing the
 // write the other arm sends. Pinning the helper pins both arms.
-ok(/_prodDescriptionOperation\(issue\)/.test(extract('_prodSaveDescription'))
-  && /_prodGatewayWrite\(\s*issue,/.test(extract('_prodSaveDescription'))
-  && /\{ description \},\s*state\.requestId/.test(extract('_prodSaveDescription'))
-  && /if \(!state\.requestId\) state\.requestId = _prodWriteRequestId\('description'\)/.test(extract('_prodSaveDescription'))
-  && /_prodNextDescriptionRequestToken\(id\)/.test(extract('_prodSaveDescription'))
+ok(/const operation = _prodDescriptionOperation\(issue\);/.test(extract('_prodSaveDescription'))
+  && /_prodSavesPut\(operation, issue, description, seen, /.test(extract('_prodSaveDescription'))
   && /description\.includes\('\\0'\)/.test(extract('_prodSaveDescription'))
-  && /'brief', 'file_url', 'sync_state', 'updated_at'/.test(extract('_prodApplyGatewayRow'))
-  && /'linear_raw', 'identity_repair_state', 'identity_repair_reason'/.test(extract('_prodApplyGatewayRow')),
-'description edits preserve exact Markdown, reject NUL, invalidate stale reads, and adopt the guarded gateway brief');
+  && /'brief', 'file_url', 'artifact_revision', 'sync_state',\s*'updated_at', 'linear_raw', 'identity_repair_state', 'identity_repair_reason'/.test(extract('_prodAdoptRow')),
+'a description goes to the save line as the operation its row needs, a NUL is refused, and the guarded gateway brief is adopted');
+// The save itself, executed: the shipped editor and save line against a stand-in for the gateway (helpers/prod-save-line-bench.js).
+const descriptionSaves = (async () => {
+  const text = '# Hook\n\n* one\n  * two  \n\n<b>raw</b> \\_literal\\_ \u00a0end\n\n';
+  const w = world({ rows: [{ id: 'd1', brief: 'before' }] });
+  const page = w.page({ editor: true });
+  page.openId = 'd1';
+  const sends = () => w.server.log.map(entry => entry.body).filter(body => body.operation === 'description');
+  // What the guarded read gives the editor.
+  const land = () => page.live._prodAdoptDescriptionValue('d1', w.server.rows.get('d1').brief, w.server.rows.get('d1').updated_at);
+  const state = () => page.state.descriptions.get('d1');
+  const write = value => {
+    if (!state().editing) page.live._prodBeginDescriptionEdit('d1');
+    state().draft = value;
+    page.live._prodSaveDescription(null, 'd1');
+  };
+  land();
+  const read = page.state.descriptionRequestTokens.get('d1') || 0;
+  write(text);
+  await w.pass(3000);
+  ok(sends().length === 1 && sends()[0].description === text && w.server.rows.get('d1').brief === text && state().value === text,
+    'description edits preserve exact Markdown, to the last space');
+  ok(page.state.descriptionRequestTokens.get('d1') > read, 'and a read that was on its way when they landed cannot put the old text back');
+
+  w.server.change('d1', { brief: 'theirs' });
+  write('mine');
+  await w.pass(3000);
+  ok(w.server.rows.get('d1').brief === 'theirs' && state().editing && state().draft === 'mine' && !!state().error,
+    'a text that somebody else overtook is not saved, and stays in the editor with the reason');
+  ok(state().baseline === 'theirs' && state().sourceUpdatedAt === w.server.rows.get('d1').updated_at, 'what the server holds now is the new starting point, with its time stamp');
+  const ids = new Set(sends().map(body => body.request_id));
+  write('mine');
+  await w.pass(3000);
+  ok(w.server.rows.get('d1').brief === 'mine' && !ids.has(sends().pop().request_id), 'so saving again, having seen it, replaces theirs, as a new request');
+})();
 ok(/state\.draft = value/.test(extract('_prodDescriptionDraftInput'))
-  && /state\.error = state\.remoteChanged/.test(extract('_prodDescriptionDraftInput'))
-  && /state\.remoteChanged = !!serverRow/.test(extract('_prodSaveDescription'))
-  && /state\.requestId = ''/.test(extract('_prodSaveDescription'))
+  && /state\.error = state\.remoteChanged \? PROD_DESC_CHANGED : ''/.test(extract('_prodDescriptionDraftInput'))
   && /_prodFocusDescriptionControl\(id, _prodDescriptionEditorControl\(state\)\)/.test(extract('_prodSaveDescription')),
-'description write errors retain the draft while conflict rows replace the server baseline and CAS cursor');
+'typing keeps the warning that somebody else changed the text, and a text that cannot be saved keeps the focus in the editor');
 ok(!/_prodRestRows/.test(extract('_prodLoadBriefs'))
   && /Descriptions are hydrated only on demand through the guarded/.test(extract('_prodLoadBriefs'))
   && /_prodState\.briefsLoaded = true/.test(extract('_prodLoadBriefs')),
@@ -512,12 +542,36 @@ ok(/data-prod-description-control="source"/.test(source)
 // projection. The browser must not rebuild them from the roster, and must offer
 // nothing selectable while the projection is loading, refused, or unavailable.
 ok(!/editors\[k\]\.active !== false[\s\S]{0,120}editors\[k\]\.raw\.team/.test(source)
-  && /if \(kind === 'assign'\)[\s\S]{0,900}_prodAssigneeOptionsState\(issue\.id\)/.test(source)
-  && /const ready = !!state && state\.status === 'ready'/.test(source)
-  && /const candidates = ready[\s\S]{0,700}\n\s*: \[\];/.test(source)
-  && /disabled: !ready/.test(source)
   && /action: 'assignee_options'/.test(source),
-'assignee choices come only from the server eligible-assignee projection and fail closed while it is not ready');
+'the assign menu never builds its names from the roster');
+{
+  // Executed: the shipped menu for one team, for two, and while an answer is missing or refused.
+  const answers = new Map();
+  const team = { v1: 'video', v2: 'video', g1: 'graphics', parent: 'video' };
+  const menu = vm.createContext({
+    Map, Set,
+    _prodIssue: id => (team[id] ? { id, team: team[id], syntheticBatchParent: id === 'parent' } : null),
+    _prodWriteTeam: value => value,
+    _prodEditors: () => ({ roster: { name: 'Only In The Roster', active: true, raw: { team: 'video' } } }),
+    _prodAssigneeOptionsState: value => answers.get(value) || null,
+    _prodIcon: () => '', _prodAvatar: () => '', _prodInitials: () => '', _calEsc: String,
+  });
+  vm.runInContext([extract('_prodAssigneeTeams'), extract('_prodPickerSpec')].join('\n') + '\nthis.spec = _prodPickerSpec;', menu);
+  const offered = ids => menu.spec('assign', ids).items.filter(item => !item.disabled).map(item => item.v + (item.ids ? '>' + Array.from(item.ids).join('+') : ''));
+  const candidates = (...ids) => ({ status: 'ready', candidates: ids.map(id => ({ id, name: 'Name ' + id })) });
+  ok(offered(['v1']).length === 0 && menu.spec('assign', ['v1']).waiting === true, 'assignee choices fail closed while the eligible-assignee projection is not there');
+  answers.set('video', { status: 'loading', candidates: [{ id: 'early', name: 'Early' }] });
+  ok(offered(['v1']).length === 0, 'and while it is still being read');
+  answers.set('video', { status: 'error', error: 'Could not be loaded', candidates: [] });
+  ok(offered(['v1']).length === 0 && menu.spec('assign', ['v1']).notice === 'Could not be loaded' && menu.spec('assign', ['v1']).noticeRetry === true,
+    'and when it was refused: the reason and a way to try again, and no names');
+  answers.set('video', candidates('a', 'b'));
+  ok(offered(['v1', 'v2']).join() === '_,a>v1+v2,b>v1+v2', 'with an answer, exactly the people in it');
+  ok(offered(['v1', 'g1']).join() === 'a>v1,b>v1' && menu.spec('assign', ['v1', 'g1']).waiting === true,
+    'a selection of videos and graphics offers a name only for the issues of its own team, and nothing for a team without an answer');
+  answers.set('graphics', candidates('c'));
+  ok(offered(['v1', 'g1', 'v2']).join() === '_,a>v1+v2,b>v1+v2,c>g1', 'and everybody once both teams have answered');
+}
 ok(/data-prod-comment-form/.test(source)
   && /audience: draft\.audience/.test(source)
   && /maxlength="20000"/.test(source),
@@ -589,6 +643,7 @@ ok(/_prodWriteGateAttrs\(issue, 'status'/.test(extract('_prodStatusIcon'))
     && draft.rebased === true,
   'second-device conflict refresh retains local text and makes the next submit target the current server version');
 
+  await descriptionSaves;
   if (failures) {
     console.error(`\n${failures} Production write UI check(s) failed`);
     process.exit(1);

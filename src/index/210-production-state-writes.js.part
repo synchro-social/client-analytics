@@ -4,18 +4,16 @@ import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffIdentityForHeaders,
   _syncviewStaffIdentitySignature, _syncviewStaffIdentityValid, _syncviewStaffVerificationEpoch
 } from './100-onboarding-staff-controls.js';
-import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { CAL_CACHE_KEY_PREFIX } from './150-calendar-hydration-import.js';
 import {
-  _prodAdapter, _prodCanWrite, _prodChildrenOf, _prodClearLayer, _prodClients, _prodEnsureOverlays,
-  _prodIssue, _prodIssues, _prodTeamLabel, _prodToast, _prodWriteGateText, _prodWriteRequestId,
-  _prodWriteTeam
+  _prodAdapter, _prodBatch, _prodCanWrite, _prodChildrenOf, _prodClearLayer, _prodClients, _prodEnsureOverlays,
+  _prodIssue, _prodIssues, _prodTeamLabel, _prodToast, _prodWriteGateText, _prodWriteTeam
 } from './220-production-attribution-views.js';
-import {
-  _prodGatewayWrite, _prodLabelsPopHTML, _prodLinkify, _prodWireLabelsPop, _prodWriteErrorText
-} from './230-production-create-comments.js';
-import { _prodAssetStateLabel } from './240-production-description.js';
+import { _prodLabelsPopHTML, _prodLinkify, _prodWireLabelsPop, _prodWriteErrorText } from './230-production-create-comments.js';
+import { _prodReceiptsOver, _prodReceiptsPurge, _prodSavesLink, _prodSavesPut } from './235-production-save-line.js';
+import { _prodAssetStateLabel, _prodPlacePop } from './240-production-description.js';
 import { _prodApplyDeepLinkFallback, _prodCurVal, _prodPickerHTML, _prodWirePicker } from './250-production-controls-data.js';
 import { _prodRender } from './260-production-refresh-boot.js';
 import { SXR_CACHE_PREFIX } from './270-samples-model.js';
@@ -291,6 +289,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             listScrollTop: 0,
             detailScrollTop: 0,
             detailScrollKey: '',
+            detailTops: new Map(),
             paletteOpen: false,
             secOpen: { fav: true, ws: true, teams: true },
             teamOpen: { video: true, graphics: true },
@@ -790,13 +789,30 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 return false;
             }
         }
+        /* The same after a small change by somebody else, a few seconds later and when the browser has nothing better to do.
+           Writing the copy takes about 30 ms, which is felt under the keys, and one write then holds every change of those
+           seconds. */
+        const PROD_CACHE_SOON_MS = 5000;
+        let _prodCacheTimer = 0;
+        function _prodCacheSoon() {
+            if (_prodCacheTimer) return;
+            const mine = _prodCacheTimer = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => {
+                if (_prodCacheTimer !== mine) return;   // signed out meanwhile
+                _prodCacheTimer = 0;
+                _prodCacheWrite(_prodState);
+            }), PROD_CACHE_SOON_MS);
+        }
         // Drop the first-paint snapshot. It caches clients/members/batches/
         // deliverables/authority from an authorized session; once staff sign out,
         // an identity is invalidated, or a live read is refused (403) — which now
         // happens whenever the reland's narrowed grants no longer authorize the
         // reader — the cached copy is stale and must not seed the next paint.
         function _prodCachePurge() {
+            clearTimeout(_prodCacheTimer);
+            _prodCacheTimer = 0;
             try { localStorage.removeItem(PROD_CACHE_KEY); } catch {}
+            _prodReceiptsPurge();
+            try { localStorage.removeItem(PROD_ASSIGNEES_KEY); } catch (e) {}
             _prodIdbCacheDelete();
             _prodTerminalCopyDelete();
             try { if (typeof _prodState !== 'undefined' && _prodState) _prodState.fromCache = false; } catch {}
@@ -911,7 +927,8 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             const clients = cached.clients;
             const members = cached.members;
             const batches = cached.batches;
-            const deliverables = cached.deliverables;
+            // What was saved after this copy was written is newer than the copy.
+            const deliverables = _prodReceiptsOver(cached.deliverables, Number(cached.savedAt) || 0);
             _prodState.clients = clients;
             _prodState.members = members;
             _prodState.batches = batches;
@@ -981,12 +998,15 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             delete early.reads[url];
             return taken;
         }
+        /* No word from the server for this long: the connection is gone without saying so (a laptop that slept, a dead
+           Wi-Fi). Without a limit that one read, and with it every refresh after it, waited for ever. */
+        const PROD_READ_ANSWER_MS = 20 * 1000;
         async function _prodRestPage(url, table, page) {
             if (page === 0) {
                 const early = _prodTakeEarlyRead(url);
                 if (early) {
                     try {
-                        const answer = await early;
+                        const answer = await Promise.race([early, _prodSleep(PROD_READ_ANSWER_MS)]);
                         // Only a genuine answer is reused; a refusal or a server
                         // error is re-asked below, with its normal handling.
                         if (answer && answer.ok) return await answer.json();
@@ -995,8 +1015,11 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             }
             let lastErr = null;
             for (let attempt = 0; attempt < 3; attempt++) {
+                const limit = new AbortController();
+                const timer = setTimeout(() => limit.abort(), PROD_READ_ANSWER_MS);
                 try {
-                    const resp = await fetch(url, { headers: _prodHeaders() });
+                    const resp = await fetch(url, { headers: _prodHeaders(), signal: limit.signal });
+                    clearTimeout(timer);   // it answers: a slow download may take its time
                     if (resp.ok) return resp.json();
                     const retryable = resp.status === 429 || resp.status >= 500;
                     const detail = await resp.json().catch(() => ({}));
@@ -1006,6 +1029,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                     lastErr.detail = String(detail && (detail.message || detail.details || detail.hint) || '');
                     if (!retryable || attempt === 2) throw lastErr;
                 } catch (e) {
+                    clearTimeout(timer);
                     lastErr = e;
                     if (attempt === 2) throw lastErr;
                 }
@@ -1091,6 +1115,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             }
             return rows;
         }
+        const _prodAnyOf = ids => 'in.(' + ids.map(encodeURIComponent).join(',') + ')';   // the filter for a list of ids
         function _prodBrowserProjectionMissing(error) {
             const status = Number(error && error.status || 0);
             const code = String(error && error.code || '').trim().toUpperCase();
@@ -1115,8 +1140,11 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         const PROD_BATCH_DESCRIPTION_SELECT = 'id,description,updated_at';
         const PROD_DELIVERABLE_SELECT = 'id,identifier,batch_id,client_slug,team,kind,title,status,status_at,assignee_id,due_date,origin,card_id,sync_state,created_at,updated_at,artifact_revision,linear_issue_uuid,linear_identifier,linear_issue_url,identity_repair_state,identity_repair_reason,identity_repair_resolved_linear_issue_id,raw_issue_parent_id,raw_project_id,raw_attribution_schema,raw_attribution_state,raw_attribution_client_slug,raw_attribution_owner_kind,raw_attribution_source,raw_attribution_project_id,raw_attribution_native_epoch,raw_attribution_provisional_client_slug,raw_attribution_mapping_revision,raw_attribution_repair_required,raw_attribution_reason,raw_attribution_explicit_owner_approved,raw_attribution_has_explicit_decision_ref,raw_attribution_explicit_manifest_sha256,raw_issue_archived_at,raw_issue_canceled_at,raw_webhook_delete,raw_deleted,raw_delete,raw_removed,raw_archived';
         async function _prodBrowserProjectionRows(select, params) {
+            // A save that landed while this read was under way is newer than its answer.
+            const readAt = Date.now();
+            const fresh = rows => _prodReceiptsOver(rows, readAt);
             try {
-                return await _prodRestRows('production_deliverables_browser_v1', select, params, 1000, 50, { keysetColumn: 'id' });
+                return fresh(await _prodRestRows('production_deliverables_browser_v1', select, params, 1000, 50, { keysetColumn: 'id' }));
             } catch (error) {
                 const missing = error && error.status === 400 && error.code === '42703'
                     && ['raw_attribution_project_id', 'raw_attribution_native_epoch'].some(field =>
@@ -1125,7 +1153,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 // Retain the safe view and pagination. Missing native proof stays missing.
                 const compatible = select.split(',').filter(field =>
                     field !== 'raw_attribution_project_id' && field !== 'raw_attribution_native_epoch').join(',');
-                return _prodRestRows('production_deliverables_browser_v1', compatible, params, 1000, 50, { keysetColumn: 'id' });
+                return fresh(await _prodRestRows('production_deliverables_browser_v1', compatible, params, 1000, 50, { keysetColumn: 'id' }));
             }
         }
         async function _prodLoadDeliverableProjection(filterParams) {
@@ -1253,14 +1281,16 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
            kept only while the row's `updated_at` is unchanged: the description
            write is a compare-and-swap on that column, so a different stamp
            means the text may have moved, and the panel must read it again
-           rather than keep showing the old one. */
+           rather than keep showing the old one. Until that read is back the old
+           words are `description_before`: something to show, never to edit. */
         function _prodCarryBatchDescriptions(incoming, previous) {
             const priorById = _prodById(previous, 'id');
             return (incoming || []).map(row => {
                 const prior = row ? priorById.get(String(row.id || '')) : null;
                 if (!prior || _prodHasOwn(row, 'description')) return row;
-                if (String(prior.updated_at || '') !== String(row.updated_at || '')) return row;
-                if (_prodHasOwn(prior, 'description')) row.description = prior.description;
+                const known = _prodHasOwn(prior, 'description');
+                if (known && String(prior.updated_at || '') === String(row.updated_at || '')) row.description = prior.description;
+                else if (known || _prodHasOwn(prior, 'description_before')) row.description_before = known ? prior.description : prior.description_before;
                 return row;
             });
         }
@@ -1325,16 +1355,34 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         // The shipped picker listed every active same-team roster row while the
         // gateway checked only id + active + team, so a manual reassignment
         // could commit an incompatible role or an unmirrorable target and fail
-        // later in linear-outbound. The picker now renders only what the
-        // gateway's own projection returns, and fails closed (no selectable
-        // candidate) while that projection is loading, refused, or unavailable.
-        function _prodAssigneeOptionsState(id) {
-            return _prodState.assigneeOptions.get(String(id || '')) || null;
+        // later in linear-outbound. The picker renders only what the gateway's
+        // own projection returned, and offers nobody while it has none.
+        /* That projection is one answer per TEAM, so every issue of a team shares it, and this browser remembers it: the
+           names are there when the menu opens (21 Dec 2026: they took 1.1 s each time, and were asked again for every
+           issue). An answer older than ten minutes is asked again behind the open menu. The gateway checks the person once
+           more at the save, so a name that has left the team since is refused there and said. */
+        const PROD_ASSIGNEES_KEY = 'syncview_prod_assignees_v1';
+        const PROD_ASSIGNEES_FRESH_MS = 10 * 60 * 1000;
+        function _prodAssigneeOptionsState(team) {
+            if (!_prodState.assigneeOptions.size) {
+                try {
+                    JSON.parse(localStorage.getItem(PROD_ASSIGNEES_KEY) || '[]').forEach(([key, at, candidates]) =>
+                        _prodState.assigneeOptions.set(key, { status: 'ready', candidates, error: '', at }));
+                } catch (e) { /* nothing remembered: the first menu asks */ }
+            }
+            return _prodState.assigneeOptions.get(team) || null;
         }
-        function _prodNextAssigneeOptionsToken(id) {
-            id = String(id || '');
-            const token = Number(_prodState.assigneeOptionRequestTokens.get(id) || 0) + 1;
-            _prodState.assigneeOptionRequestTokens.set(id, token);
+        function _prodKeepAssigneeOptions(team, state) {
+            _prodState.assigneeOptions.set(team, state);
+            if (state.status !== 'ready') return;
+            try {
+                localStorage.setItem(PROD_ASSIGNEES_KEY, JSON.stringify([..._prodState.assigneeOptions]
+                    .filter(([, held]) => held.status === 'ready').map(([key, held]) => [key, held.at, held.candidates])));
+            } catch (e) { /* no room: this page still has it */ }
+        }
+        function _prodNextAssigneeOptionsToken(team) {
+            const token = Number(_prodState.assigneeOptionRequestTokens.get(team) || 0) + 1;
+            _prodState.assigneeOptionRequestTokens.set(team, token);
             return token;
         }
         function _prodAssigneeOptionsErrorText(error) {
@@ -1345,40 +1393,63 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             if (code === 'assignee_lookup_unavailable') return 'The roster could not be read. Nothing was changed.';
             return 'Eligible assignees could not be loaded. Retry to check the current roster.';
         }
-        function _prodRefreshAssigneeSurfaces(id) {
-            if (document.getElementById('prodRoot')) _prodRender();
-            const pop = document.querySelector('[data-prod-assign-pop="' + CSS.escape(String(id || '')) + '"]');
-            if (pop) {
-                pop.innerHTML = _prodPickerHTML('assign', _prodCurVal('assign', id), [id]);
-                _prodWirePicker(pop, 'assign', [id]);
-            }
+        // The answer for a team arrived while an "Assign to" menu is open: repaint the menu in place, with its whole
+        // selection, and with what the person has typed.
+        function _prodRefreshAssigneeMenus(team) {
+            document.querySelectorAll('[data-prod-assign-pop]').forEach(pop => {
+                const ids = pop.getAttribute('data-prod-assign-pop').split(' ');
+                if (!_prodAssigneeTeams(ids).has(team)) return;
+                const before = pop.querySelector('[data-prod-search]');
+                const typed = before ? before.value : '';
+                pop.innerHTML = _prodPickerHTML('assign', ids.length === 1 ? _prodCurVal('assign', ids[0]) : null, ids);
+                _prodWirePicker(pop, 'assign', ids);
+                const box = pop.querySelector('[data-prod-search]');
+                if (typed && box) {
+                    box.value = typed;
+                    box.dispatchEvent(new Event('input'));
+                }
+                const at = pop.getBoundingClientRect();
+                _prodPlacePop(pop, at.left, at.top);
+            });
+        }
+        // The teams in a selection, each with its issues.
+        function _prodAssigneeTeams(ids) {
+            const teams = new Map();
+            (ids || []).map(_prodIssue).filter(Boolean).forEach(issue => {
+                const team = _prodWriteTeam(issue.team);
+                if (team) teams.set(team, (teams.get(team) || []).concat(issue.id));
+            });
+            return teams;
         }
         async function _prodEnsureAssigneeOptions(id, force) {
             id = String(id || '');
             const issue = _prodIssue(id);
-            if (!issue) return null;
-            const current = _prodAssigneeOptionsState(id);
-            if (!force && current && current.status === 'ready') return current;
-            if (!force && current && current.status === 'loading') return current;
+            const team = _prodWriteTeam(issue && issue.team);
+            if (!team) return null;
+            const current = _prodAssigneeOptionsState(team);
+            const known = current && current.status === 'ready' ? current : null;
+            if (!force && current && (current.reading || current.status === 'loading'
+                || (known && Date.now() - known.at < PROD_ASSIGNEES_FRESH_MS))) return current;
             const staffIdentity = _syncviewStaffIdentityForHeaders();
             if (!staffIdentity) {
                 const state = { status: 'error', candidates: [], error: 'Staff sign-in is required to choose an assignee.' };
-                _prodState.assigneeOptions.set(id, state);
-                _prodRefreshAssigneeSurfaces(id);
+                _prodKeepAssigneeOptions(team, state);
+                _prodRefreshAssigneeMenus(team);
                 return state;
             }
             const verificationEpoch = _syncviewStaffVerificationEpoch;
             const identitySignature = _syncviewStaffIdentitySignature(staffIdentity);
-            const requestToken = _prodNextAssigneeOptionsToken(id);
+            const requestToken = _prodNextAssigneeOptionsToken(team);
             const requestStillCurrent = () => verificationEpoch === _syncviewStaffVerificationEpoch
                 && identitySignature === _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders())
-                && requestToken === _prodState.assigneeOptionRequestTokens.get(id);
-            _prodState.assigneeOptions.set(id, {
-                status: 'loading',
-                candidates: current && current.candidates || [],
-                error: ''
-            });
-            _prodRefreshAssigneeSurfaces(id);
+                && requestToken === _prodState.assigneeOptionRequestTokens.get(team);
+            // Names already known stay on screen, and stay choosable, while they are asked again.
+            _prodKeepAssigneeOptions(team, known ? Object.assign({}, known, { reading: true })
+                : { status: 'loading', candidates: [], error: '' });
+            if (!known) _prodRefreshAssigneeMenus(team);
+            const abort = new AbortController();
+            const timer = setTimeout(() => abort.abort(), 20 * 1000);
+            let state = known;   // what stays when nothing new is learned
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
@@ -1394,10 +1465,10 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                         surface: 'production',
                         id,
                         client_slug: issue.authorityProject || issue.storedClientSlug || issue.project || ''
-                    })
+                    }),
+                    signal: abort.signal
                 });
                 const json = await response.json().catch(() => ({}));
-                if (!requestStillCurrent()) return null;
                 if (!response.ok || !json || json.ok !== true || json.complete !== true
                     || !Array.isArray(json.assignees)) {
                     const error = new Error(String(json && json.error || 'assignee_options_failed'));
@@ -1405,23 +1476,26 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                     error.code = String(json && json.error || 'assignee_options_failed');
                     throw error;
                 }
+                if (!requestStillCurrent()) throw new Error('staff_identity_changed');
                 const candidates = json.assignees
                     .map(row => ({ id: String(row && row.id || ''), name: String(row && row.name || '') }))
                     .filter(row => row.id);
-                const state = { status: 'ready', candidates, error: '' };
-                _prodState.assigneeOptions.set(id, state);
-                _prodRefreshAssigneeSurfaces(id);
-                return state;
+                state = { status: 'ready', candidates, error: '', at: Date.now() };
             } catch (error) {
-                if (!requestStillCurrent()) return null;
-                _prodState.assigneeOptions.set(id, {
-                    status: 'error',
-                    candidates: [],
-                    error: _prodAssigneeOptionsErrorText(error)
-                });
-                _prodRefreshAssigneeSurfaces(id);
-                return _prodAssigneeOptionsState(id);
+                if (!known) state = { status: 'error', candidates: [], error: _prodAssigneeOptionsErrorText(error) };
             }
+            clearTimeout(timer);
+            if (requestToken !== _prodState.assigneeOptionRequestTokens.get(team)) return null;   // a later request answers
+            _prodKeepAssigneeOptions(team, state);
+            if (!known || JSON.stringify(known.candidates) !== JSON.stringify(state.candidates)) _prodRefreshAssigneeMenus(team);
+            return state;
+        }
+        // The names for the first "Assign to" of the day, read before anyone opens the menu.
+        function _prodWarmAssigneeOptions() {
+            ['video', 'graphics'].forEach(team => {
+                const issue = _prodIssues().find(row => _prodWriteTeam(row.team) === team && _prodCanWrite(row, 'assignee'));
+                if (issue) _prodEnsureAssigneeOptions(issue.id);
+            });
         }
         function _prodNextLabelRequestToken(id) {
             id = String(id || '');
@@ -1478,8 +1552,15 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             if (document.getElementById('prodRoot')) _prodRender();
             const pop = document.querySelector('[data-prod-label-pop="' + CSS.escape(String(id || '')) + '"]');
             if (pop) {
+                const before = { search: pop.querySelector('[data-prod-label-search-input]'), list: pop.querySelector('[data-prod-label-list]') };
+                const typed = before.search ? before.search.value : '';
+                const top = before.list ? before.list.scrollTop : 0;
                 pop.innerHTML = _prodLabelsPopHTML(id);
                 _prodWireLabelsPop(pop, id);
+                const search = pop.querySelector('[data-prod-label-search-input]');
+                if (search && typed) { search.value = typed; search.dispatchEvent(new Event('input')); }
+                const list = pop.querySelector('[data-prod-label-list]');
+                if (list) list.scrollTop = top;
             }
         }
         async function _prodEnsureLabels(id, force) {
@@ -1538,7 +1619,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 return state;
             }
             if (_prodState.writes.has(id + ':labels')) return current;
-            if (!force && current) return current;
+            if (!force && current && current.status !== 'idle') return current;   // idle: to be read again (_prodInvalidateScopedReadsFor)
             const staffIdentity = _syncviewStaffIdentityForHeaders();
             if (!staffIdentity) {
                 const state = {
@@ -1564,6 +1645,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 && requestToken === _prodState.labelRequestTokens.get(id);
             _prodState.labels.set(id, {
                 status: 'loading',
+                known: !!(current && current.known),
                 complete: false,
                 authority: current && current.authority || '',
                 catalog: current && current.catalog || [],
@@ -1799,15 +1881,15 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             if (state && state.scopeSignature) {
                 const liveIssue = issue || _prodIssue(id);
                 if (liveIssue && _prodIssueScopeSignature(liveIssue) !== state.scopeSignature) {
-                    if (state.editing || state.saving) {
-                        // An open editor or an in-flight save is the user's own
-                        // work; the VALUES go, the draft stays.
+                    if (state.editing || Object.keys(state.refused).length) {
+                        // What was typed here is the user's own work; the
+                        // VALUES go, the draft stays.
                         state.assets = _prodAssetDefaultEvidence(liveIssue);
                         state.status = 'idle';
                         state.complete = false;
                         state.error = '';
-                        state.remoteChanged = true;
                         state.scopeSignature = '';
+                        state.seen = null;
                     } else {
                         _prodState.assets.delete(id);
                         state = null;
@@ -1823,11 +1905,13 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                     // The SLOT under edit, or '' for none. See _prodOpenAssetEditor.
                     editing: '',
                     draft: '',
-                    requestId: '',
-                    sourceEditedAt: '',
-                    saving: false,
+                    // What the editor opened on (_prodLinkSource). Null while that is still being read.
+                    seen: null,
+                    // Save was pressed before it had been read.
+                    saveAsked: false,
+                    // Links the server did not take: slot -> { draft, error, seen }.
+                    refused: {},
                     writeError: '',
-                    remoteChanged: false,
                     // Set only when a read COMPLETES; see _prodEnsureAssets.
                     scopeSignature: ''
                 };
@@ -1842,60 +1926,74 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 ? spec.graphicsLabel
                 : spec.label;
         }
-        /* A batch folder is ONE row read by many panels.
-           Every sibling deliverable of the same batch has its own cached asset
-           read holding the value that just changed, and those caches are what
-           the next panel paints from -- so without this, editing Raw footage on
-           one sub-issue leaves every other sub-issue of the same post showing
-           the old link until something unrelated invalidates it. The row that
-           was just written is left alone: its caller re-reads it immediately
-           and dropping it here would race that read. */
-        function _prodInvalidateBatchAssetReads(issue, writtenId, slot, url) {
+        /* What a link's editor opens on, and what its save is checked against: { slot, value, stamp, batch }.
+           THE ROW THIS SLOT LIVES ON, NOT THIS DELIVERABLE'S (2026-09-05). The two folder links belong to the POST, and the
+           rows of a split post sit on different batch rows: the read says for every slot which row holds it, with that row's
+           clock. Naming this issue's own batch instead wrote the link where nobody reads it. Without that answer (nothing
+           safe to offer, or not read yet) it is this issue's own batch.
+           A file that is only borrowed from the calendar card is not this issue's own: for the server there is none yet. */
+        function _prodLinkSource(issue, slot) {
+            const asset = _prodAssetState(issue.id, issue).assets[slot] || {};
+            const value = String(asset.url || '').trim();
+            if (_prodAssetWriteOperation(slot) !== 'batch_asset') {
+                return { slot, value: /_card$/.test(asset.source || '') ? '' : value, stamp: String(issue.updatedRaw || ''), batch: '' };
+            }
+            const batch = asset.writeBatchId || String(issue.batchId || '').trim();
+            return { slot, value, stamp: asset.writeBatchUpdatedAt || String((_prodBatch(batch) || {}).updated_at || ''), batch };
+        }
+        /* A slot with another address in it: nobody has looked yet where that one leads. A file that was put here is the
+           issue's own, whatever card the old one was borrowed from. */
+        function _prodAssetWith(asset, slot, url) {
+            return Object.assign({}, asset, { url, state: url ? 'checking' : 'missing', checked_at: '', http_status: null, guidance: '' },
+                slot === 'deliverable_file' ? { source: 'deliverable' } : null);
+        }
+        /* A link was saved (235). item: { id, slot, batch, base: the address the server holds now, stamp: that row's clock }.
+           A folder link is one row read by many panels, so it is written into the read of every row of the POST, the parent
+           and all sub-issues, whatever batch row each of them names (2026-09-05: going by the batch id missed exactly the
+           rows of a split post). Stale, not gone (same day): deleting those reads drew the grey shapes again for a link this
+           browser already knows. The slot says "checking" until the next read has looked, which is also when its origin and
+           the row to write to are learned. The other slots did not change and keep saying what they said. */
+        function _prodLinkSaved(item) {
+            const issue = _prodIssue(item.id);
             if (!issue) return;
-            const keep = String(writtenId || '');
-            /* THE POST, NOT THE BATCH ID (2026-09-05).
-               This used to drop cached reads for rows whose batchId matched the
-               written one, which is precisely the set that does NOT need it on
-               a split post: the parent sits on another batch row, so it kept
-               painting its stale cached read after a sub-issue write, and every
-               sub-issue kept painting theirs after a write from the parent. The
-               read resolves these two slots across the whole post now, so the
-               rows whose answer just changed are the post's rows -- the parent
-               and every sub-issue -- whatever batch row each of them names.
-               Same batch row is still covered: a sibling on the shared row is
-               also a row of this post. The row that was just written is left
-               alone because its caller re-reads it immediately, and dropping it
-               here would race that read. */
-            const rows = _prodPostRows(issue);
-            const writtenSlot = String(slot || '');
-            const writtenUrl = String(url || '').trim();
-            rows.forEach(row => {
-                if (!row || String(row.id) === keep) return;
-                const state = _prodState.assets.get(String(row.id));
-                if (!state || state.editing || state.saving) return;
-                /* Stale, not gone (2026-09-05). These rows used to be deleted,
-                   which walked each of them through the skeleton on its next
-                   open for a value this browser already knows. The value that
-                   just landed is written into the cached slot instead, marked
-                   `checking` because the gateway has not yet said what it
-                   resolves to, and the state goes idle so the next render
-                   re-reads it -- which is when the origin chip and the write
-                   target for the slot are learned properly. The other slots
-                   did not change and keep saying what they said. */
-                if (writtenSlot && state.assets && state.assets[writtenSlot]) {
-                    state.assets[writtenSlot] = Object.assign({}, state.assets[writtenSlot], {
-                        url: writtenUrl,
-                        state: 'checking',
-                        checked_at: '',
-                        http_status: null,
-                        guidance: ''
-                    });
-                }
-                state.status = 'idle';
-                state.complete = false;
-                state.error = '';
-                state.remoteChanged = true;
+            const url = String(item.base || '');
+            (item.batch ? _prodPostRows(issue) : [issue]).forEach(row => {
+                const id = String(row.id);
+                const state = _prodState.assets.get(id);
+                const asset = state && state.assets[item.slot];
+                if (!asset) return;
+                _prodNextAssetRequestToken(id);   // a read that is on its way already may still answer with the old link
+                state.assets[item.slot] = Object.assign(_prodAssetWith(asset, item.slot, url),
+                    item.batch && asset.writeBatchId === item.batch ? { writeBatchUpdatedAt: item.stamp } : null);
+                // Open in an editor again: what is typed there replaces this one, not the link from before.
+                if (state.editing === item.slot) state.seen = { slot: item.slot, value: url, stamp: item.stamp, batch: item.batch };
+                Object.assign(state, { status: 'idle', complete: false, error: '' });
             });
+            if (item.batch) return;
+            // The shortcut beside the sub-issue in its parent's list.
+            _prodBatchFilesReread([String(issue.batchId || '')]);
+            if (!url) _prodState.batchFiles.delete(String(issue.id));
+            else {
+                _prodState.batchFiles.set(String(issue.id), {
+                    url, source: 'deliverable', batchId: String(issue.batchId || '').trim(),
+                    scope: String(issue.authorityProject || issue.storedClientSlug || '').trim()
+                });
+            }
+        }
+        /* The server did not take a link (235). What was typed comes back into its editor with the reason, and the next save
+           replaces what the server says it holds now. */
+        function _prodLinkRefused(item, reason) {
+            const issue = _prodIssue(item.id);
+            if (!issue) return;
+            if (item.base !== _prodLinkSource(issue, item.slot).value) _prodLinkSaved(item);   // somebody else's link: that is the one there now
+            const state = _prodAssetState(item.id, issue);
+            const seen = { slot: item.slot, value: item.base, stamp: item.stamp, batch: item.batch };
+            if (state.editing === item.slot) {   // open again already: what is typed there now stays
+                Object.assign(state, { seen, writeError: reason });
+                return;
+            }
+            state.refused[item.slot] = { draft: item.value, error: reason, seen };
+            if (!state.editing) _prodFillAssetEditor(issue, state, item.slot);   // its place on the page, but the person's cursor stays where it is
         }
         /* Every row of the post `issue` belongs to: its parent (or itself, when
            it is the parent) and all of that row's children, plus any sibling
@@ -1921,6 +2019,13 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 });
             }
             return Array.from(seen.values());
+        }
+        /* The files of these batches' sub issues are asked for again when their list is next drawn. An answer that is on its
+           way already is an old one now. */
+        function _prodBatchFilesReread(batchIds) {
+            Array.from(_prodState.batchFilesStatus.keys()).forEach(key => {
+                if (batchIds.includes(key.split('\u0000')[0])) _prodState.batchFilesStatus.delete(key);
+            });
         }
         /* The file links behind the sub-issue pills, one request per batch.
            Deliberately quiet: a failure leaves the pills absent rather than
@@ -1973,6 +2078,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 // A response that landed after a projection swap describes rows
                 // that may no longer exist; drop it rather than paint from it.
                 if (generation !== _prodState.projectionGeneration) return null;
+                if (_prodState.batchFilesStatus.get(statusKey) !== record) return null;   // _prodBatchFilesReread
                 if (!response.ok || !json || json.ok !== true || !Array.isArray(json.files)
                     || String(json.batch_id || '') !== batchId) {
                     record.status = 'error';
@@ -2021,6 +2127,9 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             }
         }
         function _prodBatchFileFor(id, row) {
+            const live = row || _prodIssue(id);
+            const waiting = _prodSavesLink(live, 'deliverable_file');
+            if (waiting) return { url: waiting, source: 'deliverable' };   // pasted a moment ago, still being saved
             const entry = _prodState.batchFiles.get(String(id || ''));
             if (!entry || !entry.url) return null;
             /* THE USE-TIME GATE FOR PILLS, the same one _prodAssetState applies
@@ -2031,7 +2140,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                the one the read was made under, gets no pill until the re-ask
                lands. A row declaring no scope, or a sentinel, was never the
                scope the request carried and is judged on the batch alone. */
-            const live = row || _prodIssue(id);
             if (live) {
                 if (entry.batchId && String(live.batchId || '').trim() !== entry.batchId) return null;
                 const scope = String(live.authorityProject || live.storedClientSlug || '').trim();
@@ -2135,7 +2243,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             const issueTeam = _prodWriteTeam(issue.team);
             const projectionGeneration = _prodState.projectionGeneration;
             const current = _prodAssetState(id);
-            if (_prodState.writes.has(id + ':attachment')) return current;
             if (!force && (current.status === 'loading' || current.status === 'ready' || current.status === 'error')) return current;
             /* NOT WHILE A PROJECTION LOAD IS IN FLIGHT (2026-09-05).
                A tab return runs _prodRefresh, which marks every stamped read
@@ -2157,6 +2264,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             if (!staffIdentity) {
                 current.status = 'error';
                 current.complete = false;
+                current.saveAsked = false;
                 current.error = 'Staff sign-in is required to check asset access.';
                 Object.values(current.assets).forEach(asset => {
                     // A slot the read never resolved is unreadable, and says so
@@ -2289,12 +2397,14 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                    value if the row has moved out of it since. */
                 current.scopeSignature = scopeSignature;
                 _prodState.assets.set(id, current);
+                _prodLinkSeen(issue, current);
                 _prodRefreshAssetSurfaces(id);
                 return current;
             } catch (error) {
                 if (!requestStillCurrent()) return null;
                 current.status = 'error';
                 current.complete = false;
+                current.saveAsked = false;
                 current.error = _prodAssetReadErrorText(error);
                 Object.values(current.assets).forEach(asset => {
                     // A slot the read never resolved is unreadable, and says so
@@ -2319,18 +2429,28 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
            slot; raw footage and the frame folder made that assumption false,
            and a boolean would have let a Raw footage edit save itself into the
            deliverable file. The empty string means no editor. */
-        function _prodOpenAssetEditor(id, slot) {
-            const state = _prodAssetState(id);
-            slot = String(slot || 'deliverable_file');
+        function _prodFillAssetEditor(issue, state, slot) {
+            const back = state.refused[slot];              // the server did not take this one
+            const waiting = _prodSavesLink(issue, slot);   // changed a moment ago, still being saved
             state.editing = slot;
-            state.draft = String(state.assets && state.assets[slot]
+            state.seen = back ? back.seen : state.scopeSignature || waiting !== null ? _prodLinkSource(issue, slot) : null;
+            state.draft = back ? back.draft : waiting !== null ? waiting : String(state.assets && state.assets[slot]
                 && state.assets[slot].url || '');
-            state.requestId = '';
-            state.sourceEditedAt = '';
-            state.writeError = '';
-            state.remoteChanged = false;
+            state.writeError = back ? back.error : '';
+            state.saveAsked = false;
+        }
+        function _prodOpenAssetEditor(id, slot) {
+            const issue = _prodIssue(id);
+            _prodFillAssetEditor(issue, _prodAssetState(id, issue), slot);
             _prodRefreshAssetSurfaces();
-            setTimeout(() => document.querySelector('[data-prod-asset-input="' + CSS.escape(String(id)) + '"]')?.focus(), 0);
+            setTimeout(() => {
+                const input = document.querySelector('[data-prod-asset-input="' + CSS.escape(String(id)) + '"]');
+                if (input) { input.focus(); input.select(); }   // selected: a link is replaced by pasting another one over it
+            }, 0);
+        }
+        function _prodCloseAssetEditor(state) {
+            delete state.refused[state.editing];
+            Object.assign(state, { editing: '', draft: '', seen: null, saveAsked: false, writeError: '' });
         }
         function _prodBeginAssetEdit(id, slot) {
             const issue = _prodIssue(id);
@@ -2357,149 +2477,78 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 _prodToast('This issue is not attached to a batch, so it has no shared folders to edit.');
                 return false;
             }
-            if (state.status !== 'ready' || state.complete !== true) {
-                /* An unread asset state is not a refusal.
-                 *
-                 * Every projection refresh calls _prodInvalidateScopedReads,
-                 * which DELETES asset state for any row that is not mid-edit --
-                 * while the rendered panel keeps showing the values from the
-                 * last read. So a click seconds after a background refresh
-                 * lands on a state that is merely UNREAD, and the reader was
-                 * told to "refresh protected asset access" about a panel that
-                 * looks perfectly ready. Reported 2026-08-25 by the graphics
-                 * designer as simply being unable to attach a link.
-                 *
-                 * A genuine read FAILURE still says so, with the real reason.
-                 * Anything else loads and then opens, so the click does what it
-                 * looks like it does.
-                 */
-                if (state.status === 'error') {
-                    _prodToast(state.error || 'Refresh protected asset access before replacing the canonical deliverable.');
-                    _prodEnsureAssets(id, true);
-                    return false;
-                }
-                Promise.resolve(_prodEnsureAssets(id, true)).then(fresh => {
-                    // The reader may have navigated, or the row may have lost
-                    // its write gate, during the read.
-                    const liveIssue = _prodIssue(id);
-                    /* This re-check was still spelled `!== 'graphics'` after
-                       attach opened to video, so a video row that took the
-                       LOAD-then-open path -- the ordinary path, any time a
-                       background refresh had wiped the read -- passed every
-                       visible gate and then silently never opened. The one
-                       gate is _prodCanWrite, here as everywhere else. */
-                    if (!liveIssue || !_prodCanWrite(liveIssue, operation)) return;
-                    if (!fresh || fresh.status !== 'ready' || fresh.complete !== true) {
-                        _prodToast((fresh && fresh.error)
-                            || 'Refresh protected asset access before replacing the canonical deliverable.');
-                        return;
-                    }
-                    _prodOpenAssetEditor(id, slot);
-                }).catch(() => {});
-                return false;
-            }
             _prodOpenAssetEditor(id, slot);
+            /* THE EDITOR OPENS AT THE PRESS (2026-12-21). It used to wait for the links to be read, 1.1 s after every press,
+               and told the reader to "refresh protected asset access" when that read had failed. Now only a link that was
+               never read is still unknown here: it fills in when it lands, and nothing is sent before that (_prodSaveAsset),
+               so a link nobody has seen is never replaced. */
+            if (!state.seen) _prodEnsureAssets(id, state.status === 'error');
             return false;
         }
+        // The links have been read under an editor that was opened before: this is the one that is there.
+        function _prodLinkSeen(issue, state) {
+            if (!state.editing || state.seen) return;
+            const asked = state.saveAsked;
+            state.seen = _prodLinkSource(issue, state.editing);
+            state.saveAsked = false;
+            const there = String(state.assets[state.editing] && state.assets[state.editing].url || '');
+            if (!state.draft) state.draft = there;
+            if (asked && there && there !== state.draft.trim()) state.writeError = 'There is a link here already, shown above. Save again to replace it.';
+            else if (asked) _prodSaveAsset(null, issue.id);
+        }
         function _prodAssetDraftInput(id, value) {
-            const state = _prodAssetState(id);
-            value = String(value || '');
-            if (state.draft !== value) {
-                state.requestId = '';
-                state.sourceEditedAt = '';
-            }
-            state.draft = value;
+            _prodAssetState(id).draft = String(value || '');
         }
         function _prodCancelAssetEdit(id) {
             const state = _prodAssetState(id);
-            if (state.saving) return false;
-            state.editing = '';
-            state.draft = '';
-            state.requestId = '';
-            state.sourceEditedAt = '';
-            state.writeError = '';
-            state.remoteChanged = false;
+            const slot = state.editing;
+            _prodCloseAssetEditor(state);
             _prodRefreshAssetSurfaces();
+            const edit = document.querySelector('[data-prod-asset-edit="' + slot + '"]');
+            if (edit) edit.focus();
             return false;
         }
-        async function _prodSaveAsset(event, id) {
-            if (event) event.preventDefault();
-            const issue = _prodIssue(id);
-            const state = _prodAssetState(id, issue);
-            if (!issue || state.saving) return false;
-            const slot = String(state.editing || '');
-            const operation = _prodAssetWriteOperation(slot);
-            if (!operation) return false;
-            const value = String(state.draft || '').trim();
+        // Escape in the link box is Cancel. It is not also the Escape that leaves the issue.
+        function _prodAssetEditorKey(event, id) {
+            if (event.key !== 'Escape') return true;
+            event.stopPropagation();
+            return _prodCancelAssetEdit(id);
+        }
+        // What can never be saved is said at once. '' for a link that can be sent: the rest is the server's to judge.
+        function _prodLinkTrouble(issue, operation, value) {
+            if (!_prodCanWrite(issue, operation)) return _prodWriteGateText(issue, operation) || 'This asset cannot be edited here.';
             /* A batch folder may be CLEARED. A wrong folder link was unfixable
                from every seat in the product until this shipped, and refusing
                the erase would leave half of that problem standing. The
                canonical deliverable still requires a value: clearing it is
                what the calendar remove-link control is for, and it carries its
                own confirmation about what actually happens next. */
-            if (!value && operation !== 'batch_asset') {
-                state.writeError = 'Paste or select a deliverable link first.';
+            if (!value) return operation === 'batch_asset' ? '' : 'Paste or select a deliverable link first.';
+            let url = null;
+            try { url = new URL(value); } catch (e) {}
+            return url && url.protocol === 'https:' && !url.username && !url.password ? ''
+                : _prodWriteErrorText({ code: 'invalid_artifact_url' }, issue, operation);
+        }
+        // Save closes the editor at once; the link is on the page and is saved behind it (235).
+        function _prodSaveAsset(event, id) {
+            if (event) event.preventDefault();
+            const issue = _prodIssue(id);
+            const state = issue && _prodAssetState(id, issue);
+            const slot = state ? state.editing : '';
+            const operation = _prodAssetWriteOperation(slot);
+            if (!operation) return false;
+            const value = String(state.draft || '').trim();
+            state.writeError = _prodLinkTrouble(issue, operation, value);
+            state.saveAsked = !state.writeError && !state.seen;   // not read yet: it goes when it is known what it replaces
+            if (state.saveAsked) _prodEnsureAssets(id, state.status === 'error');
+            if (state.writeError || state.saveAsked) {
                 _prodRefreshAssetSurfaces();
                 return false;
             }
-            if (!state.requestId || !state.sourceEditedAt) {
-                state.requestId = _prodWriteRequestId(operation);
-                state.sourceEditedAt = new Date().toISOString();
-            }
-            state.saving = true;
-            state.writeError = '';
-            _prodRefreshAssetSurfaces();
-            try {
-                const result = await _prodGatewayWrite(
-                    issue,
-                    operation,
-                    operation === 'batch_asset' ? { slot, url: value } : { file_url: value },
-                    state.requestId,
-                    state.sourceEditedAt
-                );
-                if (!result) return false;
-                state.editing = '';
-                state.draft = '';
-                state.requestId = '';
-                state.sourceEditedAt = '';
-                state.saving = false;
-                state.writeError = '';
-                state.remoteChanged = false;
-                _prodToast(operation === 'batch_asset'
-                    ? (value
-                        ? _prodAssetSlotLabel(issue, slot) + ' updated for the whole post'
-                        : _prodAssetSlotLabel(issue, slot) + ' cleared for the whole post')
-                    : 'Canonical deliverable attached');
-                if (operation === 'batch_asset') _prodInvalidateBatchAssetReads(issue, id, slot, value);
-                await _prodEnsureAssets(id, true);
-            } catch (error) {
-                _writeUiRecordFailure('production', String(operation || 'asset'), error, { id: String(id) });
-                state.saving = false;
-                const conflictRow = String(error && error.code || '') === 'write_conflict'
-                    && error && error.row
-                    && Object.prototype.hasOwnProperty.call(error.row, 'file_url')
-                    ? error.row
-                    : null;
-                if (conflictRow) {
-                    const winningUrl = String(conflictRow.file_url || '').trim();
-                    state.assets.deliverable_file = Object.assign(
-                        {},
-                        state.assets.deliverable_file || {},
-                        { url: winningUrl, state: winningUrl ? 'checking' : 'missing', checked_at: '' }
-                    );
-                    state.status = 'idle';
-                    state.complete = false;
-                    state.requestId = '';
-                    state.sourceEditedAt = '';
-                    state.remoteChanged = true;
-                    state.writeError = 'This issue changed elsewhere. The winning link was reloaded; your attempted link is still in the editor.';
-                    await _prodEnsureAssets(id, true);
-                } else {
-                    state.writeError = _prodWriteErrorText(error, issue, operation);
-                }
-                _prodToast(state.writeError);
-                _prodRefreshAssetSurfaces();
-            }
+            const seen = state.seen;
+            _prodCloseAssetEditor(state);
+            _prodSavesPut(operation, issue, value, seen, _prodAssetSlotLabel(issue, slot) + (operation !== 'batch_asset' ? ' updated'
+                : value ? ' updated for the whole post' : ' cleared for the whole post'));
             return false;
         }
         function _prodArchiveDefaultState() {
@@ -2586,15 +2635,18 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             _prodRenderArchiveRepair();
             _prodArchiveLoadList(false);
         }
+        function _prodArchiveWaitRows(count) {
+            return Array.from({ length: count }, (_, i) => '<div class="prod-archive-item prod-archive-wait" aria-hidden="true"><i class="prod-skeleton" style="width:' + (i % 2 ? 58 : 72) + '%"></i><i class="prod-skeleton" style="width:40%"></i></div>').join('');
+        }
         function _prodArchiveListHTML(state) {
             const items = (state.issues || []).map(issue => '<button class="prod-archive-item' + (state.selectedId === issue.linear_uuid ? ' is-active' : '') + '" type="button" onclick="return _prodArchiveOpenIssue(' + _jsAttrArg(issue.linear_uuid) + ',false)">'
                 + '<b>' + _calEsc(issue.title || issue.identifier || 'Archived issue') + '</b>'
                 + '<span>' + _calEsc([issue.identifier, _prodTeamLabel(_prodWriteTeam(issue.team)), issue.state].filter(Boolean).join(' · ')) + '</span></button>').join('');
-            if (state.loading && !items) return '<div class="prod-asset-value">Loading archived issues…</div>';
+            if (state.loading && !items) return _prodArchiveWaitRows(6);
             return items || '<div class="prod-asset-value">No archived issues in this repair scope.</div>';
         }
         function _prodArchiveDetailHTML(state) {
-            if (state.detailLoading && !state.detail) return '<div class="prod-asset-value">Loading protected history…</div>';
+            if (state.detailLoading && !state.detail) return _prodArchiveWaitRows(4);
             if (state.detailError) return '<div class="prod-assets-error">' + _calEsc(state.detailError)
                 + ' <button class="prod-archive-more" type="button" onclick="return _prodArchiveOpenIssue('
                 + _jsAttrArg(state.selectedId) + ',' + (state.detailRetryAppend ? 'true' : 'false')
@@ -2793,21 +2845,17 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             _prodClearLayer();
             return false;
         }
+        /* A thumbnail needs a file the SMM can open before it goes to SMM approval. The server opens the link itself at
+           every such change and refuses with the reason, so the page only stops what it knows for certain: a read that came
+           back with no file at all. It used to want an answer younger than five minutes, which an issue picked in a list
+           never has, so the first try was refused even when the file was there (2026-12-21). */
         function _prodSmmArtifactGate(issue) {
             if (!issue || _prodWriteTeam(issue.team) !== 'graphics') return { ok: true, issue: null, guidance: '' };
             const state = _prodAssetState(issue.id, issue);
-            const artifact = state.assets && state.assets.deliverable_file || {};
-            const checkedAt = Date.parse(String(artifact.checked_at || ''));
-            const fresh = Number.isFinite(checkedAt)
-                && checkedAt <= Date.now() + 30000
-                && Date.now() - checkedAt <= 5 * 60 * 1000;
-            if (state.status === 'ready' && state.complete === true && artifact.state === 'available' && fresh) {
-                return { ok: true, issue, guidance: '' };
-            }
-            const guidance = String(artifact.guidance || (artifact.state === 'available'
-                ? 'Refresh asset access before requesting SMM approval.'
-                : 'A fresh Available canonical deliverable is required. Use Check links again in Assets.'));
-            return { ok: false, issue, guidance };
+            const file = state.assets && state.assets.deliverable_file || {};
+            const none = state.status === 'ready' && state.complete === true && file.state === 'missing' && !String(file.url || '').trim()
+                && !_prodSavesLink(issue, 'deliverable_file');   // one that was pasted a moment ago goes first
+            return none ? { ok: false, issue, guidance: String(file.guidance || 'Add the thumbnail link in Assets first.') } : { ok: true, issue, guidance: '' };
         }
         function _prodRawHasAny(raw, keys) {
             const stack = raw && typeof raw === 'object' ? [raw] : [];
@@ -3301,9 +3349,9 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _prodArchiveLoadList, _prodArchiveOpenIssue, _prodAssetDraftInput, _prodBeginAssetEdit,
-        _prodCancelAssetEdit, _prodCloseArchiveRepair, _prodOpenArchiveRepair, _prodRefreshAssetsManual,
-        _prodSaveAsset, _prodState
+        _prodArchiveLoadList, _prodArchiveOpenIssue, _prodAssetDraftInput, _prodAssetEditorKey,
+        _prodBeginAssetEdit, _prodCancelAssetEdit, _prodCloseArchiveRepair, _prodOpenArchiveRepair,
+        _prodRefreshAssetsManual, _prodSaveAsset, _prodState
     });
 export {
   PROD_ASSET_SPECS, PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS,
@@ -3315,19 +3363,21 @@ export {
   PROD_EDITOR_COLORS, PROD_GROUP_KEYS, PROD_GROUP_SELECT_UNSUPPORTED, PROD_LIVE_FILTER,
   PROD_MOVE_UNSUPPORTED, PROD_ORDER_KEYS, PROD_PROJECT_MOVE_UNSUPPORTED, PROD_STATUS,
   PROD_STATUS_FROM_ARTIFACT, PROD_STATUS_META, PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT,
-  PROD_TERMINAL_FILTER, PROD_WRITE_EF_URL, _prodAccessAllowed, _prodAdoptLabelPayload,
-  _prodApplyDisplayPrefs, _prodArtifactStatus, _prodAssetDefaultEvidence, _prodAssetState,
-  _prodAssigneeOptionsState, _prodBatchFileFor, _prodBoardStatus, _prodBrowserProjectionMissing,
-  _prodBrowserProjectionRows, _prodCacheEnabled, _prodCacheIsTerminal, _prodCachePurge, _prodCacheWrite,
+  PROD_TERMINAL_FILTER, PROD_WRITE_EF_URL, _prodAccessAllowed, _prodAdoptLabelPayload, _prodAnyOf,
+  _prodApplyDisplayPrefs, _prodArtifactStatus, _prodAssetState, _prodAssetWith,
+  _prodAssigneeOptionsState, _prodAssigneeTeams, _prodBatchFileFor, _prodBatchFilesReread, _prodBoardStatus,
+  _prodBrowserProjectionMissing, _prodBrowserProjectionRows, _prodById, _prodCacheEnabled, _prodCacheIsTerminal,
+  _prodCachePurge, _prodCacheSoon, _prodCacheWrite,
   _prodCarryBatchDescriptions, _prodClientRows, _prodDeliverableLive, _prodEnabled,
   _prodEnsureAssets, _prodEnsureAssigneeOptions, _prodEnsureBatchFiles, _prodEnsureLabels,
   _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHasOwn, _prodHashText, _prodHeaders,
   _prodHydrateFromCache, _prodIdbCacheRead, _prodInitials, _prodIssueScopeSignature,
   _prodTerminalCopyRead, _prodTerminalCopyWrite,
-  _prodLabelState, _prodLinearRaw, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
+  _prodLabelState, _prodLinearRaw, _prodLinkRefused, _prodLinkSaved, _prodLinkSource, _prodLinkTrouble,
+  _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
   _prodNativeEpochOn, _prodNextLabelRequestToken, _prodNormalizeLabelList,
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority,
   _prodRefreshLabelSurfaces, _prodResolveBatchParentNodes, _prodResolveParentLinks, _prodRestRows,
   _prodSaveDisplayPrefs, _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh,
-  _prodState
+  _prodState, _prodWarmAssigneeOptions
 };

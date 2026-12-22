@@ -1628,8 +1628,9 @@
         .prod-title-editable { cursor: text; border-radius: 4px; }
         .prod-title-editable:hover, .prod-title-editable:focus-visible { background: var(--prod-hover, rgba(0,0,0,.04)); }
         .prod-title-editable .prod-title-prefix { opacity: .6; }
-        .prod-title-editable.is-saving { opacity: .75; transition: opacity .15s ease; }
-        .prod-title-input { font: inherit; color: inherit; background: transparent; border: 0; outline: none; padding: 0; width: 70%; }
+        .prod-title-editable.is-editing { display: flex; }
+        .prod-title-editable.is-editing .prod-title-prefix { flex: none; white-space: pre; }
+        .prod-title-input { flex: 1; min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; outline: none; padding: 0; }
         .cal-name-sync-retry { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
         .cal-linear-slot { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
         .cal-linear-slot:empty { display: none; }
@@ -7403,6 +7404,7 @@
             html.fph-on[data-fph="production"] .prod-crumb-link { min-height: 44px; min-width: 44px; padding: 0 6px; }
             html.fph-on[data-fph="production"] .prod-freshness { flex: none; gap: 0; }
             html.fph-on[data-fph="production"] .prod-freshness-age { display: none; }
+            html.fph-on[data-fph="production"] .prod-freshness[data-prod-freshness="unsaved"] .prod-freshness-age { display: inline; }
             html.fph-on[data-fph="production"] .prod-icon-btn { width: 44px; height: 44px; min-width: 44px; }
             /* A fourth column: a project page has three icons here, and with room for two the third fell to a row of its own (polish audit 18 Nov 2026, finding 5). */
             html.fph-on[data-fph="production"] .prod-subbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px 4px; height: auto; padding: 8px 8px 8px 12px; }

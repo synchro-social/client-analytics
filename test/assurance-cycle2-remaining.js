@@ -127,7 +127,9 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
   // --- 6. SyncLinear description on a card opened by its identifier --------------------
   try {
     const ensure = code('_prodEnsureDescription');
-    ok(!/_prodState\.openId === id/.test(ensure) && (ensure.match(/_prodOpenRowId\(\) === id/g) || []).length >= 5,
+    const landed = code('_prodDescriptionLanded');   // every end of the read goes through it
+    ok(!/_prodState\.openId/.test(ensure + landed) && (ensure.match(/_prodDescriptionLanded\(id\);/g) || []).length >= 5
+      && /_prodOpenRowId\(\) !== id\) return;\s*_prodRender\(\);/.test(landed),
       'SyncLinear: the description repaints by row id, so a card opened by identifier is not left on the loading bar');
     ok(/const id = _prodOpenRowId\(\);/.test(code('_prodCaptureDescriptionFocus')) && !/_prodState\.openId/.test(code('_prodCaptureDescriptionFocus')),
       'SyncLinear: the editor\'s caret is looked up under the row id too');

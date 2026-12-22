@@ -9,15 +9,16 @@ import {
   PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BATCH_SELECT, PROD_BOARD_ORDER,
   PROD_DELETE_UNSUPPORTED, PROD_GROUP_KEYS, PROD_GROUP_SELECT_UNSUPPORTED, PROD_LIVE_FILTER,
   PROD_MOVE_UNSUPPORTED, PROD_ORDER_KEYS, PROD_PROJECT_MOVE_UNSUPPORTED, PROD_STATUS_FROM_ARTIFACT,
-  PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT, PROD_TERMINAL_FILTER, _prodApplyDisplayPrefs,
-  _prodArtifactStatus, _prodAssigneeOptionsState, _prodBoardStatus, _prodCacheIsTerminal,
+  PROD_DELIVERABLE_SELECT, PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT, PROD_TERMINAL_FILTER, _prodAnyOf, _prodApplyDisplayPrefs,
+  _prodArtifactStatus, _prodAssigneeOptionsState, _prodAssigneeTeams, _prodBatchFilesReread, _prodBoardStatus, _prodBrowserProjectionRows,
+  _prodById, _prodCacheIsTerminal,
   _prodCachePurge, _prodCacheWrite, _prodCarryBatchDescriptions, _prodClientRows,
   _prodDeliverableLive, _prodEnabled, _prodEnsureAssets, _prodEnsureAssigneeOptions,
   _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIdbCacheRead,
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
-  _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
+  _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
   _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
-  _prodTerminalCopyRead, _prodTerminalCopyWrite
+  _prodTerminalCopyRead, _prodTerminalCopyWrite, _prodWarmAssigneeOptions
 } from './210-production-state-writes.js';
 import {
   PROD_REFRESH_ICON, _prodAdapter, _prodApplySubIssueVisibility, _prodAvatar, _prodBatch,
@@ -29,13 +30,14 @@ import {
   _prodStatusSVG, _prodToast, _prodUniqueRows, _prodWriteGateText
 } from './220-production-attribution-views.js';
 import {
-  _prodComments, _prodDueIso, _prodInvalidateScopedReads, _prodMarkDescriptionsStale,
+  _prodComments, _prodDescriptionReread, _prodDueIso, _prodInvalidateScopedReads, _prodMarkDescriptionsStale,
   _prodRunPickerWrite
 } from './230-production-create-comments.js';
+import { _prodReceiptsOver, _prodSavesWaitingHTML, _prodStampNewer } from './235-production-save-line.js';
 import { _prodInvalidateBatchDescriptionReads, _prodPlacePop } from './240-production-description.js';
 import {
   _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender,
-  _prodRowSetComplete, _prodScrollDetailToTop, _prodStartOperationalRefresh
+  _prodRowSetComplete, _prodScrollDetailBack, _prodScrollDetailToTop, _prodStartOperationalRefresh
 } from './260-production-refresh-boot.js';
         // PORT-DELTA: body overlay IDs/classes are namespaced for the embedded Production tab.
         function _prodLayerPop(html, x, y) {
@@ -106,6 +108,34 @@ import {
                 _prodSetSubPop(null);
             }
         }
+        /* Pointing at an entry opens its submenu, and on the way there the
+           pointer crosses the entries in between. Each of those used to take
+           over: from "Status" to a status further down ended in the due date
+           calendar, with "Remove due date" under the pointer (21 Dec 2026).
+           While the pointer gets closer to the open submenu, what it crosses
+           waits; an entry takes over where the pointer turns away or rests. */
+        function _prodWireSubHover(pop, take) {
+            let last = null;
+            let wait = 0;
+            const away = (at, box) => Math.hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+            pop.querySelectorAll('.prod-mi').forEach(entry => ['mouseenter', 'mousemove'].forEach(type => entry.addEventListener(type, e => {
+                const from = last;
+                last = { x: e.clientX, y: e.clientY };
+                clearTimeout(wait);
+                const opens = entry.getAttribute('data-prod-ctx') || entry.getAttribute('data-prod-ffield');
+                if (_prodSubPop && _prodSubPop.getAttribute('data-prod-sub') === opens) return;
+                const box = _prodSubPop && from && _prodSubPop.getBoundingClientRect();
+                const moved = box ? Math.hypot(last.x - from.x, last.y - from.y) : 0;
+                if (box && (!moved || away(from, box) - away(last, box) > moved * 0.25)) wait = setTimeout(() => take(entry), 250);
+                else take(entry);
+            })));
+            pop.addEventListener('mouseleave', () => clearTimeout(wait));
+        }
+        /* The browser also reports a move when a list slides under a mouse that rests (the arrow keys scrolled it, or it
+           just opened there). That one must not take the selection. */
+        function _prodMouseMoved(e) {
+            return !!(e.movementX || e.movementY);
+        }
         function _prodWirePlainMenu(pop) {
             const visible = () => Array.from(pop.querySelectorAll('.prod-mi')).filter(el => el.style.display !== 'none');
             let sel = -1;
@@ -116,10 +146,10 @@ import {
                 rows.forEach((el, i) => el.classList.toggle('sel', i === sel));
                 rows[sel].scrollIntoView({ block: 'nearest' });
             };
-            pop.querySelectorAll('.prod-mi').forEach(el => el.addEventListener('mousemove', () => {
+            pop.querySelectorAll('.prod-mi').forEach(el => el.addEventListener('mousemove', e => {
                 const rows = visible();
                 const ix = rows.indexOf(el);
-                if (ix >= 0 && ix !== sel) {
+                if (ix >= 0 && ix !== sel && _prodMouseMoved(e)) {
                     sel = ix;
                     rows.forEach((o, i) => o.classList.toggle('sel', i === sel));
                 }
@@ -259,40 +289,39 @@ import {
             }
             if (kind === 'assign') {
                 // F94: candidates come only from the gateway's eligible-assignee
-                // projection. Loading, refused, and unavailable states offer no
-                // selectable member — the picker never guesses from the roster.
+                // projection, one answer per team. While there is none, or it was
+                // refused, nobody can be chosen: the picker never guesses from the roster.
                 const editors = _prodEditors();
-                const state = issue ? _prodAssigneeOptionsState(issue.id) : null;
-                const ready = !!state && state.status === 'ready';
-                const notice = !state || state.status === 'loading'
-                    ? 'Checking who can be assigned…'
-                    : state.status === 'error'
-                        ? state.error || 'Eligible assignees could not be loaded.'
-                        : ready && !state.candidates.length
-                            ? 'No eligible assignee for this team.'
-                            : '';
-                const unassigned = {
-                    v: '_',
-                    label: 'Unassigned',
-                    disabled: !ready,
-                    guidance: notice,
-                    html: '<span class="mic">' + _prodIcon('assign') + '</span><span class="mlbl">Unassigned</span>'
-                };
-                const candidates = ready
-                    ? state.candidates.map(candidate => ({
-                        v: candidate.id,
-                        label: candidate.name || (editors[candidate.id] && editors[candidate.id].name) || 'Unnamed team member',
-                        html: '<span class="mic">' + _prodAvatar(editors[candidate.id] || { name: candidate.name, init: _prodInitials(candidate.name) }, 16)
-                            + '</span><span class="mlbl">' + _calEsc(candidate.name || 'Unnamed team member') + '</span>'
-                    }))
-                    : [];
+                const teams = [..._prodAssigneeTeams(ids)].map(([team, teamIds]) => ({ team, ids: teamIds, state: _prodAssigneeOptionsState(team) }));
+                const answered = ({ state }) => !!state && state.status === 'ready';
+                const ready = teams.length > 0 && teams.every(answered);
+                const failed = teams.find(({ state }) => !!state && state.status === 'error');
+                const notice = failed ? failed.state.error || 'Eligible assignees could not be loaded.'
+                    : ready && !teams.some(({ state }) => state.candidates.length) ? 'No eligible assignee for this team.' : '';
+                /* A batch holds videos and graphics, and a person works on one of the two: with both selected every name says
+                   which of the issues it is for, and takes only those. */
+                const forWhich = ({ team, ids: teamIds }) => (teams.length < 2 ? ''
+                    : '<span class="dres">' + teamIds.length + (team === 'video' ? teamIds.length === 1 ? ' video' : ' videos' : ' graphics') + '</span>');
                 return {
                     hd: 'Assign to...',
                     search: true,
                     notice,
-                    noticeRetry: !!state && state.status === 'error' && !!issue,
-                    noticeRetryId: issue ? issue.id : '',
-                    items: [unassigned].concat(candidates)
+                    waiting: !failed && !ready,
+                    noticeRetry: !!failed,
+                    noticeRetryId: failed ? failed.ids[0] : '',
+                    items: [{
+                        v: '_',
+                        label: 'Unassigned',
+                        disabled: !ready,
+                        guidance: ready ? '' : notice || 'The names are still on their way. Try again in a second.',
+                        html: '<span class="mic">' + _prodIcon('assign') + '</span><span class="mlbl">Unassigned</span>'
+                    }].concat(teams.filter(answered).flatMap(group => group.state.candidates.map(candidate => ({
+                        v: candidate.id,
+                        ids: group.ids,
+                        label: candidate.name || (editors[candidate.id] && editors[candidate.id].name) || 'Unnamed team member',
+                        html: '<span class="mic">' + _prodAvatar(editors[candidate.id] || { name: candidate.name, init: _prodInitials(candidate.name) }, 16)
+                            + '</span><span class="mlbl">' + _calEsc(candidate.name || 'Unnamed team member') + '</span>' + forWhich(group)
+                    }))))
                 };
             }
             if (kind === 'proj') {
@@ -334,15 +363,15 @@ import {
                 + notice
                 + '<div class="prod-pop-list">' + d.items.map((it, i) => '<div class="prod-mi" data-prod-pick="' + i + '" aria-disabled="' + (it.disabled ? 'true' : 'false') + '"'
                     + (it.guidance ? ' aria-description="' + _calEscAttr(it.guidance) + '" data-prod-tip="' + _calEscAttr(it.guidance) + '"' : '') + '>'
-                    + it.html + (it.v === cur ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>';
+                    + it.html + (it.v === cur ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('')
+                + (d.waiting ? [62, 48, 74, 55, 66].map(width => '<div class="prod-mi prod-mi-wait" aria-hidden="true"><span class="mic"><i class="prod-skeleton"></i></span>'
+                    + '<span class="mlbl"><i class="prod-skeleton" style="width:' + width + '%"></i></span></div>').join('') : '') + '</div>';
         }
         function _prodWirePicker(pop, kind, ids) {
             const d = _prodPickerSpec(kind, ids);
-            if (kind === 'assign' && ids && ids.length) {
-                // Tag the live popup so an in-flight projection can repaint it
-                // in place without closing the menu under the pointer.
-                pop.setAttribute('data-prod-assign-pop', String(ids[0]));
-            }
+            // Tag the live popup with its whole selection, so names that arrive
+            // later repaint it in place, for every issue it was opened for.
+            if (kind === 'assign' && ids && ids.length) pop.setAttribute('data-prod-assign-pop', ids.join(' '));
             pop.querySelectorAll('[data-prod-picker-retry]').forEach(el => el.addEventListener('click', e => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -360,7 +389,7 @@ import {
                 }
                 _prodClearLayer();
                 if (!item || kind === 'proj') return _prodReadonlyGuard();
-                _prodRunPickerWrite(kind, ids, item.v);
+                _prodRunPickerWrite(kind, item.ids || ids, item.v);
             };
             pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('click', e => {
                 e.preventDefault();
@@ -376,10 +405,10 @@ import {
                 rows.forEach((el, i) => el.classList.toggle('sel', i === sel));
                 rows[sel].scrollIntoView({ block: 'nearest' });
             };
-            pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('mousemove', () => {
+            pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('mousemove', e => {
                 const rows = visible();
                 const ix = rows.indexOf(el);
-                if (ix >= 0 && ix !== sel) {
+                if (ix >= 0 && ix !== sel && _prodMouseMoved(e)) {
                     sel = ix;
                     rows.forEach((o, i) => o.classList.toggle('sel', i === sel));
                 }
@@ -421,41 +450,47 @@ import {
             const tick = rows.findIndex(el => !!el.querySelector('.tick'));
             hi(tick >= 0 ? tick : 0);
         }
+        /* What of a selection can take this change: act on the writable rows
+           instead of refusing the whole batch because ONE row cannot take the
+           write. Owner report 2026-08-20: selecting a batch parent together with
+           its sub-issues made Change status silently unavailable, reporting
+           "This is the post's batch parent" -- true of the parent, and
+           irrelevant to the twenty sub-issues selected with it.
+
+           A synthetic batch parent has no deliverable row, so it really cannot
+           be written; the mistake was letting it veto everything else. Now it is
+           skipped and SAID ALOUD, because a bulk action that quietly touches
+           fewer rows than were selected is worse than one that refuses. Only a
+           selection with nothing writable still refuses outright, and it
+           explains why using the first blocked row's own reason. */
+        function _prodWritableIds(kind, ids) {
+            const operation = kind === 'assign' ? 'assignee' : kind;
+            const all = (ids || []).map(_prodIssue).filter(Boolean);
+            const writable = all.filter(issue => _prodCanWrite(issue, operation));
+            if (!writable.length) {
+                _prodToast(_prodWriteGateText(all[0] || _prodIssue((ids || [])[0]), operation));
+                return null;
+            }
+            if (writable.length < all.length) {
+                const skipped = all.length - writable.length;
+                _prodToast('Applying to ' + writable.length + ' of ' + all.length
+                    + ' — ' + skipped + ' cannot take this change'
+                    + (all.some(i => i.syntheticBatchParent === true) ? ' (batch parents have no status of their own)' : ''));
+            }
+            return writable.map(issue => issue.id);
+        }
         // PORT-DELTA: submenu opens artifact pickers but routes selections to the read-only guard.
         function _prodOpenSub(parentEl, kind, ids) {
+            // Pointing at an entry opened its submenu already; the click that follows must not build it again under the pointer.
+            if (_prodSubPop && _prodSubPop.getAttribute('data-prod-sub') === kind) return;
             _prodCloseSub();
             if (kind !== 'proj') {
-                /* Act on the writable rows instead of refusing the whole batch
-                   because ONE row cannot take the write. Owner report
-                   2026-08-20: selecting a batch parent together with its
-                   sub-issues made Change status silently unavailable, reporting
-                   "This is the post's batch parent" -- true of the parent, and
-                   irrelevant to the twenty sub-issues selected with it.
-
-                   A synthetic batch parent has no deliverable row, so it really
-                   cannot be written; the mistake was letting it veto everything
-                   else. Now it is skipped and SAID ALOUD, because a bulk action
-                   that quietly touches fewer rows than were selected is worse
-                   than one that refuses. Only a selection with nothing writable
-                   still refuses outright, and it explains why using the first
-                   blocked row's own reason. */
-                const operation = kind === 'assign' ? 'assignee' : kind;
-                const all = (ids || []).map(_prodIssue).filter(Boolean);
-                const writable = all.filter(issue => _prodCanWrite(issue, operation));
-                if (!writable.length) {
-                    _prodToast(_prodWriteGateText(all[0] || _prodIssue((ids || [])[0]), operation));
-                    return;
-                }
-                if (writable.length < all.length) {
-                    const skipped = all.length - writable.length;
-                    _prodToast('Applying to ' + writable.length + ' of ' + all.length
-                        + ' — ' + skipped + ' cannot take this change'
-                        + (all.some(i => i.syntheticBatchParent === true) ? ' (batch parents have no status of their own)' : ''));
-                }
-                ids = writable.map(issue => issue.id);
+                ids = _prodWritableIds(kind, ids);
+                if (!ids) return;
             }
             const p = document.createElement('div');
             p.className = 'prod-pop' + (kind === 'due' ? ' prod-duepop' : '');
+            p.setAttribute('data-prod-sub', kind);
             p.style.visibility = 'hidden';
             p.addEventListener('click', e => e.stopPropagation());
             document.getElementById('prodLayer').appendChild(p);
@@ -466,7 +501,7 @@ import {
                 return;
             }
             p.innerHTML = _prodPickerHTML(kind, ids.length === 1 ? _prodCurVal(kind, ids[0]) : null, ids);
-            if (kind === 'assign' && ids.length) _prodEnsureAssigneeOptions(ids[0], false);
+            if (kind === 'assign') _prodAssigneeTeams(ids).forEach(teamIds => _prodEnsureAssigneeOptions(teamIds[0]));
             const pr = p.getBoundingClientRect();
             let x = r.right - 4;
             let y = r.top - 6;
@@ -484,12 +519,38 @@ import {
             _prodWirePicker(p, kind, ids);
             _prodSetSubPop(p);
         }
+        /* S, A and Shift+D: the shortcuts the menus name, wherever issues are shown. */
+        function _prodShortcutKind(e) {
+            if (e.ctrlKey || e.metaKey || e.altKey) return '';
+            const key = String(e.key || '').toLowerCase();
+            return key === 's' ? 'status' : key === 'a' ? 'assign' : key === 'd' && e.shiftKey ? 'due' : '';
+        }
+        // They act on what is ticked, else on the row the arrows or the mouse are on, else on the open issue.
+        function _prodShortcutTarget() {
+            const ticked = Array.from(_prodState.selected || [])[0];
+            if (ticked) return ticked;
+            if (_prodState.view === 'list' || _prodState.view === 'my') return _prodState.focusRow || _prodState.hoverRow || _prodFlatOrder()[0] || '';
+            const row = document.querySelector('#prodRoot .prod-subrow:hover');
+            const open = _prodState.view === 'detail' && _prodIssue(_prodState.openId);
+            return row ? row.getAttribute('data-prod-subrow') || row.getAttribute('data-prod-project-issue') : open ? open.id : '';
+        }
+        // The menu opens at the control it changes, so it is plain which issue it is for.
+        function _prodShortcutAt(kind, id) {
+            const root = document.getElementById('prodRoot');
+            const key = CSS.escape(String(id));
+            const row = root.querySelector('[data-prod-row="' + key + '"], [data-prod-subrow="' + key + '"], [data-prod-project-issue="' + key + '"]');
+            const at = row ? row.querySelector({ status: '.prod-status', assign: '.prod-assign-hot', due: '.prod-due' }[kind])
+                : root.querySelector('[data-prod-prop="' + { status: 'status', assign: 'assignee', due: 'due' }[kind] + '"]');
+            const box = at && at.getBoundingClientRect();
+            const seen = box && box.height && box.top >= 0 && box.bottom <= innerHeight;
+            return { preventDefault(){}, stopPropagation(){}, clientX: seen ? box.left : innerWidth / 2, clientY: seen ? box.bottom + 4 : 160 };
+        }
         function _prodOpenPicker(kind, ev, id) {
             if (ev) {
                 ev.preventDefault();
                 ev.stopPropagation();
             }
-            const ids = _prodTargetIds(id);
+            let ids = _prodTargetIds(id);
             /* `proj` never opens. It used to build the whole thing -- a
                searchable list of every client, the current one ticked -- and
                then hard-return the read-only guard from the pick handler, so
@@ -512,14 +573,8 @@ import {
                 _prodToast(PROD_PROJECT_MOVE_UNSUPPORTED);
                 return false;
             }
-            {
-                const operation = kind === 'assign' ? 'assignee' : kind;
-                const blocked = ids.map(_prodIssue).filter(Boolean).find(issue => !_prodCanWrite(issue, operation));
-                if (blocked) {
-                    _prodToast(_prodWriteGateText(blocked, operation));
-                    return false;
-                }
-            }
+            ids = _prodWritableIds(kind, ids);
+            if (!ids) return false;
             const actionbar = ev && ev.currentTarget && ev.currentTarget.closest && ev.currentTarget.closest('.prod-actionbar');
             const anchor = actionbar ? ev.currentTarget.getBoundingClientRect() : null;
             const anchorBar = actionbar ? actionbar.getBoundingClientRect() : null;
@@ -530,7 +585,7 @@ import {
                 _prodBuildDue(p, _prodIssue(ids[0]), ids, anchor ? { x: anchor.left, y: anchorTop, above: true } : { x: ev ? ev.clientX : innerWidth / 2, y: ev ? ev.clientY : 160 });
             } else {
                 p.innerHTML = _prodPickerHTML(kind, ids.length === 1 ? _prodCurVal(kind, ids[0]) : null, ids);
-                if (kind === 'assign' && ids.length) _prodEnsureAssigneeOptions(ids[0], false);
+                if (kind === 'assign') _prodAssigneeTeams(ids).forEach(teamIds => _prodEnsureAssigneeOptions(teamIds[0]));
                 if (anchor) {
                     p.style.maxHeight = Math.max(160, anchorTop - 16) + 'px';
                     p.style.overflowY = 'auto';
@@ -611,10 +666,10 @@ import {
                     e.stopPropagation();
                     pick();
                 });
-                el.addEventListener('mousemove', () => {
+                el.addEventListener('mousemove', e => {
                     const rows = visible();
                     const ix = rows.indexOf(el);
-                    if (ix >= 0 && ix !== sel) {
+                    if (ix >= 0 && ix !== sel && _prodMouseMoved(e)) {
                         sel = ix;
                         rows.forEach((o, i) => o.classList.toggle('sel', i === sel));
                     }
@@ -935,7 +990,6 @@ import {
             pop.querySelectorAll('[data-prod-ctx]').forEach(el => {
                 const act = el.getAttribute('data-prod-ctx');
                 if (hasSub[act]) {
-                    el.addEventListener('mouseenter', () => _prodOpenSub(el, act, _prodTargetIds(id)));
                     el.addEventListener('click', e => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -950,8 +1004,12 @@ import {
                     _prodCopyLink(copyKind, copyIds.length > 1 ? copyIds : id);
                 });
             });
+            _prodWireSubHover(pop, entry => {
+                const act = entry.getAttribute('data-prod-ctx');
+                if (hasSub[act]) _prodOpenSub(entry, act, _prodTargetIds(id));
+                else _prodCloseSub();
+            });
             pop.querySelectorAll('[data-prod-pctx]').forEach(el => {
-                el.addEventListener('mouseenter', _prodCloseSub);
                 el.addEventListener('click', e => {
                     const act = el.getAttribute('data-prod-pctx');
                     if (!act) return;
@@ -959,7 +1017,6 @@ import {
                 });
             });
             pop.querySelectorAll('[data-prod-disabled]').forEach(el => {
-                el.addEventListener('mouseenter', _prodCloseSub);
                 el.addEventListener('click', e => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -968,6 +1025,15 @@ import {
                        contradicts hovering. */
                     _prodReadonlyGuard(el.getAttribute('data-prod-tip'));
                 });
+            });
+            // The letter beside an entry works while the menu is open too, for the issue it was opened on.
+            pop.addEventListener('keydown', e => {
+                const act = _prodShortcutKind(e);
+                const entry = act && pop.querySelector('[data-prod-ctx="' + act + '"]');
+                if (!entry) return;
+                e.preventDefault();
+                e.stopPropagation();
+                entry.click();
             });
             _prodWirePlainMenu(pop);
             return false;
@@ -1133,6 +1199,7 @@ import {
             let hydrated = false;
             if (!_prodState.loaded && !_prodState.loading) hydrated = _prodHydrateFromCache();
             _prodRender();
+            _prodScrollDetailBack();
             if (hydrated) _prodRevalidateCachedPaint();
             else if (!_prodState.loaded && !_prodState.loading) _prodMountFromIdbOrLoad();
         }
@@ -1202,6 +1269,7 @@ import {
                 const statePrefs = history.state && history.state.prod ? history.state.prod : null;
                 if (statePrefs) _prodApplyDisplayPrefs(statePrefs);
                 else _prodLoadDisplayPrefs();
+                _prodState.detailFrom = history.state && history.state.prodFrom || null;
                 const q = new URLSearchParams(svRoute.search());
                 const group = q.get('group');
                 if (PROD_GROUP_KEYS.has(group)) _prodState.groupBy = group;
@@ -1530,7 +1598,7 @@ import {
                 if (_prodState.showSubIssues === false) q.set('subs', '0');
                 Object.entries(extra || {}).forEach(([k, v]) => { if (v) q.set(k, v); });
                 const url = '/' + '?' + q.toString() + '#production';
-                const state = { nav: 'production', client: null, prod: { groupBy: _prodState.groupBy || 'status', orderBy: _prodState.orderBy || 'due', showSubIssues: _prodState.showSubIssues !== false } };
+                const state = { nav: 'production', client: null, prod: { groupBy: _prodState.groupBy || 'status', orderBy: _prodState.orderBy || 'due', showSubIssues: _prodState.showSubIssues !== false }, prodFrom: _prodState.detailFrom || null };
                 if (push) history.pushState(state, '', url);
                 else history.replaceState(state, '', url);
             } catch (e) {}
@@ -1656,15 +1724,14 @@ import {
                     .filter(v => v && !/[(),\x22\x27]/.test(v))));   // quotes as escapes, see _prodDeepLinkRowQuery
                 const batchIds = safeIds(rows.map(row => row && row.batch_id)).filter(id => id !== batchKey);   // the link's own batch is already in hand
                 const parentIds = safeIds(rows.map(row => row && row.raw_issue_parent_id));
-                const inList = ids => 'in.(' + ids.map(encodeURIComponent).join(',') + ')';
                 const [clients, members, batches, parents] = await Promise.all([
                     reads.clients,
                     reads.members,
                     batchIds.length
-                        ? _prodRestRows('batches', PROD_BATCH_SELECT, 'id=' + inList(batchIds), 1000, 1).catch(() => [])
+                        ? _prodRestRows('batches', PROD_BATCH_SELECT, 'id=' + _prodAnyOf(batchIds), 1000, 1).catch(() => [])
                         : [],
                     parentIds.length
-                        ? _prodLoadDeliverableProjection('linear_issue_uuid=' + inList(parentIds)).catch(() => [])
+                        ? _prodLoadDeliverableProjection('linear_issue_uuid=' + _prodAnyOf(parentIds)).catch(() => [])
                         : []
                 ]);
                 if (settled()) return false;
@@ -1794,12 +1861,11 @@ import {
            one after the other, a card that left a finished status mid-load could
            fall between them; with them side by side a card that ENTERS one (the
            common case: an approval) could too, for the few seconds the reads
-           overlap. So once the tail lands, `_prodState.catchUpSince` is set to a
-           little before the load began, and the next refresh (the 30-second
-           poll, or the realtime-triggered one) starts from it instead of from
+           overlap. So a load leaves `_prodState.catchUpSince` a little before
+           the moment it began, and the next poll starts from it instead of from
            the newest row held, which can be later than a card that moved during
            the load. Same merge path, no extra request at load time. */
-        const PROD_TAIL_SKEW_MS = 30000;
+        const PROD_TAIL_SKEW_MS = 30000;   // server stamps against this clock
         let _prodTailPrefetch = null;
         function _prodStartTailPrefetch() {
             const promise = _prodLoadDeliverableProjection(PROD_TERMINAL_FILTER);
@@ -1807,9 +1873,7 @@ import {
             _prodTailPrefetch = {
                 promise,
                 filter: PROD_TERMINAL_FILTER,
-                at: Date.now(),
-                // Server stamps vs this clock: leave room for skew.
-                since: new Date(Date.now() - PROD_TAIL_SKEW_MS).toISOString()
+                at: Date.now()
             };
         }
         function _prodTakeTailPrefetch(filter) {
@@ -1859,12 +1923,10 @@ import {
                    on most opens. Then there is nothing to merge, no list to
                    rebuild and no pill or scope to re-check: the adapter built at
                    the live swap already holds these very rows. */
-                const heldById = watermark ? new Map((_prodState.deliverables || []).map(row => [String(row && row.id || ''), row])) : null;
-                const nothingMoved = !!watermark && tail.every(row => {
-                    const held = row && heldById.get(String(row.id || ''));
-                    return !!held && String(held.updated_at || '') === String(row.updated_at || '');
-                });
+                const heldById = _prodById(_prodState.deliverables, 'id');
+                const nothingMoved = !!watermark && !tail.some(row => row && _prodRowIsNews(row, heldById.get(String(row.id || ''))));
                 const scopeBefore = nothingMoved ? null : _prodScopeSignatures(_prodState.adapter);
+                _prodKeepWatermark();
                 if (nothingMoved) {
                     /* fall through to the bookkeeping below */
                 } else if (watermark) {
@@ -1876,8 +1938,7 @@ import {
                        that must be replaced. `_prodMergeDeliverableRows` is the
                        merge the 30-second delta already uses, and it assigns
                        `_prodState.deliverables` itself. */
-                    _prodMergeDeliverableRows(
-                        _prodDropSupersededRows(tail, _prodState.deliverables));
+                    _prodMergeDeliverableRows(tail);
                 } else {
                     // De-duplicate by id rather than concatenating blind: a status
                     // edited between the two reads can legitimately appear in both
@@ -1956,9 +2017,6 @@ import {
                 _prodState.terminalTailFailed = false;
                 _prodApplyDeepLinkFallback(true);
                 if (document.getElementById('prodRoot')) _prodRender();
-                if (prefetched && (!_prodState.catchUpSince || Date.parse(prefetched.since) < Date.parse(_prodState.catchUpSince))) {
-                    _prodState.catchUpSince = prefetched.since;
-                }
                 settled = true;
                 return true;
             } catch (e) {
@@ -2027,6 +2085,7 @@ import {
             _prodState.error = '';
             _prodState.briefsLoaded = false;
             _prodState.briefsLoading = false;
+            const loadStartedAt = Date.now();
             if (!silent) _prodRender();
             try {
                 /* Authority is ONE small row, and it decides whether every write
@@ -2153,14 +2212,16 @@ import {
                 ]);
                 const mergedClients = _prodPreserveProjectedFields(clients, _prodState.clients, 'slug', ['board_desc', 'desc']);
                 const mergedBatches = _prodCarryBatchDescriptions(batches, _prodState.batches);
+                // An issue that a save brought back to life while this read was under way is not in its answer.
+                const liveRows = _prodReceiptsOver(deliverables, loadStartedAt, _prodState.deliverables);
                 /* Decided BEFORE the projection is replaced, and the carry
                    below depends on it. `_prodState.deliverables` still holds
                    the previous set at this point, archive included. */
                 const tailFull = _prodTerminalTailFullDue(silent);
                 _prodState.terminalCopyBoot = false;   // only this first load may lean on the saved copy
                 const mergedDeliverables = tailFull
-                    ? _prodCarryDeepLinkRows(deliverables)
-                    : _prodCarryTerminalRows(_prodCarryDeepLinkRows(deliverables), _prodState.deliverables);
+                    ? _prodCarryDeepLinkRows(liveRows)
+                    : _prodCarryTerminalRows(_prodCarryDeepLinkRows(liveRows), _prodState.deliverables);
                 _prodState.projectionGeneration++;
                 _prodInvalidateScopedReads();
                 _prodState.clients = mergedClients;
@@ -2178,6 +2239,9 @@ import {
                    projection. */
                 _prodInvalidateBatchDescriptionReads(null);
                 _prodState.deliverables = mergedDeliverables;
+                const since = new Date(loadStartedAt - PROD_TAIL_SKEW_MS).toISOString();
+                const before = _prodState.catchUpSince;   // an earlier one stands: a tail that reads only what moved does not cover it
+                _prodState.catchUpSince = before && Date.parse(before) < Date.parse(since) ? before : since;
                 _prodState.authority = authority;
                 _prodState.authorityLoaded = true;
                 _prodState.authorityReadAt = Date.now();
@@ -2245,6 +2309,7 @@ import {
                    was re-downloading 4,098 finished rows nobody had asked to
                    see. */
                 _prodLoadTerminalTail({ full: tailFull });
+                setTimeout(_prodWarmAssigneeOptions, 2500);
                 setTimeout(() => _prodLoadBriefs({ silent: true }), 6500);
                 return true;
             } catch (e) {
@@ -2330,7 +2395,8 @@ import {
                changes nothing that is already on screen -- the repaint that used
                to follow redrew an identical pane. It was not harmless: the
                timer that calls this (6.5 s after every load) fired at a moment
-               nobody chose, and `_prodRender` rebuilds `#prodRoot` wholesale, so a reader who had started editing a
+               nobody chose, and `_prodRender` rebuilt `#prodRoot` wholesale until
+               21 Dec 2026, so a reader who had started editing a
                description or was applying a link-card edit in that instant lost
                the node under their hands (the link card's Apply found its link
                detached and discarded the edit; focus fell to the page). The
@@ -2357,8 +2423,9 @@ import {
             _prodSetQuery({}, true);
             _prodRender();
         }
-        function _prodSetView(view) {
+        function _prodSetView(view, team) {
             _prodCaptureListScroll();
+            if (team) _prodState.team = team;
             _prodState.view = view === 'board' ? 'board' : view === 'my' ? 'my' : 'list';
             if (_prodState.view === 'board') _prodState.clientSlug = '';
             _prodState.openId = '';
@@ -2663,18 +2730,38 @@ import {
         }
         /* Where an issue was opened from, so Escape and the Back arrow return
            there (polish audit 18 Nov 2026, finding 3: both used to drop the
-           person in the all-teams list whatever they came from). Moving from
-           one issue to the next keeps the first origin. */
-        function _prodLeaveDetail() {
+           person in the all-teams list whatever they came from). One step per
+           opening, each naming the one before it: a sub-issue goes back to its
+           batch, and the batch to the list. Stepping to the next or previous
+           sub-issue adds none. Kept in the browser's history entry
+           (_prodSetQuery), so it is also right after Back, Forward and a
+           refresh. */
+        function _prodWayBack(id) {
             const from = _prodState.detailFrom;
-            _prodState.detailFrom = null;
-            if (from && from.view === 'project' && from.project && _prodClient(from.project)) return _prodOpenProject(from.project);
+            if (_prodState.view !== 'detail') {
+                return { view: _prodState.view, project: String(_prodState.openProjectId || ''), batch: String(_prodState.openBatchId || ''), from: _prodState.view === 'batch' ? from : null };
+            }
+            const open = _prodIssue(_prodState.openId);
+            const next = _prodIssue(id);
+            if (!open || open === next) return from;
+            if (from && next && from.issue === next.id) return from.from;
+            if (next && next.parent && next.parent === open.parent) return from;
+            return { issue: open.id, from };
+        }
+        function _prodLeaveDetail() {
+            const open = _prodIssue(_prodState.openId);
+            // A link knows no way here: from a sub-issue that is one level up, its batch.
+            const from = _prodState.detailFrom || (open && open.parent ? { issue: open.parent, from: null } : null);
+            if (from && from.issue && _prodIssue(from.issue)) return _prodOpenDeliverable(from.issue, from);
+            if (from && from.view === 'batch' && _prodBatch(from.batch)) return _prodOpenBatch(from.batch, from);
+            if (from && from.view === 'project' && from.project && _prodClient(from.project)) return _prodOpenProject(from.project, from);
             if (from && (from.view === 'my' || from.view === 'board')) return _prodSetView(from.view);
             return _prodSetView('list');
         }
-        function _prodOpenDeliverable(id) {
+        // `back` is the step being taken back (_prodLeaveDetail); without it this is a fresh opening, which starts at the top.
+        function _prodOpenDeliverable(id, back) {
             _prodCaptureListScroll();
-            if (_prodState.view !== 'detail') _prodState.detailFrom = { view: _prodState.view, project: String(_prodState.openProjectId || '') };
+            _prodState.detailFrom = back ? back.from : _prodWayBack(id);
             _prodState.openId = id;
             _prodState.openBatchId = '';
             _prodState.openProjectId = '';
@@ -2686,12 +2773,13 @@ import {
             _prodState.cardAnchor = '';
             _prodSetQuery({ d: id }, true);
             _prodRender();
-            _prodScrollDetailToTop();
+            if (back) _prodScrollDetailBack();
+            else _prodScrollDetailToTop();
             _prodComments.ensure(id);
             _prodComments.refresh(id);
             _prodLoadLinearRawFor(id);
         }
-        function _prodOpenBatch(id) {
+        function _prodOpenBatch(id, back) {
             // A batch imported from Linear has a real parent card -- Sub-issues N,
             // client chip, link, due date, assignee -- and that card is the
             // correct landing page. Only a native post-cutoff batch, which has
@@ -2701,7 +2789,8 @@ import {
             // the popover parentSyncUrl) are untouched -- this is the one place
             // every OTHER deep link into a batch benefits from the redirect.
             const parent = _prodBatchParentIssue(_prodBatch(id));
-            if (parent) return _prodOpenDeliverable(parent.displayId || parent.id);
+            if (parent) return _prodOpenDeliverable(parent.displayId || parent.id, back);
+            _prodState.detailFrom = back ? back.from : _prodWayBack(id);
             _prodState.openBatchId = id;
             _prodState.openId = '';
             _prodState.openProjectId = '';
@@ -2713,9 +2802,10 @@ import {
             _prodState.cardAnchor = '';
             _prodSetQuery({ batch: id }, true);
             _prodRender();
-            _prodScrollDetailToTop();
+            if (back) _prodScrollDetailBack();
+            else _prodScrollDetailToTop();
         }
-        function _prodOpenProject(slug) {
+        function _prodOpenProject(slug, back) {
             const id = String(slug || '');
             if (id === PROD_ATTRIBUTION_NEEDS || id === PROD_ATTRIBUTION_CONFLICT) {
                 _prodToast('This is an attribution repair group, not a client project.');
@@ -2735,7 +2825,8 @@ import {
             _prodState.cardAnchor = '';
             _prodSetQuery({}, true);
             _prodRender();
-            _prodScrollDetailToTop();
+            if (back) _prodScrollDetailBack();
+            else _prodScrollDetailToTop();
         }
         function _prodOpenTeamScopeMenu(ev, view) {
             if (ev) {
@@ -2894,41 +2985,18 @@ import {
             });
             return best;
         }
+        /* A refresh asks for what changed since the newest row held. A row that came in another way (a live update, a save of
+           this page, the read of the finished ones) can be newer than a change this page has not heard of, so it must not
+           move that point: the next refresh starts from where it stood before. */
+        function _prodKeepWatermark() {
+            if (!_prodState.catchUpSince) _prodState.catchUpSince = _prodDeliverableWatermark(_prodState.deliverables);
+        }
         /* The newest stamp among the FINISHED rows this tab holds.
 
            Deliberately not `_prodDeliverableWatermark(_prodState.deliverables)`:
            the live half moves every few minutes and the finished half does not,
            so the whole-projection stamp is almost always newer than every
            terminal row. Reading from it would skip the rows this is for. */
-        /* Drop a tail row that is OLDER than the copy already held.
-
-           `_prodMergeDeliverableRows` replaces on any timestamp DIFFERENCE, not
-           only on a newer one. That is safe for the 30-second delta, whose
-           watermark is the max over the whole projection, so no response it
-           returns can predate a row already held. It is NOT safe here: this
-           read's watermark is the ARCHIVE's, which is routinely older than a
-           live row, and the read itself spans several seconds.
-
-           The case that bites is a row LEAVING the archive. The tail selects it
-           while it is still `approved`; a delta or a user write moves it to
-           `in_progress` while the read is in flight; the late response then
-           reverts the row's status in the open tab until a later refresh, and
-           someone can act on that stale state. Raised by Codex on #1366.
-
-           A row with no parseable stamp on either side is kept: absence of
-           proof that it is stale is not proof that it is. */
-        function _prodDropSupersededRows(rows, previous) {
-            const incoming = Array.isArray(rows) ? rows : [];
-            if (!incoming.length) return incoming;
-            const held = new Map((Array.isArray(previous) ? previous : [])
-                .map(row => [String(row && row.id || ''), row])
-                .filter(([id]) => id));
-            return incoming.filter(row => {
-                const current = held.get(String(row && row.id || ''));
-                if (!current) return true;
-                return _prodRowUpdatedMs(row) >= _prodRowUpdatedMs(current);
-            });
-        }
         function _prodTerminalWatermark() {
             return _prodDeliverableWatermark(
                 (_prodState.deliverables || []).filter(_prodCacheIsTerminal));
@@ -2959,7 +3027,8 @@ import {
             if (Number(_prodState.terminalTailLoadedAt || 0) || (_prodState.loaded && !_prodState.fromCache)) return false;
             const held = Array.isArray(_prodState.deliverables) ? _prodState.deliverables : [];
             const ids = new Set(held.map(row => String(row && row.id || '')));
-            _prodState.deliverables = held.concat(copy.rows.filter(row => row && !ids.has(String(row.id || ''))));
+            const rows = _prodReceiptsOver(copy.rows, copy.savedAt);
+            _prodState.deliverables = held.concat(rows.filter(row => row && !ids.has(String(row.id || ''))));
             _prodState.terminalTailFullAt = copy.fullAt;
             _prodState.terminalCopyBoot = true;
             /* The saved list is already on screen. Only a link waiting at a card
@@ -3008,10 +3077,7 @@ import {
             if (!targets.size) return;
             targets.forEach(id => {
                 _prodState.assetRequestTokens.set(id, Number(_prodState.assetRequestTokens.get(id) || 0) + 1);
-                _prodState.descriptionRequestTokens.set(id, Number(_prodState.descriptionRequestTokens.get(id) || 0) + 1);
                 _prodState.labelRequestTokens.set(id, Number(_prodState.labelRequestTokens.get(id) || 0) + 1);
-                _prodState.assigneeOptionRequestTokens.set(id, Number(_prodState.assigneeOptionRequestTokens.get(id) || 0) + 1);
-                _prodState.assigneeOptions.delete(id);
                 _prodState.events.delete(id);
                 _prodState.linearRaw.delete(id);
                 const asset = _prodState.assets.get(id);
@@ -3025,41 +3091,67 @@ import {
                    re-reads, and _prodAssetState refuses them at use time if
                    the row's scope is what changed. The open-editor branch
                    already worked this way; now there is one rule. */
-                if (asset) { asset.status = 'idle'; asset.complete = false; asset.error = ''; asset.remoteChanged = true; }
+                if (asset) { asset.status = 'idle'; asset.complete = false; asset.error = ''; }
+                // The same for the labels (known: there is a last answer to show). A batch parent has none to read.
                 const label = _prodState.labels.get(id);
-                if (label && !label.saving) _prodState.labels.delete(id);
-                const description = _prodState.descriptions.get(id);
-                if (description && !description.editing && !description.saving) _prodState.descriptions.delete(id);
-                else if (description) {
-                    description.refreshing = false;
-                    description.status = description.hasValue ? 'stale' : 'idle';
-                    description.refreshError = '';
-                    description.remoteChanged = true;
-                }
+                if (label && !label.saving && !label.structural) Object.assign(label, { known: label.known || label.status === 'ready', status: 'idle', complete: false });
+                _prodDescriptionReread(id);
             });
+            _prodBatchFilesReread(_prodIssues().filter(issue => targets.has(String(issue.id))).map(issue => String(issue.batchId || '')));
         }
+        /* Does this copy of a row say something the page does not know yet? An older one never does: a read that takes a few
+           seconds can bring a row back as it was before a save or a newer read (raised by Codex on #1366: a finished card
+           that was reopened meanwhile jumped back to finished). At the same time stamp the fields decide: a title that a
+           calendar card passed on leaves the stamp alone. */
+        function _prodRowIsNews(row, held) {
+            if (!held) return true;
+            if (_prodStampNewer(held.updated_at, row.updated_at)) return false;
+            return Object.keys(row).some(key => held[key] !== row[key] && JSON.stringify(held[key]) !== JSON.stringify(row[key]));
+        }
+        // Rows that were read go into the page's copy. Returns the ids of those that say something new.
         function _prodMergeDeliverableRows(changed) {
-            const rows = Array.isArray(changed) ? changed : [];
-            if (!rows.length) return [];
-            const byId = new Map((_prodState.deliverables || [])
-                .map(row => [String(row && row.id || ''), row])
-                .filter(([id]) => id));
-            const changedIds = [];
-            rows.forEach(row => {
-                const id = String(row && row.id || '');
-                if (!id) return;
-                const previous = byId.get(id);
-                // An unchanged echo (the watermark boundary is inclusive so no
-                // same-timestamp row can slip through) must not churn caches.
-                if (previous && String(previous.updated_at || '') === String(row.updated_at || '')) {
-                    byId.set(id, row);
-                    return;
-                }
-                changedIds.push(id);
-                byId.set(id, row);
-            });
-            _prodState.deliverables = Array.from(byId.values());
-            return changedIds;
+            return _prodMergeRows('deliverables', Array.isArray(changed) ? changed : []);
+        }
+        function _prodMergeBatchRows(changed) {
+            return _prodMergeRows('batches', _prodCarryBatchDescriptions(changed, _prodState.batches));
+        }
+        function _prodMergeRows(list, rows) {
+            const byId = _prodById(_prodState[list], 'id');
+            const news = rows.filter(row => row && row.id && _prodRowIsNews(row, byId.get(String(row.id))));
+            if (!news.length) return [];
+            news.forEach(row => byId.set(String(row.id), row));
+            _prodState[list] = Array.from(byId.values());
+            return news.map(row => String(row.id));
+        }
+        /* The issues and batches that a live update names (260), read by id. Null when only a full read can show them: one is
+           gone, or an issue names a client or a person this page has never heard of. */
+        async function _prodReadNamed(rowIds, batchIds) {
+            const readBatches = ids => (ids.length ? _prodRestRows('batches', PROD_BATCH_SELECT, 'id=' + _prodAnyOf(ids), 1000, 1) : []);
+            const [rows, named] = await Promise.all([
+                rowIds.length ? _prodBrowserProjectionRows(PROD_DELIVERABLE_SELECT, 'id=' + _prodAnyOf(rowIds)) : [],
+                readBatches(batchIds)
+            ]);
+            const held = _prodById(_prodState.deliverables, 'id');
+            const batches = _prodById(_prodState.batches, 'id');
+            const gone = (ids, before, answer) => ids.some(id => before.has(id) && !answer.some(row => String(row.id) === id));
+            const clients = _prodById(_prodState.clients, 'slug');
+            const members = _prodById(_prodState.members, 'id');
+            const stranger = row => {
+                const before = held.get(String(row.id)) || {};
+                return (row.client_slug && row.client_slug !== before.client_slug && !clients.has(row.client_slug))
+                    || (row.assignee_id && row.assignee_id !== before.assignee_id && !members.has(row.assignee_id));
+            };
+            if (gone(rowIds, held, rows) || gone(batchIds, batches, named) || rows.some(stranger)) return null;
+            // A new issue can be here before the news about its batch.
+            named.forEach(row => batches.set(String(row.id), row));
+            const missing = Array.from(new Set(rows.map(row => String(row.batch_id || '')))).filter(id => id && !batches.has(id));
+            return { rows, batches: named.concat(await readBatches(missing)) };
+        }
+        // Everything on the page that shows something of these batches: a link belongs to the whole post.
+        function _prodIssuesOfBatches(batchIds) {
+            const ids = new Set(batchIds);
+            _prodIssues().filter(issue => ids.has(String(issue.batchId))).forEach(issue => _prodPostRows(issue).forEach(row => ids.add(String(row.id))));
+            return Array.from(ids);
         }
         function _prodRefreshAgeMs() {
             return _prodState.lastSyncAt ? Math.max(0, Date.now() - _prodState.lastSyncAt) : -1;
@@ -3098,6 +3190,8 @@ import {
                 + PROD_REFRESH_ICON + '</button></div>';
         }
         function _prodFreshnessHTML() {
+            const unsaved = _prodSavesWaitingHTML();   // what is not saved yet matters more than how old the list is
+            if (unsaved) return unsaved;
             if (_prodState.fromCache) return _prodCachedNoticeHTML();
             const degraded = _prodRefreshDegraded();
             const label = _prodRefreshAgeLabel();
@@ -3132,15 +3226,16 @@ export {
   _prodBoardCardsForStatus, _prodBoardFlat, _prodCardClick, _prodCardFocusValid, _prodCloseSub,
   _prodCurVal, _prodDeepLinkNoticeHTML, _prodDeliverableWatermark, _prodFirstLoadSettled,
   _prodFlatOrder, _prodFreshnessHTML, _prodGroupsFor, _prodInvalidateScopedReadsFor,
-  _prodIsoDayNumber, _prodIsoFromDate, _prodIsoParts, _prodIssueRows, _prodLayerPop,
+  _prodIsoDayNumber, _prodIsoFromDate, _prodIsoParts, _prodIssueRows, _prodIssuesOfBatches, _prodKeepWatermark, _prodLayerPop,
   _prodLoadBriefs, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
-  _prodMergeDeliverableRows, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId,
+  _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId,
   _prodMyQueueUnavailableText, _prodOpenDeliverable, _prodOpenPicker, _prodOpenProject,
   _prodOpenProjectLeadPicker, _prodOpenProjectStatusPicker, _prodOpenProjectTargetPicker,
   _prodOpenSub, _prodOpenTeamView, _prodParseDue, _prodPickerHTML, _prodPolicyTodayISO,
-  _prodProjectAllRows, _prodProjectRows, _prodProjectScopeTeam, _prodReconcileSelection,
+  _prodProjectAllRows, _prodProjectRows, _prodProjectScopeTeam, _prodReadNamed, _prodReconcileSelection,
   _prodRefreshAgeLabel, _prodRefreshDegraded, _prodSetQuery, _prodSetSubPop, _prodLeaveDetail, _prodSetView,
-  _prodTabAllows, _prodTargetIds, _prodTitleAttrs, _prodToggleCardSelection,
-  _prodToggleRowSelection, _prodWirePicker, _prodWirePlainMenu, mountProductionView,
+  _prodShortcutAt, _prodShortcutKind, _prodShortcutTarget, _prodTabAllows, _prodTargetIds,
+  _prodTitleAttrs, _prodToggleCardSelection, _prodToggleRowSelection, _prodVisibleRowOrder,
+  _prodWirePicker, _prodWirePlainMenu, _prodWireSubHover, mountProductionView,
   renderProductionView
 };

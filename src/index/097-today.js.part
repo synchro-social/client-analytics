@@ -810,15 +810,27 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdySameKind(a, b) {
         return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && _tdyKey(a) === _tdyKey(b)));
     }
-    function _tdyMorphNode(a, b) {
+    /* `rules` (optional) lets a page say what its own nodes are; without it nothing here changes. All parts are optional:
+         key(node)       what this node is, '' for a plain one
+         same(a, b)      may the drawn node a become b?
+         attr(a, name, value)   false leaves that attribute as it is
+         inside(a, b)    false leaves what is inside a as it is (a text being edited, a list with its own drawing)
+         typed           the page keeps typed text itself and draws it back, so a text box whose drawn text changed takes
+                         the new text even with the caret in it (a sent comment empties its box). */
+    function _tdyMorphNode(a, b, rules) {
         if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+        /* The same all the way down: nothing in it is touched. */
+        if (a.isEqualNode(b)) return;
         /* A section the person opened or closed stays as they left it:
            `open` is theirs, not the page's. */
         const keepOpen = a.tagName === 'DETAILS';
-        for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(keepOpen && at.name === 'open')) a.removeAttribute(at.name);
+        const box = rules && rules.typed && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|file)$/i.test(a.type)));
+        const drawnText = box ? a.defaultValue : '';
+        const mayWrite = (name, value) => !(rules && rules.attr) || rules.attr(a, name, value) !== false;
+        for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(keepOpen && at.name === 'open') && mayWrite(at.name, null)) a.removeAttribute(at.name);
         for (const at of [...b.attributes]) {
             if (keepOpen && at.name === 'open') continue;
-            if (a.getAttribute(at.name) !== at.value) {
+            if (a.getAttribute(at.name) !== at.value && mayWrite(at.name, at.value)) {
                 /* An input whose saved value changed takes the new value too
                    (the attribute alone no longer moves a value that was ever
                    typed or picked), unless the person is in it right now. */
@@ -826,13 +838,16 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
                 a.setAttribute(at.name, at.value);
             }
         }
-        _tdyMorphChildren(a, b);
+        if (!(rules && rules.inside) || rules.inside(a, b) !== false) _tdyMorphChildren(a, b, rules);
+        if (box && b.defaultValue !== drawnText && a.value !== b.defaultValue) a.value = b.defaultValue;
     }
-    function _tdyMorphChildren(from, to) {
+    function _tdyMorphChildren(from, to, rules) {
+        const keyOf = rules && rules.key || _tdyKey;
+        const sameKind = rules && rules.same || _tdySameKind;
         const old = [...from.childNodes];
         const keyed = new Map();
         const plain = [];
-        old.forEach(n => { const k = _tdyKey(n); if (k) { if (!keyed.has(k)) keyed.set(k, []); keyed.get(k).push(n); } else plain.push(n); });
+        old.forEach(n => { const k = keyOf(n); if (k) { if (!keyed.has(k)) keyed.set(k, []); keyed.get(k).push(n); } else plain.push(n); });
         let pi = 0;
         /* First decide which old node answers each new one, then drop the old
            nodes nothing answers to, THEN place what is left. Dropping first
@@ -841,11 +856,11 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const plan = [];
         const used = new Set();
         for (const nn of [...to.childNodes]) {
-            const k = _tdyKey(nn);
+            const k = keyOf(nn);
             let match = null;
-            if (k) { const q = keyed.get(k); const at = q ? q.findIndex(o => _tdySameKind(o, nn)) : -1; if (at >= 0) match = q.splice(at, 1)[0]; }
+            if (k) { const q = keyed.get(k); const at = q ? q.findIndex(o => sameKind(o, nn)) : -1; if (at >= 0) match = q.splice(at, 1)[0]; }
             else {
-                for (let j = pi; j < plain.length; j++) if (_tdySameKind(plain[j], nn)) { match = plain[j]; pi = j + 1; break; }
+                for (let j = pi; j < plain.length; j++) if (sameKind(plain[j], nn)) { match = plain[j]; pi = j + 1; break; }
             }
             if (match) used.add(match);
             plan.push([match, nn]);
@@ -856,7 +871,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const heldFocus = from.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
         for (const [found, nn] of plan) {
             let match = found;
-            if (match) _tdyMorphNode(match, nn); else match = nn;
+            if (match) _tdyMorphNode(match, nn, rules); else match = nn;
             if (match === ref) ref = ref.nextSibling;
             else from.insertBefore(match, ref);
         }
@@ -880,11 +895,13 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
        redraws a whole region (owner, 2026-10-20: a refresh must never move or
        flicker what is on screen). Only what differs is written; a node that
        did not change keeps its place, focus, hover and scroll. */
-    function svCalmHtml(el, html) {
+    function svCalmHtml(el, html, rules) {
         const t = document.createElement('template');
         t.innerHTML = html;
-        _tdyMorphChildren(el, t.content);
+        _tdyMorphChildren(el, t.content, rules);
     }
+    /* One drawn node takes the shape of another. */
+    function svCalmNode(el, next, rules) { _tdyMorphNode(el, next, rules); }
     /* Write a region: in place when it already holds a drawing, plainly when it
        is empty (first draw) or holds a loading shape. */
     function svCalmSet(el, html) {
@@ -1157,6 +1174,6 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         mountTodayView
     });
 export {
-  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmSet, tdyMyClientNames,
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, tdyMyClientNames,
   tdySetClientsInfoReady
 };

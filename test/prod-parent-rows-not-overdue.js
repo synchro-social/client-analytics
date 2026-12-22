@@ -86,7 +86,7 @@ const ISSUES = rows.map(d => ({
   isHierarchyParent: false,
 }));
 const flagged = new Function('ISSUES', '_prodIsDone',
-  slice('const parentSet = new Set(ISSUES.filter(i => i.parent).map(i => i.parent));', 'const issueCounts', 'hierarchy flagging')
+  slice('const kidCounts = new Map();', 'const issueCounts', 'hierarchy flagging')
   + '\nreturn ISSUES;')(ISSUES, status => status === 'done');
 
 const parentIssue = flagged.find(i => i.id === 'n-parent');

@@ -101,15 +101,20 @@ const pageSrc = INDEX.slice(INDEX.search(/async\s+function\s+_prodRestPage\s*\(/
 const pageFn = pageSrc.slice(0, (() => { let d = 0; for (let j = pageSrc.indexOf('{'); j < pageSrc.length; j++) { if (pageSrc[j] === '{') d++; else if (pageSrc[j] === '}' && --d === 0) return j + 1; } })());
 async function readPage(page, early, fetchImpl) {
   let calls = 0;
+  const timers = new Set();
   const ctx = {
-    _prodTakeEarlyRead: () => early, _prodHeaders: () => ({}), _prodSleep: () => Promise.resolve(),
+    _prodTakeEarlyRead: () => early, _prodHeaders: () => ({}), _prodSleep: () => Promise.resolve(), PROD_READ_ANSWER_MS: 20000, AbortController,
+    // Time runs out at once for a request that never answers; what does answer is there before it.
+    setTimeout: run => { const timer = setImmediate(run); timers.add(timer); return timer; },
+    clearTimeout: timer => { clearImmediate(timer); timers.delete(timer); },
     fetch: (...a) => { calls++; return fetchImpl(...a); }, Error, Promise, Math
   };
   vm.createContext(ctx);
   vm.runInContext(pageFn + '\nthis.read = _prodRestPage;', ctx);
   const rows = await ctx.read('u', 'batches', page);
-  return { rows, calls };
+  return { rows, calls, waiting: timers.size };
 }
+const silent = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
 const goodResp = { ok: true, status: 200, json: async () => [{ id: 'early' }] };
 const netResp = { ok: true, status: 200, json: async () => [{ id: 'net' }] };
 (async () => {
@@ -122,6 +127,14 @@ const netResp = { ok: true, status: 200, json: async () => [{ id: 'net' }] };
   x = await readPage(0, Promise.resolve({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } }), async () => netResp);
   ok(x.rows[0].id === 'net' && x.calls === 1, 'an unreadable early body is re-asked through the normal read');
   x = await readPage(1, Promise.resolve(goodResp), async () => netResp);
-  ok(x.rows[0].id === 'net' && x.calls === 1, 'only the first page ever takes an early answer');
+  ok(x.rows[0].id === 'net' && x.calls === 1 && x.waiting === 0, 'only the first page ever takes an early answer');
+  // A request without an answer used to hold the page, and every refresh after it, for ever.
+  x = await readPage(0, new Promise(() => {}), async () => netResp);
+  ok(x.rows[0].id === 'net' && x.calls === 1, 'an early request that never answers is given up and asked again through the normal read');
+  let asked = 0;
+  x = await readPage(1, null, (url, init) => (++asked === 1 ? silent(url, init) : Promise.resolve(netResp)));
+  ok(x.rows[0].id === 'net' && x.calls === 2, 'and so is a normal read that never answers');
+  await assert.rejects(readPage(1, null, silent), 'a read that is never answered fails in the end, so the page can say so and try again');
+  passed++;
   console.log('\nsynclinear-early-read: ' + passed + ' checks passed ✅');
 })().catch(e => { console.error(e); process.exit(1); });

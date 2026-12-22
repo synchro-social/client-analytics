@@ -765,6 +765,8 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         // which made a second refresh fall back to the index. The client rides in
         // the hash (#templates/<client>); the tab rides in state (survives reload).
         if (page === 'templates' && _templatesSelected) { state.templatesClient = _templatesSelected; state.templatesTab = _templatesActiveTab; }
+        // SyncLinear: Back, Forward and a refresh keep the entry's own way back (250 _prodWayBack).
+        if (page === 'production' && !push && history.state && history.state.prodFrom) state.prodFrom = history.state.prodFrom;
         if (page === 'onboarding') {
             // Standalone onboarding form gets a clean path URL, served on GitHub Pages via the
             // 404.html redirect. The AI funnel keeps its own /ai_onboarding_form path so the two

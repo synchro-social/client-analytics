@@ -131,10 +131,10 @@ ok(sameParentBothTeams._prodBatchParentIssue({
 
 /* ---- source: the two call sites consult the helper before the batch view ---- */
 
-ok(/function _prodOpenBatch\(id\) \{[\s\S]{0,900}_prodBatchParentIssue\(_prodBatch\(id\)\)/.test(source),
+ok(/function _prodOpenBatch\(id, back\) \{[\s\S]{0,900}_prodBatchParentIssue\(_prodBatch\(id\)\)/.test(source),
   '_prodOpenBatch checks _prodBatchParentIssue before falling back to the batch view');
-ok(/_prodOpenDeliverable\(parent\.displayId \|\| parent\.id\)/.test(source),
-  '_prodOpenBatch opens the resolved parent through _prodOpenDeliverable');
+ok(/if \(parent\) return _prodOpenDeliverable\(parent\.displayId \|\| parent\.id, back\);/.test(source),
+  '_prodOpenBatch opens the resolved parent through _prodOpenDeliverable, also when it is the way Back');
 
 ok(/wanted\.kind === 'batch' && _prodBatch\(wanted\.id\)\) \{\s*const parent = _prodBatchParentIssue\(_prodBatch\(wanted\.id\)\);/.test(source),
   '_prodApplyDeepLinkFallback\'s authoritative wanted-id branch checks _prodBatchParentIssue');
@@ -148,7 +148,7 @@ ok(!/_prodBatchParentIssue\(_prodBatch\(batch\)\)/.test(source),
 
 /* ---- source: _prodBatchDetail draws rows with the parent view's own renderer --- */
 
-ok(/function _prodBatchDetail\(\) \{[\s\S]{0,3000}rows\.map\(_prodSubIssueRowHTML\)/.test(source),
+ok(/rows\.map\(_prodSubIssueRowHTML\)/.test(extractFunction(source, '_prodBatchDetail')),
   '_prodBatchDetail renders its deliverables list with _prodSubIssueRowHTML, not a second plain row markup');
 ok(!/rows\.map\(d => '<div class="prod-subrow"/.test(source),
   'the old plain prod-subrow markup in the batch view is gone');
