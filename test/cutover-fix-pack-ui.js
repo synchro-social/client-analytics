@@ -212,7 +212,7 @@ assert.strictEqual(linkageContext._sxrCompKasperVisible(nativeGraphic, 'graphic'
 assert.deepStrictEqual(Array.from(linkageContext._sxrKasperUndecidedComps(nativeGraphic)), ['graphic']);
 assert(count(extract('_calCompKasperVisible') + extract('_kasperUndecidedComps')
   + extract('_sxrCompKasperVisible') + extract('_sxrKasperUndecidedComps'), '_calCompLinked') === 4);
-assert(extract('_calRenderInlineCard').includes('!_calCompLinked(p, c)'));
+assert(extract('_calStatusBarHtml').includes('!_calCompLinked(p, c)'));   // the card's bar, shared with the video window
 assert(extract('_sxrRenderInlineCard').includes('!_calCompLinked(p, c)'));
 
 // F10: a 401 opens the existing staff dialog.

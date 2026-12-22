@@ -8,10 +8,11 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
-  _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
+  _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetCardStatus, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
 import { svRsFlagsLoaded, svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svNotesStatusSync } from './198-notes-status.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
 
@@ -798,6 +799,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return '';
     }
     function _trlRepaintField(pid) {
+        svNotesStatusSync();   // the video window's bar, which a field being typed in never holds back
         if (_trlHoldPaint(pid)) return;
         _trlDressLater.delete(pid);
         try { _trlRepaintStatus(pid); } catch (e) {}
@@ -1806,6 +1808,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!shape || !_trlV2CardOn(post, shape)) return null;
         return _trlPostGate(post, shape);
     }
+    /* One part of one version as its pill (3.1): it opens its own menu (stops at Approved); an inherited part says it
+       follows Version A's and is changed on Version A (or given its own on the card). The card draws the version on its
+       tab. The video window (198) draws the version on screen, with its letter in the pill (`named`), because no tab
+       stands beside it there. `beside` is the "!" ping. */
+    function _trlPartPillHtml(post, shape, v, [part, label, dot], beside = '', named = false) {
+        const word = _trlPartWord(v, part), borrowed = _trlInherits(shape, v, part);
+        // Polish (item 2): the pill shows the version's status as a normal card shows its own; "follows A" is
+        // said by the hover and the accessible name only, never squeezed into the pill.
+        // Juan, 25 Nov: a version out on trial reads "Trial", in a colour of its own, where an approved part read
+        // "Approved" and looked like a post that had not started (the menu still sets the real status).
+        const onTrial = v.status === 'on trial' && word === 'Approved';
+        const posted = _trlPartPosted(post, v, word);
+        const shown = onTrial ? 'Trial' : posted ? 'Posted' : word;
+        const can = !borrowed && !v._saving && _trlStatusPickOn(post, Object.assign({}, v, { card_status: word })) && !['dropped', 'lost', 'winner'].includes(v.status);
+        return '<div class="cal-fld-substatus-wrap trl-part' + (beside ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(shown)) + '"'
+            + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + _calEscAttr(post.id) + '\',\'' + _calEscAttr(v.letter) + '\',\'' + part + '\',this)"' : ' disabled')
+            + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
+            + ' aria-label="' + _calEscAttr('Version ' + v.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
+            + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + (named ? ' ' + _calEsc(v.letter) : '') + '</span>'
+            + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button>' + beside + '</div>';
+    }
     function svTrialCardStatusHtml(post) {
         // Never asks trial-reels for a card that cannot be a v2 trial card here (the switch off for its client, a client
         // link): the read happens only where the trial row reads it anyway.
@@ -1895,27 +1918,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ? _trlTabsHtml(pid, post, shape, ' trl-tabs-strip') : '';
         const strip = _trlStripHtml(pid, 'Trial · ' + live.length + (live.length === 1 ? ' version' : ' versions'),
             pill + (pingOn && !pingOnPill ? pingBtn('trl-strip-urgent') : ''), acts, line, tone, loud, tabs);
-        // The selected version's part pills (3.1): each opens its own menu (stops at Approved); an inherited part says it
-        // follows Version A's and is changed on Version A (or given its own on the card).
-        const sl = sel ? _calEscAttr(sel.letter) : '';
-        const pills = sel ? '<div class="cal-card-substatus-row trl-parts" role="group" aria-label="Version ' + _calEscAttr(sel.letter) + ' parts">' + TRL_PARTS.map(([part, label, dot]) => {
-            const word = _trlPartWord(sel, part), borrowed = _trlInherits(shape, sel, part);
-            // Polish (item 2): the pill shows the version's status as a normal card shows its own; "follows A" is
-            // said by the hover and the accessible name only, never squeezed into the pill.
-            // Juan, 25 Nov: a version out on trial reads "Trial", in a colour of its own, where an approved part read
-            // "Approved" and looked like a post that had not started (the menu still sets the real status).
-            const onTrial = sel.status === 'on trial' && word === 'Approved';
-            const posted = _trlPartPosted(post, sel, word);
-            const shown = onTrial ? 'Trial' : posted ? 'Posted' : word;
-            const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({}, sel, { card_status: word })) && !['dropped', 'lost', 'winner'].includes(sel.status);
-            const urgent = pingOnPill && word === 'Kasper Approval';
-            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(shown)) + '"'
-                + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
-                + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
-                + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
-                + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
-                + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button>' + (urgent ? pingBtn('') : '') + '</div>';
-        }).join('') + '</div>' : '';
+        // The selected version's part pills (3.1), each with the ping where it waits on Kasper.
+        const pills = sel ? '<div class="cal-card-substatus-row trl-parts" role="group" aria-label="Version ' + _calEscAttr(sel.letter) + ' parts">' + TRL_PARTS.map(row =>
+            _trlPartPillHtml(post, shape, sel, row, pingOnPill && _trlPartWord(sel, row[0]) === 'Kasper Approval' ? pingBtn('') : '')).join('') + '</div>' : '';
         // The grid (section 4): every live version's parts at once; a row selects that version's tab. Short words, never
         // colour alone; "·A" marks a part that follows Version A.
         const rows = vs.filter(v => TRL_LIVE(v) || v.client_pass_at).map(v => {
@@ -2117,11 +2122,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return;
         }
         const nc = arguments[4] && arguments[4].needsClient === true;
-        return _trlOptimistic(pid, s => {
+        // The Sheet's saving line, as for any status: round the card, and round the video window over it (198). A refusal
+        // puts the word back and says why in its own message, so there the line only ends.
+        _calSetCardStatus(pid, 'saving');
+        const saved = _trlOptimistic(pid, s => {
             const x = _trlFind(s, letter);
             if (x) { x.part_words = Object.assign({}, x.part_words || x.parts || {}, { [part]: want }); if (!['on trial'].includes(x.status)) x.parts = Object.assign({}, x.parts || {}, { [part]: want }); }
             return s;
         }, () => _trlRun(pid, 'status-' + letter + '-' + part, Object.assign({ action: 'version_status_set', letter, part, status }, nc ? { needs_client: true } : {}), 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]));
+        saved.then(res => _calSetCardStatus(pid, res ? 'saved' : 'over'));
+        return saved;
     }
     // A v2 card that is Scheduled or Posted (trial-reels' `scheduled`, written before the card's status says so).
     function _trlScheduledV2(post, shape) {
@@ -3619,6 +3629,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + ' onclick="svTrialNotesPick(\'' + p + '\',\'' + TRL_NOTES_WHOLE + '\')">Whole post</button>' : '')
             + '</div></div>';
     }
+    /* The status bar under the video (198): the version on screen's own part, as its pill on the card. '' wherever the
+       card itself shows the post's bars: an ordinary card, a v1 one, one live version, a picked winner. Whole post, and a
+       card with only one version linked, play the version on the card, so the bar is that one's. */
+    function svTrialNotesBarHtml(post, comp) {
+        if (!_trlFieldsOn(post)) return '';
+        const shape = _trlShape(post);
+        const row = TRL_PARTS.find(([part]) => part === (comp === 'graphic' ? 'thumbnail' : comp));
+        if (!row || !_trlV2CardOn(post, shape) || _trlOneVersion(post, shape)) return '';
+        const vs = _trlNotesVersions(post), live = shape.versions.filter(TRL_LIVE);
+        const v = vs ? _trlNotesCurOf(post, vs) : live.find(x => x.on_card) || live[0];
+        return v ? _trlPartPillHtml(post, shape, v, row, '', true) : '';
+    }
     function svTrialNotesPick(pid, letter) {
         if (_trlNotesCur[pid] === letter) return;
         _trlNotesCur[pid] = letter;
@@ -3828,5 +3850,5 @@ export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
+  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

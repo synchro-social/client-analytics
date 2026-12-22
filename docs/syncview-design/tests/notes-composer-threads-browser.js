@@ -3,8 +3,9 @@
  *
  * Drives the real Calendar Notes dialog, fully mocked (lost-work-lib.js), and
  * proves the owner-approved composer and threads:
- *   A  the staff composer is the message box plus one quiet line: no
- *      "Who sees this?" or "This is a..." rows; the default is a comment to
+ *   A  the staff composer is the message box: no
+ *      "Who sees this?" or "This is a..." rows, and since 2026-12-21 no words
+ *      under it for a team-only note (its lock says so); the default is a comment to
  *      Kasper / the team; since 2026-12-16 the orange main button (and Enter)
  *      is "Request change" and a plain comment sits behind the arrow
  *   B  the lock/eye icon switches to the client: the box turns blue, the quiet
@@ -41,7 +42,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     }));
     check(shape.rows === 0, 'A: no audience or type rows above the box');
     check(shape.icon && shape.more, 'A: audience icon inside the box and the Send arrow are there');
-    check(shape.quiet === 'Team only · Caption', 'A: quiet line reads "Team only · Caption"');
+    check(shape.quiet === '', 'A: a team-only note has no words under the box, the lock says it');
     check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Request a change…',
       'A: the empty team box explains the default action');
     await page.fill('#calCommentComposer', 'Please move the heading to the left.\n'.repeat(12));
@@ -82,7 +83,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(b.blue, 'B: the box turns blue');
     check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Message to the client…',
       'B: the client prompt follows the audience');
-    check(b.quiet === 'The client will see this · Caption', 'B: quiet line says the client will see it');
+    check(b.quiet === 'The client will see this', 'B: quiet line says the client will see it');
     check(b.moreOff, 'B: Request change is off when writing to the client');
     await page.click('#calCommentsModal .cal-cm-send');
     check(await until(() => parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).some(c => c.body === 'Fixture client note')), 'B: the note is sent');
