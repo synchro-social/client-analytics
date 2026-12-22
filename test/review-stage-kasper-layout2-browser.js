@@ -288,6 +288,7 @@ const waits = L => Object.values(L.panes).filter(p => p && p.approve).length;
     await sleep(500);
     L = await look(t.page);
     expect(/Change asked/.test(L.panes.graphic.text), 'the thumbnail reads Change asked');
+    expect(/First review/.test(await inS(t.page, '.l2h').innerText()), 'his own change in this sitting does not make it "Back after tweaks, round 2"');
     expect(!L.panes.video.approve && L.panes.video.mediaVisible && !L.panes.graphic.approve && L.panes.caption.approve, 'approved picture stays, thumbnail sent back, caption waiting');
     // the caption
     n0 = t.state.upserts.length;
@@ -298,6 +299,7 @@ const waits = L => Object.values(L.panes).filter(p => p && p.approve).length;
     await sleep(1200);
     L = await look(t.page);
     expect(L.finishDisabled === false && /Finish reviewing/.test(L.finishText), 'every part answered: Finish reviewing lights up on the same row');
+    expect(await inS(t.page, '[data-exp="caption"]').count() === 1, 'a long approved caption folds, with an Expand button');
     const before = L.heading;
     await inS(t.page, '#finishBtn').click();
     await sleep(1200);
@@ -316,6 +318,9 @@ const waits = L => Object.values(L.panes).filter(p => p && p.approve).length;
       totals['review.card.finishChanges.automated'] === 1 && totals['review.card.close.automated'] === 1 &&
       totals['review.graphic.request.automated'] === 1 && totals['review.caption.approve.automated'] === 1,
       'counts contain only a day, board, part, action, channel and totals, including Finish and Close');
+    await inS(t.page, '[data-ok="caption"]').click();
+    for (let i = 0; i < 80 && !(await inS(t.page, '[data-undo="caption"]').count()); i++) { await answerConfirm(t.page); await sleep(100); }
+    expect(await inS(t.page, '[data-undo="caption"]').count() === 1 && !await inS(t.page, '[data-exp="caption"]').count(), 'a short approved caption is shown whole, with no Expand button');
     expect(t.errors.length === 0, 'saves: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 

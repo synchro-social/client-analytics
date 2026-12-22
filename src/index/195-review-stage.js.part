@@ -2352,7 +2352,7 @@ ${RS_CORNERS}
     }
     function _rsCollectKasperModels() {
         const P = R.kparts || { urgent: [], waiting: [], tweaks: [] };
-        const out = { urgent: [], waiting: [], tweaks: [] };
+        const out = { urgent: [], waiting: [], tweaks: [] }, keep = R.S.rounds || {}, nowRounds = {};
         ['urgent', 'waiting', 'tweaks'].forEach(sec => (P[sec] || []).forEach(it => {
             if (!it || !it.post) return;
             it._rsSec = sec;
@@ -2383,9 +2383,13 @@ ${RS_CORNERS}
                     rounds = (byPart ? 0 : kch.filter(x => x.part !== 'video').length) + sittings;
                 }
                 m.note = rounds ? 'Back after tweaks, round ' + (rounds + 1) : (m.sample ? 'Sample' : 'First review');
+                // His own answers close and add change notes: the round he is in stays what it was when he started.
+                if (keep[m.id] && [...R.S.acted].some(k => k.indexOf(m.id + '|') === 0)) m.note = keep[m.id];
+                nowRounds[m.id] = m.note;
             }
             out[sec].push(m);
         }));
+        R.S.rounds = nowRounds;
         // The card on stage left Kasper's lists (answered in another window): it stays on stage, read only, until he
         // moves on (session Curtain Ten).
         const K = R.S && R.S.keepK;
@@ -2499,9 +2503,7 @@ ${RS_CORNERS}
                 // 21 Dec 2026): it says so only when something waits on them now.
                 const byPart = svTrialReviewIsPartByPart(m), trialOnly = byPart && m.trial.shape.trial_only === true;
                 const goes = !byPart || m.trial.versions.some(v => v.waits && v.waits.client);
-                // One version sent back and another one passed on: "Sent to the editors" would be true of only one of them.
-                const mixed = byPart && m.trial.versions.some(v => v.place !== 'new_cut' && !['dropped', 'lost'].includes(v.status));
-                const sent = !m.parts.some(x => x.st === 'chg') ? '' : mixed ? 'Answered' : 'Sent to the editors';
+                const sent = !m.parts.some(x => x.st === 'chg') ? '' : _rsMixed(m) ? 'Answered' : 'Sent to the editors';
                 // A version's part that is still on its way here has not gone to anybody else yet.
                 if (svTrialReviewTeamLeft(m, R.mode)) return (sent || 'Approved') + ', so it has left your list. The rest is still with your team and comes to you after.';
                 return (sent || (trialOnly ? 'Approved and ready for the trial' : goes ? 'Approved, sent to ' + destination : 'Approved')) + ', so it has left your list. Nothing more to do here.';
@@ -3700,9 +3702,9 @@ ${RS_CORNERS}
         /* Edit the caption sits in the button row under the box, after Ask for a change (Sidney, 2026-12-09: a client
            could not find it inside the box). _rsActions draws it; the card keeps no edit button. */
         const head = '<div class="tc-h"></div>';
-        const fold = R.mode === 'kasper' && x.st === 'ok' && !yt;
-        const open = !!S.exp[m.id + k];
         const text = yt ? m.ytitle : _rsShown(m).caption;
+        const fold = R.mode === 'kasper' && x.st === 'ok' && !yt && _rsLongText(text);
+        const open = !!S.exp[m.id + k];
         let body;
         if (editing) {
             const hint = R.mode === 'client' ? 'Your team checks your edit before it goes out.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
@@ -6365,6 +6367,10 @@ ${RS_CORNERS}
             { label: 'Finish without it', run: () => { if (here()) { S.note = _rsBlankNote(); _rsPersistCur(); _rsFinish(); } } });
         return true;
     }
+    // One version sent back and another one passed on: "Sent to the editors" would be true of only one of them.
+    function _rsMixed(m) {
+        return svTrialReviewIsPartByPart(m) && m.trial.versions.some(v => v.place !== 'new_cut' && !['dropped', 'lost'].includes(v.status));
+    }
     function _rsFinish() {
         const m = _rsCur();
         if (!m || _rsWaiting(m).length) return;
@@ -6377,7 +6383,7 @@ ${RS_CORNERS}
             const back = m.parts.some(x => x.st === 'chg' || (x.st === 'ok' && x.dec === 'aat'));
             _rsCountPress(back ? 'finishChanges' : 'finish');
             if (m.sample) window._sxrKasperDismiss(m.id); else window._kasperDismiss(m.id);
-            msg = back ? 'Sent to the editors' : 'Approved, sent to ' + (window.__svAlfredBoard ? window.__svBoardNext() : 'the client');
+            msg = back ? (_rsMixed(m) ? 'Answered' : 'Sent to the editors') : 'Approved, sent to ' + (window.__svAlfredBoard ? window.__svBoardNext() : 'the client');
         } else {
             R.S.finished.add(m.id);
             msg = R.mode === 'client' ? 'Done. Your team has “' + m.title + '”' : 'Done with “' + m.title + '”';
@@ -6684,13 +6690,15 @@ ${RS_CORNERS}
         m.parts.forEach(x => { if (_rsKind(x.key) === 'text') _rsL2Text(m, x); });
         _rsL2Orient();
     }
+    // An approved caption folds to three lines only when there is something to fold.
+    function _rsLongText(text) { return String(text || '').length > 80 || String(text || '').split('\n').length > 3; }
     function _rsL2Text(m, x) {
         const S = R.S, k = x.key, tc = _rsQ('tcard-' + k);
         if (!tc) return;
         const yt = k === 'title';
-        const fold = x.st === 'ok' && !yt;
-        const open = !!S.exp[m.id + k];
         const text = yt ? m.ytitle : _rsShown(m).caption;
+        const fold = x.st === 'ok' && !yt && _rsLongText(text);
+        const open = !!S.exp[m.id + k];
         let body;
         if (yt) body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(m.client) + '</div></div></div>';
         else body = '<div class="tc-text' + (fold && !open ? ' clamp' : '') + '">' + (text ? _re(text) : '<span style="color:var(--text-secondary)">No caption yet.</span>') + '</div>';

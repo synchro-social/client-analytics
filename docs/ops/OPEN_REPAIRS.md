@@ -38844,5 +38844,7 @@ Measured in a container, the version live on 22 Dec against this one: pick a sta
 - `195`: `_rsReviewHeader` draws the two buttons through `_rsCardIcon` (icon, name for a screen reader, a hover box that also opens on keyboard focus). The `card` menu and the count are gone. While a save is on its way the header still reads "Saving…"; when every part is answered it shows **Finish reviewing**.
 - Scrap still takes two presses within four seconds. The first turns the icon into a red "Scrap it?" that grows to the left, so Close card never moves. Escape or a click elsewhere takes the first press back.
 - The same header serves Alfred's and Rocío's boards and samples from 1360 px: those get Close card alone, as before. Narrower windows and phones are unchanged (text buttons).
-- Guards: `review-stage-kasper-scrap-browser.js` (places, hover, arming, keyboard), `review-stage-kasper-layout2-browser.js`, `review-stage-kit-browser.js`.
+- Also in here, from the signed-in look at 882 on 22 Dec: **Finish** on a trial card with one version approved and one sent back says "Answered" (it said "Sent to the editors"); the round in the title ("First review", "Back after tweaks, round 3") no longer moves while he answers; a short approved caption has no "Expand the caption".
+- Seen there and left: an approved card with older open change requests can show under With the editors for a moment (seen on a test card only).
+- Guards: `review-stage-kasper-scrap-browser.js` (places, hover, arming, keyboard), `review-stage-kasper-layout2-browser.js` (round, caption), `review-stage-kit-browser.js`, `trial-kasper-answers-browser.js` (Answered).
 - Undo: revert the merge.
