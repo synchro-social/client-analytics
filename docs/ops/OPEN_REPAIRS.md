@@ -38414,6 +38414,18 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Not known: why that browser lets go of a promise the page still holds. Chromium 159 never did in 246 tries.
 - Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
 - One test only: no page, function, table or live setting changed. Undo: revert the merge.
+## 857. [2026-12-22 UTC, branch] The trial controls on the Sheet card are one row and one dropdown
+
+- Owner request, 21 Dec: trial cards were taller than normal ones (up to 75 px), the "Trial / A / +" line looked off, and the Trial button opened a popup that only held a switch. He picked "letters in the Video row" from three designs drawn on the real page.
+- The versions are letters in the Video row: the one on show is filled, and the line under each has the colour of the bar that needs somebody first. After them stand the +, one arrow and the pencil. The arrow is on every card and opens the same kind of dropdown as the Thumbnail arrow, with everything else in it: Compare versions, the trial's steps (a greyed one says why), Make trial reels (it asks how many in its own place), Trial only, drop or bring back a version, turn trial reels on or off. A short word stands beside the arrow only when somebody has to know (Queued, Making, Ready, Failed, On hold, Unfinished, Ended).
+- Gone: the trial strip and its menu, the Versions menu, the Trial popup of 7 Dec and the Make picker by Notes.
+- The line over the bars is a normal card's Set all: "Set all versions to…", then "Pick the winner…" (or "End the trial") while the trial runs, then Finish and Put back when a pick stopped half way. So a trial card is as tall as the same card with no trial, in 21 states at the four card sizes.
+- A version's link is typed in the row itself. A link that is refused or did not save stays there with the reason floating under it and an x that closes the box. A link sent while another window was opened is no longer sent a second time when the person comes back (that read "Another version already has this link").
+- On the staff phone the letters keep a line of their own, wide enough for a thumb, and the dropdown is the same bottom sheet as every status menu.
+- While a winner is being picked, Trial only and Turn off are greyed as well as Drop: the function already refused them. A card with its winner can still be turned off; the page now says that it cannot be turned on again.
+- Page only: no function, table or live setting changed, and every action calls what it called before. A card on the old rules keeps its versions list. Undo: revert the merge.
+- Proof: `test/trial-one-menu-browser.js` (the dropdown, its lines, the same height with trials on and off), `test/trial-request-button-browser.js` (Make), `test/trial-kasper-ping-browser.js` (P9: the letter follows when Kasper answered meanwhile), and the other trial suites, which now press the new controls.
+
 
 ## 862. [2026-12-22 UTC, branch] What a client answers, types or suggests is never lost
 
