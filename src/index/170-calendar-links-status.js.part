@@ -55,7 +55,7 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialMakeHtml, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
@@ -2753,7 +2753,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             delete _calSaveInFlight[pid];
             delete _calSaveInFlight[realId];
             if (_releaseSave) _releaseSave();
-            svNotesLine(realId, 'over');
+            if (!svTrialStatusSaving(realId)) svNotesLine(realId, 'over');
             // Only while the view is still on the client this save belongs to.
             // After a client switch the queued edits are parked for their own
             // client instead (see _calParkEditsForClient).
@@ -3437,9 +3437,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 
     // `edits`, from a save that starts, tells the video window whether a status is on its way (198).
     function _calSetCardStatus(pid, state, msg, edits) {
-        // Modern icon-only indicator at the END of the card title row. A
-        // committed status that is still syncing reads as saved there.
-        _svSaveIndApply(document.querySelector(`[data-sv-save-ind="${pid}"]`), state === 'syncing' ? 'saved' : state, msg);
         // The foot element stays the Save-failed·Retry affordance. It no longer
         // carries the transient "Saving…"/"Saved" TEXT (that moved to the icon),
         // but it must still surface a failure inline; the catch's subsequent
@@ -3455,6 +3452,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 tag.hidden = true; tag.textContent = '';
             }
         });
+        _calSaveLine(pid, state, msg, edits);
+    }
+    /* What moves while something of a card saves: the mark on its title and the line round it. A trial version's status
+       (189) runs only this, so the card's own words above ("Saved, syncing", Retry) stay. With both on their way, the
+       last one to land ends it. */
+    function _calSaveLine(pid, state, msg, edits) {
+        if (state !== 'saving' && state !== 'error' && svTrialStatusSaving(pid)) return;
+        // Modern icon-only indicator at the END of the card title row. A
+        // committed status that is still syncing reads as saved there.
+        _svSaveIndApply(document.querySelector(`[data-sv-save-ind="${pid}"]`), state === 'syncing' ? 'saved' : state, msg);
         // Wherever the card is on screen, and round the video window while it is open on this card.
         [...document.querySelectorAll(`.cal-card[data-pid="${pid}"]`), svNotesLine(pid, state, edits)].forEach(card => {
             if (!card) return;
@@ -4601,5 +4608,5 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calSetCardStatus, _calStatusBarHtml, _calStatusConflictHtml
+  _calSaveChipHtml, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml
 };

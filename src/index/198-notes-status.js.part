@@ -123,11 +123,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _svnFailed = false;
         }
         if (!frame) return;
-        if (post._saveError) _svnSaving.delete(pid);
-        frame.classList.toggle('is-saving', _svnSaving.has(pid));
         // "Saved, syncing" is not a failure. A version's own failed save says so through svNotesLine only, so the red is
         // taken off here only where the card put it.
         const failed = !!post._saveError && !post._writeUiRetrySourceAt;
+        if (failed) _svnSaving.delete(pid);
+        frame.classList.toggle('is-saving', _svnSaving.has(pid));
         if (failed !== _svnFailed) frame.classList.toggle('is-error', failed);
         _svnFailed = failed;
     }

@@ -9,7 +9,9 @@
  *   - a pick there goes to Version B only, shows at once, and the saving line runs round the window;
  *   - after two quick picks the line ends with the second save, not with the first;
  *   - a refused pick puts the old status back, says why, and leaves no line running;
- *   - "Save failed, Retry" of the card itself stays while a version's status is saved;
+ *   - "Save failed, Retry" of the card itself stays while a version's status is saved, and so does "Saved, syncing",
+ *     with the line running as usual;
+ *   - with the card's own save on its way too, the line ends with the last of the two, whichever that is;
  *   - Version C brings C's status; a caption that follows Version A cannot be opened, as on the card;
  *   - a version that cannot play here (a Drive link) keeps the versions and the status at the top of the same window,
  *     which stays inside the screen (the versions used to stand beside it, over the page, and squeezed it on a phone).
@@ -101,6 +103,25 @@ async function walk(label, w, h) {
     expect(before.length === (label === 'computer' ? 2 : 1) && before.every(w => /Retry/.test(w)) && JSON.stringify(await retry()) === JSON.stringify(before) && !/saved/.test(await line()), label + ': and Retry stays, in the window and on the card (' + (await retry()).join(', ') + ')');
     await page.evaluate(() => { calState.posts.find(p => p.id === 'p_t1')._saveError = null; _calRenderBody({ preserveScroll: true }); });
     await page.click(BAR); await page.waitForSelector(ITEM); await page.locator(ITEM, { hasText: 'Kasper Approval' }).first().click();
+    await until(async () => /^Video B ?Kasper Approval$/i.test((await see()).text)); await H.sleep(400);
+
+    // "Saved, syncing" is no failure: the line runs and ends green, and the card's words stay.
+    await page.evaluate(() => { Object.assign(calState.posts.find(p => p.id === 'p_t1'), { _saveError: 'synthetic', _writeUiRetrySourceAt: new Date().toISOString() }); _calRenderBody({ preserveScroll: true }); window.__line = []; });
+    const syncing = await retry();
+    await page.evaluate(() => { svTrialPartPick('p_t1', 'B', 'video', 'Tweaks Needed'); });
+    expect(await until(async () => await line() === 'saving, saved') && syncing.length === before.length && syncing.every(w => /^Saved, syncing/.test(w)) && JSON.stringify(await retry()) === JSON.stringify(syncing),
+      label + ': on a card that is still syncing the line runs too, and its words stay (' + await line() + '; ' + syncing.join(' | ') + ')');
+    await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'p_t1'); p._saveError = null; delete p._writeUiRetrySourceAt; _calRenderBody({ preserveScroll: true }); });
+    // The card's own save and a version's status on their way together.
+    const going = () => page.evaluate(() => [_calSaveInFlight.p_t1 && 'the card', svTrialStatusSaving('p_t1') && 'the version'].filter(Boolean).join(' and '));
+    for (const [last, cardMs, versionMs, platforms, word] of [['the version', 200, 1500, 'instagram,tiktok', 'Kasper Approval'], ['the card', 1500, 200, 'instagram', 'Tweaks Needed']]) {
+      await H.sleep(1700); S.behave['cal-upsert'] = { delay: cardMs }; M.delay = versionMs;
+      await page.evaluate(([platforms, word]) => { window.__line = []; _calPendingEdits.p_t1 = { platforms }; _calFlushCardSave('p_t1'); svTrialPartPick('p_t1', 'B', 'video', word); }, [platforms, word]);
+      expect(await going() === 'the card and the version' && await until(async () => await going() === last) && await line() === 'saving', label + ': with ' + last + ' still on its way the line runs on (' + await line() + ')');
+      expect(await until(async () => await line() === 'saving, saved') && !await going(), label + ': and ends green with it (' + await line() + ')');
+    }
+    delete S.behave['cal-upsert']; M.delay = 0;
+    await page.evaluate(() => { svTrialPartPick('p_t1', 'B', 'video', 'Kasper Approval'); });
     await until(async () => /^Video B ?Kasper Approval$/i.test((await see()).text)); await H.sleep(400);
 
     // A caption that follows Version A.
