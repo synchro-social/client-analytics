@@ -1,6 +1,6 @@
 'use strict';
-/* calendar-samples-save-honesty-browser.js -- three saves that used to fail or
- * misfire without telling anyone, in a real browser, fully offline.
+/* calendar-samples-save-honesty-browser.js -- saves that used to fail or misfire
+ * without telling anyone, in a real browser, fully offline.
  *
  *   T1  Samples: an archive the server refuses (HTTP 200, {"ok":false}) put the
  *       sample back with no message, or counted as done. It must say "Archive
@@ -11,6 +11,14 @@
  *   T3  Calendar, Month view: a reschedule (drag to another day) whose save
  *       fails left the post on the new day with no sign of trouble. It must go
  *       back to its day and say "Date not saved".
+ *   T4  Samples: a teammate archives the sample whose box is open here. The
+ *       next letter saved it as a new, nearly blank sample. It must save
+ *       nothing and say so.
+ *   T5  Samples: the page left and opened again during a save. The words still
+ *       waiting were saved over the whole sample, blank but for them. They
+ *       must wait until the list is read, then save on their own.
+ *   T6  Samples: a link box closed when the person went to another window,
+ *       often to copy the link. It must stay open.
  *
  * Two made-up clients; every backend answer is local. No request leaves the
  * machine. Fixture names only.
@@ -78,6 +86,7 @@ async function open(browser, origin, kind, behave) {
       return json(keys.filter(k => k !== 'calendar_card_write_clients').map(k => ({ key: k, value: k === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' } : (/_clients$/.test(k) ? { clients: [A.slug, B.slug] } : { enabled: false }) })));
     }
     if (p === '/rest/v1/' + table) {
+      if (behave.list) await behave.list;
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
       const one = String(sp.get('id') || '').replace(/^eq\./, '');
       return json((state.rows[slug] || []).filter(x => x.status !== 'Archived' && (!one || x.id === one)));
@@ -159,6 +168,71 @@ async function open(browser, origin, kind, behave) {
     await sleep(2500);
     expect(t.state.rows[A.slug][0].scheduled_date === '2026-10-11' && !(await t.notice()), 'T3: a reschedule that saves still saves, with no notice');
     expect(t.pageErrors.length === 0, 'T3: no page errors (' + t.pageErrors.join(' | ') + ')');
+    await t.ctx.close();
+
+    // ---- T4: Samples, archived by a teammate while its box is open here ------
+    console.log('--- T4: Samples, a teammate archives the sample whose box is open ---');
+    const BOX = '.cal-card[data-pid="s1"] .sxr-cd-input', NOTE = '.sv-toast';
+    t = await open(browser, origin, 'sxr', {});
+    let stored = t.state.rows[A.slug][0];
+    await t.page.locator(BOX).click();
+    stored.status = 'Archived';
+    await t.page.evaluate(() => loadSxrCards({ background: true }));
+    await t.page.keyboard.type('Warm light');
+    await t.page.locator(NOTE).waitFor({ timeout: 4000 }).catch(() => {});
+    await sleep(1200);
+    expect(t.state.writes.length === 0 && stored.name === 'Alpha item' && stored.status === 'Archived', 'T4: nothing is saved over the archived sample (' + JSON.stringify([t.state.writes.length, stored.name, stored.status]) + ')');
+    expect(/no longer in Samples/.test(await t.page.locator(NOTE).textContent({ timeout: 500 }).catch(() => '')), 'T4: the page says the sample is gone');
+    expect(await t.page.locator('.cal-card[data-pid="s1"]').count() === 0, 'T4: and takes its card away');
+    expect(t.pageErrors.length === 0, 'T4: no page errors (' + t.pageErrors.join(' | ') + ')');
+    await t.ctx.close();
+
+    // ---- T5: Samples left and opened again during a save ---------------------
+    for (const copy of ['no saved copy', 'a saved copy without the sample']) {
+      console.log('--- T5: Samples left and opened again during a save, ' + copy + ' ---');
+      t = await open(browser, origin, 'sxr', { delay: 900 });
+      stored = t.state.rows[A.slug][0];
+      t.state.rows[A.slug].push(row('s2', A.slug, 'Second item'));
+      await t.page.locator(BOX).fill('Warm');
+      for (let i = 0; i < 40 && !t.state.writes.length; i++) await sleep(50);
+      let read;
+      t.behave.list = new Promise(done => { read = done; });
+      await t.page.locator(BOX).fill('Warm light');
+      await t.page.evaluate(({ slug, none }) => {
+        document.activeElement.blur();
+        const key = 'syncview_sxr_cache_v2_' + slug, saved = JSON.parse(localStorage.getItem(key));
+        if (none) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify({ ...saved, posts: [{ ...saved.posts[0], id: 's2', name: 'Second item' }] }));
+        navTo('calendar'); navTo('sample-reviews');
+      }, { slug: A.slug, none: copy === 'no saved copy' });
+      const missing = await t.page.evaluate(() => !sxrState.posts.some(p => p.id === 's1'));
+      await sleep(1500);   // the first save has landed and the waiting words had their turn
+      read();
+      await t.page.waitForFunction(() => sxrState.posts.some(p => p.id === 's1') && !Object.keys(_sxrPendingEdits).length && !Object.keys(_sxrSaveInFlight).length, null, { timeout: 8000 }).catch(() => {});
+      await sleep(300);
+      expect(missing && stored.creative_direction === 'Warm light' && stored.name === 'Alpha item', 'T5: the waiting words are saved and the rest of the sample is whole (' + JSON.stringify([missing, stored.creative_direction, stored.name]) + ')');
+      expect(!await t.page.locator(NOTE).count() && !await t.notice(), 'T5: with nothing to read or press (' + (await t.notice()) + ')');
+      expect(t.pageErrors.length === 0, 'T5: no page errors (' + t.pageErrors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    // ---- T6: Samples, the link box while another window is in front ----------
+    console.log('--- T6: Samples, a link box while another window is in front ---');
+    t = await open(browser, origin, 'sxr', {});
+    stored = t.state.rows[A.slug][0];
+    stored.asset_url = 'https://f.io/first-cut';
+    await t.page.evaluate(() => loadSxrCards({ background: true }));
+    await t.page.locator('.cal-card[data-pid="s1"] .cal-link-post .cal-link-edit').click();
+    const link = t.page.locator('.cal-card[data-pid="s1"] .cal-link-post .cal-link-input');
+    // The browser says the box was left while it is still the focused one.
+    await link.evaluate(input => input.dispatchEvent(new FocusEvent('blur')));
+    expect(await link.isVisible() && await link.evaluate(input => input === document.activeElement), 'T6: the link box stays open and ready to type in');
+    await t.page.keyboard.press('Control+A');
+    await t.page.keyboard.type('https://f.io/second-cut');
+    await t.page.keyboard.press('Enter');
+    await sleep(1200);
+    expect(stored.asset_url === 'https://f.io/second-cut' && !await link.isVisible(), 'T6: Enter saves the new link and closes the box (' + stored.asset_url + ')');
+    expect(t.pageErrors.length === 0, 'T6: no page errors (' + t.pageErrors.join(' | ') + ')');
     await t.ctx.close();
   } finally {
     await browser.close();

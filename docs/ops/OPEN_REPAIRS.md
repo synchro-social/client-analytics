@@ -38661,3 +38661,9 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 
 - Left as it was: samples keep their own way of saving. Trial versions have theirs (858).
 - Proof: `test/kasper-press-memory.js` (the rules, with a made-up clock and store) and `test/review-stage-kasper-press-kept-browser.js` (every press cut off by a reload, a second reload, no internet, the next card at once, a part changed meanwhile, Undo and a change at once, a clock 5 minutes behind or ahead, typing while the row is drawn again). On the code before, the second fails for All, a change and unsent words. It takes the place of the two suites of 7 Dec that allowed one second try, only for Approve and "Tweaks are on Frame". Undo: revert the merge.
+
+## 869. [2026-12-22 UTC, branch] Samples: the older saving fault of 851, and the link box
+
+- 851 closed this on the Calendar and left Samples open. Same three cases here, each seen in a browser on the code before. A teammate archives a sample while its box is open on screen: the next letter saved it as a new sample, back in the list with no name. Samples left and opened again while words were still being saved: they were saved over the whole sample, blank but for them. A link box closed (and logged an error) when the person went to another window to copy the link.
+- Now `_sxrFlushCardSave` (280) never makes a new sample out of a real one that is not in the list. If the list, as the server has it, lacks the sample, nothing is saved and the page says "This sample is no longer in Samples."; while that list is still being read (first load, failed load, or the browser's saved copy on screen, `sxrState.fromCache`) the words wait and are saved after it (`_sxrParkEditsForClient`, 270). `_sxrOnLinkBlur` leaves the box open while it is still the focused one, like the Calendar's.
+- Proof: T4, T5 and T6 of `test/calendar-samples-save-honesty-browser.js`. No function, table or live setting changed. Undo: revert the merge.
