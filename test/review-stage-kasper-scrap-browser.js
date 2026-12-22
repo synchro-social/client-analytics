@@ -8,7 +8,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { SLUG, CLIENT, STAFF, open, openClient, inS, sleep, openReviewMenu } = require('./fixtures/review-stage-fixture.js');
+const { SLUG, CLIENT, STAFF, open, openClient, inS, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const NOTE = 'Kasper scrapped this clip.';
 const failures = [];
@@ -41,17 +41,22 @@ async function runEngine(type, origin) {
   {
     const t = await openKasper(type, origin, {});
     try {
-      expect(!await inS(t.page, '#scrapBtn').isVisible(), 'Scrap is out of the ordinary approval path');
-      await openReviewMenu(t.page, 'card');
       const b0 = await scrapOf(t.page);
-      expect(!!b0 && /^Scrap clip$/.test(b0.label) && !b0.armed && !b0.disabled, 'Scrap clip shows in the card menu (' + JSON.stringify(b0 && b0.label) + ')');
+      expect(!!b0 && /^Scrap clip$/.test(b0.label) && !b0.armed && !b0.disabled, 'Scrap clip is an icon at the top of the card (' + JSON.stringify(b0 && b0.label) + ')');
       expect(b0 && b0.x >= 0 && b0.r <= b0.vw + 0.5 && b0.h >= 24, 'it sits inside the window and is big enough to press');
-      expect(b0 && b0.closeBottom > 0 && b0.y >= b0.closeBottom && Math.abs(b0.x - b0.closeX) < 2, 'it sits under Close card with no overlap');
+      expect(b0 && Math.abs(b0.closeBottom - b0.y - b0.h) < 1 && b0.r < b0.closeX && b0.closeX - b0.r < 14, 'it sits just left of Close card, on one line');
+      expect(await R(t.page, r => !r.querySelector('[data-rpop="card"]') && !/reviewed/.test(r.querySelector('#l2a').textContent)), 'no three dots menu and no count of reviewed parts');
+      for (const [id, says] of [['closeBtn', /^Close card.*without approving or changing anything/], ['scrapBtn', /^Scrap clip.*to N\/A and tells the team/]]) {
+        await t.page.mouse.move(5, 5); await sleep(300);
+        const seen = () => R(t.page, (r, k) => { const c = r.querySelector('#' + k + 'Tip'), q = c.getBoundingClientRect(); return { on: getComputedStyle(c).visibility === 'visible', text: c.textContent, in: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight }; }, id);
+        const off = await seen(); await inS(t.page, '#' + id).hover(); await sleep(400); const on = await seen();
+        expect(!off.on && on.on && on.in && says.test(on.text), id + ': the pointer on it says what it does (' + JSON.stringify(on) + ')');
+      }
       const before = writes(t);
       await inS(t.page, '#scrapBtn').first().click();
       await sleep(700);
       const armed = await scrapOf(t.page);
-      expect(armed && armed.armed && /Scrap it\?/.test(armed.label), 'the first press arms it in place (' + JSON.stringify(armed && armed.label) + ')');
+      expect(armed && armed.armed && /Scrap it\?/.test(armed.label) && armed.r === b0.r && armed.closeX === b0.closeX, 'the first press arms it in place, and Close card does not move (' + JSON.stringify(armed && armed.label) + ')');
       expect(writes(t) === before && !notes(t).length, 'the first press writes nothing');
       await sleep(4400);
       const after = await scrapOf(t.page);
@@ -102,12 +107,9 @@ async function runEngine(type, origin) {
     const t = await openKasper(type, origin, {});
     try {
       const before = writes(t);
-      const menu = inS(t.page, '[data-rpop="card"]');
-      await menu.focus(); await t.page.keyboard.press('ArrowUp');
-      await t.page.keyboard.press('Enter'); await t.page.keyboard.press('Escape');
-      expect(await menu.evaluate(b => b.matches(':focus') && b.getAttribute('aria-expanded') === 'false'), 'Escape returns to the card menu');
-      await t.page.keyboard.press('ArrowUp');
-      expect(!(await scrapOf(t.page)).armed && !notes(t).length, 'leaving the menu disarms Scrap');
+      await inS(t.page, '#scrapBtn').focus();
+      await t.page.keyboard.press('Enter'); await sleep(300); await t.page.keyboard.press('Escape'); await sleep(200);
+      expect(!(await scrapOf(t.page)).armed && !notes(t).length && await R(t.page, r => !!r.activeElement && r.activeElement.id === 'scrapBtn'), 'Escape takes the first press back and stays on the button');
       await t.page.keyboard.press('Enter'); await sleep(500);
       const st = await R(t.page, r => { const a = r.activeElement; return { armed: r.querySelector('#scrapBtn').classList.contains('armed'), focused: !!(a && a.id === 'scrapBtn') }; });
       expect(st.armed && st.focused && writes(t) === before, 'keyboard: Enter arms it, focus stays, nothing is written (' + JSON.stringify(st) + ')');

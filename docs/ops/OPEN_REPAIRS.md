@@ -38837,3 +38837,12 @@ Measured in a container, the version live on 22 Dec against this one: pick a sta
 - Guard: `test/review-client-never-lost-browser.js`, part "phone": a step tapped 300 to 740 ms after an approval. It fails on the page before at 420, 620 and 680 ms.
 - Not repeated in WebKit by hand: the cause was shown in Chromium at phone size, WebKit runs in the checks.
 - Undo: revert the merge.
+
+## 887. [2026-12-22 UTC, branch] Close card and Scrap clip are two icons at the top right of the review page, with no menu
+
+- Asked by the owner on 22 Dec, picture approved the same day: no "0 of 3 reviewed", no three dots; Close card at the top right, Scrap clip just left of it, and a hover that says what each does.
+- `195`: `_rsReviewHeader` draws the two buttons through `_rsCardIcon` (icon, name for a screen reader, a hover box that also opens on keyboard focus). The `card` menu and the count are gone. While a save is on its way the header still reads "Saving…"; when every part is answered it shows **Finish reviewing**.
+- Scrap still takes two presses within four seconds. The first turns the icon into a red "Scrap it?" that grows to the left, so Close card never moves. Escape or a click elsewhere takes the first press back.
+- The same header serves Alfred's and Rocío's boards and samples from 1360 px: those get Close card alone, as before. Narrower windows and phones are unchanged (text buttons).
+- Guards: `review-stage-kasper-scrap-browser.js` (places, hover, arming, keyboard), `review-stage-kasper-layout2-browser.js`, `review-stage-kit-browser.js`.
+- Undo: revert the merge.

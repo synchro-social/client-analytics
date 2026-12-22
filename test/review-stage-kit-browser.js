@@ -56,7 +56,7 @@ async function run(browser, origin) {
     // control to another in there does not send a mouseover to the document.
     const menu = q('[data-rpop="more"]'), redo = q('[data-redo="graphic"]');
     const tip = page.locator('#globalTooltip');
-    assert.match(await q('#closeTip').textContent(), /on this screen only/);
+    assert.match(await q('#closeBtnTip').textContent(), /on this screen only/);
     assert.equal(await page.locator('[title]').count(), 0, 'no native tooltips at rest, including in the stage');
     await menu.click();
     await redo.locator('small').hover();

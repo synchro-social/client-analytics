@@ -1318,7 +1318,17 @@ ${RS_CORNERS}
 .l2a .rv-toggle{width:38px;padding:0}
 .l2a .rv-toggle svg{width:21px;height:21px}
 .rv-menu{position:absolute;z-index:42;bottom:calc(100% + 8px);left:0;width:268px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-md);max-height:min(320px,55vh);overflow:auto;white-space:normal}
-.rv-card .rv-menu{top:calc(100% + 8px);bottom:auto;right:0;left:auto}
+.rv-ib{position:relative;flex:none;display:inline-flex}
+.l2a button.rv-ic svg{width:18px;height:18px}
+.l2a button.rv-ic:hover{color:var(--text-primary)}
+.l2a button.rv-ic.btn-scrap:hover{color:var(--err-solid-bg);background:color-mix(in srgb,var(--err-solid-bg) 10%,var(--white));border-color:color-mix(in srgb,var(--err-solid-bg) 45%,transparent)}
+.l2a button.rv-ic.btn-scrap.armed{width:auto;padding:0 12px;color:var(--err-solid-fg);background:var(--err-solid-bg);border-color:transparent}
+.rv-hc{position:absolute;z-index:43;top:calc(100% + 10px);right:0;width:256px;padding:11px 13px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-md);color:var(--text-secondary);font-size:.78rem;font-weight:500;line-height:1.45;white-space:normal;text-align:left;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .13s ease,transform .13s ease,visibility 0s .13s}
+.rv-hc b{display:block;margin-bottom:3px;color:var(--text-primary);font-size:.86rem;font-weight:700;letter-spacing:-.01em}
+.btn-scrap+.rv-hc b{color:var(--err-solid-bg)}
+.rv-hc::before{content:"";position:absolute;top:-6px;right:14px;width:10px;height:10px;border:1px solid var(--border);border-right:0;border-bottom:0;background:inherit;transform:rotate(45deg)}
+.rv-ib:hover .rv-hc,.rv-ib:has(:focus-visible) .rv-hc{opacity:1;visibility:visible;transform:none;transition:opacity .13s ease .12s,transform .13s ease .12s,visibility 0s .12s}
+@media (prefers-reduced-motion:reduce){.rv-hc{transform:none;transition:none!important}}
 .rv-parts .rv-menu{width:196px}
 .rv-label{display:block;color:var(--text-secondary);font-size:.72rem;padding:6px 10px;font-weight:650}
 .rv-menu button,.rv-row .rv-menu .rv-part{height:auto;min-height:38px;justify-content:flex-start;width:100%;gap:10px;text-align:left;padding:9px 10px;font-size:.84rem;font-weight:650;line-height:1.3;white-space:normal}
@@ -4115,10 +4125,15 @@ ${RS_CORNERS}
     function _rsScrapHtml(m, sending) {
         if (!_rsScrapOffered(m)) return '';
         const armed = _rsScrapArmed(m);
-        if (R.l2) return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" role="menuitem" aria-label="' + (armed ? 'Scrap it?' : 'Scrap clip') + '" id="scrapBtn"' + (sending ? ' disabled' : '')
-            + '>' + RS_SCRAP_ICO + '<span>' + (armed ? 'Scrap it?' : 'Scrap clip') + '<small>' + (armed ? 'Choose again to confirm.' : _rsScrapAll(m) ? 'Mark ' + _rsScrapAll(m) + ' N/A and tell the team.' : 'Mark all parts N/A and tell the team.') + '</small></span></button>';
+        if (R.l2) return _rsCardIcon('btn-scrap' + (armed ? ' armed' : ''), 'scrapBtn', armed ? 'Scrap it?' : 'Scrap clip', RS_SCRAP_ICO + (armed ? '<span>Scrap it?</span>' : ''),
+            armed ? 'Press once more to scrap this clip. Wait, and nothing happens.' : 'For a clip you do not want at all. Sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team. It asks you once more first.', sending);
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
             + ' data-tip="Scrap this clip: sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+    }
+    // The two whole-card buttons at the top right of the wide page: an icon, and on hover or focus a card that says what it does.
+    function _rsCardIcon(cls, id, name, face, says, off) {
+        return '<span class="rv-ib"><button class="rv-toggle rv-ic ' + cls + '" type="button" id="' + id + '" aria-label="' + name + '" aria-describedby="' + id + 'Tip"' + (off ? ' disabled' : '') + '>' + face + '</button>'
+            + '<span class="rv-hc" role="tooltip" id="' + id + 'Tip"><b>' + name + '</b>' + _re(says) + '</span></span>';
     }
     // Local press counts fill gaps in status history (especially a clean Finish). Count at the
     // controls, never in a writer, retry or replay. No text, identity, card reference or network.
@@ -4160,7 +4175,7 @@ ${RS_CORNERS}
         const trigger = _rsPopTrigger(), reset = R.S && (R.S.redoArm || R.S.scrapArm);
         if (R.S) { R.S.pop = ''; R.S.popCard = ''; R.S.redoArm = null; R.S.scrapArm = null; }
         svLayerRelease(RS_ACTION_LAYER);
-        if (!trigger) return;
+        if (!trigger) { if (reset && R.l2 && R.S.curId) _rsL2Decide(); return; }
         trigger.setAttribute('aria-expanded', 'false');
         window.svDismissTriggerTip?.(trigger.nextElementSibling);
         trigger.nextElementSibling.hidden = true;
@@ -4188,6 +4203,8 @@ ${RS_CORNERS}
         if (rows.length) rows[last ? rows.length - 1 : 0].focus({ preventScroll: true });
     }
     function _rsPopKeys(e) {
+        // Escape takes the first press on Scrap clip back.
+        if (e.key === 'Escape' && R.l2 && R.S.scrapArm && e.target.id === 'scrapBtn') { e.preventDefault(); _rsDismissPop(false); R.root.querySelector('#scrapBtn')?.focus({ preventScroll: true }); return true; }
         const box = e.target.closest && e.target.closest('.rv-pop');
         if (!box || e.altKey || e.ctrlKey || e.metaKey) return false;
         const b = box.querySelector('[data-rpop]');
@@ -4381,18 +4398,13 @@ ${RS_CORNERS}
         _rsCountPress(rest.length === 2 ? 'both' : 'all');
         _rsApprove(m, rest);
     }
-    function _rsReviewHeader(m, sending, done, total, all, what, hold) {
-        sending = sending || hold;
-        const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (hold ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
-        const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
-            '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, hold), hold);
-        const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
-            : total > 1 ? '<span class="rv-count num" role="status">' + done + ' of ' + total + (what || '') + ' reviewed</span>' : '';
-        // The approve-everything shortcut now sits in the bottom bar as "Approve | Video | All" (_rsSplit).
-        const together = '';
-        const finished = all && !sending && total > 0 && !m.parts.some(x => _rsError(m, x.key));
-        const finish = '<button class="finish" type="button" id="finishBtn">' + RI.check + 'Finish reviewing</button>';
-        return (finished ? finish : progress + together) + menu;
+    // Top right of the wide page: Finish once everything is answered, then Scrap clip and Close card (Sidney, 22 Dec 2026).
+    function _rsReviewHeader(m, sending, total, all, hold) {
+        const wait = sending || hold, finished = all && !wait && total > 0 && !m.parts.some(x => _rsError(m, x.key));
+        return (wait ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
+            : finished ? '<button class="finish" type="button" id="finishBtn">' + RI.check + 'Finish reviewing</button>' : '')
+            + _rsScrapHtml(m, hold)
+            + _rsCardIcon('', 'closeBtn', 'Close card', RI.x, window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP, hold);
     }
     function _rsFinishHtml(m) {
         const S = R.S, parts = m.parts, left = parts.filter(p => p.st === 'wait').length;
@@ -4409,7 +4421,7 @@ ${RS_CORNERS}
         const inVersion = p => (svTrialReviewIsPartByPart(m) ? ['video', 'graphic', 'caption'] : ['video']).includes(p.key);
         const beside = tc && vid ? parts.filter(p => !inVersion(p)) : parts;
         const done = beside.filter(p => p.st !== 'wait').length + (tc ? tc.done : 0), total = beside.length + (tc ? tc.total : 0);
-        if (R.l2) return _rsReviewHeader(m, sending, done, total, all, tc && !beside.length ? ' versions' : '', hold);
+        if (R.l2) return _rsReviewHeader(m, sending, total, all, hold);
         return svTrialReviewAllHtml(m, R.mode)
             + _rsScrapHtml(m, hold)
             + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml('Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
