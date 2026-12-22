@@ -49,7 +49,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         svTrialTakeCard(slug, pid, json);
     }
     // What the page around the stage (195) wants to hear: `pressed(entry, m, letter)` before it is drawn (letter = the
-    // version that was on stage), `ended(entry, landed)`, and `name(pid)`, a card's title when it is not the one on stage.
+    // version that was on stage), `ended(entry, landed)` (landed null: another window's), and `name(pid)`, a card's title when it is not the one on stage.
     let _trvOn = {};
     function svTrialReviewOnAnswer(on) { _trvOn = on || {}; }
     svTrialAnswersUse({

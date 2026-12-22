@@ -3754,8 +3754,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S, n = _rsLname(x.key);
         let d;
         const saving = _rsSaving(m, x.key);
-        const ck = m.id + '|' + x.key;
-        const trial = S.editing === x.key || _rsWriting(x) ? null : _rsTrialRow(m, x);
+        const ck = m.id + '|' + x.key, tk = S.trOk, busy = S.editing === x.key || _rsWriting(x);
+        // A part of the version on screen, approved this moment (_rsTrialPressed).
+        if (tk && !busy && tk.id === m.id && tk.key === x.key && m.trial && tk.letter === svTrialReviewLetter(m, R.mode) && Date.now() - tk.at < RS_CP_CHECK_MS) return { d: _rsCpMorph(x, tk.at), dc: ' cp-checking', saving: false };
+        const trial = busy ? null : _rsTrialRow(m, x);
         if (trial) return { d: trial.d, dc: trial.dc, saving: false };
         if (R.cp && !saving && x.st === 'ok' && S.pressed[ck] === 'ok' && !_rsError(m, x.key)) _rsCpLanded(ck);
         const cpOk = R.cp && S.cpOk[ck] && x.st === 'ok' && Date.now() - S.cpOk[ck] < RS_CP_CHECK_MS ? S.cpOk[ck] : 0;
@@ -4170,7 +4172,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }));
         // Polish: the save's live permission read starts at the press, not the release, so the click finds it under way
         // (the write path still reads it live for this very save; it only starts sooner). The circle starts at the button's width.
-        if (R.cp) el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('pointerdown', () => { S.cpW = b.offsetWidth; try { _writeUiRefreshAuthority(); } catch (e) {} }));
+        if (R.cp) el.querySelectorAll('[data-ok],[data-okp]').forEach(b => b.addEventListener('pointerdown', () => { S.cpW = b.offsetWidth; try { _writeUiRefreshAuthority(); } catch (e) {} }));
         const bindChoice = b => b.addEventListener('click', (e) => {
             e.stopPropagation(); S.menu = '';
             if (R.l2) _rsDismissPop(false);
@@ -5142,20 +5144,40 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* A VERSION OF A TRIAL CARD WAS ANSWERED HERE (part by part rules; 194-review-trial-answers shows and saves it). One
        press, also while his list is still being checked: the answer says which cut, thumbnail and words were on screen, and
        the server refuses it when one of them changed since. This runs before the page draws the answer. */
+    let _rsTrialLast = null;   // the last answer pressed: a word that comes up later must be about that one
     function _rsTrialPressed(entry, m, letter) {
-        const drop = entry.kind === 'drop', comp = entry.part ? svTrialReviewPartComp(entry.part) : 'video';
-        ['video', 'graphic', 'caption'].forEach(k => R.S.acted.add(m.id + '|' + k));
-        R.S.menu = '';
-        // After one part: the version's next part that waits, so the last press covers what is left of it.
-        const next = entry.part ? svTrialReviewNextPart(m, R.mode, comp, letter) || 'video' : '';
-        if (next && R.l2) R.S.choice = { id: m.id, key: next };
-        else if (next && R.S.step === comp) R.S.step = next;
-        if (R.mode === 'client' || (R.mode === 'smm' && !drop)) return;
-        showToast(svTrialAnswerName(entry) + (drop ? ' dropped' : ' approved'), { actionLabel: 'Undo', onAction: () => _rsTrialUndo(entry, letter) });
-        if (!R.l2 || drop) return;
-        (window._svUndoToasts = window._svUndoToasts || {})[m.id + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
-        _rsL2UndoArm(m.id, comp);
-        if (R.S.undo) R.S.undo.letter = letter;   // the row's own Undo shows on that version only
+        const S = R.S, drop = entry.kind === 'drop', comp = entry.part ? svTrialReviewPartComp(entry.part) : 'video';
+        ['video', 'graphic', 'caption'].forEach(k => S.acted.add(m.id + '|' + k));
+        S.menu = '';
+        _rsTrialLast = entry;
+        const tell = () => {
+            if (R.mode === 'client' || (R.mode === 'smm' && !drop)) return;
+            showToast(svTrialAnswerName(entry) + (drop ? ' dropped' : ' approved'), { actionLabel: 'Undo', onAction: () => _rsTrialUndo(entry, letter) });
+            if (!R.l2 || drop) return;
+            (window._svUndoToasts = window._svUndoToasts || {})[m.id + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+            _rsL2UndoArm(m.id, comp);
+            if (S.undo) S.undo.letter = letter;   // the row's own Undo shows on that version only
+        };
+        if (!entry.part) { tell(); return; }
+        /* One part: its button turns into a check where it stands, as on any card. Only then the version's next part opens
+           (so the last press covers what is left of it) and the word with its Undo comes up: both would come up under the
+           second press of a double click, which undid the approval (22 Dec 2026). */
+        const on = svTrialReviewLetter(m, R.mode), at = Date.now();
+        S.trOk = { id: m.id, key: comp, letter: on, at };
+        const then = () => {
+            if (R.S !== S) return;   // the page was remounted
+            if (S.trOk && S.trOk.at === at) S.trOk = null;
+            // Nothing moves when this person went on by themselves meanwhile.
+            const cur = S.curId === m.id && !S.note.part && !S.editing ? _rsModelById(m.id) : null;
+            if (cur && cur.trial && svTrialReviewLetter(cur, R.mode) === on) {
+                const next = svTrialReviewNextPart(cur, R.mode, comp, letter) || 'video';
+                if (R.l2 && !(S.choice && S.choice.id === m.id && S.choice.key !== comp)) S.choice = { id: m.id, key: next };
+                else if (!R.l2 && S.step === comp) S.step = next;
+            }
+            if (_rsTrialLast === entry) tell();
+            _rsRender({ force: true });
+        };
+        if (R.cp) setTimeout(then, RS_CP_CHECK_MS + 20); else then();
     }
     const _rsTrialLeft = {};   // post id -> how to put a card back that left his list with this answer
     function _rsTrialUndo(entry, letter) {
@@ -5163,19 +5185,26 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const was = _rsTrialLeft[entry.pid];
         if (was) { delete _rsTrialLeft[entry.pid]; window._kasperTrialBack(was); }
         svTrialReviewShow(entry.pid, letter);
+        // Back on the part it was about, not on the one that had opened after it.
+        if (entry.part && R.S.curId === entry.pid) {
+            const comp = svTrialReviewPartComp(entry.part);
+            if (R.l2) R.S.choice = { id: entry.pid, key: comp }; else R.S.step = comp;
+        }
         showToast(entry.kind === 'drop' ? 'Version ' + entry.letter + ' is back' : 'Approval undone');
         _rsRender({ force: true });
     }
-    // It landed, or it was refused for good (194 then says why and shows the card as it stands).
+    // It landed, or it was refused for good (194 then says why and shows the card as it stands). null: another open window
+    // had it, and the card has been read again.
     function _rsTrialEnded(entry, landed) {
         const pid = entry.pid;
+        if (landed === false && _rsTrialLast === entry) _rsTrialLast = null;
         if (landed && R.mode === 'smm' && (entry.kind === 'approve' || entry.kind === 'approve_all') && (!entry.part || entry.part === 'video')) svCalResolveVersionTweaks(pid, 'video', Object.keys(entry.expected));
         if (R.mode !== 'kasper') return;
         const it = _kasperState.items.find(x => x.post.id === pid);
         // The card may have another version on it now: later saves from this page start from there (_rsTrialSwapSave).
         if (landed && it && it.post._patchBase && entry.kind === 'drop') it.post._patchBase._trl = window.svTrialSwapStamp(it.post);
         if (svTrialAnswersOpen(entry.slug, pid)) return;   // the card's last answer decides
-        if (landed) {
+        if (landed !== false) {
             const was = it && window._kasperTrialDone(pid, svTrialV2ChangeOpen(it.post, 'video'));
             if (was) _rsTrialLeft[pid] = was;
         } else if (!it) _kasperReloadReview();   // it had left the list for an answer that did not hold
