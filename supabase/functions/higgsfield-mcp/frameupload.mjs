@@ -492,10 +492,10 @@ async function shareOneFile(deps, fileId, make) {
     if (state === "waiting") return `Paused, call again: ${f.name || "that file"} is not processed yet (${f.status}). Try again in a minute. No share was made.`;
     const stack = f.parent ? await stackInfo(deps, acct, f.parent) : null;
     await insideClients(deps, acct, root, stack ? stack.parent : f.parent);
-    // The id in the name finds the share again when Frame.io's list leaves out what a share holds.
+    // Reused only when Frame.io says it holds this file and nothing else; when it does not say, a new share is made.
     const name = `${f.name} (one file ${fileId.toLowerCase()})`;
     const held = (s) => [].concat(s.asset_ids || [], (s.assets || []).map((x) => x && x.id)).map((x) => clean(x).toLowerCase()).filter(Boolean);
-    let share = (await listShares(deps, acct, project)).find((s) => nameOf(s) === name && held(s).every((x) => x === fileId.toLowerCase()));
+    let share = (await listShares(deps, acct, project)).find((s) => nameOf(s) === name && held(s).length > 0 && held(s).every((x) => x === fileId.toLowerCase()));
     if (!share) {
       if (!make) return "There is no share for this one file yet. Call again with share: true to make one. Nothing was changed.";
       const r = (await makeShare(deps, acct, project, name, fileId)).json;
