@@ -36,11 +36,11 @@ async function setup(browser, origin, role, width, state, more) {
   return t;
   } catch (e) { await t.ctx.close(); throw e; }
 }
-// The cards are read again, as the page does by itself. The page keeps its own promise and is asked whether the read is
-// over: handed to the browser tool instead, that promise was now and then dropped on GitHub while Kasper's list was still
-// being read, and Playwright 1.56 words that as "Execution context was destroyed, most likely because of a navigation"
-// (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read that never ends runs out of time:
-// both fail here, by name.
+// The cards are read again, as the page does by itself; done once they are in. The page keeps the promise of the read and
+// is asked whether it is over: handed to the browser tool, the promise of Kasper's list was now and then dropped by
+// GitHub's Chromium while it cleaned its memory, and Playwright 1.56 words that as "Execution context was destroyed, most
+// likely because of a navigation" (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read
+// that never ends runs out of time: both fail here, by name.
 async function readAgain(page, role) {
   await page.evaluate(role => {
     const read = window.__g3Read = { over: false, error: '' };
