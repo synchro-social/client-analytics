@@ -7,7 +7,7 @@ import { _calStaffPhoneActive } from './160-calendar-organize-ui.js';
 import { _sxrStaffPhoneActive } from './270-samples-model.js';
 import { _calNativePostState } from './170-calendar-links-status.js';
 import {
-  _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichConvert, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
+  _prodDescBarFormat, _prodDescBarHTML, _prodDescBarSync, _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtPoint, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescStripPlaceholders, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
 } from './240-production-description.js';
     /* ---- Batch description in Create Post (owner 2026-12-10) ------------------
        "we need to be able to put a description to the parent issue, but in the
@@ -57,16 +57,10 @@ import {
         }
         return entry;
     }
-    /* A placeholder only means something while its upload runs in this page.
-       After a reload it is just the words "Uploading image", so it is dropped. */
-    function _calNativeDescStripPlaceholders(text) {
-        return String(text == null ? '' : text).split('\n').filter(line => !CAL_NATIVE_DESC_PLACEHOLDER_RE.test(line)).join('\n')
-            .replace(/!\[Uploading image \d+…\]\(\)/g, '');
-    }
     function _calNativeDescRestoreInto(state, target, entry, serverText) {
         const kept = _svDraftRead(_calNativeDescDraftSurface(state), state.clientSlug, _calNativeDescDraftCard(target), 'description');
         if (!kept) return false;
-        const text = _calNativeDescStripPlaceholders(kept.text);
+        const text = _prodDescStripPlaceholders(kept.text);
         if (!text.trim() || text === serverText) return false;
         entry.draft = text;
         entry.open = true;
@@ -141,18 +135,7 @@ import {
             + (existing ? '<div class="cal-native-desc-note">Changes are saved to this batch when you press Create post. If someone else edits it first, you are told and nothing of theirs is overwritten.</div>' : '')
             + '</div>';
     }
-    function _calNativeDescBarHtml(phone) {
-        const b = (cmd, title, inner, extra) => '<button type="button" data-cmd="' + cmd + '" data-prod-tip="' + title + '" aria-label="' + title + '"' + (extra || '')
-            + ' onmousedown="event.preventDefault()" onclick="_calNativeDescFormat(\'' + cmd + '\')">' + inner + '</button>';
-        return '<div class="cal-native-desc-bar' + (phone ? ' is-docked' : '') + '" id="calNativeDescBar" role="toolbar" aria-label="Format text" hidden>'
-            + b('heading', 'Heading', 'H')
-            + b('bold', 'Bold (Ctrl+B)', 'B')
-            + b('italic', 'Italic (Ctrl+I)', '<span class="cal-native-desc-i">I</span>')
-            + '<i aria-hidden="true"></i>'
-            + b('list', 'Bullet list', '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="3" cy="4" r=".9" fill="currentColor"/><circle cx="3" cy="8" r=".9" fill="currentColor"/><circle cx="3" cy="12" r=".9" fill="currentColor"/><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/></svg>')
-            + b('link', 'Link (Ctrl+K)', '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/></svg>')
-            + '</div>';
-    }
+    const _calNativeDescBarHtml = phone => _prodDescBarHTML('calNativeDescBar', '_calNativeDescFormat', phone);
     /* Only the description slot is redrawn, never the whole dialog, so the post
        names, the batch search and the focus elsewhere are left alone. */
     function _calNativeDescRefreshSlot(focus) {
@@ -317,11 +300,7 @@ import {
         const files = _prodDescriptionTransferImages(event && event.dataTransfer, false);
         if (!files.length) return true;
         event.preventDefault();
-        /* The caret goes where the image was dropped, when the browser can say. */
-        try {
-            const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(event.clientX, event.clientY) : null;
-            if (range && root.contains(range.startContainer)) { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
-        } catch (e) {}
+        _prodDescRichCaretAtPoint(root, event);
         files.forEach(file => { _calNativeDescUpload(root, file); });
         return false;
     }
@@ -434,89 +413,10 @@ import {
         const bar = document.getElementById('calNativeDescBar');
         if (bar) bar.hidden = true;
     }
-    function _calNativeDescSelectionBlocks(root) {
-        const sel = window.getSelection();
-        if (!sel || !sel.rangeCount) return [];
-        const range = sel.getRangeAt(0);
-        const first = _prodDescRichBlockOf(root, range.startContainer);
-        const last = _prodDescRichBlockOf(root, range.endContainer);
-        if (!first || !last) return [];
-        const out = [];
-        for (let b = first; b; b = b.nextElementSibling) {
-            if (b.getAttribute('data-md') !== 'hr') out.push(b);
-            if (b === last) break;
-        }
-        return out;
-    }
     function _calNativeDescBarSync() {
-        const bar = document.getElementById('calNativeDescBar');
-        const root = document.getElementById('calNativeDesc');
-        if (!bar || !root) return;
-        const sel = window.getSelection();
-        const inside = sel && sel.rangeCount && !sel.isCollapsed && root.contains(sel.anchorNode) && root.contains(sel.focusNode);
-        if (!inside) { bar.hidden = true; return; }
-        const blocks = _calNativeDescSelectionBlocks(root);
-        const all = kind => blocks.length > 0 && blocks.every(b => b.getAttribute('data-md') === kind);
-        const state = (cmd, on) => { const btn = bar.querySelector('[data-cmd="' + cmd + '"]'); if (btn) { btn.classList.toggle('is-on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); } };
-        let bold = false, italic = false;
-        try { bold = document.queryCommandState('bold'); italic = document.queryCommandState('italic'); } catch (e) {}
-        state('heading', all('h')); state('list', all('ul')); state('bold', bold); state('italic', italic);
-        bar.hidden = false;
-        if (bar.classList.contains('is-docked')) return;
-        const wrap = bar.parentNode;
-        const rect = sel.getRangeAt(0).getBoundingClientRect();
-        const box = wrap.getBoundingClientRect();
-        const bw = bar.offsetWidth || 200, bh = bar.offsetHeight || 38;
-        let left = rect.left - box.left;
-        left = Math.max(0, Math.min(left, box.width - bw));
-        let top = rect.top - box.top - bh - 8;
-        /* No room above inside the scrolling dialog body: show it under the text. */
-        const scroller = wrap.closest('.cal-import-body');
-        const limit = scroller ? scroller.getBoundingClientRect().top : 0;
-        if (rect.top - bh - 8 < limit + 4) top = rect.bottom - box.top + 8;
-        bar.style.left = Math.round(left) + 'px';
-        bar.style.top = Math.round(top) + 'px';
+        _prodDescBarSync(document.getElementById('calNativeDescBar'), document.getElementById('calNativeDesc'));
     }
-    function _calNativeDescFormat(cmd) {
-        const root = document.getElementById('calNativeDesc');
-        if (!root) return;
-        if (document.activeElement !== root) { try { root.focus({ preventScroll: true }); } catch (e) {} }
-        if (cmd === 'bold' || cmd === 'italic') {
-            try { document.execCommand(cmd, false); } catch (e) {}
-        } else if (cmd === 'link') {
-            const anchor = _prodDescRichAnchorAtCaret(root) || _prodDescRichMakeLink(root, '', '');
-            _calNativeDescInput(root);
-            if (anchor) _prodDescLinkPopShow(anchor, true);
-            _calNativeDescBarHide();
-            return;
-        } else {
-            const kind = cmd === 'heading' ? 'h' : 'ul';
-            const blocks = _calNativeDescSelectionBlocks(root);
-            if (!blocks.length) return;
-            const off = blocks.every(b => b.getAttribute('data-md') === kind);
-            const sel = window.getSelection();
-            const first = Array.prototype.indexOf.call(root.children, blocks[0]);
-            const last = Array.prototype.indexOf.call(root.children, blocks[blocks.length - 1]);
-            const startCaret = (() => { const r = sel.getRangeAt(0); const c = _prodDescRichContainer(blocks[0]); const p = document.createRange(); p.selectNodeContents(c); try { p.setEnd(r.startContainer, r.startOffset); } catch (e) {} return p.toString().length; })();
-            const endCaret = (() => { const r = sel.getRangeAt(0); const c = _prodDescRichContainer(blocks[blocks.length - 1]); const p = document.createRange(); p.selectNodeContents(c); try { p.setEnd(r.endContainer, r.endOffset); } catch (e) {} return p.toString().length; })();
-            blocks.forEach(b => {
-                if (off) _prodDescRichConvert(b, 'p', '');
-                else _prodDescRichConvert(b, kind, kind === 'h' ? '# ' : '- ');
-            });
-            /* Keep the same text selected, so a second press undoes the first. */
-            try {
-                _prodDescRichSetCaret(root, { block: first, offset: startCaret });
-                const a = window.getSelection().getRangeAt(0);
-                _prodDescRichSetCaret(root, { block: last, offset: endCaret });
-                const b = window.getSelection().getRangeAt(0);
-                const range = document.createRange();
-                range.setStart(a.startContainer, a.startOffset);
-                range.setEnd(b.startContainer, b.startOffset);
-                const s = window.getSelection(); s.removeAllRanges(); s.addRange(range);
-            } catch (e) {}
-        }
-        _calNativeDescInput(root);
-    }
+    const _calNativeDescFormat = cmd => _prodDescBarFormat(document.getElementById('calNativeDescBar'), document.getElementById('calNativeDesc'), cmd, _calNativeDescInput);
     if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('selectionchange', () => {
             if (document.getElementById('calNativeDescBar')) _calNativeDescBarSync();
@@ -552,7 +452,7 @@ import {
            visit: it waits for the load rather than being skipped. */
         if (target !== 'new' && entry.status !== 'ready') {
             const kept = state.clientSlug ? _svDraftRead(_calNativeDescDraftSurface(state), state.clientSlug, _calNativeDescDraftCard(target), 'description') : null;
-            if ((entry.restored && entry.draft.trim()) || (kept && _calNativeDescStripPlaceholders(kept.text).trim())) {
+            if ((entry.restored && entry.draft.trim()) || (kept && _prodDescStripPlaceholders(kept.text).trim())) {
                 throw new Error(entry.status === 'error'
                     ? 'This batch’s description could not be loaded, and your saved text for it is waiting. Press Try again under Batch description, then Create post.'
                     : 'This batch’s description is still loading, and your saved text for it is waiting. Try again in a moment.');
@@ -606,8 +506,8 @@ import {
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         _calNativeDescDiscardDraft, _calNativeDescDragLeave, _calNativeDescDragOver, _calNativeDescDrop,
-        _calNativeDescFormat, _calNativeDescInput, _calNativeDescKeydown, _calNativeDescOpen,
-        _calNativeDescPaste, _calNativeDescRemove, _calNativeDescRetry, _calNativeDescUseTheirs
+        _calNativeDescInput, _calNativeDescKeydown, _calNativeDescOpen, _calNativeDescPaste,
+        _calNativeDescRemove, _calNativeDescRetry, _calNativeDescUseTheirs
     });
 export {
   _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescForSubmit,

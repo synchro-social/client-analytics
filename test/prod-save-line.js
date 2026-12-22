@@ -182,6 +182,25 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     await w.pass(3000);
     ok(w.server.rows.get('d1').status === 'approved' && w.server.rows.get('d1').brief === 'a text', 'and the changes are saved all the same');
   }
+  {
+    const w = world({ rows: issues(1) });
+    const first = w.page();
+    first.online = false;
+    first.pick('status', ['d1'], 'approved');
+    first.close({ crash: true });
+    await w.pass(40000);
+    w.storage.state.full = true;
+    const second = w.page();
+    second.online = false;
+    await w.pass(40000);
+    ok(second.shown('d1').status === 'approved' && outbox(w).length === 1, 'a page that has no room for what an earlier visit left lets it stay written down');
+    second.close({ crash: true });
+    await w.pass(40000);
+    const third = w.page();
+    await w.pass(40000);
+    ok(third.shown('d1').status === 'approved' && w.server.rows.get('d1').status === 'approved', 'so it survives a second crash');
+    ok(outbox(w).length === 0, 'and it is gone once it is saved');
+  }
 
   console.log('4. Two people');
   {
@@ -347,6 +366,17 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     ok(body.entity === 'batch' && body.id === 'b2' && body.expected_updated_at === seen.stamp && body.slot === 'raw_footage' && body.url === 'https://drive.test/new',
       'it is saved on the batch that holds this link, counting from that batch\'s own time stamp');
     ok(w.server.batches.get('b2').links.raw_footage === 'https://drive.test/new' && page.linkCalls[0][0] === 'saved', 'and the panels go on from it');
+    page.state.batches.find(one => one.id === 'b2').title = 'The batch';
+    const refuse = async () => {
+      w.server.next({ status: 400, error: 'invalid_artifact_url' });
+      page.put('batch_asset', 'd1', 'https://example.com/a', Object.assign({}, seen, { value: 'https://drive.test/new', stamp: w.server.batches.get('b2').updated_at }));
+      await w.pass(3000);
+      return page.toasts.pop();
+    };
+    ok(/^The batch: /.test(await refuse()), 'one that is refused later names the batch, not the sub-issue it was sent with');
+    page.state.openBatchId = 'b2';
+    const here = await refuse();
+    ok(!!here && !/^The batch: /.test(here), 'and nothing when that batch is still open');
   }
   {
     const w = world({ rows: issues(1) });

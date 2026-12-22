@@ -172,7 +172,7 @@ check('preview distinguishes pending descriptions from authoritative empty value
   && /state\.status = 'stale'/.test(prodBlock)
   // What this person just saved is a text like any other: shown at once, not a skeleton until it is confirmed.
   && /const loaded = state\.hasValue \|\| waiting !== null;/.test(prodBlock)
-  && /_prodDescriptionHTML\(waiting === null \? state\.renderValue \|\| state\.value : waiting, loaded, 'No description\.', true\)/.test(prodBlock));
+  && /_prodDescriptionHTML\(waiting === null \? state\.renderValue \|\| state\.value : waiting, loaded, clickEdit \? 'Add a description…' : 'No description\.', true\)/.test(prodBlock));
 check('preview maps project and batch descriptions through the shared loaded-state renderer',
   /descField = _prodHasOwn\(c, 'board_desc'\)/.test(prodBlock)
   && /_prodDescriptionHTML\(c\.desc, !!c\.descLoaded, 'No project description\.', false\)/.test(prodBlock)

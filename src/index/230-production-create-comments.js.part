@@ -39,7 +39,7 @@ import {
   _prodIsoFromDate, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
 } from './250-production-controls-data.js';
 import {
-  _isClientLink, _prodRender, _syncviewClientEntryCapability, _syncviewClientEntryDataRun,
+  _isClientLink, _prodRender, _prodTyping, _syncviewClientEntryCapability, _syncviewClientEntryDataRun,
   _syncviewClientEntryRunCurrent
 } from './260-production-refresh-boot.js';
 import { SXR_COMPONENTS, sxrClientSlug, sxrState } from './270-samples-model.js';
@@ -672,7 +672,7 @@ import {
             const pop = _prodLayerPop(
                 '<div class="prod-pop-hd prod-nofile-hd">' + _calEsc(title) + '</div>'
                 + '<form class="prod-nofile" data-prod-nofile="1" novalidate>'
-                + '<p class="prod-nofile-copy">' + _calEsc(copy) + '</p>'
+                + '<p class="prod-nofile-copy">' + (single && _prodOpenRowId() !== single.id ? '<b>' + _calEsc(single.title) + '</b><br>' : '') + _calEsc(copy) + '</p>'
                 + (canAttach
                     ? '<input class="prod-assets-input" data-prod-nofile-input="1" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the video link" aria-label="Video link">'
                     : '')
@@ -767,7 +767,12 @@ import {
                         return !none;
                     }, () => true))
             });
-            if (missing.length) _prodOpenNoFilePop(missing.map(issue => issue.id), missing);
+            if (!missing.length) return;
+            // The answer can come seconds after the click: the question never takes letters meant for a text, nor the place of
+            // an open menu. Somebody who only stands in a text gets it after ten seconds.
+            const writing = () => !!(document.activeElement && document.activeElement.closest('[contenteditable="true"], textarea, input[type="text"], input[type="url"], input[type="search"]'));
+            for (let i = 0; _prodTyping() || document.getElementById('prodLayer')?.childElementCount || (i < 50 && writing()); i++) await new Promise(resolve => setTimeout(resolve, 200));
+            _prodOpenNoFilePop(missing.map(issue => issue.id), missing);
         }
         function _prodLabelColorStyle(label) {
             return label && /^#[0-9a-f]{6}$/i.test(String(label.color || ''))

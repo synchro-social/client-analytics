@@ -71,7 +71,7 @@ const delta = grabFunc('_prodDeltaRefresh');
 
 /* ---- 1. The silent arm reports, and does not throw ---------------------- */
 
-ok(/if \(silent\) \{[\s\S]{0,2600}return false;\s*\n\s*\}/.test(load),
+ok(/if \(silent \|\| \(_prodState\.loaded && _prodState\.fromCache\)\) \{[\s\S]{0,2600}return false;\s*\n\s*\}/.test(load),
   'the silent failure arm returns false rather than resolving indistinguishably from a success');
 ok(!/if \(silent\) \{[\s\S]{0,2600}throw /.test(load),
   'and it does NOT throw -- three other silent callers rely on this never rejecting, '

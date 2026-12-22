@@ -483,7 +483,7 @@ ok(/action: 'description_read'/.test(extract('_prodEnsureDescription'))
 // write the other arm sends. Pinning the helper pins both arms.
 ok(/const operation = _prodDescriptionOperation\(issue\);/.test(extract('_prodSaveDescription'))
   && /_prodSavesPut\(operation, issue, description, seen, /.test(extract('_prodSaveDescription'))
-  && /description\.includes\('\\0'\)/.test(extract('_prodSaveDescription'))
+  && /text\.includes\('\\0'\)/.test(extract('_prodDescriptionTrouble')) && /_prodDescriptionTrouble\(state\)/.test(extract('_prodSaveDescription'))
   && /'brief', 'file_url', 'artifact_revision', 'sync_state',\s*'updated_at', 'linear_raw', 'identity_repair_state', 'identity_repair_reason'/.test(extract('_prodAdoptRow')),
 'a description goes to the save line as the operation its row needs, a NUL is refused, and the guarded gateway brief is adopted');
 // The save itself, executed: the shipped editor and save line against a stand-in for the gateway (helpers/prod-save-line-bench.js).

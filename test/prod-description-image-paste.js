@@ -217,10 +217,11 @@ console.log('the editor and the save path are wired');
 const panel = grabFunc('function _prodDescriptionPanelHTML(');
 ok(/onpaste="return _prodDescriptionPaste\(event,/.test(panel) && /ondrop="return _prodDescriptionDrop\(event,/.test(panel),
   'the description textarea carries the paste and drop handlers');
-ok(/Paste or drop an image to add it/.test(panel), 'and says so in a visible hint, not a tooltip');
+ok(/_prodDescriptionHint\(state\)/.test(panel) && /Paste or drop images\./.test(grabFunc('function _prodDescriptionHint(')), 'and says so in a visible hint, not a tooltip');
 ok(/state\.uploading > 0 \? ' disabled'/.test(panel), 'Save renders disabled while an upload is in flight');
 const save = grabFunc('function _prodSaveDescription(');
-ok(/PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE\.test\(description\)/.test(save) && /still uploading/.test(save),
+const trouble = grabFunc('function _prodDescriptionTrouble(');
+ok(/if \(trouble\) \{\s*state\.error = trouble;/.test(save) && /PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE\.test\(text\)/.test(trouble) && /still uploading/.test(trouble),
   'and the save refuses a draft that still carries a placeholder — the literal "Uploading image" must never reach Linear');
 const post = grabFunc('async function _prodDescriptionPostImage(');
 ok(/_syncviewEfHeaders\(/.test(post) && /'Content-Type': prepared\.type/.test(post) && /body: prepared\.blob/.test(post),

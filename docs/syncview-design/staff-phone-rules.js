@@ -201,7 +201,7 @@
             const focused = liveTrigger(document.activeElement);
             if (returnTo
                 && (!focused || focused === document.body || focused === document.documentElement)
-                && (!active.length || active.some(el => el.contains(returnTo)))) returnTo.focus({ preventScroll: true });
+                && (!active.length || active.some(el => el.contains(returnTo)))) returnTo.focus({ preventScroll: true, focusVisible: window.svFocusByKey?.() });
         }
         function liveTrigger(trigger) {
             // Native pickers can repaint their trigger on opening and closing.

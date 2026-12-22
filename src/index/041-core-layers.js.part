@@ -286,6 +286,11 @@
     // Controls that preload on focus should wait for the next real visit.
     let _svReturningFocus = false;
     function svLayerReturningFocus() { return _svReturningFocus; }
+    /* Back to what opened a menu or a sheet. The outline is there for the keyboard: after a click or a tap it only
+       drew a black box around the button (22 Dec 2026). */
+    let _svFocusByKey = false;
+    document.addEventListener('keydown', () => { _svFocusByKey = true; }, true);
+    document.addEventListener('pointerdown', () => { _svFocusByKey = false; }, true);
     function _svLayerGiveFocus(layer, before) {
         if (!layer.focusOnClose) return;
         const o = _svLayerOpenerEl(layer) || (before && before.isConnected ? before : null);
@@ -295,7 +300,7 @@
         if (o.tabIndex < 0 && !o.hasAttribute('tabindex')) o.setAttribute('tabindex', '-1');
         const previous = _svReturningFocus;
         _svReturningFocus = true;
-        try { o.focus({ preventScroll: true }); } catch { try { o.focus(); } catch {} }
+        try { o.focus({ preventScroll: true, focusVisible: _svFocusByKey }); } catch { try { o.focus(); } catch {} }
         finally { _svReturningFocus = previous; }
     }
     function _svLayerCloseOne(layer, reason, at) {
@@ -425,6 +430,7 @@
     _svLayersWire();
 
     window.svLayerOpen = svLayerOpen;
+    window.svFocusByKey = () => _svFocusByKey;
     window.svFocusKeep = svFocusKeep;
     window.svLayerOverlay = svLayerOverlay;
     window.svLayerTouches = svLayerTouches;

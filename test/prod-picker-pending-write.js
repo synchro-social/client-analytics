@@ -52,10 +52,11 @@ function ok(cond, label) {
     const page = w.page();
     page.pick('status', ['d1'], 'approved');
     ok(page.toasts.length === 0, 'a change that is on its way says nothing yet');
+    const waits = page.live._prodSavesStatus('d1');
     await w.pass(2000);
     ok(page.toasts.join() === 'Status updated' && page.shown('d1').status === 'approved', 'a sent change still toasts "Status updated" and keeps the new value');
-    // Trials: the versions move with the column before the page is drawn, and are read again once the save is in.
-    ok(page.trial.join(' | ') === 'moving d1 approved at draw 0 | moved d1', 'a trial hears of the move before the draw and after the save (' + page.trial.join(' | ') + ')');
+    // Trials: the versions follow the status in this line until it is saved, and are read again then.
+    ok(waits === 'approved' && page.live._prodSavesStatus('d1') === null && page.trial.join(' | ') === 'moved d1 approved', 'a trial follows the waiting status, and hears when it is saved (' + waits + ', ' + page.trial.join(' | ') + ')');
   }
 
   // --- a real refusal still goes back, reports and records -----------------------
@@ -98,7 +99,7 @@ function ok(cond, label) {
     ok(page.shown('d1').status === 'todo', 'only the refused card goes back');
     ok(page.shown('d2').status === 'approved', 'the card that was sent keeps its new value');
     ok(page.toasts.length === 1 && /^1 of 2 updated/.test(page.toasts[0]), 'the toast says how many landed');
-    ok(page.trial.map(x => x.replace(/ at draw \d+/, '')).join(' | ') === 'moving d1,d2 approved | moving d1 back | moved d2', 'a trial takes back only the refused card (' + page.trial.join(' | ') + ')');
+    ok(page.live._prodSavesStatus('d1') === null && page.trial.join(' | ') === 'moved d2 approved', 'a trial hears nothing of the refused card (' + page.trial.join(' | ') + ')');
   }
 
   // --- what may not be changed is never sent, and the rest still is --------------
