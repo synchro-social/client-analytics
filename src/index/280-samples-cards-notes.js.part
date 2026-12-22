@@ -360,6 +360,16 @@ import {
         if (_sxrSaveInFlight[pid]) return _sxrAwaitCardSave(pid);
         const retryPost = sxrState.posts.find(p => p.id === pid);
         const _saveSlug = sxrClientSlug(sxrState.client);
+        /* Only a blank card may become a new sample. A real one that is not in the list was saved as new here, blank but
+           for the words just typed, over the sample itself (twin of _calCardGone, OPEN_REPAIRS 851). It is gone when the
+           list, as the server has it, lacks it; while that list is still being read its edits wait for it. */
+        if (!retryPost && !_sxrIsBlankId(pid)) {
+            if (sxrState.loading || sxrState.error || sxrState.fromCache) return _sxrParkEditsForClient(_saveSlug, pid);
+            delete _sxrPendingEdits[pid];
+            showToast('This sample is no longer in Samples.');
+            setTimeout(() => _sxrRenderBody({ preserveScroll: true }), 0);   // not from inside the leave of its own box
+            return;
+        }
         const retryPrincipal = _writeUiPrincipalKey();
         if (retryPost && retryPost._writeUiRetrySourceAt
             && retryPost._writeUiRetryPrincipal !== retryPrincipal) {

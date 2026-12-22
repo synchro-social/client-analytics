@@ -2587,7 +2587,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const today = wlWorkloadTodayISO(), date = wlPhone.date || today;
         const rows = (wlState.allActiveSubs || []).filter(wlPassesFilters);
         const loading = !_wlBoardHasAnyData() && (wlState.loading || wlState.planStatus === 'loading');
-        if (loading) { host.innerHTML = '<p>Loading workload…</p>'+Array.from({length:3},()=>_svLoadingSkeletonHtml('linear-search')).join(''); return; }
+        if (loading) { host.innerHTML = Array.from({length:3},()=>_svLoadingSkeletonHtml('linear-search')).join(''); return; }
         if (wlState.error && !_wlBoardHasAnyData()) { host.innerHTML = '<div class="workload-error">Could not load workload. '+wlEscape(wlState.error)+' <button type="button" data-thumb-wl-retry>Try again</button></div>'; return; }
         const overdue = new Set((wlState.overdue || []).map(s => s.id));
         const due = s => String(s.dueDate || '').slice(0,10);

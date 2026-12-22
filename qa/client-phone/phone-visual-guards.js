@@ -73,7 +73,9 @@ async function check(page) {
     });
     nodes('html.fph-on[data-fph="production"] .prod-detail-skeleton, html.fph-on[data-fph="workload"] .workload-skeleton-grid, html.sv-staff-phone .tdy-skel, html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton').forEach(node => {
       const label=getComputedStyle(node,'::before');
-      if (!/Loading/.test(label.content) || parseFloat(label.fontSize)<14) failures.push('Loading shell needs a readable loading label: '+node.className);
+      if (!['none','normal'].includes(label.content)) failures.push('Loading shell must show shapes only, no words: '+node.className);
+      if (!node.closest('[role="status"][aria-label^="Loading"]')) failures.push('Loading shell must name itself to a screen reader: '+node.className);
+      if (!node.querySelector('.sv-skeleton,.prod-skeleton')) failures.push('Loading shell must show its shapes: '+node.className);
     });
     nodes('html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-metrics').forEach(node => {
       if (getComputedStyle(node).gridTemplateColumns.split(' ').length !== 2) failures.push('Client analytics loading metrics need two columns');

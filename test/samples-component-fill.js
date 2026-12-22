@@ -199,7 +199,7 @@ function parkChecks() {
      back when that client is loaded again. */
   const h = parkHarness([{ id: 'sr_1' }]);
   h.pending.sr_1 = { name: 'typed before the switch' };
-  h.state.client = 'testclient';
+  h.state.client = 'anotherclient';
   h.park('testclient', 'sr_1');
   ok(h.pending.sr_1 === undefined,
     'the bucket leaves the pending map, so nothing can flush it under another client');
@@ -214,7 +214,6 @@ function parkChecks() {
   ok(h.seen.diagnostics.some(row => row.outcome === 'queued_edit_parked_off_client'),
     'and it is recorded for diagnostics');
 
-  h.state.client = 'anotherclient';
   ok(h.restore('testclient') === 0 && h.seen.flushed.length === 0,
     'restoring is refused while the view is on a different client, which is the whole point of parking it');
 
@@ -309,6 +308,14 @@ function parkChecks() {
   empty.park('testclient', 'sr_3');
   ok(empty.seen.notified.length === 0 && empty.parked.testclient === undefined,
     'and an empty bucket parks nothing and says nothing');
+
+  /* The same client, left and opened again during a save (OPEN_REPAIRS 858): its own list is being read and the edit
+     goes out right after it. */
+  const again = parkHarness([]);
+  again.pending.sr_1 = { name: 'typed before it was opened again' };
+  again.park('testclient', 'sr_1');
+  ok(again.parked.testclient.sr_1.edits.name === 'typed before it was opened again' && again.seen.notified.length === 0,
+    'an edit parked for the client on screen is held the same way, with nothing to tell the person');
 }
 
 /* ---- 3c. EXECUTED: the fill cannot follow the view to another client ----
