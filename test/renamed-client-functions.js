@@ -4,7 +4,8 @@
  * are told a client by name run as written:
  *   client-token-verify  a link carrying today's name opens the client their token belongs to, by id; any other pair of
  *                        name and token stays refused, and nobody else's link costs a second read;
- *   templates-save       templates are saved under the id the page sends, with today's name inside;
+ *   templates-save       templates are saved under the id the page sends, with today's name inside; a client's own link
+ *                        cannot save them under another client's name;
  *   workload-plan        a day is accepted for the card's own client by id or by today's name, and stored under the id;
  *                        another client's name is refused; the board shows a day stored under the id.
  */
@@ -29,10 +30,18 @@ function serve(name, globals) {
     console: { warn() {}, error() {}, log() {} },
     AbortController, Date, Promise, Request, Response, TextEncoder, clearTimeout, setTimeout,
   }, globals));
-  return async body => {
-    const res = await handler(new Request('https://fixture.invalid/functions/v1/' + name, { method: 'POST', body: JSON.stringify(body) }));
+  return async (body, headers = {}) => {
+    const res = await handler(new Request('https://fixture.invalid/functions/v1/' + name, { method: 'POST', headers, body: JSON.stringify(body) }));
     return { status: res.status, json: await res.json() };
   };
+}
+
+// The sign-in check the saving functions share, as written; only the staff key is made up.
+function signIn(policy) {
+  const source = fs.readFileSync(path.join(FUNCTIONS, '_shared/browser-write-auth.ts'), 'utf8').replace(/^import [\s\S]*?;$/gm, '').replace(/^export /gm, '');
+  return vm.runInNewContext(stripTypeScriptTypes(source, { mode: 'transform' }) + '\n;({ authorizeBrowserWrite, BrowserWriteAuthError, browserWriteAuthResponse, normalizeBrowserWriteClient })', Object.assign({
+    Deno: { env: { get: () => '' } }, matchingRoleForKey: key => key === 'fixture-staff-key' ? 'smm' : '', timingSafeEqual: (a, b) => a === b,
+  }, policy));
 }
 
 function verifier(clients, opts = {}) {
@@ -63,7 +72,7 @@ function verifier(clients, opts = {}) {
 }
 
 (async () => {
-  const { normalizeWriteClient } = await load('_shared/browser-write-auth-policy.mjs');
+  const policy = await load('_shared/browser-write-auth-policy.mjs'), { normalizeWriteClient } = policy;
   const { projectNativeSnapshot } = await load('workload-plan/native-snapshot.mjs');
 
   console.log('client-token-verify');
@@ -87,23 +96,42 @@ function verifier(clients, opts = {}) {
   eq((await open('Stone Studio', 'token-ada')).status, 500, 'a failed look at the list asks the client to try again, it does not call the link bad');
 
   console.log('templates-save');
-  const saved = [], asked = [];
-  const table = name => {
-    const query = {
-      select: () => query, eq: () => query, maybeSingle: async () => ({ data: null, error: null }), single: async () => ({ data: saved[saved.length - 1], error: null }),
-      upsert: row => { saved.push(row); return query; }, insert: async row => { saved.push(Object.assign({ table: name }, row)); return { error: null }; },
-    };
-    return query;
+  const PEOPLE = [RENAMED, OTHER].map(c => ({ slug: c.id, display_name: c.name, active: true, review_token: c.token }));
+  const saves = { rows: [], log: [], namesRead: 0, down: false };
+  const save = serve('templates-save', Object.assign(signIn(policy), {
+    createClient: () => ({ from: table => {
+      let columns = '', slug = '';
+      const query = {
+        select: text => { columns = text; return query; }, eq: (_column, value) => { slug = value; return query; },
+        maybeSingle: async () => {
+          if (table === 'templates') return { data: null, error: null };
+          if (columns === 'display_name') { saves.namesRead++; if (saves.down) return { data: null, error: new Error('fixture') }; }
+          return { data: PEOPLE.find(row => row.slug === slug) || null, error: null };
+        },
+        upsert: row => { saves.rows.push([row.client_slug, row.data]); return { select: () => ({ single: async () => ({ data: row, error: null }) }) }; },
+        insert: async row => { saves.log.push([row.client_slug, row.actor]); return { error: null }; },
+        then: (done, failed) => Promise.resolve({ data: PEOPLE, error: null }).then(done, failed),
+      };
+      return query;
+    } }),
+  }));
+  const STAFF = { 'x-syncview-key': 'fixture-staff-key' }, link = token => ({ 'x-syncview-client-token': token });
+  // What came of one save: the answer, what was stored (id and name), and how often the client's name was looked up.
+  const saving = async (headers, clientName, clientSlug, patch = { reels_preferences: 'x' }) => {
+    Object.assign(saves, { rows: [], log: [], namesRead: 0 });
+    const { status, json } = await save({ clientName, clientSlug, patch }, headers);
+    return [json.error || status, saves.rows.map(([id, data]) => id + ' as ' + data.client_name), saves.namesRead];
   };
-  const save = serve('templates-save', {
-    createClient: () => ({ from: table }), normalizeBrowserWriteClient: normalizeWriteClient, browserWriteAuthResponse: () => null,
-    authorizeBrowserWrite: async (_db, _req, client) => { asked.push(client); return { kind: 'staff', actor: 'Fixture', role: 'smm', source: 'fixture' }; },
-  });
-  await save({ clientName: 'Stone Studio', clientSlug: 'adastone', patch: { reels_preferences: 'x', client_slug: 'beafield' } });
-  eq([asked, saved.map(row => row.client_slug), saved[0].data], [['adastone'], ['adastone', 'adastone'], { client_name: 'Stone Studio', reels_preferences: 'x' }], 'checked, saved and logged under the id, with today\'s name inside');
-  asked.length = 0;
-  await save({ clientName: 'Bea Field', patch: {} });
-  eq(asked, ['beafield'], 'a page from before this change, which sends only the name, still saves');
+  eq(await saving(STAFF, 'Stone Studio', 'adastone', { reels_preferences: 'x', client_slug: 'beafield', client_name: 'Bea Field' }), [200, ['adastone as Stone Studio'], 0], 'staff: saved under the id, with today\'s name');
+  eq([saves.rows[0][1], saves.log], [{ client_name: 'Stone Studio', reels_preferences: 'x' }, [['adastone', 'staff:smm']]], 'the fields sent cannot change whose row it is, and it is logged under the id');
+  eq(await saving(STAFF, 'Bea Field'), [200, ['beafield as Bea Field'], 0], 'a page from before this change, which sends only the name, still saves');
+  eq(await saving(link('token-ada'), 'Stone Studio', 'adastone'), [200, ['adastone as Stone Studio'], 1], 'the renamed client\'s own link saves under their id, with today\'s name');
+  eq(await saving(link('token-ada'), 'Ada Stone', 'adastone'), [200, ['adastone as Ada Stone'], 0], 'so does one from before the rename');
+  eq(await saving(link('token-bea'), 'Bea Field', 'beafield'), [200, ['beafield as Bea Field'], 0], 'nothing changes for a client who was never renamed');
+  eq([await saving(link('token-bea'), 'Stone Studio', 'beafield'), await saving(link('token-ada'), 'Bea Field', 'adastone')], Array(2).fill(['invalid_client_token', [], 1]), 'a client\'s link cannot save their row under another client\'s name: refused, nothing stored');
+  eq([await saving(link('token-bea'), 'Stone Studio', 'adastone'), await saving(link('token-bea'), 'Stone Studio')], Array(2).fill(['invalid_client_token', [], 0]), 'nor another client\'s row');
+  saves.down = true;
+  eq(await saving(link('token-ada'), 'Stone Studio', 'adastone'), ['authorization_unavailable', [], 1], 'when the name cannot be looked up nothing is stored, and the page is told to try again');
 
   console.log('workload-plan');
   let target = null; const writes = [];

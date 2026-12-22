@@ -503,6 +503,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
 
     /* Deep-link focus request (set by the router on #sample-reviews/<slug>/<id>). */
     let _sxrFocusRequest = null;
+    let _sxrAskedForIds = false;   // see the end of mountSxrView
 
     function renderSxrView() {
         return `<div class="cal-view" id="sxrView">${_sxrLoaderHtml()}</div>`;
@@ -561,9 +562,13 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (!sxrState.client || _sxrHash.indexOf('sample-reviews/' + encodeURIComponent(sxrClientSlug(sxrState.client)) + '/') !== 0) _sxrSyncUrlCard(null);
         if (sxrState.client) loadSxrCards();
         else _sxrRenderBody();
-        // Opened directly, this page never reads the client list. A browser that
-        // has not seen the clients' ids yet reads it once, for renamed clients.
-        if (!wlClientIdsKnown()) fetchEssentials().catch(() => {});
+        // Opened at its own address, this page starts without the client list
+        // (260). A browser that has not seen the clients' ids yet asks for it
+        // here, for renamed clients, and asks again only if that read failed.
+        if (!_sxrAskedForIds && !wlClientIdsKnown()) {
+            _sxrAskedForIds = true;
+            fetchEssentials().catch(() => { _sxrAskedForIds = false; });
+        }
     }
 
     /* Card deep links (#sample-reviews/<slug>/<card>): open that client as a

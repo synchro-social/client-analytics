@@ -43,7 +43,7 @@ const ONLY = { calendar: ['p_ada_1', 'p_ada_2'], 'sample-reviews': ['s_ada_1', '
 async function visitor(browser, base, opt = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  const world = { listDelay: 0, listDown: false, listServed: 0, reads: [], sent: {}, errors: [] };
+  const world = { listDelay: 0, listDown: false, listPlain: false, listServed: 0, reads: [], sent: {}, errors: [] };
   await context.route(url => !url.toString().startsWith(base), async route => {
     const r = route.request(); const u = new URL(r.url()); const p = u.pathname;
     const json = (body, status) => route.fulfill({ status: status || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
@@ -67,9 +67,10 @@ async function visitor(browser, base, opt = {}) {
       if (world.listDown) return json({ ok: false }, 503);
       world.listServed++;
       const at = new Date().toISOString();
-      return json({ ok: true, scope: 'overview', latest_metrics_date: today, receipts: { metrics: { created_at: at }, client_profiles: { created_at: at } },
+      // listPlain: names only, and no word on how old the numbers are, so the page does not keep the answer.
+      return json({ ok: true, scope: 'overview', latest_metrics_date: today, receipts: world.listPlain ? {} : { metrics: { created_at: at }, client_profiles: { created_at: at } },
         data: { metrics: { columns: ['client_name', 'date', 'ig_followers'], rows: [[ADA.name, today, '100'], [BEA.name, today, '200']] },
-          client_profiles: [ADA, BEA].map(c => ({ slug: c.id, display_name: c.name, social_media_manager: '' })) } });
+          client_profiles: [ADA, BEA].map(c => ({ slug: world.listPlain ? undefined : c.id, display_name: c.name, social_media_manager: '' })) } });
     }
     if (fn === 'production-write') return json({ ok: false, error: 'fixture_stop' }, 500);   // what was asked is all that counts here
     if (fn === 'client-review-link') return json({ ok: true, token: [ADA, BEA].find(c => c.id === body.client)?.token || '' });
@@ -245,6 +246,20 @@ async function visitor(browser, base, opt = {}) {
       v.world.listDown = true;
       await v.go('/calendar');
       ok(same(await v.shows(ONLY.calendar), ONLY.calendar) && !strays(v.world).length, 'the client\'s cards still show');
+      await v.context.close();
+    }
+
+    console.log('--- a client list that carries no ids ---');
+    {
+      const v = await visitor(browser, base, { memory });
+      v.world.listPlain = true;
+      await v.go('/sample-reviews');
+      for (const tab of ['calendar', 'sample-reviews', 'calendar', 'sample-reviews']) {
+        await sleep(700);
+        await v.page.evaluate(to => navTo(to), tab);
+      }
+      await sleep(700);
+      ok(v.world.listServed === 1 && !v.world.errors.length, 'Samples asks for it once, not at every visit (' + v.world.listServed + ') ' + v.world.errors.join(' | '));
       await v.context.close();
     }
 
