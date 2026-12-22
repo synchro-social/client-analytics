@@ -1145,8 +1145,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     }
 
     // Register before either router. The phone card can consume Back itself.
-    window.addEventListener('popstate', () => {
-        if (typeof _calCloseForHistory === 'function') _calCloseForHistory();
+    window.addEventListener('popstate', (e) => {
+        if (typeof _calCloseForHistory === 'function') e.svClosedBox = _calCloseForHistory();
     }, true);
     window.addEventListener('popstate',(e)=>{
         if (window.svThumbCollections?.consumeHistory(e)) return;

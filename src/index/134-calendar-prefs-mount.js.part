@@ -22,7 +22,7 @@ import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
   _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose, onCalClientChange
 } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
+import { _calFlushCardSave, _calOpenStatusMenu, _calPageGoingAway, _calStatusSlug } from './170-calendar-links-status.js';
 import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
@@ -555,20 +555,25 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     // Close the lowest affected layer, including anything it opened above
     // it, through its normal handler. In particular, Notes keeps the draft
     // and stops the player. Popups attached to body would outlive the card.
+    // True when something was open.
     function _calCloseForHistory() {
-        if (!document.getElementById('calView')) return;
+        if (!document.getElementById('calView')) return false;
         const key = svLayerKeys().find(k => [
             'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
             'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',
             'trl-import', 'trl-compare',
         ].includes(k));
+        let closed = !!key;
         if (key) svLayerClose(key, 'navigation');
-        if (document.querySelector('#thumbCompareOverlay.open')) _thumbCompareClose();
+        const close = (sel, how) => { if (document.querySelector(sel + '.open')) { closed = true; how(); } };
+        close('#thumbCompareOverlay', _thumbCompareClose);
         // The private link owns its Notes and Preview outside the staff stack.
         if (_isClientLink) {
-            if (document.querySelector('#calCommentsOverlay.open')) closeCalComments();
-            if (document.querySelector('#calPreviewOverlay.open')) closeCalPreview();
+            close('#calCommentsOverlay', closeCalComments);
+            // Either window: the card's own, or the review page for one post (188 svRsOneOn).
+            if (calState.previewId) { closed = true; closeCalPreview(); }
         }
+        return closed;
     }
     function renderCalendarView() {
         return `<div class="cal-view" id="calView">${_calLoaderHtml()}</div>`;
@@ -758,6 +763,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     function _calSuspendOnPagehide() {
         // Writers retain their existing pagehide guarantee and are flushed
         // before read/realtime ownership is revoked.
+        _calPageGoingAway(true);
         _calFlushAllPending();
         if (_isClientLink) return;
         const surface = document.getElementById('calView');
@@ -766,6 +772,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _calClearSuspendedLoadOwnership();
     }
     function _calResumeOnPageshow(event) {
+        _calPageGoingAway(false);
         if (_isClientLink) return;
         if (!event || event.persisted !== true) {
             _calRefreshOnReturn();
@@ -781,7 +788,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         loadCalendarPosts({ background: true, forceMeta: true, skipCache: true });
     }
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') _calFlushAllPending();
+        const hidden = document.visibilityState === 'hidden';
+        if (!hidden) _calPageGoingAway(false);
+        if (hidden) _calFlushAllPending();
     });
     window.addEventListener('pagehide', _calFlushScroll);
     // A one-use drawing for an immediate reload of this same Sheet (030).

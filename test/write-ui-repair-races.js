@@ -74,6 +74,7 @@ async function pendingMetadataCase(surface) {
   };
   const isCalendar = surface === 'calendar';
   const ctx = isCalendar ? {
+    _isClientLink: false,
     _calPendingEdits: { card: bucket },
     _calSaveInFlight: { card: Promise.resolve() },
     _calAwaitCardSave: async () => 'waiting',

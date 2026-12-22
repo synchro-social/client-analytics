@@ -1,0 +1,117 @@
+import { _calNormStatus } from './120-calendar-flags-write-repair.js';
+import {
+  _calFailedNewCards, _calMigratePostShape, _calPendingEdits, _calSaveInFlight, calClientSlug, calState
+} from './130-calendar-model-cache.js';
+import { _svDraftNorm } from './131-core-html.js';
+import { _calMintId } from './132-calendar-dates-ids.js';
+import { _calIsBlankId } from './160-calendar-organize-ui.js';
+import {
+  CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientOwnNew, _calClientResendLater, _calClientUnsent, _calFlushCardSave,
+  _calForgetUnsent, _calFreshRow, _calRepaintWhenFree
+} from './170-calendar-links-status.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* A POST THE CLIENT SUGGESTS (the Sheet's "Suggest a post"), UNTIL THE SERVER HAS IT.
+       What they write on it is kept in this browser from the first letter, with the id the post is saved under. When a save
+       does not arrive (no connection, a busy server, a tab closed too early) the post goes again by itself, like a client's
+       caption (170): when the connection comes back, on the same timer, and on the next visit, where it comes back on the
+       Sheet. The server is asked for that id first, so a post is never made twice, one your team archived stays archived,
+       and words your team wrote since stay. A field leaves this copy once the server has it, the copy with its last field. */
+    const CAL_NEW_POSTS_KEY = 'sv-client-new-posts-v1';
+    const CAL_NEW_POSTS_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+    const CAL_NEW_POST_FIELDS = ['name', 'caption', 'cta', 'scheduled_date'];
+    const _calNewPostIds = Object.create(null);   // a card on screen that has no id yet -> the id it is saved under
+    const _calNewPostsAsked = new Set();          // being looked up on the server now
+    let _calNewPostsHere = null;                  // the list, when the browser refuses to store it
+    // The list: { id, slug, at, made: the server has the post, v: words it does not have yet, sent: what went out last }.
+    function _calNewPostsRead() {
+        let rows = _calNewPostsHere;
+        try { if (!rows) rows = JSON.parse(localStorage.getItem(CAL_NEW_POSTS_KEY) || '[]'); } catch (e) {}
+        return (Array.isArray(rows) ? rows : []).filter(r => r && r.id && r.v && r.sent && Date.now() - r.at < CAL_NEW_POSTS_KEPT_MS);
+    }
+    function _calNewPostsWrite(rows) {
+        _calNewPostsHere = null;
+        try {
+            if (rows.length) localStorage.setItem(CAL_NEW_POSTS_KEY, JSON.stringify(rows));
+            else localStorage.removeItem(CAL_NEW_POSTS_KEY);
+        } catch (e) { _calNewPostsHere = rows; }
+    }
+    function _calNewPostId(pid) { return _calNewPostIds[pid] || (_calNewPostIds[pid] = _calMintId()); }
+    function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made); }
+    // Typed on a suggested post. One the client emptied again before it was ever saved is no post.
+    function _calNewPostKeep(pid, field, value) {
+        const blank = _calIsBlankId(pid);
+        if (!_isClientLink || !CAL_NEW_POST_FIELDS.includes(field) || !(blank || _calClientOwnNew.has(pid))) return;
+        const id = blank ? _calNewPostId(pid) : pid, rows = _calNewPostsRead();
+        let row = rows.find(r => r.id === id);
+        if (!row) rows.push(row = { id, slug: calClientSlug(calState.client), made: !blank, v: {}, sent: {} });
+        row.at = Date.now();
+        row.v[field] = value;
+        _calNewPostsWrite(row.made || Object.values(row.v).some(v => String(v).trim()) ? rows : rows.filter(r => r !== row));
+    }
+    // A save of it leaves now (`landed` false), or the server has these words (true).
+    function _calNewPostSaved(id, edits, landed) {
+        const rows = _calNewPostsRead(), row = rows.find(r => r.id === id);
+        if (!row) return;
+        if (landed) row.made = true;
+        for (const f of CAL_NEW_POST_FIELDS) {
+            if (!(f in edits)) continue;
+            if (!landed) row.sent[f] = edits[f];
+            else if (f in row.v && _svDraftNorm(row.v[f]) === _svDraftNorm(edits[f])) delete row.v[f];
+        }
+        _calNewPostsWrite(rows.filter(r => r !== row || Object.keys(r.v).length));
+    }
+    // Send what is kept. `pid`: the client pressed that card's button. True when something is on its way.
+    function _calNewPostsResume(pid) {
+        const slug = calClientSlug(calState.client), open = Object.values(_calNewPostIds).filter(id => !_calClientOwnNew.has(id));
+        let going = false;
+        for (const row of _calNewPostsRead()) {
+            const { id } = row, mine = _calClientOwnNew.has(id), failed = _calClientUnsent(id);
+            // Still being written on this page, already on its way, or refused by the server: then only the client asks again.
+            if (row.slug !== slug || open.includes(id) || _calNewPostsAsked.has(id) || _calSaveInFlight[id] || _calPendingEdits[id]
+                || (pid ? pid !== id : failed && !failed.network)) continue;
+            // Another tab of this browser may still be writing it.
+            if (!mine && Date.now() - row.at < CAL_CLIENT_DRAFT_REST_MS) _calClientResendLater();
+            else _calNewPostSend(id, slug);
+            going = true;
+        }
+        return going;
+    }
+    async function _calNewPostSend(id, slug) {
+        _calNewPostsAsked.add(id);
+        const read = await _calFreshRow(slug, id, '*');
+        _calNewPostsAsked.delete(id);
+        const row = _calNewPostsRead().find(r => r.id === id);
+        if (!row || calClientSlug(calState.client) !== slug || _calSaveInFlight[id] || _calPendingEdits[id]) return;
+        if (!read) { _calClientResendLater(); return; }
+        const stored = read.row, at = calState.posts.findIndex(p => p.id === id), edits = {};
+        if (stored && _calNormStatus(stored.status) === 'Archived') {
+            if (at >= 0) calState.posts.splice(at, 1);
+            _calFailedNewCards.delete(id);
+            _calNewPostsWrite(_calNewPostsRead().filter(r => r.id !== id));
+            _calRepaintWhenFree();
+            return;
+        }
+        let late = '';
+        for (const f of Object.keys(row.v)) {
+            const theirs = _svDraftNorm(stored?.[f]);
+            if (stored && theirs === _svDraftNorm(row.v[f])) continue;
+            if (!theirs || theirs === _svDraftNorm(row.sent[f])) edits[f] = row.v[f];
+            else if (f === 'caption') late = row.v[f];   // your team wrote one since: theirs stays, these words go as a note
+        }
+        _calClientOwnNew.add(id);
+        _calForgetUnsent(id, id, {});
+        if (stored) {
+            _calFailedNewCards.delete(id);
+            const card = _calMigratePostShape(Object.assign({}, calState.posts[at], stored));
+            delete card._saveError;
+            if (at >= 0) calState.posts[at] = card; else calState.posts.push(card);
+            _calNewPostSaved(id, Object.fromEntries(Object.entries(row.v).filter(([f]) => !(f in edits))), true);
+            if (late) _calClientCaptionToTeam(id, late);
+        }
+        if (Object.keys(edits).length) {
+            _calPendingEdits[id] = edits;
+            _calFlushCardSave(id);   // a post the server does not have goes whole, and onto the Sheet
+        }
+        _calRepaintWhenFree();
+    }
+export { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume };

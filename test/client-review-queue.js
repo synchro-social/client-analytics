@@ -24,6 +24,8 @@ t((c190.match(/_calCrqFailed\(/g) || []).length >= 4, 'every failure path of the
 t(/_calCrqBegin\('approve', pid, 'all'/.test(c170), 'the legacy "Approve post" button is queued too');
 t(/localStorage\.setItem\(CLIENT_REVIEW_QUEUE_KEY/.test(q), 'the queue is kept in browser storage, so it survives a reload');
 t(/addEventListener\('online'/.test(q), 're-sends when the connection comes back');
+t(/addEventListener\('pagehide', _crqLeave\)/.test(q), 'sends what is left of an answer when the page goes away');
+t(/_calCrqAfterLoad\(\)/.test(read('src/index/150-calendar-hydration-import.js.part')), 'picks up what still waits as soon as the posts are read');
 
 t(/_calCrqBegin\('request', pid, comp, (keepStatus \? \{ body: rawDraft, keepStatus: true \} : )?\{ body: rawDraft \}\)/.test(c190) && /data\.actionId = String\(data\.actionId \|\| _calReviewState\.draftActionIds\[key\] \|\| _calMintCommentId\(\)\)/.test(q), 'a change request stores its action id before the first send, so a replay cannot post twice');
 t(/CLIENT_REVIEW_QUEUE_MAX_AGE_MS/.test(q) && !/failingSince/.test(q), 'the give-up rule is a per-entry maximum age from the click (behaviour: client-review-queue-behavior.js)');
@@ -32,9 +34,11 @@ t((c190.match(/_calCrqDone\(/g) || []).length >= 6, 'the superseded-but-saved pa
 // Connection failures are re-sent; server refusals are not.
 const fnSrc = q.match(/function _crqIsConnectionFailure[\s\S]*?\n    }\n/)[0];
 const isConn = new Function('navigator', fnSrc + '; return _crqIsConnectionFailure;')({ onLine: true });
-['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed', 'HTTP 503']
+['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed', 'HTTP 503', 'HTTP 429',
+    'Team authority could not be verified. (code: authority_unavailable)', 'A service did not answer. (code: client_auth_unavailable)']
     .forEach(m => t(isConn(m) === true, 'held for re-send: ' + m));
-['HTTP 403', 'This item changed while your request was waiting. Your draft is preserved.', 'forbidden (code: forbidden)']
+['HTTP 403', 'HTTP 500', 'This item changed while your request was waiting. Your draft is preserved.', 'forbidden (code: forbidden)',
+    'This browser could not keep a recovery copy of your save. (code: repair_storage_unavailable)']
     .forEach(m => t(isConn(m) === false, 'not re-sent, shown as a failure: ' + m));
 const isConnOffline = new Function('navigator', fnSrc + '; return _crqIsConnectionFailure;')({ onLine: false });
 t(isConnOffline('anything') === true, 'anything that fails while the browser is offline is held');

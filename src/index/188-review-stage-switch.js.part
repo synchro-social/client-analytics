@@ -776,8 +776,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 + 'html.sv-rs-full #svReviewStage .pocket-cal-heading-actions>button{height:38px;min-height:0;width:38px;padding:0;border-radius:99px}'
                 // Organize and the card size wear the header's own pill fill (--fill comes from the header, the same as
                 // the Review | Sheet | Month | Week pill), so they read as buttons in light mode too (session Curtain Three).
-                + 'html.sv-rs-full #svReviewStage .cal-zoom,html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger{background:var(--fill)}'
-                + 'html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:hover{background:var(--fill-hover)}'
+                + 'html.sv-rs-full #svReviewStage .cal-zoom,html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:not(.is-filtered){background:var(--fill)}'
+                + 'html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:not(.is-filtered):hover{background:var(--fill-hover)}'
                 // The Sheet on a desktop (session Curtain Three): the row of cards sits in the middle of the space under the
                 // header, both ways, when it fits; taller than that space (zoomed in) it starts at the top and the page
                 // scrolls, as before. Wider than the window it scrolls sideways with the same margin at both ends. A client

@@ -2202,6 +2202,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-sheet-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a caption or a suggested post written on the client link's Sheet survives a refresh, a dropped line, a closed tab, a busy server and the team changing the same card, on desktop and phone, and that nothing on the card jumps.",
+      "reproduce": "node test/client-sheet-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-status-row-urgent-height-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2695,6 +2703,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards, people and token), no hosted credentials and no live data. Checks the client review page's polish behind review_client_polish: Approve morphs into a spinner and then a check, faster than the old Saved mark under the same simulated server times, with no wait or progress cursor and a plain message on a refusal; a sent change request keeps its box open and empty, several sent in a row all arrive in order, and a refused one loses no words; no Sending or Saving text; a delete cross on hover or focus that asks Delete this note? with Delete and Cancel; and the page unchanged with the switch off.",
       "reproduce": "node test/review-client-polish-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "review-client-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a comment, a change request, a second change, a caption edit and the words left in a box on the client link's Review tab survive a refresh, a dropped line and a closed tab, each arriving once.",
+      "reproduce": "node test/review-client-never-lost-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

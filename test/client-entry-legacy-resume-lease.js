@@ -349,6 +349,7 @@ const ownerB = Object.freeze({
       kind: 'staff', principal: 'staff:fixture:smm', verificationEpoch
     });
     const context = {
+      _isClientLink: false,
       _writeUiLegacyResumeOwnerCurrent: owner => (
         owner === staffOwner && owner.verificationEpoch === verificationEpoch
       ),
