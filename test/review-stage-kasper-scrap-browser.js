@@ -62,6 +62,19 @@ async function runEngine(type, origin) {
       const after = await scrapOf(t.page);
       expect(after && !after.armed && /^Scrap clip$/.test(after.label), 'left alone, it disarms by itself after four seconds');
       expect(writes(t) === before && !notes(t).length, 'a press that disarmed wrote nothing');
+      for (const [where, away] of [
+        ['the title', () => inS(t.page, '.l2h h2').first().click()],
+        ['the page outside', () => t.page.mouse.click(3, 3)],
+      ]) {
+        await inS(t.page, '#scrapBtn').first().click(); await sleep(400);
+        expect((await scrapOf(t.page)).armed, where + ': armed first');
+        await away(); await sleep(300);
+        expect(!(await scrapOf(t.page)).armed && writes(t) === before && !notes(t).length, 'a click on ' + where + ' takes the first press back');
+      }
+      await inS(t.page, '#scrapBtn').first().click(); await sleep(400);
+      await inS(t.page, '#l2bar [data-chg="video"]').click(); await sleep(400);
+      expect(!(await scrapOf(t.page)).armed && await R(t.page, r => !!r.querySelector('textarea')) && !notes(t).length, 'another button pressed in between does its own job, and Scrap starts over');
+      await t.page.keyboard.press('Escape'); await sleep(400);
       await inS(t.page, '#scrapBtn').first().click(); await sleep(500);
       await inS(t.page, '#scrapBtn').first().click();
       for (let i = 0; i < 100 && !notes(t).length; i++) await sleep(100);

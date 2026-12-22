@@ -2716,6 +2716,8 @@ ${RS_CORNERS}
             R.pressing = false;
             if (R.S.menu && !e.target.closest('.split')) _rsCloseApprovalMenu();
             if (R.S.pop && !e.target.closest('.rv-pop')) _rsDismissPop(false);
+            // A click anywhere else takes the first press on Scrap clip back. On the click, not the press: the redraw would swallow it.
+            if (R.l2 && R.S.scrapArm && !e.target.closest('#scrapBtn')) _rsDismissPop(false);
             if (R.S.cmtMenu && !e.target.closest('.csplit')) _rsCmtMenu(false);
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
@@ -2747,6 +2749,7 @@ ${RS_CORNERS}
             }
             document.addEventListener('pointerdown', (e) => {
                 if (R.S && R.S.pop && !e.composedPath().some(n => n.classList && n.classList.contains('rv-pop'))) _rsDismissPop(false);
+                if (R.S && R.l2 && R.S.scrapArm && R.host && !e.composedPath().includes(R.host)) _rsDismissPop(false);
                 if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose();
                 if (R.S && R.S.cmtMenu && _rsDesktopReview() && !e.composedPath().some(n => n.id === 'cmtMenuBtn' || n.id === 'cmtBtn' || (n.id === 'sendBtn' && n.closest('.cmenu')))) _rsCmtMenu(false);
                 if (R.S && R.S.menu && _rsDesktopReview() && !e.composedPath().includes(R.host)) _rsCloseApprovalMenu();
