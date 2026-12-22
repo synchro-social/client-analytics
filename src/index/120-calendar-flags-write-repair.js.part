@@ -2175,7 +2175,9 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             'native_label_catalog_changed',
             /* Trial version card: another version became the card (or is being
                made the card) since this board loaded, so the save is refused. */
-            'trial_swap_moved'
+            'trial_swap_moved',
+            /* Somebody else signed in here while a save waited to be sent (306). */
+            'staff_changed'
         ]);
         // The local repair journal for this write does not line up.
         add('repair', [

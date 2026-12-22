@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'src/index/306-core-kasper-presses.js.part'), 'utf8')
   .replace(/^import .*$/gm, '').replace(/^export \{[\s\S]*?\};\s*$/m, '');
-const NAMES = ['_kasperBusyStart', '_kasperCardBusy', '_kasperPartSame', '_kasperPartSeen', '_kasperPressDone', '_kasperPressKeep',
+const NAMES = ['_kasperBusyStart', '_kasperCardBusy', '_kasperPartSame', '_kasperPartSeen', '_kasperPressDone', '_kasperPressKeep', '_kasperPressStays',
   '_kasperPressTake', '_kasperPressWrite', '_kasperPressesKept', '_kasperPressesLeft', '_kasperSend', '_kasperSendCard', '_kasperSending'];
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -31,7 +31,7 @@ function page(b, o = {}) {
     localStorage: b.localStorage, navigator: { locks: b.locks },
     window: Object.assign({ addEventListener: (n, f) => (heard[n] = heard[n] || new Set()).add(f), removeEventListener: (n, f) => heard[n] && heard[n].delete(f) }, o.window),
     setTimeout: (f, ms) => { const t = { f, at: clock.now + ms }; timers.push(t); return t; }, clearTimeout: t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-    _writeUiPrincipalKey: () => o.who || 'staff:1:admin', _writeUiFreeRebuildableStorage: () => { freed++; if (o.onFull) o.onFull(); },
+    _writeUiPrincipalKey: () => (o.who == null ? 'staff:1:admin' : o.who), _writeUiGatewayError: (status, code) => Object.assign(new Error(code), { status, code }), _writeUiFreeRebuildableStorage: () => { freed++; if (o.onFull) o.onFull(); },
     _writeRefusalIsNetworkFailure: e => !e.status && !e.code && e.name === 'TypeError' && e.message === 'Failed to fetch' };
   vm.createContext(context);
   vm.runInContext(SRC + '\nthis.api = { ' + NAMES.join(', ') + ' };', context);
@@ -43,6 +43,8 @@ const plain = v => JSON.parse(JSON.stringify(v));
 const press = o => Object.assign({ act: 'approve', pid: 'p1', slug: 'x', comps: ['video'] }, o);
 
 (async () => {
+  const failing = (codes, done) => { let n = 0; const send = async () => { const c = codes[Math.min(n++, codes.length - 1)]; if (c === 'ok') return done || 'ok'; throw c; }; return Object.assign(send, { count: () => n }); };
+  const E = o => Object.assign(new Error('x'), o), cut = Object.assign(new Error('Failed to fetch'), { name: 'TypeError' });
   // ---- written down, and off again
   {
     const b = browser(), a = page(b);
@@ -95,6 +97,36 @@ const press = o => Object.assign({ act: 'approve', pid: 'p1', slug: 'x', comps: 
     page(b)._kasperPressesKept();
     assert.deepEqual(Object.keys(b.store), ['other']);
   }
+  // ---- somebody else signs in while it waits: nothing goes under their name, and it stays for the one who pressed
+  {
+    const b = browser(), who = {}, a = page(b, who), send = failing([cut, 'ok']);
+    const one = a._kasperPressKeep(press());
+    const out = a._kasperSend(send).catch(e => e); await settle();
+    who.who = 'staff:2:smm'; await a.tick();
+    assert.equal((await out).code, 'staff_changed'); assert.equal(send.count(), 1);
+    assert.ok(a._kasperPressStays('p1') && !a._kasperPressStays('p2'));
+    a._kasperPressDone(one); assert.ok(!a._kasperPressStays('p1') && !a._kasperSending());
+    assert.deepEqual(plain(await a._kasperPressesLeft()), [], 'not theirs to send');
+    who.who = undefined;
+    assert.equal((await a._kasperPressesLeft()).length, 1, 'back in the same page: it is taken up');
+    // a later request of the same press, and one whose sign-in is only being checked again
+    who.who = 'staff:2:smm'; assert.equal((await a._kasperSend(send, null, 'staff:1:admin').catch(e => e)).code, 'staff_changed'); assert.equal(send.count(), 1);
+    who.who = ''; const waits = a._kasperSend(send, null, 'staff:1:admin'); await settle(); await a.tick(); assert.equal(send.count(), 1);
+    who.who = undefined; await a.tick(); assert.equal(await waits, 'ok');
+  }
+  // ---- a Scrap left by a page from before this file
+  {
+    const b = browser(), a = page(b), old = o => JSON.stringify(Object.assign({ pid: 'p9', slug: 'x', noteId: 'n9', at: a.clock.now - 5000, owner: 'staff:1:admin' }, o));
+    const key = 'syncview_kasper_scrap_pending_v1:p9';
+    b.store[key] = old();
+    assert.deepEqual(plain(await a._kasperPressesLeft()), [], 'its page may still be at it');
+    assert.deepEqual(plain(await page(b, { window: { __svAlfredBoard: true } })._kasperPressesLeft()), []);
+    b.store[key] = old({ gone: true });
+    const left = await a._kasperPressesLeft();
+    assert.deepEqual(plain(left).map(p => [p.act, p.pid, p.slug, p.noteId, p.comps]), [['scrap', 'p9', 'x', 'n9', []]]);
+    assert.ok(!(key in b.store) && a._kasperPressTake(left[0])); a._kasperPressDone(left[0]);
+    assert.equal(Object.keys(b.store).length, 0);
+  }
   // ---- a full store
   {
     const b = browser(), a = page(b, { onFull: () => b.tight(Infinity) });
@@ -128,8 +160,6 @@ const press = o => Object.assign({ act: 'approve', pid: 'p1', slug: 'x', comps: 
     assert.ok(!a._kasperPartSame(undone, 'video', Object.assign({}, post, later(1000), { asset_url: 'https://two' })), 'and never another cut');
   }
   // ---- sent again until it lands
-  const failing = (codes, done) => { let n = 0; const send = async () => { const c = codes[Math.min(n++, codes.length - 1)]; if (c === 'ok') return done || 'ok'; throw c; }; return Object.assign(send, { count: () => n }); };
-  const E = o => Object.assign(new Error('x'), o), cut = Object.assign(new Error('Failed to fetch'), { name: 'TypeError' });
   {
     const a = page(browser()), send = failing([cut, E({ network: true }), E({ calWriteHeld: true, status: 503, code: 'authority_unavailable' }), 'ok']);
     const out = a._kasperSend(send); await settle();

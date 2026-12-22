@@ -421,7 +421,7 @@ async function calendarKasperInvocationIsolationCase() {
       invocations.push(clone(repairContext));
       resolvers.push(resolve);
     }),
-    Promise, Array, window: {}, _kasperBusyStart: () => () => {}   // the count of open saves (306) is not what this is about
+    Promise, Array, window: {}, _writeUiPrincipalKey: () => 'staff:1:admin', _kasperBusyStart: () => () => {}   // the count of open saves (306) is not what this is about
   };
   vm.createContext(ctx);
   vm.runInContext(extract('_kasperPersistPost'), ctx);

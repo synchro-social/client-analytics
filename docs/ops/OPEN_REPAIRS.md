@@ -38656,6 +38656,8 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Messages, Close, Finish and Scrap are kept on trial cards too; the answers on a version have their own store (858).
 - No words while the first cards are read: grey shapes, in the list and in the middle.
 - Six small reads a press waits for had no time limit, so an answer that never came held the card's saves. They end after 20 seconds.
+- When somebody else signs in on the page while a press waits for the connection, nothing more of it is sent under their name and nothing is said to them. It stays for the one who pressed, and is judged again on their next list.
+- A Scrap that a page from before this change left (858's own store) is taken over once.
 
 - Left as it was: samples keep their own way of saving. Trial versions have theirs (858).
 - Proof: `test/kasper-press-memory.js` (the rules, with a made-up clock and store) and `test/review-stage-kasper-press-kept-browser.js` (every press cut off by a reload, a second reload, no internet, the next card at once, a part changed meanwhile, Undo and a change at once, a clock 5 minutes behind or ahead, typing while the row is drawn again). On the code before, the second fails for All, a change and unsent words. It takes the place of the two suites of 7 Dec that allowed one second try, only for Approve and "Tweaks are on Frame". Undo: revert the merge.

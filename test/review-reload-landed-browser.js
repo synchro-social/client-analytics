@@ -229,7 +229,7 @@ async function runEngine(browserType, origin) {
     // The page is leaving; then its request fails back to it and every retry is refused at once, so the save ends with
     // an error while the page is still there, as it did on WebKit's way out.
     await t.page.evaluate(() => { window.dispatchEvent(new Event('beforeunload')); window.dispatchEvent(new Event('pagehide')); });
-    Object.assign(t.state, { gatewayHang: false, writeHang: false, writeFail: 50 });
+    Object.assign(t.state, { gatewayHang: false, writeHang: false, writeRefuse: 50 });
     releaseHung(t);
     // Past the 3 s in which an entry that stopped is dropped, and past the save's own end: the note must still be there
     // for the next page (without the fix it went within 5 s, in both engines).
@@ -238,7 +238,7 @@ async function runEngine(browserType, origin) {
     const ended = await t.page.evaluate(() => { const i = _kasperState.items.find(x => x.post && x.post.id === 'rs1'); return !(i && i._saving && i._saving.video); });
     expect(ended, '4: (control) the leaving page\'s save has ended');
     expect(kept.s && kept.l, '4: the leaving page keeps its note of the save after its request failed (' + JSON.stringify(kept) + ')');
-    t.state.writeFail = 0;
+    t.state.writeRefuse = 0;
     await goKasper(t, origin);
     const rep4 = await until(async () => reloads(t).some(b => b.env && b.env.code === 'approve'), 15000);
     expect(rep4 >= 0, '4: the next page reports the reload during his approve');

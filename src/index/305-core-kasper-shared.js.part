@@ -435,6 +435,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             settledStatus: (Array.isArray(repairContext && repairContext.settledStatus) ? repairContext.settledStatus : [])
                 .filter(comp => comp === 'video' || comp === 'graphic'),
             flightOwner: repairContext && repairContext.flightOwner || null,
+            owner: repairContext && repairContext.owner || _writeUiPrincipalKey(),   // who pressed: the save can wait its turn (306)
             // The time of his press, and whether a press that has waited still applies (330 _kasperFits).
             sourceAt: repairContext && repairContext.sourceAt || '',
             answered: repairContext && repairContext.answered || null,   // what each part was at when he pressed
@@ -608,13 +609,13 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         }
         // The part statuses this write committed natively (the database copies each onto the card at once).
         const pushed = (repairContext && repairContext.pushed && typeof repairContext.pushed === 'object') ? repairContext.pushed : {};
-        const { sourceAt, fits, flightOwner } = repairContext || {};   // the background replay (flightOwner) has a schedule of its own
+        const { sourceAt, fits, flightOwner, owner } = repairContext || {};   // the background replay (flightOwner) has a schedule of its own
         const saveCard = () => {
             const send = () => _calUpsertFetch(item.slug, { client: item.slug, post: wire, comments_base_at: String(item.post._baseAt || '') });
             if (flightOwner) return send();
             // A caption or title decision goes with this save alone, so what it answers is checked here.
             const here = ['caption', 'title'].filter(c => Object.prototype.hasOwnProperty.call(wire, c + '_status'));
-            return _kasperSendCard(send, fits && here.length ? () => fits(here) : null);
+            return _kasperSendCard(send, fits && here.length ? () => fits(here) : null, owner);
         };
         /* The repair journal keeps a part's decision with the card's other edits, and its replay writes them without looking.
            So never another part's decision that is not committed yet: All sends several in one save. */
@@ -661,7 +662,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 });
                 // The card's own save asks two switches first: they are read beside this, not after it.
                 if (!flightOwner) { _calPrefetchSaveGuards(item.slug); _calCardWriteOn(item.slug).catch(() => {}); }
-                const acknowledgement = await (flightOwner ? push() : _kasperSend(push, fits && !companion ? () => fits([comp]) : null));
+                const acknowledgement = await (flightOwner ? push() : _kasperSend(push, fits && !companion ? () => fits([comp]) : null, owner));
                 _writeUiAdoptRepairAck(item.post, acknowledgement);
                 _writeUiAppendRepairRef(sourceRepairRefsForWrite, acknowledgement && acknowledgement.source_repair);
                 gatewayCommitted = gatewayCommitted || !!(acknowledgement && acknowledgement.native_committed);

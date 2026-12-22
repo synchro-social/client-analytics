@@ -6,7 +6,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
   _writeUiRefreshAuthority, _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -47,7 +47,7 @@ import {
 } from './305-core-kasper-shared.js';
 import {
   KASPER_UNDO_LANDS_MS, _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
-  _kasperPressWrite, _kasperPressesLeft, _kasperSend
+  _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperSend
 } from './306-core-kasper-presses.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
@@ -1055,6 +1055,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     function _kasperNoteSaveFailure(item, e, doing, words) {
         if (!item || !item.post) return;
         const pid = String(item.post.id);
+        if (_kasperPressStays(pid)) { item._errors = {}; _kasperRepaintCard(pid); _kasperPaintReview(); return; }   // kept for who pressed it (306)
         const c = e && e._kasperConflict;
         if (c && c.fresh) {
             // Show the card as the server holds it, so the next decision is made on the truth.
@@ -1712,7 +1713,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
         };
         try {
-            await _kasperPersistPost(item, press ? { sourceAt: press.at, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _landed(comps);
@@ -1810,7 +1811,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperPersistCache();
         _kasperPaintReview();
         try {
-            await _kasperPersistPost(item, press ? { sourceAt: press.at, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _kasperRepaintCard(pid);
@@ -1867,7 +1868,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         item._errors[comp] = null;
         _kasperRepaintCard(pid);
         try {
-            await _kasperPersistPost(item);
+            await _kasperPersistPost(item, press && { owner: press.owner });
             // Deliberately NO _calPostLinearComment — plain notes don't ping the editor.
             item._saving[comp] = false;
             _kasperPersistCache();
@@ -1894,6 +1895,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     // A press from before a refresh has no box waiting for its answer: `part` hands its words to the card's box on the review
     // page ('' = a message, about no part).
     function _kasperWordsBack(item, comp, body, part) {
+        if (_kasperPressStays(item.post.id)) return;   // another person's words (306)
         if (typeof part === 'string' && window.svReviewWordsBack) window.svReviewWordsBack(item.post.id, part, body);
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
         const typed = String(item._drafts[comp] || '').trim();
@@ -1973,14 +1975,14 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                     [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp))
                 },
                 reserveStatusIntent: keepStatus ? null : { status: item.post[comp + '_status'] }
-            }), fits && (() => fits([comp])));
+            }), fits && (() => fits([comp])), (press && press.owner) || undefined);
             nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
             _writeUiAdoptRepairAck(item.post, acknowledgement);
             const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
             await _kasperPersistPost(item, {
                 precommitted: nativeCommentCommitted,
                 refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
-                companions, answered: { [comp]: press && press.seen && press.seen[comp] ? press.seen[comp].status : prev[subKey] }
+                companions, owner: press && press.owner, answered: { [comp]: press && press.seen && press.seen[comp] ? press.seen[comp].status : prev[subKey] }
             });
             item._saving[comp] = false;
             // Persist now so a page reload before the next 30 s poll still
@@ -1995,7 +1997,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 _kasperTakeNoteOff(item, prev, newComment.id);
                 item.post.status = computeOverallStatus(item.post);
                 _kasperWordsBack(item, comp, body, press && press.resumed && comp);
-                _writeUiReportFailure('calendar', 'comment', e);
+                if (!_kasperPressStays(pid)) _writeUiReportFailure('calendar', 'comment', e);
             } else {
                 _kasperPersistCache();
                 /* THE CALENDAR COPY IS SENT AGAIN BY ITSELF (OPEN_REPAIRS 724). The native comment (and the
@@ -2144,6 +2146,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
        rejects when that failed; with `_kasperNoted` on the error the work item has the note, and the card's copy is sent
        again by itself (OPEN_REPAIRS 724). */
     async function _kasperWriteNote(item, comp, note, edits) {
+        const owner = _writeUiPrincipalKey();
         const ack = await _calPostLinearComment(_calLinearUrlFor(item.post, comp), note.body, note.author, {
             post: item.post, component: comp, comment: note, audience: 'internal',
             isTweak: note.is_tweak, round: note.round, clientSlug: item.slug, repairLane: 'kasper-calendar',
@@ -2151,7 +2154,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         });
         const noted = !!(ack && ack.native_committed), repair = ack && ack.source_repair;
         _writeUiAdoptRepairAck(item.post, ack);
-        try { await _kasperPersistPost(item, { precommitted: noted, refs: repair ? [repair] : [], companions: _writeUiRepairCompanions(repair) }); }
+        try { await _kasperPersistPost(item, { owner, precommitted: noted, refs: repair ? [repair] : [], companions: _writeUiRepairCompanions(repair) }); }
         catch (e) { if (noted && e && typeof e === 'object') e._kasperNoted = true; throw e; }
     }
     function _kasperNewNote(item, comp, id, body, isTweak, at) {
@@ -2284,7 +2287,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             else {
                 Object.assign(item.post, prev);
                 if (trial && !trialClosed) why = svTrialErrorText(e) + ' ';   // svTrialCall has reported it
-                else _writeUiReportFailure('calendar', 'comment', e);
+                else if (!_kasperPressStays(pid)) _writeUiReportFailure('calendar', 'comment', e);
             }
         }
         comps.forEach(c => { item._saving[c] = false; });
@@ -2297,7 +2300,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (scrapped) return true;
         _kasperPersistCache();
         _kasperPaintReview();
-        _kasperScrapNot(item, why + (listed ? 'It is back in your list.' : ''));
+        if (!_kasperPressStays(pid)) _kasperScrapNot(item, why + (listed ? 'It is back in your list.' : ''));
         return false;
     }
     const _kasperScrapNot = (item, why) => showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why, { duration: 12000 });
@@ -2352,7 +2355,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperState.dismissed[pid] = Date.now();
             _kasperPersistCache();
             _kasperPaintReview();
-            try { await _kasperPersistPost(item); }
+            try { await _kasperPersistPost(item, press && { owner: press.owner }); }
             catch (e) {
                 /* A refused Finish used to be swallowed: the card looked handed off on his
                    screen only. Put it back and say so (OPEN_REPAIRS 316). */
@@ -2393,7 +2396,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperPersistCache();
         _kasperRemoveItem(pid);
         // If it is refused the card comes back with an alert, not a quiet hide.
-        try { await _kasperPersistPost(item); }
+        try { await _kasperPersistPost(item, press && { owner: press.owner }); }
         catch (e) {
             item.post.kasper_closed_at = prevClosed;
             delete _kasperState.closed[pid];

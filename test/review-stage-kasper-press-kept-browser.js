@@ -125,12 +125,12 @@ const PRESSES = {
     });
 
     await run('5', 'he leaves the board while his approval waits', async t => {
-      await t.ctx.setOffline(true);
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
       await PRESSES.approve.go(t);
       await sleep(300);
       await t.page.evaluate(() => navTo('calendar'));
       await sleep(500);
-      await t.ctx.setOffline(false);
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
       expect(await until(() => PRESSES.approve.landed(t), 20000), '5: it still lands (' + words(card(t)) + ')');
     });
 
@@ -146,16 +146,34 @@ const PRESSES = {
     });
 
     await run('7', 'no internet for a few seconds', async t => {
-      await t.ctx.setOffline(true);
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
       await PRESSES['approve all'].go(t);
       await sleep(3000);
-      await t.ctx.setOffline(false);
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
       expect(await until(() => PRESSES['approve all'].landed(t), 20000), '7: it lands by itself (' + words(card(t)) + ')');
       await settled(t);
       const said = await t.page.evaluate(() => document.body.innerText + ' ' + document.getElementById('svReviewStage').shadowRoot.textContent);
       expect(!/not saved|may not be saved/i.test(said.replace(/[\s\S]*<\/style>/, '')), '7: nothing says it was not saved');
     });
 
+    for (const [name, p] of Object.entries({ 'approve all': PRESSES['approve all'], 'a change': PRESSES['a change'], 'two messages': PRESSES['two messages'] })) await run('13', name + ', somebody else signs in while it waits', async t => {
+      const signIn = id => t.page.evaluate(id => { const now = _syncviewStaffIdentityLoad(); _syncviewStaffIdentityMem = Object.assign({}, now, { member: Object.assign({}, now.member, { id }) }); }, id);
+      const me = await t.page.evaluate(() => _syncviewStaffIdentityLoad().member.id), before = JSON.stringify(card(t));
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
+      await p.go(t);
+      await sleep(1500);
+      await signIn('00000000-0000-4000-8000-0000000000ff');
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
+      await settled(t); await sleep(1500);
+      expect(JSON.stringify(card(t)) === before && !statuses(t).length, '13: ' + name + ': nothing goes under the other name');
+      const said = await t.page.evaluate(() => document.body.innerText + ' ' + document.getElementById('svReviewStage').shadowRoot.textContent);
+      expect(!/not saved|may not be saved/i.test(said.replace(/[\s\S]*<\/style>/, '')), '13: ' + name + ': and nothing is said to them');
+      await signIn(me);
+      await goKasper(t, origin);
+      expect(await until(() => p.landed(t), 20000), '13: ' + name + ': it lands once he is back');
+      await settled(t);
+      expect(p.once(t), '13: ' + name + ': once');
+    });
     await run('8', 'the part changed after he pressed', async t => {
       hold(t);
       await PRESSES.approve.go(t);
