@@ -54,14 +54,19 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     const _trvaCounted = v => v.status !== 'dropped' && !v.client_pass_at;
     // A version's own words. A client's read has none while the version is on trial (`parts` then says "on trial").
     const _trvaWords = v => Object.assign({}, v.part_words || v.parts || {});
-    /* Does this part follow Version A's, having nothing of its own (trial-reels v2.mjs inherits)? A client's read does not
-       say what a version has of its own: there a part follows when it shows what Version A shows. */
+    // The version a shared thumbnail or caption follows: Version A, or the card's own once A is dropped (v2.mjs followed).
+    function _trvaFollowed(card) {
+        const a = _trvaRow(card, 'A'), main = _trvaRow(card, card.card_letter || 'A');
+        return a && a.status !== 'dropped' ? a : main && main.status !== 'dropped' ? main : a;
+    }
+    /* Does this part follow another version's, having nothing of its own (trial-reels v2.mjs inherits)? A client's read
+       does not say what a version has of its own: there a part follows when it shows what that version shows. */
     function _trvaFollows(card, v, part) {
         if (part === 'video' || v.letter === 'A' || v.letter === card.card_letter) return false;
-        const a = _trvaRow(card, 'A');
-        if (!a) return false;
+        const of = _trvaFollowed(card);
+        if (!of) return false;
         if (v.part_words) return part === 'caption' ? !_trvaText(v.caption) && !_trvaText(v.cta) : !_trvaText(v.thumbnail_url);
-        return _trvaSees(v)[part] === _trvaSees(a)[part];
+        return _trvaSees(v)[part] === _trvaSees(of)[part];
     }
     // What the reviewer sees on each part of a version.
     function _trvaSees(v) {
@@ -73,7 +78,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
        again as the server does (trial-reels v2.mjs readShapeV2; test/trial-answers-mirror.js holds the two together). */
     function _trvaRead(card, versions) {
         const next = Object.assign({}, card, { versions });
-        const wordOf = (v, p) => _trvaWords(_trvaFollows(next, v, p) ? _trvaRow(next, 'A') : v)[p];
+        const wordOf = (v, p) => _trvaWords(_trvaFollows(next, v, p) ? _trvaFollowed(next) : v)[p];
         const read = new Map(versions.map(v => [v.letter, Object.fromEntries(TRVA_PARTS.map(p => [p, wordOf(v, p)]))]));
         next.versions = versions.map(v => {
             const life = TRVA_LIFE.includes(v.status) ? v.status : '', real = read.get(v.letter), words = Object.values(real);

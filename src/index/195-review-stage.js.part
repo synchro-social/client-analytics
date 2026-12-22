@@ -19,7 +19,7 @@ import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo } from './194-review-trial-answers.js';
-import { svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -2310,7 +2310,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 const destination = window.__svAlfredBoard ? window.__svBoardNext() : 'the client';
                 // A card that is only for trials does not go to the client (Sidney, 21 Dec 2026).
                 const trialOnly = svTrialReviewIsPartByPart(m) && m.trial.shape.trial_only === true;
-                return (m.parts.some(x => x.st === 'chg') ? 'Sent to the editors' : trialOnly ? 'Approved and ready for the trial' : 'Approved, sent to ' + destination) + ', so it has left your list. Nothing more to do here.';
+                const sent = m.parts.some(x => x.st === 'chg') ? 'Sent to the editors' : '';
+                // A version's part that is still on its way here has not gone to anybody else yet.
+                if (!sent && svTrialReviewTeamLeft(m, R.mode)) return 'Approved, so it has left your list. The rest is still with your team and comes to you after.';
+                return (sent || (trialOnly ? 'Approved and ready for the trial' : 'Approved, sent to ' + destination)) + ', so it has left your list. Nothing more to do here.';
             }
             return 'This was answered in another window, so it has left your list. Nothing more to do here.';
         }
@@ -3757,7 +3760,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (p.st === 'wait') return { dc: '', d: tabs + same + '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part) + '</button>'
             + '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change') + '</button>' + _rsEditRowBtn(x, '') };
         // The wide layout has "Approve the rest" (the version's other parts still wait) beside the version tabs.
-        const rest = !R.l2 && p.part === 'video' && !svTrialReviewAnswered(m, R.mode)
+        const rest = !R.l2 && p.part === 'video' && p.open
             ? '<button class="b-ok" type="button" data-ok="video" aria-label="Approve the rest of ' + word + '">' + RI.check + 'Approve the rest</button>' : '';
         if (p.st === 'chg') return { dc: ' is-chg', d: tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + what + '</span>' + (p.note ? '<span class="dq" data-tip="' + _re(p.note) + '">' + _re(p.note) + '</span>' : '') + rest };
         if (p.st === 'team') return { dc: '', d: tabs + '<span class="dst">With the team: the SMM looks at ' + what + ' first</span>' };
@@ -3768,7 +3771,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsActiveD(m, x) {
         const S = R.S, n = _rsLname(x.key);
         let d;
-        const saving = _rsSaving(m, x.key);
+        // On a trial card's own rules only the note of a change is saved on the card itself. It must not hold the buttons
+        // of the next version, nor say "Change asked" on it: that answer was another version's.
+        const saving = _rsSaving(m, x.key) && !(R.mode !== 'client' && svTrialReviewIsPartByPart(m));
         const ck = m.id + '|' + x.key, tk = S.trOk, busy = S.editing === x.key || _rsWriting(x);
         // A part of the version on screen, approved this moment (_rsTrialPressed).
         if (tk && !busy && tk.id === m.id && tk.key === x.key && m.trial && tk.letter === svTrialReviewLetter(m, R.mode) && Date.now() - tk.at < RS_CP_CHECK_MS) return { d: _rsCpMorph(x, tk.at), dc: ' cp-checking', saving: false };

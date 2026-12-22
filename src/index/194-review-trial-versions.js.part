@@ -614,6 +614,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
          shared  every version that shows it, when more than one does
          st      this reviewer: wait, ok, chg, or team (it has not come to them yet); '' on a version the client passed on
          whole   the version itself is approved, all of it
+         open    something on the version still waits for this reviewer
          note    what was asked, for chg */
     function svTrialReviewPartOf(m, mode, comp, letter) {
         if (!_trvV2(m) || !['video', 'graphic', 'thumbnail', 'caption'].includes(comp)) return null;
@@ -624,7 +625,11 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const shared = vs.filter(x => _trvLive(x) && _trvPartOwner(m, x, part) === of).map(x => x.letter);
         const re = new RegExp('^(?:Video|Version) ' + of.letter + (part === 'video' ? '' : ', ' + part) + ':\\s*');
         const last = st === 'chg' ? (m.thread || []).filter(t => t.change && re.test(t.text)).slice(-1)[0] : null;
-        return { letter: v.letter, of: of.letter, part, st, whole: a === 'ok', shared: shared.length > 1 ? shared : [], note: last ? last.text.replace(re, '') : '' };
+        return { letter: v.letter, of: of.letter, part, st, whole: a === 'ok', open: a === 'wait', shared: shared.length > 1 ? shared : [], note: last ? last.text.replace(re, '') : '' };
+    }
+    // Is a part of a version still with the team, on its way to this reviewer (`mode`)? False on every other card.
+    function svTrialReviewTeamLeft(m, mode) {
+        return !!_trvV2(m) && m.trial.versions.some(v => _trvLive(v) && ['video', 'graphic', 'caption'].some(c => (svTrialReviewPartOf(m, mode, c, v.letter) || {}).st === 'team'));
     }
     // The version whose thumbnail or caption this one shows: its own, Version A's, or the card's once Version A is gone.
     function _trvPartOwner(m, v, part) {
@@ -712,8 +717,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     // Finish reviewing counts versions in place of the video (plan section 5): null for today's count.
     function svTrialReviewCount(m, mode) {
         if (!m || !m.trial || m.trial.winner || m.trial.versions.length < 2) return null;
-        const stage = _trvStage(mode), vs = m.trial.versions;
-        return { done: vs.filter(v => _trvAnswer(v, stage) !== 'wait').length, total: vs.length };
+        // A version that is still with the team has not been reviewed by this person, so the team's own count leaves it open.
+        const stage = _trvStage(mode), vs = m.trial.versions, open = mode === 'client' ? ['wait'] : ['wait', 'team'];
+        return { done: vs.filter(v => !open.includes(_trvAnswer(v, stage))).length, total: vs.length };
     }
     // One step to the version before (-1) or after (1). False at either end, so the arrow keys can move on to the next part.
     function svTrialReviewStep(m, mode, d) {
@@ -1360,5 +1366,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };
