@@ -8,9 +8,9 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
-import { brainFolder, changeFileNames, findClient, gh } from "./clientinfo.ts";
+import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -36,13 +36,12 @@ async function readPendingProfile(folder: string, file: string = PROFILE_FILE): 
       since = list[0]?.commit?.committer?.date || "";
       if (!(Date.parse(since) > 0)) return null;
     }
-    const day = (since || "1970-01-01").slice(0, 10);
     const listed = await changeFileNames(folder, ref);
     if (!listed) return null;
-    const names = listed.filter((n) => n.slice(0, 10) >= day);
-    const files = await Promise.all(names.slice(file === OLDER_FILE ? -40 : -10).map(async (n) => {
-      const r = await gh(`contents/inputs/syncview-changes/${n}?ref=${ref}`, true);
-      return { text: r.ok ? await r.text() : "" };
+    // One that cannot be read is tried once more: a missed newest save would bring an older look back.
+    const files = await Promise.all(pendingChangeNames(listed, since).map(async (n: string) => {
+      const text = await changeText(n, ref).catch(() => changeText(n, ref)).catch(() => "");
+      return { text };
     }));
     return pickPendingProfile(files, since, folder, file);
   } catch (_e) {
