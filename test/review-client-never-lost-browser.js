@@ -14,6 +14,7 @@
  *   refused  a refused approval on one part never makes the next part's approval, which is saved, read as "Not saved";
  *   finish   "Finish reviewing" with words still in the box asks first: they are sent, or left out on purpose;
  *   hidden   the page only hidden (all a phone tells before it stops one): the change still waiting its turn goes now;
+ *   switch   another app opened while an approved caption is being read against the team's: a newer one is not approved unseen;
  *   words    Cancel or Escape in the caption editor offers the typed words back ("Edit discarded", Undo); a change box
  *            closed with Cancel still holds its words when it is opened again;
  *   place    a refresh opens on the post and the part the client was on;
@@ -207,6 +208,20 @@ async function change(t, part, words) {
       await t.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
       expect(await until(() => times(t, 'caption_tweaks', 'And no hashtags.') === 1, 5000), 'hidden: it goes as soon as the page is hidden');
       expect(/And no hashtags\./.test(await text(t)), 'hidden: and stays in the conversation');
+    });
+
+    await part('switch', async t => {
+      const hide = to => t.page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, to);
+      await goStep(t, 'caption');
+      const was = card(t).caption_status;
+      card(t).caption = 'The wording the team wrote a second ago.';
+      t.state.postsDelay = 900;
+      await inS(t.page, '#dec [data-ok]').click();
+      await sleep(150); await hide('hidden'); await sleep(1600);
+      expect(card(t).caption === 'The wording the team wrote a second ago.' && card(t).caption_status === was,
+        'switch: another app opened while the caption is being checked: the team\'s new wording is neither replaced nor approved unseen');
+      t.state.postsDelay = 0; await hide('visible');
+      expect(await until(async () => /The wording the team wrote a second ago\./.test(await text(t)), 8000), 'switch: back on the page, the team\'s wording is there to read');
     });
 
     await part('words', async t => {

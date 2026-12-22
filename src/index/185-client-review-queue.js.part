@@ -62,12 +62,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const CLIENT_REVIEW_QUEUE_KEY = 'sv-client-review-queue-v1';
     const CLIENT_REVIEW_QUEUE_RETRY_MS = [3000, 6000, 12000, 24000, 45000, 60000];
     const CLIENT_REVIEW_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    // An answer kept before 22 Dec 2026 does not say what the person saw, so it is held as long as it was then.
+    const CLIENT_REVIEW_QUEUE_UNSEEN_AGE_MS = 30 * 60 * 1000;
     // What each part shows besides its status: an approval is for this and for nothing newer.
     const CLIENT_REVIEW_QUEUE_SHOWS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption'], title: ['youtube_title'] };
     // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
-    // review page whose approval is being pressed. memory: the queue itself, when the browser keeps nothing for this site.
+    // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
+    // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), edits: new Map() };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map() };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -113,7 +116,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const on = entry.on || entry.comp;
         return on === 'all' ? ['video', 'graphic', 'caption'] : [on];
     }
-    function _crqExpired(entry) { return !entry || !(Date.now() - Number(entry.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS); }
+    function _crqExpired(entry) {
+        return !entry || !(Date.now() - Number(entry.at || 0)
+            < (entry.seen || entry.kind === 'words' ? CLIENT_REVIEW_QUEUE_MAX_AGE_MS : CLIENT_REVIEW_QUEUE_UNSEEN_AGE_MS));
+    }
     function _crqPost(entry) { return (calState.posts || []).find(p => p.id === entry.pid); }
     function _crqSaving(entry, on) {
         _crqComps(entry).concat(entry.comp).forEach(c => { _calReviewState.saving[entry.pid + '|' + c] = on; });
@@ -180,7 +186,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _crqTellExpired(entry) {
         if (_crqApprovalSourcePending(entry)) { _crqTellSavedSyncing(); return; }
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
-            'We could not reach SyncView for a week after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
+            'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
     function _crqTellChanged(entry) {
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
@@ -197,15 +203,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     /* The part as the person saw it when they pressed. The time of its status is left out for a part this page has moved
        itself: its copy still holds the time from before that. */
-    function _crqSeen(kind, pid, comp, was, prev) {
+    function _crqSeen(pid, comp, was, prev) {
         const seen = {}, post = Object.assign({}, (calState.posts || []).find(p => p.id === pid), prev);
         _crqComps({ comp }).forEach(c => {
             seen[c + '_status'] = c in was ? was[c] : post[c + '_status'];
             if (!_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
-            if (kind === 'approve') CLIENT_REVIEW_QUEUE_SHOWS[c].forEach(k => { seen[k] = post[k]; });
+            CLIENT_REVIEW_QUEUE_SHOWS[c].forEach(k => { seen[k] = post[k]; });
         });
         return seen;
     }
+    // True while the part still shows what the person answered, whatever its status is by now.
+    const _crqShowsSame = (entry, row) => Object.keys(entry.seen || {}).every(k => /_status(_at)?$/.test(k)
+        || _crqText(entry.seen[k]) === _crqText(row[k]) || (k === 'caption' && _crqHasEdit(entry, row)));
     const _crqText = v => String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim();
     // True while `row` still is what the person saw, or already holds the caption they wrote.
     function _crqUnmoved(entry, row) {
@@ -267,10 +276,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const diag = String(replay && prior && prior.diag || _writeRefusalNewId());
         _writeRefusalStageAttempt(pid, diag);
         const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
-            seen: replay && prior ? prior.seen : _crqSeen(kind, pid, comp, data.serverStatus || {}, data.prev) }, data);
+            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
         _crqPut(entry);
         _crqRun.inflight.add(key);
         _crqRun.left.delete(diag);
+        // An approval with the caption in it is read against the team's caption first (170 _calClientCaptionRead).
+        if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
         _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
         if (!(typeof svRsCalOn === 'function' && svRsCalOn())) _crqSending();
@@ -283,6 +294,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!_crqActive()) return false;
         return !!_crqGet(pid, comp) && !_crqRun.inflight.has(pid + '|' + comp);
     }
+    // 170 has read the card's caption as the server holds it: what the client answered may go now, also from a closing page.
+    function _calCrqChecked(pid, checked) { _crqRun.checking[checked ? 'delete' : 'add'](pid); }
     // True for a part answered from this browser: its save landing is not news from another window or the team.
     function _calCrqOwn(pid, comp) { return _crqRun.own.has(pid + '|' + comp); }
     // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
@@ -500,8 +513,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 }
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) { again = true; continue; }
                 const post = _crqPost(entry);
+                const key = entry.pid + '|' + entry.comp;
+                _crqRun.checking.add(key);
                 const sent = !post ? await _crqGone(entry)
                     : entry.kind === 'approve' ? await _crqResendApprove(entry, post) : await _crqResendRequest(entry, post);
+                _crqRun.checking.delete(key);
                 if (sent === 'wait') again = true;
             }
         } finally {
@@ -524,6 +540,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const comps = _crqComps(entry);
         // The client's own new caption goes first: the approval is for those words.
         const own = !entry.note && comps.includes('caption') && _svDraftRead('cal', _crqSlug(), entry.pid, 'caption');
+        if (own && own.meta.conflict) {
+            // Their own wording and the team's both wait on the Sheet for a choice: nobody can say which one was approved.
+            _crqDrop(entry.pid, entry.comp);
+            _crqUnapply(entry, null);
+            _crqTell('Your approval was not saved', 'Your team changed this caption while you were writing. Please pick a version on the Sheet, then approve it.');
+            return 'changed';
+        }
         if (_calSaveInFlight[entry.pid] || (own && !own.meta.aside)) return 'wait';
         const target = entry.edits || {};
         let row;
@@ -535,7 +558,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 && (!entry.note || _crqHasEdit(entry, row))) {
                 // Already on the server: its answer was lost, or the page was closed on it. Then only the sign-off time can be
                 // missing, or still be the one of an earlier round.
-                const stamps = comps.map(c => 'client_' + c + '_approved_at')
+                const stamps = !_crqShowsSame(entry, row) ? [] : comps.map(c => 'client_' + c + '_approved_at')
                     .filter(k => target[k] && row[k] !== target[k] && !(Date.parse(row[k]) >= Date.parse(target[k])));
                 if (stamps.length) {
                     await _crqPatch(entry.pid, Object.fromEntries(stamps.map(k => [k, target[k]])))
@@ -557,6 +580,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             else _crqTellGone(entry);
             return 'changed';
         }
+        _crqRun.checking.delete(key);
         _crqSending();
         if (entry.diag) _writeRefusalStageAttempt(entry.pid, entry.diag);
         if (entry.note) _calNoteEditBase(entry.pid, 'caption', row.caption);
@@ -627,6 +651,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (entry.actionId) _calReviewState.draftActionIds[key] = entry.actionId;
         _crqSending();
         // Its own completion calls _calCrqDone / _calCrqFailed / _calCrqResolve.
+        _crqRun.checking.delete(sending);
         _crqRun.replaying.add(key);
         try { _calReviewRequestTweak(entry.pid, comp, entry.keepStatus ? { keepStatus: true } : undefined); }
         finally { _crqRun.replaying.delete(key); }
@@ -685,7 +710,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     /* The page is going away with an answer half sent. What is left of it goes out at once, with the same request ids, so
        the server takes a repeat of anything already on its way as the same request. A linked part's status only ever goes
-       through its work item, as always; the sign-off time that comes after it is added on the next visit. */
+       through its work item, as always; the sign-off time that comes after it is added on the next visit.
+       Only what the person has just pressed, or what has been read against the server since: an answer still being checked
+       (`checking`) could land on something the team has moved on, so it stays here and is checked on the next visit. */
     function _crqLeave() {
         if (!_crqActive()) return;
         // The review page (195) hands over the changes still waiting their turn. It loads after 260, whose own pagehide
@@ -694,7 +721,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         _crqMine().forEach(entry => {
             const post = _crqPost(entry);
-            if (!post || entry.kind === 'words' || !_crqRun.inflight.has(entry.pid + '|' + entry.comp) || _crqRun.left.has(entry.diag)) return;
+            const key = entry.pid + '|' + entry.comp;
+            if (!post || entry.kind === 'words' || !_crqRun.inflight.has(key) || _crqRun.left.has(entry.diag)) return;
+            if (_crqRun.checking.has(key) || (entry.kind === 'approve' && _crqComps(entry).includes('caption') && _crqRun.checking.has(entry.pid))) return;
             _crqRun.left.add(entry.diag);
             const sends = [], status = entry.kind === 'approve' ? 'Approved' : 'Tweaks Needed';
             if (entry.kind === 'request') sends.push(_crqPostWords(entry, post));
@@ -741,6 +770,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords
 };

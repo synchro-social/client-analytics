@@ -46,7 +46,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
 import {
   _calClientScrapOffered,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -3161,8 +3161,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         });
         if (!Object.keys(m).length) delete _calEditBase[pid];
     }
-    // The page is being closed, reloaded or hidden (134). A client's caption then goes out at once, and a check already
-    // under way ends, which lets its save go too.
+    // The page is being closed or reloaded (134). A caption typed on the Sheet then goes out at once, and a check already
+    // under way ends, which lets its save go too. An approval that was still being checked stays in the browser instead
+    // (185). A page that is only hidden goes on working, so everything there is checked as usual.
     const _calFreshReads = new Set();
     let _calPageGoing = false;
     function _calPageGoingAway(going) {
@@ -3206,12 +3207,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         return read && read.row;
     }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
-       and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). Not
-       asked once the page is going away, and an unanswered read holds nothing up. */
+       and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
+       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. */
     async function _calClientCaptionRead(slug, post, edits) {
         const base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
+        _calCrqChecked(post.id, false);
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption'), fresh = read && read.row;
+        if (!read) throw new Error('The server has not answered yet.');
+        _calCrqChecked(post.id, true);
         if (base) delete base.caption;
-        const fresh = _calPageGoing ? null : await _calFreshFields(slug, post.id, ['caption']);
         if (!fresh || known.includes(_calNormForCompare(fresh.caption))) return;
         (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
         delete edits.caption;
