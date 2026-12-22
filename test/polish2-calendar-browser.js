@@ -33,7 +33,7 @@ function fixtureCards() {
     video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', caption: '', cta: '', thumbnail_url: '', asset_url: '',
     video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
   }, extra || {});
-  // Twelve cards with no date: two rows of the strip above Month, so the last day of the grid starts off screen.
+  // Twelve cards with no date, in the row above Month. The last day of the grid starts off screen.
   return Array.from({ length: 12 }, (_, i) => base('pd' + i, i + 1));
 }
 const newState = () => ({ cards: fixtureCards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: [] });
@@ -234,6 +234,9 @@ async function drags(engine, name, origin) {
     await carry(t, 'pd1', other, { grip: true, refresh: true });
     expect(await drawnOn(t, 'pd1') === other && savesOf(state, 'pd1').length === before + 2,
       'a dated Week card still moves once after a refresh during pickup');
+    await carry(t, 'pd11', other);
+    expect(await drawnOn(t, 'pd11') === other && savesOf(state, 'pd11').length === 1 && await t.page.evaluate(() => document.querySelector('.cal-unscheduled-list').scrollLeft > 0),
+      'a card from the far end of the Unscheduled row lands on a day with one save, and the row stays where it was scrolled');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
   } finally { await browser.close(); }

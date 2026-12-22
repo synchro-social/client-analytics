@@ -214,6 +214,8 @@ async function runReviewTweakCase({
     _sxrNoLinearPush: new Set(),
     _sxrLinearPushChain: Object.create(null),
     _isClientLink: false,
+    sxrClientSlug: v => String(v || ''), _writeUiOnlineFirst: async () => {}, _sxrParkRequestIfAway: () => false,
+    _sxrSaveInFlight: Object.create(null),
     SXR_REVIEW_COMPONENTS: ['video', 'graphic'],
     _sxrCommentRole: () => 'smm',
     _sxrCommentsFor: row => row.video_comments || [],
@@ -384,6 +386,8 @@ async function runKasperTweakCase({ gateway, saveOk }) {
   const item = { slug: 'fixtureclient', post };
   const context = {
     _isClientLink: false,
+    sxrClientSlug: v => String(v || ''), _writeUiOnlineFirst: async () => {}, _sxrParkRequestIfAway: () => false,
+    _sxrSaveInFlight: Object.create(null),
     _sxrKasperState: { saving: {}, errors: {}, drafts: {} },
     _kasperState: { sxrRepairs: [] },
     _sxrLinearPushChain: Object.create(null),

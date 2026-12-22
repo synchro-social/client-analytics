@@ -2392,6 +2392,7 @@ import {
                     issue: url, nativeId,
                     sourceEditedAt: meta && meta.comment && (meta.comment.updated_at || meta.comment.created_at || meta.comment.editedAt || meta.comment.createdAt),
                     requestId: _writeUiIntentId('calendar', 'comment', [nativeCommentId]),
+                    waitOnline: (meta && meta.waitOnline) || false,
                     comment: {
                         body: txt,
                         native_comment_id: nativeCommentId,

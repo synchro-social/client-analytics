@@ -143,6 +143,7 @@ while ((m = re.exec(code))) {
    with the reason, so a NEW writer is a failure until somebody classifies it
    rather than being silently absorbed. */
 const EXEMPT = {
+  _calRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _calClientApprove: "writes 'Approved' to every component -- an outcome, never a review request",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",
   _calYtTitleRemove: "clears title_status to '' when the YouTube title is taken off the card; clearing is not sending",
@@ -255,6 +256,7 @@ while ((sm = sre.exec(code))) {
 }
 const SXR_WRITERS = ['_sxrStatusPick', '_sxrSetAllStatus', '_sxrApplyAutoStatus', '_sxrReviewApplyApprove'];
 const SXR_EXEMPT = {
+  _sxrRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _sxrReviewRequestTweak: "writes 'Tweaks Needed', a rejection",
   _sxrFlushCardSave: 'the transport — it sends edits the writers above already staged and gated',
 };

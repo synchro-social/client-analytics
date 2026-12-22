@@ -68,6 +68,7 @@ const sandbox = {
   _calStatusSlug: s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
   COMP_LABELS: { video: 'VIDEO', graphic: 'THUMBNAIL', caption: 'CAPTION' },
   _calCompStatusLabel: (p, c, cs) => cs,
+  _calClientAsked: p => p,
   _calEsc: v => String(v),
   _calEscAttr: v => String(v),
   svTrialOut: () => false,   // no trial on these cards (189)
@@ -167,7 +168,8 @@ for (const finished of ['Approved', 'Scheduled', 'Posted']) {
 
 // LOCKSTEP: the four render paths must all route through this one helper, or an
 // in-place update silently reverts a pill the full render showed as N/A.
-const calCard = source.slice(source.indexOf('const subStatusHtml = '), source.indexOf('const setAllHtml = '));
+// The card's status bar is a function of its own since 2026-12-22: the video window (198) shows the same bar.
+const calCard = extractFn('_calStatusBarHtml');
 ok(/_calPillDisplayStatus\(p, c, cs\)/.test(calCard) && /_calStatusSlug\(shownStatus\)/.test(calCard)
   && /_calCompStatusLabel\(p, c, shownStatus\)/.test(calCard),
 'the calendar SMM card renders class AND label from the helper');

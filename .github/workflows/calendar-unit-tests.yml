@@ -576,6 +576,7 @@ jobs:
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
           Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
           Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
+          The status in the video window: the Sheet's bar, menu and saving line, computer, phone and client link (mocked)|node test/notes-status-browser.js
           [night] Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           [night] Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
@@ -609,6 +610,7 @@ jobs:
           [night] Trial reels on the review page: Video B of 5, one version at a time, today's saves once a stage is done|node test/trial-reels-review-browser.js
           Thumbnail zoom: a click on the thumbnail opens it full screen on the client link, the SMM Review tab and Kasper's Review Session (Esc, outside, X; carousel Open in Drive; phone)|node test/thumbzoom-browser.js
           Trial reels in the Notes view: a version switch under the player, its Frame.io comments, notes that name it|node test/trial-reels-notes-browser.js
+          Trial reels in the Notes view: the status is the picked version's, also when it cannot play there|node test/trial-notes-status-browser.js
           Trial reels: two staff picking a winner at once never leave the card on another version's link|node test/trial-reels-race-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -951,6 +953,7 @@ jobs:
           [night] The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
           Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM|node test/rocio-board-browser.js
           Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
+          An SMM's change request survives another client opened right after it, and a dropped connection (OPEN_REPAIRS 863)|node test/change-request-client-switch-browser.js
           Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js
           A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)|node test/calendar-grip-only-drag-browser.js
           Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)|REVIEW_GAUNTLET_REQUIRE_WEBKIT=1 node test/review-board-gauntlet-browser.js
