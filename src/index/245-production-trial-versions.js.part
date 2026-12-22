@@ -649,8 +649,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
     function _trlProdHandOver(shape, part, word) {
         const vs = shape.versions.filter(v => v.status !== 'dropped'), thumb = part === 'thumbnail';
         const lay = v => _trlProdLay(shape, (thumb ? 'thumb-' : '') + v.letter, word);
+        if (!_trlProdMoves(shape)) return;
         if (vs.length === 1) { if (TRL_PROD_WORDS.includes(word)) lay(vs[0]); return; }
-        if (word !== 'For SMM Approval' || !_trlProdMoves(shape)) return;
+        if (word !== 'For SMM Approval') return;
         const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !_trlBotFixes(v, part));
         vs.filter(v => _trlPartWord(v, part) === 'In Progress' && _trlProdFile(shape, v, part)).concat(asked.length === 1 ? asked : []).forEach(lay);
     }
