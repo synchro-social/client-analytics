@@ -38753,12 +38753,13 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - Page only: no function, table or setting. Undo: revert the merge.
 - Proof: `test/review-stage-kit-browser.js` (graphics board unchanged, no choice on any part of the main board, a lasting wish sent once, word for word).
 
-## 881. [2026-12-22 UTC, branch] Kasper's review: each part's buttons right under it, and Frame tweaks asks first
+## 882. [2026-12-22 UTC, branch] Kasper's review: each part's buttons right under it, and Frame tweaks asks first
 - Sidney, 2026-12-22: no Video, Thumbnail or Caption to pick before an answer, a change in one click, and no name said twice. He chose "buttons under each part" from three pictures.
 - On the wide page (1360 px and up) every part has its own Change (orange) and Approve (green) under it, and a menu with Redo and Approve after tweaks. Frame tweaks is under the video. Approve all closes the last column. A wide video has its buttons right under it, above the other parts. The page is not taller.
 - An answered part says so exactly where it was pressed, so no other button moves. A narrow column shortens its words before anything is cut off.
-- Approve all now answers every part that still waits, also after one was answered alone (it left the card before). A sample, a YouTube title or a part with no work item shows no Approve all, as before.
+- Approve all now answers every part that still waits, also after one was answered alone (it left the card before). A sample, a YouTube title or a part with no work item shows no Approve all, as before. Nor does a trial version that borrows Version A's thumbnail or caption: its one Approve never took those.
+- Two parts of a trial version approved within 0.7 s both count: the guard against a double click used to drop the second (194).
 - Frame tweaks sent the video back at the first press, with no question. Now it asks: a small box on the wide page, a second press within four seconds on the one-part page and phones.
 - Rocio's and Alfred's boards, and trial cards on the older rules, keep the row with the part picker.
-- Page only (195): no function, table or setting. Undo: revert the merge.
-- Proof: `test/review-stage-kasper-layout2-browser.js` (places, widths, one answer then All, the question), `test/review-stage-kasper-press-kept-browser.js`, `test/review-stage-browser.js` (the second press on the one-part page).
+- Page only (194, 195): no function, table or setting. Undo: revert the merge.
+- Proof: `test/trial-kasper-answers-browser.js` (case 16), `test/review-stage-kasper-layout2-browser.js` (places, widths, one answer then All, the question), `test/review-stage-kasper-press-kept-browser.js`, `test/review-stage-browser.js` (the second press on the one-part page).

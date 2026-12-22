@@ -22,6 +22,8 @@
  *  14. A browser that stores nothing: leaving with an answer or a scrap on its way asks first.
  *  15. A card with a part that has no work item: his words for that part, and the scrap note, are saved with the card.
  *      The box names the part he picked.
+ *  16. The wide page has every part's buttons on screen: two parts approved one right after the other both count, a double
+ *      click counts once, and Approve all is there only on a version whose parts are all its own.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('node:path');
@@ -442,6 +444,29 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(notes(t).filter(n => /Kasper scrapped this clip/.test(n)).length === 1, 'Scrap, ' + how + ': the team reads it once (' + notes(t).length + ')');
       ok(T.of('card_scrap').length === 1 && [c.video_status, c.graphic_status, c.caption_status].every(x => x === 'N/A') && !said && !s.on, 'and no window says it was not saved');
       await done(t, 'scrap, ' + how);
+    }
+    /* ---- 16 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')], { width: 1440 }), { page, T } = t;
+      T.delay = 600;
+      const has = sel => inStage(page, (r, q) => [...r.querySelectorAll(q)].some(b => b.getBoundingClientRect().width > 0), sel);
+      ok(await has('.b-all[data-ok]'), 'Version A has parts of its own only, so it offers Approve all');
+      await press(page, '[data-okp="thumbnail"], [data-okp="graphic"]', { clickCount: 2, delay: 20 }); await sleep(120);
+      await press(page, '[data-okp="caption"]');
+      await until(page, s => T.of('answer').length > 1 && s.kept === 0, 12000);
+      ok(T.of('answer').map(b => b.part).join() === 'thumbnail,caption', 'two parts approved within a moment both count, each once (' + T.of('answer').map(b => b.part).join() + ')');
+      ok(T.words('A') === 'Kasper Approval, Client Approval, Client Approval', 'and the server has both (' + T.words('A') + ')');
+      await done(t, 'two parts in a row');
+    }
+    {
+      const b = Object.assign(waiting('B'), { thumbnail_url: null, caption: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: V.emptyPart() } });
+      const t = await kasper([waiting('A'), b], { width: 1440 }), { page, T } = t;
+      await press(page, '[data-trk-go="B"], [data-trv-go="B"]'); await until(page, s => s.on === 'B', 3000);
+      ok(!await inStage(page, r => !!r.querySelector('.b-all')), 'Version B shows Version A\u2019s thumbnail and caption, so it has no Approve all');
+      await press(page, '[data-okp="caption"]');
+      await until(page, s => T.of('answer').length > 0 && s.kept === 0, 12000);
+      ok(T.of('answer').map(x => x.letter + ' ' + x.part).join() === 'A caption', 'and its caption is approved where it belongs (' + T.of('answer').map(x => x.letter + ' ' + x.part).join() + ')');
+      await done(t, 'shared parts');
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }

@@ -135,7 +135,7 @@ async function shots(browser, origin) {
       for (let i = 0; i < 60 && !(await inS(t.page, '#l2bar [data-err="video"]').count()); i++) await sleep(50);
       const st = await R(t.page, (r) => { const d = r.querySelector('[data-pd="video"]'); return { check: !!d.querySelector('.cp-ok, .rv-st.is-ok'), approve: !!d.querySelector('[data-ok]'), err: (r.querySelector('#l2bar [data-err="video"]') || {}).innerText || '' }; });
       expect(mid, 'the check showed at the click');
-      expect(!st.check && st.approve && /^Not saved\./.test(st.err) && /Try again/.test(st.err), 'the refusal puts Approve back with the reason and Try again (' + JSON.stringify(st) + ')');
+      expect(!st.check && st.approve && /^Video: Not saved\./.test(st.err) && /Try again/.test(st.err), 'the refusal puts Approve back with the part, the reason and Try again (' + JSON.stringify(st) + ')');
       await t.ctx.close();
     }
 

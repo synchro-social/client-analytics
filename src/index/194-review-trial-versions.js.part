@@ -856,7 +856,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     /* Approve on a card on the part by part rules: the version on screen, one part of it, or every version that waits. It
        shows at once and is saved behind it (194-review-trial-answers), and the page goes on to the next version that
        waits; after one part it stays while another part of that version waits. trial-reels moves the card itself. */
-    function _trvPress(m, mode, all, part) {
+    function _trvPress(m, mode, all, part, stays) {
         const slug = m.trial.slug, stage = _trvStage(mode), cur = _trvCurOf(m, mode);
         const letter = part ? _trvPartOwner(m, cur, part).letter : cur.letter;   // a shared part is approved where it belongs
         const rest = part && _trvRest(m, cur, stage, letter === cur.letter ? part : '').length;
@@ -865,7 +865,8 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         if (entry) {
             if (next) _trvCur[m.id] = next.letter;
             // What is under the pointer changes now, so the second press of a double click must not answer it (_trvJustMoved).
-            if (next || part) _trvMovedAt[m.id] = Date.now();
+            // Kasper's wide page (`stays`) has every part's buttons on screen: after one part nothing moves, and the next press is meant.
+            if (next || (part && !stays)) _trvMovedAt[m.id] = Date.now();
             if (_trvOn.pressed) _trvOn.pressed(entry, m, letter, cur.letter);
         }
         _trvRepaint(); _trvBadge();   // no entry: nothing of it waited any more, and the page shows where it stands
@@ -905,9 +906,9 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     // then marks their own change requests done).
     // Step 8 (Q4): with `part` ('thumbnail' or 'caption'), only that part of the version on screen is approved; the
     // version's one Approve ("Approve Version B") still approves every part of it that waits.
-    async function svTrialReviewApprove(m, mode, proceed, all, toTweaks, onAhead, part) {
+    async function svTrialReviewApprove(m, mode, proceed, all, toTweaks, onAhead, part, stays) {
         if (!all && _trvJustMoved(m)) return;
-        if (_trvV2(m)) { _trvPress(m, mode, all, part); return; }
+        if (_trvV2(m)) { _trvPress(m, mode, all, part, stays); return; }
         const letter = _trvCurOf(m, mode).letter, stage = _trvStage(mode), slug = m.trial.slug;
         const body = all ? { kind: 'approve_all' } : Object.assign({ kind: 'approve', letter }, part ? { part } : {});
         // One part moves only that part: no local guess of the whole version (the answer redraws it).
