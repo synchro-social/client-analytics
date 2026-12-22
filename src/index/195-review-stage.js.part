@@ -25,6 +25,7 @@ import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTri
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
 import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits, svTrialLiveCount, svTrialScrapOffer } from './189-trial-reels-card.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
@@ -1179,6 +1180,8 @@ ${RS_CORNERS}
 .ql-g .chev{width:12px;height:12px;transition:transform .18s var(--ease)}
 .ql-g[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .ql-empty{padding:18px 10px;font-size:.82rem;font-weight:600;color:var(--text-secondary)}
+.ql-empty .sk-b{height:16px;margin-bottom:22px}
+.rc-sk .sk-b{width:240px;max-width:100%;height:18px;margin:0 auto 12px}.rc-sk .sk-b:last-child{width:150px;height:12px}
 .rs.l2 .l2h{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;flex-shrink:0}
 .rs.l2 .l2t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .rs.l2 .l2t .side{display:block;padding:0;min-width:0}
@@ -1498,12 +1501,13 @@ ${RS_CORNERS}
     });
     // Kasper's second layout needs room for the list, three parts and the conversation (below this: today's page).
     const RS_L2_MIN = 1360;
-    /* Unsent change-request words survive a reload (session Rail, 2026-10-18). Client link only. Kept in this browser
-       under one key per client link: { postId: { text, part, vis, at } }. Cleared when sent, when the post leaves the
+    /* Unsent change-request words survive a reload (session Rail, 2026-10-18), on the client link and on Kasper's board.
+       Kept in this browser under one key per client link, or per person and board: { postId: { text, part, vis, at } }. Cleared when sent, when the post leaves the
        list, and after 7 days. Every read and write is guarded: with storage blocked the page works as before, the
        words just do not outlive the tab. No link token is ever stored. */
     const RS_DRAFT_KEY = 'syncview_rs_drafts_v1:';
     const RS_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+    const RS_DRAFT_OPEN_MS = 15 * 60 * 1000;
     /* Caption edits not sent yet are kept in this tab, so another open tab never replaces them, and in the browser, so a
        closed tab does not lose them. The tab's own copy is read first. */
     const RS_EDIT_STORES = [() => sessionStorage, () => localStorage];
@@ -1581,6 +1585,7 @@ ${RS_CORNERS}
         R.S.step = d.part; R.S.editing = d.part; R.S.editText = text;
     }
     function _rsDraftStoreKey() {
+        if (R.mode === 'kasper') return RS_DRAFT_KEY + 'kasper:' + (window.__svAlfredBoard ? window.__svBoardAt() : '') + ':' + _calCurrentAuthorId();
         const c = String(calState.client || '').trim().toLowerCase();
         return R.mode === 'client' && c ? RS_DRAFT_KEY + c : '';
     }
@@ -1633,7 +1638,7 @@ ${RS_CORNERS}
     // The words in the box right now, kept for the post on stage (called as they are typed).
     function _rsPersistCur() {
         const S = R.S;
-        if (R.mode !== 'client' || !S || !S.curId) return;
+        if (!S || !S.curId || !_rsDraftStoreKey()) return;
         if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '' });
         else _rsDraftDrop(S.curId);
     }
@@ -1643,6 +1648,8 @@ ${RS_CORNERS}
         const S = R.S;
         // Kasper's waiting changes from an earlier visit (polish, round 3) come back into their post's box, once.
         if (R.mode === 'kasper' && R.cp && S && !S.cpQLoaded && all.length) { S.cpQLoaded = true; _rsCpQRestore(); }
+        // His typed words too. A card can leave his list and come back, so his are only ever dropped by age.
+        if (R.mode === 'kasper' && S && !S.draftsLoaded && all.length) { S.draftsLoaded = true; S.drafts = Object.assign(_rsStoreRead(), S.drafts); }
         if (R.mode !== 'client' || !S || calState.loading || !all.length) return;
         const live = new Set([...all.map(x => x.id), ...S.oneSeen]);
         if (!S.draftsLoaded) {
@@ -1761,7 +1768,17 @@ ${RS_CORNERS}
     // words are unsent) and no pageshow follows then; pagehide, which comes only as the page really goes, holds it
     // until the page is shown again.
     let _rsLeaving = false, _rsLeaveTimer = 0;
-    window.svReviewSaveBusy = () => { try { return !!svTrialAnswersOpen() || !!(R.S && (R.S.held || (R.S.inflight && Object.keys(R.S.inflight).length))); } catch (e) { return false; } };
+    // Words of Kasper's that were refused after a refresh (330): into that card's box, never over what he is writing there.
+    // An approval was taken back: the part waits again as if it had not been answered, so All is offered again (330).
+    window.svReviewUndone = (id, comps) => comps.forEach(c => R.S && R.S.acted.delete(id + '|' + c));
+    window.svReviewWordsBack = (id, part, text) => {
+        const S = R.S;
+        if (!S || S.drafts[id] || (S.curId === id && String(S.note.text || '').trim())) return;
+        S.drafts[id] = { text, part: part || null, vis: 'team', was: '', aat: false, at: Date.now() };
+        _rsDraftPut(id, S.drafts[id]);
+        if (S.curId === id) { _rsRestoreDraft(_rsModelById(id)); _rsRender({ force: true }); }
+    };
+    window.svReviewSaveBusy = () => { try { return !!svTrialAnswersOpen() || window.svKasperSaveBusy() || !!(R.S && R.S.inflight && Object.keys(R.S.inflight).length); } catch (e) { return false; } };
     const _rsMarkLeaving = (soft) => {
         try {
             if (!(R.S && R.S.inflight && Object.keys(R.S.inflight).length)) return;
@@ -1777,7 +1794,7 @@ ${RS_CORNERS}
         if (_rsLeaving) return;
         try {
             const S = R.S, saving = Object.keys((S && S.inflight) || {}).map(k => S.inflight[k]).slice(0, 10)
-                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr, rp: e.rp, fr: e.fr }));
+                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr }));
             // The tab's own store first; the shared one too, as a fallback where a reload starts a fresh session store.
             for (const store of [sessionStorage, localStorage]) {
                 try {
@@ -1788,14 +1805,12 @@ ${RS_CORNERS}
         } catch (e) {}
     }
     let _rsInflightTimer = 0;
-    let _rsFramePress = false;   // true only while a "Tweaks are on Frame" press is being tracked (see _rsReplayFrames)
-    let _rsReplaying = false;   // true only while a reload-cut Approve is being sent again (see _rsReplayApproves)
     // An entry leaves once its save has been seen running and has stopped, or after 3 s if it never started.
     function _rsInflightTrack(m, comp, act) {
         try {
             if (!_rsBoardOn()) return;
             const S = R.S;
-            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false, rp: _rsReplaying ? 1 : 0, fr: _rsFramePress ? 1 : 0 });
+            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false });
             _rsInflightWrite();
             if (_rsInflightTimer) return;
             const tick = () => {
@@ -1911,88 +1926,7 @@ ${RS_CORNERS}
             } catch (e) {}
         };
         [4000, 10000].forEach(ms => setTimeout(() => reread(Date.now() + 60000), ms));
-        _rsReplayApproves(note.saving.filter(x => x && x.act === 'approve' && !x.sxr && !x.rp && x.card && x.component));
-        _rsReplayFrames(note.saving.filter(x => x && x.act === 'tweak' && x.fr && !x.sxr && !x.rp && x.card && x.component), Number(note.at) || Date.now());
-    }
-    /* An Approve the reload cut off BEFORE the server got it never lands (owner, 7 Dec 2026: Kasper's Approve on a card
-       showed "Saving your answers", then reverted after a reload; the log showed the browser's pre-check and no save
-       after it). Until now the page only reported that. Now, for Kasper's own board, it checks the cards read again after
-       the reload: a part that still waits for him after 12 s was not saved (a request the server did get has long
-       finished by then, and the page's re-reads at 4 s and 10 s have shown it), so his Approve is sent again, once.
-       Never twice (a note from a replayed press carries `rp`), never a part that stopped waiting, never one he pressed
-       again himself, never a trial card (its versions are answered by hand), and nothing after a minute. The press goes
-       through the same Approve as his own click, whose own check refuses a part that is no longer waiting. */
-    function _rsReplayApproves(todo) {
-        try {
-            if (!todo.length || R.mode !== 'kasper') return;
-            const t0 = Date.now(), S0 = R.S;
-            let askedAt = 0;
-            const go = () => {
-                try {
-                    // Gone from the board (left the tab) or the page's state replaced: nothing is pressed off screen.
-                    if (R.S !== S0 || !_rsBoardOn() || R.mode !== 'kasper' || !todo.length || Date.now() - t0 > 60000) return;
-                    if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
-                    // The cards must come from a read that finished AFTER the 12 s mark: the browser's own saved copy of
-                    // the board (painted first after a reload) still shows the part waiting, and so would a stale read.
-                    if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
-                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
-                    for (let i = todo.length - 1; i >= 0; i--) {
-                        const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
-                        if (found === undefined) continue;   // the board has not read the cards yet: try again
-                        todo.splice(i, 1);
-                        const m = found ? _rsModelById(String(x.card)) : null, fx = m && m.parts.find(p => p.key === x.component);
-                        if (!m || m.gone || m.sample || m.trial || !fx || fx.st !== 'wait') continue;   // landed, moved on, or not ours to repeat
-                        if (R.S.acted.has(key) || _rsSaving(m, x.component) || _rsError(m, x.component)) continue;   // he pressed it again himself
-                        _rsReplaying = true;
-                        try { _rsApprove(m, x.component, ''); } finally { _rsReplaying = false; }
-                        try { _writeUiReviewEvent('calendar', 'review_reload_mid_save', 'replayed', { card: String(x.card), component: String(x.component), client_slug: String(x.client_slug || ''), board: x.board }); } catch (e) {}
-                        try { showNotify('Approve sent again', 'Your Approve did not save before the page reloaded, so it was sent again.'); } catch (e) {}
-                    }
-                    if (todo.length) setTimeout(go, 1000);
-                } catch (e) {}
-            };
-            setTimeout(go, 1000);
-        } catch (e) {}
-    }
-    /* The same for "Tweaks are on Frame" (owner, 8 Dec 2026: the review bot pressed it, the page reloaded, and the
-       part came back undecided with no note saved). Its words are fixed, so sending it again cannot send the wrong
-       thing. Same rules as the Approve above: only on his own board, only after a fresh read taken 12 s after the
-       reload still shows the part waiting, never when a Frame note newer than the press is already on the part,
-       never twice (a replayed press carries `rp`), never a trial card, and nothing after a minute. */
-    function _rsReplayFrames(todo, pressedAt) {
-        try {
-            if (!todo.length || R.mode !== 'kasper') return;
-            const t0 = Date.now(), S0 = R.S;
-            let askedAt = 0;
-            const go = () => {
-                try {
-                    if (R.S !== S0 || !_rsBoardOn() || R.mode !== 'kasper' || !todo.length || Date.now() - t0 > 60000) return;
-                    if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
-                    if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
-                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
-                    for (let i = todo.length - 1; i >= 0; i--) {
-                        const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
-                        if (found === undefined) continue;
-                        todo.splice(i, 1);
-                        const m = found ? _rsModelById(String(x.card)) : null, fx = m && m.parts.find(p => p.key === x.component);
-                        if (!m || m.gone || m.sample || m.trial || !fx || fx.st !== 'wait') continue;
-                        if (R.S.acted.has(key) || _rsSaving(m, x.component) || _rsError(m, x.component)) continue;
-                        // A Frame note written after the press is already there (its status did not move): not sent twice.
-                        const notes = _rsComments(found.post, x.component, 'kasper', found.item).filter(c => c.is_tweak && c.role === 'kasper');
-                        const last = notes[notes.length - 1];
-                        if (last && String(last.body || '').trim() === RS_FRAME_NOTE && Date.parse(last.created_at || '') >= pressedAt - 120000) continue;
-                        _rsReplaying = true;
-                        try { _rsSendChange(m, x.component, RS_FRAME_NOTE, { where: '', quiet: true }); } finally { _rsReplaying = false; }
-                        try { _writeUiReviewEvent('calendar', 'review_reload_mid_save', 'replayed', { card: String(x.card), component: String(x.component), client_slug: String(x.client_slug || ''), board: x.board }); } catch (e) {}
-                        try { showNotify('Tweaks note sent again', 'Your "Tweaks are on Frame" did not save before the page reloaded, so it was sent again.'); } catch (e) {}
-                    }
-                    if (todo.length) setTimeout(go, 1000);
-                } catch (e) {}
-            };
-            setTimeout(go, 1000);
-        } catch (e) {}
+        // What the reload cut off before the server got it is sent again by Kasper's own list (330 _kasperPressesResume).
     }
     // An uncaught error while one of these pages is open: its kind and where, never its message (shared helpers in 120).
     const _rsErrWhere = _writeUiErrWhere, _rsStackWhere = _writeUiStackWhere;
@@ -2363,13 +2297,15 @@ ${RS_CORNERS}
         if (!m && R.S.one) return null;   // taken back meanwhile: the window closes (190 _calPreviewSync), no other post opens
         if (!m) {
             const q = _rsQueue(), had = R.S.curId;   // had: a post was on stage (not the recap, not a first draw)
-            m = q[0] || null;
-            // A reload: open on the post whose unsent words were kept, so they are in front of the client again.
-            if (!had && R.mode === 'client') { const kp = _rsDraftPick(q); if (kp) m = kp; }
+            m = (!had && R.mode === 'kasper' && _rsFirstUnanswered(q)) || q[0] || null;
+            // A reload: open on the post whose unsent words were kept, so they are in front of the person again. On
+            // Kasper's list only when they were just typed: older ones wait in their own card's box.
+            if (!had && R.mode !== 'smm') { const kp = _rsDraftPick(q); if (kp && (R.mode === 'client' || Date.now() - Number((R.S.drafts[kp.id] || {}).at || 0) < RS_DRAFT_OPEN_MS)) m = kp; }
             // ...but a refresh stays on the post, and the part, the client was on.
             const place = !had && R.mode === 'client' ? _rsPlaceFind(q) : null;
             if (place) m = place.m;
-            if (had && all.length && !calState.fromCache && !calState.loading) _rsDraftDrop(had);
+            // A change Kasper was writing belongs to the card that left, so its words stay kept there.
+            if (had && all.length && !calState.fromCache && !calState.loading && !(R.mode === 'kasper' && R.S.note.itemKey)) _rsDraftDrop(had);
             R.S.curId = m ? m.id : null;
             R.S.step = place && _rsWaiting(m).some(x => x.key === place.step) ? place.step : m ? _rsFirstStep(m) : '';
             if (place) svTrialReviewShow(m.id, place.letter);
@@ -2395,9 +2331,25 @@ ${RS_CORNERS}
         if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
         return m;
     }
+    /* A refresh right after a press: his answer can still be on its way, so the list shows that card waiting. The page
+       opens where he was going, on the first card with a part he has not answered (306 keeps what he pressed). */
+    function _rsKeptOn(pid) {
+        const parts = new Set();
+        _kasperPressesKept().filter(press => press.pid === pid).forEach(({ act, comps }) => {
+            if (act === 'undo') comps.forEach(k => parts.delete(k));
+            else if (act === 'approve' || act === 'change') comps.forEach(k => parts.add(k));
+            else if (act !== 'message') Object.keys(RS_PART).forEach(k => parts.add(k));   // closed, finished or scrapped
+        });
+        return parts;
+    }
+    function _rsFirstUnanswered(q) {
+        const kept = new Set(_kasperPressesKept().map(press => press.pid));
+        return q.find(m => !kept.has(m.id) || _rsWaiting(m).some(x => !_rsKeptOn(m.id).has(x.key)));
+    }
     function _rsFirstStep(m) {
         const w = _rsWaiting(m), own = R.mode !== 'client' ? svTrialReviewFirstPart(m, R.mode) : '';
-        return own || (w[0] || m.parts.find(x => x.st !== 'team') || m.parts[0] || { key: '' }).key;
+        const kept = R.mode === 'kasper' && w.length > 1 ? _rsKeptOn(m.id) : null;
+        return own || (kept && w.find(x => !kept.has(x.key)) || w[0] || m.parts.find(x => x.st !== 'team') || m.parts[0] || { key: '' }).key;
     }
     // Where a part stands, as the page says it. A trial card's versions say it: of the whole card, or (`own`) of the version on stage.
     function _rsReads(m, x, own) { return (R.mode !== 'client' && svTrialReviewPartReads(m, R.mode, x.key, own)) || x.st; }
@@ -2762,7 +2714,13 @@ ${RS_CORNERS}
     function _rsTyping() {
         if (R.pressing) return true;
         const a = R.root && R.root.activeElement;
-        return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT');
+        return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && !_rsBoxIdle();
+    }
+    // Kasper's message box with the cursor in it and nothing written: no words to protect, so the page draws as usual and
+    // the cursor goes back in. Sending a message leaves him here, ready for the next one.
+    function _rsBoxIdle() {
+        const a = R.mode === 'kasper' && R.cp && R.root && R.root.activeElement;
+        return !!a && a.id === 'ta' && !R.S.note.part && !R.S.note.text;
     }
 
     /* ---------- drawing ---------- */
@@ -2840,8 +2798,12 @@ ${RS_CORNERS}
         // Never carry models across events, even two clicks in the same frame.
         const previous = R.draw;
         R.draw = R.mode === 'smm' || _rsDesktopReview() ? { collect: R.mode === 'kasper' ? _rsCollectKasperModels : _rsCollectCalPosts } : null;
+        const box = _rsBoxIdle() ? R.S.curId : '';
         try { return _rsRenderStage(opts); }
-        finally { R.draw = previous; }
+        finally {
+            R.draw = previous;
+            if (box && box === R.S.curId && !R.root.activeElement) _rsFocusTa();
+        }
     }
     function _rsRenderStage(opts) {
         _rsReportIssuesSoon();
@@ -2870,7 +2832,7 @@ ${RS_CORNERS}
         R.S.shown = m.id;
         _rsPlaceKeep(m);
         // What is on screen now: a kept press (_rsHoldPress) may only ever approve this.
-        R.S.shownKey = R.l2 && R.mode === 'kasper' ? _rsHoldKey(m) : '';
+        if (R.l2 && R.mode === 'kasper' && !m.sample) R.S.shownSeen = Object.assign({ card: String(m.post._baseAt || '') }, Object.fromEntries(Object.keys(RS_PART).map(k => [k, _kasperPartSeen(m.post, k)])));
         m.parts.forEach(x => { if (x.st === 'wait') R.S.seen[m.id + '|' + x.key] = 1; });
         if (R.l2) { _rsL2Render(m); _rsWarmNeighbours(m); return; }
         _rsSide(m); _rsStepper(m); _rsMedia(m); _rsCard(m); _rsDecide(); _rsChatCalm(m); _rsChat(m);
@@ -2943,8 +2905,15 @@ ${RS_CORNERS}
         const t = document.createElement('template');
         t.innerHTML = html;
         if (el.__rsKey === key && el.innerHTML === t.innerHTML) return false;
+        // The box this person is writing in keeps the cursor when what is around it is drawn again (an Undo that runs out).
+        const box = R.root && R.root.activeElement, at = box && box.id && box.tagName === 'TEXTAREA' && el.contains(box) ? [box.selectionStart, box.selectionEnd] : null;
         el.innerHTML = html;
         el.__rsKey = key;
+        const now = at && el.querySelector('textarea#' + CSS.escape(box.id));
+        if (now) {
+            now.focus({ preventScroll: true });
+            try { now.setSelectionRange(at[0], at[1]); } catch (e) {}
+        }
         return true;
     }
     function _rsChipStart(id, classes, current, wide) {
@@ -3754,9 +3723,9 @@ ${RS_CORNERS}
     function _rsSplit(x, busy, trialWord) {
         const k = x.key, n = _rsLname(k), open = !busy && R.S.menu === k;
         // A press kept until the list is checked (_rsHoldPress): never "Approved" yet.
-        const held = R.mode === 'kasper' && R.S.held;
-        if (held && held.id === R.S.curId) {
-            return '<button class="b-ok busy" type="button" aria-busy="true" disabled>' + RS_SPIN + 'Approving ' + (held.what === 'all' ? 'all' : _rsLname(held.what)) + '</button>';
+        const held = R.mode === 'kasper' && _kasperState.held.get(R.S.curId);
+        if (held) {
+            return '<button class="b-ok busy" type="button" aria-busy="true" disabled>' + RS_SPIN + 'Approving ' + (held.comps.length > 1 ? 'all' : _rsLname(held.comps[0])) + '</button>';
         }
         // While the save runs the pressed button already says the result (past tense, with its spinner), so the click is answered
         // at once; a refused save puts the part back and says so (speed pass, session Swift).
@@ -3775,10 +3744,10 @@ ${RS_CORNERS}
             const saving = busy === 'ok' || busy === 'aat';
             /* Kasper's page, parts still waiting: "Approve | Video | All" in one block (Sidney, 21 Dec 2026, replacing the
                separate "Approve both" at the top right). One green surface with two choices set into it. The word Approve is said once and belongs
-               to the part button, the usual single approve; All takes every waiting part in turn (_rsApproveTogether). The shape and stamp are taken at draw time
+               to the part button, the usual single approve; All approves every part with one press and one save (_rsApproveTogether). The shape and stamp are taken at draw time
                so a card that changed since is refused, as the old button did. */
-            const cm = R.mode === 'kasper' && !busy && !R.S.batch ? _rsL2M() : null;   // the retained layout model, the one the writer checks: a part approved on its own turns All off
-            if (cm && _rsBatchReady(cm, 0, true)) {
+            const cm = R.mode === 'kasper' && !busy ? _rsL2M() : null;   // the retained layout model, the one the writer checks: a part approved on its own turns All off
+            if (cm && _rsBatchReady(cm, true)) {
                 return '<div class="apgrp"><button class="b-ok" type="button" data-ok="' + k + '" aria-label="' + _re('Approve ' + n) + '">' + RI.check + 'Approve<span class="apc">' + _re(n.charAt(0).toUpperCase() + n.slice(1)) + '</span></button>'
                     + '<button class="b-ok" type="button" id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(cm)) + '" data-stamp="' + _re(String(cm.post.updated_at || '')) + '" aria-label="' + _re('Approve all ' + cm.parts.length + ' parts') + '"><span class="apc">All</span></button></div>';
             }
@@ -4132,18 +4101,18 @@ ${RS_CORNERS}
         return _rsReviewPop('more', 'More actions for the ' + _rsLname(k), 'More' + RI.down,
             '<span class="rv-label">' + RS_PART[k] + '</span>' + redo + after, !!busy);
     }
-    // A shortcut for untouched, ordinary cards on this board only. Each visible part goes through its
-    // own existing writer. No aggregate write, implicit retry or automatic Finish.
+    // A shortcut for untouched, ordinary cards on this board only: one press, one entry and one save for all the parts
+    // (330 _kasperApproveComp), never an automatic Finish. What the card showed when the button was drawn:
     function _rsBatchShape(m) {
         return JSON.stringify([m.id, m.parts.map(p => p.key), m.post.asset_url, m.post.graphic_url,
             m.post.thumbnail_url, m.post.video_url, m.post.video_deliverable_id, m.post.graphic_deliverable_id,
             m.post.caption, m.caption, m.ytitle, m.title, m.post.client]);
     }
     // The list on screen is still being checked against the latest: All is drawn, and a press on it waits (_rsHoldPress).
-    function _rsBatchUnchecked() { return !R.kparts?.fresh || _kasperState.oldList || _kasperState.freshUnpainted || _kasperState.rosterPending; }
+    function _rsBatchUnchecked() { return !R.kparts?.fresh || _kasperState.oldList || _kasperState.freshUnpainted; }
     // `drawing` is the button's own question. It leaves the latest-version check out, so the button has its final
     // shape from the first paint; the writer always asks the full one.
-    function _rsBatchReady(m, saved, drawing) {
+    function _rsBatchReady(m, drawing) {
         if (!R.l2 || R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || window.__svAlfredBoard
                 || !m.item || R.S.batchNotice?.id === m.id || _kasperState.error || (!drawing && _rsBatchUnchecked())
                 || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)
@@ -4152,89 +4121,38 @@ ${RS_CORNERS}
         const keys = m.parts.map(p => p.key);
         if (Object.keys(RS_PART).some(k => _rsSaving(m, k) || _rsError(m, k) || m.item._calCopyPending?.[k]
                 || (_calNormStatus(m.post[k + '_status']) === 'Kasper Approval' && !keys.includes(k)))) return false;
-        return m.parts.every((p, i) => {
-            if (i < saved) return p.st === 'ok' && _calNormStatus(m.post[p.key + '_status']) === 'Client Approval';
+        return m.parts.every(p => {
             return ['video', 'graphic', 'caption'].includes(p.key) && p.st === 'wait' && !p.kept
                 && (p.key === 'caption' || !!m.post[p.key + '_deliverable_id'])
                 && !R.S.acted.has(m.id + '|' + p.key) && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
         });
     }
-    /* One press is enough while the list is being checked: the press is kept, the button says Approving, and it runs on
-       the checked list only if the card is still exactly what was last DRAWN (while he types, newer data can be in and not
-       drawn yet). Anything different, a card left, a failed
-       check or 45 s without an answer: nothing is approved and he is told. `what` is a part's key or 'all'. */
-    function _rsHoldKey(m) {
-        return JSON.stringify([_rsBatchShape(m), m.post.updated_at || '', m.post.thumb_rev || '', !!m.trial, m.parts.map(p => p.st)]);
-    }
+    /* One press is enough while the list is being checked: it is kept, the button says Approving, and it goes through on
+       the checked list only if the card is still exactly what was last DRAWN (330 _kasperHoldApprove). He can go on to
+       another card meanwhile. `what` is a part's key or 'all'. */
     function _rsHoldPress(m, what) {
         const S = R.S;
-        if (!R.l2 || R.mode !== 'kasper' || !m || m.sample || m.trial || S.batch || S.curId !== m.id || _kasperState.error) return false;
+        if (!R.l2 || R.mode !== 'kasper' || !m || m.sample || m.trial || S.curId !== m.id || S.shown !== m.id) return false;
         if (!(what === 'all' ? _rsBatchUnchecked() : _kasperState.oldList || _kasperState.freshUnpainted)) return false;
-        if (S.held) return true;
-        const held = S.held = { id: m.id, what, key: S.shown === m.id ? S.shownKey : '', at: Date.now() };
-        const drop = words => { S.held = null; _rsRender({ force: true }); showToast(words); };
-        const tick = () => {
-            if (R.S !== S || S.held !== held) return;
-            if (R.host.hidden || !R.l2 || S.curId !== held.id) return drop('Not approved: the card was left before the check finished.');
-            if (_kasperState.error || Date.now() - held.at > 45000) return drop('Not approved: the latest version could not be checked. Try again.');
-            // Checked but not drawn because he is typing: draw it now, the typed words survive (_rsHeldForFreshList).
-            if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }
-            const cur = _rsModelById(held.id);
-            if (_rsBatchUnchecked() || (cur && svTrialReviewPending(cur.post, cur.item, true))) { setTimeout(tick, 150); return; }
-            if (!cur || cur.gone || _rsHoldKey(cur) !== held.key) return drop('Not approved: this card just changed. Look again, then approve.');
-            S.held = null;
-            if (what !== 'all') { _rsApprove(cur, what, ''); return; }
-            const lm = _rsL2M();
-            _rsApproveTogether(lm, _rsBatchShape(lm), lm.post.updated_at);
-        };
+        if (_kasperState.held.has(m.id)) return true;
+        window._kasperHoldApprove(m.item, what === 'all' ? m.parts.map(p => p.key) : [what], S.shownSeen);
         _rsRender({ force: true });
-        setTimeout(tick, 150);
         return true;
     }
-    async function _rsApproveTogether(rendered, shape, stamp) {
+    function _rsApproveTogether(rendered, shape, stamp) {
         const S = R.S, id = rendered.id;
-        if (S.batch || S.curId !== id || _rsHeldForFreshList(rendered)) return;
-        if (_rsBatchUnchecked()) return;
-        const job = { id };
-        S.batch = job; S.batchNotice = null;
-        const here = () => R.S === S && S.batch === job && S.curId === id && !R.host.hidden && R.l2 && R.mode === 'kasper';
-        let part = '', stopped = '';
-        try {
-            for (let i = 0; i < rendered.parts.length; i++) {
-                if (!here()) return;
-                const m = _rsL2M();
-                if (!_rsBatchReady(m, i) || m.id !== id || _rsBatchShape(m) !== shape
-                        || (i === 0 && m.post.updated_at !== stamp) || _kasperState.freshUnpainted) {
-                    stopped = 'Review paused. Check the remaining parts individually.';
-                    break;
-                }
-                if (i === 0) _rsCountPress(rendered.parts.length === 2 ? 'both' : 'all');
-                part = m.parts[i].key;
-                S.choice = { id, key: part };
-                const save = _rsApprove(m, part);
-                if (!save) { stopped = 'Review paused. Check this part.'; break; }
-                await save;
-                if (!here()) return;
-                const current = _rsModelById(id);
-                if (m.item._errors?.[part] || m.item._saving?.[part] || m.item._calCopyPending?.[part]
-                        || _calNormStatus(m.post[part + '_status']) !== 'Client Approval'
-                        || (current && current.item !== m.item)) {
-                    stopped = m.item._errors?.[part] ? RS_PART[part] + ' did not save. Review paused.' : 'Review paused. Check the card before continuing.';
-                    break;
-                }
-            }
-        } catch (e) {
-            stopped = 'Review paused. Check what saved before continuing.';
-        } finally {
-            if (here()) {
-                S.batch = null;
-                if (stopped) S.batchNotice = { id, message: stopped };
-                _rsRender({ force: true });
-            } else if (S.batch === job) S.batch = null;
+        if (S.curId !== id || _rsHeldForFreshList(rendered) || _rsBatchUnchecked()) return;
+        const m = _rsL2M();
+        if (rendered.parts.some(p => _rsSaving(rendered, p.key))) return;   // the second click of two
+        if (!_rsBatchReady(m) || m.id !== id || _rsBatchShape(m) !== shape || m.post.updated_at !== stamp) {
+            S.batchNotice = { id, message: 'Review paused. Check the remaining parts individually.' };
+            _rsRender({ force: true });
+            return;
         }
+        _rsCountPress(m.parts.length === 2 ? 'both' : 'all');
+        _rsApprove(m, m.parts.map(p => p.key));
     }
     function _rsReviewHeader(m, sending, done, total, all, what, hold) {
-        hold = hold || R.S.batch?.id === m.id;
         sending = sending || hold;
         const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (hold ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
         const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
@@ -4269,11 +4187,6 @@ ${RS_CORNERS}
             + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (hold ? ' disabled' : '') + '>Close card</button>' : '');
     }
     function _rsBindFinish(m, root) {
-        const together = root.querySelector('#approveTogether');
-        if (together) {
-            const shape = _rsBatchShape(m), stamp = m.post.updated_at;
-            together.addEventListener('click', () => _rsApproveTogether(m, shape, stamp));
-        }
         const fb = root.querySelector('#finishBtn'); if (fb) fb.addEventListener('click', _rsFinish);
         const sb = root.querySelector('#scrapBtn'); if (sb) sb.addEventListener('click', () => {
             const cur = _rsModelById(m.id) || m;
@@ -4613,7 +4526,7 @@ ${RS_CORNERS}
         const cur = _rsKitTarget(kit);
         if (kit.text.trim() !== text) return tell('The rule changed. Review the new wording before sending.');
         if (!cur || cur.post.updated_at !== kit.stamp || _rsHeldForFreshList(cur)
-                || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, comp) || R.S.batch
+                || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, comp)
                 || !cur.parts.some(p => p.key === comp && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
             return tell('This ' + (video ? 'video' : 'thumbnail') + ' changed. Reopen the request. Nothing was sent.');
         }
@@ -5205,14 +5118,14 @@ ${RS_CORNERS}
             const gap = _rsQueueGap();
             const message = gap === 'incomplete'
                 ? '<h3 role="alert">Couldn’t load every card</h3><p>Some cards may still need your review.</p><button type="button" class="b-ask b-edr" data-qretry>Try again</button>'
-                : gap ? '<h3 role="status">' + RS_SPIN + ' Checking for cards</h3>'
+                : gap ? '<h3 class="rc-sk" role="status"><span class="rs-say">Checking for cards</span><i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i></h3>'
                 : '<div class="ei">' + RI.check + '</div><h3>All caught up.</h3><p>Nothing is waiting for your review. New cards show up here as soon as an SMM sends them.</p>';
             r.innerHTML = '<div class="rc-card">' + message
                 + (ed.length ? '<div class="recent"><div class="recent-h"><span>With the editors</span></div>' + ed.map(m => '<button class="rc" type="button" data-id="' + _re(m.id) + '" style="cursor:pointer;width:100%;text-align:left"><span class="sw"><span class="slot' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</span></span><span class="rx"><span class="rt">' + (m.client ? '<span class="ck">' + _re(m.client) + '</span><span class="ct"> · ' + _re(m.title) + '</span>' : _re(m.title)) + '</span>' + (m.since ? '<span class="rw wt">' + _re(m.since) + '</span>' : '') + '</span></button>').join('') + '</div>' : '') + '</div>';
             const retry = r.querySelector('[data-qretry]');
             if (retry) retry.addEventListener('click', async () => {
                 retry.disabled = true;
-                retry.textContent = 'Checking…';
+                retry.innerHTML = RS_SPIN + 'Try again';
                 try { await _kasperReloadReview(true); }
                 finally { retry.disabled = false; retry.textContent = 'Try again'; }
             });
@@ -5293,7 +5206,7 @@ ${RS_CORNERS}
                 // Polish: the optimistic check is taken back, and the stage returns to the refused part with its reason.
                 if (R.cp && want === 'ok' && (!landed || _rsError(cur, comp))) {
                     delete S.cpOk[key];
-                    if (S.curId === m.id && S.step !== comp && !S.note.part && !S.editing) { S.step = comp; _rsPersistCur(); }
+                    if (S.curId === m.id && S.step !== comp && !S.note.part && !S.editing && (_rsError(cur, comp) || !Object.keys(RS_PART).some(k => _rsError(cur, k)))) { S.step = comp; _rsPersistCur(); }
                 }
                 delete S.slow[key]; delete S.pressed[key];
                 if (kit && !_rsError(cur, comp) && !m.item._errors?.[comp] && (cur.post || m.post)[comp + '_status'] === 'Tweaks Needed') {
@@ -5436,6 +5349,7 @@ ${RS_CORNERS}
             else _kasperPersistCache();   // the kept list opens on this answer, not on the version still waiting
         } else if (!it) _kasperReloadReview();   // it had left the list for an answer that did not hold
     }
+    // `parts`: one part, or on Kasper's page several approved with one press (All).
     /* "Love it!" and then Approve at once: the part takes one save at a time and dropped the approve. It shows its
        spinner at the press and goes when the message is saved. A message that did not go stops it: the client may have
        written "not before Friday". Its words stay in the conversation with Retry, and Approve can be pressed again.
@@ -5459,7 +5373,8 @@ ${RS_CORNERS}
         _rsRender({ force: true });
         go();
     }
-    function _rsApprove(m, comp, how, trialDone, now) {
+    function _rsApprove(m, parts, how, trialDone, now) {
+        const asked = [].concat(parts), comp = asked[0];
         if (comp === 'video' && !trialDone && svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode); return; }
         if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'client' && !now && _rsOkAfterNote(m, comp)) { _rsApproveAfterNote(m, comp, how); return; }
@@ -5478,33 +5393,47 @@ ${RS_CORNERS}
         /* The SMM's last version on a trial card in Tweaks Needed (another version's change still open): its answer just
            finished the SMM's stage, so the part no longer waits, yet the card goes on to Kasper (Nightreel, 2026-10-30). */
         const trialOn = trialDone && comp === 'video' && R.mode === 'smm' && fx && fx.st === 'chg' && fresh.post && fresh.post.video_status === 'Tweaks Needed';
-        if (!fresh || fresh.gone || !fx || (fx.st !== 'wait' && !_rsError(fresh, comp) && !trialOn)) {
+        const comps = asked.filter(k => {
+            const x = fresh && !fresh.gone && fresh.parts.find(p => p.key === k);
+            return x && (x.st === 'wait' || _rsError(fresh, k) || trialOn);
+        });
+        if (!comps.length) {
             _rsReport('review_double_click', !fresh || fresh.gone || !fx ? 'card_gone' : 'already_answered', m, comp, 'approve');
             _rsRender({ force: true });
             return;
         }
-        if (R.l2 && !R.S.batch && R.S.curId === m.id) R.S.choice = { id: m.id, key: comp };
-        _rsActed(m, comp, 'approve');
-        R.S.saved = null;
-        delete R.S.editErrors[m.id + '|' + comp];   // an earlier refused caption edit must not stand in for this save's own result
-        R.S.retry[m.id + '|' + comp] = () => { const cur = _rsModelById(m.id); if (cur) _rsApprove(cur, comp, how); };
-        R.S.pressed[m.id + '|' + comp] = how === 'client' ? 'client' : 'ok';
-        R.S.actAt[m.id + '|' + comp] = Date.now();
-        R.S.acted.add(m.id + '|' + comp); R.S.menu = '';
-        let approval;
+        if (R.l2 && !asked[1] && R.S.curId === m.id) R.S.choice = { id: m.id, key: comp };
+        _rsApproving(m, comps, how);
+        R.S.saved = null; R.S.menu = '';
         if (R.mode === 'client') window._calReviewApprove(m.id, comp);
         else if (R.mode === 'smm') svCalReviewApproveKeeping(m.id, comp, how === 'client' ? 'client' : 'kasper', comp === 'video' ? svTrialReviewOpenChanges(m) : null);
         else if (m.sample) window._sxrKasperApproveComp(m.id, comp);
-        else approval = window._kasperApproveComp(m.id, comp, 'client');
-        if (R.mode === 'kasper' && R.l2) _rsL2UndoArm(m.id, comp);
-        // Polish, round 2 (owner: "approve still feels slow"): the check shows at the click, not when the server answers
-        // (1.5 to 3 s live on a linked part). A refusal takes it back: the buttons return with the reason (_rsWatch).
-        if (R.cp) { delete R.S.cpOk[m.id + '|' + comp]; _rsCpLanded(m.id + '|' + comp); }
-        _rsRender({ force: true });
-        _rsWatch(m, comp, RS_PART[comp] + (R.mode === 'smm' ? ' approved to ' + (how === 'client' ? 'the client' : 'Kasper') : ' approved, saved'), R.mode === 'client' || R.cp ? 'ok' : '');
+        else window._kasperApproveComp(m.id, comps.length > 1 ? comps : comp, 'client');
+        _rsApproveWatch(m, comps, how);
         _rsAdvance(m, comp);
         if (comp === 'video' && svTrialReviewFieldsOn(fresh)) _rsTrialCoverParts(m.id, how);
-        return approval;
+    }
+    // What the page keeps of an approve: which button was pressed, and its Try again (after a refusal: every part put back).
+    function _rsApproving(m, comps, how) {
+        const S = R.S;
+        for (const k of comps) {
+            const key = m.id + '|' + k;
+            _rsActed(m, k, 'approve');
+            delete S.editErrors[key];   // an earlier refused caption edit must not stand in for this save's own result
+            S.retry[key] = () => { const cur = _rsModelById(m.id); if (cur) _rsApprove(cur, comps.length > 1 ? comps : k, how); };
+            S.pressed[key] = how === 'client' ? 'client' : 'ok';
+            S.actAt[key] = Date.now();
+            S.acted.add(key);
+        }
+    }
+    // ...and what follows on screen while its save runs.
+    function _rsApproveWatch(m, comps, how) {
+        if (R.mode === 'kasper' && R.l2 && R.S.curId === m.id) _rsL2UndoArm(m.id, comps);
+        // Polish, round 2 (owner: "approve still feels slow"): the check shows at the click, not when the server answers
+        // (1.5 to 3 s live on a linked part). A refusal takes it back: the buttons return with the reason (_rsWatch).
+        if (R.cp) comps.forEach(k => { delete R.S.cpOk[m.id + '|' + k]; _rsCpLanded(m.id + '|' + k); });
+        _rsRender({ force: true });
+        comps.forEach((k, i) => _rsWatch(m, k, i ? '' : (comps.length > 1 ? 'All parts' : RS_PART[k]) + (R.mode === 'smm' ? ' approved to ' + (how === 'client' ? 'the client' : 'Kasper') : ' approved, saved'), R.mode === 'client' || R.cp ? 'ok' : ''));
     }
     /* V4 (plan combined.md row V4): one Approve on a version covers its parts. Once the function says this reviewer's stage
        is done and today's approve on the video has gone, the card's thumbnail and caption parts still waiting for this
@@ -5619,8 +5548,7 @@ ${RS_CORNERS}
             // The part the change was saved on, so a caller that watches the save (the client's queue) watches that one.
             return savedOn;
         }
-        _rsFramePress = text === RS_FRAME_NOTE && R.mode === 'kasper' && !m.sample;
-        try { _rsActed(m, comp, 'tweak'); } finally { _rsFramePress = false; }
+        _rsActed(m, comp, 'tweak');
         R.S.saved = null;
         delete R.S.editErrors[m.id + '|' + comp];
         R.S.retry[m.id + '|' + comp] = () => {
@@ -5637,7 +5565,7 @@ ${RS_CORNERS}
                 _rsOpenKit(cur, opts.kit.kind, opts.kit.text);
                 return;
             }
-            _rsSendChange(cur, comp, text, Object.assign({}, opts, { where: '' }));
+            _rsSendChange(cur, comp, text, Object.assign({}, opts, { where: '', press: null }));
         };
         R.S.retryText[m.id + '|' + comp] = text;
         R.S.pressed[m.id + '|' + comp] = opts.aat ? 'aat' : text === RS_FRAME_NOTE ? 'frame' : 'chg';
@@ -5650,11 +5578,11 @@ ${RS_CORNERS}
             } else {
                 const it = _rsItem(m);
                 if (!it._drafts) it._drafts = { video: '', graphic: '', caption: '' };
-                it._drafts[comp] = text;
+                if (!opts.press) it._drafts[comp] = text;   // else the press has the words
                 // Step 1b: Approve after tweaks on a v2 trial card sends Kasper's note and moves no status (the route
                 // writer does, step 4): the keep-status path, which takes the same note.
                 if (opts.keepStatus || (opts.aat && svTrialRouted(m.post))) window._kasperRequestTweakComp(m.id, comp, !!opts.aat, { keepStatus: true });
-                else if (opts.aat) window._kasperApproveAfterTweaksComp(m.id, comp); else window._kasperRequestTweakComp(m.id, comp);
+                else if (opts.aat) window._kasperApproveAfterTweaksComp(m.id, comp); else window._kasperRequestTweakComp(m.id, comp, false, { kept: opts.press });
             }
         } else {
             _calReviewState.drafts[m.id + '|' + comp] = text;
@@ -5690,7 +5618,7 @@ ${RS_CORNERS}
         if (!sk) return;
         try {
             const all = _rsCpQRead();
-            const items = (q || []).map(n => ({ id: n.id, body: n.body, at: n.created_at, letter: n.letter || '', part: n.part || '' }));
+            const items = (q || []).filter(n => !n.press).map(n => ({ id: n.id, body: n.body, at: n.created_at, letter: n.letter || '', part: n.part || '' }));
             if (items.length) all[key] = items; else delete all[key];
             if (Object.keys(all).length) localStorage.setItem(sk, JSON.stringify(all)); else localStorage.removeItem(sk);
         } catch (e) {}
@@ -5755,7 +5683,8 @@ ${RS_CORNERS}
         } else S.note = Object.assign(_rsBlankNote(), { part: k, where: where === 'stage' ? 'stage' : 'chat', was: 'chg' });
         const q = S.chgQ[key] || (S.chgQ[key] = []);
         // A trial card's change keeps the version it was asked on: it may leave after a look at another one.
-        q.push(Object.assign({ id: _calMintCommentId(), body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' }, nc ? { nc: true } : {}));
+        q.push(Object.assign({ id: _calMintCommentId(), body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' }, nc ? { nc: true } : {},
+            R.mode === 'kasper' && !m.sample && !letter && !(m.trial && !m.trial.winner) ? { press: window._kasperKeepNote(_rsItem(m), k, text, { change: true }) } : {}));
         _rsCpQSave(m.id + '|' + k, q);
         if (R.mode === 'client') svTrialClientTakeBack(m.post, k);
         if (!q.busy) _rsCpDrain(m, k);
@@ -5774,7 +5703,7 @@ ${RS_CORNERS}
         let ck = k;
         const giveBack = (why) => {
             [inLetter].concat(q.map(n => n.letter)).forEach(l => _rsTrvMark(m.id, l, ''));
-            const rest = q.splice(0).map(n => n.body);
+            const rest = q.splice(0).map(n => { _kasperPressDone(n.press); return n.body; });
             delete S.chgQ[key];
             _rsCpQSave(key, []);
             if (!rest.length) return;
@@ -5840,7 +5769,7 @@ ${RS_CORNERS}
             inLetter = nx.letter || '';
             _rsCpQSave(key, q);
             delete S.cpBack[key];
-            ck = _rsSendChange(cur, k, nx.body, { where: '', quiet: true, trialLetter: nx.letter || '', trialPart: nx.part || '', needsClient: nx.nc === true }) || k;
+            ck = _rsSendChange(cur, k, nx.body, { where: '', quiet: true, trialLetter: nx.letter || '', trialPart: nx.part || '', needsClient: nx.nc === true, press: nx.press }) || k;
             // The save path can decline before it starts (the part moved on meanwhile): the words go back, never lost.
             if (!_rsSaving(_rsModelById(m.id) || cur, ck)) { q.unshift(nx); giveBack('Not sent. Your words are back in the box.'); _rsRender(); return; }
             sent = true;
@@ -5857,7 +5786,9 @@ ${RS_CORNERS}
         // words would be lost. The note shows in the conversation at once, "Sending…", and goes the moment that save
         // ends, in the order it was written.
         const S = R.S, q = S.noteQ[nkey] || (S.noteQ[nkey] = []);
-        q.push({ id: 'q' + Date.now() + '_' + q.length, body: text, vis, parent: parent || '', created_at: new Date().toISOString() });
+        // Kasper's is written down at the press (306), so a refresh while it waits its turn does not lose it.
+        const press = R.mode === 'kasper' && !m.sample ? window._kasperKeepNote(_rsItem(m), comp, text, { parent }) : null;
+        q.push({ id: 'q' + Date.now() + '_' + q.length, body: text, vis, parent: parent || '', created_at: new Date().toISOString(), press });
         const drain = () => {
             if (R.S !== S) return;   // the page was remounted
             const cur = _rsModelById(m.id) || m;
@@ -5865,26 +5796,23 @@ ${RS_CORNERS}
             const nx = (S.noteQ[nkey] || [])[0];
             if (!nx) { delete S.noteQ[nkey]; return; }
             S.noteQ[nkey].shift();
-            _rsSendNoteNow(cur, comp, nx.body, nx.vis, nx.parent);
+            _rsSendNoteNow(cur, comp, nx.body, nx.vis, nx.parent, nx.press);
             if (!S.noteQ[nkey].length) delete S.noteQ[nkey]; else setTimeout(drain, 40);
             _rsRender();
         };
         drain();
     }
-    function _rsSendNoteNow(m, comp, text, vis, parent) {
+    function _rsSendNoteNow(m, comp, text, vis, parent, press) {
         delete R.S.pressed[m.id + '|' + comp];   // a stale "Approved" must not label this note's save
         _rsActed(m, comp, 'comment');
         if (R.mode === 'kasper') {
             if (m.sample) { _sxrKasperState.drafts[m.id + '|' + comp] = text; window._sxrKasperAddCommentComp(m.id, comp); return; }
             const it = _rsItem(m);
             if (!it._drafts) it._drafts = { video: '', graphic: '', caption: '' };
-            // A card that left his lists (m.gone) is no longer where his own save path looks it up by id, so it would
-            // drop the words: the note is saved here instead (review of #2207).
-            if (m.gone && !_kasperState.items.some(x => x.post && x.post.id === m.id)) { _rsKasperGoneNote(m, it, comp, text, parent); return; }
-            it._drafts[comp] = text;
+            // It goes with its card, which may have left his lists since (m.gone; review of #2207).
+            press = press || window._kasperKeepNote(it, comp, text, { parent });
             const S = R.S;
-            // A reply (polish, round 3) names the thread it answers.
-            Promise.resolve(parent ? window._kasperAddCommentComp(m.id, comp, parent) : window._kasperAddCommentComp(m.id, comp)).then(() => {
+            window._kasperAddCommentComp(m.id, comp, '', press).then(() => {
                 if (R.S !== S || !it._errors || !it._errors[comp] || !it._drafts[comp]) return;
                 // The old panel restores its own textarea draft after a refusal. The stage has a separate box.
                 const d = { text: it._drafts[comp], part: null, vis: 'team', was: '', aat: false, at: Date.now() };
@@ -5897,25 +5825,6 @@ ${RS_CORNERS}
         if (R.mode === 'smm' && vis === 'client') { _rsClientVisibleNote(m.post, comp, text); return; }
         _calReviewState.drafts[m.id + '|' + comp] = text;
         window._calReviewComment(m.id, comp);
-    }
-    /* Kasper's team-only note on a card that left his lists: the same comment and the same field-level card save as
-       _kasperAddCommentComp (comment cells, and scalars only when they changed since load, so the statuses the other
-       window set are not sent back). A refused save puts the words back in the box. */
-    function _rsKasperGoneNote(m, it, comp, body, parent) {
-        const list = _calCommentsFor(it.post, comp).slice(), now = new Date().toISOString();
-        list.push({ id: _calMintCommentId(), parent_id: parent ? String(parent) : null, author: 'Kasper', role: 'kasper', is_tweak: false, audience: 'internal', body, created_at: now, updated_at: now, done: false, done_at: '', done_by: '' });
-        _calSetCommentsFor(it.post, comp, list);
-        if (comp === 'video') it.post.comments = list;
-        if (!it._saving) it._saving = {};
-        if (!it._errors) it._errors = {};
-        it._saving[comp] = true; it._errors[comp] = null;
-        _kasperPersistPost(it).then(() => { it._saving[comp] = false; _rsRender(); }, (e) => {
-            it._saving[comp] = false;
-            it._errors[comp] = String((e && e.message) || 'The save was refused.');
-            if (R.S && R.S.curId === m.id && !String(R.S.note.text || '').trim()) { R.S.note.text = body; R.S.note.part = null; }
-            _rsFlash('Not saved. Your words are back in the box.', comp, m.id);
-            _rsRender({ force: true });
-        });
     }
     /* The SMM's "Client can see" note, and every comment of a client: the same outbox and card save as the Review panel's
        note (_calReviewComment), with the audience the Notes dialog's switch would give it. A reply names the thread it
@@ -6126,8 +6035,8 @@ ${RS_CORNERS}
         _rsRender({ force: true });
         if (here && String(m.caption || '') !== sent.base) _rsSaveEdit(m, k);
     }
-    /* Words typed on a post and not sent wait for that post while another is open. Client links also persist them
-       in browser storage; staff stage drafts stay within their mounted session. */
+    /* Words typed on a post and not sent wait for that post while another is open. Client links and Kasper's
+       board also persist them in browser storage; the SMM's stay within their mounted session. */
     function _rsStashDraft() {
         const S = R.S;
         if (!S || !S.curId) return;
@@ -6146,6 +6055,7 @@ ${RS_CORNERS}
         if (px) {
             S.note.itemKey = _rsItemDraft(m, d.part, d.aat);
             S.note.part = d.part; S.note.where = 'chat'; S.note.was = d.was || px.st; S.note.aat = !!d.aat;
+            if (R.mode === 'kasper') S.step = d.part;
             // The version the words were written for comes back on screen with them (194 shows it once its versions
             // are read; one that is no longer there leaves the words on the version on screen, which the box names).
             if (d.tl) { S.note.trialLetter = d.tl; S.note.trialPart = d.tp || ''; svTrialReviewShow(m.id, d.tl); }
@@ -6156,12 +6066,10 @@ ${RS_CORNERS}
         const all = _rsAll();
         const m = all.find(x => x.id === id);
         if (!m) return;
-        // Stop after the in-flight write even if the reviewer comes straight back.
-        R.S.batch = null;
         _rsSwap(() => { _rsStashDraft(); _rsPutOn(m); });
     }
     function _rsPutOn(m) {
-        Object.assign(R.S, { curId: m ? m.id : null, choice: null, batch: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
+        Object.assign(R.S, { curId: m ? m.id : null, choice: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
         R.S.step = m ? _rsFirstStep(m) : '';
         _rsRestoreDraft(m);
     }
@@ -6390,7 +6298,7 @@ ${RS_CORNERS}
             ? '<button class="ql-g" type="button" id="edTog" aria-expanded="' + !!R.S.edOpen + '"><span class="r">With the editors <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span><span class="c num">' + k.tweaks.length + ' tweaks pending</span></button>'
                 + (R.S.edOpen || (cur && cur.sec === 'tweaks') ? k.tweaks.map(m => _rsL2EdRow(m, cur)).join('') : '')
             : '';
-        const empty = gap === 'incomplete' ? 'Some cards may be missing.' : gap ? 'Checking for cards…' : 'Nothing is waiting on you.';
+        const empty = gap === 'incomplete' ? 'Some cards may be missing.' : gap ? '<span class="rs-say">Checking for cards</span>' + '<i class="sk-b" aria-hidden="true"></i>'.repeat(5) : 'Nothing is waiting on you.';
         const added = _rsPatch(list, (rows || (k.tweaks.length ? '' : '<div class="ql-empty">' + empty + '</div>')) + eds, cur);
         if (added.changed) {
             list.scrollTop = keep;
@@ -6528,12 +6436,12 @@ ${RS_CORNERS}
     // The toast raised by THIS approve (330 and 290 register it by card and part): never whichever toast is current, so
     // approving a second part inside the first one's six seconds cannot give the second part's Undo the first one's action.
     function _rsUndoToast(u) {
-        const el = (window._svUndoToasts || {})[u.id + '|' + u.key];
+        const el = (window._svUndoToasts || {})[u.id + '|' + u.keys[0]];
         return el && el !== u.old && el.isConnected && el.querySelector('.sv-toast-action') ? el : null;
     }
-    function _rsL2UndoArm(id, key) {
-        const old = (window._svUndoToasts || {})[id + '|' + key] || null;   // an earlier approve of this very part (undone, then approved again)
-        R.S.undo = { id, key, at: Date.now(), seen: false, old, el: null };
+    function _rsL2UndoArm(id, keys) {
+        const old = (window._svUndoToasts || {})[id + '|' + keys[0]] || null;   // an earlier approve of this very part (undone, then approved again)
+        R.S.undo = { id, keys, at: Date.now(), seen: false, old, el: null };
         clearInterval(_rsUndoTick);
         _rsUndoTick = setInterval(() => {
             const u = R.S && R.S.undo;
@@ -6545,7 +6453,7 @@ ${RS_CORNERS}
     }
     function _rsL2UndoHtml(m, x) {
         const u = R.S.undo;
-        return u && u.seen && u.id === m.id && u.key === x.key && R.mode === 'kasper'
+        return u && u.seen && u.id === m.id && u.keys.includes(x.key) && R.mode === 'kasper'
             ? '<button class="b-undo" type="button" data-undo="' + x.key + '" aria-label="Undo approving the ' + _rsLname(x.key) + '">' + RI.back + 'Undo</button>' : '';
     }
     function _rsL2BindUndo(el) {
@@ -6593,7 +6501,7 @@ ${RS_CORNERS}
         const elsew = !card && active && !x.kept && _rsElsewhere(m, x);
         const note = elsew ? '<div class="elsew" role="status"><span>' + _re(elsew) + '</span></div>' : '';
         const html = note + '<div class="rv-row" data-pd="' + x.key + '">' + parts + '<div class="dwrap">' + answer + '</div></div>' + _rsSaveIssues(m, x.key);
-        bar.inert = S.batch?.id === m.id || S.held?.id === m.id;
+        bar.inert = _kasperState.held.has(m.id);
         if (_rsCalm(bar, html, m)) {
             _rsReviewBindings(bar);
             _rsBindDecide(m, bar);
@@ -6748,10 +6656,19 @@ ${RS_CORNERS}
         R.bar = false;
         R.l2 = _rsL2Wanted();
         _rsMount(body, 'kasper', 'kasper');
+        // Presses the list has just taken up again (330 _kasperPressesResume) read as pressed here.
+        for (const { pid, comps, act } of _kasperState.resumed.splice(0)) {
+            const m = _rsModelById(pid);
+            if (!m) continue;
+            if (act === 'approve') { _rsApproving(m, comps, ''); _rsApproveWatch(m, comps, ''); continue; }
+            _rsActed(m, comps[0], 'tweak');
+            R.S.pressed[pid + '|' + comps[0]] = 'chg'; R.S.actAt[pid + '|' + comps[0]] = Date.now(); R.S.acted.add(pid + '|' + comps[0]);
+            _rsWatch(m, comps[0], 'Change sent', '');
+        }
         _rsRender();
     }
     function _rsKasperHide() {
-        if (R.host && R.mode === 'kasper') { if (R.S) R.S.batch = null; R.host.hidden = true; _rsStageOff(); }
+        if (R.host && R.mode === 'kasper') { R.host.hidden = true; _rsStageOff(); }
     }
     // The player's own switch (frame_viewer_clients) arriving, or changing, draws the stage again.
     window.addEventListener('sv-frame-switch', () => { if (R.host && !R.host.hidden && R.S) _rsRender(); });

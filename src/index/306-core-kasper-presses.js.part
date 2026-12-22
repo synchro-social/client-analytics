@@ -1,0 +1,178 @@
+import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+    /* KASPER'S PRESSES: WRITTEN DOWN FIRST, SENT UNTIL THEY LAND (Sidney, 21 Dec 2026: "nothing should be ever lost").
+
+       Approve, All, Ask for a change, a message, Undo, Close, Finish and Scrap are each several requests in a row. A
+       refresh or a closed tab in between lost the rest: a message for good, the thumbnail and caption still waiting after
+       All, and nothing said so. One failed answer in the middle did the same.
+
+       - ONE ENTRY PER PRESS, in this browser's storage before anything is sent, and off again only once it has landed or
+         he was told that it did not. 330 makes them, and its first fresh list takes up what a page that is gone left.
+       - AN ENTRY SAYS WHAT WAS ON SCREEN (_kasperPartSeen). One that waited is compared with the card as it is now, so
+         an approval never lands on a version he has not seen.
+       - A REQUEST IS SENT AGAIN BY ITSELF (_kasperSend): for as long as no answer comes, and for a minute while the server
+         says it cannot. The server knows a repeat by the time of the press, a note by its id.
+
+       A trial card on the part by part rules keeps its answers in 194-review-trial-answers, the rest here; samples keep none. */
+    const KASPER_PRESS_KEY = 'syncview_kasper_press_v1' + (typeof window !== 'undefined' && window.__svAlfredBoard ? (window.__svRocioBoard ? '_rocio' : '_alfred') : '') + ':';   // and the press's id
+    const KASPER_PRESS_MAX_MS = 7 * 24 * 60 * 60 * 1000;   // as long as the saved list (321)
+    const _kasperPage = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const _kasperPressesOut = new Set();   // the ids of this page's own
+    const _kasperPressesLoose = new Set();   // those no storage would take
+    let _kasperPressSeq = 0, _kasperPressFree = null;
+
+    function _kasperPressWrite(press) {
+        const { item, ...entry } = press;   // the card itself stays in memory
+        const write = () => localStorage.setItem(KASPER_PRESS_KEY + press.id, JSON.stringify(entry));
+        _kasperPressesLoose.delete(press.id);
+        try { write(); }
+        catch (full) { _writeUiFreeRebuildableStorage(); try { write(); } catch (e) { _kasperPressesLoose.add(press.id); } }   // no room at all: it is sent all the same
+    }
+    // Only this page has those, so leaving asks first.
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', e => {
+        if (!_kasperPressesLoose.size) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+    function _kasperPressKeep(press) {
+        Object.assign(press, { id: _kasperPage + '-' + (++_kasperPressSeq), page: _kasperPage, owner: _writeUiPrincipalKey(), at: new Date().toISOString() });
+        _kasperPressMine(press);
+        return press;
+    }
+    function _kasperPressMine(press) {
+        _kasperPressesOut.add(press.id);
+        _kasperPressWrite(press);
+        _kasperPressHold();
+    }
+    function _kasperPressDone(press) {
+        if (!press || !_kasperPressesOut.delete(press.id)) return;
+        _kasperPressesLoose.delete(press.id);
+        try { localStorage.removeItem(KASPER_PRESS_KEY + press.id); } catch (e) {}
+        if (_kasperPressesOut.size || !_kasperPressFree) return;
+        _kasperPressFree();
+        _kasperPressFree = null;
+    }
+    /* A page with presses on their way holds a lock under its own name, which is how another page tells them from those of
+       a page that is gone. Only that long: a browser never keeps a page that holds a lock ready for Back. */
+    function _kasperPressHold() {
+        if (_kasperPressFree || typeof navigator === 'undefined' || !navigator.locks) return;
+        const out = new Promise(free => { _kasperPressFree = free; });
+        navigator.locks.request(KASPER_PRESS_KEY + _kasperPage, () => out).catch(() => {});
+    }
+    function _kasperPressRead(key) {
+        try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+    }
+    // Everything this person has on its way in this browser, oldest first.
+    function _kasperPressesKept() {
+        const owner = _writeUiPrincipalKey(), kept = [];
+        try {
+            for (const key of Object.keys(localStorage)) {
+                if (!key.startsWith(KASPER_PRESS_KEY)) continue;
+                const press = _kasperPressRead(key);
+                if (!press || !(Date.now() - Date.parse(press.at) < KASPER_PRESS_MAX_MS)) localStorage.removeItem(key);
+                else if (press.owner === owner) kept.push(press);
+            }
+        } catch (e) {}
+        return kept.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    }
+    // Those of a page that is gone.
+    async function _kasperPressesLeft() {
+        const kept = _kasperPressesKept().filter(press => press.page !== _kasperPage);
+        if (!kept.length) return kept;
+        try {
+            const open = new Set((await navigator.locks.query()).held.map(lock => lock.name));
+            return kept.filter(press => !open.has(KASPER_PRESS_KEY + press.page));
+        } catch (e) { return []; }
+    }
+    // Makes one of those this page's own. False: it is done, or another page was first.
+    function _kasperPressTake(press) {
+        const now = _kasperPressRead(KASPER_PRESS_KEY + press.id);
+        if (!now || now.page !== press.page) return false;
+        press.page = _kasperPage;
+        _kasperPressMine(press);
+        return true;
+    }
+
+    // The cards with a save of his running or queued. A new read of the list leaves these as they are (330).
+    const _kasperBusy = new Map();   // card id -> how many
+    function _kasperBusyStart(pid) {
+        _kasperBusy.set(pid, (_kasperBusy.get(pid) || 0) + 1);
+        let open = true;
+        return () => {
+            if (!open) return;
+            open = false;
+            const left = _kasperBusy.get(pid) - 1;
+            if (left) _kasperBusy.set(pid, left); else _kasperBusy.delete(pid);
+        };
+    }
+    function _kasperCardBusy(pid) { return _kasperBusy.has(pid); }
+    function _kasperSending() { return _kasperBusy.size > 0 || _kasperPressesOut.size > 0; }
+
+    // What a part shows him, and since when it has waited.
+    const KASPER_PART_SHOWS = { video: ['asset_url', 'video_deliverable_id'], graphic: ['thumbnail_url', 'thumb_rev', 'graphic_deliverable_id'],
+        caption: ['caption'], title: ['name', 'youtube_title'] };
+    function _kasperPartSeen(post, comp) {
+        const text = key => (post[key] == null ? '' : String(post[key]));
+        return { status: text(comp + '_status'), since: text(comp + '_status_at'), shows: KASPER_PART_SHOWS[comp].map(text).join('\n') };
+    }
+    /* Is the part still what he answered? A time that is new to this page counts only when it is after the press. His own
+       Undo, still on its way at the press, gives the part a later time too (`undone`: until when that explains it). */
+    const KASPER_UNDO_LANDS_MS = 10 * 60 * 1000;
+    function _kasperPartSame(press, comp, post) {
+        const was = press.seen && press.seen[comp], now = _kasperPartSeen(post, comp);
+        return !!was && now.status === was.status && now.shows === was.shows
+            && (now.since === was.since || !(Date.parse(now.since) > Math.max(Date.parse(press.at), was.undone || 0)));
+    }
+
+    const KASPER_AGAIN_MS = [1000, 3000, 8000, 15000, 30000, 60000];
+    const KASPER_ERRORS_MS = 60 * 1000;
+    const _kasperLater = status => status >= 500 || [408, 425, 429].includes(status);
+    /* What a failed request says: 'silent', nothing got through, so it is sent until something does; 'error', the server
+       cannot now; '', a real answer or a rule of this page, and sending it again changes nothing. */
+    function _kasperSendAgain(e) {
+        if (!e || e._kasperConflict || e.noTransportRetry || e.calWritePaused) return '';
+        if (e.network || e.calWriteHeld || e.code === 'authority_unavailable' || e.name === 'AbortError' || e.name === 'TimeoutError' || _writeRefusalIsNetworkFailure(e)) return 'silent';
+        if (/^(repair_|source_repair)|^status_commit_required$/.test(String(e.code || ''))) return '';
+        return _kasperLater(Number(e.status)) ? 'error' : '';
+    }
+    // Waits, but not past the moment the connection is back.
+    const _kasperPause = ms => new Promise(go => {
+        const on = () => { clearTimeout(timer); window.removeEventListener('online', on); go(); };
+        const timer = setTimeout(on, ms);
+        window.addEventListener('online', on);
+    });
+    // `fits` runs before each try and throws when the press no longer applies.
+    async function _kasperSend(send, fits) {
+        let failing = 0;
+        for (let turn = 0; ; turn++) {
+            try {
+                if (fits) await fits();
+                return await send();
+            } catch (e) {
+                const again = _kasperSendAgain(e);
+                if (!again) throw e;
+                if (again === 'silent') failing = 0;
+                else if (!failing) failing = Date.now();
+                else if (Date.now() - failing >= KASPER_ERRORS_MS) throw e;
+                const pause = KASPER_AGAIN_MS[Math.min(turn, KASPER_AGAIN_MS.length - 1)];
+                await _kasperPause(failing ? Math.max(1000, Math.min(pause, failing + KASPER_ERRORS_MS - Date.now())) : pause);   // the last try is at the minute
+            }
+        }
+    }
+    // The same for the card's own save, whose failures come back as an answer: the last one is handed on.
+    async function _kasperSendCard(send, fits) {
+        try {
+            return await _kasperSend(async () => {
+                const resp = await send();
+                if (resp && _kasperLater(resp.status)) throw Object.assign(new Error('HTTP ' + resp.status), { status: resp.status, answer: resp });
+                return resp;
+            }, fits);
+        } catch (e) {
+            if (e && e.answer) return e.answer;
+            throw e;
+        }
+    }
+export {
+  KASPER_UNDO_LANDS_MS,
+  _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
+  _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending
+};

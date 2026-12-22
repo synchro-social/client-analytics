@@ -14,8 +14,8 @@ import {
 } from './323-kasper-dashboard-tail.js';
 import {
   _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
-  _kasperDismiss, _kasperHistoryThumbFallback, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
-  _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperRequestTweakComp, _kasperScrapClip, _kasperSetEditorsAvg,
+  _kasperDismiss, _kasperHistoryThumbFallback, _kasperHoldApprove, _kasperKeepNote, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
+  _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperReadOne, _kasperRequestTweakComp, _kasperScrapClip, _kasperSetEditorsAvg,
   _kasperToggleCard, _kasperToggleHistory, _kedToggleInfo
 } from './330-kasper-review-history.js';
     function _kedPaint() {
@@ -661,6 +661,8 @@ import {
     window._kasperApproveComp = _kasperApproveComp;
     window._kasperRequestTweakComp = _kasperRequestTweakComp;
     window._kasperScrapClip = _kasperScrapClip;
+    window._kasperHoldApprove = _kasperHoldApprove;
+    window._kasperKeepNote = _kasperKeepNote;
     window._kasperAddCommentComp = _kasperAddCommentComp;
     window._kasperApproveAfterTweaksComp = _kasperApproveAfterTweaksComp;
     window._kasperOnPanelDraftInput = _kasperOnPanelDraftInput;
@@ -699,6 +701,7 @@ import {
         renderOnboarding: _kasperRenderOnboarding,
         loadFilming: _kasperLoadFilming,
         paintReview: _kasperPaintReviewNow,
+        readCard: _kasperReadOne,
         repairLanded: _kasperNoteRepairLandedNow,   // a replayed Calendar copy landed (OPEN_REPAIRS 724)
         loadReview: _kasperLoadReview,   // a re-read after a reload during a save (195, OPEN_REPAIRS 626)
         openLightbox: _kasperOpenLightboxNow,

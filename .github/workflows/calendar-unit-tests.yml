@@ -622,8 +622,7 @@ jobs:
           One tip per hover: no browser tooltip next to a styled one, on Production, a batch page and the Calendar|node test/no-double-tooltip-browser.js
           [night] Trial versions (V3): each version's own thumbnail and caption behind trial_versions_v2, and the winner's copied onto the card with Undo|node test/trial-version-fields-browser.js
           Kasper's review page: a change note from an earlier round reads grey, last round, instead of staying orange|node test/review-stage-last-round-note-browser.js
-          [night] Kasper's review page: an Approve cut off by a reload is sent again once, and the part does not come back waiting|node test/review-stage-replay-approve-after-reload-browser.js
-          [night] Kasper's review page: a Tweaks are on Frame press cut off by a reload is sent again once|node test/review-stage-replay-frame-after-reload-browser.js
+          Kasper's review page: nothing pressed is lost (every press cut off by a reload, no internet, the next card at once) and nothing is saved twice|node test/review-stage-kasper-press-kept-browser.js
           The one Trial menu: the switch, the Trial reels button, the strip's menu and Set all behave as one menu, fully offline|node test/trial-one-menu-browser.js
           Trial versions on the card (688 part 2): Version A/B/C tabs on the picture in the Quiet look behind trial_versions_v2, the picked version's row, picture and caption shown read only, nothing written; desktop and phone|node test/trial-version-card-tabs-browser.js
           Trial version card (step 1b, the route gate): on a v2 trial card a client's change-request root and the approve after a client's caption edit write no status (the words still save); a v1 card as today|node test/trial-route-gate-browser.js

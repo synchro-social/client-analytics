@@ -157,6 +157,17 @@ async function approveRefusedByAnUnrelatedChange() {
   assert.strictEqual(item.post.video_status, 'For SMM Approval', 'the screen adopts the change someone else made');
 }
 
+async function captionEditedMeanwhile() {
+  /* The SMM edited the words in the second he approved them: he has not read these, so they are not approved. */
+  const item = approveCaptionItem();
+  item.post.caption = 'As he read it';
+  item.post._patchBase.caption = 'As he read it';
+  const fresh = { updated_at: '2026-10-01T16:00:07.000Z', caption: 'Edited meanwhile', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval', status: 'Kasper Approval' };
+  const { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
+  await assert.rejects(() => sandbox._kasperPersistPostWrite(item, noRepair), e => e._kasperConflict && e._kasperConflict.fields.join() === 'caption_status' && /the caption was edited/.test(e.message));
+  assert.strictEqual(upsertCalls.length, 1, 'an approval of words he has not read is never sent again');
+}
+
 async function alreadyApplied() {
   const item = approveCaptionItem();
   const fresh = { updated_at: '2026-10-01T16:00:07.000Z', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Client Approval', status: 'Kasper Approval', kasper_approved_at: '2026-10-01T16:00:04.000Z', video_tweaks: '', graphic_tweaks: '', caption_tweaks: '', title_tweaks: '' };
@@ -477,6 +488,7 @@ async function refusedCloseIsNotRemovedByItsOwnAnimation() {
     _kasperState: { items: [item], closed: {} },
     _kasperInvalidateInFlightLoad: () => {}, _kasperPersistCache: () => true, _kasperPaintReview: () => {},
     _kasperPersistPost: () => Promise.reject(new Error('refused locally')),
+    _kasperCardOf: id => s._kasperState.items.find(x => x.post.id === id), _kasperKeep: () => null, _kasperPressDone: () => {}, _KASPER_PARTS: ['video', 'graphic'], isFinite, Math,
     _kasperNoteSaveFailure: () => {}, _kasperOldListHold: () => false };
   vm.createContext(s);
   vm.runInContext('var _kasperRemovalTimers = {};\n' + must('_kasperRemoveItem') + '\n' + must('_kasperClose'), s);
@@ -583,6 +595,9 @@ async function alertsAreSavedWhenSetAndWhenAcknowledged() {
   assert.deepStrictEqual(snapshots, [1], 'saved right after the alert is set, with the alert in it');
   s._kasperAckAlert('p40');
   assert.deepStrictEqual(snapshots, [1, 0], 'saved right after it is acknowledged, without it');
+  s._kasperSetSaveAlert('p40', 'Fixture', 'Test Client', 'failed', 'Not saved: x', ['first words']);
+  s._kasperSetSaveAlert('p40', 'Fixture', 'Test Client', 'failed', 'Not saved: y', ['second words']);
+  assert.match(s._kasperState.saveAlerts.p40.text, /first words.*second words/, 'the words of every refused press stay readable, not only the last');
 }
 
 /* ───────────── F. a browser-only hide never outlives its moment ───────────── */
@@ -607,6 +622,7 @@ async function localMarksExpireAndUrgentWins() {
 
 (async () => {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
+  await runCase('a caption edited meanwhile is not approved unread', captionEditedMeanwhile);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);
   await runCase('someone else decided the part: nothing overwritten, conflict reported with the server version', someoneElseDecidedThePart);
   await runCase('a part no longer at Kasper Approval is never re-decided', partNoLongerAtKasperApproval);

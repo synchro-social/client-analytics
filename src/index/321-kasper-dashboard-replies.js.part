@@ -646,10 +646,12 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const client = await _calV2Client();
         if (!client || _kasperV2Channel) return; // re-check: a teardown/second mount may have raced the lib load
         try {
+            let joined = false;
             _kasperV2Channel = client
                 .channel('kasper-cal')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => { if (_kasperChangeIsOurs(change)) _kasperReadSoon(); })
-                .subscribe();
+                // Connected again after a drop: what changed meanwhile was not heard, so the list is read.
+                .subscribe(status => { if (status === 'SUBSCRIBED' && joined) _kasperReadSoon(); joined = joined || status === 'SUBSCRIBED'; });
             if (!window.__svRocioBoard) svTrialOnChange(_kasperTrialChanged);   // Rocio's board lists graphics only
         } catch (e) {
             console.warn('[Kasper v2] realtime subscribe failed', e);

@@ -775,6 +775,7 @@
     "kasper-seen-one-write.js",
     "calendar-early-read.js",
     "kasper-early-read.js",
+    "kasper-press-memory.js",
     "syncview-retirement-admission.js",
     "syncview-session.js",
     "system-map-sync.js",
@@ -2803,19 +2804,11 @@
       "ci": "representative"
     },
     {
-      "file": "review-stage-replay-approve-after-reload-browser.js",
+      "file": "review-stage-kasper-press-kept-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's board: an Approve the reload cut off before the server got it is sent again once; one the server did get is not repeated; the replay is never repeated; his own second press leaves one save.",
-      "reproduce": "node test/review-stage-replay-approve-after-reload-browser.js (after repository Playwright/Chromium setup)",
-      "ci": "representative"
-    },
-    {
-      "file": "review-stage-replay-frame-after-reload-browser.js",
-      "route": "isolated_browser",
-      "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's board: a Tweaks are on Frame press the reload cut off before the server got it is sent again once; one the server did get is not repeated; the replay is never repeated; nothing is pressed from a board he left.",
-      "reproduce": "node test/review-stage-replay-frame-after-reload-browser.js (after repository Playwright/Chromium setup)",
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally by test/fixtures/review-stage-fixture.js, no hosted credentials and no live data. Every press on Kasper's review page is kept in the browser until the server has it: approve, Approve all, a change, Tweaks are on Frame, messages, Close and Scrap cut off by a reload land by themselves exactly once; no internet, the next card opened at once, a second reload, a part changed after the press.",
+      "reproduce": "node test/review-stage-kasper-press-kept-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

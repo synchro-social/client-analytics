@@ -10,7 +10,7 @@ import {
   CAL_SUPABASE_ANON_KEY, SMM_WEEKLY_REPORTS_URL, _syncviewCloseStaffAccount, _syncviewStaffIdentityForHeaders
 } from './100-onboarding-staff-controls.js';
 import {
-  _calComponentsFor, _calReadFreshCardStamp, _calUnionCommentCell, _calUpsertFetch,
+  _calCardWriteOn, _calComponentsFor, _calPrefetchSaveGuards, _calReadFreshCardStamp, _calUnionCommentCell, _calUpsertFetch,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiCompleteSourceRepairRefs, _writeUiGatewayError, _writeUiPrincipalKey,
   _writeUiFreeRebuildableStorage, _writeUiQueueDiagnostic, _writeUiRemoveCompletedRepairRefs, computeOverallStatus
@@ -26,6 +26,7 @@ import {
   _sxrKasperPartitionItems, _sxrKasperRenderCard, _sxrKasperState, _writeUiJournalCoversRepairRefs,
   _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
+import { _kasperBusyStart, _kasperSend, _kasperSendCard, _kasperSending } from './306-core-kasper-presses.js';
 import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_SUBTAB_ALIASES = { samples: 'review' };
     function _kasperResolveSubtab(sub) {
@@ -72,6 +73,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         smmByClient: null,    // slug -> { name, slack_user_id, slack_team_id }
         error: null,
         saveAlerts: {},       // pid -> { pid, name, client, kind, text, at }: a Kasper save that did NOT land. Sticky until he acts.
+        held: new Map(),      // pid -> an approve pressed while the list was being checked (330 _kasperHoldApprove)
+        resumed: [],          // { pid, comps, act }: presses taken up again, for the review page to follow (195)
         refreshDeferredAt: 0, // when a background refresh was first held back (0 = none): drives the "older screen" note
         unlisted: [],         // client slugs with cards at Kasper Approval that the client list does not know yet (shown as a count only)
         rosterPending: false, // cards of a client this page does not know yet: its client list is still on its way (the queue reloads when it is in)
@@ -126,11 +129,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         _kasperState.oldList = false;
     }
     // A full draw of the fresh list is on screen (330 old board, 195 Review Session).
-    function _kasperFreshDrawn() {
-        _kasperState.freshUnpainted = false;
-        if (_kasperState.onFresh) _kasperState.onFresh();   // 330: a scrap the last page was closed on
-    }
+    function _kasperFreshDrawn() { _kasperState.freshUnpainted = false; }
     function _kasperPersistCache() {
+        // A page that never read the list (another tab of the app, resending what was left) has none to save over the kept one.
+        if (!_kasperState.lastLoaded && !_kasperState.items.length) return true;
         try {
             const build = (slim, noHistory) => JSON.stringify({
                 // An old saved list still on screen keeps its own time: saved as new, a reload would take it for a fresh one
@@ -178,11 +180,14 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     }
     /* A Kasper save that did NOT land (calendar or samples): kept by card id and shown
        at the top of the review board until he acts. Rendered by 330. */
-    function _kasperSetSaveAlert(pid, name, client, kind, text) {
+    // `words`: his own, when they were refused. Those of an earlier press on the card, not dealt with yet, stay beside them.
+    function _kasperSetSaveAlert(pid, name, client, kind, text, words) {
         if (!_kasperState.saveAlerts || typeof _kasperState.saveAlerts !== 'object') _kasperState.saveAlerts = {};
+        const before = _kasperState.saveAlerts[String(pid)], said = ((before && before.words) || []).concat(words || []);
+        if (said.length) text = String(text || '') + ' Your words: ' + said.map(w => '\u201c' + w + '\u201d').join(', ');
         _kasperState.saveAlerts[String(pid)] = {
             pid: String(pid), name: String(name || 'Untitled post'), client: String(client || ''),
-            kind: kind === 'conflict' ? 'conflict' : 'failed', text: String(text || ''), at: Date.now(),
+            kind: kind === 'conflict' ? 'conflict' : 'failed', text: String(text || ''), words: said, at: Date.now(),
         };
         _kasperPersistCache();   // so a reload straight after a refusal still shows it (Codex P2 on PR 1916)
     }
@@ -335,41 +340,6 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     }
     // The clips he has just scrapped: off his list from the press on, while the save runs behind it (330 _kasperScrapClip).
     const _kasperScrapping = new Set();
-    /* Each of them is also kept in this browser until it is saved, so a scrap cut off by a closed window is finished with
-       the next fresh list (330 _kasperScrapResume). One item per clip: { pid, slug, noteId, at, owner, gone }. */
-    const KASPER_SCRAP_KEY = 'syncview_kasper_scrap_pending_v1:';
-    const _kasperScrapKept = new Map();
-    function _kasperScrapKeep(entry) {
-        _kasperScrapKept.set(entry.pid, entry);
-        const put = () => { try { localStorage.setItem(KASPER_SCRAP_KEY + entry.pid, JSON.stringify(entry)); return true; } catch (e) { return false; } };
-        entry.kept = put();
-        if (!entry.kept) { _writeUiFreeRebuildableStorage(); entry.kept = put(); }
-    }
-    function _kasperScrapEnd(pid) {
-        _kasperScrapKept.delete(pid);
-        try { localStorage.removeItem(KASPER_SCRAP_KEY + pid); } catch (e) {}
-    }
-    // This person's, left by a page that has gone: it said so on its way out, or it is a minute old (a phone may just stop it).
-    function _kasperScrapLeft() {
-        const left = [];
-        try {
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (!k || !k.startsWith(KASPER_SCRAP_KEY)) continue;
-                const e = JSON.parse(localStorage.getItem(k) || 'null');
-                if (e && e.pid && !_kasperScrapKept.has(e.pid) && e.owner === _writeUiPrincipalKey() && (e.gone || Date.now() - e.at > 60000)) left.push(e);
-            }
-        } catch (e) {}
-        return left;
-    }
-    window.addEventListener('pagehide', () => _kasperScrapKept.forEach(e => _kasperScrapKeep(Object.assign(e, { gone: true }))));
-    window.addEventListener('pageshow', e => { if (e.persisted) _kasperScrapKept.forEach(x => _kasperScrapKeep(Object.assign(x, { gone: false }))); });
-    // Not stored (a full browser, or storage is off): only this page has it, so leaving asks first.
-    window.addEventListener('beforeunload', e => {
-        if (![..._kasperScrapKept.values()].some(x => !x.kept)) return;
-        e.preventDefault();
-        e.returnValue = '';
-    });
     function _kasperPartitionItems(items) {
         // Bucket on whether Kasper has FINISHED the card (handed it to the SMM),
         // sourced from the global kasper_finished_at stamp (local flag fallback),
@@ -448,8 +418,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     // clobber each other's status — but the chain is kept as belt-and-suspenders.
     /* Saves from Kasper's and Alfred's boards still on their way. The update self-reload (350) waits for them, so a
        new site version cannot cut an approve off between the status write and the calendar copy. */
-    let _kasperSavesOpen = 0;
-    window.svKasperSaveBusy = () => _kasperSavesOpen > 0 || _kasperScrapping.size > 0;
+    window.svKasperSaveBusy = () => _kasperSending() || _kasperScrapping.size > 0;
     function _kasperPersistPost(item, repairContext) {
         // Capture only the acknowledgements causally owned by this queued
         // persist. Later component actions may add refs while this request is
@@ -465,7 +434,11 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             // already proven against the server, and the repair lock it holds while it writes (OPEN_REPAIRS 724).
             settledStatus: (Array.isArray(repairContext && repairContext.settledStatus) ? repairContext.settledStatus : [])
                 .filter(comp => comp === 'video' || comp === 'graphic'),
-            flightOwner: repairContext && repairContext.flightOwner || null
+            flightOwner: repairContext && repairContext.flightOwner || null,
+            // The time of his press, and whether a press that has waited still applies (330 _kasperFits).
+            sourceAt: repairContext && repairContext.sourceAt || '',
+            answered: repairContext && repairContext.answered || null,   // what each part was at when he pressed
+            fits: repairContext && repairContext.fits || null
         };
         /* The part statuses this write committed natively ride on its error, so a caller can tell "nothing saved" from
            "the decision is saved and only the Calendar copy failed" (the native bridge has already put that status on the
@@ -475,10 +448,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (e && typeof e === 'object') { try { e._kasperPushed = Object.assign({}, context.pushed); } catch (x) {} }
             throw e;
         });
-        _kasperSavesOpen += 1;
+        const saved = _kasperBusyStart(item.post.id);
         const chain = (item._persistChain || Promise.resolve()).then(run, run);
-        const _kasperSaveDone = () => { _kasperSavesOpen = Math.max(0, _kasperSavesOpen - 1); };
-        chain.then(_kasperSaveDone, _kasperSaveDone);
+        chain.then(saved, saved);
         // Stored link must never reject or it would poison every later .then.
         item._persistChain = chain.catch(() => {});
         return chain;
@@ -529,6 +501,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (k === 'kasper_approved_at' && theirs) { out.applied.push(k); continue; }
             if (KASPER_OWN_MARKERS.indexOf(k) >= 0) { out.send.push(k); continue; }
             if (theirs !== was) { out.conflicts.push({ field: k, mine, theirs, was }); continue; }
+            // An approved caption is these words: edited meanwhile, he looks again.
+            if (k === 'caption_status' && mine !== 'Tweaks Needed' && mine !== _kasperBoardGateStatus() && !('caption' in wire)
+                && base && norm(fresh.caption) !== norm(base.caption)) { out.conflicts.push({ field: k, mine, theirs, was, edited: true }); continue; }
             // Nobody changed it. A DECISION (a part's status) is applied only while
             // the part is still waiting on this board (Kasper Approval; Alfred
             // Review on Alfred's board); an Undo (back to that status) is the one
@@ -551,6 +526,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (idx >= 0) {
                 const comp = c.field.replace(/_status$/, '');
                 const label = String((COMP_LABELS && COMP_LABELS[comp]) || comp).toLowerCase();
+                if (c.edited) return 'the ' + label + ' was edited';
                 const now = String(c.theirs || '').trim() || 'a new state';
                 const gate = _kasperBoardGateStatus();
                 return 'the ' + label + ' is now at ' + now + (c.was === gate ? '' : ' (it was not at ' + gate + ')');
@@ -632,6 +608,22 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         }
         // The part statuses this write committed natively (the database copies each onto the card at once).
         const pushed = (repairContext && repairContext.pushed && typeof repairContext.pushed === 'object') ? repairContext.pushed : {};
+        const { sourceAt, fits, flightOwner } = repairContext || {};   // the background replay (flightOwner) has a schedule of its own
+        const saveCard = () => {
+            const send = () => _calUpsertFetch(item.slug, { client: item.slug, post: wire, comments_base_at: String(item.post._baseAt || '') });
+            if (flightOwner) return send();
+            // A caption or title decision goes with this save alone, so what it answers is checked here.
+            const here = ['caption', 'title'].filter(c => Object.prototype.hasOwnProperty.call(wire, c + '_status'));
+            return _kasperSendCard(send, fits && here.length ? () => fits(here) : null);
+        };
+        /* The repair journal keeps a part's decision with the card's other edits, and its replay writes them without looking.
+           So never another part's decision that is not committed yet: All sends several in one save. */
+        const journalEdits = comp => {
+            const others = KASPER_COMP_STATUS_KEYS.filter(k => k !== comp + '_status' && Object.prototype.hasOwnProperty.call(wire, k) && !(k in pushed));
+            if (!others.length) return wire;
+            return Object.fromEntries(Object.entries(wire).filter(([k]) => !others.includes(k)));
+        };
+        let part = '';
         /* A status that could not be committed is different from a Calendar copy that did not save (OPEN_REPAIRS 724):
            the background replay does not send a status again blind (it is not reversible), so only the second heals by
            itself. The error says which, so the dialog promises a resend only when one will happen. */
@@ -643,6 +635,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             const companion = companionRepairsForWrite.find(row => row
                 && row.operation === 'status' && row.component === comp) || null;
             if (!current || (base && current === previous && !companion)) continue;
+            part = comp;
             /* A STATUS THE REPLAY ALREADY PROVED IS NOT PUSHED AGAIN (OPEN_REPAIRS 724). The background replay runs
                inside this card's repair lock and has already read this part's status back from the server (its
                receipt, or the current native row) and put it on the card. Pushing it again asked for that same lock
@@ -654,17 +647,21 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 continue;
             }
             let reconciled = false;
-            if (companion) {
-                reconciled = await _writeUiReconcileReplayStatus({ edits: wire, source_at: companion.source_at }, companion.intent, item.post);
+            // Only one sent before is looked up: the status of a press just made can never be older than the part it answers (F140).
+            if (companion && companion.intent && companion.intent.attempted === true) {
+                reconciled = await _writeUiReconcileReplayStatus({ edits: wire, source_at: companion.source_at }, companion.intent, item.post, repairContext.answered && repairContext.answered[comp]);
                 if (reconciled) gatewayCommitted = true;
             }
             if (!reconciled) {
-                const acknowledgement = await _calPushStatusToLinear(_calLinearUrlFor(item.post, comp), current, {
-                    post: item.post, component: comp, sourceEditedAt: companion ? companion.source_at : item.post.updated_at,
-                    clientSlug: item.slug, repairLane: 'kasper-calendar', repairEdits: wire,
+                const push = () => _calPushStatusToLinear(_calLinearUrlFor(item.post, comp), current, {
+                    post: item.post, component: comp, sourceEditedAt: companion ? companion.source_at : (sourceAt || item.post.updated_at),
+                    clientSlug: item.slug, repairLane: 'kasper-calendar', repairEdits: journalEdits(comp),
                     repairRecord: companion && companion.record,
-                    repairFlightOwner: repairContext && repairContext.flightOwner || null
+                    repairFlightOwner: flightOwner || null
                 });
+                // The card's own save asks two switches first: they are read beside this, not after it.
+                if (!flightOwner) { _calPrefetchSaveGuards(item.slug); _calCardWriteOn(item.slug).catch(() => {}); }
+                const acknowledgement = await (flightOwner ? push() : _kasperSend(push, fits && !companion ? () => fits([comp]) : null));
                 _writeUiAdoptRepairAck(item.post, acknowledgement);
                 _writeUiAppendRepairRef(sourceRepairRefsForWrite, acknowledgement && acknowledgement.source_repair);
                 gatewayCommitted = gatewayCommitted || !!(acknowledgement && acknowledgement.native_committed);
@@ -682,10 +679,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             checkpointCommittedSource();
         }
         } catch (statusError) {
-            if (statusError && typeof statusError === 'object') statusError._kasperStatusUncommitted = true;
+            if (statusError && typeof statusError === 'object') { statusError._kasperStatusUncommitted = true; statusError._kasperPart = part; }
             throw statusError;
         }
-        const resp = await _calUpsertFetch(item.slug, { client: item.slug, post: wire, comments_base_at: String(item.post._baseAt || '') });
+        const resp = await saveCard();
         let lastResp = resp;
         let json = await resp.json().catch(() => ({}));
         /* SELF-CONFLICT RECOVERY (OPEN_REPAIRS 212's known gap): a status push
@@ -776,7 +773,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             }
             item.post._baseAt = freshAt;
             retryIssued = true;
-            const retry = await _calUpsertFetch(item.slug, { client: item.slug, post: wire, comments_base_at: String(item.post._baseAt || '') });
+            const retry = await saveCard();
             lastResp = retry;
             json = await retry.json().catch(() => ({}));
         }
@@ -941,6 +938,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     function _kasperReloadReview(...args) { return _kasperForward('loadReview', args, false); }
     // A replayed Calendar copy of a committed note landed (OPEN_REPAIRS 724); only when Kasper is loaded.
     function _kasperNoteRepairLanded(...args) { return _kasperForward('repairLanded', args, false); }
+    // One card his list does not hold, for the same replay (290); nothing while Kasper is not loaded.
+    function _kasperReadCard(...args) { return _kasperForward('readCard', args, false); }
     function _kasperOpenLightbox(...args) { return _kasperForward('openLightbox', args, true); }
     function _kasperGotoTab(...args) { return _kasperForward('gotoTab', args, true); }
     function _kasperFallbackToReview(...args) { return _kasperForward('fallbackToReview', args, true); }
@@ -956,11 +955,11 @@ export {
   KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect,
   _ccEsc, _ccEscAttr, _ccOpenSelectId, _ccSelectHtml, _ccTogglePasswordField,
   _kasperCalCachePrune, _kasperFallbackToReview, _kasperGotoTab, _kasperIsFinished,
-  _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
+  _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperReadCard, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
   _kasperOpenLightbox, _kasperPaintReview, _kasperReloadReview, _kasperPartitionItems, _kasperPatchSnapshot,
   KASPER_FRESH_COLUMNS, _kasperAdoptServerFields, _kasperLocalFlagLive, _kasperUrgentSupersedes,
   _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
-  _kasperScrapEnd, _kasperScrapKeep, _kasperScrapLeft, _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
+  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
 };

@@ -145,7 +145,7 @@ async function runEngine(browserType, origin) {
     const vAfter = await t.page.evaluate(() => { const i = _kasperState.items.find(x => x.post.id === 'rs1'); return i ? i.post.video_status : 'gone'; });
     expect(vAfter !== 'Kasper Approval', '5: after the reload the video is not waiting for him again (' + vAfter + ', server ' + card(t).video_status + ')');
     const reloadRep = t.beacons.find(b => b.operation === 'review_reload_mid_save');
-    expect(!!reloadRep && reloadRep.env && reloadRep.env.code === 'approve' && reloadRep.env.board === 'kasper' && reloadRep.env.part === 'video' && !!(reloadRep.identifiers && reloadRep.identifiers.client_slug), '5: the reload during the save was reported (' + JSON.stringify(reloadRep || null) + ')');
+    expect(!!reloadRep && reloadRep.env && reloadRep.env.code === 'replayed' && reloadRep.message === 'approve' && reloadRep.env.board === 'kasper' && reloadRep.env.part === 'video' && !!(reloadRep.identifiers && reloadRep.identifiers.client_slug), '5: the reload during the save was reported (' + JSON.stringify(reloadRep || null) + ')');
     expect(noWords(t.beacons), '5: no names, titles or words in any report');
     await t.ctx.close();
 
@@ -198,7 +198,7 @@ async function runEngine(browserType, origin) {
     await inS(t.page, part('video') + ' [data-ok]').first().click();
     const ok8 = await until(async () => card(t).video_status === 'Client Approval' && t.state.upserts.length > 0, 12000);
     expect(ok8 >= 0, '8: with the store nearly full (' + filled + ' characters of filler) the approve lands');
-    t.state.writeFail = 1;
+    t.state.writeRefuse = 1;   // a real refusal: a server that is down is asked again by itself (866)
     await pickReviewPart(t.page, 'caption');
     await inS(t.page, part('caption') + ' [data-ok]').first().click();
     const rep8 = await until(async () => t.beacons.some(x => x.operation === 'review_approve'), 15000);

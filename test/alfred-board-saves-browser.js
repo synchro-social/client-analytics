@@ -64,7 +64,7 @@ async function openBoard(browser, server, { cardSaveFails }) {
     if (/functions\/v1\/(calendar-card-write|calendar-upsert)/.test(url)) {
       const b = JSON.parse(req.postData() || '{}');
       writes.push({ kind: 'card', body: b.post });
-      if (cardSaveFails) return json(route, { ok: false, error: 'Card save failed in the fixture.' }, 500);
+      if (cardSaveFails) return json(route, { ok: false, error: 'Card save failed in the fixture.' }, 400);   // refused: a 500 is tried again for a minute (864)
       Object.assign(rows[0], b.post, { updated_at: new Date().toISOString() });
       return json(route, { ok: true, post: Object.assign({}, rows[0]) });
     }
