@@ -3035,13 +3035,33 @@ function graphicBotDeps() {
     },
   };
 }
-// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" (editbot.mjs): the Claude edit bot. Writes only work
+// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" / "edit_bot_ask" (editbot.mjs): the Claude edit bot. Writes only work
 // items assigned to the edit bot, their calendar card, and its own lock rows in robot_state.
 function editBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at,due_date,file_url";
-  const ROBOT = "edit-bot";
+  const ROBOT = "edit-bot", ASK = "edit-bot-ask";
   return {
+    frameRead: (link: string) => videoCardDeps().frameio(link),
+    asked: async (id: string) => {
+      const { data, error } = await db().from("robot_state").select("value").eq("robot", ASK).eq("key", id).maybeSingle();
+      if (error) throw fail("read what the bot asked", error);
+      return ((data as JsonMap | null)?.value as JsonMap) || null;
+    },
+    // Atomic like takeLock: only lands while the row is still the one read.
+    takeAsk: async (id: string, value: JsonMap, seen: JsonMap | null) => {
+      const updated_at = new Date().toISOString();
+      if (!seen) {
+        const { error } = await db().from("robot_state").insert({ robot: ASK, key: id, value, updated_at });
+        if (error && error.code === "23505") return false;
+        if (error) throw fail("note the question", error);
+        return true;
+      }
+      const q = db().from("robot_state").update({ value, updated_at }).eq("robot", ASK).eq("key", id);
+      const { data, error } = await (seen.asked_at ? q.eq("value->>asked_at", String(seen.asked_at)) : q.is("value->>asked_at", null)).select("key");
+      if (error) throw fail("note the question", error);
+      return !!(data && data.length);
+    },
     now: () => Date.now(),
     newRunId: () => crypto.randomUUID(),
     item: async (id: string) => {

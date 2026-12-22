@@ -473,11 +473,11 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 localStorage.setItem(NATIVE_INTAKE_PENDING_KEY, payload);
             } catch (quota) {
                 /* THE PERSON WHO IS ALREADY STUCK NEVER VISITS KASPER.
-                   Capping the per-client calendar cache at its own write fixes
-                   the growth, and fixes nothing for the browser that is ALREADY
-                   at the ceiling: that store only shrinks when a Kasper view
-                   happens to rewrite a cache, and someone who opens Create Post
-                   directly never triggers one. Their Create Post stays broken
+                   Kasper's queue no longer keeps whole client calendars in the
+                   browser, which fixes nothing for the browser that is ALREADY
+                   at the ceiling with them: they are only cleared when a Kasper
+                   view opens, and someone who opens Create Post
+                   directly never opens one. Their Create Post stays broken
                    until they clear site data by hand -- which is exactly the
                    state the round-3 tester was in, and exactly the workaround
                    they had to use. Codex flagged the gap on PR 1187.
@@ -486,7 +486,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                    cheap and idempotent; a second failure is a genuinely full
                    store that this cache does not own, and it reports honestly
                    through native_intake_storage_unavailable. */
-                if (typeof _kasperCalCachePrune === 'function') _kasperCalCachePrune('');
+                if (typeof _kasperCalCachePrune === 'function') _kasperCalCachePrune();
                 localStorage.setItem(NATIVE_INTAKE_PENDING_KEY, payload);
             }
             return _linearIntakeJobId(_linearIntakeRead()) === requestId;

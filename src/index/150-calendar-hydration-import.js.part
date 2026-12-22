@@ -1062,13 +1062,13 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
         return early.response;
     }
-    /* One page of every live card, read by the <head> boot script when the page opened on Kasper's Review Session
-       (005 window.__svEarlyAllPosts). Answers a promise of the page's rows, by exact URL, only for this same member and
-       key and inside 15 s; null otherwise, and the caller reads the page itself. Every load inside the window gets it, each
-       its own freshly parsed copy, until the first read that used them has finished (_calSupabaseFetchAllRows lets
-       them go then: a later load, after one of Kasper's actions or a refresh, reads the server). Opening the tab starts two overlapping queue loads and the later one is drawn (330
-       _kasperReviewRunsOpen), and each load changes its rows. A failed early read rejects into the caller's catch, so it
-       can only move when a page is asked for, never what it holds. */
+    /* One of the reads the <head> boot script started when the page opened on a review board (005
+       window.__svEarlyAllPosts: the board's cards, the clients' names). Answers a promise of its rows, by exact URL, only
+       for this same member and key and inside 15 s; null otherwise, and the caller asks for itself. Each taker gets its
+       own freshly parsed copy (a load changes its rows), until the first card read that used one has finished
+       (_calSupabaseFetchAllRows lets them go then: a later load, after one of Kasper's actions or a refresh, reads the
+       server). A failed early read rejects into the caller's catch, so it can only move when a page is asked for, never
+       what it holds. */
     function _calTakeEarlyAllPage(url) {
         let early = null;
         try { early = window.__svEarlyAllPosts; } catch (e) {}
@@ -2528,6 +2528,6 @@ export {
   _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeIsActive,
   _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,
   _calSetBgLoadInFlight, _calSetLastLocalWriteAt, _calSetOrganizeOpen, _calSetRefreshing,
-  _calSupabaseFetchAllRows, _calV2Client, _calV2ClientObj, _calV2Enabled, _calV2FetchPosts,
+  _calSupabaseFetchAllRows, _calTakeEarlyAllPage, _calV2Client, _calV2ClientObj, _calV2Enabled, _calV2FetchPosts,
   _calV2LoadLib, _calV2Log, _calV2Ready, _calV2Teardown, loadCalendarPosts
 };

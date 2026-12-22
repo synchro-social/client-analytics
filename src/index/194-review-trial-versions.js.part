@@ -29,6 +29,12 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     let _trvRepaint = () => {};
     // The Calendar's Review badge counts v2 trial cards by their versions (190): it is drawn again once they are read.
     const _trvBadge = () => { try { _calUpdateReviewBadge(); } catch (e) {} };
+    // The lists of all the clients in Kasper's queue land together: one redraw for them, not one each.
+    let _trvLandedTimer = null;
+    function _trvLanded() {
+        clearTimeout(_trvLandedTimer);
+        _trvLandedTimer = setTimeout(() => { _trvRepaint(); _trvBadge(); }, 0);
+    }
 
     function svTrialReviewOnChange(fn) { _trvRepaint = typeof fn === 'function' ? fn : () => {}; }
     function _trvSlug(client) { try { return calClientSlug(String(client || '')); } catch (e) { return ''; } }
@@ -65,14 +71,14 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         // arrives; every later one is this page's own, so it never takes back an answer given here since. Its own reads
         // are retried with backoff on a 429 or a lost connection (svTrialRead, OPEN_REPAIRS 631).
         const read = !_isClientLink && !e.at ? svTrialListShared(slug, false) : svTrialRead({ action: 'list', client: slug, post_id: '' });
-        if (!e.at && !e.started) { e.started = Date.now(); setTimeout(_trvRepaint, TRV_HOLD_MS + 20); }
+        if (!e.at && !e.started) { e.started = Date.now(); setTimeout(_trvLanded, TRV_HOLD_MS + 20); }
         let lost = false, moved = false;
         e.promise = read
             .then(json => { const cards = (json && json.cards) || {}; moved = JSON.stringify(cards) !== JSON.stringify(e.cards); e.cards = cards; e.failedAt = 0; _trvFlush(slug); })
             // Keep what was read; a page never hides versions on a read it could not make. A refused or lost read does
             // not count as read either: the client is asked again after TRV_FAIL_COOL_MS (OPEN_REPAIRS 631).
             .catch(err => { if (err && err.transient) { lost = true; e.failedAt = Date.now(); } })
-            .finally(() => { if (!lost) e.at = Date.now(); e.promise = null; _trvRepaint(); _trvBadge();
+            .finally(() => { if (!lost) e.at = Date.now(); e.promise = null; _trvLanded();
                 // The client's Month, Week and Trials name a waiting card from this read too (190 _calWaitsOn): drawn again when it moved.
                 if (moved && _isClientLink && ['month', 'week', 'trials'].includes(calState.view)) { try { _calRenderBody({ preserveScroll: true }); } catch (err) {} }
             });
