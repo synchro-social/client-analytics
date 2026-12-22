@@ -345,6 +345,15 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   ok(s2.patch.client_pass_at === null, 'statusPatchV2: Client Approval clears the client\'s pass ("ask again", 21.8)');
   const rs = V.restorePatchV2([okA, Object.assign({}, okB, { status: 'dropped' })], 'B', { cardLetter: 'A' });
   ok(rs.patch.status === 'waiting' && V.PARTS.every((p) => V.ownPartWord(Object.assign({}, okB, rs.patch), p) === 'For SMM Approval'), 'restorePatchV2: Bring back restarts every part');
+  {
+    // Drop A, then bring it back: B and C show its thumbnail and caption, and must not lose the OK those had.
+    const a = Object.assign({}, okA, { status: 'dropped', thumbnail_url: 'https://e.example/a.jpg', caption: 'A words' }), c = Object.assign({}, v('C'), { parts: okB.parts });
+    const ra = V.restorePatchV2([a, okB, c], 'A', { cardLetter: 'B' }), back = Object.assign({}, a, ra.patch);
+    eq(V.PARTS.map((p) => V.ownPartWord(back, p)), ['For SMM Approval', 'Approved', 'Approved'], 'restorePatchV2: Version A comes back with its video at the SMM and its approved thumbnail and caption still approved');
+    eq(V.PARTS.map((p) => V.partWord(c, p, [back, okB, c], { cardLetter: 'B' })), ['Approved', 'Approved', 'Approved'], 'restorePatchV2: a version that shows them keeps its OK');
+    const open = Object.assign({}, a, { parts: Object.assign({}, okB.parts, { caption: Object.assign({}, okB.parts.caption, { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, change: { by: 'smm', note: 'x', at: T0 } }) }) });
+    ok(V.ownPartWord(Object.assign({}, open, V.restorePatchV2([open, okB, c], 'A', { cardLetter: 'B' }).patch), 'caption') === 'For SMM Approval', 'restorePatchV2: a caption with a change open starts again');
+  }
 
   // reads compare approved values with what is there now (21.3; Codex on #2638)
   {

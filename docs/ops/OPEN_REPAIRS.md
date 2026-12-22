@@ -38689,3 +38689,16 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Issue #168 (Templates drawn over the Calendar) needed nothing more. The two reads it names already ask which page is open (`_maybeRerenderTemplates`, 050); the one that did not was the list of onboarding answers, fixed with 851 (060).
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
+
+## 873. [2026-12-22 UTC, branch] Trials on the calendar card: five small things the live click-through found
+
+Found by pressing every staff trial action on the live site, signed in, on the test client (after 868). Nothing was lost.
+
+- An ended trial still had its +, so a version could be added that nothing would ever review or run. The +, Drop, Bring back and Make trial reels are gone there, and `trial-reels` refuses `version_add` and `versions_import` with `trial_closed`. It runs again after trial reels are turned off and on, as before.
+- An ended trial with one version left said "Ready" (the bot's old job) instead of "Ended".
+- Clear winner and Pick the winner say "Saving" from the click, not only once the function has answered.
+- "Version D goes back to the SMM" was also said for a first own caption that starts at In Progress. It is said only when the answer has that part waiting on the SMM.
+- Drop A, then Bring back A: another version that shows A's thumbnail or caption lost its approval, because every part of A started again. A's approved thumbnail and caption now stay approved (`restorePatchV2`); its video starts again, and so does a part with a change open. Versions B to E start again in full, as before.
+
+- Left as it was: dropping a version that is not on the card does not ask first (Bring back undoes it). After Clear winner the green Posted edge can stay about a second longer: the Calendar waits out the echo of its own save before it reads again.
+- Proof: `test/trial-press-kept-browser.js` (end, clear), `test/trialcheck-card-browser.js` (9 again), `test/trial-v2-logic.js` and `test/trial-reels-function-deno.ts`; the page checks fail on the page before this change. No table, switch or migration. Undo: revert the merge.
