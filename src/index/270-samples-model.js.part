@@ -251,6 +251,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         posts: [],
         loading: false,
         error: null,
+        fromCache: false,           // painted from the browser's saved copy, the server has not answered yet
         previewId: null,
         embedded: false,
         zoom: 'default',
@@ -1099,7 +1100,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (haveCache && sxrState.posts.length === 0) {
             const refs = _sxrArchivedRefs(slug);
             sxrState.posts = cached.posts.filter(p => !_sxrIsArchivedRef(p, refs)).map(p => { p.status = _sxrNormStatus(p.status); _sxrMigrateShape(p); return p; });
-            sxrState.loading = false; sxrState.error = null;
+            sxrState.loading = false; sxrState.error = null; sxrState.fromCache = true;
             _sxrRenderBody();
             setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
         }
@@ -1136,7 +1137,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             const _sxrDataChanged = !background || typeof _sxrPostsEqualForRender !== 'function' || !_sxrPostsEqualForRender(_sxrPrevPosts, _sxrMerged);
             sxrState.posts = _sxrMerged;
             _thumbRefreshChangedCards('samples', _sxrPrevPosts, _sxrMerged);
-            sxrState.loading = false; sxrState.error = null;
+            sxrState.loading = false; sxrState.error = null; sxrState.fromCache = false;
             _sxrCacheWrite(slug, _sxrMerged.some(post => post && post._writeUiRetrySourceAt) ? _sxrMerged : rows);
             setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
             _sxrSetStaleNotice(false);
@@ -1409,6 +1410,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     function _sxrOnLinkInput(input) { _sxrOnFieldInput(input); }
     function _sxrOnLinkBlur(input) {
         _sxrOnFieldBlur(input);
+        if (document.activeElement === input) return;   // off to another window: the box stays open (twin of _calOnLinkBlur)
         if (input.dataset.fld === 'thumbnail_url' || input.dataset.fld === 'asset_url') {
             _sxrForceThumbRefresh(input.dataset.pid);
             // Media presence gates SMM-review eligibility (_sxrHasMedia), so the
@@ -1733,6 +1735,8 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             notes: (previous && previous.notes || []).concat(note ? [note] : []),
             edits: Object.assign({}, previous && previous.edits, edits)
         };
+        // This client's own list is being read again: the edit goes out as soon as it is in, so there is nothing to say.
+        if (sxrClientSlug(sxrState.client) === key) return;
         _writeUiQueueDiagnostic('sxr', 'queued_edit_parked_off_client',
             { kind: 'component_fill' }, { code: 'client_changed_during_fill' });
         /* SAID OUT LOUD, AND SAID ACCURATELY. The edit is held in this tab and

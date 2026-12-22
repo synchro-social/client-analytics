@@ -44,5 +44,8 @@ assert.match(css, /--sv-spin-dur:\s*0\.75s;\s*--sv-sheen-dur:\s*1\.35s;\s*--sv-s
 assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*\.sv-skeleton::after, \.prod-skeleton, \.tpl-skeleton, \.cal-cm-skel, \.srp-skel-line/, 'reduced motion stops every shimmer');
 assert.match(css, /--sv-spin-dur: 1\.5s; --sv-fade-in-dur: 0s;/, 'reduced motion slows spinners and drops the fade');
 assert.match(css, /\.sv-fade-in \{ animation: sv-fade-in var\(--sv-fade-in-dur\)/, 'the fade class reads its token');
-checks += 4;
+// The words belong to screen readers only (each shape's aria-label); on screen a page shows its shapes (#169).
+const words = files.flatMap(f => (fs.readFileSync(path.join(dir, f), 'utf8').match(/::?(?:before|after)\s*\{[^}]*content:\s*["']Loading[^"']*["']/g) || []).map(x => f + ': ' + x.slice(0, 90)));
+assert.deepStrictEqual(words, [], 'no loading shape writes the word "Loading" on the page:\n' + words.join('\n'));
+checks += 5;
 console.log('loading-family: ' + checks + ' checks passed');

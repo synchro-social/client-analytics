@@ -6637,7 +6637,6 @@
 
             /* ---- Today ---- */
             body:has(.pocket-staff-bar) .tdy-skel .sv-skeleton { --sv-skel-base: var(--border); --sv-skel-sheen: var(--border-light); }
-            body:has(.pocket-staff-bar) .tdy-skel::before { content: "Loading your day..."; display: block; color: var(--text-secondary); font-size: 14px; margin-bottom: 16px; }
             body:has(.pocket-staff-bar) .tdy { max-width: none; margin: 0; padding: 0 0 24px; }
             body:has(.pocket-staff-bar) .tdy-top { position: relative; flex-direction: column; align-items: stretch; gap: 14px; margin-bottom: 18px; }
             /* On the date's own line, so it never pushes the page down or up. */
@@ -7275,7 +7274,6 @@
             /* Loading uses the native table cells as phone card placeholders.
                It keeps the desktop DOM and yields to the real metrics paint. */
             html.fph-on[data-fph="home"] .analytics-overview-skeleton { margin: 16px 0 0; overflow: visible; }
-            html.fph-on[data-fph="home"] .analytics-overview-skeleton::before { content: 'Loading analytics…'; display: block; margin-bottom: 12px; font-size: 13px; color: var(--text-secondary); }
             html.fph-on[data-fph="home"] .analytics-overview-skeleton .overview-controls,
             html.fph-on[data-fph="home"] .analytics-overview-skeleton colgroup,
             html.fph-on[data-fph="home"] .analytics-overview-skeleton thead,
@@ -8172,7 +8170,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-skeleton-loader .sv-skeleton { --sv-skel-base:var(--border); --sv-skel-sheen:var(--border-light); }
             #calView[data-pocket-staff-phone] .cal-skeleton-thumb { height:104px; }
             #calView[data-pocket-staff-phone] .cal-skeleton-loader { padding:20px 0; align-items:stretch; justify-content:flex-start; width:100%; }
-            #calView[data-pocket-staff-phone] .cal-skeleton-loader::before { content:"Loading your calendar..."; display:block; align-self:flex-start; font-size:14px; color:var(--text-secondary); padding-bottom:12px; }
             #calView[data-pocket-staff-phone] .cal-skeleton-toolbar { display:none; }
             #calView[data-pocket-staff-phone] .cal-skeleton-strip { padding:0; min-height:0; }
             #calView[data-pocket-staff-phone] .cal-skeleton-card { flex:0 0 100%; }
@@ -8184,7 +8181,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
         /* STAFF-SAMPLES-PHONE:BEGIN */
         @media (max-width: 767px) {
             #sxrView[data-pocket-staff-samples] .cal-skeleton-loader { padding: 20px 0; align-items: stretch; justify-content: flex-start; width: 100%; }
-            #sxrView[data-pocket-staff-samples] .cal-skeleton-loader::before { content: "Loading samples..."; display: block; align-self: flex-start; font-size: 14px; color: var(--text-secondary); }
             #sxrView[data-pocket-staff-samples] .cal-skeleton-review { width: 100%; gap: 16px; }
             #sxrView[data-pocket-staff-samples] .cal-skeleton-review-card { grid-template-columns: 68px minmax(0, 1fr); width: 100%; box-sizing: border-box; border-radius: 22px; padding: 18px 16px; }
             #sxrView[data-pocket-staff-samples] .cal-skeleton-review-thumb { width: 68px; height: 82px; }
@@ -9184,14 +9180,10 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
 @media (max-width:767px) {
  html.fph-on[data-fph="home"] #pinDropCloseBtn svg {width:18px;height:18px;color:var(--text-secondary);}
  html.fph-on[data-fph="production"] .prod-detail-skeleton .sv-skeleton {--sv-skel-base:color-mix(in srgb,var(--text-secondary) 28%,var(--field-bg));--sv-skel-sheen:var(--border-light);}
- html.fph-on[data-fph="production"] .prod-detail-skeleton::before {content:"Loading card detail...";display:block;font-size:14px;color:var(--text-secondary);margin-bottom:16px;}
  html.sv-staff-phone .tdy-cl-lab {font-size:13px;color:var(--text-secondary);}
  html.fph-on[data-fph="workload"] :is(.wl-loose-client-name,.wl-loose-parent-ident,.wl-loose-parent-title) {font-size:13px;color:var(--text-secondary);}
- html.fph-on[data-fph="workload"] .workload-skeleton-grid::before {content:"Loading saved workdays...";display:block;grid-column:1/-1;font-size:14px;color:var(--text-secondary);}
  html.boot-client :is(#calView:has(.pocket-client-calendar),#sxrView[data-pocket-client-phone="samples"]) .cal-skeleton-loader {padding:20px;align-items:stretch;width:100%;box-sizing:border-box;}
  html.boot-client :is(#calView:has(.pocket-client-calendar),#sxrView[data-pocket-client-phone="samples"]) .cal-skeleton-loader .sv-skeleton {--sv-skel-base:var(--border);--sv-skel-sheen:var(--border-light);}
- html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-loader:not(.pocket-cal-timeline-loading)::before {content:"Loading your calendar...";display:block;font-size:14px;color:var(--text-secondary);padding-bottom:12px;}
- html.boot-client #sxrView[data-pocket-client-phone="samples"] .cal-skeleton-loader::before {content:"Loading samples...";display:block;font-size:14px;color:var(--text-secondary);padding-bottom:12px;}
  html.boot-client :is(#calView:has(.pocket-client-calendar),#sxrView[data-pocket-client-phone="samples"]) .cal-skeleton-review {width:100%;gap:16px;}
  html.boot-client :is(#calView:has(.pocket-client-calendar),#sxrView[data-pocket-client-phone="samples"]) .cal-skeleton-review-card {display:grid;grid-template-columns:68px minmax(0,1fr);width:100%;padding:18px 16px;box-sizing:border-box;border-radius:22px;}
  html.boot-client :is(#calView:has(.pocket-client-calendar),#sxrView[data-pocket-client-phone="samples"]) .cal-skeleton-review-thumb {width:68px;height:82px;}
@@ -9208,7 +9200,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
  :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .cal-card :is(.cal-date-txt,.cal-client-comp-pill,.cal-comments-count) {font-size:13px;}
  html.boot-client #calView:has(.pocket-client-calendar) .cal-date-txt {color:var(--text-secondary);}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton .sv-skeleton {--sv-skel-base:var(--border);--sv-skel-sheen:var(--border-light);}
- html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton::before {content:"Loading analytics...";display:block;font-size:14px;color:var(--text-secondary);margin-bottom:16px;}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton :is(.gains-bar,.analytics-skel-top-videos,.analytics-skel-chart) {display:none;}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-platform {min-height:0;}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-metrics {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
