@@ -30,7 +30,7 @@ export function plainRefusal(code) {
   const c = clean(code);
   if (c === "trial_reels_off") return "trial is not turned on for this card, so it cannot be marked trial only. Turn the trial on in SyncView first.";
   if (c === "switch_not_allowed") return "SyncView does not let this person change trial settings (they are not on its list of staff who may).";
-  if (c === "roster_actor_required" || c === "roster_actor_not_unique") return "SyncView could not match this member's name to exactly one person on its team list.";
+  if (c === "roster_actor_required" || c === "roster_actor_not_unique") return "SyncView lets only social media managers change this, and its team list does not show this person as one. Ask the client's social media manager to do it.";
   if (c === "role_not_allowed") return "SyncView's key for this change is not allowed to do it.";
   if (c === "write_failed") return "the trial_only marker could not be saved (the column may be missing).";
   return c || "no answer";

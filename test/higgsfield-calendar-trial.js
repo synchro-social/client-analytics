@@ -93,6 +93,9 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.strictEqual(logs[logs.length - 1].state, 'failed');
   refuseWith = '';
 
+  // An editor or designer: SyncView matches the name with the SMM role only, so the refusal says who can do it.
+  assert.ok(/only social media managers/.test(m.plainRefusal('roster_actor_not_unique')));
+
   // The write says OK but the card does not read it back.
   ignoreWrites = true;
   r = await m.calendarTrialOnly(deps, ask({ cards: [{ id: 'c', trial_only: true }] }));
@@ -117,7 +120,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   // Wiring.
   const sa = await import(path.join(dir, 'studioaction.mjs'));
   assert.ok(sa.ACTION_NAMES.includes('calendar_trial_only') && sa.TOOL_DESCRIPTION.includes('calendar_trial_only'));
-  assert.ok(/Open to everyone on the team/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does) && /previews/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does));
+  assert.ok(/only social media managers/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does) && /previews/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does));
   const prev = await sa.studioAction({ calendarTrial: () => deps }, 'calendar_trial_only', { client: 'test', cards: [{ id: 'c', trial_only: true }] });
   assert.ok(JSON.parse(prev).preview === true);
   const idx = read('index.ts');
