@@ -22,8 +22,10 @@ export const SCHEMA_VERSION = 1;
 // The whole input file must stay under the brain's 8000 character limit
 // (MAX_CHANGE_CHARS), with room for the lines around the JSON.
 export const PROFILE_MAX_CHARS = 15000;
-// The older-notes file is filed as one brain change, which the brain caps at 20000 characters with its own lines around the JSON.
-export const OLDER_MAX_CHARS = 19000;
+// The older-notes file holds rules still in force, so it gets more room than an ordinary brain change: its
+// filing passes OLDER_CHANGE_MAX_CHARS to recordChange (the file plus the lines around the JSON).
+export const OLDER_MAX_CHARS = 60000;
+export const OLDER_CHANGE_MAX_CHARS = OLDER_MAX_CHARS + 1000;
 const TEXT_MAX = 1500;
 const LIST_MAX = 30;
 const DEPTH_MAX = 4;
@@ -263,6 +265,15 @@ export function profileReply(clientName, text) {
     return `Could not read ${clientName}'s video profile: the file is not valid JSON. Here is what it says, so it can be fixed with studio_profile_save:\n\n${String(text).slice(0, PROFILE_MAX_CHARS)}`;
   }
   return `${clientName}, video profile from the Synchro Brain (clients/…/${PROFILE_FILE}):\n\n${profileJson(parsed)}\n\n${olderNotesLine(clientName, parsed)}${SAVE_REMINDER}`;
+}
+
+// The rules moved to the older file, in full, so a profile read never misses one. "" when there are none.
+export function movedRulesBlock(olderDoc) {
+  const entries = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];
+  const rules = {};
+  for (const e of entries) if (e && e.rule === true && typeof e.field === "string") rules[e.field] = e.note;
+  if (!Object.keys(rules).length) return "";
+  return `RULES FILED APART, IN FULL (still in force, part of this look):\n${profileJson(rules)}\n\n`;
 }
 
 // One line, only when older notes exist: they are not shown here, and how to read them.
