@@ -1645,8 +1645,8 @@ function publicComment(value: unknown, principal?: Principal): JsonMap {
   };
 }
 
-function assertCas(body: JsonMap, existing: JsonMap, includeDescription = false): void {
-  const row = includeDescription ? publicDescriptionRow(existing) : publicRow(existing);
+function assertCas(body: JsonMap, existing: JsonMap, answerRow: (value: unknown) => JsonMap = publicRow): void {
+  const row = answerRow(existing);
   if (body.expected_status !== undefined
       && clean(existing.status) !== clean(body.expected_status)) {
     throw new GatewayError(409, "write_conflict", { conflict: true, row });
@@ -4467,6 +4467,7 @@ async function handleBatchAssetWrite(
     throw new GatewayError(409, "write_conflict", {
       conflict: true,
       batch: publicRow(existing),
+      url: clean(existing[column]) || null,
     });
   }
   // The probe is a report, never a gate. A folder that is not shared yet is the
@@ -4636,6 +4637,7 @@ async function handleBatchDescriptionWrite(
     throw new GatewayError(409, "write_conflict", {
       conflict: true,
       batch: publicRow(existing),
+      description: existing.description == null ? "" : String(existing.description),
     });
   }
   const event = {
@@ -5758,7 +5760,9 @@ async function handleEntityOperation(
       }
       result = replayCurrent as JsonMap;
     } else {
-      assertCas(body, existing);
+      // The refusal names the link the row holds, so the page can tell "somebody else changed another field" from
+      // "somebody else changed this link".
+      assertCas(body, existing, publicArtifactRow);
       const evidence = await probeAssetUrl("deliverable_file", fileUrl);
       await recordAssetEvidence(supabase, id, "deliverable_file", fileUrl, evidence);
       if (clean(evidence.state) !== "available") {
@@ -5899,7 +5903,7 @@ async function handleEntityOperation(
           && !clientOperationAllowed(operation, existing.status, nextStatus)) {
         throw new GatewayError(403, "operation_forbidden");
       }
-      assertCas(body, existing, operation === "description");
+      assertCas(body, existing, operation === "description" ? publicDescriptionRow : publicRow);
     }
     if (replay) {
       if (nativeAssignment) {

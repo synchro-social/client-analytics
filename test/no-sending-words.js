@@ -75,7 +75,6 @@ const PATHS = [
   ['230-production-create-comments.js.part', "(pending ? svBusyHtml('Saving...')", 'Production: the comment button'],
   ['230-production-create-comments.js.part', "role=\"status\">' + svBusyHtml('Saving...')", 'Production: the comment status'],
   ['230-production-create-comments.js.part', `<span class="prod-write-state">' + svBusyHtml('Saving…')`, 'Production: saving labels'],
-  ['240-production-description.js.part', "(state.saving ? svBusyHtml('Saving…') : 'Save')", 'Production: saving a description'],
   ['240-production-description.js.part', "(pending ? svBusyHtml('Saving…') : (batchWide", 'Production: saving assets'],
   ['280-samples-cards-notes.js.part', `<div class="pocket-staff-samples-saving" role="status">\${svBusyHtml('Saving…')}`, 'Samples on a phone: a part being saved'],
   ['290-samples-writes-review.js.part', "svBusyHtml('Saving…')", "Samples: Kasper's Approve"],
@@ -88,6 +87,9 @@ const PATHS = [
 ];
 for (const [f, needle, what] of PATHS) ok(src(f).includes(needle), f.slice(0, 3) + ': ' + what + ' shows the spinner, not the words');
 const code = f => src(f).split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+// A description is on the page the moment it is saved, and its editor closed: no spinner, no words, nothing to wait for.
+ok(/data-prod-description-control="save"[^\n]*>Save<\/button>/.test(src('240-production-description.js.part')) && !/state\.saving\b/.test(code('240-production-description.js.part')),
+  '240: Production: saving a description waits for nothing');
 ok(!/(['"`>])\s*(Sending|Saving)(…|\.\.\.)/.test(code('327-core-unread-badges.js.part')), '327 writes neither word');
 
 // The ratchet. A visible literal: quote or ">" then the word then "…" or "...", outside a comment line, that does not

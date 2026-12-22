@@ -1,11 +1,10 @@
-import { _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _writeUiQueueDiagnostic } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calIsBlankId } from './160-calendar-organize-ui.js';
 import { _prodCanWrite, _prodIssue, _prodToast } from './220-production-attribution-views.js';
-import { _prodGatewayWrite, _prodWriteErrorText } from './230-production-create-comments.js';
+import { _prodSavesPick } from './235-production-save-line.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     /* ── Title name rule (browser copy) ──────────────────────────────────
        The one rule for splitting and renaming sub-issue titles
@@ -231,20 +230,12 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
        let rename it (admin, SMM, and an editor on their own assigned
        sub-issue: _prodCanWrite(issue, 'title')). Only the NAME is edited;
        the `Video 4 —` prefix is shown but fixed, because the number is data.
-       The save goes through production-write `title`; the linked card then
-       follows through the database outbox, so this page only nudges the
-       drain afterwards and never waits on it. */
-    /* OPTIMISTIC RENAME (owner report 2026-09-23: the title went blank for
-       about a second after clicking out, then came back). From the moment a
-       rename is committed until the gateway answers, the issue page shows the
-       NEW composed title -- prefix and all -- from this map, whatever re-renders
-       in between; a refusal drops the entry and the old title comes back, with
-       the reason in a toast. The only saving hint is a slight fade. */
-    const _prodTitlePending = new Map();
-    function _prodTitleShown(d) {
-        const pending = d && _prodTitlePending.get(String(d.id));
-        return pending ? pending.title : String(d && d.title || '');
-    }
+       The save goes through production-write `title`, on the save line (235)
+       like a status or a date: from the moment the name is committed every
+       list and the open issue show the new title, a dropped connection or a
+       refresh does not lose it, and a refusal puts the old one back and says
+       why. The linked card then follows through the database outbox, so this
+       page only nudges the drain afterwards and never waits on it. */
     /* THE RENAME BOX IS PART OF THE PAGE (polish audit 18 Nov 2026, finding 1).
        It used to be written straight into the drawn title, outside what the
        page renders from. The page redraws itself whenever a background read
@@ -253,7 +244,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
        called "Video 1 — S". The draft now lives here, every redraw draws the
        box again with what was typed, the caret goes back where it was, and a
        blur that comes from the box being removed is never a save. */
-    let _prodTitleEdit = null;      // { id, value, start, end } while a name is being typed
+    let _prodTitleEdit = null;      // { id, value, seen, start, end } while a name is being typed; seen: the title it began from
     let _prodTitleRedraw = false;   // true while a redraw swaps the page under the box
     function _prodTitleEditParts(issue) {
         const parts = SYNC_TITLE_RULE.titleParts(issue.title);
@@ -261,25 +252,33 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     }
     function _prodTitleEditInner(issue) {
         const prefix = _prodTitleEditParts(issue);
+        const { value, seen } = _prodTitleEdit;
         return (prefix ? '<span class="prod-title-prefix">' + _calEsc(prefix) + '</span>' : '')
             + '<input class="prod-title-input" type="text" maxlength="400" aria-label="Sub-issue name"'
-            + ' value="' + _calEscAttr(_prodTitleEdit ? _prodTitleEdit.value : '') + '"'
-            + ' oninput="_prodTitleEditInput(this)" onkeydown="_prodTitleEditKey(event,this)"'
-            + ' onblur="_prodTitleEditBlur(this)" onclick="event.stopPropagation()">';
+            + ' value="' + _calEscAttr(value) + '"' + (value === SYNC_TITLE_RULE.nameOfTitle(seen.base) ? '' : ' data-sv-unsaved-edit="1"')
+            + ' oninput="_prodTitleEditInput(this)" onkeydown="_prodTitleEditKey(event,this)" onblur="_prodTitleEditBlur(this)">';
     }
     function _prodTitleEditInput(input) {
         if (_prodTitleEdit) _prodTitleEdit.value = input.value;
     }
-    function _prodTitleEditFinish(save) {
+    /* left: the person clicked somewhere else. A name that cannot be saved closes the box then; after Enter the box
+       stays, with everything that was typed. */
+    function _prodTitleEditFinish(save, left) {
         const edit = _prodTitleEdit;
         if (!edit) return;
+        const issue = save && _prodIssue(edit.id);
+        const check = issue ? SYNC_TITLE_RULE.renameTitle(edit.seen.base, edit.value) : null;
+        if (check && !check.ok) {
+            _prodToast(check.reason === 'name_too_long'
+                ? 'That name is too long (' + SYNC_TITLE_RULE.NAME_MAX + ' characters at most).'
+                : check.reason === 'name_would_look_numbered'
+                    ? 'That name looks like a numbered title. Choose a different name.'
+                    : 'Type a name for this sub-issue.');
+            if (!left) return;
+        }
         _prodTitleEdit = null;
-        _prodTitleEditCommit(edit.id, save ? edit.value : null);
-        /* Put the title back by hand as well. The page skips a redraw whose
-           markup equals the last one it drew, and the box was painted over
-           that markup: with no redraw in between, cancelling (or saving an
-           unchanged name) left "Video 1 —" and an empty box on screen. */
-        _prodTitlePaint(edit.id);
+        if (check && check.changed) _prodSavesPick('title', [issue], check.title, { seen: edit.seen });
+        _prodRender();
     }
     function _prodTitleEditKey(ev, input) {
         ev.stopPropagation();
@@ -288,10 +287,11 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     }
     function _prodTitleEditBlur(input) {
         // Removed by a redraw, or already gone from the page: not the person
-        // clicking out, so not a save.
-        if (_prodTitleRedraw || !input || !input.isConnected) return;
+        // clicking out, so not a save. Nor is looking something up in another
+        // window, which leaves the box the page's active element.
+        if (_prodTitleRedraw || !input.isConnected || document.activeElement === input) return;
         _prodTitleEditInput(input);
-        _prodTitleEditFinish(true);
+        _prodTitleEditFinish(true, true);
     }
     /* Called by the page's render, before it writes: remembers whether the
        caret is in the box, and drops a draft whose issue is no longer open. */
@@ -319,88 +319,37 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             input.setSelectionRange(Math.min(_prodTitleEdit.start == null ? n : _prodTitleEdit.start, n), Math.min(_prodTitleEdit.end == null ? n : _prodTitleEdit.end, n));
         } catch (e) {}
     }
-    function _prodTitlePaint(id) {
-        const pending = _prodTitlePending.get(String(id));
-        document.querySelectorAll('[data-prod-title-edit]').forEach(el => {
-            if (el.getAttribute('data-prod-title-edit') !== String(id)) return;
-            // A name still being typed is left alone.
-            if (_prodTitleEdit && String(_prodTitleEdit.id) === String(id)) return;
-            const issue = _prodIssue(id);
-            el.textContent = _prodTitleShown(issue || { id, title: pending ? pending.title : '' }) || 'Untitled deliverable';
-            el.classList.toggle('is-saving', !!pending);
-        });
-    }
     function _prodDetailTitleHtml(d) {
-        const pending = !!(d && _prodTitlePending.has(String(d.id)));
-        const title = _prodTitleShown(d) || 'Untitled deliverable';
+        const title = String(d && d.title || '') || 'Untitled deliverable';
         const canRename = !!(d && d.syntheticBatchParent !== true && _prodCanWrite(d, 'title'));
-        if (!canRename && !pending) return '<h1 class="prod-detail-title">' + _calEsc(title) + '</h1>';
-        const editing = !!(d && _prodTitleEdit && String(_prodTitleEdit.id) === String(d.id) && !pending);
-        return '<h1 class="prod-detail-title prod-title-editable' + (pending ? ' is-saving' : '') + '" tabindex="0" role="button"'
-            + (pending ? ' aria-busy="true"' : '')
+        if (!canRename) return '<h1 class="prod-detail-title">' + _calEsc(title) + '</h1>';
+        const editing = !!(_prodTitleEdit && String(_prodTitleEdit.id) === String(d.id));
+        return '<h1 class="prod-detail-title prod-title-editable' + (editing ? ' is-editing' : '') + '" tabindex="0" role="button"'
             + ' data-prod-title-edit="' + _calEscAttr(d.id) + '" data-prod-tip="Rename"'
-            + ' onclick="_prodTitleEditStart(this)"'
+            // A press on the number beside the box leaves the caret where it is: only the name can be changed.
+            + (editing ? ' onmousedown="if(!event.target.closest(\'input\'))event.preventDefault()"' : ' onclick="_prodTitleEditStart(this)"')
             + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();_prodTitleEditStart(this)}">'
             + (editing ? _prodTitleEditInner(d) : _calEsc(title)) + '</h1>';
     }
     function _prodTitleEditStart(el) {
-        if (!el || el.querySelector('input')) return;
-        const id = el.getAttribute('data-prod-title-edit');
-        if (_prodTitlePending.has(String(id))) return; // one rename at a time
-        const issue = _prodIssue(id);
-        if (!issue) return;
-        _prodTitleEdit = { id: String(id), value: SYNC_TITLE_RULE.nameOfTitle(issue.title), start: null, end: null };
-        el.innerHTML = _prodTitleEditInner(issue);
-        const input = el.querySelector('input');
+        const issue = _prodIssue(el.getAttribute('data-prod-title-edit'));
+        if (!issue || _prodTitleEdit) return;
+        _prodTitleEdit = {
+            id: String(issue.id), value: SYNC_TITLE_RULE.nameOfTitle(issue.title),
+            seen: { base: issue.title.trim(), stamp: String(issue.updatedRaw || '') }, start: null, end: null
+        };
+        _prodRender();
+        const input = document.querySelector('.prod-title-input');
+        if (!input) return;
         input.focus();
         input.select();
-    }
-    async function _prodTitleEditCommit(id, value) {
-        const issue = _prodIssue(id);
-        if (!issue || value == null) { _prodRender(); return; }
-        const check = SYNC_TITLE_RULE.renameTitle(issue.title, value);
-        if (!check.ok) {
-            _prodToast(check.reason === 'name_too_long'
-                ? 'That name is too long (' + SYNC_TITLE_RULE.NAME_MAX + ' characters at most).'
-                : check.reason === 'name_would_look_numbered'
-                    ? 'That name looks like a numbered title. Choose a different name.'
-                    : 'Type a name for this sub-issue.');
-            _prodRender();
-            return;
-        }
-        if (!check.changed) { _prodRender(); return; }
-        const key = String(id);
-        // Show the new title NOW, synchronously, before anything awaits or
-        // re-renders; every render until the answer reads it from the map.
-        _prodTitlePending.set(key, { title: check.title, previous: issue.title });
-        _prodTitlePaint(key);
-        let saved = false;
-        try {
-            const result = await _prodGatewayWrite(issue, 'title', { name: SYNC_TITLE_RULE.cleanName(value) });
-            if (result === null) throw Object.assign(new Error('write_pending'), { code: 'write_pending' });
-            saved = true;
-        } catch (error) {
-            _writeUiRecordFailure('production', 'title', error, { id: String(issue && issue.id || '') });
-            _prodTitlePending.delete(key);
-            _prodTitlePaint(key);
-            _prodToast(error && error.code === 'write_pending'
-                ? 'Another change to this sub-issue is still saving. Try again in a moment.'
-                : _prodWriteErrorText(error, issue, 'title'));
-        }
-        if (saved) {
-            // The gateway row is adopted by _prodGatewayWrite; keep the open
-            // object in step too, so no frame can fall back to the old title.
-            issue.title = check.title;
-            _prodTitlePending.delete(key);
-            _prodToast('Renamed. The card will follow.');
-            _renamePropPoke();
-        }
-        _prodRender();
-        _prodTitlePaint(key);
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         _prodTitleEditBlur, _prodTitleEditInput, _prodTitleEditKey, _prodTitleEditStart
     });
-export { _calNameSyncAfterSave, _calNameSyncScheduleRefresh, _calNameSyncSlotHtml, _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender };
+export {
+  SYNC_TITLE_RULE, _calNameSyncAfterSave, _calNameSyncScheduleRefresh, _calNameSyncSlotHtml, _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender,
+  _renamePropPoke
+};

@@ -14,20 +14,21 @@
  *   2. A return to the tab takes the delta path (DELIVERABLE rows stamped since
  *      the watermark), not the full reload.
  *
- * Batches do NOT ride along. A batch delta was tried and removed (section 5c):
- * it forced `batches.updated_at` to stop being the CAS clock the description
- * save sends, and that one conflation produced five findings across four review
- * rounds. Batches now refresh on the full reconcile, the manual Refresh, or any
- * full load — so a batch created elsewhere can be up to ten minutes stale in an
- * open tab, which is what it was before this change. That staleness is the
- * ACCEPTED behaviour here, not a gap to close; anyone reading this file after a
- * failure should not go looking to restore the mechanism it deliberately drops.
+ * Batches do NOT ride along with that. A batch delta by time stamp was tried and
+ * removed (section 5c): it forced `batches.updated_at` to stop being the CAS
+ * clock the description save sends, and that one conflation produced five
+ * findings across four review rounds. A batch that changed comes BY NAME: the
+ * live channel says which one, and that row is read whole by its id
+ * (2026-12-22). With the live channel down it waits for the full reconcile, the
+ * manual Refresh or any full load, so up to ten minutes, which is the ACCEPTED
+ * behaviour; anyone reading this file after a failure should not go looking to
+ * restore the mechanism it deliberately drops.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { stripComments } = require('./helpers/strip-comments');
+const { world } = require('./helpers/prod-save-line-bench');
 const vm = require('node:vm');
-
 
 const ROOT = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -232,7 +233,7 @@ ok(detailBranchAt > 0 && detailBranchAt < guardAt,
   const writers = [];
   ['async function _prodEnsureBatchDescription(batchId, force)',
    'async function _prodEnsureDescription(id, force)',
-   'function _prodSyncBatchDescriptionRow(id, value, updatedAt)',
+   'function _prodSyncBatchDescriptionRow(id, value)',
    'function _prodInvalidateBatchDescriptionReads(batchIds)',
   ].forEach(sig => {
     const src = grabFunc(sig);
@@ -259,7 +260,7 @@ ok(detailBranchAt > 0 && detailBranchAt < guardAt,
   ok(/_prodDeltaRefresh\(\{ force: true, full: true \}\)/.test(manual),
     'HARNESS: the topbar Refresh really does go through _prodDeltaRefresh({full:true})');
   const delta = grabFunc('async function _prodDeltaRefresh(options)');
-  const needsFullAt = delta.indexOf('if (needsFull) {');
+  const needsFullAt = delta.indexOf('if (!read) {');
   const loadCallAt = delta.indexOf('_prodLoadData({ silent: true })', needsFullAt);
   ok(needsFullAt > 0 && loadCallAt > needsFullAt,
     'HARNESS: ...which reaches _prodLoadData on the full branch');
@@ -297,7 +298,8 @@ ok(detailBranchAt > 0 && detailBranchAt < guardAt,
      made every negative assertion over that region pass vacuously
      (OPEN_REPAIRS 145). It caught this file doing exactly that. */
   const body = stripComments(html.slice(loadStart, loadEnd));
-  const called = [...new Set([...body.matchAll(/\b(_prod[A-Za-z0-9_]+)\s*\(/g)].map(m => m[1]))]
+  // Called here, or handed on to be called: setTimeout(_prodX, 2500).
+  const called = [...new Set([...body.matchAll(/\b(_prod[A-Za-z0-9_]+)\s*\(|\((_prod[A-Za-z0-9_]+)\s*,/g)].map(m => m[1] || m[2]))]
     .filter(name => name !== '_prodLoadData');
   ok(called.length > 8, 'HARNESS: the loader really does call a list of helpers (' + called.length + ')');
   const missing = called.filter(name => !new RegExp('\\b' + name + '\\b').test(fastPaint));
@@ -467,24 +469,53 @@ ok(detailBranchAt > 0 && detailBranchAt < guardAt,
 // ---- 5c. the batch delta is GONE, and five findings' worth of state with it ----
 /* Five findings on #1364 traced to one added read: a per-batch delta whose
    watermark forced `batches.updated_at` to stop being the CAS clock the gateway
-   reads. Removing the read removes the conflict at its source. */
+   reads. Removing the read removes the conflict at its source. What the live
+   channel names is another thing: whole rows, by id, and their stamp stays the
+   clock. Both are executed. */
 {
   const delta = grabFunc('async function _prodDeltaRefresh(options)');
-  ok(!/_prodRestRows\('batches'/.test(delta),
-    'the operational delta reads deliverables only — no batch read rides along');
+  ok(!/_prodRestRows\('batches'/.test(delta) && /if \(byName\) read = await _prodReadNamed\(rowIds, batchIds\);/.test(delta),
+    'the operational delta reads deliverables only — no batch read rides along, except the ones that were named');
+  const asked = [];
+  const batchRow = { id: 'b1', name: 'Batch', updated_at: 't2' };
+  const ctx = vm.createContext({
+    Map, Set, Array, String, Promise, encodeURIComponent,
+    PROD_BATCH_SELECT: bootSelect.join(','), PROD_DELIVERABLE_SELECT: 'id',
+    _prodState: { batches: [{ id: 'b1', name: 'Batch', updated_at: 't1', description: 'the plan' }], deliverables: [], clients: [], members: [] },
+    _prodById: (rows, key) => new Map((rows || []).map(row => [String(row[key]), row])),
+    _prodRestRows: async (table, select, params) => { asked.push({ table, select, params }); return [batchRow]; },
+    _prodBrowserProjectionRows: async () => [],
+  });
+  vm.runInContext([/const _prodAnyOf = .*/.exec(html)[0], grabFunc('async function _prodReadNamed(')].join('\n') + '\nthis.read = _prodReadNamed;', ctx);
+  const named = await ctx.read([], ['b1']);
+  ok(asked.length === 1 && asked[0].table === 'batches' && asked[0].select === bootSelect.join(',') && /^id=/.test(asked[0].params) && !/updated_at/.test(asked[0].params),
+    'a named batch is read by its id, with the boot columns, and never by "changed since"');
+  ok(named.batches.length === 1 && named.batches[0] === batchRow, 'and it is the whole row, with its own stamp');
   /* The SHARED stripper. I reached for the raw regex here a second time tonight,
      and test/comment-strip-is-honest.js caught it a second time — it opens a
      comment at any "/" followed by "*", including inside a string or an
      accept="...,video/*" attribute (OPEN_REPAIRS 145). */
   const code = stripComments(html);
-  ok(!/batchDeltaCursor|_prodAdvanceBatchDeltaCursor|_prodMergeBatchRows|batchPartialRows|batchDescriptionClocks/.test(code),
-    'and every piece of state that read needed is gone: cursor, advancer, batch merge, partial marker, CAS clock');
-  const sync = grabFunc('function _prodSyncBatchDescriptionRow(id, value, updatedAt)');
-  ok(/if \(updatedAt\) row\.updated_at = updatedAt;/.test(sync),
-    'a description write advances the row stamp again, which is what _prodGatewayWrite reads for the CAS');
-  const gateway = html.slice(html.indexOf('const batch = _prodBatch(payload.id);'));
-  ok(/payload\.expected_updated_at = batchClock\s*\n\s*\|\| \(batch \? String\(batch\.updated_at \|\| ''\) : ''\);/.test(gateway.slice(0, 400)),
-    'so the CAS expression is exactly the two-term one that shipped before this PR');
+  ok(!/batchDeltaCursor|_prodAdvanceBatchDeltaCursor|batchPartialRows|batchDescriptionClocks/.test(code),
+    'and every piece of state that read needed is gone: cursor, advancer, partial marker, CAS clock');
+  // Executed on the shipped save line: the stamp of the batch row is the clock, before and after a save.
+  const w = world({ rows: [{ id: 'd1', batch_id: 'b1' }], batches: [{ id: 'b1', description: 'old' }] });
+  const page = w.page();
+  const stampOf = () => page.state.batches.find(row => row.id === 'b1').updated_at;
+  const saves = () => w.server.log.map(entry => entry.body).filter(body => body.operation === 'batch_description');
+  const first = stampOf();
+  page.put('batch_description', 'b1', 'new plan', { value: 'old', stamp: first, batch: 'b1' });
+  await w.pass(3000);
+  ok(saves().length === 1 && saves()[0].entity === 'batch' && saves()[0].id === 'b1' && saves()[0].expected_updated_at === first
+    && w.server.batches.get('b1').description === 'new plan',
+    'a description write names the batch, and counts from the stamp of the batch row');
+  const second = stampOf();
+  ok(second !== first && second === String(w.server.batches.get('b1').updated_at),
+    'and it advances the row stamp, which is what the next save counts from');
+  page.put('batch_description', 'b1', 'newer plan', { value: 'new plan', stamp: second, batch: 'b1' });
+  await w.pass(3000);
+  ok(saves().length === 2 && saves()[1].expected_updated_at === second && w.server.batches.get('b1').description === 'newer plan',
+    'so a second save right after is accepted the first time');
   ok(/if \(fresh\.updated_at\) live\.updated_at = fresh\.updated_at;/.test(
       grabFunc('async function _prodEnsureBatchDescription(batchId, force)')),
     'and the one-row read keeps the row stamp current, so the first save after opening a panel is not guessing');

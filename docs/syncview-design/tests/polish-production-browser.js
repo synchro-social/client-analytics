@@ -246,11 +246,13 @@ const backgroundRedraw = page => page.evaluate(() => {
     expect(await where() === 'project', 'Escape on an issue opened from a project goes back to the project (' + await where() + ')');
     await page.evaluate(() => _prodOpenDeliverable('vid-1'));
     await page.waitForSelector('.prod-detail-title');
-    await page.evaluate(() => _prodOpenDeliverable('vid-2')); // next issue: the origin is kept
+    await page.evaluate(() => _prodOpenDeliverable('vid-2')); // another issue, from this one: one more step
     await page.waitForTimeout(200);
-    await page.locator('.prod-detail-top .prod-icon-btn[data-prod-tip="Back"]').click();
-    await page.waitForTimeout(300);
-    expect(await where() === 'project', 'the Back arrow does the same, also after moving to another issue (' + await where() + ')');
+    const back = async () => { await page.locator('.prod-detail-top .prod-icon-btn[data-prod-tip="Back"]').click(); await page.waitForTimeout(300); };
+    await back();
+    expect(await where() === 'issue' && await page.evaluate(() => _prodOpenRowId()) === 'vid-1', 'the Back arrow goes to the issue that this one was opened from');
+    await back();
+    expect(await where() === 'project', 'and then back to the project (' + await where() + ')');
     await page.evaluate(() => _prodSetView('list'));
     await page.waitForSelector('[data-prod-row="vid-1"]');
     await page.evaluate(() => _prodOpenDeliverable('vid-1'));

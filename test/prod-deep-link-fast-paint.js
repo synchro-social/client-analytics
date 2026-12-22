@@ -82,7 +82,7 @@ function newHarness(opts) {
     String, Number, Array, Set, Promise, Date, Object, encodeURIComponent, console,
     setTimeout: () => 0,
     document: { getElementById: () => ({}) },
-    PROD_LIVE_FILTER: 'live', PROD_BATCH_SELECT: 'id,name',
+    PROD_LIVE_FILTER: 'live', PROD_BATCH_SELECT: 'id,name', PROD_TAIL_SKEW_MS: 30000,
     _prodState: {
       loaded: false, loading: false, refreshing: false, error: '', cachePartial: false,
       clients: [], members: [], batches: [], deliverables: o.deliverables || [], adapter: null,
@@ -136,6 +136,9 @@ function newHarness(opts) {
     _prodTerminalCopyRead: () => Promise.resolve(null),
     _prodAdoptTerminalCopy: () => false,
     _prodCarryTerminalRows: (live) => live,
+    // Added 2026-12-22: the read before this one was sent while a save was
+    // under way; no save here, so what was read is what is shown.
+    _prodReceiptsOver: rows => rows,
     _prodAdvanceBatchDeltaCursor() {},
     _prodInvalidateBatchDescriptionReads() {},
     _prodInvalidateScopedReads() {},
@@ -149,13 +152,14 @@ function newHarness(opts) {
       s.deepLink = null;
     },
     _prodLoadTerminalTail: async () => {},
+    _prodWarmAssigneeOptions() {},
     _prodLoadBriefs() {},
   };
   vm.createContext(sandbox);
   vm.runInContext(
     ['_prodClientRows', '_prodDeepLinkRowQuery', '_prodDeepLinkFastPaint', '_prodCarryDeepLinkRows', '_prodFetchDeepLinkRow', '_prodLoadData']
       .map(name => (source.includes('async function ' + name + '(') ? 'async ' : '') + extractFunction(name)).join('\n')
-      + "\nlet _prodDeepLinkFastRows = null; let _prodDeepLinkFetchInFlight = '';"
+      + "\nlet _prodDeepLinkFastRows = null; let _prodDeepLinkFetchInFlight = '';\n" + /const _prodAnyOf = .*/.exec(source)[0]
       + '\nthis.load = _prodLoadData; this.fastRecord = () => _prodDeepLinkFastRows;',
     sandbox,
   );
@@ -204,8 +208,8 @@ const landPhaseOne = (h, live) => {
     ok(h.state.deepLink === null && h.state.openId === 'VID-1' && h.state.view === 'detail',
       'the authoritative pass consumes the link and the item stays open');
     ok(h.sandbox.fastRecord() === null, 'the carry record is spent once phase one has used it');
-    ok(h.state.loaded && !h.state.loading && !h.state.refreshing && h.state.projectionGeneration === 1,
-      'and the load finishes in its ordinary state');
+    ok(h.state.loaded && !h.state.loading && !h.state.refreshing && h.state.projectionGeneration === 1 && h.state.error === '',
+      'and the load finishes in its ordinary state (not in its own catch: ' + (h.state.error || 'no error') + ')');
   }
 
   {
@@ -259,8 +263,8 @@ const landPhaseOne = (h, live) => {
     const load = extractFunction('_prodLoadData');
     ok(load.indexOf('_prodDeepLinkFastPaint(') > 0 && load.indexOf('_prodDeepLinkFastPaint(') < load.indexOf('await Promise.all('),
       '_prodLoadData starts the fast paint BEFORE awaiting phase one');
-    ok(/_prodCarryDeepLinkRows\(deliverables\)/.test(load)
-       && load.indexOf('_prodCarryDeepLinkRows(deliverables)') < load.indexOf('_prodState.deliverables = mergedDeliverables'),
+    ok(/_prodCarryDeepLinkRows\(liveRows\)/.test(load)
+       && load.indexOf('_prodCarryDeepLinkRows(liveRows)') < load.indexOf('_prodState.deliverables = mergedDeliverables'),
       'and carries the painted rows across the phase-one replacement (both branches of the archive-carry decision run it)');
     const paint = extractFunction('_prodDeepLinkFastPaint');
     ok(!/_prodCacheWrite|_prodApplyDeepLinkFallback|deepLink = /.test(paint),

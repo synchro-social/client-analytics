@@ -77,14 +77,14 @@ ok(ctx.inline('*<em data-md="s">x</em>*') !== undefined && !/data-md="<em/.test(
 /* ---- 2. The wiring in index.html ---------------------------------------- */
 console.log('the panel edits in place, and Markdown is one toggle away');
 const panel = grabFunc(INDEX, 'function _prodDescriptionPanelHTML(');
-ok(/data-prod-description-control="rich" contenteditable="' \+ \(state\.saving \? 'false' : 'true'\) \+ '" role="textbox" aria-multiline="true" aria-label="Description"/.test(panel),
-  'the visual editor is a contenteditable textbox, read-only while a save is in flight');
+ok(/data-prod-description-control="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description"/.test(panel),
+  'the visual editor is a contenteditable textbox (it closes at the press of Save, so it is never on screen while its text is being saved: prod-save-line.js)');
 ok(/class="prod-description-rich prod-desc' \+/.test(panel), 'it carries the read view\'s own class, so it is typeset identically');
 ok(/_prodDescRichBuild\(state\.draft\)/.test(panel), 'and is built from the draft on every render');
 ok(/data-prod-description-control="markdown-tab" aria-pressed="' \+ \(source \? 'true' : 'false'\)/.test(panel), 'the Markdown toggle is a pressed/unpressed button');
 ok(/data-prod-description-source-notice/.test(panel), 'a description that opened as Markdown says why');
-ok(/data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick\(event,/.test(panel) && /const clickEdit = writable && state\.status === 'ready' && !state\.refreshing;/.test(panel),
-  'the read view is click-to-edit only where the write gate is open and the text is current');
+ok(/data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick\(event,/.test(panel) && /const clickEdit = writable && loaded;/.test(panel) && /const loaded = state\.hasValue \|\| waiting !== null;/.test(panel),
+  'the read view is click-to-edit only where the write gate is open and there is a text to edit. It need not be read again first: what somebody else changed is told under the draft, and a save counts from what was seen');
 ok(/'No description\.'/.test(panel) && !/Add a description…'/.test(panel.slice(panel.indexOf('const body'))), 'the empty read state keeps its contracted copy');
 ok(/data-prod-description-edit="1"/.test(panel), 'the Edit button stays, for the keyboard and for the gate\'s refusal copy');
 ok(/data-prod-description-count-quiet="1"/.test(panel) && /\.prod-description-count\.is-quiet \{ display: none; \}/.test(INDEX),
@@ -92,7 +92,8 @@ ok(/data-prod-description-count-quiet="1"/.test(panel) && /\.prod-description-co
 ok(/'Paste or drop an image to add it'/.test(panel) || /Paste or drop an image to add it/.test(panel), 'the paste hint is still a visible sentence');
 
 const begin = grabFunc(INDEX, 'function _prodBeginDescriptionEdit(');
-ok(/state\.source = !_prodDescRichRoundTrips\(state\.draft\);/.test(begin) && /cannot keep exactly, so it opened as Markdown/.test(begin),
+const open = grabFunc(INDEX, 'function _prodDescriptionEditorOpen(');
+ok(/const source = !_prodDescRichRoundTrips\(text\);/.test(open) && /cannot keep exactly, so it opened as Markdown/.test(open) && /_prodDescriptionEditorOpen\(state, state\.baseline\)/.test(begin),
   'Edit falls back to Markdown, and says so, when the text would not survive the visual editor byte for byte');
 ok(/_prodFocusDescriptionControl\(id, _prodDescriptionEditorControl\(state\), options\)/.test(begin), 'focus goes to whichever editor opened, with the click point');
 const mode = grabFunc(INDEX, 'function _prodSetDescriptionMode(');
@@ -124,11 +125,13 @@ ok(/return _prodDescriptionRichInsertLine\(id, rich, text\)/.test(insert), 'an i
 ok(/rich\.querySelector\('\[data-md-placeholder="' \+ n \+ '"\]'\)/.test(replace) && /_prodDescRichInline\(replacement\)/.test(replace),
   'and is swapped for the image in the DOM when the URL comes back');
 ok(/_prodDescRichIsEmpty\(_prodDescRichContainer\(block\)\) && rich\.children\.length > 1\) block\.remove\(\)/.test(replace), 'a failed upload takes its line with it, as in the textarea');
-const save = grabFunc(INDEX, 'async function _prodSaveDescription(');
+const save = grabFunc(INDEX, 'function _prodSaveDescription(');
 ok(!/_prodFocusDescriptionControl\(id, 'source'\)/.test(save) && /_prodFocusDescriptionControl\(id, _prodDescriptionEditorControl\(state\)\)/.test(save),
-  'a refused save returns focus to whichever editor is open');
+  'a text that cannot be saved keeps focus in whichever editor is open');
 const cancel = grabFunc(INDEX, 'function _prodCancelDescriptionEdit(');
-ok(/state\.source = false;/.test(cancel) && /_prodDescLinkPopHide\(true\)/.test(cancel), 'Cancel closes the link card and forgets the mode');
+const close = grabFunc(INDEX, 'function _prodDescriptionEditorClose(');
+ok([save, cancel].every(way => /_prodDescriptionEditorClose\(id, state\);/.test(way)) && /source: false/.test(close) && /_prodDescLinkPopHide\(true\)/.test(close),
+  'Save and Cancel close the link card and forget the mode');
 ok(/document\.addEventListener\('desc-link-edit'/.test(INDEX) && /_prodBeginDescriptionEdit\(panel\.getAttribute\('data-prod-description'\), \{ link: index \}\)/.test(INDEX),
   'the read view\'s link card hands its Edit to the panel');
 

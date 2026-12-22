@@ -9,6 +9,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { through } = require('./helpers/prod-save-line-bench');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const PARKED_AT = source.indexOf('const WL_PARKED_STATUSES = new Set([');
@@ -1391,7 +1392,7 @@ async function run() {
   statusBump.context._prodCanWrite = () => true;
   statusBump.context._prodRender = () => {};
   statusBump.context._prodWriteRequestId = () => 'prod:status:synthetic-bump';
-  vm.runInContext(extract('_prodGatewayWrite'), statusBump.context);
+  vm.runInContext(through('const _prodRowTurns = new Map();', '_prodGatewayWrite'), statusBump.context);
   await statusBump.context._prodGatewayWrite({
     id: 'native-deliverable-1',
     dueRaw: '2026-08-10',
@@ -1643,9 +1644,11 @@ async function run() {
       due_date: '2027-01-05',
       updated_at: '2026-07-22T12:00:00Z',
     }],
+    events: new Map(),
     adapter: {},
   };
-  vm.runInContext(extract('_prodApplyGatewayRow'), native.context);
+  Object.assign(native.context, { _prodListsFollow() {}, _prodKeepWatermark() {}, _prodReceiptKeep() {} });
+  ['_prodStampNewer', '_prodAdoptRow', '_prodApplyGatewayRow'].forEach(name => vm.runInContext(extract(name), native.context));
   native.context._prodApplyGatewayRow({
     id: 'native-deliverable-1',
     client_slug: 'synthetic-client',

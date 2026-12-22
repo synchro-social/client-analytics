@@ -337,6 +337,7 @@
     "credentials-mark-reviewed.js",
     "credentials-onboarding-import-ui.js",
     "crosswalk-bind-and-import.js",
+    "css-page-wide-has.js",
     "cutover-fix-pack-ui.js",
     "dawn-report-allowlist.js",
     "deeplink-missing-notice.js",
@@ -654,6 +655,7 @@
     "prod-polish-names-the-check.js",
     "prod-read-console-audit.js",
     "prod-row-cell-overflow-pin.js",
+    "prod-save-line.js",
     "prod-silent-refresh-honesty.js",
     "prod-smm-line.js",
     "prod-subissue-count-from-cache.js",
@@ -2452,6 +2454,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared Workload and Production fixtures: fictional client, issues and staff members), no hosted credentials and no live data. Checks that a background refresh rebuilds nothing on Workload (calm and classic) and Production when nothing changed, keeps the scrolled list and focused button, and that a Workload refresh with a real change equals a fresh drawing.",
       "reproduce": "node test/calm-refresh-pages-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "prod-page-paint-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (a fictional client with 700 issues and two staff members), no hosted credentials and no live data. Checks that SyncLinear is redrawn in place: one change touches one row, a press survives a redraw, 120 random changes equal a fresh page, a description being typed keeps its text and caret, Back returns to the same row, and assigning a selection of eight saves all eight.",
+      "reproduce": "node test/prod-page-paint-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

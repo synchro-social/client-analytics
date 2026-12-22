@@ -269,7 +269,7 @@ const ctx = {
     batchFilesStatus: new Map(), assetRequestTokens: new Map(),
     descriptionRequestTokens: new Map(), linearRaw: new Map(), writes: new Map() },
   _prodIssue(id) { return String(id) === scopeRow.id ? scopeRow : null; },
-  _prodDescriptionState() { return null; },
+  _prodDescriptionReread() {},
   PROD_BATCH_ASSET_GUIDANCE: 'held on the post',
   PROD_ASSET_UNREAD_GUIDANCE: 'not readable yet',
 };
@@ -293,7 +293,6 @@ vm.runInContext([
 ].join('\n'), ctx);
 ok(ctx.state && ctx.state !== ctx._prodState,
   'the sandbox uses index.html\'s own _prodState, not the harness decoy — seeding the decoy proves nothing');
-ctx.state.writes = ctx.state.writes || new Map();
 
 // A read completes for client-a and is stamped with that scope.
 ctx.state.assets.clear();
@@ -347,30 +346,28 @@ ok(/_prodState\.labels = new Map/.test(refresh),
 /* ---- 10. Executed: exactly what survives an invalidation ---------------- */
 
 const invalidateSrc = stripComments(grabFunc('function _prodInvalidateScopedReads('));
-ok(/writes\.has\(String\(id \|\| ''\) \+ ':attachment'\)/.test(invalidateSrc),
-  'the pending-attachment-write case _prodRefresh used to filter for separately now lives inside the invalidation — one rule, not two that disagreed');
+ok(/!!state\.scopeSignature \|\| state\.editing \|\| Object\.keys\(state\.refused\)\.length/.test(invalidateSrc),
+  'what may be kept is one rule in the invalidation, not a second one in _prodRefresh that disagreed. A link that is still being saved needs no rule here: it is in the save line (235), not in this cache');
 
 /* Executes the REAL _prodInvalidateScopedReads rather than restating its rule.
    The first draft of this section reimplemented the condition inline, and a
    mutation that preserved unstamped completed states passed it -- the fourth
    test today that could not fail for the reason it named. */
-function survives(state, hasPendingWrite) {
+function survives(state) {
   ctx.state.assets.clear();
-  ctx.state.writes.clear();
-  ctx.state.assets.set('r', Object.assign({ assets: {} }, state));
-  if (hasPendingWrite) ctx.state.writes.set('r:attachment', 1);
+  ctx.state.assets.set('r', Object.assign({ assets: {}, refused: {} }, state));
   ctx.invalidate();
   return ctx.state.assets.has('r');
 }
-ok(survives({ complete: true, scopeSignature: 'c|t' }, false),
+ok(survives({ complete: true, scopeSignature: 'c|t' }),
   'a completed read WITH a scope stamp survives — this is the no-churn case');
-ok(!survives({ complete: true, scopeSignature: '' }, false),
+ok(!survives({ complete: true, scopeSignature: '' }),
   'THE P1: a completed read with NO stamp is dropped, not preserved — the gate reads an absent stamp as "nothing to refuse", so preserving it would draw it under any client');
-ok(survives({ complete: false, editing: 'deliverable_file' }, false),
+ok(survives({ complete: false, editing: 'deliverable_file' }),
   'an open editor survives, as it always did');
-ok(survives({ complete: false, scopeSignature: '' }, true),
-  'and so does a row with a pending attachment write, which is what _prodRefresh used to keep by hand');
-ok(!survives({ complete: false, scopeSignature: '' }, false),
+ok(survives({ complete: false, scopeSignature: '', refused: { raw_footage: { draft: 'https://drive.google.com/x' } } }),
+  'and so does a link that the server refused and that waits for its editor');
+ok(!survives({ complete: false, scopeSignature: '' }),
   'a state that never completed anything is dropped — nothing on screen worth keeping');
 
 console.log(failures === 0

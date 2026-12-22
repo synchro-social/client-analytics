@@ -1,98 +1,82 @@
 'use strict';
 /*
- * A description save that loses only the CLOCK retries once by itself.
+ * A description save that loses only the CLOCK goes again by itself.
  *
- * A server job (the thumbnail titles job) stamps a freshly created card with a
- * new updated_at while leaving the description text alone. A person saving in
- * that window used to be refused with write_conflict and had to press Save
- * again. Runs the real _prodSaveDescription from the built page against
- * stubs: the clock-only conflict is retried once with the winner's clock, a
- * conflict where the TEXT changed is still shown to the person and not retried,
- * and a clock that keeps moving cannot loop.
+ * A server job (the thumbnail titles job) stamps a freshly created card with a new updated_at while leaving the
+ * description text alone. A person saving in that window used to be refused with write_conflict and had to press Save
+ * again. The shipped editor and save line run here against a stand-in for the gateway
+ * (test/helpers/prod-save-line-bench.js): a conflict where only the clock moved is sent again with the winner's clock, a
+ * conflict where the TEXT changed is shown to the person and never sent over it, and a clock that keeps moving does not
+ * make the page hammer the server.
  */
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
+const { world } = require('./helpers/prod-save-line-bench');
 
-const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 let failed = 0;
 function ok(cond, msg) {
   if (cond) console.log('  ok  ' + msg);
   else { failed++; console.log('FAIL  ' + msg); }
 }
-function grabFunc(src, signature) {
-  const start = src.indexOf(signature);
-  if (start < 0) throw new Error('missing ' + signature);
-  let depth = 0;
-  for (let i = src.indexOf('{', start); i < src.length; i++) {
-    if (src[i] === '{') depth++;
-    if (src[i] === '}') { depth--; if (depth === 0) return src.slice(start, i + 1); }
-  }
-  throw new Error('unterminated ' + signature);
-}
-const SRC = grabFunc(INDEX, 'async function _prodSaveDescription(');
 
-function harness(script) {
-  const row = { id: 'del_1', brief: 'old text', updated_at: 'T0' };
-  const sent = [];
-  const state = {
-    editing: true, saving: false, draft: 'my new text', value: 'old text', baseline: 'old text',
-    hasValue: true, status: 'ready', sourceUpdatedAt: 'T0', uploading: 0, requestId: '', error: '', remoteChanged: false
+// An issue with its description on screen and the editor open on it.
+function opened() {
+  const w = world({ rows: [{ id: 'del_1', brief: 'old text' }] });
+  const page = w.page({ editor: true });
+  const state = () => page.state.descriptions.get('del_1');
+  page.openId = 'del_1';
+  page.live._prodAdoptDescriptionValue('del_1', 'old text', w.server.rows.get('del_1').updated_at);
+  page.live._prodBeginDescriptionEdit('del_1');
+  return {
+    w, page, state, sent: () => w.server.log.map(one => one.body), saved: () => w.server.rows.get('del_1'),
+    save(text) { state().draft = text; page.live._prodSaveDescription(null, 'del_1'); }
   };
-  const ctx = {
-    _prodIssue: () => ({ id: 'del_1', updatedRaw: row.updated_at }),
-    _prodDescriptionState: () => state,
-    _prodCanWrite: () => true,
-    _prodDescriptionOperation: () => 'description',
-    _prodWriteRequestId: () => 'req-' + (sent.length + 1),
-    _prodNextDescriptionRequestToken: () => 1,
-    _prodSyncDescriptionRow: (id, brief, at) => { row.brief = brief; if (at) row.updated_at = at; },
-    _prodSyncBatchDescriptionRow: () => {},
-    _prodDescriptionText: v => (v == null ? '' : String(v)),
-    _prodGatewayWrite: async (issue, op, fields) => {
-      sent.push({ clock: issue.updatedRaw, text: fields.description });
-      const step = script[Math.min(sent.length - 1, script.length - 1)];
-      if (step.ok) return { row: { brief: fields.description, updated_at: step.ok } };
-      const err = new Error('write_conflict'); err.code = 'write_conflict';
-      err.row = { brief: step.brief, updated_at: step.clock };
-      throw err;
-    },
-    _prodWriteErrorText: () => 'Description changed elsewhere.',
-    _writeUiRecordFailure: () => { ctx.logged++; },
-    _svDraftClear: () => {}, _prodDescDraftClient: () => 'c', _prodToast: () => {}, _prodRender: () => {},
-    _prodFocusDescriptionControl: () => {}, _prodDescriptionEditorControl: () => 'text',
-    PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE: /!\[Uploading image/,
-    logged: 0, result: null
-  };
-  vm.createContext(ctx);
-  vm.runInContext(SRC + '\nthis.save = _prodSaveDescription;', ctx);
-  return { ctx, state, sent, row };
 }
 
 (async () => {
-  console.log('clock moved, text did not: one automatic retry with the winner\'s clock');
-  let h = harness([{ brief: 'old text', clock: 'T1' }, { ok: 'T2' }]);
-  await h.ctx.save(null, 'del_1');
-  ok(h.sent.length === 2, 'the draft was sent twice');
-  ok(h.sent[0].clock === 'T0' && h.sent[1].clock === 'T1', 'the second send carries the clock the server answered with');
-  ok(h.sent[1].text === 'my new text', 'and the same draft text');
-  ok(!h.state.editing && h.state.value === 'my new text' && !h.state.error, 'the person ends on a saved description with no error');
-  ok(h.ctx.logged === 0, 'a refusal that healed itself is not reported as a failed save');
+  console.log('clock moved, text did not: sent again with the winner\'s clock');
+  {
+    const { w, page, state, sent, saved, save } = opened();
+    w.server.change('del_1', { title: 'A title from the job' });
+    const winner = saved().updated_at;
+    save('my new text');
+    ok(!state().editing && page.live._prodSavesText(page.issue('del_1')) === 'my new text', 'the editor closes on the new text at the press');
+    await w.pass(3000);
+    ok(sent().length === 2 && sent()[0].expected_updated_at !== winner && sent()[1].expected_updated_at === winner,
+      'the second send carries the clock the server answered with');
+    ok(sent()[1].description === 'my new text' && saved().brief === 'my new text', 'and the same text, which is saved');
+    ok(!state().editing && state().value === 'my new text' && !state().error, 'the person ends on a saved description with no error');
+    ok(page.recorded.length === 0 && page.toasts.join() === 'Description updated', 'a refusal that healed itself is not reported as a failed save');
+  }
 
-  console.log('text changed under us: a real conflict, shown, never retried');
-  h = harness([{ brief: 'someone else wrote this', clock: 'T1' }, { ok: 'T2' }]);
-  await h.ctx.save(null, 'del_1');
-  ok(h.sent.length === 1, 'only one send');
-  ok(h.state.editing && h.state.draft === 'my new text', 'the draft is kept for review');
-  ok(h.state.remoteChanged && h.state.value === 'someone else wrote this', 'the winner\'s text is shown');
-  ok(h.ctx.logged === 1, 'the refusal is reported');
+  console.log('text changed under us: a real conflict, shown, never sent over it');
+  {
+    const { w, page, state, sent, saved, save } = opened();
+    w.server.change('del_1', { brief: 'someone else wrote this' });
+    save('my new text');
+    await w.pass(60000);
+    ok(sent().length === 1 && saved().brief === 'someone else wrote this', 'only one send, and their text stays');
+    ok(state().editing && state().draft === 'my new text', 'the editor is open again with what was typed');
+    ok(state().value === 'someone else wrote this' && /just changed this description.*Save again to replace theirs/.test(state().error), 'over the winner\'s text, and it says so');
+    ok(page.recorded.join() === 'description:write_conflict', 'the refusal is reported');
+    save('my new text');
+    await w.pass(3000);
+    ok(saved().brief === 'my new text' && !state().editing, 'saving again, having seen theirs, replaces it');
+  }
 
-  console.log('a clock that keeps moving cannot loop');
-  h = harness([{ brief: 'old text', clock: 'T1' }, { brief: 'old text', clock: 'T2' }, { ok: 'T3' }]);
-  await h.ctx.save(null, 'del_1');
-  ok(h.sent.length === 2, 'two sends and then it stops');
-  ok(h.state.editing && h.state.error, 'and the person is told, as before');
+  console.log('a clock that keeps moving does not make the page hammer the server');
+  {
+    const { w, state, sent, saved, save } = opened();
+    const answer = w.server.answer;
+    let moving = true;
+    w.server.answer = body => { if (moving) w.server.change('del_1', { title: 'again' }); return answer(body); };
+    save('my new text');
+    await w.pass(10 * 60 * 1000);
+    ok(sent().length > 2 && sent().length < 30, 'ten minutes of it: ' + sent().length + ' sends');
+    ok(!state().editing && saved().brief === 'old text', 'the text stays on the page and in the line');
+    moving = false;
+    await w.pass(2 * 60 * 1000);
+    ok(saved().brief === 'my new text', 'and is saved when the clock stands still');
+  }
 
   if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
   console.log('description clock-only conflict checks passed');
-})();
+})().catch(error => { console.error(error); process.exit(1); });

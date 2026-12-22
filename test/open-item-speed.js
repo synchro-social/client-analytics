@@ -175,6 +175,7 @@ async function batchHarness(opts) {
   const ts = { Date, Number, PROD_TERMINAL_FULL_MS: 3600000, _prodState: {}, _prodCacheIsTerminal: r => r.status === 'approved' };
   ts._prodState = { terminalTailLoadedAt: 0, terminalTailFullAt: 0, terminalCopyBoot: false, loaded: false, fromCache: false, projectionGeneration: 1, deliverables: [], clients: [], members: [], batches: [] };
   ts._prodAdapter = x => x; ts._prodApplyDeepLinkFallback = () => {}; ts.document = { getElementById: () => null };
+  ts._prodReceiptsOver = rows => rows;   // no save of this person's is waiting (test/prod-save-line.js)
   vm.createContext(ts);
   vm.runInContext(grab('_prodTerminalTailFullDue') + '\n' + grab('_prodAdoptTerminalCopy') + '\nthis.due = _prodTerminalTailFullDue; this.adopt = _prodAdoptTerminalCopy;', ts);
   eq(ts.due(false), true, 'no saved copy: a boot reads the full finished list, as before');
@@ -226,7 +227,7 @@ async function batchHarness(opts) {
   ok(/document\.addEventListener\('pointerdown'[\s\S]{0,260}_prodPrefetchOpen\(id\)/.test(INDEX), 'a press asks at once');
 
   const tailSrc = grab('_prodLoadTerminalTail', 'async');
-  ok(/const nothingMoved = !!watermark && tail\.every\(/.test(tailSrc) && /if \(!nothingMoved\) _prodState\.adapter = _prodAdapter\(/.test(tailSrc),
+  ok(/const nothingMoved = !!watermark && !tail\.some\(row => row && _prodRowIsNews\(row, heldById\.get\(/.test(tailSrc) && /if \(!nothingMoved\) _prodState\.adapter = _prodAdapter\(/.test(tailSrc),
     'an incremental read that returns only rows the copy already holds rebuilds nothing');
   ok(/_prodTerminalCopyWrite\(_prodState\.deliverables, _prodState\.terminalTailFullAt\)/.test(tailSrc),
     'a landed tail refreshes the saved copy, stamped with the last full pass (not "now")');

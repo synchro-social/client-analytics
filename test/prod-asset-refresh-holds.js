@@ -91,13 +91,9 @@ ok(!/_prodState\.assets\.delete\(/.test(invalidateForSrc)
   && /if \(asset\) \{ asset\.status = 'idle'; asset\.complete = false;/.test(invalidateForSrc),
   'the delta tick marks a changed row\'s asset read stale instead of deleting it');
 
-const batchInvalidate = stripComments(grabFunc('function _prodInvalidateBatchAssetReads('));
-ok(/function _prodInvalidateBatchAssetReads\(issue, writtenId, slot, url\)/.test(batchInvalidate)
-  && !/_prodState\.assets\.delete\(/.test(batchInvalidate)
-  && /state\.status = 'idle';/.test(batchInvalidate),
-  'a batch write marks the rest of the post stale rather than deleting it, and is told what was written');
-ok(/_prodInvalidateBatchAssetReads\(issue, id, slot, value\)/.test(grabFunc('async function _prodSaveAsset(')),
-  'and the save passes the slot and value along');
+const linkSavedSrc = stripComments(grabFunc('function _prodLinkSaved('));
+ok(!/_prodState\.assets\.delete\(/.test(linkSavedSrc) && /status: 'idle', complete: false/.test(linkSavedSrc),
+  'a saved batch link marks the reads of the post stale rather than deleting them (run below; what the save hands over: test/batch-asset-write.js)');
 
 const ensure = stripComments(grabFunc('async function _prodEnsureAssets('));
 ok(/if \(!force && _prodState\.refreshing && current\.scopeSignature\) return current;/.test(ensure),
@@ -141,7 +137,8 @@ const ctx = {
   _prodIssue(id) { return rows[String(id)] || null; },
   _prodIssues() { return Object.values(rows); },
   _prodChildrenOf(id) { return Object.values(rows).filter(r => r.parent === id); },
-  _prodDescriptionState() { return null; },
+  _prodDescriptionReread() {},
+  _prodSavesLink() { return null; },
   _syncviewStaffIdentityForHeaders() { throw new Error('reached the network path'); },
   PROD_BATCH_ASSET_GUIDANCE: 'held on the post',
   PROD_ASSET_UNREAD_GUIDANCE: 'not readable yet',
@@ -157,14 +154,17 @@ vm.runInContext([
   grabFunc('function _prodAssetState('),
   grabFunc('function _prodInvalidateScopedReads('),
   grabFunc('function _prodInvalidateScopedReadsFor('),
-  grabFunc('function _prodInvalidateBatchAssetReads('),
+  grabFunc('function _prodNextAssetRequestToken('),
+  grabFunc('function _prodBatchFilesReread('),
+  grabFunc('function _prodAssetWith('),
+  grabFunc('function _prodLinkSaved('),
   grabFunc('function _prodPostRows('),
   grabFunc('function _prodBatchFileFor('),
   grabFunc('async function _prodEnsureAssets('),
   grabFunc('async function _prodEnsureBatchFiles('),
   'this.ensureBatchFiles = _prodEnsureBatchFiles;',
   'this.assetState = _prodAssetState; this.invalidate = _prodInvalidateScopedReads;',
-  'this.invalidateFor = _prodInvalidateScopedReadsFor; this.invalidateBatch = _prodInvalidateBatchAssetReads;',
+  'this.invalidateFor = _prodInvalidateScopedReadsFor; this.linkSaved = _prodLinkSaved;',
   'this.pillFor = _prodBatchFileFor; this.ensureAssets = _prodEnsureAssets;',
   'this.state = _prodState;',
 ].join('\n'), ctx);
@@ -228,7 +228,7 @@ S.assets.clear();
 landed('row-1');
 ctx.invalidateFor(['row-1']);
 const ticked = S.assets.get('row-1');
-ok(!!ticked && ticked.assets.deliverable_file.url === KEPT && ticked.status === 'idle' && ticked.remoteChanged === true,
+ok(!!ticked && ticked.assets.deliverable_file.url === KEPT && ticked.status === 'idle' && ticked.complete === false,
   'a changed row keeps its link on screen and is marked stale for the re-read, instead of being deleted');
 
 /* ---- 5. Executed: a batch write patches the rest of the post ------------ */
@@ -242,20 +242,22 @@ rows = {
 const VIDEO_STAMP = 'client-a\u0000video';
 S.assets.clear();
 ['p', 'c1', 'c2', 'c3'].forEach(id => { landed(id).scopeSignature = VIDEO_STAMP; });
-const editing = S.assets.get('c3'); editing.editing = 'raw_footage'; editing.draft = 'typing';
+const editing = S.assets.get('c3'); editing.editing = 'raw_footage'; editing.draft = 'typing'; editing.seen = { value: 'the old link' };
 const NEW = 'https://www.dropbox.com/scl/fo/new/y';
-ctx.invalidateBatch(rows.c1, 'c1', 'raw_footage', NEW);
-ok(S.assets.get('c1').status === 'ready' && S.assets.get('c1').assets.raw_footage.url !== NEW,
-  'the written row is left alone -- its caller re-reads it immediately');
-['p', 'c2'].forEach(id => {
+ctx.linkSaved({ id: 'c1', slot: 'raw_footage', base: NEW, stamp: 'T2', batch: 'bat_1' });
+/* The written row used to be left alone, because its save re-read it before the editor closed. The editor closes at the
+   press now (21 Dec 2026), so it goes on from the saved link like every other row of the post. */
+['p', 'c1', 'c2'].forEach(id => {
   const st = S.assets.get(id);
   ok(!!st && st.assets.raw_footage.url === NEW && st.assets.raw_footage.state === 'checking' && st.status === 'idle',
     id + ': the new link is already in the cached slot as `checking`, and the state is stale so the next open re-reads it');
   ok(st.assets.deliverable_file.url === KEPT && st.assets.deliverable_file.state === 'available',
     id + ': the slots that were not written keep saying what they said');
 });
-ok(S.assets.get('c3').assets.raw_footage.url !== NEW && S.assets.get('c3').draft === 'typing',
-  'a row under edit keeps its draft and its values, as before');
+ok(S.assets.get('c3').editing === 'raw_footage' && S.assets.get('c3').draft === 'typing',
+  'a row under edit keeps its editor and its draft, as before');
+ok(S.assets.get('c3').seen.value === NEW && S.assets.get('c3').seen.stamp === 'T2',
+  'and its save counts from the link that is there now, so it does not run into this one');
 
 /* ---- 6. Executed: pills survive, and are gated ------------------------- */
 

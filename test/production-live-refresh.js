@@ -21,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { extractFunction } = require('./helpers/extract-function');
 
 const ROOT = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -103,14 +104,14 @@ ok(/if \(_prodState\.writes && _prodState\.writes\.size\) return null/.test(delt
 // identifier in openId while the panel renders from the canonical row id.
 ok(/_prodComments\.refresh\(_prodOpenRowId\(\)\)/.test(deltaRefresh),
   'the open comment thread refreshes on the same tick as the row projection');
-ok(/_prodInvalidateScopedReadsFor\(changedIds\)/.test(deltaRefresh)
+ok(/_prodInvalidateScopedReadsFor\(changedIds\.concat\(_prodIssuesOfBatches\(movedBatches\)\)\)/.test(deltaRefresh)
   && !/_prodInvalidateScopedReads\(\)/.test(deltaRefresh),
 'only the rows that actually changed have their scoped reads invalidated');
 ok(/PROD_FULL_RECONCILE_MS/.test(deltaRefresh),
   'a slower full reconcile still runs so hard deletions converge');
 ok(/status === 401 \|\| status === 403/.test(deltaRefresh),
   'a refused refresh reports an authorization failure rather than a generic retry');
-ok(/if \(!opts\.force && _prodRefreshBusy\(\)\) return null/.test(deltaRefresh)
+ok(/if \(!opts\.force && _prodRefreshBusy\(!needsFull\)\) return null/.test(deltaRefresh)
   && /let repaint = false/.test(deltaRefresh)
   && /if \(repaint && document\.getElementById\('prodRoot'\)\) _prodRender\(\);/.test(deltaRefresh),
 'a background tick is skipped while a menu is open and repaints only when something changed');
@@ -121,10 +122,25 @@ ok(/layer && layer\.childElementCount/.test(busy) && /_prodState\.writes\.size/.
 const invalidateFor = extract('_prodInvalidateScopedReadsFor');
 ok(/if \(asset\) \{ asset\.status = 'idle'; asset\.complete = false;/.test(invalidateFor)
   && !/_prodState\.assets\.delete\(/.test(invalidateFor)
-  && /if \(description && !description\.editing && !description\.saving\)/.test(invalidateFor)
-  && /description\.status = description\.hasValue \? 'stale' : 'idle'/.test(invalidateFor)
-  && /description\.remoteChanged = true/.test(invalidateFor),
-'an open editor keeps its draft and is marked stale instead of being discarded -- and since 2026-09-05 so is every cached asset read, which stays on screen while it re-reads (test/prod-asset-refresh-holds.js)');
+  && /_prodDescriptionReread\(id\);/.test(invalidateFor),
+'every cached asset read is marked stale instead of being discarded, and stays on screen while it re-reads (test/prod-asset-refresh-holds.js)');
+
+// An open editor keeps its draft: the description is read again under it, never thrown away.
+const reread = vm.createContext({ _prodState: { descriptions: new Map() }, tokens: [], _prodNextDescriptionRequestToken: id => reread.tokens.push(id) });
+vm.runInContext(extract('_prodDescriptionReread'), reread);
+const texts = reread._prodState.descriptions;
+texts.set('open', { status: 'ready', editing: true, draft: 'half a sentence', hasValue: true, value: 'the text', refreshing: true });
+texts.set('shown', { status: 'ready', editing: false, hasValue: true, value: 'the text' });
+texts.set('waiting', { status: 'loading', editing: false, hasValue: false, openWhenRead: true });
+texts.set('empty', { status: 'loading', editing: false, hasValue: false });
+['open', 'shown', 'waiting', 'empty', 'unknown'].forEach(id => reread._prodDescriptionReread(id));
+ok(texts.get('open').editing && texts.get('open').draft === 'half a sentence' && texts.get('open').status === 'stale' && !texts.get('open').refreshing,
+  'an open editor keeps its draft and is marked stale instead of being discarded');
+ok(texts.get('shown').value === 'the text' && texts.get('shown').status === 'stale' && texts.get('shown').refreshSilent === true,
+  'a text on screen stays there, and is read again without a word');
+ok(texts.get('waiting').openWhenRead && texts.get('waiting').status === 'idle' && !texts.has('empty') && !texts.has('unknown'),
+  'an Edit pressed before the first read still opens after the next one, and nothing is kept where there is nothing to show');
+ok(reread.tokens.join() === 'open,shown,waiting,empty,unknown', 'and an answer that is still on its way is an old one now');
 
 const startLoop = extract('_prodStartOperationalRefresh');
 ok(/document\.hidden \|\| currentNav !== 'production' \|\| !document\.getElementById\('prodRoot'\)/.test(startLoop),
@@ -180,9 +196,22 @@ ok(ageContext._prodDeliverableWatermark([
 ok(ageContext._prodDeliverableWatermark([]) === '' && ageContext._prodDeliverableWatermark(null) === '',
   'an empty projection yields no watermark, which forces a full read');
 
-const merge = extract('_prodMergeDeliverableRows');
-ok(/if \(previous && String\(previous\.updated_at \|\| ''\) === String\(row\.updated_at \|\| ''\)\)/.test(merge),
+const mergeContext = vm.createContext({ _prodState: { deliverables: [
+  { id: 'newest', title: 'As it is', updated_at: '2026-07-25T12:00:00+00:00' },
+  { id: 'other', title: 'Other', updated_at: '2026-07-25T11:00:00+00:00' }
+] } });
+vm.runInContext(['_prodById', '_prodStampNewer', '_prodRowIsNews', '_prodMergeRows', '_prodMergeDeliverableRows']
+  .map(name => extractFunction(source, name)).join('\n'), mergeContext);
+const mergeRows = rows => Array.from(mergeContext._prodMergeDeliverableRows(rows));
+const listBefore = mergeContext._prodState.deliverables;
+ok(mergeRows([{ id: 'newest', title: 'As it is', updated_at: '2026-07-25T12:00:00+00:00' }]).length === 0
+  && mergeContext._prodState.deliverables === listBefore,
   'the inclusive watermark boundary re-reads the newest row without reporting it as changed');
+ok(mergeRows([{ id: 'newest', title: 'A calendar card passed this on', updated_at: '2026-07-25T12:00:00+00:00' }]).join() === 'newest',
+  'a changed field under the same time stamp is a change');
+ok(mergeRows([{ id: 'other', title: 'Before the save', updated_at: '2026-07-25T10:59:59+00:00' }]).length === 0
+  && mergeContext._prodState.deliverables.find(row => row.id === 'other').title === 'Other',
+  'and an answer that is older than the row on the page changes nothing');
 
 // ---- migration: source-only, byte-identical browser contract ---------------
 ok(fs.existsSync(MIGRATION), 'the read-path migration exists as a source-only file');
