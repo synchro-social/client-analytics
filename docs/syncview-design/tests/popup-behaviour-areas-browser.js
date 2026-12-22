@@ -37,7 +37,11 @@ const DELIVERABLES = [
   { id: 'vid-fixture', identifier: 'VID-TEST', linear_issue_uuid: 'linear-video-parent', raw_project_id: 'linear-project-normal', client_slug: 'normal-fixture', team: 'video', title: 'Video fixture', status: 'in_progress', status_at: now, assignee_id: 'editor', due_date: '2026-07-22', created_at: now, updated_at: now },
 ];
 
+/* The description on the pretend server, and whether it turns the next saves away. */
+const saved = { brief: '', refuse: false };
+
 async function productionPage(browser, origin, viewport) {
+  Object.assign(saved, { brief: 'A made-up description.', refuse: false });
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: viewport.width < 500 });
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
@@ -56,10 +60,16 @@ async function productionPage(browser, origin, viewport) {
       const body = JSON.parse(r.postData() || '{}');
       if (body.action === 'description_read') {
         const row = DELIVERABLES.find(d => d.id === body.id);
-        return json(row ? { ok: true, complete: true, row: { id: row.id, client_slug: row.client_slug, team: row.team, brief: 'A made-up description.', updated_at: row.updated_at } }
+        return json(row ? { ok: true, complete: true, row: { id: row.id, client_slug: row.client_slug, team: row.team, brief: saved.brief, updated_at: row.updated_at } }
           : { ok: false, error: 'description_scope_forbidden' }, row ? 200 : 403);
       }
       if (body.action === 'labels_read') return json({ ok: true, complete: true, authority: 'syncview', catalog: [], selected_label_ids: [], selected_labels: [] });
+      if (body.operation === 'description') {
+        if (saved.refuse) return json({ ok: false, error: 'forbidden' }, 403);
+        const row = DELIVERABLES.find(d => d.id === body.id);
+        saved.brief = body.description;
+        return json({ ok: true, native_committed: true, row: Object.assign({}, row, { brief: saved.brief, updated_at: new Date().toISOString() }) });
+      }
       return json({ ok: true });
     }
     if (/\/functions\/v1\//.test(p) || /\/webhook\//.test(p)) return json({});
@@ -115,19 +125,30 @@ async function openCard(page) {
   await page.evaluate(() => _prodOpenDeliverable('vid-fixture'));
   await page.waitForSelector('[data-prod-description-state="ready"] [data-prod-description-control="edit"]', { timeout: 15000 });
 }
+const DESC_EDITOR = '[data-prod-description-control="rich"], [data-prod-description-control="source"]';
+const editorHolds = (p, text) => p.evaluate(([sel, text]) => { const el = document.querySelector(sel); return !!el && (el.value ?? el.textContent).includes(text); }, [DESC_EDITOR, text]);
 const DESC_SURFACE = {
   area: 'SyncLinear', name: 'Description editor (in the card)', opener: '[data-prod-description-control="edit"]',
-  open: async p => { await p.click('[data-prod-description-control="edit"]'); await p.waitForSelector('[data-prod-description-control="rich"], [data-prod-description-control="source"]'); },
-  isOpen: p => p.evaluate(() => !!document.querySelector('[data-prod-description-control="rich"], [data-prod-description-control="source"]')),
+  open: async p => { await p.click('[data-prod-description-control="edit"]'); await p.waitForSelector(DESC_EDITOR); },
+  isOpen: p => p.evaluate(sel => !!document.querySelector(sel), DESC_EDITOR),
   inside: '[data-prod-description-mode]',
-  type: { selector: '[data-prod-description-control="rich"], [data-prod-description-control="source"]', text: ' MADEUP',
-    // the typed text must still be there when Edit is pressed again (kept as a draft)
+  // Escape saves: the typed text is on the server and on the page, and Edit opens on it
+  type: { selector: DESC_EDITOR, text: ' MADEUP',
     kept: async p => {
+      await p.waitForSelector('[data-prod-description-control="edit"]');
+      const shown = await p.evaluate(() => /MADEUP/.test(document.querySelector('[data-prod-description] .prod-desc').textContent));
       await p.click('[data-prod-description-control="edit"]');
-      await p.waitForSelector('[data-prod-description-control="rich"], [data-prod-description-control="source"]');
-      return p.evaluate(() => /MADEUP/.test((document.querySelector('[data-prod-description-control="rich"], [data-prod-description-control="source"]') || {}).textContent || (document.querySelector('[data-prod-description-control="source"]') || {}).value || ''));
+      await p.waitForSelector(DESC_EDITOR);
+      return shown && /MADEUP/.test(saved.brief) && await editorHolds(p, 'MADEUP');
     } },
 };
+// Escape again, and the server says no: the editor comes back open by itself, with the text in it.
+const DESC_REFUSED = Object.assign({}, DESC_SURFACE, { name: 'Description editor (the save is refused)',
+  type: { selector: DESC_EDITOR, text: ' REFUSED',
+    kept: async p => {
+      await p.waitForSelector('[data-sv-draft-note]');
+      return !/REFUSED/.test(saved.brief) && await editorHolds(p, 'REFUSED');
+    } } });
 
 const TEMPLATES_SURFACES = [
   { only: 'desktop', area: 'Templates', name: 'Client search dropdown', opener: '#tplSearchInput',
@@ -251,6 +272,8 @@ async function pass(browser, origin, label, viewport) {
     await run(prod, PROD_SURFACES);
     await openCard(prod.page);
     await run(prod, [DESC_SURFACE]);
+    saved.refuse = true;
+    await run(prod, [DESC_REFUSED]);
     expect(prod.errors.length === 0, `[${label}] no page errors (Production)` + (prod.errors[0] ? ' : ' + prod.errors[0] : ''));
     await prod.ctx.close();
 

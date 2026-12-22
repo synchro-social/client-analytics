@@ -400,6 +400,7 @@ async function openCmt(page, scope) {
    Alfred's and Rocio's boards, and a trial card on the older rules, have one row for the picked part and one `more`. */
 const picked = new WeakMap();
 async function openReviewMenu(page, name) {
+  if (name === 'card') return;   // Close card and Scrap clip are on the card itself, with no menu (22 Dec 2026)
   const own = name + '-' + (picked.get(page) || 'video');
   const which = await inS(page, '[data-rpop="' + own + '"]').count() ? own : name;
   const opener = inS(page, '[data-rpop="' + which + '"]');

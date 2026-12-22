@@ -9,7 +9,7 @@
  *   - flag on: one always-visible list on the left (thumbnail, title, client, the status bubbles, the count at the
  *     top, its own scroll, the current card marked, Up / Down / Home / End move through it);
  *   - every preview remains visible. A single row acts on the selected part in both orientations.
- *   - progress and card actions at the top right. Finish appears when all answers have saved.
+ *   - Scrap clip and Close card at the top right. Finish appears when all answers have saved.
  *   - keyboard and pointer access to the part picker, the secondary choices and Close card.
  *   - Undo for the selected part, the editors' bell and no scroll jump on With the editors.
  *   - the saves are the old page's: approve, ask for a change, change my mind, finish, close.
@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, readAgain, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, inS, pickReviewPart, waitNew, readAgain, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const SHOTS = process.env.EASEL_SHOTS || '';
 const failures = [];
@@ -65,9 +65,9 @@ function look(page) {
       l2: !!q('.rs.l2'), strip: !!q('#strip'), qBtn: !!q('#qBtn'), qPanel: !!q('#qPanel'), stepper: !!q('#stepper'), drow: !!q('#drow'), drow2: !!q('.drow2'),
       ql: vis(q('#ql')), qlBox: box(q('#ql')), count: (q('#qlHead') || {}).textContent || '', rows, list: list ? { sh: list.scrollHeight, ch: list.clientHeight, top: list.scrollTop, oy: getComputedStyle(list).overflowY } : null,
       heading: (q('#side h2') || {}).textContent || '', panes, orient: g ? (g.classList.contains('l2-land') ? 'land' : g.classList.contains('l2-port') ? 'port' : '') : '',
-      progress: box(q('.rv-count')), close: box(q('[data-rpop="card"]')), finish: box(q('#finishBtn')),
-      finishText: (q('#finishBtn') || q('.rv-count'))?.innerText || '', finishDisabled: !vis(q('#finishBtn')) || q('#finishBtn').disabled,
-      act: box(act), card: box(q('.card')), sdate: box(q('#sdate')), h2: box(q('#side h2')), l2h: box(q('.l2h')), closeTip: (q('#closeTip') || {}).textContent || '', closeDesc: (q('#closeBtn') || { getAttribute() { return ''; } }).getAttribute('aria-describedby'), stage: box(q('#stage')), chat: box(q('#chat')),
+      dots: !!q('[data-rpop="card"], .rv-count'), scrap: box(q('#scrapBtn')), close: box(q('#closeBtn')), finish: box(q('#finishBtn')),
+      finishText: q('#finishBtn')?.innerText || '', finishDisabled: !vis(q('#finishBtn')) || q('#finishBtn').disabled,
+      act: box(act), card: box(q('.card')), sdate: box(q('#sdate')), h2: box(q('#side h2')), l2h: box(q('.l2h')), closeTip: (q('#closeBtnTip') || {}).textContent || '', closeDesc: (q('#closeBtn') || { getAttribute() { return ''; } }).getAttribute('aria-describedby'), stage: box(q('#stage')), chat: box(q('#chat')),
       focus: r.activeElement && r.activeElement.dataset ? r.activeElement.dataset.id || '' : '',
       css: Array.from(r.querySelectorAll('style')).map(s => s.textContent).join('').includes('.ql-h{'),
       pageScroll: { w: document.scrollingElement.scrollWidth, cw: document.scrollingElement.clientWidth },
@@ -77,6 +77,8 @@ function look(page) {
 }
 async function titles(page) { return (await look(page)).heading; }
 
+// Parts that still wait for an answer: those with an Approve to press.
+const waits = L => Object.values(L.panes).filter(p => p && p.approve).length;
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -143,13 +145,13 @@ async function titles(page) { return (await look(page)).heading; }
       ['w', 'h', 'y'].every(dim => Math.abs(l.panes[k].media[dim] - l.panes.video.media[dim]) <= 1));
     expect(aligned(L), 'all three portrait frames have equal width, height and top edge');
     expect(L.panes.video.media.h > 430, 'the video is bigger than the old 385 px (' + Math.round(L.panes.video.media.h) + ' px tall)');
-    expect(L.progress && L.close && L.progress.r < L.close.x && !L.finish, 'progress and card menu share the header while Finish waits');
-    expect(Math.abs((L.progress.y + L.progress.h / 2) - (L.close.y + L.close.h / 2)) < 2 && L.close.y < L.panes.video.m.y, 'aligned above the parts');
+    expect(!L.dots && L.scrap && L.close && L.scrap.r < L.close.x && !L.finish, 'Scrap clip and Close card are at the top right, with no count and no menu, while Finish waits');
+    expect(Math.abs(L.scrap.y - L.close.y) < 2 && L.close.y < L.panes.video.m.y, 'aligned above the parts');
     expect(L.card.r - L.close.r < 40 && L.close.r <= L.card.r, 'aligned to the right edge of the card');
-    expect(/0 of 3/.test(L.finishText) && L.finishDisabled && await inS(t.page, '#approveTogether').isVisible(), '0 of 3, with a single whole-card approval');
+    expect(waits(L) === 3 && L.finishDisabled && await inS(t.page, '#approveTogether').isVisible(), 'three parts wait, with a single whole-card approval');
     // round 2: the card's title in the panel's header, one compact row of buttons per part, the tooltip
     expect(L.h2 && L.sdate && L.l2h && L.h2.y >= L.l2h.y - 1 && L.sdate.y >= L.h2.b - 2 && L.sdate.y - L.h2.b < 12, 'the title is at the top left of the panel header with the date and round line just below it');
-    expect(L.h2.x < L.progress.x && L.h2.y < L.panes.video.m.y && L.h2.b <= L.panes.video.m.y && !(await inS(t.page, '.stage > .side').count()), 'the title is in the panel\'s own top row, not on a row above the panel');
+    expect(L.h2.x < L.scrap.x && L.h2.y < L.panes.video.m.y && L.h2.b <= L.panes.video.m.y && !(await inS(t.page, '.stage > .side').count()), 'the title is in the panel\'s own top row, not on a row above the panel');
     expect(/Back after tweaks|First review/.test(await inS(t.page, '#sdate').textContent()) && L.sdate.h < 24, 'the date and round text is one small line');
     for (const k of keys) {
       const P = L.panes[k];
@@ -157,15 +159,12 @@ async function titles(page) { return (await look(page)).heading; }
       expect(Math.abs(P.okBox.y - P.askBox.y) <= 1 && P.d.h < 60 && P.okBox.h === 38, k + ': both on one compact row');
       expect(k === 'video' ? P.frameBox && P.frameBox.r <= P.askBox.x && P.frameBox.y === P.okBox.y : !P.frameBox, k + ': Frame is specific to video');
     }
-    await openReviewMenu(t.page, 'card');
-    expect(L.closeDesc === 'closeTip' && /without approving or changing anything/.test(L.closeTip), 'Close card has a description: ' + L.closeTip);
+    expect(L.closeDesc === 'closeBtnTip' && /without approving or changing anything/.test(L.closeTip), 'Close card has a description: ' + L.closeTip);
     await inS(t.page, '#closeBtn').hover();
-    expect(await inS(t.page, '#closeTip').isVisible(), 'Close explanation visible at the point of use');
-    await t.page.keyboard.press('Escape');
-    expect(!await inS(t.page, '#closeTip').isVisible() && await inS(t.page, '[data-rpop="card"]').evaluate(e => e.getRootNode().activeElement === e), 'Escape returns to the card menu button');
-    await t.page.keyboard.press('Enter');
-    expect(await inS(t.page, '#closeBtn').evaluate(e => e.getRootNode().activeElement === e) && await inS(t.page, '#closeTip').isVisible(), 'keyboard opening focuses Close with its explanation');
-    await t.page.keyboard.press('Escape');
+    await sleep(400);
+    expect(await inS(t.page, '#closeBtnTip').isVisible(), 'the pointer on Close shows what it does');
+    await t.page.mouse.move(5, 5); await sleep(400);
+    expect(!await inS(t.page, '#closeBtnTip').isVisible(), 'and it goes when the pointer leaves');
     // the caption box's scrollbar (global, every review page): the thin rounded themed one, not the system's with arrows
     const sb = await inS(t.page, '.tc-main').first().evaluate(e => ({ sw: getComputedStyle(e).scrollbarWidth, w: getComputedStyle(e, '::-webkit-scrollbar').width, btn: getComputedStyle(e, '::-webkit-scrollbar-button').display, rad: getComputedStyle(e, '::-webkit-scrollbar-thumb').borderRadius }));
     expect(sb.sw === 'auto' && sb.w === '8px' && sb.btn === 'none' && parseFloat(sb.rad) > 20, 'the caption box scrollbar is the thin rounded one with no arrow buttons, and the standard scrollbar-width that would bring the system bar back is not set (' + JSON.stringify(sb) + ')');
@@ -248,7 +247,7 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(700);
     L = await look(t.page);
     expect(L.rows.find(r => r.cur).id === L.rows[0].id, 'Home opens the first card');
-    expect(L.rows.every(r => !r.cur || r.id === L.rows[0].id) && L.finishText.includes('0 of 3'), 'the first card is on stage again, nothing answered');
+    expect(L.rows.every(r => !r.cur || r.id === L.rows[0].id) && waits(L) === 3, 'the first card is on stage again, nothing answered');
     await shot(t, 'list-1440');
     expect(t.errors.length === 0, 'vertical, 1440: no page errors (' + t.errors.join(' | ') + ')');
 
@@ -260,7 +259,7 @@ async function titles(page) { return (await look(page)).heading; }
     expect(t.state.upserts.slice(n0).some(u => u.id === 'rs1' && u.video_status === 'Client Approval'), 'Approve the video saves the video on to the client');
     await sleep(900);
     L = await look(t.page);
-    expect(/Approved/.test(L.panes.video.text) && /1 of 3/.test(L.finishText.replace(/\s+/g, ' ')), 'the approved video stays on stage, reads Approved, and Finish counts it (' + L.finishText.replace(/\s+/g, ' ').trim() + ')');
+    expect(/Approved/.test(L.panes.video.text) && waits(L) === 2, 'the approved video stays on stage, reads Approved, and the other two wait');
     expect([L.panes.graphic, L.panes.caption].every(p => p.approve) && L.heading.indexOf('first second') > 0, 'the other parts still wait and the same card stays on stage');
     // ask for a change on the thumbnail only: the box opens inside that part
     n0 = t.state.upserts.length;
@@ -289,6 +288,7 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(500);
     L = await look(t.page);
     expect(/Change asked/.test(L.panes.graphic.text), 'the thumbnail reads Change asked');
+    expect(/First review/.test(await inS(t.page, '.l2h').innerText()), 'his own change in this sitting does not make it "Back after tweaks, round 2"');
     expect(!L.panes.video.approve && L.panes.video.mediaVisible && !L.panes.graphic.approve && L.panes.caption.approve, 'approved picture stays, thumbnail sent back, caption waiting');
     // the caption
     n0 = t.state.upserts.length;
@@ -299,6 +299,7 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(1200);
     L = await look(t.page);
     expect(L.finishDisabled === false && /Finish reviewing/.test(L.finishText), 'every part answered: Finish reviewing lights up on the same row');
+    expect(await inS(t.page, '[data-exp="caption"]').count() === 1, 'a long approved caption folds, with an Expand button');
     const before = L.heading;
     await inS(t.page, '#finishBtn').click();
     await sleep(1200);
@@ -306,7 +307,6 @@ async function titles(page) { return (await look(page)).heading; }
     expect(L.heading !== before && L.rows.length === 6, 'Finish reviewing moves on to the next card and the list loses one (' + L.rows.length + ' left)');
     expect(/^6/.test(L.count.trim()), 'the count at the top follows (' + L.count.trim() + ')');
     // Close card
-    await openReviewMenu(t.page, 'card');
     await inS(t.page, '#closeBtn').click();
     await sleep(1200);
     L = await look(t.page);
@@ -318,6 +318,9 @@ async function titles(page) { return (await look(page)).heading; }
       totals['review.card.finishChanges.automated'] === 1 && totals['review.card.close.automated'] === 1 &&
       totals['review.graphic.request.automated'] === 1 && totals['review.caption.approve.automated'] === 1,
       'counts contain only a day, board, part, action, channel and totals, including Finish and Close');
+    await inS(t.page, '[data-ok="caption"]').click();
+    for (let i = 0; i < 80 && !(await inS(t.page, '[data-undo="caption"]').count()); i++) { await answerConfirm(t.page); await sleep(100); }
+    expect(await inS(t.page, '[data-undo="caption"]').count() === 1 && !await inS(t.page, '[data-exp="caption"]').count(), 'a short approved caption is shown whole, with no Expand button');
     expect(t.errors.length === 0, 'saves: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 
@@ -339,7 +342,7 @@ async function titles(page) { return (await look(page)).heading; }
     expect(t.state.upserts.slice(u0).some(u => u.id === 'rs1' && u.video_status === 'Kasper Approval'), 'Undo writes the video back to Kasper Approval');
     await sleep(1200);
     L = await look(t.page);
-    expect(L.panes.video && L.panes.video.approve && !/Approved/.test(L.panes.video.text) && /^0|0 of 3/.test(L.finishText.replace(/\s+/g, ' ').trim().replace('Finish reviewing ', '')), 'the video is back to waiting for its answer: Approve is there again, Finish counts 0 of 3 (' + L.finishText.replace(/\s+/g, ' ').trim() + ')');
+    expect(L.panes.video && L.panes.video.approve && !/Approved/.test(L.panes.video.text) && waits(L) === 3, 'the video is back to waiting for its answer: Approve is there again');
     expect(!(await inS(t.page, '[data-undo]').count()), 'the Undo button is gone after it is used');
     expect(await inS(t.page, '#approveTogether').count() === 1, 'every part waits again, so All is offered again');
     // two approvals inside one toast window: each Undo is its own decision's
@@ -474,7 +477,7 @@ async function titles(page) { return (await look(page)).heading; }
       expect(panel.d.y >= panel.m.b - 1 && Math.abs(panel.d.x - panel.m.x) < 2 && Math.abs(panel.d.w - panel.m.w) < 2, 'wide video, ' + k + ': its buttons are right under it');
     }
     expect(L.panes.video.media.w > 480 && L.panes.video.media.h > 335, 'the video is big and bigger than the old 309 px (' + Math.round(L.panes.video.media.w) + ' x ' + Math.round(L.panes.video.media.h) + ')');
-    expect(!!L.progress && L.progress.y < L.panes.video.m.y && L.card.r - L.close.r < 40, 'progress and the card menu stay at the top right');
+    expect(!!L.scrap && L.scrap.y < L.panes.video.m.y && L.card.r - L.close.r < 40, 'Scrap clip and Close card stay at the top right');
     await shot(t, 'landscape-1440');
     expect(t.errors.length === 0, 'wide, 1440: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
@@ -594,7 +597,7 @@ async function titles(page) { return (await look(page)).heading; }
       for (let i = 0; i < 80 && !t.state.cards.find(c => c.id === 'rs1').video_status.startsWith('Client'); i++) { await answerConfirm(t.page); await sleep(100); }
       await sleep(900);
       L = await look(t.page);
-      expect(/Approved/.test(L.panes.video.text) && /1 of 3/.test(L.finishText.replace(/\s+/g, ' ')), kind + ': the approved video is remembered on stage');
+      expect(/Approved/.test(L.panes.video.text) && waits(L) === 2, kind + ': the approved video is remembered on stage');
       const row = t.state.cards.find(c => c.id === 'rs1');
       if (kind === 'removed') Object.assign(row, { graphic_status: 'Kasper Approval', thumbnail_url: '', graphic_deliverable_id: '', graphic_url: '', updated_at: new Date().toISOString() });
       else Object.assign(row, { graphic_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
@@ -602,10 +605,9 @@ async function titles(page) { return (await look(page)).heading; }
       await sleep(1800);
       L = await look(t.page);
       const g = L.panes.graphic;
-      const fin = L.finishText.replace(/\s+/g, ' ');
       if (kind === 'removed') {
         expect(!g || !/Approved/.test(g.text), 'removed: the thumbnail is not marked Approved');
-        expect(/1 of 2/.test(fin), 'removed: Finish does not count the thumbnail as answered (' + fin.trim() + ')');
+        expect(waits(L) === 1 && !L.finish, 'removed: only the caption waits, and the card is not finished');
       } else {
         expect(!!g && /Change asked/.test(g.text) && !/Approved/.test(g.text), 'tweaks: the thumbnail shows its true state, not Approved (' + (g && g.text) + ')');
       }
