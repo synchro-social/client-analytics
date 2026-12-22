@@ -42,9 +42,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         items: [],            // [{ post, client, slug, smm, _expanded, _saving, _saveError, _draft }]
         replies: [],          // [{ post, client, slug, smm, _replyDraft }] — unread-reply inbox
         history: [],          // [{ id, client, slug, name, asset_url, thumbnail_url, approvedAt }]
-        unloaded: [],         // [clientName] — whose calendar read FAILED this load. Their cards
-                              // are missing from the queue, which looks exactly like having no
-                              // work; item 86 made that state say so instead.
+        unloaded: [],         // [card id] — cards that could not be read this load. Missing from the
+                              // queue looks exactly like having no work, so an empty board says so
+                              // instead of "All caught up" (195 _rsQueueGap, item 86).
         stranded: [],         // [{ id, client, slug, name, native }] — at Kasper Approval with
                               // NO video and NO thumbnail: reported above the queue rather than
                               // dropped, so a hand-off cannot fail silently on either side.
@@ -73,8 +73,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         saveAlerts: {},       // pid -> { pid, name, client, kind, text, at }: a Kasper save that did NOT land. Sticky until he acts.
         refreshDeferredAt: 0, // when a background refresh was first held back (0 = none): drives the "older screen" note
         unlisted: [],         // client slugs with cards at Kasper Approval that the client list does not know yet (shown as a count only)
-        rosterPending: false, // the queue was read before the client list arrived (it reloads when the list does)
-        skips: {},            // post id -> { by, at, to, comps }: a part moved past Kasper Approval without his decision
+        rosterPending: false, // cards of a client this page does not know yet: its client list is still on its way (the queue reloads when it is in)
+        repliesRead: false,   // every card was read, so `replies` holds every unread reply (only the old Messages view asks for it)
         lastLoaded: 0,
         editorsData: null,    // { weekLabel, editors[], … } from _kedFetchNativeWeek
         editorsLoading: false,
@@ -284,28 +284,12 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             return new Map();
         }
     }
-    const KASPER_CAL_CACHE_TTL = 5 * 60 * 1000;
-    function _kasperCalCacheKey(slug) { return 'syncview_kasper_cal_' + slug + '_v1'; }
-    const KASPER_CAL_CACHE_MAX_CLIENTS = 8;
-    function _kasperCalCachePrune(keepSlug) {
-        const keepKey = _kasperCalCacheKey(String(keepSlug || ''));
-        const entries = [];
+    // Whole client calendars this browser kept for Kasper's queue until 2026-12-21. Nothing reads or writes them now, so
+    // whatever is left of them (up to eight) only takes the room his saves need.
+    function _kasperCalCachePrune() {
         try {
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (!key || key === keepKey) continue;
-                if (!/^syncview_kasper_cal_.*_v1$/.test(key)) continue;
-                let savedAt = 0;
-                try { savedAt = Number(JSON.parse(localStorage.getItem(key) || '{}').savedAt) || 0; } catch {}
-                entries.push({ key, savedAt });
-            }
-        } catch { return; }
-        const now = Date.now();
-        const stale = entries.filter(e => !e.savedAt || now - e.savedAt >= KASPER_CAL_CACHE_TTL);
-        const live = entries.filter(e => !stale.includes(e)).sort((a, b) => b.savedAt - a.savedAt);
-        // keepSlug is excluded above, so it holds one of the allowed slots.
-        const overflow = live.slice(Math.max(0, KASPER_CAL_CACHE_MAX_CLIENTS - 1));
-        stale.concat(overflow).forEach(e => { try { localStorage.removeItem(e.key); } catch {} });
+            for (const key of Object.keys(localStorage)) if (/^syncview_kasper_cal_.*_v1$/.test(key)) localStorage.removeItem(key);
+        } catch {}
     }
     /* A per-browser Finish / Close mark is a CONTINUITY aid for the seconds before the write
        lands, not a verdict. It used to last for good (it is saved in this browser's cache and
@@ -926,8 +910,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     });
 export {
   CA_RECENT_KEY, CC_ICON_CHECK, CC_ICON_CHEV, CC_ICON_EYE, CC_ICON_EYE_OFF, KASPER_CACHE_KEY,
-  KASPER_CAL_CACHE_TTL, KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect,
-  _ccEsc, _ccEscAttr, _ccOpenSelectId, _ccSelectHtml, _ccTogglePasswordField, _kasperCalCacheKey,
+  KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect,
+  _ccEsc, _ccEscAttr, _ccOpenSelectId, _ccSelectHtml, _ccTogglePasswordField,
   _kasperCalCachePrune, _kasperFallbackToReview, _kasperGotoTab, _kasperIsFinished,
   _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
   _kasperOpenLightbox, _kasperPaintReview, _kasperReloadReview, _kasperPartitionItems, _kasperPatchSnapshot,

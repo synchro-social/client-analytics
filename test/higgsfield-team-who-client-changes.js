@@ -28,7 +28,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report',
     'vault_everything', 'vault_list', 'vault_read', 'vault_download_link', 'vault_usage', 'storage_report']);
   for (const a of sa.ACTION_NAMES) {
-    const writes = /_save$/.test(a) || /_upload/.test(a) || /_undo$/.test(a) || /^(vault_(delete|link_videos)|review_decide|plan_log|calendar_(move|caption|placeholder|day_label|trial_only)|card_edit|frame_(comment|version|finish))$/.test(a);
+    const writes = /_save$/.test(a) || /_upload/.test(a) || /_undo$/.test(a) || /^(vault_(delete|link_videos)|review_decide|plan_log|edit_bot_ask|calendar_(move|caption|placeholder|day_label|trial_only)|card_edit|frame_(comment|version|finish))$/.test(a);
     const expected = who.WHO_REQUIRED_ACTIONS.has(a);
     if (writes) assert.ok(expected, `${a} changes something and must need who (add it to WHO_REQUIRED_ACTIONS)`);
     else if (!/^pizarra_/.test(a)) assert.ok(READS.has(a), `${a} is new: classify it as a read in this test, or add it to WHO_REQUIRED_ACTIONS`);

@@ -114,9 +114,9 @@ function world(readImpl) {
     const out = await w.fns._sxrFetchPosts('testclient');
     ok(out.ok === true && out.posts.length === 1 && w.net.n8n.length === 0, 'Samples: a blip recovers on the retry with no n8n request'); }
 
-  // --- Kasper per-client reader ---
-  { const loader = grabFunc('async function _kasperFetchAllRelevantPosts(').length ? grabFunc('async function _kasperFetchAllRelevantPosts(') : '';
-    ok(loader.includes('_calV2FetchPosts(slug)'), 'Kasper: the per-client read is the Supabase reader');
+  // --- Kasper's queue ---
+  { const loader = grabFunc('async function _kasperFetchAllRelevantPosts(');
+    ok(loader.includes("_calSupabaseFetchAllRows(CAL_SUPABASE_URL + "), 'Kasper: his cards are read by the Supabase reader');
     ok(!/KASPER_QUEUE_URL|kasper-queue/.test(loader), 'Kasper: the kasper-queue batch call is gone'); }
 
   // --- the page no longer names the three webhooks at all ---

@@ -22,6 +22,7 @@
 //   frameio(link) (optional)-> the frameio-view lookup body ({ video, comments, comments_error, open_url }) or throws
 
 import { SAVE_REMINDER } from "./profile.mjs";
+import { isOwnComment } from "./editbot.mjs";
 
 export const MAX_VIDEOS = 30;
 export const MAX_FRAMEIO = 8;
@@ -171,6 +172,9 @@ function workItemNotes(rows) {
 function frameNotes(found) {
   const out = [];
   for (const c of (found && found.comments) || []) {
+    // The edit bot's own comments (its question, "Done in v2") are not notes. A person's reply under one is, so then it stays.
+    const own = isOwnComment(c.text);
+    if (own && !(c.replies || []).some((r) => clean(r.text) && !isOwnComment(r.text))) continue;
     const at = c.time_seconds == null ? "" : clock(c.time_seconds);
     out.push({
       from: "Frame.io",
@@ -182,6 +186,7 @@ function frameNotes(found) {
       text: clean(c.text),
       done: c.done === true,
       replies: (c.replies || []).filter((r) => clean(r.text)).map((r) => ({ who: clean(r.author) || "a guest", when: time(r.created_at), text: clean(r.text) })),
+      ...(own ? { written_by_edit_bot: "The bot wrote this comment itself. Only the replies are notes." } : {}),
     });
   }
   return out;
