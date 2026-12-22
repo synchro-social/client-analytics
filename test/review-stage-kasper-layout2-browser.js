@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, readAgain, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const SHOTS = process.env.EASEL_SHOTS || '';
 const failures = [];
@@ -537,7 +537,7 @@ async function titles(page) { return (await look(page)).heading; }
       t = await openKasper(browser, origin, { layout2: true, width: w, height: h });
       const row3 = t.state.cards.find(c => c.id === 'rs3');
       Object.assign(row3, { graphic_status: 'Client Approval', caption_status: 'Client Approval', updated_at: new Date().toISOString() });
-      await t.page.evaluate(async () => { await _kasperLoadReview(true); });
+      await readAgain(t.page, 'kasper');
       await sleep(1500);
       for (const [label, id, parts] of [['three parts', 'rs1', 3], ['two parts', 'rs2', 2], ['one part', 'rs3', 1]]) {
         await inS(t.page, '#qlList [data-id="' + id + '"]').click();
@@ -605,7 +605,7 @@ async function titles(page) { return (await look(page)).heading; }
       const row = t.state.cards.find(c => c.id === 'rs1');
       if (kind === 'removed') Object.assign(row, { graphic_status: 'Kasper Approval', thumbnail_url: '', graphic_deliverable_id: '', graphic_url: '', updated_at: new Date().toISOString() });
       else Object.assign(row, { graphic_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
-      await t.page.evaluate(async () => { await _kasperLoadReview(true); });
+      await readAgain(t.page, 'kasper');
       await sleep(1800);
       L = await look(t.page);
       if (kind === 'tweaks') { await pickReviewPart(t.page, 'graphic'); L = await look(t.page); }

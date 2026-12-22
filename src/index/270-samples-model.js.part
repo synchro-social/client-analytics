@@ -5,7 +5,7 @@ import {
   _svPreserveFocus, fetchEssentials, showConfirm, showNotify, showToast
 } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient, wlNormalizeClient, wlShortName } from './070-core-client-names.js';
 import { _svClientPhoneMount, _svClientPhoneRestore, svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _svReadWithRetry, _syncviewRequireStaffIdentity, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import {
@@ -1229,10 +1229,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     const _sxrStatusLabel = (s) => {
         s = s || 'In Progress';
         if (_isClientLink) return _calStatusLabel(s);
-        if (s === 'Client Approval') {
-            const full = String((typeof sxrState === 'object' && sxrState.client) || '').trim();
-            return (full ? full.split(/\s+/)[0] : 'Client') + ' Approval';
-        }
+        if (s === 'Client Approval') return (wlShortName(typeof sxrState === 'object' && sxrState.client) || 'Client') + ' Approval';
         return s;
     };
     const _sxrLinkKey = _calLinkKey;

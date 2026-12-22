@@ -1,5 +1,6 @@
 import { svReactAnswered, svReactBtnsHtml } from './197-note-reactions.js';
 import { showToast } from './040-shared-briefs.js';
+import { wlShortName } from './070-core-client-names.js';
 import { _calCommentsForView, _calMsgAudience, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { COMP_LABELS, _notesGetSeen } from './180-calendar-native-post-media.js';
@@ -251,8 +252,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_svuRole(m) === 'kasper') return 'Kasper';
         let name = '';
         try { name = _svuIsClient(m) ? String(m && m.author || '') : String(_calNoteAuthorName(m) || ''); } catch (e) { name = String(m && m.author || ''); }
-        name = name.trim();
-        return name ? name.split(/\s+/)[0] : (_svuIsClient(m) ? 'Client' : 'Team');
+        return wlShortName(name) || (_svuIsClient(m) ? 'Client' : 'Team');
     }
     function _svuAgo(iso) {
         const t = Date.parse(iso || '');
@@ -431,7 +431,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const full = au.textContent.trim();
                 au.setAttribute('data-svu-full', full);
                 au.dataset.tip = full;
-                au.textContent = _isClientLink ? _svuFirst(n.m) : (full.split(/\s+/)[0] || full);
+                au.textContent = _isClientLink ? _svuFirst(n.m) : (wlShortName(full) || full);
             }
             const tweak = row.querySelector('.cal-cm-type-tag.is-tweak');
             if (tweak && !tweak.hasAttribute('data-svu')) {
@@ -646,7 +646,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (m) { const label = _svuDayLabel(m.created_at); if (label) { d.dataset.tip = d.textContent; d.textContent = label; } }
             });
             const cap = root.querySelector('.msg-reply-cap b');
-            if (cap && !cap.hasAttribute('data-svu')) { cap.setAttribute('data-svu', '1'); cap.textContent = cap.textContent.trim().split(/\s+/)[0]; }
+            if (cap && !cap.hasAttribute('data-svu')) { cap.setAttribute('data-svu', '1'); cap.textContent = wlShortName(cap.textContent); }
             root.querySelectorAll('.msg-b[data-msg-id]').forEach(b => {
                 if (b.hasAttribute('data-svu')) return;
                 b.setAttribute('data-svu', '1');

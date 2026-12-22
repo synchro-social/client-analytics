@@ -38363,6 +38363,26 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - The server check is unchanged. No function, table or live setting changed. Undo: revert the merge.
 - Proof: section T6 of `docs/syncview-design/tests/lost-work-conflict-browser.js`.
 
+## 861. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+
+- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
+- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
+- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
+- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
+- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
+- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
+- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
+- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
+
+## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
+
+- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
+- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
+- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
+- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
+- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
+- No function, table or live setting changed. Undo: revert the merge.
+
 ## 846. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
 - Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.
@@ -38453,6 +38473,23 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Not known: why that browser lets go of a promise the page still holds. Chromium 159 never did in 246 tries.
 - Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
 - One test only: no page, function, table or live setting changed. Undo: revert the merge.
+
+## 864. [2026-12-22 UTC, branch] Trials, the server half, part 2: the card and its versions no longer contradict each other, and a change goes back to who made the version
+
+Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished; "goes back to who made it". Functions `trial-reels`, `trial-request`, `edit-bot-wake` and `notify`. No page file, table, migration or live switch changes. Follows 849 and closes what it listed as next in line.
+
+- **The caption is no longer taken back.** The server put a caption's status back about 20 seconds after a person set it (about 20 times since 10 Dec), a client's own approval included. It now remembers what it wrote itself, and reads the history line of every other move: a person's move stands until a version changes.
+- **A person's move reaches the version it is about** (map rules 14 to 16). The client's approve or change on the card goes to the card's own version. An editor who moves the video or thumbnail to For SMM Approval hands over the version that was being fixed, and those still being made that have their file. Two being fixed: nobody can tell which, so the move only stands. In Progress is no longer read as "new cut ready". One version left: the card is that version.
+- **Nothing falls out of Posted** but by Clear winner: a card with one version that the clock had posted was pulled back. A Scheduled set by hand stands, and Unschedule takes it back.
+- **A thumbnail or video without a work item moves too.** On 29 live trial cards the card's thumbnail word never moved. The card's one status is worked out with each such write, and put right where it had fallen behind (7 cards).
+- **A change goes back to who made the version.** The trial bot wakes only for a video change on a version it made, and is told which versions a person made. The work item does not go to Tweaks Needed for the bot's own versions, the editor's message does not name them, and the edit bot stays asleep for a change that is on another version than the card's own (a person moving the work item by hand always wakes it). Until now two bots could start on one change. Staff answers carry `made_by`, `bot_fixing` and `changes` for the pages.
+- **A second change on the same part is added to the first**, never put in its place; each reviewer can take back their own.
+- **Version A dropped:** versions that showed its thumbnail or caption follow the card's version, or keep what they showed. Until now that part could never be approved again.
+- Two people approving the same part, the second one slower: as asked, no longer refused. A pick sent again while the first copy is still moving the card waits for it. A Posted card asks the client for nothing. A clip at N/A that goes on trial starts at In Progress on the card too. A status with "all" and a part is refused, never guessed at.
+- Fewer questions to the database: a list looks again only at the cards that changed since it last found them in order (at least every ten minutes).
+- Known: a video change asked on a bot-made version whose thumbnail change is already open wakes the bot only at its own 6-hourly sweep (`trial-request/index.ts`), as before: the wake follows the version's status, which does not move.
+- Known: a status of N/A picked on a part of a one-version trial; a second note while the bot is already working on the first waits for its next round.
+- Proof: `test/trial-reels-function-deno.ts` runs the real function on a stand-in database, 419 checks; at least 17 fail on the code before. Rules: `test/trial-route-logic.js`, `test/trial-v2-logic.js`, `test/trial-maker-logic.js`, `test/trial-request-logic.js`, `test/edit-bot-wake-logic.js`, `test/notify-trial-route.js`. Undo: revert the merge.
 
 ## 857. [2026-12-22 UTC, branch] The trial controls on the Sheet card are one row and one dropdown
 

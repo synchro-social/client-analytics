@@ -10,7 +10,8 @@
  *      former name somebody else now has, checked by hand and over 3,000 made-up histories;
  *   3. a second rename and a rename back;
  *   4. the next page load knows it before any list arrives; a damaged saved copy, a list without ids and a client link
- *      change nothing.
+ *      change nothing;
+ *   5. a small label shows a renamed client's whole name, and everybody else's first.
  */
 const assert = require('assert');
 const clientNames = require('./helpers/client-names');
@@ -112,7 +113,16 @@ console.log('4. the next page load');
   ok(clientNames({ store }).wlNormalizeClient('Stone Studio') === 'adastone', 'and replaced by the next list');
 }
 
-console.log('5. three thousand made-up histories');
+console.log('5. the name on a small label');
+{
+  const page = clientNames({ seed: ['Ada Stone'] });
+  land(page, { adastone: 'Stone Street Studio', beafield: 'Bea Field', cyreed: 'Dr. Cy Reed', 'dot&eve': 'Dot & Eve' });
+  eq(page.wlShortName('Stone Street Studio'), 'Stone Street Studio', 'a client renamed to a brand: the whole name');
+  eq(['Bea Field', ' Bea  Field ', 'Dr. Cy Reed', 'Dot & Eve', 'Fay Holt'].map(page.wlShortName), ['Bea', 'Bea', 'Dr. Cy', 'Dot', 'Fay'], 'everybody else: the first name, with the title before it');
+  eq(['', '  ', null, undefined, 'Dr.'].map(page.wlShortName), ['', '', '', '', 'Dr.'], 'nothing for no name');
+}
+
+console.log('6. three thousand made-up histories');
 {
   // Few names and ids on purpose, so they collide all the time. A fixed sequence, so a failure repeats.
   let state = 20261222;
