@@ -678,8 +678,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calReviewRepaintCard(pid);
     }
 
+    // In the window over Month, Week or Trials the post's small card behind it changes at the same moment.
+    function _calReviewStageDraw() {
+        if (svRsOneOn()) _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });   // draws the window as well (_calPreviewSync)
+        else svRsCalSync();
+    }
     function _calReviewRepaintCard(pid) {
-        if (svRsStageOn()) { svRsCalSync(); return; }   // the new review page draws it (188/195)
+        if (svRsStageOn()) { _calReviewStageDraw(); return; }   // the new review page draws it (188/195)
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         const post = calState.posts.find(p => p.id === pid);
@@ -701,7 +706,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calReviewRemoveCard(pid) {
         // The new review page (188/195) has no old card to remove: it draws the change itself. Without this an
         // approval that cleared the card's last part left the new page on "Saving" (session Curtain Nine).
-        if (svRsStageOn()) { svRsCalSync(); _calUpdateReviewBadge(); return; }
+        if (svRsStageOn()) { _calReviewStageDraw(); _calUpdateReviewBadge(); return; }
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         if (!el) return;

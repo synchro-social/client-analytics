@@ -181,10 +181,12 @@ async function suite(engineName, browser, origin) {
       if (view === 'Month') { await t.page.getByRole('button', { name: 'Month', exact: true }).first().click(); await t.page.locator('.cal-month-pill[data-preview-post="rs1"]').waitFor({ timeout: 15000 }); }
       expect(await label() === ready, 'label, ' + view + ': before the request it reads "' + ready + '" (' + await label() + ')');
       if (view === 'Sheet') await openNotes(t, 'rs1');
-      else { await t.page.evaluate(() => openCalComments('rs1')); await t.page.locator('#calCommentsModal #calCommentComposer').waitFor({ state: 'visible', timeout: 15000 }); await sleep(400); }
+      // On Month a client asks in the post's own review window (195 _rsOneSync), wherever the press was.
+      else { await t.page.evaluate(() => openCalComments('rs1')); await t.page.locator('#svReviewStage [data-chg="graphic"]').click(); await t.page.waitForFunction(() => document.getElementById('svReviewStage').shadowRoot.activeElement?.closest('#drow')); }
       t.state.networkDelay = 2500; t.state.writeDelay = 1500;
       const n0 = t.state.upserts.length;
-      await requestChange(t, 'A calmer picture, please.');
+      if (view === 'Sheet') await requestChange(t, 'A calmer picture, please.');
+      else { await t.page.keyboard.type('A calmer picture, please.'); await t.page.keyboard.press('Enter'); }
       await sleep(250);
       expect(t.state.upserts.length === n0 && await label() === asked, 'label, ' + view + ': while it is being sent it already reads "' + asked + '" (' + await label() + ')');
       const seen = new Set();
