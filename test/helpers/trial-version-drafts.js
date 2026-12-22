@@ -90,7 +90,7 @@ module.exports = async function trialVersionDrafts(ok) {
     ok(await cta.inputValue() === 'Keep these words' && !await retry.isVisible(),
       'a new video with a reused letter never inherits the earlier draft');
 
-    // Open Compare in the same click that starts a slow save.
+    // Open Compare while the save that the first press starts is still on its way.
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     await page.route('**/functions/v1/trial-reels', async route => {
@@ -106,7 +106,8 @@ module.exports = async function trialVersionDrafts(ok) {
     const focused = loc => loc.evaluate(el => el === document.activeElement);
     try {
       await cap.fill('Save before comparing');
-      await page.locator(card + '.trl-cmp-open').last().click();
+      await page.locator(card + '.trl-menu-btn').last().click();
+      await page.locator('.trl-dd .trl-dd-i', { hasText: 'Compare versions' }).click();
       await panel.waitFor();
       await sleep(120);
       ok(await focused(panel.locator('.trl-cmp-x')), 'Compare opens at its close button during a save');

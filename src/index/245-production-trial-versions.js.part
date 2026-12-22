@@ -88,7 +88,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return s.state === 'unavailable' && !Number(s.http_status || 0) ? 'unverified' : String(s.state || 'unavailable');
     }
 
-    // A version's word for one part, as the row and the Trial line show it: a lifecycle word in place of the part's.
+    // A version's word for one part, as the row shows it: a lifecycle word in place of the part's.
     function _trlProdWord(v, part) {
         const w = (v.parts && v.parts[part]) || '';
         return w === 'on trial' ? 'Trial' : w === 'lost' ? 'Not chosen' : w === 'dropped' ? 'Dropped' : w === 'no clear winner' ? 'No winner' : w === 'winner' ? 'Winner' : w;

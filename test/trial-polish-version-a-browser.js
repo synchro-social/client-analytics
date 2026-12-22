@@ -7,9 +7,9 @@
  *   - a card that already carries a link no version has: "+ Add version" asks for Version B, and adding puts the card's
  *     link in as Version A first, then the new one as Version B;
  *   - with the A / B tabs on Version B, the pencil edits Version B's link (version_link_set for B), never the card's;
- *   - the Versions menu has no "Change ... link" and no "Add a version" (since 18 Nov it keeps only Drop: the Frame.io
- *     folder is the +'s second choice); a + right after the tabs adds the next letter. Since 18 Nov the "+ Add version"
- *     row is gone from a v2 card, so "Add" below is that +;
+ *   - the dropdown has no "Change ... link" and no "Add a version" (since 18 Nov a version has only Drop there: the
+ *     Frame.io folder is the +'s second choice); a + right after the tabs adds the next letter. Since 18 Nov the "+ Add
+ *     version" row is gone from a v2 card, so "Add" below is that +;
  *   - no page errors.
  */
 const { createTrialEnv, sleep } = require('./helpers/trial-polish-lib');
@@ -79,11 +79,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await typeInto(page, '.cal-card[data-pid="p_t1"] .trl-link-input', LINK('b2'));
     ok(T.calls.some((c) => c.action === 'version_link_set' && c.letter === 'B' && c.link === LINK('b2')) && !T.calls.some((c) => c.action === 'attach'),
       `${label}: it saves Version B's link only (${JSON.stringify(T.calls.map((c) => c.action + ':' + (c.letter || '')))})`);
-    await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-vmenu'); if (b) b.click(); });
+    await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-menu-btn'); if (b) b.click(); });
     await sleep(400);
-    const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu [role=menuitem]')].map((b) => b.textContent.trim()));
-    ok(items.join('|') === 'Drop Version B',
-      `${label}: the Versions menu has Drop only: no "Change ... link", no "Add a version", no Frame.io folder (${JSON.stringify(items)})`);
+    const items = await page.evaluate(() => [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => b.textContent.trim()));
+    ok(items.filter((t) => /Version|link|folder/.test(t)).join('|') === 'Drop Version B',
+      `${label}: for a version the dropdown has Drop only: no "Change ... link", no "Add a version", no Frame.io folder (${JSON.stringify(items)})`);
     await page.keyboard.press('Escape');
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     const plus = await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add'); return b && b.getClientRects().length ? b.getAttribute('aria-label') : ''; });

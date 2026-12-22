@@ -7,7 +7,7 @@
  *   C2. the same for Version B's call to action;
  *   C3. a link pasted for a new version whose save does not land is still in its field, which says so; Enter saves it;
  *   C4. Escape on words that did not save puts the box back to what is saved, and nothing is sent;
- *   C5. the Video row of an In Progress version WITH a link does not say "no link yet" (it does when there is none);
+ *   C5. the Video row of an In Progress version WITH a link does not say there is none (it does when there is none);
  *   C6. a refusal the function gives because the card changed elsewhere (the version was dropped in another window)
  *       reads the card again: the dropped version's tab goes, instead of the old picture staying up;
  *   C7. on the phone, five versions and the + fit the tab row (the + was cut off at its edge).
@@ -117,10 +117,10 @@ const WORDS = 'Words typed for Version B, fixture. They took a while to write.';
         await tab(page, 'B');
         const say = () => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const a = [...c.querySelectorAll('.trl-main .cal-link-pill-open')].filter((x) => x.getClientRects().length).pop(); return a ? (a.getAttribute('aria-label') || a.dataset.tip || '') : ''; });
         const b = await say();
-        ok(/Version B/.test(b) && !/no link yet/.test(b), `${label} C5: Version B, In Progress with a link, is not said to have no link ("${b}")`);
+        ok(/Version B/.test(b) && !/no (video )?link yet/i.test(b), `${label} C5: Version B, In Progress with a link, is not said to have no link ("${b}")`);
         await tab(page, 'C');
         const c = await say();
-        ok(/no link yet/i.test(c), `${label} C5: Version C, with no link, still is ("${c}")`);
+        ok(/^No video link yet$/.test(c), `${label} C5: Version C, with no link, still is ("${c}")`);
         await E.done();
       });
       // ---- C6: a refusal because the card changed elsewhere reads the card again ----------------------------------

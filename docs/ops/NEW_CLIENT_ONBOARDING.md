@@ -271,7 +271,7 @@ There is **one** slug convention everywhere (calendar, samples, caption prompts,
 
 ### Renaming a client
 
-For a client who is called something else from now on, such as a person who becomes a brand. Their slug stays: everything of theirs is saved under it. SyncView shows the new name everywhere and keeps opening the same calendar, Samples and links (since 22 Dec 2026, OPEN_REPAIRS 850). Labels that show a first name for everybody else show the whole new name, and so does the weekly Slack message (858).
+For a client who is called something else from now on, such as a person who becomes a brand. Their slug stays: everything of theirs is saved under it. SyncView shows the new name everywhere and keeps opening the same calendar, Samples and links (since 22 Dec 2026, OPEN_REPAIRS 850). Labels that show a first name for everybody else show the whole new name, and so does the weekly Slack message (861).
 
 1. Change the name and only the name, spelled the same in all three places: `clients.display_name`, `client_profiles.display_name`, and `client_name` on their `filming_plans` row. **Leave every slug alone.**
 2. Check that their social media manager is still set, because that is matched by name.
