@@ -279,7 +279,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await graphicKitUndo(deps.graphicKit(), args), null, 2),
   },
   review_queue: {
-    does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
+    does: "Everything waiting on Kasper's approval (or, with stage \"alfred\", on Alfred's review), across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Cards on trial come in trial_versions, one line per version, each decided on its own with review_decide and letter. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
       client: "only this client (optional)",
       stage: "\"alfred\" for the cards the SMM sent to Alfred Review (what Alfred works from); leave out for the cards waiting on Kasper (optional)",

@@ -37,6 +37,10 @@ const load = (f) => import(pathToFileURL(path.join(dir, f)).href);
   assert(b.client === 'Alpha Co' && b.card_id === 'p1' && b.revs.video === 3 && b.download.edit_video === 'https://f.io/bbb.mp4' && b.trial_only === true && b.hook === 'Hook B');
   assert(/2 trial versions waiting/.test(r.text.split('\n')[0]));
   assert(!('trial_versions' in (await read(q(on), { client: 'zzz', parts: false }).catch(() => ({ body: {} }))).body));
+  const none = { ...q({ status: 200, json: { ok: true, on: true, waiting: W, trial_cards: ['p1', 'p2'] } }) };
+  r = await read(none, { parts: false });
+  assert(r.body.trial_versions.length === 2 && !r.body.waiting.length && !/Nothing is waiting/.test(r.text) && /see trial_versions below/.test(r.body.notes[0]), 'only versions waiting: never says nothing waits');
+  assert(/see trial_versions and other_parts below/.test((await read(none)).body.notes[0]));
   r = await read(q(new Error('down')));
   assert(r.body.waiting.length === 2 && r.body.notes.some((n) => /Could not check for trial cards \(down\)/.test(n)), 'an unreadable switch is said, not hidden');
 

@@ -148,7 +148,9 @@ export async function reviewQueue(deps0, args) {
   const body = v.body || { waiting: [], notes: [] };
   if (versions.list.length) body.trial_versions = versions.list;
   if (parts.length) body.other_parts = parts;
-  if (v.message) body.notes = [v.message];
+  // A reader stops at "Nothing is waiting", so say that only when nothing below waits either.
+  const below = [versions.list.length ? "trial_versions" : "", parts.length ? "other_parts" : ""].filter(Boolean).join(" and ");
+  if (v.message) body.notes = [below ? `No ordinary videos are waiting on ${who}, but these are: see ${below} below.` : v.message];
   body.notes.push(...versions.notes);
   const head = `${(v.body ? v.body.waiting.length : 0)} video${v.body && v.body.waiting.length === 1 ? "" : "s"} and ${parts.length} other part${parts.length === 1 ? "" : "s"} (thumbnails, titles, captions)${versions.list.length ? ` and ${versions.list.length} trial version${versions.list.length === 1 ? "" : "s"}` : ""} waiting on ${who} (read only, oldest first).`;
   return `${head}\n${JSON.stringify(body, null, 1)}`;
