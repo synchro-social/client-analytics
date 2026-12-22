@@ -33,7 +33,7 @@ function ok(condition, message) {
 (async () => {
   /* ===================== Part 1: overlapping reads ===================== */
   const moduleStart = INDEX.indexOf('const _prodComments = (() => {');
-  const apiLine = INDEX.indexOf('return { clear, ensure, refresh, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };', moduleStart);
+  const apiLine = INDEX.indexOf('return { clear, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };', moduleStart);
   const moduleEnd = INDEX.indexOf('})();', apiLine);
   assert.ok(moduleStart > 0 && apiLine > moduleStart && moduleEnd > apiLine, 'could not locate the comments module');
   const MODULE = INDEX.slice(moduleStart, moduleEnd + '})();'.length);

@@ -51,8 +51,11 @@ import {
   _calShowApprovedAfterTweaks, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve } from './185-client-review-queue.js';
-import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
-import { _isClientLink } from './260-production-refresh-boot.js';
+import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments, _prodSendWaitingComment } from './230-production-create-comments.js';
+import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
+import { _prodOpenRowId } from './220-production-attribution-views.js';
+import { sxrState } from './270-samples-model.js';
+import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
@@ -2362,6 +2365,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         id = String(id || '');
         if (!id || _isClientLink) return '';
         if (_calStaffNames) return _calStaffNames.get(id) || '';
+        // Your own note says your name from the first moment, before the roster is read.
+        try {
+            const me = (_syncviewStaffIdentityForHeaders() || {}).member;
+            if (me && String(me.id) === id && me.name) { _calStaffNamesRead(); return String(me.name); }
+        } catch (e) {}
+        _calStaffNamesRead();
+        return '';
+    }
+    function _calStaffNamesRead() {
         if (!_calStaffNamesLoading) {
             _calStaffNamesLoading = true;
             Promise.resolve().then(() => _syncviewStaffRoster()).then(rows => {
@@ -2369,7 +2381,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 try { window.dispatchEvent(new Event('sv-staff-names')); } catch (e) {}
             }).catch(() => { _calStaffNamesLoading = false; });
         }
-        return '';
     }
     function _calNoteAuthorName(c, fallback) {
         c = c || {};
@@ -2415,11 +2426,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     const _noteOutboxChains = new Map();
     function _noteOutboxOwner() {
         try {
-            if (_isClientLink) return 'client:' + calClientSlug(calState.client);
+            if (_isClientLink) return 'client:' + calClientSlug(calState.client || (sxrState && sxrState.client));
             return 'staff:' + (_calCurrentAuthorId() || _calCurrentAuthor() || '');
         } catch (e) { return ''; }
     }
+    /* A browser whose storage is full or blocked keeps the entries in this page instead: the note is still sent and
+       still drawn, it only does not survive a closed page. */
+    let _noteOutboxMemory = '';
     function _noteOutboxRead() {
+        if (_noteOutboxMemory) return JSON.parse(_noteOutboxMemory);
         try {
             const all = JSON.parse(localStorage.getItem(NOTE_OUTBOX_KEY) || '{}');
             return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
@@ -2428,10 +2443,43 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _noteOutboxWrite(all) {
         try {
             const now = Date.now();
-            Object.keys(all).forEach(id => { if (!all[id] || now - Number(all[id].at || 0) > NOTE_OUTBOX_MAX_AGE_MS) delete all[id]; });
+            Object.keys(all).forEach(id => {
+                const e = all[id];
+                if (!e || now - Number(e.at || 0) > NOTE_OUTBOX_MAX_AGE_MS || (e.state === 'sent' && !_noteOutboxLive.has(id) && now - Number(e.sent_at || now) > 60000)) delete all[id];
+            });
             if (Object.keys(all).length) localStorage.setItem(NOTE_OUTBOX_KEY, JSON.stringify(all));
             else localStorage.removeItem(NOTE_OUTBOX_KEY);
-        } catch (e) {}
+            _noteOutboxMemory = '';
+        } catch (e) { _noteOutboxMemory = JSON.stringify(all); }
+    }
+    /* False once another person is signed in than the one who wrote the note: their key must never save it. While a
+       sign-in is being checked again nobody is known, so that is waited out first (10 s at most). */
+    async function _noteOutboxWriterHere(entry) {
+        if (_isClientLink || !entry.owner || entry.owner === 'staff:' + _calCurrentAuthor()) return true;
+        for (const until = Date.now() + 10000; !_calCurrentAuthorId() && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 100));
+        return entry.owner === _noteOutboxOwner();
+    }
+    /* Tries that fail on the way (no connection, a server error) are repeated with the same id; a refusal is not.
+       Null: stopped with nothing decided, so the entry stays as it is and goes on when its thread is next open. */
+    async function _noteOutboxTry(entry, send) {
+        for (const wait of [800, 2500, 6000, 0]) {
+            if (!await _noteOutboxWriterHere(entry)) return null;
+            try { return await send(); }
+            catch (error) {
+                const status = Number(error && error.status || 0);
+                const again = error && !error.noRetry && error.code !== 'write_gate_closed' && (!status || status === 408 || status === 429 || status >= 500);
+                if (!again || !wait) throw error;
+                await new Promise(resolve => setTimeout(resolve, wait));
+            }
+        }
+    }
+    /* A send that a reload, a closed tab or a change of client cut off goes on by itself when its thread is drawn;
+       after half a day the person decides. */
+    function _noteOutboxResume(e) {
+        const kept = _noteOutboxGet(e.id);
+        if (!kept || kept.state !== 'sending' || _noteOutboxLive.has(e.id) || Date.now() - Number(e.at || 0) > 12 * 60 * 60 * 1000) return e;
+        setTimeout(() => _noteOutboxSend(e.id), 0);
+        return Object.assign({}, e, { state: 'sending' });
     }
     function _noteOutboxGet(id) {
         const e = _noteOutboxRead()[id];
@@ -2462,11 +2510,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _noteOutboxFor(pid, filter) {
         const owner = _noteOutboxOwner();
         return Object.values(_noteOutboxRead())
-            // A confirmed Messages reply waits only for the inbox refresh.
+            // A confirmed Messages reply or SyncLinear comment waits only for the thread to be read again.
             .filter(e => e && e.pid === pid && e.owner === owner && (!filter || filter(e))
-                && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.at || 0) > 60000))
+                && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.sent_at || e.at || 0) > 60000))
             .map(e => (e.state === 'sending' && !_noteOutboxLive.has(e.id))
-                ? Object.assign({}, e, { state: 'failed', error: e.error || 'The page was closed before this was confirmed.' })
+                ? Object.assign({}, e, e.server_id ? { state: 'sent' }   // the server has it; only the card's own copy waits
+                    : { state: 'failed', error: e.error || 'The page was closed before this was confirmed.' })
                 : e)
             .sort((a, b) => Number(a.at || 0) - Number(b.at || 0));
     }
@@ -2483,9 +2532,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function _noteOutboxInList(post, id) {
         if (!post || !id) return false;
+        const saved = (_noteOutboxGet(id) || {}).server_id;   // the thread as read again has it under the server's own id
         return CAL_REVIEW_COMPONENTS.some(c => {
             const list = c === 'video' ? (Array.isArray(post.comments) ? post.comments : _calLoadComments(post)) : _calCommentsFor(post, c);
-            return Array.isArray(list) && list.some(m => m && m.id === id);
+            return Array.isArray(list) && list.some(m => m && (m.id === id || (saved && m.id === saved)));
         });
     }
     /* The small line under a waiting note: "Sending…", or "Not sent" with
@@ -2509,6 +2559,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
         try { _calReviewRepaintCard(pid); } catch (e) {}
         try { _calRefreshCommentsBtn(pid); } catch (e) {}
+        try { if (_sxrOpenCommentsPid === pid) _sxrRedrawNotes(pid); } catch (e) {}
+        try { if (_prodOpenRowId() === pid && document.getElementById('prodRoot')) _prodRender(); } catch (e) {}
         try { window.dispatchEvent(new CustomEvent('sv-note-outbox', { detail: { pid } })); } catch (e) {}
     }
     /* Staff: the card's comments are linked to production. A client link: the
@@ -2539,15 +2591,36 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             await new Promise(r => setTimeout(r, 100));
         }
     }
+    // Several notes left waiting at once are said in one toast: a second toast would take the first one away.
+    const _noteOutboxWaiting = [];
+    function _noteOutboxSayWaiting(body) {
+        if (_noteOutboxWaiting.push(String(body || '').slice(0, 60)) > 1) return;
+        setTimeout(() => {
+            const all = _noteOutboxWaiting.splice(0);
+            showToast(all.length > 1 ? all.length + ' comments are not sent yet. Open their notes again to send them.'
+                : 'Not sent yet: \u201c' + all[0] + '\u201d. Open that card\u2019s notes again to send it.', { duration: 12000 });
+        }, 300);
+    }
+    /* A reply gives the box back with the half-written note in it, ready to send. The second press of a double press (Enter
+       twice, a double click) would send that note too, so those same words are not taken for a moment. */
+    let _noteBackInBox = { at: 0, body: '' };
+    function _noteBackInBoxSet(body) { _noteBackInBox = { at: Date.now(), body: String(body || '').trim() }; }
+    function _noteIsDoublePress(body) { return !!body && body === _noteBackInBox.body && Date.now() - _noteBackInBox.at < 1200; }
     /* Send (or re-send) one waiting note. Never awaited by a click. */
     function _noteOutboxSend(id) {
         const first = _noteOutboxGet(id);
         if (!first || _noteOutboxLive.has(id)) return Promise.resolve(false);
         _noteOutboxLive.add(id);
-        _noteOutboxSet(id, { state: 'sending', error: '' });
+        _noteOutboxSet(id, { state: 'sending', error: '', cut: 0 });
         const pid = first.pid;
-        const prev = _noteOutboxChains.get(pid) || Promise.resolve();
-        const run = prev.catch(() => {}).then(async () => {
+        // Messages opens each conversation's own client to send, so its sends go one at a time over all cards.
+        // A save that never answers may hold the other conversations for 20 seconds, not for ever.
+        const lanes = first.surface === 'msg' ? [pid, 'msg'] : [pid];
+        const before = k => {
+            const last = (_noteOutboxChains.get(k) || Promise.resolve()).catch(() => {});
+            return k === 'msg' ? Promise.race([last, new Promise(resolve => setTimeout(resolve, 20000))]) : last;
+        };
+        const run = Promise.all(lanes.map(before)).then(async () => {
             const entry = _noteOutboxGet(id);
             if (!entry) return false;
             let ok = false, error = '';
@@ -2557,13 +2630,25 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                    id it already has. The card-row-only save left it with no
                    production row, so the note showed in review but not in Notes,
                    and typing it again there made a second copy under a new id. */
-                if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
+                if (entry.surface === 'prod') ok = await _prodSendWaitingComment(entry);
+                else if (entry.surface === 'sxr') ok = await _sxrSendWaitingNote(entry);
+                else if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
                 else {
-                    if (entry.surface === 'msg' && typeof window._msgBeforeNoteSend === 'function') await window._msgBeforeNoteSend(entry);
-                    await _calWaitNotesLoaded(pid, entry);
-                    ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
-                        id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true
-                    });
+                    // A Messages reply cut off because the person opened another client meanwhile goes again.
+                    for (let go = 0; go < 3; go++) {
+                        if (entry.surface === 'msg' && typeof window._msgBeforeNoteSend === 'function') await window._msgBeforeNoteSend(entry);
+                        await _calWaitNotesLoaded(pid, entry);
+                        if (!await _noteOutboxWriterHere(entry)) { ok = null; break; }
+                        ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
+                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true
+                        });
+                        if (ok !== null || entry.surface !== 'msg') break;
+                        if (go === 2 || !document.getElementById('msgPage')) {
+                            // Saved already: only the card's own copy waits, for the next time its thread is open.
+                            if (!(_noteOutboxGet(id) || {}).server_id) ok = false;
+                            break;
+                        }
+                    }
                     const post = calState.posts.find(p => p.id === pid);
                     // A caption or title note lives only on the card row: its
                     // card save failing means it is not saved.
@@ -2573,12 +2658,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     }
                 }
             } catch (e) { ok = false; error = _writeUiFailureSentence(e); }
+            if (ok === null) {   // stopped, not refused: it goes on when its notes are open again
+                const kept = _noteOutboxSet(id, { cut: 1 });
+                if (kept && !kept.server_id && entry.surface !== 'prod' && _noteOutboxGet(id)) {
+                    _noteOutboxSayWaiting(entry.body);
+                }
+                return false;
+            }
             if (!ok && !error) {
-                const post = calState.posts.find(p => p.id === pid);
+                const post = (entry.surface === 'sxr' ? sxrState : calState).posts.find(p => p.id === pid);
                 error = (post && post._saveError) || 'It did not reach the server.';
             }
             if (ok) {
-                if (entry.surface === 'msg') _noteOutboxSet(id, { state: 'sent', error: '' });
+                if (entry.surface === 'msg' || entry.surface === 'prod') _noteOutboxSet(id, { state: 'sent', error: '', sent_at: Date.now() });
                 else _noteOutboxDrop(id);
             } else {
                 _noteOutboxSet(id, { state: 'failed', error: String(error || '').slice(0, 300) });
@@ -2588,14 +2680,20 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 if (entry.kind === 'review-comment') {
                     _writeUiRecordFailure('calendar', 'comment', new Error(String(error || 'note_not_sent')), { note_outbox: 1 });
                 }
+                // Said out loud when its thread is no longer on screen; the thread itself keeps the words, with Retry.
+                const away = entry.surface === 'prod' ? !(document.getElementById('prodRoot') && _prodOpenRowId() === pid)
+                    : entry.surface === 'sxr' ? _sxrOpenCommentsPid !== pid
+                    : entry.surface === 'msg' ? !(typeof window._msgIsShowing === 'function' && window._msgIsShowing(pid))
+                    : entry.surface === 'notes' && _calOpenCommentsPid !== pid;
+                if (away) showToast('Your comment was not sent: \u201c' + String(entry.body || '').slice(0, 60) + '\u201d', { actionLabel: 'Retry', duration: 12000, onAction: () => _noteOutboxRetry(id) });
             }
             return ok;
         }).finally(() => {
             _noteOutboxLive.delete(id);
-            if (_noteOutboxChains.get(pid) === run) _noteOutboxChains.delete(pid);
+            lanes.forEach(k => { if (_noteOutboxChains.get(k) === run) _noteOutboxChains.delete(k); });
             _noteOutboxRepaint(pid);
         });
-        _noteOutboxChains.set(pid, run);
+        lanes.forEach(k => _noteOutboxChains.set(k, run));
         _noteOutboxRepaint(pid);
         return run;
     }
@@ -3487,7 +3585,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // FAILED entry is never dropped here: a refused card save leaves the
         // note in this page's local thread, which is not a server receipt.
         // It goes only on a confirmed retry, or Discard.
-        _noteOutboxFor(pid, e => !_noteOutboxLive.has(e.id) && e.state === 'sending' && _noteOutboxInList(post, e.id)).forEach(e => _noteOutboxDrop(e.id));
+        // One cut off by opening another client goes on first: the server may have it, this card's own copy does not.
+        _noteOutboxFor(pid, e => !!e.cut && e.state === 'sending').forEach(_noteOutboxResume);
+        _noteOutboxFor(pid, e => !_noteOutboxLive.has(e.id) && e.state === 'sending' && !e.cut && _noteOutboxInList(post, e.id)).forEach(e => _noteOutboxDrop(e.id));
         // Waiting or refused notes already in the local thread keep their mark.
         const outboxMarks = new Map(_noteOutboxFor(pid, e => _noteOutboxInList(post, e.id)).map(e => [e.id, _noteOutboxAsComment(e)]));
         _noteOutboxFor(pid, e => !_noteOutboxInList(post, e.id)).forEach(e => {
@@ -4081,7 +4181,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         let body = (_calEditTarget
             ? (_calEditDrafts[_calEditTarget] || '')
             : _calReplyTarget ? (_calReplyDrafts[_calReplyTarget] || '') : (_calRootDraft || '')).trim();
-        if (!body) return;
+        if (!body || (!_calEditTarget && !_calReplyTarget && _noteIsDoublePress(body))) return;
         if (_calEditTarget) {
             const editId = _calEditTarget;
             if (!await _calSaveCommentEdit(pid, editId, body)) return;
@@ -4123,6 +4223,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             created_at: now, at: Date.now(), state: 'sending'
         });
         // The words are safe in the outbox now: the box is free for the next note.
+        if (parentId) _noteBackInBoxSet(_calRootDraft);
         if (parentId) { delete _calReplyDrafts[parentId]; _calReplyDraftsPersist(pid); }
         else { _calRootDraft = ''; _calRootDraftRestored = ''; _calNoteDraftSet(pid, ''); }
         _calReplyTarget = null;
@@ -4158,7 +4259,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     async function _calAppendComment(pid, parentId, body, opts) {
         const o = opts || {};
         const post = calState.posts.find(p => p.id === pid);
-        if (!post) { if (o.background) throw new Error('This card is not loaded.'); return; }
+        if (!post) return o.background ? null : undefined;   // another client is open: it goes on when this card is open again
+        const slugAtStart = calClientSlug(calState.client);
         // Replies inherit the component of the parent thread so a reply to a
         // thumbnail tweak lands in graphic_tweaks (not video). A NEW root targets
         // the component the SMM/client picked in the composer (Part B), validated
@@ -4181,6 +4283,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const isRoot = !parentId;
         let nativeCommentCommitted = false;
         let committedBatch = null;
+        let serverId = '';
         const msg = {
             id: o.id || _calMintCommentId(),
             parent_id: parentId || null,
@@ -4260,6 +4363,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 committedBatch = {};
                 _writeUiBindRepairAck(post, committedBatch, acknowledgement);
                 nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
+                serverId = String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || '');
                 // Acknowledged: the draft must not come back after a reload and be sent a second time.
                 if (isRoot) _calNoteDraftClearIfSent(pid, body);
             } catch (e) {
@@ -4276,11 +4380,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
            together each held their own copy, and the one answered last wrote its copy back over the other: the
            other note left the open thread and the card's calendar copy (`*_tweaks`) while the server kept it.
            So the note is added to the card's current list, read after the awaits, from the live card. */
+        /* Another client is open by now: this card's own copy cannot be saved from here, it would be written under that
+           client. The entry goes on when this card is open again (same id, so never twice). */
+        if (o.background && calClientSlug(calState.client) !== slugAtStart) { if (nativeCommentCommitted) _noteOutboxSet(o.id, { server_id: serverId || o.id }); return null; }
         const livePost = calState.posts.find(p => p.id === pid) || post;
         const latest = comp === 'video'
             ? (Array.isArray(livePost.comments) ? livePost.comments.slice() : _calLoadComments(livePost))
             : _calCommentsFor(livePost, comp).slice();
-        const hereNow = latest.some(c => c && c.id === msg.id);
+        // A send that goes again finds its note under the server's own id when the thread was read meanwhile.
+        const hereNow = latest.some(c => c && (c.id === msg.id || (serverId && c.id === serverId)));
         if (!hereNow) latest.push(msg);
         _calSetCommentsFor(livePost, comp, latest);
         if (comp === 'video') livePost.comments = latest;
@@ -4898,6 +5006,6 @@ export {
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
   _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
-  _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend,
+  _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml
 };
