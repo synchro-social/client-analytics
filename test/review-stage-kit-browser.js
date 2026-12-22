@@ -44,6 +44,11 @@ const launched = async (browser, origin, board, dark = false, width = 1440) => {
   };
   await t.ready();
   t.start = async () => t.q('[data-chg="' + (graphic ? 'graphic' : 'video') + '"]').click();
+  // A change is two saves, the status and then its note: wait for both, or a busy machine reads the card in between.
+  t.sent = async () => {
+    const done = () => t.card.video_status === 'Tweaks Needed' && JSON.parse(t.card.video_tweaks).some(n => n.is_tweak);
+    for (let i = 0; i < 120 && !done(); i++) await sleep(80);
+  };
   t.end = async () => { assert.deepEqual(t.errors, []); await t.ctx.close(); };
   return t;
 };
@@ -197,7 +202,7 @@ async function run(browser, origin) {
     await q('#kitSummary').waitFor();
     assert.equal(t.writes(), 0, 'the video kit is confirmed first too');
     await q('#kitNext').click();
-    for (let i = 0; i < 120 && t.card.video_status !== 'Tweaks Needed'; i++) await sleep(80);
+    await t.sent();
     const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak);
     assert.equal(sends.length, 1);
     assert.equal(sends[0].body, prefix + command, 'the bot reads the kit change by its prefix');
@@ -228,7 +233,7 @@ async function run(browser, origin) {
     const words = 'From now on, ' + command;
     await q('#ta').fill(words);
     await q('#ta').press('Enter');
-    for (let i = 0; i < 100 && t.card.video_status !== 'Tweaks Needed'; i++) await sleep(80);
+    await t.sent();
     const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak && n.body === words);
     assert.equal(sends.length, 1, 'a lasting wish goes as one normal change, word for word');
     assert.equal(t.card.video_status, 'Tweaks Needed');
