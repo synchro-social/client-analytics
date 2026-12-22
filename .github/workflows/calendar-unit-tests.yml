@@ -669,6 +669,10 @@ jobs:
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
           Trials tab: trial only cards leave the calendar, labels and the folded undated list|node test/trials-tab-browser.js
+          [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
+          [night] A client scraps a trial card, every view and every case|node test/client-trial-scrap-browser.js
+          A client's answer on a trial card lands on its version, also with the tab closed|CLIENT_TRIALS_QUICK=1 node test/client-trial-answers-browser.js
+          A client scraps a trial card, and none of its versions stays behind|CLIENT_TRIALS_QUICK=1 node test/client-trial-scrap-browser.js
           Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js

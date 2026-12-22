@@ -57,7 +57,7 @@ ok(_calLinearUrlFor({}, 'video') === '', "unlinked video -> empty url (post no-o
 const append = grabFunc('_calAppendComment');
 ok(/_calComposeCompOf\(post, _calComposeComp\)/.test(append),
    "root comp uses the picked _calComposeComp, validated against the parts the card offers");
-ok(/if \(comp === 'video' \|\| comp === 'graphic'\) \{[\s\S]*?_calPostLinearComment\(_calLinearUrlFor\(post, comp\), body, msg\.author, \{[\s\S]*?post, component: comp/.test(append),
+ok(/if \(comp === 'video' \|\| comp === 'graphic'\) \{[\s\S]*?_calPostLinearComment\(_calLinearUrlFor\(post, comp\), msg\.body, msg\.author, \{[\s\S]*?post, component: comp/.test(append),
    "native comment routing is gated on video/graphic and carries the card/component identity");
 const composer = grabFunc('_calComposerHtml');
 ok(/data-cm-toggle="comp"/.test(composer) && /_calSetComposeComp\(/.test(composer) && /_calComposeCompsFor\(post\)\.map/.test(composer),

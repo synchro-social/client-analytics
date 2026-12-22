@@ -19,6 +19,7 @@
  *            closed with Cancel still holds its words when it is opened again;
  *   place    a refresh opens on the post and the part the client was on;
  *   second   a second click that lands as the page moves to the next part does not approve that part;
+ *   picked   an Approve on a part the client picked themselves counts, also right after the page moved by itself;
  *   own      an answer the page had to hold and send again is never announced as somebody else's, and after a refresh
  *            the page says at once that nothing is lost.
  * Every part fails on main. Run one part: --only=words
@@ -306,6 +307,19 @@ async function change(t, part, words) {
       expect(card(t).video_status === 'Approved' && card(t).graphic_status === 'Client Approval', 'second: the next part still waits (' + card(t).graphic_status + ')');
       await inS(t.page, '#dec [data-ok="graphic"]').click();
       expect(await until(() => card(t).graphic_status === 'Approved', 6000), 'second: a click on purpose approves it');
+    });
+
+    await part('picked', async t => {
+      // The page moves on by itself, the client picks another part in that same moment and approves it at once.
+      await R(t, r => {
+        const was = r.querySelector('.stp.on').dataset.step;
+        const step = () => { const on = r.querySelector('.stp.on'); if (on && on.dataset.step !== was) { r.querySelector('[data-step="caption"]').click(); press(); return; } requestAnimationFrame(step); };
+        const press = () => { const b = r.querySelector('#dec [data-ok="caption"]'); if (b) { window.__picked = 1; b.click(); return; } requestAnimationFrame(press); };
+        step();
+      });
+      await inS(t.page, '#dec [data-ok="video"]').click();
+      expect(await until(() => t.page.evaluate(() => window.__picked), 6000), 'picked: (control) the part they picked was approved right away');
+      expect(await until(() => card(t).caption_status === 'Approved', 6000) && card(t).graphic_status === 'Client Approval', 'picked: that Approve counts (' + card(t).caption_status + ')');
     });
 
     await part('own', async t => {

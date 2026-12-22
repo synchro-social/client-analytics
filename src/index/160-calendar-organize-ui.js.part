@@ -52,7 +52,8 @@ import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
-import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
+import { _calClientScrapGoing } from './197-client-scrap.js';
+import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
@@ -3560,10 +3561,11 @@ import { svNotesStatusSync } from './198-notes-status.js';
     const _CAL_CLIENT_READY_STATES = new Set(['Approved', 'Scheduled', 'Posted']);
     /* A clip with all three parts N/A (scrapped by the client or by Kasper) is off the client's calendar in Collaborative
        mode too; without that mode it was hidden already (not client-ready). Staff pages keep showing it. A YouTube title
-       still waiting for the client keeps the card, as it keeps it in the review queue. */
+       still waiting for the client keeps the card, as it keeps it in the review queue. A scrap that is still being
+       sent counts from the press (197). */
     function _calClientScrapped(p) {
-        return _isClientLink && !!p && CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A')
-            && !(_calTitleEngaged(p) && _calNormStatus(p.title_status) === 'Client Approval');
+        return _isClientLink && !!p && (_calClientScrapGoing(p) || (CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A')
+            && !(_calTitleEngaged(p) && _calNormStatus(p.title_status) === 'Client Approval')));
     }
     function _calIsClientReady(p) {
         if (!p) return false;
@@ -3577,6 +3579,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // see what's locked in regardless of mode. Only the "what's still
         // being worked on" pills follow the toggle.
         const clientHideInProgress = _isClientLink && !_calIsCollabOn();
+        const out = svTrialOut(p);
         return _calComponentsFor(p).map(c => {
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress');
             /* An unlinked video/graphic slot has no Linear sub-issue behind it,
@@ -3604,7 +3607,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 : stored;
             if (clientHideInProgress && !_CAL_CLIENT_READY_STATES.has(cs)) return '';
             const slug = _calStatusSlug(cs);
-            const label = COMP_LABELS[c] + ': ' + _calCompStatusLabel(p, c, cs);
+            const label = COMP_LABELS[c] + ': ' + (out && cs === 'Scheduled' ? 'On trial' : _calCompStatusLabel(p, c, cs));
             return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" data-tip="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
         }).join('');
     }

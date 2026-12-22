@@ -3169,6 +3169,22 @@
       "ci": "representative"
     },
     {
+      "file": "client-trial-answers-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. A client's answers on a trial card, on their Review page and in the Notes box: each part goes to its version, the page looks like any other card, and a lost line, a reload, a closed tab, a double press or newer work loses nothing; Trial only, posted, picked and ended trials; at 1440 and 390 pixel width. CLIENT_TRIALS_QUICK=1 runs one part of each kind.",
+      "reproduce": "node test/client-trial-answers-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-trial-scrap-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. A client scraps a trial card on Review, Sheet, Month, Week and Trials: the trial ends first, then one note, then one save, once each; refusals, a lost line, a reload and a closed tab; not offered once a version is out, scheduled or picked; at 1440 and 390 pixel width. CLIENT_TRIALS_QUICK=1 runs one part of each kind.",
+      "reproduce": "node test/client-trial-scrap-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step7-month-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

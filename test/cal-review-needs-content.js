@@ -149,7 +149,6 @@ const EXEMPT = {
   _calYtTitleRemove: "clears title_status to '' when the YouTube title is taken off the card; clearing is not sending",
   _calFlushCardSave: 'the transport -- it sends edits the writers above already staged and gated, and its own status line is the repair path',
   _calReviewRequestTweak: "writes 'Tweaks Needed', a rejection: the content being absent is frequently the reason for it",
-  _calClientScrapClip: "writes 'N/A' to every part of a clip the client scraps -- never a review request, so no content can be missing",
   _calSendMine: "re-sends a value the person already chose after a two-people notice; statuses go back through _calStatusPick, which holds the gate",
   _calTextDraftWrite: "keeps unsaved text in this browser and only reads the caption's status, to know later whether the post went out since",
 };
@@ -418,6 +417,8 @@ const ALL_EXEMPT = {
   _sxrKasperRequestTweakComp: "writes Tweaks Needed, a rejection",
   // Trial reels (OPEN_REPAIRS 587): the last version's answer settles a card holding a change to Tweaks Needed.
   _rsTrialToTweaks: "writes Tweaks Needed, a rejection",
+  // A client's change from the Notes box on a trial card (OPEN_REPAIRS 860): what the server has just recorded.
+  svTrialClientAsk: "writes Tweaks Needed, a rejection, after trial-reels took the change",
   _sxrKasperApproveAfterTweaksComp: "writes Tweaks Needed -- the pre-clear goes to the editor first, not to a review",
   _calSaveSettings: "the settings pseudo-row; every status it writes is ''",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",

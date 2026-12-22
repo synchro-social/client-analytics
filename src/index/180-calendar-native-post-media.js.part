@@ -56,7 +56,8 @@ import {
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calOnFieldBlur, _calOnFieldInput
 } from './170-calendar-links-status.js';
-import { _calClientAsked, _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calClientAsked, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calClientScrapMiniHtml } from './197-client-scrap.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
@@ -67,7 +68,7 @@ import { _prodRestRows } from './210-production-state-writes.js';
 import { svFrameThumbAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialsTabPosts } from './189-trial-reels-card.js';
+import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialsTabPosts } from './189-trial-reels-card.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -4075,21 +4076,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     /* A carousel with no video in its folder has no video to make, so its video lane (left at "In Progress" by default)
        must not hold the badge back (Sidney, 12 Nov: an approved carousel showed no status on Month or Week). It is
        judged on its other lanes; a carousel whose folder also holds a video keeps the video lane. */
-    // Does this card wait on the client? A Trial only card never does: clients do not review trials (Sidney, 8 Dec 2026).
-    const _calClientMustOk = p => !svTrialOffCalendar(p) && _calWaitsOn(p, 'client');
     function _calPillBadgeHtml(p, info) {
         const car = info && info.carousel;
         const s = (car && car.state === 'ok' && !car.hasVideo) ? computeOverallStatus(Object.assign({}, p, { video_status: 'N/A' })) : computeOverallStatus(p);
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
-            const ok = _calClientMustOk(_calClientAsked(p));
+            const ok = _calWaitsOn(_calClientAsked(p), 'client');
             return `<span class="cal-status cal-status-${ok ? 'client-approval' : 'in-progress'}">${ok ? 'Needs your OK' : 'In progress'}</span>`;
         }
         const cls = 'cal-status-' + s.toLowerCase().replace(/\s+/g, '-');
+        const word = s === 'Scheduled' && svTrialOut(p) ? 'On trial' : s;
         // The title keeps the words readable where a narrow Week column or Month cell cuts the badge to "APPR..."
         // (OPEN_REPAIRS 715).
-        return `<span class="cal-status ${cls}" data-tip="${_calEsc(s)}">${_calEsc(s)}</span>`;
+        return `<span class="cal-status ${cls}" data-tip="${_calEsc(word)}">${_calEsc(word)}</span>`;
     }
     /* Phone Calendar (staff, and client links): runs of consecutive empty days become one slim line
        ("Thu 1 to Fri 2 · Nothing scheduled"). Every day keeps its own element and
@@ -4615,8 +4615,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const groups = { wait: [], work: [], ready: [], posted: [] };
         for (const p of posts) {
             const s = computeOverallStatus(p);
-            const g = s === 'Posted' || _calNormStatus(p.status || '') === 'Posted' ? 'posted'
-                : _calClientMustOk(p) ? 'wait'
+            const g = s === 'Posted' || _calNormStatus(p.status || '') === 'Posted' || svTrialOut(p) ? 'posted'
+                : _calWaitsOn(p, 'client') ? 'wait'
                 : s === 'Approved' || s === 'Scheduled' ? 'ready' : 'work';
             groups[g].push(p);
         }
