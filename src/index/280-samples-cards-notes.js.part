@@ -10,7 +10,7 @@ import { _prodCrosswalkInFlight,
   _writeUiLegacyResumeOwnerCurrent, _writeUiLegacyResumeOwnerKey, _writeUiLegacyRetainFrom,
   _writeUiMergeCommittedBatch, _writeUiNativeId, _writeUiNativeStatus, _writeUiPrimeRerouteFlag,
   _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRefreshAuthority,
-  _writeUiRemoveCompletedRepairRefs, _writeUiReportFailure, _writeUiSnapshotRepairRefs,
+  _writeUiRecordFailure, _writeUiRemoveCompletedRepairRefs, _writeUiReportFailure, _writeUiSnapshotRepairRefs,
   _writeUiSourceClientSlug, _writeUiSourceEditsOnly
 } from './120-calendar-flags-write-repair.js';
 import { _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
@@ -42,7 +42,7 @@ import { _svSaveIndApply } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calWireDragEdgeScroll, _calWireShiftScroll, _notesGetSeen, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE } from './190-calendar-approval-comments.js';
+import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability, _syncviewClientEntrySlug, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
 import {
@@ -1979,6 +1979,23 @@ import {
             if (!Array.isArray(list) || !list.length) return [];
             return _sxrCommentRoots(list).map(r => ({ comp: c, list, root: r }));
         });
+        /* Notes on their way, or not sent. One the server's thread holds has arrived. One that is only in this page's
+           copy of the card keeps its mark: a refused card save leaves the note there, which is no proof it was saved. */
+        _noteOutboxFor(pid, e => e.surface === 'sxr').forEach(e => {
+            const mine = c => c && (String(c.id) === e.id || String(c.native_comment_id || '') === e.id || (e.server_id && String(c.id) === e.server_id));
+            const here = compThreads.flatMap(t => t.list).find(mine);
+            if (here && here.canonical && e.state === 'failed' && !e.cut) { _noteOutboxDrop(e.id); return; }
+            const c = _noteOutboxAsComment(_noteOutboxResume(e));
+            if (here) {
+                if (here.canonical && c._outbox !== 'failed') return;
+                const marked = Object.assign({}, here, { _outbox: c._outbox, _outboxError: c._outboxError });
+                compThreads.forEach(t => { if (t.root === here) t.root = marked; t.list = t.list.map(x => x === here ? marked : x); });
+                return;
+            }
+            const host = c.parent_id && compThreads.find(t => String(t.root.id) === String(c.parent_id));
+            if (host) host.list = host.list.concat([c]);
+            else compThreads.push({ comp: e.comp, list: [c], root: Object.assign(c, { parent_id: null }) });
+        });
         compThreads.sort((a, b) => String(a.root.created_at || '').localeCompare(String(b.root.created_at || '')));
         const resolvedCount = compThreads.filter(e => e.root.done).length;
         const visibleThreads = _sxrShowResolved ? compThreads : compThreads.filter(e => !e.root.done);
@@ -1997,7 +2014,7 @@ import {
                     '<a class="prod-comment-attachment" href="' + _sxrEscAttr(item.url) + '" target="_blank" rel="noopener noreferrer">' + _sxrEsc(item.name || 'Attachment') + '</a>'
                 ).join('') + '</div>'
                 : '';
-            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div></div>${_sxrCommentActionsHtml(c, isReply)}</div>`;
+            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div>${_noteOutboxStatusHtml(c)}</div>${c._outbox ? '' : _sxrCommentActionsHtml(c, isReply)}</div>`;
         };
         const renderThread = (entry) => { const replies = _sxrCommentReplies(entry.list, entry.root.id); return `<div class="cal-cm-thread${entry.root.done ? ' is-done' : ''}" data-thread="${entry.root.id}">${renderRow(entry.root, false, entry.comp)}${replies.map(r => renderRow(r, true, entry.comp)).join('')}</div>`; };
         const emptyMsg = _sxrShowResolved
@@ -2017,6 +2034,8 @@ import {
         const prevFeed = modal.getAttribute('data-feed-pid') === pid ? document.getElementById('sxrCommentsFeed') : null;
         const atBottom = !prevFeed || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
+        const typing = document.activeElement && document.activeElement.id === 'sxrCommentComposer'
+            ? { value: document.activeElement.value, at: [document.activeElement.selectionStart, document.activeElement.selectionEnd] } : null;
         modal.innerHTML = `
             <div class="cal-comments-head">
                 <div class="cal-comments-head-text"><h3 id="sxrCommentsTitle">${_sxrShowResolved ? 'Resolved' : 'Notes'}</h3><p>${postName}</p></div>
@@ -2030,7 +2049,7 @@ import {
         modal.setAttribute('data-feed-pid', pid);
         { const feed = document.getElementById('sxrCommentsFeed'); if (feed) feed.scrollTop = atBottom ? feed.scrollHeight : prevTop; }
         const ta = document.getElementById('sxrCommentComposer');
-        if (ta) { _sxrAutosizeComposer(ta); ta.focus(); const v = ta.value; ta.value = ''; ta.value = v; }
+        if (ta) { _sxrAutosizeComposer(ta); ta.focus(); const v = ta.value; ta.value = ''; ta.value = v; if (typing && typing.value === v) ta.setSelectionRange(typing.at[0], typing.at[1]); }
     }
     function _sxrCanDeleteComment(c) { return _sxrCommentRole() === 'smm' || c.role === 'client'; }
     function _sxrCanResolveComment() { return _sxrCommentRole() === 'smm'; }
@@ -2074,13 +2093,13 @@ import {
         if (role === 'client' && !canonicalGate.linked) {
             return '<div class="cal-comments-empty" data-notes-unavailable><div class="cal-comments-empty-title">Notes are not available</div>This sample component is not linked to an exact Production deliverable.</div>';
         }
-        if (canonicalGate.linked && (!canonicalGate.ready || (role === 'client' && !canonicalGate.client))) {
-            return '<div class="cal-comments-empty"><div class="cal-comments-empty-title">'
-                + (canonicalGate.status === 'error' ? 'Notes could not load' : 'Loading canonical notes')
-                + '</div>' + (canonicalGate.status === 'error'
-                    ? '<button type="button" class="prod-comment-state-action" onclick="_prodProjectCanonicalCardComments(\'sxr\',' + _sxrJsArg(post.id) + ')">Retry</button>'
-                    : 'The composer unlocks after this exact deliverable is authorized.')
-                + '</div>';
+        if (canonicalGate.linked && canonicalGate.status === 'error') {
+            return '<div class="cal-comments-empty"><div class="cal-comments-empty-title">Notes could not load</div>'
+                + '<button type="button" class="prod-comment-state-action" onclick="_prodProjectCanonicalCardComments(\'sxr\',' + _sxrJsArg(post.id) + ')">Retry</button></div>';
+        }
+        // While the notes load the box is already there; a note sent meanwhile goes once they are in (_sxrSendWaitingNote).
+        if (canonicalGate.linked && canonicalGate.ready && role === 'client' && !canonicalGate.client) {
+            return '<div class="cal-comments-empty" data-notes-unavailable><div class="cal-comments-empty-title">Notes are not available</div></div>';
         }
         const audienceToggle = (!isReply && !isEdit && role !== 'client' && canonicalGate.client) ? `<div class="cal-cm-audience" data-cm-toggle="audience" role="group" aria-label="Who can see this note"><span class="cal-cm-audience-cap">Who sees this?</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'internal' ? ' is-active' : ''}" data-aud="internal" onclick="_sxrSetComposeAudience('internal')" data-tip="Team only.">${lockIco}Kasper / team</button><button type="button" class="cal-cm-aud-btn${_sxrComposeAudience === 'client' ? ' is-active' : ''}" data-aud="client" onclick="_sxrSetComposeAudience('client')" data-tip="Shared. The client can see this too.">Client</button></div></div>` : '';
         const changeToggle = (!isReply && !isEdit && role === 'client') ? `<div class="cal-cm-audience" data-cm-toggle="tweak" role="group" aria-label="Comment or change request"><span class="cal-cm-audience-cap">This is a…</span><div class="cal-cm-aud-seg"><button type="button" class="cal-cm-aud-btn${!_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_sxrSetComposeIsTweak(false)">Comment</button><button type="button" class="cal-cm-aud-btn${_sxrComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_sxrSetComposeIsTweak(true)" data-tip="Ask for tweaks. Moves the sample to Tweaks Needed.">Request a change</button></div></div>` : '';
@@ -2136,7 +2155,7 @@ import {
         const body = (_sxrEditTarget
             ? (_sxrEditDrafts[_sxrEditTarget] || '')
             : _sxrReplyTarget ? (_sxrReplyDrafts[_sxrReplyTarget] || '') : (_sxrRootDraft || '')).trim();
-        if (!body) return;
+        if (!body || (!_sxrEditTarget && !_sxrReplyTarget && _noteIsDoublePress(body))) return;
         if (_sxrEditTarget) {
             const editId = _sxrEditTarget;
             if (!await _sxrSaveCommentEdit(pid, editId, body)) return;
@@ -2151,12 +2170,25 @@ import {
             return;
         }
         const parentId = _sxrReplyTarget;
-        const saved = await _sxrAppendComment(pid, parentId, body);
-        if (!saved) return;
+        const post = sxrState.posts.find(p => p.id === pid);
+        if (!post) return;
+        // In the thread at once, saved behind it: the note outbox, as in the Calendar's Notes (190).
+        const role = _sxrCommentRole();
+        const comp = parentId ? _sxrFindCompForCommentId(post, parentId) : (SXR_COMPONENTS.indexOf(_sxrComposeComp) >= 0 ? _sxrComposeComp : 'video');
+        const isTweak = !parentId && role === 'client' && _sxrComposeIsTweak;
+        const entry = _noteOutboxPut({
+            id: _sxrMintCommentId(), surface: 'sxr', kind: parentId ? 'reply' : 'note', pid, comp, parent_id: parentId || null, body,
+            author: _sxrCurrentAuthor(), role, audience: parentId ? undefined : (role === 'client' ? 'client' : _sxrComposeAudience),
+            is_tweak: isTweak, round: isTweak ? _sxrNextTweakRound(post, comp) : undefined,
+            created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
+        });
+        if (parentId) _noteBackInBoxSet(_sxrRootDraft);
         if (parentId) { delete _sxrReplyDrafts[parentId]; _sxrReplyDraftsPersist(pid); }
-        else { if (_sxrOpenCommentsPid === pid) _sxrRootDraft = ''; try { sessionStorage.removeItem('sv_sxrNoteDraft_' + pid); } catch (e) {} }
-        if (_sxrOpenCommentsPid !== pid) return;
+        else { _sxrRootDraft = ''; try { sessionStorage.removeItem('sv_sxrNoteDraft_' + pid); } catch (e) {} }
         _sxrReplyTarget = null;
+        const box = document.getElementById('sxrCommentComposer');
+        if (box) box.value = _sxrRootDraft || '';   // the outbox redraws at once and reads the box back as the new note's draft
+        _noteOutboxSend(entry.id);
         _sxrRenderCommentsModal();
         setTimeout(() => { const feed = document.getElementById('sxrCommentsFeed'); if (feed) feed.scrollTop = feed.scrollHeight; }, 0);
     }
@@ -2215,20 +2247,40 @@ import {
         });
         return false;
     }
-    async function _sxrAppendComment(pid, parentId, body) {
+    // Called by the note outbox (190). A note sent while the card's notes still load waits for them (10 s at most).
+    async function _sxrSendWaitingNote(entry) {
+        for (const until = Date.now() + 10000; Date.now() < until;) {
+            const post = sxrState.posts.find(p => p.id === entry.pid);
+            const gate = post && _prodCanonicalCommentGate(post, entry.comp);
+            if (!post || !((gate.linked && !gate.ready && gate.status !== 'error') || _prodCrosswalkInFlight(post))) break;
+            await new Promise(r => setTimeout(r, 100));
+        }
+        try {
+            return await _noteOutboxTry(entry, () => _sxrAppendComment(entry.pid, entry.parent_id || null, entry.body, {
+                id: entry.id, comp: entry.comp, audience: entry.audience, isTweak: !!entry.is_tweak, round: entry.round, background: true
+            }));
+        } catch (e) { _writeUiRecordFailure('sxr', 'comment', e, { note_outbox: 1 }); throw e; }
+    }
+    // opts: from the note outbox, as in the Calendar twin (_calAppendComment). background: a failure is thrown, not shown.
+    async function _sxrAppendComment(pid, parentId, body, opts) {
+        const o = opts || {};
         const post = sxrState.posts.find(p => p.id === pid);
-        if (!post) return;
-        const comp = parentId ? _sxrFindCompForCommentId(post, parentId) : (SXR_COMPONENTS.indexOf(_sxrComposeComp) >= 0 ? _sxrComposeComp : 'video');
+        if (!post) return o.background ? null : undefined;   // another client is open: it goes on when this sample is open again
+        const slugAtStart = sxrClientSlug(sxrState.client);
+        const refused = words => Object.assign(new Error(words), { noRetry: true });
+        const comp = o.comp ? o.comp : parentId ? _sxrFindCompForCommentId(post, parentId) : (SXR_COMPONENTS.indexOf(_sxrComposeComp) >= 0 ? _sxrComposeComp : 'video');
         const canonicalGate = _prodCanonicalCommentGate(post, comp);
         // A LINKED card keeps the fail-closed canonical contract: an unready or
         // unauthorized exact client thread never falls back. An UNLINKED card
         // has no canonical thread to authorize against at all, so the client
         // posts through the same legacy path staff uses there.
         if (_isClientLink && canonicalGate.linked && (!canonicalGate.ready || !canonicalGate.client)) {
+            if (o.background) throw refused('Notes are not available here.');
             if (typeof showNotify === 'function') showNotify('Notes are not available', 'This exact client thread is not authorized.');
             return false;
         }
         if (canonicalGate.linked && !canonicalGate.ready) {
+            if (o.background) throw refused('The notes could not be read.');
             if (typeof showNotify === 'function') showNotify('Note not sent yet', 'Your words are still in the box. Press Send again.');
             return false;
         }
@@ -2238,8 +2290,9 @@ import {
         const isRoot = !parentId;
         let nativeCommentCommitted = false;
         let committedBatch = null;
-        const msg = { id: _sxrMintCommentId(), parent_id: parentId || null, author: _sxrCurrentAuthor(), role, body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' };
-        if (isRoot) { msg.audience = (role === 'client') ? 'client' : _sxrComposeAudience; msg.is_tweak = (role === 'client') ? _sxrComposeIsTweak : false; if (msg.is_tweak) msg.round = _sxrNextTweakRound(post, comp); }
+        let serverId = '';
+        const msg = { id: o.id || _sxrMintCommentId(), parent_id: parentId || null, author: _sxrCurrentAuthor(), role, body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' };
+        if (isRoot) { msg.audience = (role === 'client') ? 'client' : (o.audience || _sxrComposeAudience); msg.is_tweak = role === 'client' && ('isTweak' in o ? !!o.isTweak : _sxrComposeIsTweak); if (msg.is_tweak) msg.round = Number.isInteger(o.round) ? o.round : _sxrNextTweakRound(post, comp); }
         if (comp === 'video' || comp === 'graphic') {
             const rootMsg = isRoot ? msg : arr.find(c => c && c.id === parentId);
             try {
@@ -2263,6 +2316,7 @@ import {
                 committedBatch = {};
                 _writeUiBindRepairAck(post, committedBatch, acknowledgement);
                 nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
+                serverId = String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || '');
                 // Canonical adoption/projection only exists for a LINKED card.
                 // On an unlinked card the write took the legacy transport, so
                 // fall through to the legacy card-array append below.
@@ -2282,6 +2336,7 @@ import {
                     return true;
                 }
             } catch (e) {
+                if (o.background) throw e;
                 _writeUiReportFailure('sxr', 'comment', e);
                 return false;
             }
@@ -2289,9 +2344,13 @@ import {
         /* The thread as it is NOW, not the copy taken before the send (OPEN_REPAIRS 634, as in 190 _calAppendComment):
            `arr` was copied before the awaits above, and a note confirmed by another send in the meantime was written
            over. The note is added to the live card's current list, read after the awaits. */
+        /* Another client is open by now: this card's own copy cannot be saved from here, it would be written under that
+           client. The entry goes on when this sample's notes are open again (same id, so never twice). */
+        if (o.background && sxrClientSlug(sxrState.client) !== slugAtStart) { if (nativeCommentCommitted) _noteOutboxSet(o.id, { server_id: serverId || o.id }); return null; }
         const livePost = (sxrState && Array.isArray(sxrState.posts) && sxrState.posts.find(p => p.id === pid)) || post;
         const latest = _sxrCommentsForAction(livePost, comp).slice();
-        const hereNow = latest.some(c => c && c.id === msg.id);
+        // A send that goes again finds its note under the server's own id when the thread was read meanwhile.
+        const hereNow = latest.some(c => c && (c.id === msg.id || (serverId && c.id === serverId)));
         if (!hereNow) latest.push(msg);
         _sxrSetCommentsFor(livePost, comp, latest);
         if (comp === 'video') livePost.comments = latest;
@@ -3082,7 +3141,7 @@ export {
   _sxrOpenCommentsPid, _sxrPostsEqualForRender, _sxrRefreshCommentsBtn, _sxrRefreshOnReturn,
   _sxrRenderBody, _sxrRenderCommentsModal, _sxrRetryCommentEdit, _sxrReviewComponentPreview,
   _sxrReviewState, _sxrSchedulePendingRender, _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor,
-  _sxrSetLastLocalWriteAt, _sxrSetLinearOutboxTimer, _sxrSetPendingBackgroundRender,
+  _sxrSendWaitingNote, _sxrSetLastLocalWriteAt, _sxrSetLinearOutboxTimer, _sxrSetPendingBackgroundRender,
   _sxrStringifyComments, _sxrThumbIconSvg, _sxrToggleCommentDone, _sxrUpdateReviewBadge,
   _sxrWatchNoteSave, mountSxrClientView
 };
