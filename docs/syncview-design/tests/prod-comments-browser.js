@@ -307,7 +307,9 @@ function expect(condition, message) {
      *     still fails closed with the Linear sentence. */
     const liveAuthority = await page.evaluate(() => {
       const previous = _prodState.authority;
-      _prodState.authority = { video: 'linear', graphics: 'linear' };
+      // Held until (b): on a slow machine the page's own re-read put the live answer back between the check and the click.
+      const linear = { video: 'linear', graphics: 'linear' };
+      Object.defineProperty(_prodState, 'authority', { configurable: true, enumerable: true, get: () => linear, set: () => {} });
       _prodState.authorityLoaded = true;
       _prodRender();
       return previous;
@@ -324,7 +326,7 @@ function expect(condition, message) {
      *     today, and it is what would catch the flip silently failing to grant
      *     write access; nothing else in this suite covered it. */
     await page.evaluate(authority => {
-      _prodState.authority = authority;
+      Object.defineProperty(_prodState, 'authority', { configurable: true, enumerable: true, writable: true, value: authority });
       _prodState.authorityLoaded = true;
       _prodRender();
     }, liveAuthority);

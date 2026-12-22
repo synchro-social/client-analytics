@@ -1597,7 +1597,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _writeUiReviewEvent('calendar', 'review_double_click', code, { card: String(pid || ''), component: String(comp || ''), client_slug: it ? String(it.slug || '') : '', board: 'kasper' }, action);
     }
     // A trial card on the part by part rules keeps its answers in 194-review-trial-answers. Its messages, Close, Finish and Scrap are kept here.
-    const _kasperOnTrial = post => svTrialRouted(post) || svTrialV2Waits(post, 'video', 'kasper') !== null;
+    const _kasperOnTrial = post => !window.__svPartBoard && (svTrialRouted(post) || svTrialV2Waits(post, 'video', 'kasper') !== null);   // a one-part board has no trial versions
     const _kasperUndoing = new Set();   // card id|part: an Undo of his is on its way
     // One press, written down before anything is sent (306), with what each part showed him.
     function _kasperKeep(item, act, comps, more) {

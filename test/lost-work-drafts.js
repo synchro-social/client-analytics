@@ -154,8 +154,9 @@ ok(/_prodCommentBegin[\s\S]*?draft\.restored = false/.test(prodC) && /action !==
 // Since the save line (22 Dec 2026) Save closes the editor at the press: the text is written down there first, and only then is the draft let go.
 ok(/_svDraftSave\('prod', _prodDescDraftClient\(id\), String\(id\), 'description'/.test(prodD)
   && /_prodDescDraftRestore\(id, state, waiting === null \? state\.value : waiting\)/.test(prodD)
-  && /if \(_prodSavesPut\(operation, issue, description, seen, 'Description updated'\)\.kept\) _svDraftClear\('prod', shelf, String\(id\), 'description'\);/.test(prodD)
-  && /function _prodDescriptionRefused\([\s\S]*?_svDraftSave\('prod', item\.shelf, item\.id, 'description', item\.value, \{ base: item\.base \}\);/.test(prodD),
+  && /if \(_prodSavesPut\(operation, issue, description, seen, 'Description updated'\)\.kept\) _prodDescDraftDrop\(id, shelf, typed\);/.test(prodD)
+  && /function _prodDescDraftDrop\([\s\S]*?_svDraftClear\('prod', shelf, String\(id\), 'description'\);/.test(prodD)
+  && /function _prodDescriptionRefused\([\s\S]*?_svDraftSave\('prod', item\.shelf, item\.id, 'description', item\.value, \{ base: from \}\);/.test(prodD),
   'Production description: kept, restored into the editor, dropped only when the save line has it in storage, back as a draft when the save is refused');
 ok(/_calNativeDraftKeep\(state\);/.test(cal) && /_calNativeDraftRestore\(_calNativePostState\)/.test(post) && /_calNativeDraftClear\(state\);/.test(post), 'Create Post names: kept, restored, dropped when the post is created');
 
