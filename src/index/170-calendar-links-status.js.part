@@ -1637,9 +1637,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     }, true);
     /* Archived by somebody else while its box is still on screen here (a refresh leaves the card in use alone), or by this
        person while its words were being saved. Only a blank card may become a new one: saved as new, the archived post
-       came back with no name, date, video or picture (OPEN_REPAIRS 851). */
-    function _calCardGone(pid) {
+       came back with no name, date, video or picture (OPEN_REPAIRS 851). A post is gone only when its client's list, as
+       the server has it, lacks it: not while that list is being read, could not be read, or is an earlier visit's copy. */
+    function _calCardGone(pid, slug = calClientSlug(calState.client)) {
         if (_calIsBlankId(pid) || calState.posts.some(p => p.id === pid)) return false;
+        if (calState.loading || calState.error || calState.fromCache || calClientSlug(calState.client) !== slug) return false;
         showToast('This post is no longer on the calendar.');
         setTimeout(() => _calRenderBody({ preserveScroll: true }), 0);
         return true;
@@ -1845,6 +1847,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             principal: _writeUiPrincipalKey(),
             edits: Object.assign({}, previous && previous.edits, edits)
         };
+        // This client's own list is being read again: the edit goes out as soon as it is in, so there is nothing to say.
+        if (calClientSlug(calState.client) === key) return;
         _writeUiQueueDiagnostic('calendar', 'queued_edit_parked_off_client',
             { kind: 'card_save' }, { code: 'client_changed_during_save' });
         showNotify('That edit is not saved yet',
@@ -2162,23 +2166,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const hadKeys = Object.keys(edits).length;
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
-            /* The view moved to another client during that read. The card is no
-               longer in `calState.posts`, so carrying on would treat it as a new
-               row: a blank card pushed into the list now on screen and a blank
-               whole-card write sent over the real one. Put the bucket back
-               whole; the finally below parks it for its own client. */
-            if (calClientSlug(calState.client) !== _saveSlug) {
-                const held = Object.assign({}, edits, _calPendingEdits[realId] || {});
-                if (Object.keys(priorStatusForWrite).length) held._calPriorStatus = Object.assign({}, priorStatusForWrite, held._calPriorStatus || {});
-                if (sourceRepairRefsForWrite.length) held._writeUiRepairRefs = sourceRepairRefsForWrite.slice();
-                if (bucketPrecommitted) held._writeUiPrecommittedNative = true;
-                if (companionRepairsForWrite.length) held._writeUiCompanionRepairs = companionRepairsForWrite.slice();
-                if (pinnedSourceTransportForWrite) held._writeUiPinnedSourceTransport = pinnedSourceTransportForWrite;
-                _calPendingEdits[realId] = held;
-                return;
-            }
         }
-        if (!isBlank && _calCardGone(realId)) return;
+        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || !calState.posts.some(p => p.id === realId))) {
+            if (_calCardGone(realId, _saveSlug)) return;
+            /* The view moved to another client during that read, or the calendar
+               was left and opened again and this client's list is still being
+               read. The card is not in `calState.posts`, so carrying on would
+               treat it as a new row: a blank card pushed into the list now on
+               screen and a blank whole-card write sent over the real one. Park
+               the bucket whole for its own client's list. */
+            const held = Object.assign({}, edits, _calPendingEdits[realId] || {});
+            if (Object.keys(priorStatusForWrite).length) held._calPriorStatus = Object.assign({}, priorStatusForWrite, held._calPriorStatus || {});
+            if (sourceRepairRefsForWrite.length) held._writeUiRepairRefs = sourceRepairRefsForWrite.slice();
+            if (bucketPrecommitted) held._writeUiPrecommittedNative = true;
+            if (companionRepairsForWrite.length) held._writeUiCompanionRepairs = companionRepairsForWrite.slice();
+            if (pinnedSourceTransportForWrite) held._writeUiPinnedSourceTransport = pinnedSourceTransportForWrite;
+            _calPendingEdits[realId] = held;
+            _calParkEditsForClient(_saveSlug, realId);
+            return;
+        }
         let post;
         const idx = calState.posts.findIndex(p => p.id === realId);
         const prevSnapshot = idx >= 0 ? Object.assign({}, calState.posts[idx]) : null;

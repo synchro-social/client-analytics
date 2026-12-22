@@ -295,6 +295,30 @@ async function edit(t, box) {
     await sleep(300);
     const archived = a.state.cards.find(p => p.id === 'w_undated');
     expect(archived.status === 'Archived' && archived.name && archived.asset_url && !await left('w_undated'), 'archived here while its words are still being saved: the archived post keeps its name and video');
+    // The calendar left and opened again while words are being saved: until its list is read the post is missing, not gone.
+    await a.page.locator('.sv-toast').waitFor({ state: 'detached' });
+    const THE_POST = '**/rest/v1/calendar_posts?*id=eq.w_full*', THE_LIST = /calendar_posts\?select=\*&or=/;
+    for (const copy of ['no saved copy', 'a saved copy without the post']) {
+      let opened, answered;
+      const reopened = new Promise(done => { opened = done; }), checked = new Promise(done => { answered = done; });
+      await a.ctx.route(THE_POST, async route => { await reopened; await route.fallback(); setTimeout(answered, 300); });   // the save reads the post first
+      await a.ctx.route(THE_LIST, async route => { await checked; await route.fallback(); });
+      const length = a.state.cards.find(p => p.id === 'w_full').caption.length;
+      await caret('w_full');
+      await a.page.keyboard.type('x');
+      await a.page.evaluate(none => {
+        document.activeElement.blur();
+        const key = Object.keys(localStorage).find(k => k.startsWith('syncview_calCache_v2:')), saved = JSON.parse(localStorage.getItem(key));
+        if (none) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify({ ...saved, posts: saved.posts.filter(p => p.id !== 'w_full') }));
+        navTo('home'); navTo('calendar');
+      }, copy === 'no saved copy');
+      const missing = await a.page.evaluate(() => !calState.posts.some(p => p.id === 'w_full'));
+      opened();
+      await a.page.waitForFunction(() => !calState.loading && !calState.fromCache && !svCalSaveBusy());
+      const now = a.state.cards.find(p => p.id === 'w_full');
+      expect(missing && now.caption.length === length + 1 && now.name && now.asset_url && !await a.page.locator('.sv-toast').count(), 'the calendar left and opened again during a save, ' + copy + ': the words are saved once the list is read, and nothing says the post is gone');
+      await a.ctx.unroute(THE_POST); await a.ctx.unroute(THE_LIST);
+    }
     const c = await visit(browser, origin, { stage: 'client', collab: false }, 'month');
     await c.page.locator('#calBody [data-preview-post="w_done"] .cal-month-pill-name').click();
     const day = await c.page.locator(WINDOW + ' .cal-preview-day').textContent();
