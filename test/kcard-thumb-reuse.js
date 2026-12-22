@@ -6,7 +6,7 @@
  * Run:  node test/kcard-thumb-reuse.js   (exit 0 = all good)
  *
  * BUG. Kasper's _kasperRepaintCard / _kasperPaintReview and the Review surface's
- * _calReviewRepaintCard / _calRenderBody rebuilt the card DOM (replaceWith /
+ * _calReviewRepaintCard / _calRenderBoard rebuilt the card DOM (replaceWith /
  * innerHTML), recreating the <img> — so the thumbnail vanished and the box
  * reflowed on every action, twice per action (optimistic + post-save, the latter
  * bumping updated_at -> a new _cb). The calendar STRIP already solved this with
@@ -89,8 +89,8 @@ check('_kasperPaintReview harvests + restores around its innerHTML rebuild',
 const kRepaint = grabFunc('_kasperRepaintCard');
 check('_kasperRepaintCard reuses the decoded thumb before replaceWith',
   /_kcardReuseThumbInto\s*\(/.test(kRepaint), true);
-const renderBody = grabFunc('_calRenderBody');
-check('_calRenderBody review branch harvests + restores review thumbs',
+const renderBody = grabFunc('_calRenderBoard');
+check('_calRenderBoard review branch harvests + restores review thumbs',
   /_kcardHarvestThumbs\s*\(/.test(renderBody) && /_kcardRestoreThumbs\s*\(/.test(renderBody), true);
 const revRepaint = grabFunc('_calReviewRepaintCard');
 check('_calReviewRepaintCard reuses the decoded thumb before replaceWith',

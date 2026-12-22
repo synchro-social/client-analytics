@@ -1,5 +1,5 @@
 import { svUsageDecision } from './042-core-usage-log.js';
-import { svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svFocusKeep, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
@@ -16,10 +16,11 @@ import {
   _calSaveInFlight,
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
-  _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
+  _calIsCollabOn, _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
+import { _calNameSyncScheduleRefresh } from './125-title-name-rule.js';
 import {
   _calApplyUrgentButtonState, _calPostLinearComment, _calShowKasperUrgent, _calUrgentButtonHtml,
   _writeUiApplySupersededTeamDelivery, _writeUiCommentActionFailureHtml,
@@ -33,17 +34,18 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
-  _calIsBlankId, _calClientScrapped,
+  _calIsBlankId, _calClientScrapped, _calIsClientReady,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
+  _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _calRenderBody, _calReviewFrameHtml, _calStaffPhoneActive, _calStatusLabel, _calThumbIconSvg, _calThumbImgTag,
-  _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
+  _kcardReuseThumbInto, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
   _calForgetUnsent,
-  _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
-  _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
+  _calAutoResolveDestStatus, _calAutosizeTextareas, _calRenderInlineCard, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
+  _calStatusSlug, _calClientPartLocked, _calClientThumbLocked
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _CAL_REVIEW_CFG, _calHasBeenToKasper, _calHasUnreadNotes,
@@ -57,8 +59,8 @@ import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svTrialChangeWithdraw, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
@@ -71,8 +73,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // null when there's nothing to flag (not awaiting approval, or both URLs
     // present); otherwise { video, thumb } booleans naming exactly what's
     // absent so the warning can say whether it's the video, the thumbnail, or
-    // both. Drives the warning overlay on the card / banner on the preview /
-    // dot on the month + week pills.
+    // both. Drives the warning overlay on the card / dot on the month + week pills.
     function _calSmmMediaGap(p) {
         if (!p) return null;
         // A component is flagged once its sub-status moves past In Progress —
@@ -118,13 +119,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function _calSmmWarnIconSvg() {
         return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
-    }
-    // Inline banner — used in the read-only preview popover where stacking it
-    // in the body flow is fine.
-    function _calSmmWarnBannerHtml(p) {
-        const parts = _calSmmWarnParts(_calSmmMediaGap(p));
-        if (!parts) return '';
-        return `<div class="cal-smm-warn" data-tip="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
     }
     // Overlay variant — pinned in front of the card's thumbnail so the warning
     // never changes the card's height (it sits over the missing media instead
@@ -680,8 +674,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calReviewRepaintCard(pid);
     }
 
+    // In the window over Month, Week or Trials the post's small card behind it changes at the same moment.
+    function _calReviewStageDraw() {
+        if (svRsOneOn()) _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });   // draws the window as well (_calPreviewSync)
+        else svRsCalSync();
+    }
     function _calReviewRepaintCard(pid) {
-        if (svRsCalOn()) { svRsCalSync(); return; }   // the new review page draws it (188/195)
+        if (svRsStageOn()) { _calReviewStageDraw(); return; }   // the new review page draws it (188/195)
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         const post = calState.posts.find(p => p.id === pid);
@@ -703,7 +702,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calReviewRemoveCard(pid) {
         // The new review page (188/195) has no old card to remove: it draws the change itself. Without this an
         // approval that cleared the card's last part left the new page on "Saving" (session Curtain Nine).
-        if (svRsCalOn()) { svRsCalSync(); _calUpdateReviewBadge(); return; }
+        if (svRsStageOn()) { _calReviewStageDraw(); _calUpdateReviewBadge(); return; }
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         if (!el) return;
@@ -1709,80 +1708,119 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         });
     }
 
-    /* ── Read-only preview popover (Month/Week → click) ──────────── */
-    function openCalPreview(id) {
+    /* ── A post opened from Month, Week or Trials ────────────────────
+       The window holds the Sheet's OWN card (170 _calRenderInlineCard). No field, status or button of a post is drawn
+       or saved here, so a change to the Sheet's card is a change to this window too. The window adds the bar above the
+       card, and follows every repaint of the board (160 _calRenderBody) the way a card on the Sheet does. */
+    const CAL_PREVIEW_TAB = ':is(button, a[href], input, textarea, [tabindex="0"]):not([tabindex="-1"])';
+    let _calPreviewDrawn = { id: '', bar: '', card: '' };   // the post shown last, and its markup
+    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"]');
+    function _calPreviewBarHtml(p) {
+        const id = _calEscAttr(p.id);
+        const day = p.scheduled_date
+            ? _calParseIso(String(p.scheduled_date).slice(0, 10)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+            : 'No date set';
+        const btn = (tip, call, icon, more) => `<button type="button" class="cal-preview-btn" onclick="${call}" data-tip="${tip}" aria-label="${tip}"${more || ''}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`;
+        const step = (n, tip, icon) => btn(tip, `_calPreviewStep(${n})`, icon, ` data-step="${n}"${_calNotesNeighbour(p.id, n) ? '' : ' disabled'}`);
+        return step(-1, 'Previous post', '<path d="M10 3.5L5.5 8l4.5 4.5"/>') + step(1, 'Next post', '<path d="M6 3.5L10.5 8 6 12.5"/>')
+            + `<h2 class="cal-preview-day" id="calPreviewTitle">${_calEsc(day)}<span class="sr-only">, ${_calEsc(p.name || 'Untitled')}</span></h2>`
+            + (_isClientLink ? '' : btn('Copy a link to this card', `_calCopyCardLink(event,'${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link"'))
+            + btn('Open in Sheet', `editInOrganizerFromPreview('${id}')`, '<rect x="2" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="10" rx="1"/><rect x="10.6" y="3" width="3.4" height="10" rx="1"/>')
+            + (_isClientLink ? '' : btn('Archive', `archiveCalPost('${id}')`, '<rect x="2" y="2.8" width="12" height="3" rx="0.8"/><path d="M3.2 5.8v6a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4v-6M6.6 8.6h2.8"/>', ' data-bar="archive"'))
+            + '<button type="button" class="cal-preview-btn cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
+    }
+    /* Draws the window for calState.previewId, or swaps in only what changed. Answers false when a change has to wait
+       because the person is using the card (opts.patchOnly, a background refresh); its caller then repaints later. */
+    function _calPreviewSync(opts) {
+        const box = document.getElementById('calPreview'), id = calState.previewId;
+        if (!box || !id) return true;
         const p = calState.posts.find(x => x.id === id);
-        if (!p) return;
+        // Gone meanwhile: archived by a teammate, or (client link) scrapped or taken back by the team, as on the client's
+        // Sheet. A post being typed in is still in the list (150), so nothing typed is lost here.
+        if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calIsClientReady(p))) {
+            closeCalPreview();
+            if (!_isClientLink) showToast('This post is no longer on the calendar.');
+            return true;
+        }
+        // A client gets the review page for this one post (188 svRsOneOn, 195 _rsOneSync), not the Sheet's card.
+        if (svRsOneOn()) {
+            box.parentElement.classList.remove('open');
+            box.innerHTML = '';
+            svRsCalSync();
+            return true;
+        }
+        // Just opened, or the frame around the board was rebuilt under it (a phone turned on its side).
+        if (!box.parentElement.classList.contains('open')) {
+            box.parentElement.classList.add('open');
+            if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
+                opener: () => _calPreviewTile(_calPreviewDrawn.id),
+                tabBounds: CAL_PREVIEW_TAB,
+                // On a phone the card's own menu (099 Card actions) is a dialog inside this window, so it closes first.
+                escape: () => { const menu = box.querySelector('dialog[open]'); menu?.close(); return !!menu; },
+            });
+        }
+        const bar = _calPreviewBarHtml(p);
+        const card = _calRenderInlineCard(p, false, false, null, true).replace(' draggable="true"', ' draggable="false"');
+        const old = box.querySelector('.cal-card');
+        if (!old || _calPreviewDrawn.id !== id) {
+            box.innerHTML = `<div class="cal-preview-bar">${bar}</div><div class="cal-preview-card">${card}</div>`;
+            _calAutosizeTextareas(box);
+        } else {
+            if (_calPreviewDrawn.bar !== bar) {
+                const keep = svFocusKeep(box);
+                box.firstElementChild.innerHTML = _calPreviewDrawn.bar = bar;
+                keep();
+            }
+            if (_calPreviewDrawn.card === card) return true;
+            if (opts?.patchOnly && _calPatchItemInUse(old)) return false;
+            const live = _calCaptureLiveUi(box), scroll = _calCaptureScroll(box);
+            scroll.page.anchors = null;   // the page behind stays where it is
+            const t = document.createElement('template');
+            t.innerHTML = card;
+            _calPatchSwap(old, t.content.firstElementChild, 'organizer');
+            _calRestoreLiveUi(box, live);
+            _calRestoreScroll(box, scroll);
+        }
+        _calPreviewDrawn = { id, bar, card };
+        // What the Sheet does for its cards after a paint.
+        _calLabelColorTags(box);
+        _thumbCompareScheduleAvailability('calendar');
+        _calNameSyncScheduleRefresh();
+        return true;
+    }
+    // A field saves when it is left. Closing the window or going to another post takes it away, so it is left first.
+    function _calPreviewLeaveField() {
+        const a = document.activeElement;
+        if (a?.closest('#calPreview')) a.blur();
+    }
+    function _calPreviewShow(id) {
+        _calPreviewLeaveField();
         calState.previewId = id;
-        const ovl = document.getElementById('calPreviewOverlay');
+        _calPreviewSync();
+    }
+    function _calPreviewStep(n) {
+        const to = _calNotesNeighbour(calState.previewId, n);
+        if (!to) return;
+        _calPreviewShow(to);
+        // Stay on the arrow, so the next press steps again. After the last post the other arrow takes over.
         const box = document.getElementById('calPreview');
-        if (!ovl || !box) return;
-        const thumb = _calDeriveThumb(p);
-        const dateStr = p.scheduled_date
-            ? _calParseIso(String(p.scheduled_date).slice(0, 10)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-            : 'Unscheduled';
-        /* Polish audit 18 Nov 2026, finding 12: a link reads "Open video", not
-           the raw address (the address is the tooltip); a field with nothing in
-           it is left out instead of shown as a dash; the button names the view
-           by the name on its tab ("Sheet", not "Organizer"). */
-        const linkRow = (label, u, text) => {
-            const v = String(u || '').trim();
-            if (!v) return '';
-            return `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val"><a href="${_calEscAttr(v)}" target="_blank" rel="noopener" data-tip="${_calEscAttr(v)}">${text}</a></div></div>`;
-        };
-        const textRow = (label, v) => {
-            const t = String(v || '').trim();
-            return t ? `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${_calEsc(t)}</div></div>` : '';
-        };
-        // Collablock (170): a part the client may not see yet says so instead of showing itself; its picture is blurred.
-        const lockedRow = label => `<div class="cal-preview-row" data-cl-locked="${label.toLowerCase()}"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${CAL_CLIENT_LOCKED_WORD}</div></div>`;
-        const vidLock = _calClientPartLocked(p, 'video'), thumbLock = _calClientThumbLocked(p), capLock = _calClientPartLocked(p, 'caption');
-        // Trialcheck 12 (19 Nov): a v2 trial card shows every version's parts here, not the card's stored status (189).
-        let trialPreview = '';
-        try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
-        box.innerHTML = `
-            <div class="cal-preview-content">
-                ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
-                <div class="cal-preview-body">
-                    <div class="cal-preview-head">
-                        <div class="cal-preview-title" id="calPreviewTitle">${_calEsc(p.name || 'Untitled')}</div>
-                        <button class="cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
-                    </div>
-                    <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
-                    ${trialPreview}
-                    ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                    ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
-                    ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
-                    ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
-                    ${capLock ? '' : textRow('Call to action', p.cta)}
-                </div>
-            </div>
-            <div class="cal-preview-foot">
-                ${_calClientScrapOffered(p)
-                    ? `<button class="cal-btn cal-btn-secondary cal-preview-scrap" onclick="closeCalPreview();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}Scrap clip</button>`
-                    : '<button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>'}
-                <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview();openCalComments('${_calEscAttr(p.id)}')">Notes${_calOpenCommentCount(p) ? ` · ${_calOpenCommentCount(p)} open` : ''}</button>
-                <button class="cal-btn cal-btn-primary" onclick="editInOrganizerFromPreview('${_calEscAttr(p.id)}')">Open in Sheet</button>
-            </div>
-        `;
-        ovl.classList.add('open');
-        document.body.classList.add('cal-modal-open');
-        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
-            tabBounds: '.cal-preview-close, .cal-preview-foot button',
-        });
-        box.querySelector('.cal-preview-close')?.focus({ preventScroll: true });
+        (box.querySelector(`[data-step="${n}"]:enabled`) || box.querySelector('[data-step]:enabled'))?.focus({ preventScroll: true });
+    }
+    function openCalPreview(id) {
+        if (!calState.posts.some(p => p.id === id)) return;
+        _calNotesOrderRead(id);
+        _calPreviewShow(id);
+        document.querySelector('#calPreview .cal-preview-close')?.focus({ preventScroll: true });
     }
 
     function closeCalPreview() {
-        svLayerRelease('cal-preview', { focus: true });
-        const ovl = document.getElementById('calPreviewOverlay');
-        if (ovl) ovl.classList.remove('open');
-        if (_isClientLink && calState.previewId) {
-            const card = document.querySelector('#calBody [data-preview-post="' + CSS.escape(calState.previewId) + '"]');
-            card?.focus({ preventScroll: true });
-        }
+        _calPreviewLeaveField();
         calState.previewId = null;
-        document.body.classList.remove('cal-modal-open');
+        const box = document.getElementById('calPreview');
+        if (box) { box.parentElement.classList.remove('open'); box.innerHTML = ''; }
+        _calRenderBody({ preserveScroll: true });   // the board shows what was changed: a new day, a new name
+        svLayerRelease('cal-preview', { focus: true });
+        if (_isClientLink) _calPreviewTile(_calPreviewDrawn.id)?.focus({ preventScroll: true });
     }
 
     /* From a review card → jump to the Sheet and centre that card. Sets a
@@ -3121,6 +3159,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function openCalComments(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        // On Month, Week and Trials a client has one window for a post, whichever part of it they press.
+        if (svRsOneOn(pid)) { openCalPreview(pid); return; }
         /* A switched-on client link opens the Notes view with the player, but only once the player's switch has been
            read. Opened before that, the old dialog painted for a moment and then turned into the new view (owner
            feedback 2026-10-17, session Curtain Nine), so the open waits for the switch (up to the switch read's 4 s cut-off). Only a client the new page is on for waits:
@@ -3444,8 +3484,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (box) {
                 if (e.key === 'Escape') { e.preventDefault(); closeCalPreview(); return; }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const first = box.querySelector('.cal-preview-close');
-                const last = box.querySelector('.cal-preview-foot button:last-child');
+                const ends = [...box.querySelectorAll(CAL_PREVIEW_TAB)].filter(n => !n.disabled && n.getClientRects().length);
+                const first = ends[0], last = ends[ends.length - 1];
                 const active = document.activeElement;
                 if (!box.contains(active) || active === (e.shiftKey ? first : last)) {
                     e.preventDefault();
@@ -3504,6 +3544,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const to = pid ? _calNotesNeighbour(pid, step) : '';
         if (!to) return;
         closeCalComments();
+        if (calState.previewId) _calPreviewShow(to);
         openCalComments(to);
         const again = document.querySelector('.cal-notes-nav-btn[data-notes-step="' + step + '"]:not([disabled])');
         if (again) again.focus({ preventScroll: true });
@@ -3537,7 +3578,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // while the client writes. Find that same card in the new Sheet.
             let opener = _calNotesDoor;
             if (!opener?.isConnected && pid && window.matchMedia?.('(min-width: 1024px)').matches) {
-                opener = document.querySelector('#calStrip [data-comments-btn="' + CSS.escape(pid) + '"]');
+                opener = document.querySelector(':is(#calStrip, #calPreview) [data-comments-btn="' + CSS.escape(pid) + '"]');
             }
             if (opener?.isConnected) opener.focus({ preventScroll: true });
         }
@@ -4423,7 +4464,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     _writeUiRecordFailure('calendar', 'comment', e, { note_outbox: 1 });
                     throw e;
                 }
-                _writeUiReportFailure('calendar', 'comment', e);
+                _writeUiReportFailure('calendar', 'comment', e, { card: String(pid || '') });
                 return false;
             }
         }
@@ -4624,7 +4665,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // The component's status is left untouched here; the SMM moves it via
             // the status pill when ready.
             _calNoteOnCard(live, comp, commentId, { kind: 'delete' });
-            if (postId && svRsCalOn()) svRsCalSync();
+            if (postId && svRsStageOn()) svRsCalSync();
             // OPEN_REPAIRS 690: the Production copy the client's add made goes too.
             _writeUiClientFrontDoorDelete('calendar', live, comp, target);
             // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
@@ -5041,13 +5082,13 @@ function _calCaptionEditBodyHtml(c) {
         _calReviewOpenInSheet, _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp,
         _calSetComposeIsTweak, _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience,
         _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard,
-        _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview,
-        editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
+        _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview, openCalComments,
+        openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
   _calClientScrapMiniHtml,
   _calClientScrapOffered,
-  closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,

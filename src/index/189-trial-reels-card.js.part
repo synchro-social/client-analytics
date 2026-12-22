@@ -1352,18 +1352,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (readOnly) grid.querySelectorAll('button.trl-grid-v').forEach(b => { const s = document.createElement('span'); s.className = 'trl-grid-v'; s.innerHTML = b.innerHTML; b.replaceWith(s); });
         return grid.outerHTML;
     }
-    /* Trialcheck 12 (19 Nov): the Month and Week preview of a v2 trial card (the phone's tap, the desktop's click) shows
-       "Trial · 3 versions" and every version's parts, read only, where an ordinary card shows its status pills: a trial
-       card has no status of its own on screen. '' for every other card (the caller draws today's pills). */
     // Trialcheck 19: the grid's one short mark, said once under it when it is there ("·A" beside a part that follows A's).
     const _trlGridKey = grid => (/trl-grid-a|·\s*A</.test(grid) ? '<div class="trl-grid-key">·A: uses Version A\'s</div>' : '');
-    function svTrialPreviewHtml(post) {
-        if (!post || _isClientLink) return '';
-        const grid = _trlGridOf(post.id, true);
-        if (!grid) return '';
-        const n = ((_trlShape(post) || {}).versions || []).filter(TRL_LIVE).length;
-        return '<div class="trl-preview"><div class="trl-preview-h">Trial · ' + n + (n === 1 ? ' version' : ' versions') + '</div>' + grid + _trlGridKey(grid) + '</div>';
-    }
     let _trlPop = null, _trlPopFor = null;
     function _trlPopHide() {
         if (_trlPop) _trlPop.hidden = true;
@@ -3871,5 +3861,5 @@ export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml
 };
