@@ -88,12 +88,12 @@ async function kasperTips(engine, name, origin) {
     await globalTip.waitFor();
     expect((await globalTip.textContent()) === (await redo.getAttribute('data-tip')) &&
       await redo.getAttribute('title') === null, 'Redo uses the styled tooltip in More');
-    const tips = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const one = s => { const b = Array.from(r.querySelectorAll(s)).find(x => x.getClientRects().length); return b ? { title: b.getAttribute('data-tip') || '', text: b.textContent.trim() } : null; }; return { redo: one('.b-redo'), ask: one('.b-ask[data-chg]') }; });
-    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Request change/.test(tips.ask.text), 'More has Redo, the main row has Request change (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
+    const tips = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const one = s => { const b = Array.from(r.querySelectorAll(s)).find(x => x.getClientRects().length); return b ? { title: b.getAttribute('data-tip') || '', text: b.textContent.trim() } : null; }; return { redo: one('.b-redo'), ask: one('.rv-col .b-chg[data-chg="video"]') }; });
+    expect(tips.redo && /^Redo/.test(tips.redo.text) && tips.ask && /^Change$/.test(tips.ask.text), 'More has Redo, the video has its own Change (' + (tips.redo && tips.redo.text) + ', ' + (tips.ask && tips.ask.text) + ')');
     expect(tips.redo && /nothing to write/i.test(tips.redo.title) && /general note/.test(tips.redo.title), 'Redo\'s tooltip says it sends a general note with nothing to write ("' + (tips.redo && tips.redo.title) + '")');
     expect(tips.ask && /^You write what to change on the video/.test(tips.ask.title), 'Ask for a change\'s tooltip says you write what to change ("' + (tips.ask && tips.ask.title) + '")');
     await t.page.keyboard.press('Escape');
-    const ask = F.inS(t.page, '.b-ask[data-chg]').first();
+    const ask = F.inS(t.page, '.rv-col .b-chg[data-chg="video"]').first();
     await ask.hover();
     await globalTip.waitFor();
     expect((await globalTip.textContent()) === tips.ask.title && await ask.getAttribute('title') === null, 'the request shows its own styled hint');
