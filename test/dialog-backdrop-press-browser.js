@@ -170,7 +170,9 @@ const SIGN_IN_GATE = { name: 'Staff sign-in (start-up gate)', overlay: '#staffId
       const req = route.request(); const url = req.url();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (/key-verify/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
-      if (req.method() !== 'GET' && !/-(read|list|status|verify)(\?|$)/.test(url) && !(/\/client-credentials$/.test(url) && /"action":"(list|history)"/.test(req.postData() || ''))) writes.push(req.method() + ' ' + url + ' ' + (req.postData() || '').slice(0, 120));
+      // Two reads travel as a POST: the credentials lists, and the Sheet card in the Calendar preview asking which folders it can offer.
+      const readByPost = /\/client-credentials$/.test(url) ? /"action":"(list|history)"/ : /\/brain$/.test(url) ? /"action":"folders"/ : null;
+      if (req.method() !== 'GET' && !/-(read|list|status|verify)(\?|$)/.test(url) && !(readByPost && readByPost.test(req.postData() || ''))) writes.push(req.method() + ' ' + url + ' ' + (req.postData() || '').slice(0, 120));
       if (/\/rest\/v1\/team_members/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ ...ADMIN, active: true }]) });
       if (/frame_viewer_clients/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ value: { all: true, clients: [] } }]) });
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) ? '[]' : '{}' });

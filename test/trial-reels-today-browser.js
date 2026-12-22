@@ -5,6 +5,8 @@
  * wait, so the video sub-issue keeps its review status and Today's tweak list (todo, in progress, tweak) never saw it.
  * The version itself is "change asked" in trial-reels: the editor's Today now lists that sub-issue with the tweaks,
  * "changes asked on Video B", and drops it again once the new cut is in (the version back to waiting).
+ * Since Dec 2026 designers have the same for thumbnails, a sub-issue already Approved or Scheduled counts too, what only
+ * the trial bot has to fix is left out, and the SMM's rows say which versions wait (ownLists).
  * Fully offline: the switch read and trial-reels' list are answered here; everything else is refused.
  */
 const path = require('path');
@@ -15,6 +17,109 @@ const failures = [];
 let passed = 0;
 function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
 const CORS = { 'access-control-allow-origin': '*' };
+
+/*
+ * The person's own list, loaded by Today itself (_tdyLoad): the work items are answered by the page's own filters, so a
+ * status, a team or a person the page does not ask for is not there. One trial card per case, one person per part.
+ */
+async function ownLists(browser, server) {
+  const now = new Date().toISOString();
+  const item = (id, card, team, status, extra) => Object.assign({ id, client_slug: 'fixtureclient', team, kind: team === 'video' ? 'video' : 'thumbnail', title: 'Item ' + id,
+    status, status_at: now, assignee_id: team === 'video' ? 'ed1' : 'de1', due_date: null, origin: 'calendar', card_id: card, linear_issue_uuid: null }, extra);
+  const items = [
+    item('sent-back', 'p_sent', 'video', 'scheduled'), item('sent-back-thumb', 'p_sent', 'graphics', 'approved'),
+    item('two', 'p_two', 'video', 'kasper_approval'), item('open', 'p_open', 'video', 'in_progress'), item('bot', 'p_bot', 'video', 'tweak'),
+    item('bot-and-first', 'p_botfirst', 'video', 'in_progress'), item('mixed', 'p_mixed', 'video', 'tweak'), item('borrowed-thumb', 'p_borrowed', 'graphics', 'approved'),
+    item('over', 'p_over', 'video', 'approved'), item('plain', 'p_plain', 'video', 'tweak'), item('someone-else', 'p_sent', 'video', 'scheduled', { assignee_id: 'ed2' }),
+    item('smm-one', 'p_smm1', 'video', 'smm_approval'), item('smm-all', 'p_smm3', 'video', 'smm_approval'), item('smm-single', 'p_smms', 'video', 'smm_approval'),
+    item('smm-closed', 'p_closed', 'video', 'smm_approval'),
+    item('bot-says', 'p_botsays', 'video', 'tweak'), item('bot-done', 'p_botdone', 'video', 'tweak'), item('bot-thumb', 'p_botsays', 'graphics', 'approved'),
+    item('bot-review', 'p_botreview', 'video', 'smm_approval'),
+    // Sent back in the same way, on work that was approved 50 and 90 days ago.
+    item('days50', 'p_d50', 'video', 'approved', { status_at: new Date(Date.now() - 50 * 864e5).toISOString() }), item('days90', 'p_d90', 'video', 'approved', { status_at: new Date(Date.now() - 90 * 864e5).toISOString() }),
+  ];
+  // A version as list_many gives it: its video and thumbnail words, its own thumbnail (none: Version A's), and who made it.
+  const v = (letter, video, thumbnail, extra) => Object.assign({ letter, status: 'waiting', waits: { smm: video === 'For SMM Approval', kasper: false, client: false },
+    parts: {}, part_words: { video, thumbnail: thumbnail || 'Approved' }, thumbnail_url: 'https://fixture.example/' + letter }, extra);
+  const FIX = 'Tweaks Needed', OK = 'Approved', SMM = 'For SMM Approval', bot = { made_by: { bot: true, name: 'Trial bot' } };
+  const card = (versions, extra) => Object.assign({ enabled: true, rules: 'v2', winner_letter: null, versions }, extra);
+  const cards = {
+    p_sent: card([v('A', OK), v('B', FIX), v('C', OK, FIX)]), p_two: card([v('A', FIX), v('B', OK), v('C', FIX), v('D', FIX)]), p_open: card([v('A', OK), v('B', FIX)]),
+    p_d50: card([v('A', OK), v('B', FIX)]), p_d90: card([v('A', OK), v('B', FIX)]), p_botreview: card([v('A', SMM), v('B', FIX, OK, bot)]),
+    p_bot: card([v('A', OK), v('B', FIX, OK, bot)]), p_botfirst: card([v('A', 'In Progress'), v('B', FIX, OK, bot)]), p_mixed: card([v('A', FIX), v('B', FIX, OK, bot)]),
+    p_borrowed: card([v('A', OK, OK), v('B', OK, FIX, { thumbnail_url: '' })]),
+    p_over: card([v('A', OK, OK, { status: 'winner' }), v('B', FIX, OK, { status: 'lost' })], { winner_letter: 'A' }),
+    p_smm1: card([v('A', OK), v('C', SMM)]), p_smm3: card([v('A', SMM), v('B', SMM), v('D', SMM)]), p_smms: card([v('A', SMM)]),
+    p_closed: card([v('A', OK), v('B', OK)], { trial_closed: true }),
+    // The function's own word on who has the fix (bot_fixing) wins over who made the version.
+    p_botsays: card([v('A', OK), v('B', FIX, FIX, Object.assign({ bot_fixing: true }, bot))]), p_botdone: card([v('A', OK), v('B', FIX, OK, Object.assign({ bot_fixing: false }, bot))]),
+  };
+  const inList = raw => String(raw || '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',').filter(Boolean);
+  // PostgREST's or=(status.in.(a,b),and(status.in.(c),status_at.gte.2026-01-01)), the parts the page uses.
+  const parts = t => { let deep = 0; const out = ['']; for (const c of t) { deep += (c === '(') - (c === ')'); if (c === ',' && !deep) out.push(''); else out[out.length - 1] += c; } return out; };
+  const holds = (r, t) => (/^and\(/.test(t) ? parts(t.slice(4, -1)).every(x => holds(r, x)) : /^status\.in\./.test(t) ? inList(t.slice(7)).includes(r.status)
+    : /^status_at\.gte\./.test(t) ? r.status_at >= t.slice(14) : ok(false, 'the page asks something this test does not know: ' + t));
+  const answer = u => {
+    if (u.searchParams.get('raw_issue_parent_id')) return [];
+    const or = u.searchParams.get('or');
+    return items.filter(r => ['assignee_id', 'team', 'origin', 'client_slug'].every(k => { const q = u.searchParams.get(k); return !q || q.replace(/^eq\./, '') === r[k]; })
+      && ['status', 'card_id'].every(k => { const q = u.searchParams.get(k); return !q || inList(q).includes(r[k]); }) && (!or || parts(or.slice(1, -1)).some(t => holds(r, t))));
+  };
+  const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
+  await context.route(url => !/^http:\/\/127\.0\.0\.1/.test(url.toString()), route => route.abort());
+  await context.route('**/rest/v1/syncview_runtime_flags*', route => {
+    const raw = new URL(route.request().url()).searchParams.get('key') || '';
+    const on = { trial_reels_switch_staff: { all: true }, trial_reels_pages: { clients: ['fixtureclient'] }, trial_versions_v2: { clients: ['fixtureclient'] } };
+    return json(route, (/^in\.\(/.test(raw) ? inList(raw) : [raw.replace(/^eq\./, '')]).map(key => ({ key, value: on[key] || (/_clients$/.test(key) ? { clients: [] } : { enabled: false }) })));
+  });
+  await context.route('**/functions/v1/trial-reels', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    const b = JSON.parse(route.request().postData() || '{}');
+    return json(route, b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map(c => [c, { cards }])) } : { ok: true, cards });
+  });
+  await context.route('**/rest/v1/clients*', route => json(route, [{ slug: 'fixtureclient', display_name: 'Fixture client', active: true, kind: 'client' }]));
+  await context.route('**/rest/v1/deliverables*', route => json(route, []));
+  await context.route('**/rest/v1/production_deliverables_browser_v1*', route => json(route, answer(new URL(route.request().url()))));
+  const page = await context.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof _tdyLoad === 'function' && typeof _tdyEditorHtml === 'function', null, { timeout: 20000 });
+  const own = (id, team) => page.evaluate(async ([id, team]) => {
+    _syncviewStaffIdentitySave({ key: 'fixture-' + id, role: 'creative', member: { id, name: 'Fixture Person', team } }); _syncviewStaffIdentityVerified = true;
+    const me = { id, first: 'Casey', role: 'creative', team, editor: true }, d = await _tdyLoad(me);
+    const host = document.createElement('div');
+    host.className = 'tdy'; host.innerHTML = _tdyEditorHtml(me, d, 'List');
+    const rows = {};
+    host.querySelectorAll('.tdy-rw').forEach(n => { rows[n.getAttribute('data-k').slice(2)] = n.querySelector('.tdy-cn').textContent.trim().replace(/^Fixture client( · )?/, ''); });
+    return { rows, status: Object.fromEntries(d.open.map(r => [r.id, r.status])), cleared: [...host.querySelectorAll('.tdy-chip')].map(n => n.getAttribute('data-k').slice(2)) };
+  }, [id, team]);
+  const editor = await own('ed1', 'video'), designer = await own('de1', 'graphics');
+  const said = JSON.stringify(editor.rows);
+  ok(editor.rows['sent-back'] === 'changes asked on Version B' && editor.status['sent-back'] === 'tweak', `editor's own list: a version sent back after its sub-issue was Scheduled is work, by its letter (${said})`);
+  ok(editor.rows.two === 'changes asked on Versions A, C and D', `editor's own list: several versions are named together ("${editor.rows.two}")`);
+  ok(editor.rows.open === 'changes asked on Version B' && editor.status.open === 'in_progress', `editor's own list: a sub-issue already moved to In Progress keeps its place and names the version (${editor.status.open})`);
+  ok(!('bot-review' in editor.rows) && editor.rows.bot === 'changes asked' && editor.rows['bot-says'] === 'changes asked',
+    `editor's own list: a change only the trial bot has to make brings no row, and takes away none that stands at Tweaks Needed itself ("${editor.rows.bot}", "${editor.rows['bot-says']}")`);
+  ok(editor.rows.days50 === 'changes asked on Version B' && !('days90' in editor.rows), `editor's own list: work approved in the last 60 days is asked for, older work is not ("${editor.rows.days50}")`);
+  ok(editor.rows['bot-done'] === 'changes asked on Version B' && designer.rows['bot-thumb'] === 'changes asked on Version B',
+    `a version the bot made comes to a person when the bot does not have the fix, and its thumbnail always does ("${editor.rows['bot-done']}", "${designer.rows['bot-thumb']}")`);
+  ok(editor.rows['bot-and-first'] === '' && editor.rows.mixed === 'changes asked on Version A', `editor's own list: with the bot on one version, the editor's own version still counts ("${editor.rows['bot-and-first']}", "${editor.rows.mixed}")`);
+  ok(!('over' in editor.rows) && !('someone-else' in editor.rows) && editor.rows.plain === 'changes asked', `editor's own list: a trial that is over, and somebody else's work, are not there; an ordinary card is as it was ("${editor.rows.plain}")`);
+  ok(!editor.cleared.includes('sent-back') && editor.cleared.includes('over'), `editor's own list: what is asked back is not counted as cleared today (${editor.cleared.join()})`);
+  ok(designer.rows['sent-back-thumb'] === 'changes asked on Version C' && !('sent-back' in designer.rows), `designer's own list: the thumbnail that needs a fix, not the video (${JSON.stringify(designer.rows)})`);
+  ok(!('borrowed-thumb' in designer.rows), 'designer\'s own list: a version that uses Version A\'s thumbnail asks nothing of its own');
+  const smm = await page.evaluate(async () => {
+    const DSEL = 'select=id,client_slug,team,kind,title,status,status_at,assignee_id,due_date,origin,card_id,linear_issue_uuid&order=id.asc';
+    const out = await _tdyTrialV2Smm(await _tdyRest('production_deliverables_browser_v1', DSEL + '&status=in.(smm_approval)'), ['fixtureclient'], DSEL);
+    const host = document.createElement('div');
+    host.innerHTML = out.filter(r => r.status === 'smm_approval').map(r => _tdySmmRow({ kind: 'del', r, at: '' }, { names: { fixtureclient: 'Fixture client' } })).join('');
+    return Object.fromEntries([...host.querySelectorAll('.tdy-rw')].map(n => [n.getAttribute('data-k').slice(2), n.querySelector('.tdy-cn').firstChild.textContent.trim()]));
+  });
+  ok(smm['smm-one'] === 'Fixture client · Version C' && smm['smm-all'] === 'Fixture client · 3 versions' && smm['smm-single'] === 'Fixture client',
+    `SMM: the row says which versions wait, and nothing more on a card with one (${JSON.stringify(smm)})`);
+  ok('smm-closed' in smm, 'SMM: a trial that ended without a winner is an ordinary card again: its sub-issue at SMM approval is listed');
+  await context.close();
+}
 
 (async () => {
   const server = await serveStatic();
@@ -138,6 +243,7 @@ const CORS = { 'access-control-allow-origin': '*' };
       ok(order, `${width}: SMM: the trial switch is read after the flags are in (a cold load reads them, Codex on #2651)`);
       await context.close();
     }
+    await ownLists(browser, server);
   } catch (e) { failures.push('threw: ' + (e && e.stack || e)); console.error(e); }
   finally { await browser.close(); server.close(); }
   console.log(`trial-reels-today-browser: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ''));

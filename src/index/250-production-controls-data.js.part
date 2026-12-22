@@ -33,6 +33,7 @@ import {
   _prodRunPickerWrite
 } from './230-production-create-comments.js';
 import { _prodInvalidateBatchDescriptionReads, _prodPlacePop } from './240-production-description.js';
+import { svTrialProdMenuNote } from './245-production-trial-versions.js';
 import {
   _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender,
   _prodRowSetComplete, _prodScrollDetailToTop, _prodStartOperationalRefresh
@@ -233,6 +234,7 @@ import {
                 return {
                     hd: 'Change status...',
                     search: true,
+                    notice: svTrialProdMenuNote(targets),
                     items: statusOrder.map((k, n) => {
                       const blindNote = _prodStatusCardBlindNote(k, targets);
                       return {

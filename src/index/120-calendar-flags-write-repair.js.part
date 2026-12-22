@@ -29,7 +29,7 @@ import { _sxrCommentsFor, _sxrMsgAudience, _sxrStringifyComments } from './280-s
 import { _sxrKasperRenderQueue } from './290-samples-writes-review.js';
 import { _kasperPaintReview } from './305-core-kasper-shared.js';
 import { _calCrqKeeps } from './185-client-review-queue.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calRuntimeFlagSlug(member) {
         if (typeof member !== 'string') return null;
         let slug;
@@ -2879,7 +2879,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // The client review page's polish (review_client_polish) says a refusal on the part itself, in plain words,
         // with the words kept and Try again: no staff-worded dialog on top of it. The diagnostics above still record it.
         let reviewPolish = false;
-        try { reviewPolish = _isClientLink && !offline && calState && calState.view === 'review' && svRsCalOn() && svRsClientPolishOn(calState.client); } catch (e) { reviewPolish = false; }
+        try { reviewPolish = _isClientLink && !offline && calState && svRsStageOn(context && context.card) && svRsClientPolishOn(calState.client); } catch (e) { reviewPolish = false; }
         if (reviewPolish) return;
         if (_isClientLink && typeof document !== 'undefined' && document.documentElement.classList.contains('sv-rs-client')
             && (code === 'authority_unavailable' || /load failed|failed to fetch|network|offline|aborted|internet/i.test(code))) {

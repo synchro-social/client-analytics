@@ -240,8 +240,8 @@ async function run(browser, origin, width) {
       await cards.first().click();
       await measure(page, view + '-post-' + width);
       await shot(page, view + '-post-' + width);
-      // The box's footer opens with Scrap clip on a client link (OPEN_REPAIRS 840), so the box closes from its X.
-      ok(!before === await page.locator('.cal-preview-foot .cal-preview-scrap').isVisible(), view + ': the box must offer Scrap clip');
+      // The box holds the Sheet's card, with its Scrap clip (OPEN_REPAIRS 840).
+      ok(!before === await page.locator('#calPreview .cal-card-scrap').isVisible(), view + ': the box must offer Scrap clip');
       await page.locator('.cal-preview-close').click();
       // An empty Today uses the native compact day row. Check it explicitly;
       // the host's timezone must not decide whether this regression is tested.

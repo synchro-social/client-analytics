@@ -14,7 +14,7 @@ import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsOneOn, svRsStageOn, svRsClientPolishOn } from './188-review-stage-switch.js';
 import {
   _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
   _noteOutboxGet, _noteOutboxSend
@@ -141,7 +141,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _crqSending() {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             _crqSay('Waiting for your connection to come back. Nothing is lost: it sends on its own.', false);
-        } else if (!(typeof svRsCalOn === 'function' && svRsCalOn())) _crqSay('Sending...', false);
+        } else if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSay('Sending...', false);
         // The review page shows a send on the part itself: only our own offline line comes down.
         else if (_crqRun.toast) { _crqRun.toast = false; try { hideToast(); } catch (e) {} }
     }
@@ -284,7 +284,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
         _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
-        if (!(typeof svRsCalOn === 'function' && svRsCalOn())) _crqSending();
+        if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
         return entry;
     }
 
@@ -312,7 +312,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!_crqMine().length) _crqRun.attempt = 0;
         if (!entry) { _crqQuiet(); return false; }
         // The new review page confirms on the part itself ("Saved" on its step); a toast there covered Finish on a phone.
-        if (typeof svRsCalOn === 'function' && svRsCalOn()) { _crqQuiet(); return true; }
+        if (typeof svRsStageOn === 'function' && svRsStageOn()) { _crqQuiet(); return true; }
         _crqSay(entry.kind === 'request' ? 'Changes sent' : 'Approved', true);
         return true;
     }
@@ -366,10 +366,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (typeof svRsCalOn === 'function' && svRsCalOn() && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
+        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
-            _crqTell('Your ' + _crqWhat(entry) + ' was not saved', words.whole ? words.text
+            // The window from Month shows another post by now: the message says which one it is about.
+            const other = typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid) && (calState.posts || []).find(p => p.id === pid);
+            _crqTell('Your ' + _crqWhat(entry) + (other && other.name ? ' for "' + other.name + '"' : '') + ' was not saved', words.whole ? words.text
                 : 'SyncView refused it, so nothing was saved: ' + words.text
                 + ' Please try again, or tell your team if it keeps happening.');
         }

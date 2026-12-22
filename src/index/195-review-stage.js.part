@@ -1,20 +1,20 @@
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { showConfirm, showNotify, showToast, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
-import { _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
+import { _calClientPartLocked, _calClientThumbLocked, _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { wlShortName } from './070-core-client-names.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
-import { _calClientScrapOffered, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
+import { _calClientScrapOffered, _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
 import { svReactChipsHtml } from './197-note-reactions.js';
-import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
+import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameWarm } from './187-frame-viewer.js';
-import { svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
+import { svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiStackWhere } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
@@ -60,6 +60,9 @@ import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialsTabShown,
                  Samples use the _sxrKasper* twins of each. */
     /* The page's look: the approved mock-up's stylesheet, unchanged but for the owner's review (see the end). */
     // no-hardcoded-colors: allow-start (the approved mock-up's stylesheet, artifact-locked, dual-theme, scoped to this page's shadow root)
+    // The app's square corners: every stage from 861px up, and a client's at every width (RS_CSS_ONE).
+    const RS_CORNERS = `#rsApp :is(button:not(.sarr,.carr,.cp-morph),.tabs,.mpill,.badge,.qb,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag,.tochip,.flash,.stp,.sd,.chipp){border-radius:7px}
+#rsApp :is(.sarr,.carr){border-radius:0 7px 7px 0}`;
     const RS_CSS = `:host{
 --white:#ffffff; --bg:#f4f4f2; --border:#e4e4e0; --border-light:#ededea;
 --surface-raised:#ffffff; --surface-hover:#f8f8f6; --surface-subtle:#f3f3f1;
@@ -379,7 +382,7 @@ svg{display:block;flex-shrink:0}
 .card>.cscrap{position:absolute;right:14px;top:12px;z-index:3}
 .card>.cscrap[hidden]{display:none}
 .card.cs-on.sd-stack>.sdate{min-height:34px}
-.card.cs-on.sd-stack>.sdate[hidden]{display:flex}
+.card.cs-on.sd-stack>.sdate[hidden]{display:flex!important}
 .flash{position:absolute;right:14px;top:13px;z-index:4;transform:translateY(-4px);display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 8px;border-radius:99px;background:var(--flash-bg);color:var(--flash-fg);font-size:.76rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);white-space:nowrap}
 .flash.on{opacity:1;transform:none}
 .flash .tk{width:18px;height:18px;border-radius:50%;background:var(--tl-ok);color:var(--tl-ok-fg);display:inline-flex;align-items:center;justify-content:center}
@@ -846,7 +849,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .hdr-tools[hidden]{display:none!important}
 .hdr-tools+.hdr-r{margin-left:0}
 .app.bar{height:auto;min-height:0;padding-bottom:8px}
-.app.bar>.strip,.app.bar>.stage{display:none!important}
+.app.bar>.strip,.app.bar:not(.one)>.stage{display:none!important}
 @media (max-width:860px){
 .rs.client .hdr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:12px}
 .rs.client .hdr-who{grid-column:1;grid-row:1;min-height:38px;align-items:center;overflow:hidden}
@@ -1052,7 +1055,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.in-kasper .stage .sd-t h2{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .rs.in-kasper .sdate{max-width:100%;overflow:visible;flex-wrap:wrap}
 .sdate{position:static;height:auto;padding:0 4px}
-.card.cs-on>.sdate{min-height:34px}.card.cs-on>.sdate[hidden]{display:flex}.card>.cscrap{top:5px;right:10px}
+.card.cs-on>.sdate{min-height:34px}.card.cs-on>.sdate[hidden]{display:flex!important}.card>.cscrap{top:5px;right:10px}
 .stepper{overflow-x:auto;justify-content:flex-start}
 .stepper .stp{flex-shrink:0;min-height:44px}
 .rs button,.rs a,.rs summary{min-height:44px!important;min-width:44px!important}
@@ -1092,8 +1095,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 /* Match the Calendar status controls across both stage layouts and the client link. Keep
    the split-button seam, the small status dots and the temporary saving animation. */
 @media (min-width:861px){
-#rsApp :is(button:not(.sarr,.carr,.cp-morph),.tabs,.mpill,.badge,.qb,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag,.tochip,.flash,.stp,.sd,.chipp){border-radius:7px}
-#rsApp :is(.sarr,.carr){border-radius:0 7px 7px 0}
+${RS_CORNERS}
 }
 /* When the four step controls wrap, keep Request and Approve beside each other. */
 @media (min-width:861px) and (max-width:1023px){
@@ -1109,6 +1111,28 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 @keyframes sv-spin-pulse{from{opacity:.3}to{opacity:.9}}
 @media (prefers-reduced-motion:reduce){.sv-spin{animation:sv-spin-pulse 1s ease-in-out infinite alternate;border-right-color:currentColor}}
 `;
+    /* One post in a window over Month, Week or Trials (_rsOneSync): the stage above, unchanged, in a box with the bar of
+       the team's window (020 .cal-preview-bar) on top. */
+    const RS_CSS_ONE = `
+.one-back,.one-bar,.one-lock{display:none}
+.app.one>.one-back{display:block;position:fixed;inset:0;z-index:250;background:var(--sv-bg-rgba-0-0-0-0_35)}
+.app.one>.stage{position:fixed;inset:0;margin:auto;z-index:251;width:min(1180px,94vw);height:min(820px,92vh);box-sizing:border-box;padding:0 16px 16px;grid-template-rows:auto auto minmax(0,1fr);background:var(--bg);border-radius:14px;box-shadow:0 20px 60px var(--sv-shadow-rgba-0-0-0-0_2);overflow:hidden}
+.app.one>.stage>.one-bar{display:flex;grid-column:1/-1;grid-row:1;margin:0 -16px;padding:10px 12px;align-items:center;gap:6px;background:var(--surface-raised);border-bottom:1px solid var(--border)}
+.app.one>.stage>.side{grid-row:2}
+.app.one>.stage>.theatre{grid-row:3}
+.app.one>.stage>.chat{grid-row:2/4}
+.one-bar .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dec.none{display:none}
+.view.k-lock .one-lock{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:300px;margin:auto;padding:24px;text-align:center;color:var(--text-secondary);font-size:.86rem}
+.one-lock b{font-size:1rem;color:var(--text-primary)}
+.one-lock .ic{width:44px;height:44px;margin-bottom:6px;display:grid;place-items:center;border-radius:12px;background:var(--fill);color:var(--text-secondary)}
+.one-lock .ic svg{width:22px;height:22px}
+@media (max-width:860px){
+${RS_CORNERS}
+.app.one>.stage{width:100vw;height:100dvh;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px calc(16px + env(safe-area-inset-bottom,0px))}
+.app.one>.stage>.one-bar{position:sticky;top:0;z-index:5;flex:none;margin:0 -12px}
+.app.one>.stage>:is(.side,.theatre,.chat){flex:none}
+}`;
     /* Kasper's second layout (session Easel, 2026-10-20): added to the page's styles only when that layout is on, so the
        old layout's stylesheet is untouched. Tokens only, no colours of its own. */
     const RS_CSS_L2 = `
@@ -1453,7 +1477,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     svTrialReviewOnChange(() => { if (R.root && R.S && R.host && !R.host.hidden) _rsRender(); });
     // A carousel's first image was read (191): the thumbnail part draws it.
     window.addEventListener('sv-carousel-preview', () => {
-        if (R.root && R.S && R.host && !R.host.hidden && !R.bar) _rsRender();
+        if (R.root && R.S && R.host && !R.host.hidden && (!R.bar || R.S.one)) _rsRender();
     });
     // Kasper's second layout needs room for the list, three parts and the conversation (below this: today's page).
     const RS_L2_MIN = 1360;
@@ -1603,7 +1627,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Kasper's waiting changes from an earlier visit (polish, round 3) come back into their post's box, once.
         if (R.mode === 'kasper' && R.cp && S && !S.cpQLoaded && all.length) { S.cpQLoaded = true; _rsCpQRestore(); }
         if (R.mode !== 'client' || !S || calState.loading || !all.length) return;
-        const live = new Set(all.map(x => x.id));
+        const live = new Set([...all.map(x => x.id), ...S.oneSeen]);
         if (!S.draftsLoaded) {
             S.draftsLoaded = true;
             const stored = _rsStoreRead();
@@ -1974,7 +1998,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         } catch (x) {}
     });
     function _rsFreshState() {
-        return { curId: null, step: '', note: _rsBlankNote(), editing: '', editText: '', fold: false, saved: null,
+        return { curId: null, one: '', oneBack: null, oneSeen: new Set(), step: '', note: _rsBlankNote(), editing: '', editText: '', fold: false, saved: null,
             menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
     }
 
@@ -2133,7 +2157,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const comps = _rsCompsOf(post, mode, item);
         const parts = [];
         comps.forEach(comp => {
-            const ps = _rsPartState(post, comp, mode, item);
+            const ps = _rsPartState(post, comp, mode, item) || _rsOneTeamPart(post, comp);
             if (ps) parts.push(Object.assign({ key: comp }, ps));
         });
         const yt = (() => { try { return _calIsYouTubeCard(post); } catch (e) { return false; } })();
@@ -2150,10 +2174,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             thumb = svCarouselImageUrl(tinfo.carousel.fileId, 1000);
             try { const look = svCarouselLook(post); if (look && look.state === 'ok' && look.folderUrl) car = { look, thumb }; } catch (e) { car = null; }
         }
+        const nopic = _rsOneNoPic(post);
+        if (nopic) { thumb = ''; tinfo = null; car = null; }
         const thread = _rsThread(post, comps, mode, item);
         return {
             id: post.id, post, item: item || null, title: post.name || 'Untitled', date: _rsDate(post.scheduled_date),
-            land: yt, thumb, car, tframe: !thumb && tinfo && tinfo.frame ? tinfo.frame : '', parts,
+            land: yt, thumb, nopic, car, tframe: !thumb && tinfo && tinfo.frame ? tinfo.frame : '', parts,
             caption: String(post.caption || ''), ytitle: _calYtTitleOf(post),
             client: item ? (item.client || post.client || '') : (post.client || ''),
             sample: !!(item && item._sxr), sec: item ? item._rsSec : '',
@@ -2185,6 +2211,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const mode = R.mode, S = R.S;
         const list = (calState.posts || []).filter(p => {
             if (!p || !p.id) return false;
+            if (p.id === S.one) return true;   // opened by itself from Month, Week or Trials
             if (S.finished.has(p.id)) return false;
             // The post on stage stays until the person moves on, even when it was answered elsewhere (another
             // tab, or the team) meanwhile: a background refresh never swaps it for another post (session Curtain Ten).
@@ -2276,12 +2303,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const all = _rsAll();
         let m = all.find(x => x.id === R.S.curId);
         // A client's "N versions" tag on Sheet or Month opens that card (194).
-        const want = R.mode === 'client' && svTrialReviewWanted(false);
+        const want = R.mode === 'client' && !R.S.one && svTrialReviewWanted(false);
         if (want) {
             const w = all.find(x => x.id === want);
             if (w) { svTrialReviewWanted(true); if (w !== m) { m = w; R.S.curId = w.id; R.S.step = _rsFirstStep(w); } }
         }
         _rsDraftsSettle(all);
+        if (!m && R.S.one) return null;   // taken back meanwhile: the window closes (190 _calPreviewSync), no other post opens
         if (!m) {
             const q = _rsQueue(), had = R.S.curId;   // had: a post was on stage (not the recap, not a first draw)
             m = q[0] || null;
@@ -2316,7 +2344,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
         return m;
     }
-    function _rsFirstStep(m) { const w = _rsWaiting(m); return (w[0] || m.parts[0] || { key: '' }).key; }
+    function _rsFirstStep(m) { const w = _rsWaiting(m); return (w[0] || m.parts.find(x => x.st !== 'team') || m.parts[0] || { key: '' }).key; }
     function _rsNextOpen(m, from) {
         const a = m.parts, i = a.map(x => x.key).indexOf(from);
         for (let j = 1; j <= a.length; j++) { const x = a[(i + j) % a.length]; if (x.st === 'wait') return x.key; }
@@ -2339,7 +2367,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             }
             return 'This was answered in another window, so it has left your list. Nothing more to do here.';
         }
-        if (!x) return '';
+        if (!x || x.st === 'team') return '';
         const key = m.id + '|' + x.key;
         if (x.st === 'wait') { delete S.told[key]; return ''; }
         if (S.told[key]) return S.told[key];
@@ -2381,7 +2409,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return '<div class="rs' + (R.mode === 'kasper' ? ' in-kasper' : R.mode === 'client' ? ' client' : ' smm') + (R.cp ? ' cp' : '') + '"><div class="app" id="rsApp">' + _rsHeaderHtml()
             + '<nav class="strip" id="strip" aria-label="Posts waiting for review"><div class="sk-head" id="skHead"></div><div class="sk-list" id="skList"></div>'
             + (R.mode === 'kasper' ? '<div class="qp" id="qPanel" role="dialog" aria-label="Your review list" hidden></div>' : '') + '</nav>'
+            + (R.mode === 'client' ? '<div class="one-back" id="oneBack"></div>' : '')
             + '<main class="stage" id="stage">'
+            + (R.mode === 'client' ? '<div class="one-bar" id="oneBar"></div>' : '')
             + '<aside class="side" id="side" aria-label="This post"></aside>'
             + '<section class="theatre" id="theatre" aria-label="Review this post"><div class="card">'
             + '<div class="sdate" id="sdate"></div>'
@@ -2392,6 +2422,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             + '<div class="player rs-novid" id="novid"><img class="poster" id="poster" alt=""><div class="vignette"></div><span class="mpill" style="--pc:var(--pd-video)"><i></i>Video</span><div class="nv" id="novidMsg"></div></div>'
             + '<div class="bigthumb" id="bigthumb"><span class="si-art" aria-hidden="true">' + RI.picture + '</span><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
             + '<div class="tcard" id="tcard"></div>'
+            + '<div class="one-lock" id="oneLock"></div>'
             + '</div></div>'
             + '<div class="drow" id="drow"></div>'
             + '</div></section>'
@@ -2409,7 +2440,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             for (const r of rules) {
                 // Converting thousands of unrelated page rules to text
                 // blocks the first click on Review. Check selectors first.
-                if (r.type === 1) { if (/\.fv-/.test(r.selectorText || '') && !/cal-notes|cal-comments|cal-cm-|cal-review|cal-card|kcard/.test(r.selectorText || '')) out.push(fix(r.cssText)); }
+                if (r.type === 1) { if (/\.fv-|\.cal-preview-(?:bar|btn|day)/.test(r.selectorText || '') && !/cal-notes|cal-comments|cal-cm-|cal-review|cal-card|kcard/.test(r.selectorText || '')) out.push(fix(r.cssText)); }
                 else if (r.type === 7) { if (/^fv/i.test(r.name || '')) out.push(r.cssText); }
                 else if (r.cssRules) {
                     const inner = [];
@@ -2464,7 +2495,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (R.shellL2 !== undefined && R.shellL2 !== l2) _rsStageOff();
             if (l2) R.S.qOpen = false;
             R.shellL2 = l2; R.shellCp = R.cp;
-            R.root.innerHTML = '<style>' + RS_CSS + RS_CSS_TOKENS + (l2 ? RS_CSS_L2 : '') + (R.cp ? RS_CSS_CP : '') + TRV_CSS + '</style><style id="rsFvCss">' + _rsPlayerCss() + '</style>' + _rsShellHtml();
+            R.root.innerHTML = '<style>' + RS_CSS + RS_CSS_TOKENS + (l2 ? RS_CSS_L2 : '') + (R.cp ? RS_CSS_CP : '') + (mode === 'client' ? RS_CSS_ONE : '') + TRV_CSS + '</style><style id="rsFvCss">' + _rsPlayerCss() + '</style>' + _rsShellHtml();
             _rsQ('rsApp').setAttribute('data-mode', mode);
             _rsWire();
         }
@@ -2518,6 +2549,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (!R.edgeRaf) R.edgeRaf = requestAnimationFrame(() => { R.edgeRaf = 0; _rsStripEdge(); });
         }).observe(sl);
         R.root.addEventListener('keydown', _rsKeys);
+        const back = _rsQ('oneBack');
+        if (back) back.addEventListener('click', () => window.closeCalPreview());
         // Thumbzoom (192): the thumbnail picture (a trial version's own, a carousel's first image) opens full screen.
         const zoom = (e) => {
             const img = e.target && e.target.closest ? e.target.closest('#bigthumbImg') : null;
@@ -2583,12 +2616,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                (client gauntlet 2). */
             document.addEventListener('keydown', (e) => {
                 if (R.mode !== 'client' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-                if (!R.host || !R.host.isConnected || R.host.hidden || !R.host.offsetParent || R.skel || R.bar || !R.S) return;
+                if (!R.host || !R.host.isConnected || R.host.hidden || !R.host.offsetParent || R.skel || !R.S || (R.bar && !R.S.one)) return;
                 if (e.composedPath().includes(R.host)) return;   // inside the page: its own handler has it
                 const t = e.target, tag = ((t && t.tagName) || '').toLowerCase();
                 if (tag === 'textarea' || tag === 'input' || tag === 'select' || (t && t.isContentEditable) || document.fullscreenElement) return;
                 if (document.querySelector('#calCommentsOverlay.open, #confirmOverlay.active') || R.root.querySelector('.help-ovl')) return;
                 _rsKeys(e);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !R.S || !R.S.one) return;
+                if (document.fullscreenElement || document.querySelector('#confirmOverlay.active')) return;
+                e.preventDefault();
+                window.closeCalPreview();
             });
             R.mo = new MutationObserver(_rsSyncTheme);
             R.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -2744,9 +2783,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsReportIssuesSoon();
         if (R.skel) { _rsHeader(); _rsSkeleton(); return; }   // the client page's Review while its cards load
         _rsSkeletonOff();
-        if (R.bar) { _rsHeader(); return; }   // Sheet, Month or Week under the client link's header: no stage
+        if (R.bar && !R.S.one) { _rsHeader(); return; }   // Sheet, Month or Week under the client link's header: no stage
         if (!(opts && opts.force) && _rsTyping()) {
-            R.pending = true; _rsHeader(); _rsStrip(); if (R.cp) _rsCpTypingPaint();
+            R.pending = true; _rsHeader(); if (!R.S.one) _rsStrip(); if (R.cp) _rsCpTypingPaint();
             // A trial card's version bar still follows while a box is typed in: it holds no input of its own.
             const tm = _rsCur();
             if (tm && tm.trial && !R.l2 && _rsKind(R.S.step) === 'video') _rsTrialBar(tm, _rsQ('view'));
@@ -2758,7 +2797,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const m = _rsCur();
         _rsEmptyMemory(!m);
         _rsHeader();
-        _rsStrip();
+        if (R.S.one) { if (!m) return; _rsOneBar(m); } else _rsStrip();
         const empty = !m;
         ['theatre', 'side', 'chat'].forEach(id => { _rsQ(id).hidden = empty; });
         _rsQ('recap').hidden = !empty;
@@ -3152,8 +3191,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
-        _rsCalm(d, m.date ? RI.cal + _re(m.date) : '', m);
-        d.hidden = !m.date;
+        const date = R.S.one ? '' : m.date;   // the window's bar shows the day
+        _rsCalm(d, date ? RI.cal + _re(date) : '', m);
+        d.hidden = !date;
         _rsClientScrap(m);
     }
     function _rsWriting(x) { return R.S.note.part === x.key; }
@@ -3162,11 +3202,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S;
         const stepHtml = m.parts.map((x, i) => {
             const on = x.key === S.step;
-            const mark = x.st === 'ok' && !_rsWriting(x) ? RI.check : (x.st === 'chg' || x.st === 'tweak') && !_rsWriting(x) ? RI.back : _rsWriting(x) ? '' : (i + 1);
+            const mark = x.st === 'ok' && !_rsWriting(x) ? RI.check : (x.st === 'chg' || x.st === 'tweak') && !_rsWriting(x) ? RI.back : _rsWriting(x) ? '' : x.st === 'team' ? RI.clock : (i + 1);
             const prev = i ? m.parts[i - 1] : null;
             const sv = S.saved && S.saved.key === x.key && S.saved.pid === m.id && Date.now() - S.saved.t < 2600
                 ? '<span class="svd' + (x.st === 'chg' ? ' chg' : '') + '" style="animation-delay:-' + (Date.now() - S.saved.t) + 'ms">' + (x.st === 'chg' ? 'Sent' : 'Saved') + '</span>' : '';
-            const label = x.st === 'ok' ? 'approved' : (x.st === 'chg' || x.st === 'tweak') ? 'change asked' : 'waiting for an answer';
+            const label = x.st === 'ok' ? 'approved' : (x.st === 'chg' || x.st === 'tweak') ? 'change asked' : x.st === 'team' ? 'in production' : 'waiting for an answer';
             return (i ? '<li class="ln' + (prev.st === 'ok' ? ' ok' : '') + '" aria-hidden="true"></li>' : '')
                 + '<li><button class="stp' + (on ? ' on' : '') + _rsStCls(x) + '" type="button" data-step="' + x.key + '" style="' + _rsPv(x.key) + '" aria-current="' + (on ? 'step' : 'false') + '" data-tip="' + RS_PART[x.key] + ', ' + label + '"><span class="sd">' + mark + '</span>' + RS_PART[x.key] + sv + '</button></li>';
         }).join('');
@@ -3206,7 +3246,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (_rsStageFor) { _rsStageFor = ''; try { const h = _rsQ('fvHost'); if (h && h.firstElementChild) svFrameStageUnmount(); } catch (e) {} }
     }
     function _rsMedia(m) {
-        const S = R.S, k = _rsKind(S.step), v = _rsQ('view');
+        const S = R.S, locked = _rsOneLock(m), k = locked ? 'lock' : _rsKind(S.step), v = _rsQ('view');
         v.className = 'view k-' + k;
         const host = _rsQ('fvHost');
         if (k === 'video') {
@@ -3225,7 +3265,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        Today's model for every other card. */
     function _rsShown(m) {
         const vw = m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
-        return vw ? Object.assign({}, m, { thumb: vw.thumb || m.thumb, caption: vw.caption, tframe: vw.thumb ? '' : m.tframe, _vw: vw }) : m;
+        return vw ? Object.assign({}, m, { thumb: m.nopic ? '' : vw.thumb || m.thumb, caption: vw.caption, tframe: vw.thumb ? '' : m.tframe, _vw: vw }) : m;
     }
     function _rsMediaVideo(m, v, host) {
         v.classList.remove('novid');
@@ -3452,7 +3492,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsEditText(m, k) { return k === 'title' ? m.ytitle : _rsShown(m).caption; }
     function _rsCard(m) {
         const S = R.S, k = S.step, tc = _rsQ('tcard');
-        if (_rsKind(k) !== 'text') { tc.innerHTML = ''; return; }
+        if (_rsKind(k) !== 'text' || _rsOneLock(m)) { tc.innerHTML = ''; return; }
         const x = m.parts.find(p => p.key === k);
         // A step this post no longer has (its parts were read again since the step was picked): nothing to draw here.
         if (!x) { tc.innerHTML = ''; return; }
@@ -3791,8 +3831,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsActiveD(m, x) {
         const S = R.S, n = _rsLname(x.key);
         let d;
+        if (x.st === 'team') return { d: '', dc: ' none', saving: false };   // the stage itself says it is in production
         const saving = _rsSaving(m, x.key) || !!(S.okWaits && S.okWaits[m.id + '|' + x.key]);
-        const ck = m.id + '|' + x.key;
+        const ck = m.id + '|' + x.key, out = S.one ? _calNormStatus(m.post[x.key + '_status']) : '';
         if (R.cp && !saving && x.st === 'ok' && S.pressed[ck] === 'ok' && !_rsError(m, x.key)) _rsCpLanded(ck);
         const cpOk = R.cp && S.cpOk[ck] && x.st === 'ok' && Date.now() - S.cpOk[ck] < RS_CP_CHECK_MS ? S.cpOk[ck] : 0;
         if (S.editing === x.key) d = '<span class="dst busy">' + RI.pen + 'Editing the ' + n + '</span>';
@@ -3808,6 +3849,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // "Approved" over a version the client said "Not this one" to).
         else if ((x.st === 'chg' || x.st === 'ok') && x.key === 'video' && svTrialReviewChangeHtml(m, R.mode, x.st)) d = svTrialReviewChangeHtml(m, R.mode, x.st);
         else if (x.st === 'ok' && R.mode === 'smm') d = '<span class="dst ok"><span class="ck' + (x.route === 'client' ? ' tocl' : '') + '">' + (x.route === 'client' ? RI.skip : RI.check) + '</span>Approved to ' + (x.route === 'client' ? 'client' : 'Kasper') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
+        // Opened from Month, Week or Trials a post can be past its approval: it says so, and a posted one cannot be taken back.
+        else if (x.st === 'ok' && S.one && /^(Scheduled|Posted)$/.test(out)) d = '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + out + '</span>' + (out === 'Posted' ? '' : '<button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>');
         else if (x.st === 'ok') d = '<span class="dst ok"><span class="ck">' + (x.dec === 'aat' ? RI.aat : RI.check) + '</span>' + (x.dec === 'aat' ? 'Approved after tweaks' : 'Approved') + (x.when ? ' <span class="when">' + _re(_rsWhen(x.when)) + '</span>' : '') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
         else if (x.st === 'chg' && x.frame) d = '<span class="dst chg"><span class="ck chg">' + RI.frame + '</span>Tweaks are on Frame</span>' + (m.post.asset_url ? '<a class="rlink" href="' + _re(m.post.asset_url) + '" target="_blank" rel="noopener noreferrer">' + RI.ext + 'Your notes in Frame.io</a>' : '');
         else if (x.st === 'chg') {
@@ -4286,7 +4329,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         d = ad.d;
         if (!_rsCalm(el, note + '<div class="dwrap">' + (d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '" id="dec">' + d + '</div>') + '</div>'
             + _rsSaveIssues(m, x.key)
-            + '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>', m)) return;
+            + (S.one ? svTrialReviewAllHtml(m, R.mode) : '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>'), m)) return;
         _rsBindDecide(m, el);
         _rsBindFinish(m, el);
         if (d === null) _rsBindComposer(el);
@@ -4303,7 +4346,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (navigator.onLine === false && (chg || (S.chgQ[key] || []).length)) return '<span class="cp-st" role="status" data-net>Waiting for your connection. It sends by itself.</span>';
         return n ? _rsCpSentHtml(n) : '';
     }
-    const _rsCpSentHtml = n => '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">Add another change, or finish reviewing.</span>';
+    const _rsCpSentHtml = n => '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">' + (R.S.one ? 'You can add another change.' : 'Add another change, or finish reviewing.') + '</span>';
     /* The client's message box on a touch screen (session Linkpolish, the owner's yes on 2026-10-31): a phone keyboard's
        Enter key is the client's only way to start a new line, so there it makes one, and only the Send button sends; the
        "Enter sends" hint is not drawn. A screen with a mouse or a trackpad keeps Enter = send. Client link only: staff
@@ -4523,7 +4566,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // A client may have one more thing to say about a part they asked a change on. Without that part in the list, the
         // words went to another one: to the only part left at once, with no question asked.
         const more = q => R.mode === 'client' && q.st === 'chg' && !m.trial;
-        const opts = active ? m.parts.filter(q => more(q) || (q.st !== 'chg' && q.st !== 'tweak' && !(R.mode === 'client' && q.st === 'ok'))) : [];
+        const opts = active ? m.parts.filter(q => q.st !== 'team' && (more(q) || (q.st !== 'chg' && q.st !== 'tweak' && !(R.mode === 'client' && q.st === 'ok')))) : [];
         const foot = chg
             ? '<div class="cmp-foot">' + (seg || (_rsTouchNewline() ? '' : '<span class="esc">Enter sends</span>')) + '<div class="btns"><button class="btn-quiet" type="button" id="cmpCancel">Cancel</button><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + '>' + (nt.aat ? RI.aat : RI.back) + sendLabel + '</button></div></div>'
             : (opts.length ? '<div class="sugg"><div class="sgl"><span>Is this a change?</span><button class="justnote" type="button" id="noteBtn">Just a note ' + RI.send + '</button></div><div class="sgp">' + opts.map(q => '<button class="sg" type="button" data-sg="' + q.key + '">' + _rsDot(q.key) + RS_PART[q.key] + (q.st === 'ok' ? '<span class="sga">, approved</span>' : '') + '</button>').join('') + '</div></div>' : '')
@@ -5864,15 +5907,16 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!m) return;
         // Stop after the in-flight write even if the reviewer comes straight back.
         R.S.batch = null;
-        _rsSwap(() => {
-            _rsStashDraft();
-            Object.assign(R.S, { curId: id, choice: null, batch: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
-            R.S.step = _rsFirstStep(m);
-            _rsRestoreDraft(m);
-        });
+        _rsSwap(() => { _rsStashDraft(); _rsPutOn(m); });
+    }
+    function _rsPutOn(m) {
+        Object.assign(R.S, { curId: m ? m.id : null, choice: null, batch: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
+        R.S.step = m ? _rsFirstStep(m) : '';
+        _rsRestoreDraft(m);
     }
     // Leave a post answered elsewhere without saving anything: the next post in the list, or the recap.
     function _rsMoveOn(m) {
+        if (R.S.one) { window.closeCalPreview(); return; }
         const q = _rsQueue().filter(x => x.id !== m.id);
         const nxt = q[0] || null;
         const go = () => { _rsStashDraft(); R.S.curId = nxt ? nxt.id : null; R.S.step = nxt ? _rsFirstStep(nxt) : ''; R.S.note = _rsBlankNote(); R.S.editing = ''; R.S.keepK = null; R.S.moved = null; _rsRestoreDraft(nxt); };
@@ -5954,6 +5998,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const tag = (e.target && e.target.tagName || '').toLowerCase();
         if (e.key === 'Escape') {
+            // In the one-post window Escape first closes what is open inside it; the window goes with the next press.
+            if (R.S.one && (R.S.menu || R.S.note.part || R.S.editing)) e.preventDefault();
             if (R.S.note.kit) { e.preventDefault(); _rsKitBack(); return; }
             if (R.S.qOpen) { _rsQueueClose(); const bb = _rsQ('qBtn'); if (bb) bb.focus({ preventScroll: true }); return; }
             if (R.S.menu) _rsCloseApprovalMenu();
@@ -6338,6 +6384,72 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsChatCalm(m);
         _rsChat(m);
     }
+    /* ---------- one post, from Month, Week or Trials ----------
+       A client's click on a post there opens this same page as a window for that one post (Sidney, 22 Dec 2026:
+       "the same review menu they have, but that appears just for one single thing"). Same parts, buttons, conversation
+       and saves; only the strip and Finish reviewing are left out, as there is no list to work through. 190 owns which
+       post is open (calState.previewId); S.one is that post here. */
+    /* The Review tab lists only parts that are the client's to answer. A post opened by itself also shows the parts the
+       team still works on, as such. A slot with no work behind it stays out: it reads N/A on the Sheet. */
+    function _rsOneTeamPart(post, comp) {
+        if (!R.S || post.id !== R.S.one || comp === 'title' || !_calCompLinked(post, comp)) return null;
+        return _calNormStatus(post[comp + '_status'] || '') === 'N/A' ? null : { st: 'team' };
+    }
+    // The picture the Sheet and Month blur (170), on the video and the YouTube title too; a picture this client just answered stays.
+    function _rsOneNoPic(post) {
+        const S = R.S, from = String(post.thumbnail_url || '').trim() ? 'graphic' : 'video';
+        return !!S && post.id === S.one && _calClientThumbLocked(post) && !S.acted.has(post.id + '|' + from);
+    }
+    // The part on stage, when the client may not see it yet: the Sheet's own rule (170), but never right after this client's own
+    // answer, and never a part that waits for it (a trial card's status can say Tweaks Needed while one version waits).
+    function _rsOneLock(m) {
+        const S = R.S, x = S.one === m.id && m.parts.find(p => p.key === S.step);
+        return x && x.st !== 'wait' && (x.st === 'team' || (!S.acted.has(m.id + '|' + x.key) && _calClientPartLocked(m.post, x.key))) ? x : null;
+    }
+    function _rsOneBar(m) {
+        const bar = _rsQ('oneBar'), at = R.root.activeElement, held = at && bar.contains(at) ? at.dataset.step || '' : null;
+        const first = !bar.firstChild;
+        if (_rsCalm(bar, _calPreviewBarHtml(m.post), m)) {
+            // Stay on the arrow, so the next press steps again. After the last post the other arrow takes over.
+            const to = first ? null : held ? bar.querySelector('[data-step="' + held + '"]:enabled') || bar.querySelector('[data-step]:enabled') : null;
+            if (first || held !== null) (to || bar.querySelector('.cal-preview-close')).focus({ preventScroll: true });
+        }
+        const x = _rsOneLock(m);
+        if (x) _rsPut(_rsQ('oneLock'), '<span class="ic" aria-hidden="true">' + (x.st === 'chg' ? RI.back : RI.clock) + '</span><b>' + (x.st === 'chg' ? 'Changes in progress' : 'In production') + '</b><span>'
+            + (x.st === 'chg' ? 'The new ' + _rsLname(x.key) + ' shows here when it is ready.' : 'Your team is working on the ' + _rsLname(x.key) + '. You can review it here when it is ready.') + '</span>');
+    }
+    // Opens the post `id` in the window, steps to another, or closes it (''). Answers whether anything changed.
+    function _rsOneSync(id) {
+        const S = R.S, was = S.one;
+        if (id !== was) {
+            _rsStashDraft();
+            _rsStageOff();
+            if (!was) S.oneBack = S.curId;
+            else {
+                // An answered post leaves the Review tab's list, as Finish reviewing would do there.
+                const m = _rsModelById(was);
+                if (m && _rsAnswered(m) && !m.parts.some(x => _rsSaving(m, x.key))) m.parts.forEach(x => { const k = was + '|' + x.key; S.acted.delete(k); delete S.seen[k]; });
+            }
+            S.one = id;
+            S.curId = null;   // the list keeps the post on stage, answered or not: here it is on its way out
+            if (id) S.oneSeen.add(id);
+            const all = _rsCalPosts();
+            _rsDraftsSettle(all);
+            _rsPutOn(all.find(x => x.id === (id || S.oneBack)) || null);
+        }
+        const app = _rsQ('rsApp'), stage = _rsQ('stage'), cal = document.getElementById('calView');
+        app.classList.toggle('one', !!id);
+        R.host.classList.toggle('one', !!id);
+        if (cal) cal.inert = !!id;
+        app.querySelector('.hdr').inert = !!id;
+        if (id) { stage.setAttribute('role', 'dialog'); stage.setAttribute('aria-modal', 'true'); stage.setAttribute('aria-labelledby', 'calPreviewTitle'); }
+        else {
+            ['role', 'aria-modal', 'aria-labelledby'].forEach(a => stage.removeAttribute(a));
+            _rsQ('oneBar').innerHTML = '';
+            if (was) _calPreviewTile(was)?.focus({ preventScroll: true });
+        }
+        return id !== was;
+    }
     /* ---------- the area's door ---------- */
     function _rsCalDraw() {
         const cv = document.getElementById('calView');
@@ -6350,10 +6462,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.skel = mode === 'client' && calState.view === 'review' && !!calState.loading && !calState.error;
         R.bar = mode === 'client' && !svRsCalOn() && !R.skel;
         _rsQ('rsApp').classList.toggle('bar', R.bar);
-        if (R.bar) _rsStageOff();
-        _rsRender();
+        const moved = mode === 'client' && _rsOneSync(svRsOneOn() ? calState.previewId : '');
+        if (R.bar && !R.S.one) _rsStageOff();
+        _rsRender({ force: moved });
     }
     function _rsCalHide() {
+        if (R.S && R.S.one) _rsOneSync('');
         if (R.host && (R.mode === 'client' || R.mode === 'smm')) { R.host.hidden = true; R.bar = false; _rsStageOff(); }
     }
     function _rsKasperDraw(parts) {
