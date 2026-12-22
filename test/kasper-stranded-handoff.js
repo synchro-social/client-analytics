@@ -70,7 +70,7 @@ function grabFunc(name) {
 
 /* The real cutter of the board (the rows it read, into queue, history, replies and stranded). Executing it is the point --
  * a paraphrase of a filter is not a test of the filter. */
-const cutter = grabFunc('_kasperCutRows') + '\n' + grabFunc('_kasperCutRow');
+const cutter = grabFunc('_kasperCutRows') + '\n' + grabFunc('_kasperCutRow') + '\n' + grabFunc('_kasperItemOf');
 /* The REAL media rule, not a stub: it is the thing this suite is about, and a
    stub would let the gate and the rule drift apart silently. */
 const realReviewable = grabFunc('_kasperCompReviewable');
@@ -410,6 +410,22 @@ ok(gate(MIXED_WITH_FILE).join() === 'video,caption',
   'and the moment the file lands the video IS undecided again, with no other change');
 ok(gate(Object.assign({}, MIXED_LINKED, { caption_status: 'Tweaks Needed' })).length === 0,
   'so deciding the caption empties the set entirely -- which is what lets Finish both run AND stick');
+/* A trial card on the part by part rules (Dec 2026): its versions say what waits on him, never the card's own words. */
+const trialGate = waits => new Function('waits', `
+  const _calComponentsFor = () => ['video', 'graphic', 'caption'];
+  const _calNormStatus = s => String(s || '').trim();
+  ${grabFunc('_calCompLinked')}
+  function svTrialV2Waits(post, comp, stage) { return stage === 'kasper' ? waits.includes(comp) : null; }
+  function svTrialWaitsWith() { return true; }
+  ${realReviewable}
+  ${grabFunc('_kasperUndecidedComps')}
+  return _kasperUndecidedComps;
+`)(waits);
+const TRIAL = { video_status: 'Tweaks Needed', graphic_status: 'Approved', caption_status: 'Approved', linear_issue_id: 'VID-1', graphic_linear_issue_id: 'GRA-1', asset_url: '' };
+ok(trialGate(['video'])(TRIAL).join() === 'video',
+  'a version that waits on him counts while the card reads Tweaks Needed for another one');
+ok(trialGate([])(Object.assign({}, TRIAL, { video_status: 'Kasper Approval', caption_status: 'Kasper Approval', asset_url: 'https://frame.io/x.mp4' })).length === 0,
+  'and once no version waits on him the card is decided, whatever its own status still says');
 ok(!/_kasperBlockingComps/.test(INDEX),
   'there is no second set left to drift from this one');
 ok(/const undecidedComps = _kasperUndecidedComps\(p\);/.test(INDEX),

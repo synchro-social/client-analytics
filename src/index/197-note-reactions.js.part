@@ -4,7 +4,7 @@ import { CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboar
 import { _writeUiGatewayError, _writeUiRecordFailure, _writeUiReportFailure } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { svRsCalOn, svRsCalSync } from './188-review-stage-switch.js';
+import { svRsCalSync, svRsStageOn } from './188-review-stage-switch.js';
 import { _calRedrawNotes } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { sxrState } from './270-samples-model.js';
@@ -177,7 +177,7 @@ import { svuActive, svuRefresh } from './327-core-unread-badges.js';
             if (surface === 'sxr') _sxrRedrawNotes(card);
             else {
                 _calRedrawNotes(card);
-                if (svRsCalOn()) svRsCalSync();
+                if (svRsStageOn()) svRsCalSync();
                 if (!_isClientLink) { if (svuActive()) svuRefresh(); else _msgPaint(); }
             }
         } catch (e) { try { console.warn('[SyncView] reactions', e); } catch (_) {} }

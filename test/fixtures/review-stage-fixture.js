@@ -111,7 +111,8 @@ async function open(browser, origin, opt) {
   /* OPEN_REPAIRS 674: a diagnostics report is sent with keepalive so it survives a closing page. In a test that let
      it OUTLIVE the test: a report sent just before ctx.close() went to the real write-diagnostics past this fixture's
      route (10 "person" reports from Firefox, 2 Nov). Under the fixture the report is a plain request, which this route
-     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. */
+     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. A client's answer on a
+     trial card is sent the same way, and is plain here too. */
   await ctx.addInitScript(() => {
     const orig = window.fetch;
     window.__svDiagKeepaliveDropped = 0;
@@ -120,6 +121,8 @@ async function open(browser, origin, opt) {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
         if (init && init.keepalive && /\/functions\/v1\/write-diagnostics(?:[?#]|$)/.test(String(url))) {
           init = Object.assign({}, init); delete init.keepalive; window.__svDiagKeepaliveDropped++;
+        } else if (init && init.keepalive && /\.supabase\.co\/functions\/v1\/trial-reels$/.test(String(url))) {
+          init = Object.assign({}, init); delete init.keepalive;
         }
       } catch (e) {}
       return orig.call(this, input, init);
@@ -331,9 +334,10 @@ async function open(browser, origin, opt) {
       // A slow card read (opt.postsDelay ms, or state.postsDelay set at run time).
       if (opt.postsDelay || state.postsDelay) await sleep(state.postsDelay || opt.postsDelay);
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
-      const one = String(sp.get('id') || '').replace(/^eq\./, '');
+      const one = String(sp.get('id') || '').replace(/^eq\./, ''), some = /^in\.\((.*)\)$/.exec(one);   // id=eq.x or id=in.("x","y")
+      const ids = !one ? null : some ? some[1].split(',').map(x => x.replace(/^"|"$/g, '')) : [one];
       const live = /status\.neq\.Archived/.test(String(sp.get('or') || ''));   // the calendar's own read leaves archived posts out
-      return json(state.cards.filter(c => (!slug || c.client === slug) && (!one || c.id === one) && !(live && c.status === 'Archived')));
+      return json(state.cards.filter(c => (!slug || c.client === slug) && (!ids || ids.includes(c.id)) && !(live && c.status === 'Archived')));
     }
     if (opt.phone && p === '/rest/v1/deliverables') {
       const id = String(sp.get('id') || '').replace(/^eq\./, '');

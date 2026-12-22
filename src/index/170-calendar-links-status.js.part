@@ -47,8 +47,8 @@ import {
   _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
+import { _calClientScrapOffered } from './197-client-scrap.js';
 import {
-  _calClientScrapOffered,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
   _calStringifyComments, _calUpdateCardStatusDisplay, _kasperCompReviewable
 } from './190-calendar-approval-comments.js';
@@ -329,8 +329,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        same nice menu pattern used by the rest of the app. The menu is
        portaled to <body> so the card's overflow:hidden can't clip it. */
     let _calOpenStatusMenu = null;
+    // Where the Sheet's card stands: on the Sheet, and in the window a post opens in from Month, Week or Trials (190).
+    const CAL_CARD_HOME = ':is(#calStrip, #calPreview)';
     function _calDesktopSheetMenu(trigger) {
-        return !!trigger?.closest('#calStrip, #calNotesShell') && matchMedia('(min-width: 1024px)').matches;
+        return !!trigger?.closest(CAL_CARD_HOME + ', #calNotesShell') && matchMedia('(min-width: 1024px)').matches;
     }
     function _calPrepareSheetMenu(menu, trigger) {
         if (!_calDesktopSheetMenu(trigger)) return false;
@@ -1108,7 +1110,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // While editing a desktop Sheet caption the browser can grow the
         // field between the same two limits. Shrinking it to zero first
         // costs two extra layouts per key and moves the inner scroll.
-        if (focused && !ta.readOnly && ta.matches('#calStrip .cal-fld-cap') && _calContentSizing()) {
+        if (focused && !ta.readOnly && ta.matches(CAL_CARD_HOME + ' .cal-fld-cap') && _calContentSizing()) {
             const min = _calCapCollapsedH(ta);
             const cap = _calCapOpenMaxH(ta);
             ta.style.fieldSizing = 'content';
@@ -1498,11 +1500,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // that filter on the next re-render — so it looks like the card you just
         // created vanished. Follow the post to its month so it stays in view.
         const monthBefore = calState.monthFilter;
-        _calRevealMonthForDate(el.value);
+        if (calState.view === 'organizer') _calRevealMonthForDate(el.value);
         // Under the date sort the new date changes where this card belongs in
         // the strip, so the strip has to be rebuilt for it to move. Skipped
         // when the reveal above already re-rendered (it changed the filter).
-        if (calState.monthFilter === monthBefore && _calIsAutoSortOn()) {
+        // In Month and Week the post always moves to its new day.
+        if (calState.monthFilter === monthBefore && (calState.view !== 'organizer' || _calIsAutoSortOn())) {
             _calRenderBody({ preserveScroll: true });
         }
     }
@@ -1651,11 +1654,26 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else discard.closest('[data-sv-draft-note]')?.remove();
         }, { capture: true, once: true });
     }, true);
+    // Saved from here, but not on the list. A post the client suggested on an earlier visit is not missing: the server never
+    // got it (175), so it still goes as new.
+    const _calLostItsCard = pid => !_calIsBlankId(pid) && !_calNewPostUnmade(pid) && !calState.posts.some(p => p.id === pid);
+    /* Archived by somebody else while its box is still on screen here (a refresh leaves the card in use alone), or by this
+       person while its words were being saved. Only a blank card may become a new one: saved as new, the archived post
+       came back with no name, date, video or picture (OPEN_REPAIRS 851). A post is gone only when its client's list, as
+       the server has it, lacks it: not while that list is being read, could not be read, or is an earlier visit's copy. */
+    function _calCardGone(pid, slug = calClientSlug(calState.client)) {
+        if (!_calLostItsCard(pid)) return false;
+        if (calState.loading || calState.error || calState.fromCache || calClientSlug(calState.client) !== slug) return false;
+        showToast('This post is no longer on the calendar.');
+        setTimeout(() => _calRenderBody({ preserveScroll: true }), 0);
+        return true;
+    }
     function _calOnFieldInput(el) {
         if (_calClientFieldEditBlocked(el)) return;
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (_calSeenText.has(el)) _calSeenText.set(el, val);
+        if (_calCardGone(pid)) return;
         if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
@@ -1857,6 +1875,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             notes: (previous && previous.notes || []).concat(note ? [note] : []),
             edits: Object.assign({}, previous && previous.edits, edits)
         };
+        // This client's own list is being read again: the edit goes out as soon as it is in, so there is nothing to say.
+        if (calClientSlug(calState.client) === key) return;
         _writeUiQueueDiagnostic('calendar', 'queued_edit_parked_off_client',
             { kind: 'card_save' }, { code: 'client_changed_during_save' });
         if (note) {
@@ -2194,21 +2214,24 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const hadKeys = Object.keys(edits).length;
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
-            /* The view moved to another client during that read. The card is no
-               longer in `calState.posts`, so carrying on would treat it as a new
-               row: a blank card pushed into the list now on screen and a blank
-               whole-card write sent over the real one. Put the bucket back
-               whole; the finally below parks it for its own client. */
-            if (calClientSlug(calState.client) !== _saveSlug) {
-                const held = Object.assign({}, edits, _calPendingEdits[realId] || {});
-                if (Object.keys(priorStatusForWrite).length) held._calPriorStatus = Object.assign({}, priorStatusForWrite, held._calPriorStatus || {});
-                if (sourceRepairRefsForWrite.length) held._writeUiRepairRefs = sourceRepairRefsForWrite.slice();
-                if (bucketPrecommitted) held._writeUiPrecommittedNative = true;
-                if (companionRepairsForWrite.length) held._writeUiCompanionRepairs = companionRepairsForWrite.slice();
-                if (pinnedSourceTransportForWrite) held._writeUiPinnedSourceTransport = pinnedSourceTransportForWrite;
-                _calPendingEdits[realId] = held;
-                return;
-            }
+        }
+        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
+            if (_calCardGone(realId, _saveSlug)) return;
+            /* The view moved to another client during that read, or the calendar
+               was left and opened again and this client's list is still being
+               read. The card is not in `calState.posts`, so carrying on would
+               treat it as a new row: a blank card pushed into the list now on
+               screen and a blank whole-card write sent over the real one. Park
+               the bucket whole for its own client's list. */
+            const held = Object.assign({}, edits, _calPendingEdits[realId] || {});
+            if (Object.keys(priorStatusForWrite).length) held._calPriorStatus = Object.assign({}, priorStatusForWrite, held._calPriorStatus || {});
+            if (sourceRepairRefsForWrite.length) held._writeUiRepairRefs = sourceRepairRefsForWrite.slice();
+            if (bucketPrecommitted) held._writeUiPrecommittedNative = true;
+            if (companionRepairsForWrite.length) held._writeUiCompanionRepairs = companionRepairsForWrite.slice();
+            if (pinnedSourceTransportForWrite) held._writeUiPinnedSourceTransport = pinnedSourceTransportForWrite;
+            _calPendingEdits[realId] = held;
+            _calParkEditsForClient(_saveSlug, realId);
+            return;
         }
         _calNoteTextSent(realId, edits);
         if (_isClientLink) _calNewPostSaved(realId, edits, false);
@@ -2590,7 +2613,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // merge can detect a remote overwrite (someone else saved AFTER
             // us). Clears its own old entries on read.
             const _rsPrevAt = _calLocalRecentSaves.get(realId);
-            _calLocalRecentSaves.set(realId, Date.now());
+            // Another client was opened while it saved: no copy here has these values. Back on this client its cards are
+            // drawn from the last read, and that older card must not win over the saved one.
+            if (i2 >= 0) _calLocalRecentSaves.set(realId, Date.now()); else _calLocalRecentSaves.delete(realId);
             // Remember what we just wrote + the pre-save base for each sub-status
             // so a v2 background merge can adopt a genuinely new status from
             // another actor (Kasper) while still riding out a stale Linear
@@ -3433,7 +3458,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // explanation so another Enter cannot undo the decision.
             if (button && !button.isConnected && document.activeElement === document.body
                 && matchMedia('(min-width: 1024px)').matches) {
-                const result = document.querySelector('#calStrip .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
+                const result = document.querySelector(CAL_CARD_HOME + ' .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
                 if (result) {
                     result.tabIndex = -1;
                     result.focus({ preventScroll: true });
@@ -4816,7 +4841,7 @@ export {
   _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
-  _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CLIENT_LOCKED_WORD,
+  _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
   _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor,
@@ -4825,7 +4850,7 @@ export {
   _calNativePostCountMax, _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState,
   _calNativeReceiptHtml, _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calOnCaptionInput,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
-  CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientOwnNew, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
+  CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
   _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,

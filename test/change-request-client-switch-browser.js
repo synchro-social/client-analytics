@@ -13,6 +13,7 @@
  *   6. A caption change waits while the client approves the caption: the note is saved, the approval stays.
  *   7. A caption change pressed while another save of the card runs, then another client: its words are kept too.
  *   8. Two parts asked for at once, away, and the client approves the caption: both notes saved, the approval stays.
+ *   9. Away while the card save runs, and back: the page shows the new status, not the one from before (it did for 90 s).
  *
  *   node test/change-request-client-switch-browser.js
  */
@@ -174,6 +175,19 @@ const strays = t => t.page.evaluate(() => (calState.posts || []).filter(p => p.i
       await sleep(1500);
       const r = t.row();
       expect(saved && r.video_status === 'Tweaks Needed' && r.caption_status === 'Approved' && r.client_caption_approved_at === now, '8. two parts asked for, the caption approved meanwhile: both notes saved, the approval stays (' + [t.times('caption'), t.times('video'), r.caption_status, r.video_status].join(', ') + ') ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    {
+      const t = await smmReview(browser, origin);
+      t.state.writeDelay = 1500;
+      await t.ask('caption');
+      const going = await t.until(() => t.sent.some(b => /caption_tweaks/.test(b)));
+      await t.go(OTHER);
+      const saved = await t.until(() => t.row().caption_status === 'Tweaks Needed');
+      await sleep(800);
+      await t.go(CLIENT); await sleep(2500);
+      const seen = await t.page.evaluate(w => { const c = calState.posts.find(x => x.id === 'rs1'); return { status: c.caption_status, notes: (c.caption_comments || []).filter(n => n.body === w).length }; }, WORDS);
+      expect(going && saved && !underOther(t) && seen.status === 'Tweaks Needed' && seen.notes === 1, '9. away during the card save, and back: the card on screen reads Tweaks Needed with its note (' + JSON.stringify(seen) + ', ' + going + ') ' + t.errors.join(' | '));
       await t.ctx.close();
     }
   } finally { await browser.close(); server.close(); }

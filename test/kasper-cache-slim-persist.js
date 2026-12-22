@@ -37,7 +37,8 @@ function run(cap, freeable) {
     items: [mk('a'), mk('b'), mk('keep', { _touchedComps: new Set(['video']) }), mk('c')],
     history: [{ big }], dismissed: {}, closed: {}, saveAlerts: {}, smmByClient: new Map(), sxrRepairs: [],
   };
-  const ctx = { localStorage, _kasperState: state, KASPER_CACHE_KEY: 'k', Date, JSON, Object, Array, Set, Map, String,
+  const ctx = { localStorage, _kasperState: state, svTrialToSave: () => undefined,   // no trial cards here
+     KASPER_CACHE_KEY: 'k', Date, JSON, Object, Array, Set, Map, String,
     _writeUiFreeRebuildableStorage() { for (const k of [...store.keys()]) if (/^syncview_calCache_v2:/.test(k)) store.delete(k); } };
   vm.createContext(ctx);
   vm.runInContext(code + ';this.persist=_kasperPersistCache;', ctx);

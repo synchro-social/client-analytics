@@ -95,6 +95,15 @@ function layoutScan(opts) {
     // Ask for a change is the same kind of split: its caret (.carr) sits over its own button's right padding (46 px).
     const csplit = a.el.closest('.csplit');
     if (csplit && csplit === b.el.closest('.csplit') && (a.el.classList.contains('carr') || b.el.classList.contains('carr'))) continue;
+    // A small button set inside a picture that opens full screen ("Open in Drive" in a carousel's corner): the picture
+    // is its ground. It has to lie wholly inside the picture, in front of it, and leave the picture's middle free.
+    const pic = [a, b].find(c => c.el.tagName === 'IMG'), on = pic === a ? b : a;
+    if (pic && on.r.left >= pic.r.left && on.r.right <= pic.r.right && on.r.top >= pic.r.top && on.r.bottom <= pic.r.bottom) {
+      const px = (pic.r.left + pic.r.right) / 2, py = (pic.r.top + pic.r.bottom) / 2;
+      const free = px < on.r.left || px > on.r.right || py < on.r.top || py > on.r.bottom;
+      const hit = on.el.getRootNode().elementFromPoint((on.r.left + on.r.right) / 2, (on.r.top + on.r.bottom) / 2);
+      if (free && (!hit || deepContains(on.el, hit))) continue;   // no hit: scrolled below the window's edge
+    }
     // A menu or popover opened over the page covers what is under it on purpose: only its own items are checked
     // against each other. `popups` adds the page's own menu classes to the roles that mark one.
     const POP = '[role="menu"],[role="dialog"],[role="listbox"],[role="tooltip"]' + (opts.popups ? ',' + opts.popups.join(',') : '');

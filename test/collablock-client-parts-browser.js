@@ -161,7 +161,7 @@ async function checkSheet(t, label) {
       await t.page.evaluate(() => closeCalComments());
       await sleep(300);
 
-      // Month: the picture is blurred, a click opens the small preview (never the player), which hides what is locked.
+      // Month: the picture is blurred, a click opens the post in its window (never the player), which hides what is locked.
       await ready(t, 'month');
       const pill = id => t.page.locator(`.cal-month-pill[onclick*="openCalPreview('${id}')"]`).first();
       const pillBlur = id => pill(id).locator('img').first().evaluate(i => getComputedStyle(i).filter).catch(() => 'none');
@@ -170,7 +170,7 @@ async function checkSheet(t, label) {
       await shot(t, 'client-month-1440-collab-on');
       await pill('lk1').locator('img').first().click();
       await sleep(800);
-      const prev = await t.page.evaluate(() => { const o = document.getElementById('calPreviewOverlay'); const b = document.getElementById('calPreview'); return { open: o.classList.contains('open'), text: b.innerText, html: b.innerHTML, links: [...b.querySelectorAll('a[href]')].map(a => a.textContent.trim()), blur: (() => { const i = b.querySelector('.cal-preview-thumb img'); return i ? getComputedStyle(i).filter : ''; })() }; });
+      const prev = await t.page.evaluate(() => { const o = document.getElementById('calPreviewOverlay'); const b = document.getElementById('calPreview'); return { open: o.classList.contains('open'), text: b.innerText, html: b.innerHTML, links: [...b.querySelectorAll('a[href]')].map(a => a.textContent.trim()), blur: (() => { const i = b.querySelector('.cal-card-thumb img'); return i ? getComputedStyle(i).filter : ''; })() }; });
       expect(prev.open && await t.page.locator('#calNotesStage .fv-player').count() === 0, 'Month: a click on the locked picture opens the small preview, not the player');
       expect(!prev.html.includes(SECRET.lk1) && !prev.text.includes('A draft call to action'), 'Month preview: no caption or call to action of the locked card');
       expect(!prev.links.length && /In production/.test(prev.text), 'Month preview: no video or thumbnail link, "In production" instead (' + prev.links.join(', ') + ')');
@@ -179,8 +179,8 @@ async function checkSheet(t, label) {
       await t.page.evaluate(() => closeCalPreview());
       await t.page.evaluate(() => openCalPreview('lk2'));
       await sleep(400);
-      const prev2 = await t.page.evaluate(() => document.getElementById('calPreview').innerText);
-      expect(prev2.includes(SECRET.lk2) && prev2.includes('Open video'), 'Month preview: the card at Client Approval shows its caption and video link, as before');
+      const prev2 = await t.page.evaluate(() => { const b = document.getElementById('calPreview'); return { caption: b.querySelector('.cal-fld-cap').value, links: [...b.querySelectorAll('a[href]')].map(a => a.textContent.trim()) }; });
+      expect(prev2.caption.includes(SECRET.lk2) && prev2.links.includes('Video'), 'Month preview: the card at Client Approval shows its caption and video link, as before');
       await t.page.evaluate(() => closeCalPreview());
 
       // Week.

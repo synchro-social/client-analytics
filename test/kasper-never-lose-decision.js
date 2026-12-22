@@ -258,7 +258,7 @@ function cardSandbox(extra) {
     _calEsc: v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     _calEscAttr: v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     _calComponentsFor: () => ['video', 'graphic', 'caption'],
-    _calCompLinked: () => true,
+    _calCompLinked: () => true, svTrialV2Waits: () => null,
     _calShowUrgent: () => false,
     _urgentKind: () => ({ btnTitle: 'Send an urgent ping' }),
     _writeUiFailureSentence: e => String(e && e.message || 'Save failed'),
@@ -338,7 +338,7 @@ async function unlistedClientsAreReported() {
     _kasperCompReviewable: () => true, _kasperHistoryEntryFromPost: p => ({ id: p.id }), _kasperHasUnreadReply: () => false,
     _KASPER_PARTS: ['video', 'graphic', 'caption', 'title'], _kasperBoardStatus: () => 'Kasper Approval',
   };
-  vm.createContext(s); vm.runInContext(['_kasperCutRows', '_kasperCutRow', '_kasperClientNames'].map(must).join('\n'), s);
+  vm.createContext(s); vm.runInContext(['_kasperCutRows', '_kasperCutRow', '_kasperItemOf', '_kasperClientNames'].map(must).join('\n'), s);
   const ids = cut => Array.from(cut.queue, q => q.post.id).join();
   const cut = async (list, table = []) => s._kasperCutRows(list, await s._kasperClientNames(list, async () => table));
   const out = await cut(rows());
@@ -591,7 +591,7 @@ async function localMarksExpireAndUrgentWins() {
     must('_calNormStatus'), must('_calCommentsFor'), must('_kasperCompReviewable'), must('_calUrgentSameRound'), must('_calKasperUrgentComp'), must('_calKasperUrgentActive'),
     must('_kasperLocalFlagLive'), must('_calKasperUrgentStamp'), must('_kasperUrgentSupersedes'), must('_kasperUndecidedComps'), must('_kasperFinishedAt'), must('_kasperIsFinished')].join('\n\n');
   const s = { Date, Object, Array, String, isFinite, Math, JSON, _calComponentsFor: () => ['video', 'graphic', 'caption'], _calCompLinked: () => true,
-    _kasperState: { dismissed: {}, closed: {} } };
+    svTrialV2Waits: () => null, _kasperState: { dismissed: {}, closed: {} } };
   vm.createContext(s); vm.runInContext(fns, s);
   assert.strictEqual(s._kasperLocalFlagLive(true), false, 'a leftover `true` from an older version is expired');
   assert.strictEqual(s._kasperLocalFlagLive(Date.now() - 10 * 60 * 1000), false, 'ten minutes old is expired');

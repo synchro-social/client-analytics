@@ -4,6 +4,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewReq
 import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { svRsOneOn } from './188-review-stage-switch.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* WATCH HERE: a card's Frame.io video, inside SyncView, behind the frame_viewer_clients switch.
@@ -266,6 +267,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svFrameThumbOpen(ev, el) {
         if (!el) return true;
+        if (svRsOneOn(el.getAttribute('data-fv-card'))) return true;   // the picture is part of the post: the press opens it in the client's Review page (195)
         if (!el.hasAttribute('data-fv-tile')) {
             // A client the carousel switch lists (191): a post with no video opens the card view, whose stage draws the
             // carousel's first image (or the post's picture) instead of a player.

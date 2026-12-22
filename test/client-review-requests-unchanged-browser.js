@@ -16,6 +16,10 @@
  *   2. CODE. The source of the approve / request-changes functions and of the
  *      transports they use hashes to the values recorded from `main`.
  *
+ * OPEN_REPAIRS 860 (2026-12-22): only the _calReviewApprove and _calReviewRequestTweak hashes were re-pinned. On a trial
+ * card an approve is its version's answer (test/client-trial-answers-browser.js), and a change asked with keepStatus is
+ * no longer dropped by the guard for parts the client cannot answer. The requests on any other card are unchanged.
+ *
  * Step K (2026-10-01): the golden was re-recorded on purpose. A client link now always sends to the
  * function with its token; the two route lines and the four transport hashes are the only changes.
  *

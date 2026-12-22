@@ -665,10 +665,16 @@ jobs:
           Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
           Trial version card (step 5b): the editor's and designer's side in Production|node test/trial-step5b-editor-browser.js
           Trial version card (step 5b part 2): Production list rows show each version's status|node test/trial-step5b-list-browser.js
+          Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
           Trials tab: trial only cards leave the calendar, labels and the folded undated list|node test/trials-tab-browser.js
+          [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
+          [night] A client scraps a trial card, every view and every case|node test/client-trial-scrap-browser.js
+          A client's answer on a trial card lands on its version, also with the tab closed|CLIENT_TRIALS_QUICK=1 node test/client-trial-answers-browser.js
+          A client scraps a trial card, and none of its versions stays behind|CLIENT_TRIALS_QUICK=1 node test/client-trial-scrap-browser.js
           Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
+          Kasper's answers on a trial card: one press each, shown at once, never lost (slow line, lost answer, reload, Undo, Scrap, Drop)|node test/trial-kasper-answers-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js
           Trial card: another version's thumbnail keeps its shape on the Calendar card|node test/trial-tab-thumb-shape-browser.js
@@ -770,6 +776,8 @@ jobs:
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js
           Polish audit 18 Nov, Calendar (toolbar order, Month opens on today, view kept, preview)|node test/polish-calendar-browser.js
+          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
+          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
           Polish audit 18 Nov, Kasper's empty board (the card starts at the top and scrolls)|node test/polish-kasper-empty-board-browser.js
           A new tab opens what its address names however slow the staff check (SyncLinear from a card stays SyncLinear)|node docs/syncview-design/tests/new-tab-slow-staff-check-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
