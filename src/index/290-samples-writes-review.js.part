@@ -1,4 +1,4 @@
-import { _writeUiTrackSave, _prodServerParentRef } from './120-calendar-flags-write-repair.js';
+import { _writeUiTrackSave, _writeUiOnlineFirst, _prodServerParentRef } from './120-calendar-flags-write-repair.js';
 import { _svCaptureFocus, _svRestoreFocus, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { NATIVE_INTAKE_PENDING_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -242,6 +242,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                     nativeId,
                     sourceEditedAt: comment && (comment.updated_at || comment.created_at),
                     requestId: _writeUiIntentId('sxr', 'comment', [nativeCommentId]),
+                    waitOnline: (meta && meta.waitOnline) || false,
                     comment: { body: txt, native_comment_id: nativeCommentId, parent_id: _prodServerParentRef(_prodComments.rows(nativeId), String(meta && meta.parentId || ''), meta && meta.post ? _sxrCommentsFor(meta.post, component) : []), audience: meta && meta.audience === 'client' ? 'client' : 'internal', component, is_tweak: !!(meta && meta.isTweak), round: _writeUiCommentRound(meta && meta.round), ...(clientSurface ? { card_id: clientSurface.card_id } : clientFrontDoorSurface ? { card_id: clientFrontDoorSurface.card_id } : {}) }
                 }, repair);
     }
@@ -1607,6 +1608,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         }
         const before = JSON.parse(JSON.stringify(p));
         const patch = mutate(p);
+        const linearMeta = linearComment ? _sxrCommentsFor(p, comp).slice(-1)[0] : null;   // his own note, before a wait in which the card can change
+        // His note waits for the internet before anything is read or sent, so the check below is made on the card as it is then.
+        let online = true;
+        if (draftBody || linearComment) {
+            _sxrKasperState.saving[key] = true;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) _sxrKasperRepaint(pid);
+            online = await _writeUiOnlineFirst(true).then(() => true, () => false);
+        }
         /* NEVER OVERWRITE SOMEONE ELSE'S CHANGE (OPEN_REPAIRS 316). Samples saves carry no
            stale-screen baseline, so nothing on the server stops a decision made on an old
            screen from landing over a newer one. A status decision is therefore checked
@@ -1653,7 +1662,6 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (companionMoved) { p.status = computeSampleOverallStatus(p); patch.status = p.status; }
         }
         p.updated_at = new Date().toISOString();
-        const linearMeta = linearComment ? _sxrCommentsFor(p, comp).slice(-1)[0] : null;
         _sxrKasperState.saving[key] = true;
         _sxrSetLastLocalWriteAt(Date.now());   // self-echo: defer the realtime queue refresh of our own write
         _sxrKasperRepaint(pid);
@@ -1677,6 +1685,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (!_kasperPersistCache()) throw _writeUiGatewayError(507, 'repair_storage_unavailable');
         };
         try {
+            if (!online) throw new TypeError('Failed to fetch');
             const url = _sxrLinearUrlFor(p, comp);
             let companion = null;
             if (linearComment) {
@@ -1690,6 +1699,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                     isTweak: !!(linearMeta && _sxrMsgIsTweak(linearMeta)), round: linearMeta && linearMeta.round,
                     clientSlug: it.slug, repairLane: 'kasper-sxr', repairEdits: patch,
                     reserveStatusIntent: patch[comp + '_status'] ? { status: patch[comp + '_status'] } : null,
+                    waitOnline: true,
                     deferLegacyUntilSourceSave: true
                 });
                 deferredLegacyComment = !!(acknowledgement && (acknowledgement.deferred_until_source_save

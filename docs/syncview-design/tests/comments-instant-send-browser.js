@@ -21,6 +21,8 @@
  *   R Messages: left mid-send, a saved reply is never called not sent; one that did not go says so; a hung save frees the rest
  *   L SyncLinear: cancelling an edit while it saves leaves the next words alone
  *   S Samples: a note the card holds twice (the page's copy and the server's) shows once, under the writer's name; a deleted one stays gone
+ *   T Everywhere: written with the internet gone: it says it waits (never "Not sent"), then sends by itself, once
+ *   U Samples: a change asked for on the Review page, then another client opened: nothing is written there, the card gets it later
  *
  * The mock server takes 1.5 s, so "at once" cannot pass by luck.
  */
@@ -58,6 +60,7 @@ async function world(rows) {
   await S.ctx.route('**/functions/v1/production-write', async r => {
     let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
     const c = b.comment || {};
+    if (net.offline) return r.abort('internetdisconnected');
     if (b.operation !== 'comment') return r.fallback();
     net.sent.push(c.body); net.keys.push([c.body, r.request().headers()['x-syncview-key'] || '']);
     const send = (status, body) => r.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
@@ -528,9 +531,56 @@ const S2 = async () => {
     ok(!page.errors.length, 'S: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
+const U = async () => {
+  const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);
+  try {
+    await openSamples(S, page, []); await sleep(800);
+    const cards = []; S.ctx.on('request', r => { if (r.method() === 'POST' && /sample-review-upsert/.test(r.url())) cards.push(r.postData()); });
+    await page.evaluate(() => { sxrState.posts[0].video_status = 'For SMM Approval'; _sxrReviewState.drafts['sr_t1|video'] = 'Change then switch'; _sxrReviewRequestTweak('sr_t1', 'video'); });
+    await sleep(300);
+    await page.evaluate(() => { window.__mine = [sxrState.client, sxrState.posts]; sxrState.client = 'otherclient'; sxrState.posts = [{ id: 'sr_o', client: 'otherclient', name: 'Theirs', comments: [] }]; });
+    ok(await until(() => saved(S, 'Change then switch') === 1), 'U: Samples: the change itself is saved'); await sleep(2500);
+    ok(!cards.length && await page.evaluate(() => sxrState.posts.length === 1 && !Object.keys(_sxrPendingEdits).length), 'U: Samples: nothing is written under the other client ' + cards.join('|').slice(0, 200));
+    // The card as the server still has it: without the note.
+    await page.evaluate(() => { [sxrState.client, sxrState.posts] = window.__mine; const p = sxrState.posts[0]; p.video_status = 'For SMM Approval'; _sxrSetCommentsFor(p, 'video', []); _sxrRestoreParkedEdits(sxrClientSlug(sxrState.client)); });
+    ok(await until(() => cards.some(c => /Change then switch/.test(c) && /Tweaks Needed/.test(c) && !/otherclient/.test(c))), 'U: Samples: back on the client, the card gets the note and Tweaks Needed ' + cards.join('|').slice(0, 200));
+    ok(!page.errors.length, 'U: no page error ' + page.errors.join(' | '));
+  } finally { await S.close(); }
+};
+const T2 = async () => {
+  const check = async (where, S, net, page, words, sendIt) => {
+    net.offline = true; await S.ctx.setOffline(true);
+    await sendIt();
+    const line = () => page.evaluate(() => [...document.querySelectorAll('.sv-note-outbox')].map(x => x.textContent.trim()).join(' | '));
+    await sleep(300);
+    ok(await line() === 'Waiting for your connection. It sends by itself.', 'T: ' + where + ': says it waits at once ' + JSON.stringify(await line()));
+    const seen = new Set(); for (let i = 0; i < 26; i++) { await sleep(500); seen.add(await line()); }
+    ok(seen.size === 1 && !await page.evaluate(() => !!document.querySelector('.sv-note-outbox.is-failed')), 'T: ' + where + ': still the same after 13 seconds, never "Not sent" ' + JSON.stringify([...seen]));
+    ok(!await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }), 'T: ' + where + ': kept in this browser, so leaving does not ask');
+    await sleep(1600);
+    net.offline = false; await S.ctx.setOffline(false);
+    ok(await until(() => saved(S, words) === 1) && await until(async () => !await line()), 'T: ' + where + ': back online it is saved by itself, and the line goes');
+    await sleep(800);
+    ok(saved(S, words) === 1, 'T: ' + where + ': once');
+    ok(!page.errors.length, 'T: ' + where + ': no page error ' + page.errors.join(' | '));
+  };
+  const on = async (make, go) => { const w = await make(); w.net.write = 50; try { await go(w); } finally { await w.S.close(); } };
+  await Promise.all([
+    on(() => world([row('n1', 'Note one')]), async ({ S, net, page }) => { await openItem(S, page); await check('SyncLinear', S, net, page, 'Offline one', () => send(page, 'Offline one')); }),
+    on(() => world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]), async ({ S, net, page }) => {
+      await openSamples(S, page, []); await page.evaluate(() => openSxrComments('sr_t1')); await sleep(1200);
+      await check('Samples', S, net, page, 'Offline two', async () => { await page.fill(SB, 'Offline two'); await page.press(SB, 'Enter'); });
+    }),
+    on(() => world([row('n1', 'Card note')]), async ({ S, net, page }) => {
+      await S.openCalendar(page); await page.evaluate(() => openCalComments('p_t1')); await sleep(1200);
+      await check('Calendar', S, net, page, 'Offline three', async () => { await page.fill('#calCommentComposer', 'Offline three'); await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click()); });
+    }),
+    on(inbox, async ({ S, net, page, reply }) => check('Messages', S, net, page, 'Offline four', () => reply('p_t1', 'Offline four'))),
+  ]);
+};
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S: S2 }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S: S2, T: T2, U }).filter(([k]) => !only || only.includes(k));
   // Side by side: each has its own server, browser and mock backend.
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('comments-instant-send-browser: ' + failures + ' failed'); process.exit(1); }

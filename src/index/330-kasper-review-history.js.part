@@ -6,7 +6,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeRefusalNewId, _writeUiFailureSentence, _writeUiOnlineFirst, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
   _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -178,9 +178,10 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             const KASPER_LOCAL_PREFER_MS = 30 * 1000;
             const nowMs = Date.now();
             const prevById = new Map(_kasperState.items.map(x => [x.post.id, x]));
+            const saving = x => Object.values(x._saving || {}).some(Boolean);
             for (const it of items) {
                 const local = prevById.get(it.post.id);
-                if (!local) continue;
+                if (!local || saving(local)) continue;
                 if (local._expanded) it._expanded = true;
                 if (local._drafts) it._drafts = Object.assign({ video: '', graphic: '', caption: '' }, local._drafts);
                 if (local._touchedComps) it._touchedComps = local._touchedComps;
@@ -199,8 +200,12 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             // panels lingering after the SMM had moved a component to
             // Client Approval. Fresh server state is the source of
             // truth on every refresh.
+            /* A card with a save on its way stays the very card that save belongs to: its answer, or his words when it is
+               refused, land on what he sees (a note can wait for the internet for minutes). The next read takes over. */
+            const freshIds = new Set(items.map(it => it.post.id));
             _kasperState.firstCards = null;
-            _kasperState.items = items;
+            _kasperState.items = items.map(it => { const local = prevById.get(it.post.id); if (!local || !saving(local)) return it; local.smm = it.smm; return local; })
+                .concat(_kasperState.items.filter(x => saving(x) && !freshIds.has(x.post.id)));
             // Replies inbox — decorate with SMM info and preserve any in-flight
             // reply draft across the refresh. Not filtered by dismissals; it's
             // an inbox of unread conversation, independent of the approval queue.
@@ -1785,6 +1790,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         item._errors[comp] = null;
         _kasperRepaintCard(pid);
         try {
+            await _writeUiOnlineFirst(true);
             await _kasperPersistPost(item);
             // Deliberately NO _calPostLinearComment — plain notes don't ping the editor.
             item._saving[comp] = false;
@@ -1877,6 +1883,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             const acknowledgement = await _calPostLinearComment(linUrl, body, (typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardWho() : 'Kasper', {
                 post: item.post, component: comp, comment: newComment, audience: 'internal',
                 isTweak: true, round: newComment.round, clientSlug: item.slug,
+                waitOnline: true,   // offline: the part stays "saving" with one calm line, and sends when it is back
                 repairLane: 'kasper-calendar',
                 repairEdits: keepStatus ? { [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp)) } : {
                     [comp + '_status']: item.post[comp + '_status'],
@@ -1886,6 +1893,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
                 reserveStatusIntent: keepStatus ? null : { status: item.post[comp + '_status'] }
             });
             nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
+            if (!nativeCommentCommitted) await _writeUiOnlineFirst(true);
             _writeUiAdoptRepairAck(item.post, acknowledgement);
             const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
             await _kasperPersistPost(item, {

@@ -160,7 +160,7 @@ const BEFORE = {"compact": {"text": "<@U0SYNTHEDIT> URGENT: Synthetic Video 1 ne
     assert.equal(source.split(sdk).length, 2);
     source = source.replace(sdk, 'const createClient = () => globalThis.__db;');
     const url = (f) => JSON.stringify(pathToFileURL(path.join(root, f)).href);
-    source = source.replace('"../_shared/staff-role-auth.ts"', url('supabase/functions/_shared/staff-role-auth.ts'))
+    source = source.replace('"../_shared/staff-role-auth.ts"', url('supabase/functions/_shared/staff-role-auth.ts')).replace('"../_shared/trial-maker.mjs"', url('supabase/functions/_shared/trial-maker.mjs'))
       .replace('"./format.ts"', url('supabase/functions/notify/format.ts'))
       .replace('"./urgent-link.ts"', url('supabase/functions/notify/urgent-link.ts'))
       .replace(/import \{ postSlackChannelMessage \} from [^;]+;/, 'const postSlackChannelMessage = (...a) => globalThis.__plain(...a);')

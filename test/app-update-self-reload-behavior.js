@@ -234,8 +234,10 @@ ok(wouldLoseWork() === true,
   ok(wouldLoseWork() === true, 'a Calendar card save on its way blocks the self-reload');
   windowStub.svCalSaveBusy = () => false; windowStub.svReviewSaveBusy = () => true;
   ok(wouldLoseWork() === true, 'so does a review board save on its way');
-  windowStub.svReviewSaveBusy = () => false;
-  ok(wouldLoseWork() === false, 'and once both finish the tab is clean again');
+  windowStub.svReviewSaveBusy = () => false; windowStub.svTrialProdBusy = () => true;
+  ok(wouldLoseWork() === true, 'and a trial version changed in SyncLinear');
+  windowStub.svTrialProdBusy = () => false;
+  ok(wouldLoseWork() === false, 'and once all finish the tab is clean again');
 }
 
 console.log(failures === 0

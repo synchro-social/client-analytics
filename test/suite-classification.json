@@ -83,6 +83,7 @@
     "higgsfield-trial-reels.js",
     "higgsfield-trial-requests.js",
     "trial-request-logic.js",
+    "trial-maker-logic.js",
     "edit-bot-wake-logic.js",
     "graphic-bot-wake-logic.js",
     "team-media-logic.js",
@@ -2825,6 +2826,14 @@
       "ci": "representative"
     },
     {
+      "file": "change-request-client-switch-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally (the review-stage fixture), no hosted credentials and no live data. OPEN_REPAIRS 863: an SMM's change request whose client was left before its card was saved is written once on its own card and never under the other client, also after going away and straight back and behind another save; with no internet it waits and is sent with its words; an approval given meanwhile stays.",
+      "reproduce": "node test/change-request-client-switch-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "kasper-tweak-stall-recovery-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3390,6 +3399,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Kasper's queue reads every client's trial cards in one list_many request instead of one per client; that a function from before list_many (400 unknown_action) makes the page ask one client at a time, as before; that a 429 with Retry-After is retried after it and the trial card still shows; and that a read refused every time keeps the card as today and is not counted as read.",
       "reproduce": "node test/trial-reels-batch-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-production-saves-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. The Trial block in SyncLinear while saving: New cut ready, Ready for review, a new link and a move of the sub-issue show at the click; a lost answer is sent again under the same request id and said on the row; a refusal takes the change off again; two people on one version; a link being typed survives a redraw, a refused save and a refresh; the block, the Status words and the rows of a batch say the same, at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-production-saves-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

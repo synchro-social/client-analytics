@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, firefox, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils');
-const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep, openCmt } = require('./fixtures/review-stage-fixture');
+const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep, openCmt, readAgain } = require('./fixtures/review-stage-fixture');
 const engines = { chromium, firefox, webkit };
 const cachedStage = process.env.G3_CACHE_REF ? '(function(){\n' + require('node:child_process').execFileSync('git', ['show', process.env.G3_CACHE_REF + ':src/index/195-review-stage.js.part'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).replace(/^import .*;\r?\n/gm, '') + '\n})();' : '';
 const failures = [];
@@ -35,24 +35,6 @@ async function setup(browser, origin, role, width, state, more) {
   await inS(t.page, '#ta').waitFor();
   return t;
   } catch (e) { await t.ctx.close(); throw e; }
-}
-// The cards are read again, as the page does by itself; done once they are in. The page keeps the promise of the read and
-// is asked whether it is over: handed to the browser tool, the promise of Kasper's list was now and then dropped by
-// GitHub's Chromium while it cleaned its memory, and Playwright 1.56 words that as "Execution context was destroyed, most
-// likely because of a navigation" (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read
-// that never ends runs out of time: both fail here, by name.
-async function readAgain(page, role) {
-  await page.evaluate(role => {
-    const read = window.__g3Read = { over: false, error: '' };
-    (role === 'client' ? loadCalendarPosts({ background: true, quiet: true }) : _kasperLoadReview(true))
-      .then(() => { read.over = true; }, e => { read.error = String((e && e.message) || e); });
-  }, role);
-  await until(async () => {
-    const read = await page.evaluate(() => window.__g3Read || null);
-    if (!read) throw Error('the page loaded itself again while the cards were read');
-    if (read.error) throw Error('the cards could not be read again: ' + read.error);
-    return read.over;
-  }, 'the cards were still being read after 15 s');
 }
 async function step(t, part) {
   await inS(t.page, '[data-step="' + part + '"]').click();
