@@ -30,5 +30,12 @@ const path = require('path');
   state = null; await send('d', { size: 70 }); await send('e', { size: 70 });
   settings.size = 55; approved.add('d'); approved.add('e'); await L.learnLooks(deps, 'Fixture');
   assert.strictEqual(settings.size, 55, 'a value a person saved later wins');
+  // The record is kept before the look changes: a write that cannot be confirmed still has an undo.
+  settings = { size: 55 }; state = null; await send('f', { size: 80 }); await send('g', { size: 80 });
+  approved.add('f'); approved.add('g');
+  const file = deps.file; deps.file = async (c, s) => { await file(c, s); return false; };
+  await L.learnLooks(deps, 'Fixture'); deps.file = file;
+  assert.strictEqual(settings.size, 80);
+  assert.ok((await L.lookLearned(deps, { client: 'Fixture', undo: state.applied[0].id }, 'Fixture')).startsWith('Undone'));
   console.log('PASS higgsfield-look-auto');
 })().catch((e) => { console.error(e); process.exit(1); });

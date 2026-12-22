@@ -72,9 +72,14 @@ export async function learnLooks(deps, client) {
   if (!changes.length) return [];
   const videos = [...new Set(changes.flatMap((c) => c.videos))].join(", ");
   const settings = Object.fromEntries(changes.map((c) => [c.line, c.to]));
-  if (!(await deps.file(client, settings, `automatic (approved ${videos || "videos"})`))) return [];
+  // The undo record is kept BEFORE the look changes, so a failed write can never leave a change nobody can undo.
   const at = new Date().toISOString();
-  state.applied = [...state.applied, ...changes.map((c, i) => ({ id: `${Date.parse(at).toString(36)}-${i + 1}`, ...c, at, automatic: true, undone: false }))].slice(-KEEP);
+  const made = changes.map((c, i) => ({ id: `${Date.parse(at).toString(36)}-${i + 1}`, ...c, at, automatic: true, undone: false, confirmed: false }));
+  const lines = new Set(changes.map((c) => c.line));
+  state.applied = [...state.applied.filter((x) => x.confirmed !== false || !lines.has(x.line)), ...made].slice(-KEEP);
+  await deps.save(p.slug, state);
+  if (!(await deps.file(client, settings, `automatic (approved ${videos || "videos"})`))) return [];
+  for (const m of made) m.confirmed = true;
   await deps.save(p.slug, state);
   return changes;
 }
