@@ -141,6 +141,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     t.state.cards.forEach(c => { if (o.alone && c.id !== 'rs1') ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = 'Approved'; }); });
     (o.unlinked || []).forEach(k => { t.state.cards.find(c => c.id === 'rs1')[k + '_deliverable_id'] = ''; });
     if (o.status) { const c = t.state.cards.find(x => x.id === 'rs1'); ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = o.status; }); }
+    if (o.card) Object.assign(t.state.cards.find(x => x.id === 'rs1'), o.card);
     t.T = trials(t, rows, o.sw);
     await t.ctx.route('**/functions/v1/trial-reels', t.T.route);
     t.go = async () => {
@@ -533,6 +534,32 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await until(page, s => T.of('answer').length > 0 && s.kept === 0, 12000);
       ok(T.of('answer').map(x => x.letter + ' ' + x.part).join() === 'A caption', 'and its caption is approved where it belongs (' + T.of('answer').map(x => x.letter + ' ' + x.part).join() + ')');
       await done(t, 'shared parts');
+    }
+    /* ---- 18: Alfred's note is his on Kasper's page and Kasper's on his board; what the page says as a card leaves; Escape ---- */
+    const said = (id, author, body) => ({ id, parent_id: null, author, role: 'kasper', is_tweak: false, round: 1, audience: 'internal', body, created_at: '2026-12-20T10:00:00.000Z', updated_at: '2026-12-20T10:00:00.000Z', done: false });
+    const bothNotes = { video_tweaks: JSON.stringify([said('c_n1', 'Alfred', 'Note from Alfred.'), said('c_n2', 'Kasper', 'Note from Kasper.')]) };
+    for (const [page_, opts, rows, want] of [['Kasper', { sw: { alfred: true } }, [waiting('A')], 'Alfred: Alfred, Kasper: You'], ['Alfred', ALFRED, [toAlfred('A')], 'Alfred: You, Kasper: Kasper'],
+      ['the SMM', { sw: { alfred: true }, smm: true }, [fresh('A')], 'Alfred: Alfred review, Kasper: Kasper review']]) {
+      const t = await kasper(rows, Object.assign({ card: bothNotes }, opts));
+      const got = await inStage(t.page, r => [...r.querySelectorAll('.cpm, .bub')].filter(b => /Note from/.test(b.textContent)).map(b => /Note from (\w+)/.exec(b.textContent)[1] + ': ' + (b.querySelector('b, .bm') || {}).textContent).sort().join(', '));
+      ok(got === want, 'whose note it is, on the page of ' + page_ + ' (' + got + ')');
+      await done(t, 'whose note, ' + page_);
+    }
+    {
+      const sent = l => { const v = toAlfred(l); v.status = 'change asked'; v.parts.video = Object.assign(V.emptyPart(), { rev: 1, change: { by: 'alfred', note: 'Shorter', at: '2026-12-20T10:00:00.000Z', needs_client: true } }); return v; };
+      const t = await kasper([toAlfred('A'), sent('B')], ALFRED), { page, T } = t;
+      for (let n = 0; n < 4 && await inList(page); n++) { const s = await look(page); if (!s.buttons.some(b => /^Approve/.test(b))) break; await press(page, '[data-trk-ok], [data-ok]'); await until(page, x => x.kept === 0, 6000); await sleep(700); }
+      for (let i = 0; i < 40 && await inList(page); i++) await sleep(100);
+      const say = await inStage(page, r => r.textContent.replace(/\s+/g, ' ')), line = (/[^.]*left your list[^.]*\./.exec(say) || [''])[0].trim();
+      ok(T.words('A').startsWith('Kasper Approval') && !/Sent to the editors/.test(say) && /^(.*)Answered, so it has left your list\.$/.test(line), 'one version passed on, one with the editors: the line does not say it went to the editors (' + line + ')');
+      await done(t, 'the line as a mixed card leaves');
+    }
+    {
+      const t = await kasper([fresh('A'), fresh('B')], { sw: { alfred: true }, smm: true }), { page } = t, menu = () => inStage(page, r => !!r.querySelector('.apmenu'));
+      await press(page, '[data-menu="video"]'); await sleep(250);
+      const open = await menu(); await page.keyboard.press('Escape'); await sleep(250);
+      ok(open && !await menu(), "Escape closes the menu beside the SMM's Approve");
+      await done(t, 'Escape');
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }

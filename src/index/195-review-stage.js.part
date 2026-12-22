@@ -2164,7 +2164,11 @@ ${RS_CORNERS}
     }
     function _rsIsMine(c, mode) {
         if (mode === 'client') return c.role === 'client';
-        if (mode === 'kasper') return c.role === 'kasper';
+        if (mode === 'kasper') {
+            // "You" is the board on screen: Kasper's, Alfred's or Rocio's (_rsOtherBoard).
+            const by = String(c.author || ''), board = window.__svAlfredBoard ? window.__svBoardWho() : 'Kasper';
+            return c.role === 'kasper' && (by === board || !(by === 'Kasper' || _rsOtherBoard(by)));
+        }
         const me = _calCurrentAuthorId();
         return c.role === 'smm' && !!me && c.author_member_id === me;
     }
@@ -2485,9 +2489,11 @@ ${RS_CORNERS}
                 // 21 Dec 2026): it says so only when something waits on them now.
                 const byPart = svTrialReviewIsPartByPart(m), trialOnly = byPart && m.trial.shape.trial_only === true;
                 const goes = !byPart || m.trial.versions.some(v => v.waits && v.waits.client);
-                const sent = m.parts.some(x => x.st === 'chg') ? 'Sent to the editors' : '';
+                // One version sent back and another one passed on: "Sent to the editors" would be true of only one of them.
+                const mixed = byPart && m.trial.versions.some(v => v.place !== 'new_cut' && !['dropped', 'lost'].includes(v.status));
+                const sent = !m.parts.some(x => x.st === 'chg') ? '' : mixed ? 'Answered' : 'Sent to the editors';
                 // A version's part that is still on its way here has not gone to anybody else yet.
-                if (!sent && svTrialReviewTeamLeft(m, R.mode)) return 'Approved, so it has left your list. The rest is still with your team and comes to you after.';
+                if (svTrialReviewTeamLeft(m, R.mode)) return (sent || 'Approved') + ', so it has left your list. The rest is still with your team and comes to you after.';
                 return (sent || (trialOnly ? 'Approved and ready for the trial' : goes ? 'Approved, sent to ' + destination : 'Approved')) + ', so it has left your list. Nothing more to do here.';
             }
             return 'This was answered in another window, so it has left your list. Nothing more to do here.';
@@ -4513,7 +4519,13 @@ ${RS_CORNERS}
         el.querySelectorAll('[data-alt]').forEach(bindChoice);
         el.querySelectorAll('[data-menu]').forEach(b => {
             const show = open => {
-                if (!_rsDesktopReview()) { S.menu = open ? b.dataset.menu : ''; _rsDecide(); return; }
+                if (!_rsDesktopReview()) {
+                    S.menu = open ? b.dataset.menu : ''; _rsDecide();
+                    // The row was drawn again, so the focus goes back to the arrow: Escape is heard only inside the page.
+                    const again = R.root.querySelector('[data-menu="' + b.dataset.menu + '"]');
+                    if (again) again.focus({ preventScroll: true });
+                    return;
+                }
                 // Opening an option doesn't change the card. Keep the row and
                 // its handlers, including any draft open on another part.
                 _rsCloseApprovalMenu();
@@ -5003,11 +5015,13 @@ ${RS_CORNERS}
         // A client link never names the staff, Kasper included: their notes read as the team ("Synchro team", 190),
         // kept whole, with the team's "S" picture (_rsKp).
         if (R.mode === 'client' && t.role !== 'client') return n || 'Synchro team';
-        if (t.role === 'kasper') return 'Kasper';
+        if (t.role === 'kasper') return _rsOtherBoard(n) ? n : 'Kasper';
         return wlShortName(n) || (t.role === 'client' ? 'Client' : 'Team');
     }
+    // Alfred's and Rocio's boards write with Kasper's role and their own name.
+    const _rsOtherBoard = name => name === 'Alfred' || name === 'Rocio';
     // Kasper's own (violet) picture, for staff only: on the client link he is the team.
-    const _rsKp = t => t.role === 'kasper' && R.mode !== 'client';
+    const _rsKp = t => t.role === 'kasper' && R.mode !== 'client' && !_rsOtherBoard(t.who);
     function _rsAgo(iso) {
         const t = Date.parse(iso || '');
         if (!isFinite(t)) return '';
