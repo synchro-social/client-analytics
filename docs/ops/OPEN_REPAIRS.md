@@ -38778,3 +38778,15 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - With the switch off no page looks or acts differently, and a client never gets the word.
 - Proof: case 16 of `test/trial-kasper-answers-browser.js` (his board at computer and phone size, Kasper's page, the SMM both ways, the step off), `test/alfred-no-skip.js`, and "past Alfred" in `test/trial-press-kept-browser.js`.
 - Page files only (170, 189, 190, 194, 195, 330). No function, table or live setting. Undo: revert the merge, or turn the switch off.
+
+## 882. [2026-12-22 UTC, branch] Kasper's review: each part's buttons right under it, and Frame tweaks asks first
+- Sidney, 2026-12-22: no Video, Thumbnail or Caption to pick before an answer, a change in one click, and no name said twice. He chose "buttons under each part" from three pictures.
+- On the wide page (1360 px and up) every part has its own Change (orange) and Approve (green) under it, and a menu with Redo and Approve after tweaks. Frame tweaks is under the video. Approve all closes the last column. A wide video has its buttons right under it, above the other parts. The page is not taller.
+- An answered part says so exactly where it was pressed, so no other button moves. A narrow column shortens its words before anything is cut off.
+- Approve all now answers every part that still waits, also after one was answered alone (it left the card before). A sample, a YouTube title or a part with no work item shows no Approve all, as before. Nor does a trial version that borrows Version A's thumbnail or caption: its one Approve never took those.
+- Two parts of a trial version approved within 0.7 s both count: the guard against a double click used to drop the second (194).
+- Frame tweaks sent the video back at the first press, with no question. Now it asks: a small box on the wide page, a second press within four seconds on the one-part page and phones.
+- Rocio's and Alfred's boards, and trial cards on the older rules, keep the row with the part picker.
+- From the signed-in look at Alfred's trial step (877): Kasper's page signed Alfred's and Rocio's notes "You", because their boards write with Kasper's role; a note is now "You" only for the board on screen and carries its own name elsewhere (`_rsIsMine`, `_rsFirst`). When a trial card left the list with one version sent back and one passed on, the line said "Sent to the editors"; it now says "Answered", and says so when the rest is still with the team. Escape closes the menu beside the SMM's Approve: the row was drawn again and lost the focus.
+- Page only (194, 195): no function, table or setting. Undo: revert the merge.
+- Proof: `test/trial-kasper-answers-browser.js` (cases 17 and 18), `test/review-stage-kasper-layout2-browser.js` (places, widths, one answer then All, the question), `test/review-stage-kasper-press-kept-browser.js`, `test/review-stage-browser.js` (the second press on the one-part page).

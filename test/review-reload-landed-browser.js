@@ -137,7 +137,7 @@ async function runEngine(browserType, origin) {
       await watchBeacons(t);
       await goKasper(t, origin);
       Object.assign(t.state, { gatewayHang: true, writeHang: true });
-      await inS(t.page, '.rv-row[data-pd="video"] [data-ok]').first().click();
+      await inS(t.page, '[data-pd="video"] [data-ok]').first().click();
       await sleep(700);
       const noteBefore = await t.page.evaluate(() => { try { return !!(sessionStorage.getItem('syncview_rs_inflight_v1') || localStorage.getItem('syncview_rs_inflight_v1')); } catch (e) { return 'err'; } });
       const heldBefore = (t.state.hung || []).length;
@@ -190,7 +190,7 @@ async function runEngine(browserType, origin) {
         console.log('RELOAD3_TRACE ' + JSON.stringify({ how, noteBefore, heldBefore, heldNow: (t.state.hung || []).length, reports: t.beacons.map(b => b.operation + ':' + ((b.env && b.env.code) || '')), next: after, tab: tabEvents, diag: diagSeen }));
       }
       expect(rep3 >= 0, '3 (' + how + '): the reload during his approve is reported');
-      const again = inS(t.page, '.rv-row[data-pd="video"] [data-ok]').first();
+      const again = inS(t.page, '[data-pd="video"] [data-ok]').first();
       if (await again.count()) await again.click({ timeout: 3000 }).catch(() => {});
       await sleep(6000);
       const saving3 = await t.page.evaluate(() => { const i = _kasperState.items.find(x => x.post && x.post.id === 'rs1'); return !!(i && i._saving && i._saving.video); });
@@ -224,7 +224,7 @@ async function runEngine(browserType, origin) {
     await watchBeacons(t);
     await goKasper(t, origin);
     Object.assign(t.state, { gatewayHang: true, writeHang: true });
-    await inS(t.page, '.rv-row[data-pd="video"] [data-ok]').first().click();
+    await inS(t.page, '[data-pd="video"] [data-ok]').first().click();
     await sleep(700);
     // The page is leaving; then its request fails back to it and every retry is refused at once, so the save ends with
     // an error while the page is still there, as it did on WebKit's way out.

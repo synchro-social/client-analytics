@@ -75,7 +75,7 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
 --field-bg:#f3f3f1; --field-bg-hover:#ebebe8; --field-bg-focus:#ffffff; --field-border-focus:#111110; --field-placeholder:#8f8f89;
 --ok-solid-bg:#16a34a; --ok-solid-fg:#ffffff; --ok-shadow:rgba(22,101,52,.18);
 --ok-soft:#f0fdf4; --ok-soft-2:#dcfce7; --ok-ink:#166534; --ok-line:#c5efd5;
---warn-solid-bg:#f97316; --warn-solid-bg-hover:#ea580c; --warn-solid-fg:#ffffff; --warn-soft:#fff7ed; --warn-ink:#9a3412;
+--rv-chg:#c2410c; --rv-chg-fg:#ffffff; --warn-solid-bg:#f97316; --warn-solid-bg-hover:#ea580c; --warn-solid-fg:#ffffff; --warn-soft:#fff7ed; --warn-ink:#9a3412;
 --tab-fg:#7d7d78; --tab-on-bg:#ffffff; --tab-on-shadow:0 1px 4px rgba(0,0,0,.06); --count-bg:#e4e4e0; --count-fg:#55554f;
 --media-bg:#e9e9e6; --scroll-thumb:rgba(17,17,16,.16); --scroll-thumb-hover:rgba(17,17,16,.32);
 --fill:#ebebe8; --fill-hover:#e4e4e0; --label:#8f8f8a; --hair:#e4e4e0;
@@ -103,7 +103,7 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
 --field-bg:#20242c; --field-bg-hover:#252b35; --field-bg-focus:#1b1f27; --field-border-focus:#637083; --field-placeholder:#8792a3;
 --ok-solid-bg:#4ade80; --ok-solid-fg:#0b1f12; --ok-shadow:rgba(0,0,0,.3);
 --ok-soft:#12361f; --ok-soft-2:#164a2a; --ok-ink:#86efac; --ok-line:#1f5a33;
---warn-solid-bg:#fb923c; --warn-solid-bg-hover:#fdba74; --warn-solid-fg:#1f1004; --warn-soft:#3a2210; --warn-ink:#fdba74;
+--rv-chg:#fb923c; --rv-chg-fg:#1f1004; --warn-solid-bg:#fb923c; --warn-solid-bg-hover:#fdba74; --warn-solid-fg:#1f1004; --warn-soft:#3a2210; --warn-ink:#fdba74;
 --tab-fg:#9aa3b0; --tab-on-bg:#2a2e37; --tab-on-shadow:0 1px 4px rgba(0,0,0,.4),inset 0 0 0 1px #3b404b; --count-bg:#2e333d; --count-fg:#c2c7cf;
 --media-bg:#121419; --scroll-thumb:rgba(244,246,248,.2); --scroll-thumb-hover:rgba(244,246,248,.36);
 --fill:#262a33; --fill-hover:#2e333d; --label:#8e96a3; --hair:#2c3038;
@@ -777,6 +777,8 @@ svg{display:block;flex-shrink:0}
 .b-frame{display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 14px;border-radius:11px;font-size:.82rem;font-weight:600;color:var(--chg-fg);white-space:nowrap;transition:background .14s}
 .b-frame svg{width:13px;height:13px}
 .b-frame:hover{background:var(--chgb)}
+.b-frame.armed,.rv-row button.b-frame.armed,.rv-row button.b-frame.armed:hover{background:var(--rv-chg);color:var(--rv-chg-fg)}
+.b-frame.armed svg,.rv-row .b-frame.armed svg{color:inherit}
 .b-redo{display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 12px;border-radius:11px;font-size:.82rem;font-weight:600;color:var(--text-secondary);white-space:nowrap;transition:background .14s,color .14s}
 .b-redo svg{width:13px;height:13px}
 .b-redo:hover{color:var(--err-solid-bg);background:color-mix(in srgb,var(--err-solid-bg) 10%,transparent)}
@@ -1263,8 +1265,53 @@ ${RS_CORNERS}
 .rv-row .apgrp .b-ok:first-child .apc{margin-left:3px}
 .rv-row .apgrp .b-ok:hover .apc{background:color-mix(in srgb,var(--ok-solid-fg) 25%,transparent)}
 .rv-row .apgrp .b-ok:active .apc{background:color-mix(in srgb,var(--ok-solid-fg) 32%,transparent)}
+/* Kasper's buttons sit under the part they answer: one column a part, on the columns of the parts above. */
+.rv-cols{display:grid;grid-template-columns:var(--bcols,minmax(0,1fr));column-gap:16px;min-height:40px}
+.rv-col{min-width:0;container-type:inline-size}
+.rv-in,.rv-acts{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;height:40px}
+.rv-acts{flex:1 1 auto}
+.rv-row.rv-cols button:is(.rv-toggle,.b-frame,.b-chg,.b-ok,.b-undo){display:inline-flex;align-items:center;justify-content:center;flex:none;height:38px;margin:0;padding:0 11px;gap:6px;border-radius:7px;font-size:.84rem;font-weight:700;letter-spacing:-.012em;line-height:1.3;white-space:nowrap}
+.rv-cols button:disabled{cursor:default}
+.rv-cols .rv-acts>button:disabled:not(.busy),.rv-cols .b-all:disabled:not(.busy),.rv-cols .rv-pop:has(>:disabled){opacity:.45}
+.rv-cols button.busy:disabled{cursor:progress}
+.rv-cols .spin{width:16px;height:16px;flex:none}
+.rv-row.rv-cols .b-chg,.rv-row .rv-line button.yes{background:var(--rv-chg);color:var(--rv-chg-fg);border-color:transparent;font-weight:750}
+.rv-row.rv-cols .b-chg:not(.yes),.rv-row.rv-cols button.b-ok:not(.b-all){min-width:94px}
+.rv-cols .b-chg:not(:disabled):hover{filter:brightness(.94)}
+.rv-row.rv-cols button.b-ok:disabled{background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);box-shadow:none}
+.rv-row.rv-cols button.b-all,.rv-row.rv-cols button.b-all:disabled{background:none;color:var(--ok-solid-deep-bg);box-shadow:inset 0 0 0 1.5px var(--ok-solid-deep-bg)}
+.rv-cols .b-all.busy{position:relative}
+.rv-cols .b-all.busy>span:not(.spin){visibility:hidden}
+.rv-cols .b-all.busy>.spin{position:absolute;left:calc(50% - 8px)}
+.rv-row.rv-cols button.b-all:not(:disabled):hover{background:color-mix(in srgb,var(--ok-solid-bg) 12%,transparent);filter:none}
+.rv-row.rv-cols .b-undo{background:none;color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border)}
+.rv-row.rv-cols .rv-acts .b-undo{min-width:94px}
+.rv-row.rv-cols .b-undo:hover{background:var(--fill-hover)}
+.rv-sep{flex:none;width:1px;height:26px;margin:0 3px;background:var(--border)}
+.rv-row.rv-cols .rv-more>button.rv-toggle{width:32px;padding:0}
+.rv-row.rv-cols .rv-frame>button.rv-toggle{padding:0 7px;font-weight:650;color:var(--text-primary)}
+.rv-frame>.rv-toggle svg{color:var(--warn-solid-bg)}
+.rv-cols .off{visibility:hidden;flex:none;width:32px}
+.rv-cols .off.fr{display:inline-flex;gap:6px;width:auto;padding:0 8px;font-size:.84rem;font-weight:650;letter-spacing:-.012em;white-space:nowrap}
+.rv-cols .off.chg{width:94px}
+.rv-row.rv-cols .rv-st.two{min-width:193px}
+.rv-st{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:94px;height:38px;font-size:.84rem;font-weight:700;letter-spacing:-.012em;white-space:nowrap;color:var(--text-secondary)}
+.rv-st.long{height:auto;white-space:normal;text-align:center;font-size:.8rem;font-weight:600;line-height:1.3}
+.rv-st.is-ok svg{color:var(--ok-ink)}
+.rv-st.is-chg svg{color:var(--warn-solid-bg)}
+.rv-cols .rv-menu{width:276px}
+.rv-cols .rv-frame .rv-menu{width:300px}
+.rv-col:not([data-pd=video]) .rv-menu{left:50%;transform:translateX(-50%)}
+.rv-frame .rv-label{white-space:normal;line-height:1.4;font-weight:500;padding-bottom:10px}
+.rv-frame .rv-label b{display:block;margin-bottom:3px;color:var(--text-primary);font-size:.88rem;font-weight:700}
+.rv-line{display:flex;gap:4px;padding:0 4px 4px}
+.rv-row.rv-cols .rv-line button{flex:1 1 0;width:auto;height:auto;min-height:36px;justify-content:center;padding:0 8px;border:1px solid var(--border);border-radius:7px}
+.rv-cols .sk-b{flex:none;width:94px;height:38px;border-radius:7px}
+.l2-vd{display:none}
+.l2-land .l2-vd:not(:empty){display:block;grid-column:1/-1;grid-row:2;min-width:0}
+.l2-land:has(>.l2-vd:not(:empty)){grid-template-rows:minmax(0,2fr) auto minmax(0,1fr)!important}
+.l2-land:has(>.l2-vd:not(:empty)) .pn:not(.pn-video) .pn-m{grid-row:3}
 .dec .dst.trv-wait{gap:7px}
-.dst.trv-wait .sk-b{height:38px;border-radius:7px}
 .sdn .sk-b{display:inline-block;width:92px;height:.8em;border-radius:5px;vertical-align:middle}
 .rs-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rv-pop{position:relative}
@@ -1284,6 +1331,38 @@ ${RS_CORNERS}
   .rv-row .rv-parts{display:block}
   .rv-row button:is(.rv-toggle,.b-frame,.b-ask,.b-ok:not(.cp-morph)){font-size:.8rem;gap:6px;padding:0 9px}
   .rv-row .apgrp .apc{padding:0 9px}
+}
+/* A column says less as its room shrinks: first Frame tweaks and Approve all, then the icons, at last the words. */
+.rv-cols .sw{display:none}
+@container (max-width:334px){
+  .rv-cols :is(.rv-frame,.off) .lw,.rv-cols .b-all .lw{display:none}
+  .rv-cols .off.chg{width:84px}
+  .rv-row.rv-cols .rv-st.two{min-width:173px}
+  .rv-cols .off.fr{padding:0 10px}
+  .rv-cols .b-all .sw{display:inline}
+  .rv-row.rv-cols .b-chg:not(.yes),.rv-row.rv-cols button.b-ok:not(.b-all),.rv-row.rv-cols .rv-acts .b-undo,.rv-st{min-width:84px}
+  .rv-row.rv-cols button:is(.rv-toggle,.b-chg,.b-ok,.b-undo){padding:0 9px}
+}
+@container (max-width:272px){
+  .rv-in,.rv-acts{gap:4px}
+  .rv-row.rv-cols .b-chg:not(.yes),.rv-row.rv-cols button.b-ok:not(.b-all),.rv-row.rv-cols .rv-acts .b-undo,.rv-st{min-width:62px;font-size:.8rem}
+  .rv-row.rv-cols button:is(.rv-toggle,.b-chg,.b-ok,.b-undo){padding:0 7px;font-size:.8rem}
+  .rv-row.rv-cols .rv-more>button.rv-toggle,.rv-cols .off:not(.fr){width:24px}
+  .rv-cols .off.chg{width:62px}
+  .rv-row.rv-cols .rv-st.two{min-width:128px}
+  .rv-cols .off.fr{padding:0 8px}
+  .rv-sep{margin:0}
+}
+@container (min-width:197px) and (max-width:272px){
+  .rv-cols :is(.rv-acts>.b-chg,.rv-acts>.b-ok,.b-undo):not(.busy) svg,.rv-st:not(.two) :is(svg,.cp-ck){display:none}
+  .rv-st.is-ok{color:var(--ok-ink)}
+}
+@container (max-width:196px){
+  .rv-in,.rv-acts{gap:3px}
+  .rv-cols .rv-acts>button>span:not(.spin),.rv-st>span:not(.cp-ck){display:none}
+  .rv-cols .off.chg{width:32px}
+  .rv-row.rv-cols .rv-st.two{min-width:67px}
+  .rv-row.rv-cols .b-chg:not(.yes),.rv-row.rv-cols button.b-ok:not(.b-all),.rv-row.rv-cols .rv-acts .b-undo,.rv-st{min-width:32px;padding:0 6px}
 }
 @container (max-width:755px){
   .rv-row,.rv-row .dec{gap:4px}
@@ -1419,6 +1498,7 @@ ${RS_CORNERS}
        the page moved to another version arms that one, never sends the first's note to it) and sent on that version. */
     function _rsRedoLetter(m) { try { const pv = m && m.trial && svTrialReviewPartView(m, R.mode); return pv ? pv.letter : ''; } catch (e) { return ''; } }
     function _rsRedoKey(m, k) { const l = _rsRedoLetter(m); return m.id + '|' + k + (l ? '|' + l : ''); }
+    const _rsFrameArm = m => 'frame' + (m && m.trial ? svTrialReviewLetter(m, R.mode) : '');   // the question is about one version
     function _rsRedoArmed(m, k) { const a = R.S.redoArm; return !!(m && a && a.key === _rsRedoKey(m, k) && Date.now() < a.until); }
     /* Kasper has two buttons that send a part back, Redo and Ask for a change. Each one's tooltip says what it sends,
        so the difference is one hover away (polish audit 18 Nov 2026, finding 18). Everyone else keeps what they had:
@@ -2084,7 +2164,11 @@ ${RS_CORNERS}
     }
     function _rsIsMine(c, mode) {
         if (mode === 'client') return c.role === 'client';
-        if (mode === 'kasper') return c.role === 'kasper';
+        if (mode === 'kasper') {
+            // "You" is the board on screen: Kasper's, Alfred's or Rocio's (_rsOtherBoard).
+            const by = String(c.author || ''), board = window.__svAlfredBoard ? window.__svBoardWho() : 'Kasper';
+            return c.role === 'kasper' && (by === board || !(by === 'Kasper' || _rsOtherBoard(by)));
+        }
         const me = _calCurrentAuthorId();
         return c.role === 'smm' && !!me && c.author_member_id === me;
     }
@@ -2405,9 +2489,11 @@ ${RS_CORNERS}
                 // 21 Dec 2026): it says so only when something waits on them now.
                 const byPart = svTrialReviewIsPartByPart(m), trialOnly = byPart && m.trial.shape.trial_only === true;
                 const goes = !byPart || m.trial.versions.some(v => v.waits && v.waits.client);
-                const sent = m.parts.some(x => x.st === 'chg') ? 'Sent to the editors' : '';
+                // One version sent back and another one passed on: "Sent to the editors" would be true of only one of them.
+                const mixed = byPart && m.trial.versions.some(v => v.place !== 'new_cut' && !['dropped', 'lost'].includes(v.status));
+                const sent = !m.parts.some(x => x.st === 'chg') ? '' : mixed ? 'Answered' : 'Sent to the editors';
                 // A version's part that is still on its way here has not gone to anybody else yet.
-                if (!sent && svTrialReviewTeamLeft(m, R.mode)) return 'Approved, so it has left your list. The rest is still with your team and comes to you after.';
+                if (svTrialReviewTeamLeft(m, R.mode)) return (sent || 'Approved') + ', so it has left your list. The rest is still with your team and comes to you after.';
                 return (sent || (trialOnly ? 'Approved and ready for the trial' : goes ? 'Approved, sent to ' + destination : 'Approved')) + ', so it has left your list. Nothing more to do here.';
             }
             return 'This was answered in another window, so it has left your list. Nothing more to do here.';
@@ -3895,7 +3981,8 @@ ${RS_CORNERS}
            here, naming the version on stage. */
         const tiles = R.l2 && x.key === 'video' && R.mode === 'kasper' && !!svTrialReviewTilesHtml(_rsCur(), R.mode);
         const on = tiles ? ': ' + svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : '';
-        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + '" type="button" data-frame="' + x.key + '"' + _rsBusyAttr(busy, fr) + ' data-tip="Your notes are in Frame.io: sends the change without typing"' + _rsLblAttr('Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
+        const sure = _rsRedoArmed(_rsCur(), _rsFrameArm(_rsCur())), sureSays = 'Send ' + (tiles ? svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : 'the video') + ' back?';
+        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + (sure ? ' armed' : '') + '" type="button" data-frame="' + x.key + '"' + (window.__svAlfredBoard ? '' : ' data-sure="1"') + _rsBusyAttr(busy, fr) + ' data-tip="' + (sure ? 'Press again: the video goes back for changes, with your notes in Frame.io' : 'Your notes are in Frame.io: sends the change without typing') + '"' + _rsLblAttr(sure ? sureSays : 'Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (sure ? sureSays : R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
         const redo = _rsRedoHtml(x, busy), left = R.l2 ? _rsReviewMore(x, busy, redo, !tiles) + frame : frame + redo;
         if (tiles) return left;
         const pass = x.key === 'video' && svTrialReviewCanPass(_rsCur(), R.mode)
@@ -4058,8 +4145,8 @@ ${RS_CORNERS}
     function _rsReviewPop(name, label, face, items, disabled) {
         const open = !disabled && R.S.pop === name && R.S.popCard === R.S.curId;
         const id = 'rsPop-' + name;
-        return '<div class="rv-pop rv-' + name + '"><button type="button" class="rv-toggle" data-rpop="' + name
-            + '" aria-label="' + _re(label) + '" aria-haspopup="menu" aria-controls="' + id + '" aria-expanded="' + open + '"'
+        return '<div class="rv-pop rv-' + name.split('-')[0] + '"><button type="button" class="rv-toggle" data-rpop="' + name
+            + '" aria-label="' + _re(label) + '"' + (/^(frame|more-)/.test(name) ? ' data-tip="' + _re(label) + '"' : '') + ' aria-haspopup="menu" aria-controls="' + id + '" aria-expanded="' + open + '"'
             + (disabled ? ' disabled' : '') + '>' + face + '</button>'
             + '<div class="rv-menu" id="' + id + '" role="menu" aria-label="' + _re(label) + '"' + (open ? '' : ' hidden') + '>' + items + '</div></div>';
     }
@@ -4136,6 +4223,7 @@ ${RS_CORNERS}
             if (b.getAttribute('aria-expanded') === 'true') _rsDismissPop(true);
             else _rsShowPop(b);
         }));
+        root.querySelectorAll('[data-rpop-close]').forEach(b => b.addEventListener('click', () => _rsDismissPop(true)));
         root.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => _rsReviewPick(b.dataset.pick, true)));
     }
     function _rsReviewParts(m, x) {
@@ -4153,21 +4241,96 @@ ${RS_CORNERS}
         return '<div class="rv-tabs" role="group" aria-label="Part to review">' + buttons(false) + '</div>'
             + _rsReviewPop('parts', 'Choose part, ' + RS_PART[sel], face(x) + RI.down, buttons(true), false);
     }
-    function _rsReviewMore(x, busy, redo, allowAfter) {
+    function _rsReviewMore(x, busy, redo, allowAfter, dots) {
         const k = x.key;
         const after = allowAfter && !window.__svAlfredBoard ? '<button type="button" role="menuitem" data-alt="aat" data-for="' + k + '">'
             + RI.aat + '<span>Approve after tweaks<small>Skip my next review after the fix.</small></span></button>' : '';
         if (!redo && !after) return '';
-        return _rsReviewPop('more', 'More actions for the ' + _rsLname(k), 'More' + RI.down,
+        return _rsReviewPop(dots ? 'more-' + k : 'more', 'More actions for the ' + _rsLname(k), dots ? RS_CARD_DOTS : 'More' + RI.down,
             '<span class="rv-label">' + RS_PART[k] + '</span>' + redo + after, !!busy);
+    }
+    /* KASPER'S BUTTONS (Sidney, 22 Dec 2026): no part to pick first and no part's name said twice. Each part has its own
+       buttons right under it: its menu (Redo, Approve after tweaks), Frame tweaks on the video, Change and Approve; Approve
+       all closes the last column. An answered part keeps its place, so nothing moves under the pointer. The step page,
+       Alfred's and Rocio's boards and a trial card on the older rules keep the row of the chosen part (_rsReviewParts). */
+    function _rsBarOn(m) {
+        return R.l2 && R.mode === 'kasper' && !window.__svAlfredBoard && (!m.trial || !!m.trial.winner || svTrialReviewIsPartByPart(m));
+    }
+    /* One part as the bar shows it. st: wait, ok, chg, team, write (words for it are being typed), save or '' (nothing to
+       say); can: Approve answers it now; ask: a change can be asked, `again` when that takes the approval back. */
+    function _rsBarPart(m, x, held) {
+        const S = R.S, k = x.key, ck = m.id + '|' + k;
+        const t = svTrialReviewIsPartByPart(m) ? svTrialReviewPartOf(m, R.mode, k) : null;
+        if (t) return { k, x, st: t.st, can: t.st === 'wait', ask: t.st === 'wait' || t.st === 'ok', again: t.st === 'ok', of: svTrialReviewWord(m) + t.of, shared: t.of !== t.letter };
+        const row = (st, o) => Object.assign({ k, x, st, can: false, ask: false, again: false, of: '', shared: false }, o);
+        if (held) return row(held.comps.includes(k) ? 'save' : x.st);
+        if (S.editing === k || (_rsWriting(x) && !(R.cp && S.cpSent[ck] && !String(S.note.text || '').trim()))) return row('write');
+        if (!_rsActive(m) || x.kept) return row(x.st);
+        if (x.st === 'wait' && (_rsSaving(m, k) || (S.okWaits && S.okWaits[ck]))) return row(S.pressed[ck] ? 'save' : 'wait', { ask: _rsNoteSaving(m, k) });
+        return row(x.st, { can: x.st === 'wait', ask: x.st === 'wait' || x.st === 'ok', again: x.st === 'ok' });
+    }
+    // The buttons of every part, by part: { video: html, graphic: html, … }.
+    function _rsBarCols(m) {
+        const S = R.S, held = _kasperState.held.get(m.id), trial = svTrialReviewIsPartByPart(m), out = {}, last = m.parts[m.parts.length - 1].key;
+        const col = (k, html) => { out[k] = '<div class="rv-col" data-pd="' + k + '" role="group" aria-label="' + RS_PART[k] + '"><div class="rv-in">' + html + '</div></div>'; };
+        if (!m.trial && svTrialReviewPending(m.post, m.item)) {
+            m.parts.forEach((x, i) => col(x.key, (i ? '' : '<span class="rs-say" role="status">Checking the versions</span>') + '<i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i>'));
+            return out;
+        }
+        const ps = m.parts.map(x => _rsBarPart(m, x, held)), left = ps.filter(p => p.can), u = S.undo, batch = !!(u && (u.keys.length > 1 || u.all));
+        const going = !!held || ps.some(p => p.st === 'save'), vl = trial ? svTrialReviewWord(m) + svTrialReviewLetter(m, R.mode) : '';
+        // A version's own Approve takes the version's own parts only, so one that shows Version A's part or a title has no All.
+        const canAll = trial ? !ps.some(p => !p.of || p.shared) : _rsBatchCan(m);
+        const allHeld = !!held && held.comps.length > 1;   // All was pressed and waits for the fresh list: All spins, not each part
+        ps.forEach(p => {
+            const n = _rsLname(p.k), whose = p.of ? p.of + "'s " + n : 'the ' + n, how = p.st === 'save' && !allHeld ? S.pressed[m.id + '|' + p.k] || 'ok' : '';
+            const undo = !batch && (!u || !u.letter || u.letter === (p.of || '').slice(-1)) ? _rsL2UndoHtml(m, p.x) : '';
+            let html;
+            if (p.st === 'wait' || p.st === 'save' || p.st === 'ok' || p.st === 'chg' || p.st === 'tweak') {
+                // Answered: what is no longer pressed keeps its room, unseen, so the answer shows where the press was.
+                const off = p.st !== 'wait' && p.st !== 'save', busy = p.can ? '' : 'busy', sent = how === 'chg' || how === 'redo' || how === 'aat';
+                const more = _rsReviewMore(p.x, busy, _rsRedoHtml(p.x, busy), !p.of, true);
+                // Frame tweaks asks first: it sends the video back with no box to write in.
+                const frame = p.k !== 'video' ? '' : _rsReviewPop('frame', 'Tweaks are on Frame' + (trial ? ': ' + vl : ''), (how === 'frame' ? RS_SPIN : RI.frame) + '<span class="lw">Frame tweaks</span>',
+                    '<span class="rv-label"><b>Send ' + (trial ? _re(vl) : 'the video') + ' back for changes?</b>The editor is told your notes are in Frame.io, and the video moves to Tweaks Needed.</span><div class="rv-line">'
+                    + '<button type="button" role="menuitem" class="b-chg yes" data-frame="video">Yes, send it</button><button type="button" role="menuitem" data-rpop-close="1">Cancel</button></div>', !!busy);
+                const chg = undo || (off && !p.ask ? (p.st === 'ok' ? '<span class="off chg" aria-hidden="true"></span>' : '') : '<button type="button" class="b-chg' + (sent ? ' busy' : '') + '" ' + (p.ask ? (p.again ? 'data-again="' : 'data-chg="') + p.k + '"' : (sent ? 'aria-busy="true" ' : '') + 'disabled') + ' aria-label="' + _re('Request a change to ' + whose)
+                    + '" data-tip="' + _re(p.again ? 'You approved it: this takes the approval back' : p.shared ? 'Same as ' + p.of + ': the change goes there' : 'You write what to change on the ' + n) + '">' + (sent ? RS_SPIN : RI.back) + '<span>Change</span></button>');
+                const yes = how && !sent && how !== 'frame';
+                const ok = off ? _rsBarState(m, p, p.st !== 'ok') : '<button class="b-ok' + (yes ? ' busy' : '') + '" type="button" ' + (p.can ? (p.of ? 'data-okp="' : 'data-ok="') + p.k + '"' : (yes ? 'aria-busy="true" ' : '') + 'disabled') + ' aria-label="' + _re((yes ? 'Approving ' : 'Approve ') + (p.of ? whose : n)) + '"'
+                    + (p.shared ? ' data-tip="' + _re('Same as ' + p.of + ': answers it there too') + '"' : '') + '>' + (yes ? RS_SPIN : RI.check) + '<span>Approve' + (p.of ? ' ' + _re(p.of.slice(-1)) : '') + '</span></button>';
+                html = (off ? '<span class="off" aria-hidden="true"></span>' + (frame ? '<span class="off fr" aria-hidden="true">' + RI.frame + '<span class="lw">Frame tweaks</span></span>' : '') : more + frame) + chg + ok;
+            } else html = _rsBarState(m, p);
+            html = '<div class="rv-acts">' + html + '</div>';
+            // Approve all: at the end of the last part's buttons, in one place until nothing is left to approve.
+            if (p.k === last && ps.length > 1) {
+                const ready = trial ? left.length > 1 : !held && _rsBatchReady(m, true), done = batch && (!u.letter || u.letter === vl.slice(-1)) ? _rsL2UndoHtml(m, m.parts.find(q => u.keys.includes(q.key)) || p.x) : '';
+                const all = trial ? 'data-ok="video" aria-label="Approve all of ' + _re(vl) + '"'
+                    : 'id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(m)) + '" data-stamp="' + _re(String(m.post.updated_at || '')) + '" aria-label="Approve all ' + left.length + ' parts"';
+                if (done) html += '<i class="rv-sep"></i>' + done;
+                else if ((left.length || going) && canAll) html += '<i class="rv-sep"></i><button class="b-ok b-all' + (allHeld ? ' busy' : '') + '" type="button" ' + (ready ? all : (allHeld ? 'aria-busy="true" ' : '') + 'disabled aria-label="' + (allHeld ? 'Approving all' : 'Approve all') + '"') + '>' + (allHeld ? RS_SPIN : '') + '<span class="lw">Approve all</span><span class="sw" aria-hidden="true">All</span></button>';
+            }
+            col(p.k, html);
+        });
+        return out;
+    }
+    // What an answered part says in place of its buttons.
+    function _rsBarState(m, p, wide) {
+        const st = p.st === 'tweak' ? 'chg' : p.st || 'team', ok = R.S.cpOk[m.id + '|' + p.k], fresh = st === 'ok' && ok && Date.now() - ok < RS_CP_CHECK_MS;
+        const mark = st === 'ok' ? (p.x.dec === 'aat' ? RI.aat : RI.check) : st === 'chg' ? (p.x.frame ? RI.frame : RI.back) : st === 'write' ? RI.pen : '';
+        const says = { ok: p.x.dec === 'aat' ? 'After tweaks' : 'Approved', chg: p.x.frame ? 'Tweaks on Frame' : 'Change asked', write: 'Writing', team: 'With the team' + (p.of && p.st === 'team' ? ': ' + svTrialReviewTeamWho(m, R.mode) + ' looks at ' + p.of + ' first' : '') }[st] || 'With the team';
+        return '<span class="rv-st' + (wide ? ' two' : '') + ' is-' + st + (says.length > 20 ? ' long' : '') + '" role="status" aria-label="' + _re(RS_PART[p.k] + ': ' + says) + '">' + (fresh ? '<span class="cp-ck" style="--cpd:-' + (Date.now() - ok) + 'ms">' + mark + '</span>' : mark) + '<span>' + says + '</span></span>';
     }
     // A shortcut for untouched, ordinary cards on this board only: one press, one entry and one save for all the parts
     // (330 _kasperApproveComp), never an automatic Finish. What the card showed when the button was drawn:
     function _rsBatchShape(m) {
-        return JSON.stringify([m.id, m.parts.map(p => p.key), m.post.asset_url, m.post.graphic_url,
+        return JSON.stringify([m.id, m.parts.map(p => p.key + ':' + p.st), m.post.asset_url, m.post.graphic_url,
             m.post.thumbnail_url, m.post.video_url, m.post.video_deliverable_id, m.post.graphic_deliverable_id,
             m.post.caption, m.caption, m.ytitle, m.title, m.post.client]);
     }
+    // A card All can ever answer: a sample, a YouTube title or a part with no work item never can, so it shows no All.
+    const _rsBatchCan = m => !m.sample && !m.trial && m.parts.length < 4 && m.parts.every(p => p.kept || p.key === 'caption' || (p.key !== 'title' && !!m.post[p.key + '_deliverable_id']));
+    const _rsBatchRest = m => m.parts.filter(p => p.st === 'wait');
     // The list on screen is still being checked against the latest: All is drawn, and a press on it waits (_rsHoldPress).
     function _rsBatchUnchecked() { return !R.kparts?.fresh || _kasperState.oldList || _kasperState.freshUnpainted; }
     // `drawing` is the button's own question. It leaves the latest-version check out, so the button has its final
@@ -4178,11 +4341,13 @@ ${RS_CORNERS}
                 || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)
                 || R.S.note.part || R.S.note.text.trim() || R.S.editing || R.S.redoArm || R.S.scrapArm || _rsHasItemDraft(m)
                 || m.parts.length < 2 || m.parts.length > 3) return false;
-        const keys = m.parts.map(p => p.key);
+        // All is every part still waiting: a part approved or sent back before it keeps its own answer.
+        const rest = _rsBatchRest(m), keys = m.parts.map(p => p.key);
+        if (rest.length < 2) return false;
         if (Object.keys(RS_PART).some(k => _rsSaving(m, k) || _rsError(m, k) || m.item._calCopyPending?.[k]
                 || (_calNormStatus(m.post[k + '_status']) === 'Kasper Approval' && !keys.includes(k)))) return false;
-        return m.parts.every(p => {
-            return ['video', 'graphic', 'caption'].includes(p.key) && p.st === 'wait' && !p.kept
+        return m.parts.every(p => ['video', 'graphic', 'caption'].includes(p.key)) && rest.every(p => {
+            return !p.kept
                 && (p.key === 'caption' || !!m.post[p.key + '_deliverable_id'])
                 && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
         });
@@ -4195,7 +4360,7 @@ ${RS_CORNERS}
         if (!R.l2 || R.mode !== 'kasper' || !m || m.sample || m.trial || S.curId !== m.id || S.shown !== m.id) return false;
         if (!(what === 'all' ? _rsBatchUnchecked() : _kasperState.oldList || _kasperState.freshUnpainted)) return false;
         if (_kasperState.held.has(m.id)) return true;
-        window._kasperHoldApprove(m.item, what === 'all' ? m.parts.map(p => p.key) : [what], S.shownSeen);
+        window._kasperHoldApprove(m.item, what === 'all' ? _rsBatchRest(_rsL2Model(m)).map(p => p.key) : [what], S.shownSeen);
         _rsRender({ force: true });
         return true;
     }
@@ -4209,8 +4374,9 @@ ${RS_CORNERS}
             _rsRender({ force: true });
             return;
         }
-        _rsCountPress(m.parts.length === 2 ? 'both' : 'all');
-        _rsApprove(m, m.parts.map(p => p.key));
+        const rest = _rsBatchRest(m).map(p => p.key);
+        _rsCountPress(rest.length === 2 ? 'both' : 'all');
+        _rsApprove(m, rest);
     }
     function _rsReviewHeader(m, sending, done, total, all, what, hold) {
         sending = sending || hold;
@@ -4353,7 +4519,13 @@ ${RS_CORNERS}
         el.querySelectorAll('[data-alt]').forEach(bindChoice);
         el.querySelectorAll('[data-menu]').forEach(b => {
             const show = open => {
-                if (!_rsDesktopReview()) { S.menu = open ? b.dataset.menu : ''; _rsDecide(); return; }
+                if (!_rsDesktopReview()) {
+                    S.menu = open ? b.dataset.menu : ''; _rsDecide();
+                    // The row was drawn again, so the focus goes back to the arrow: Escape is heard only inside the page.
+                    const again = R.root.querySelector('[data-menu="' + b.dataset.menu + '"]');
+                    if (again) again.focus({ preventScroll: true });
+                    return;
+                }
                 // Opening an option doesn't change the card. Keep the row and
                 // its handlers, including any draft open on another part.
                 _rsCloseApprovalMenu();
@@ -4369,7 +4541,19 @@ ${RS_CORNERS}
             b.addEventListener('click', e => { e.stopPropagation(); show(S.menu !== b.dataset.menu); });
             _rsMenuKeys(b, show);
         });
+        // The first press of a button draws it again as a question: focus goes to the new one, so a second Enter or Space answers it.
+        const askTwice = (c, k, sel) => {
+            const S0 = R.S;
+            const refocus = () => { if (!R.root || R.root.activeElement || (document.activeElement && document.activeElement !== document.body && document.activeElement !== R.host)) return; const nb = R.root.querySelector(sel); if (nb) nb.focus({ preventScroll: true }); };
+            const arm = R.S.redoArm = { key: _rsRedoKey(c, k), letter: _rsRedoLetter(c), until: Date.now() + RS_REDO_ARM_MS };
+            _rsRender({ force: true });
+            refocus();
+            setTimeout(() => { if (R.S === S0 && S0.redoArm === arm) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
+        };
         el.querySelectorAll('[data-frame]').forEach(b => b.addEventListener('click', () => {
+            // Frame tweaks sends the video back with nothing to write, so it asks first (Sidney, 22 Dec 2026).
+            if (b.dataset.sure) { const c = cur(); if (!c || b.disabled) return; if (!_rsRedoArmed(c, _rsFrameArm(c))) { askTwice(c, _rsFrameArm(c), '[data-frame]'); return; } R.S.redoArm = null; }
+            if (R.l2) _rsDismissPop(false);
             _rsCountPress('frame', b.dataset.frame);
             _rsSendChange(cur(), b.dataset.frame, RS_FRAME_NOTE, { where: 'stage' });
         }));
@@ -4378,21 +4562,15 @@ ${RS_CORNERS}
             const c = cur(), k = b.dataset.redo;
             if (!c || b.disabled) return;
             if (_rsRedoArmed(c, k)) { _rsCountPress('redo', k); const l = R.S.redoArm.letter; R.S.redoArm = null; if (R.l2) _rsDismissPop(false); _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
-            const key = _rsRedoKey(c, k), S0 = R.S;
-            // The redraw replaces the button: focus goes to its replacement, so a second Enter or Space confirms (Codex on #2588).
-            const refocus = () => { if (!R.root || R.root.activeElement || (document.activeElement && document.activeElement !== document.body && document.activeElement !== R.host)) return; const nb = R.root.querySelector('[data-redo="' + k + '"]'); if (nb) nb.focus({ preventScroll: true }); };
-            const arm = R.S.redoArm = { key, letter: _rsRedoLetter(c), until: Date.now() + RS_REDO_ARM_MS };
-            _rsRender({ force: true });
-            refocus();
-            setTimeout(() => { if (R.S === S0 && S0.redoArm === arm) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
+            askTwice(c, k, '[data-redo="' + k + '"]');
         }));
-        el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
+        el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => { if (R.l2) _rsDismissPop(false); _rsStartChange(b.dataset.chg, 'stage'); }));
         el.querySelectorAll('[data-tdrop]').forEach(b => b.addEventListener('click', () => { const c = cur(); if (c && !svTrialReviewJustMoved(c)) _rsTrialDrop(c, b.dataset.tdrop); }));
         el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         svTrialReviewBindTabs(el, cur());
         el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => _rsHeldForFreshList(cur()) || svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
-        el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.again, 'stage')));
+        el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => { if (R.l2) _rsDismissPop(false); _rsStartChange(b.dataset.again, 'stage'); }));
         el.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', () => { const f = S.retry[m.id + '|' + b.dataset.retry]; if (f) f(); }));
     }
     function _rsDecide() {
@@ -4837,11 +5015,13 @@ ${RS_CORNERS}
         // A client link never names the staff, Kasper included: their notes read as the team ("Synchro team", 190),
         // kept whole, with the team's "S" picture (_rsKp).
         if (R.mode === 'client' && t.role !== 'client') return n || 'Synchro team';
-        if (t.role === 'kasper') return 'Kasper';
+        if (t.role === 'kasper') return _rsOtherBoard(n) ? n : 'Kasper';
         return wlShortName(n) || (t.role === 'client' ? 'Client' : 'Team');
     }
+    // Alfred's and Rocio's boards write with Kasper's role and their own name.
+    const _rsOtherBoard = name => name === 'Alfred' || name === 'Rocio';
     // Kasper's own (violet) picture, for staff only: on the client link he is the team.
-    const _rsKp = t => t.role === 'kasper' && R.mode !== 'client';
+    const _rsKp = t => t.role === 'kasper' && R.mode !== 'client' && !_rsOtherBoard(t.who);
     function _rsAgo(iso) {
         const t = Date.parse(iso || '');
         if (!isFinite(t)) return '';
@@ -5316,9 +5496,10 @@ ${RS_CORNERS}
     /* Step 8 (Q4): one part (graphic or caption) of the version on screen, approved by itself through trial-reels answer
        with its part. When that finishes this reviewer's stage, the card moves on exactly as after "Approve Version B". */
     function _rsApprovePart(m, comp) {
-        if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption')) return;
-        const part = comp === 'graphic' ? 'thumbnail' : 'caption';
-        if (svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode, null, false, null, null, part); return; }
+        const own = svTrialReviewIsPartByPart(m);
+        if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption' || (own && comp === 'video'))) return;
+        const part = comp === 'graphic' ? 'thumbnail' : comp;
+        if (own) { svTrialReviewApprove(m, R.mode, null, false, null, null, part, false, R.l2 && _rsBarOn(m)); return; }
         if (_rsHeldForFreshList(m)) return;
         R.S.pressed[m.id + '|' + comp] = 'okp';
         _rsRender({ force: true });
@@ -5351,8 +5532,8 @@ ${RS_CORNERS}
             showToast(svTrialAnswerName(entry) + (drop ? ' dropped' : ' approved'), { actionLabel: 'Undo', onAction: () => _rsTrialUndo(entry, letter) });
             if (!R.l2 || drop) return;
             (window._svUndoToasts = window._svUndoToasts || {})[m.id + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
-            _rsL2UndoArm(m.id, comp);
-            if (S.undo) S.undo.letter = letter;   // the row's own Undo shows on that version only
+            _rsL2UndoArm(m.id, [comp]);
+            if (S.undo) { S.undo.letter = letter; S.undo.all = !entry.part; }   // the row's own Undo shows on that version only
         };
         const here = () => (S.curId === m.id && !S.note.part && !S.editing ? _rsModelById(m.id) : null);
         if (!entry.part) {
@@ -6425,7 +6606,7 @@ ${RS_CORNERS}
                     ? '<div class="bigthumb" id="bigthumb"><span class="si-art" aria-hidden="true">' + RI.picture + '</span><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
                     : '<div class="tcard" id="tcard-' + k + '"></div>';
             return '<section class="pn pn-' + kind + '" data-part="' + k + '" style="' + _rsPv(k) + ';--c:' + (i + 1) + ';--o:' + (kind === 'video' ? 1 : other) + '" aria-label="' + RS_PART[k] + '"><div class="pn-m view k-' + kind + '"' + (kind === 'video' ? ' id="view"' : '') + '><div class="mbox">' + inner + '</div></div></section>';
-        }).join('');
+        }).join('') + '<div class="l2-vd" id="l2vd"></div>';
     }
     // Portrait video: the parts side by side. Landscape: the video across the top, the others below it. The video's own
     // shape decides once it is known (its player, or its poster), then the thumbnail's; until then a vertical card,
@@ -6448,7 +6629,8 @@ ${RS_CORNERS}
         g.classList.toggle('l2-trio', trio);
         g.style.setProperty('--l2c', String(Math.max(1, m.parts.length - 1)));
         g.style.setProperty('--l2cols', m.parts.map(x => !trio && x.key === 'video' ? 'minmax(0,1.35fr)' : 'minmax(0,1fr)').join(' '));
-        if (g.className !== was) _rsFit();   // the picture's box changed shape: size the player to it
+        _rsQ('l2bar').style.setProperty('--bcols', land ? 'repeat(' + Math.max(1, m.parts.length - 1) + ',minmax(0,1fr))' : g.style.getPropertyValue('--l2cols'));
+        if (g.className !== was) { if (R.pressing) R.pending = true; else _rsL2Decide(); _rsFit(); }   // the picture's box changed shape: size the player to it
     }
     function _rsFvDblClick(fvh) {
         fvh.addEventListener('dblclick', (e) => {
@@ -6521,6 +6703,7 @@ ${RS_CORNERS}
         _rsUndoTick = setInterval(() => {
             const u = R.S && R.S.undo;
             if (!u || !R.host || R.host.hidden) { clearInterval(_rsUndoTick); return; }
+            if (R.pressing) return;   // a redraw now would take the button from under the pointer: next tick
             const el = _rsUndoToast(u);
             if (el && !u.seen) { u.seen = true; u.el = el; _rsDecide(); }
             else if (!el && (u.seen || Date.now() - u.at > RS_UNDO_GIVE_UP)) { R.S.undo = null; clearInterval(_rsUndoTick); _rsDecide(); }
@@ -6552,6 +6735,7 @@ ${RS_CORNERS}
         if (m.gone || !m.parts.length) {
             if (S.note.part && S.note.where === 'stage') { S.note.where = 'chat'; _rsChat(m); }
             _rsCalm(bar, '', m);
+            _rsCalm(_rsQ('l2vd'), '', m);
             _rsCalm(act, '', m);
             return;
         }
@@ -6572,17 +6756,28 @@ ${RS_CORNERS}
             answer = ad.d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '">' + ad.d + '</div>';
         }
         const writing = S.note.part === x.key && S.note.where === 'stage';
-        const parts = writing ? '' : _rsReviewParts(m, x);
-        const elsew = !card && active && !x.kept && _rsElsewhere(m, x);
-        const note = elsew ? '<div class="elsew" role="status"><span>' + _re(elsew) + '</span></div>' : '';
-        const html = note + '<div class="rv-row" data-pd="' + x.key + '">' + parts + '<div class="dwrap">' + answer + '</div></div>' + _rsSaveIssues(m, x.key);
-        bar.inert = _kasperState.held.has(m.id);
-        if (_rsCalm(bar, html, m)) {
-            _rsReviewBindings(bar);
-            _rsBindDecide(m, bar);
-            _rsL2BindUndo(bar);
-            if (writing) _rsBindComposer(bar);
-        }
+        const barOn = !writing && _rsBarOn(m);
+        const parts = writing || barOn ? '' : _rsReviewParts(m, x);
+        const elsew = card || !active ? [] : [...new Set((barOn ? m.parts : [x]).filter(p => !p.kept).map(p => _rsElsewhere(m, p)).filter(Boolean))];
+        const note = elsew.map(t => '<div class="elsew" role="status"><span>' + _re(t) + '</span></div>').join('');
+        // A wide video spans the page: its buttons come right under it, above the other parts. While a change is being
+        // written that line stays, empty, so the video keeps its size.
+        const cols = barOn ? _rsBarCols(m) : null, vd = _rsQ('l2vd'), land = g.classList.contains('l2-land') && _rsBarOn(m);
+        const row = ks => ks.length ? '<div class="rv-row rv-cols">' + ks.map(k => cols[k]).join('') + '</div>' : '';
+        const under = m.parts.map(p => p.key).filter(k => !land || k !== 'video');
+        const html = note + (barOn ? row(under)
+            : '<div class="rv-row" data-pd="' + x.key + '">' + parts + '<div class="dwrap">' + answer + '</div></div>') + _rsSaveIssues(m, barOn ? '' : x.key);
+        bar.inert = !!vd && (vd.inert = _kasperState.held.has(m.id));
+        [[vd, !land ? '' : barOn ? row(['video']) : '<div class="rv-row"></div>'], [bar, html]].forEach(([el, h]) => {
+            // A menu that is open while something else is redrawn keeps the option the keyboard is on.
+            const at = R.root.activeElement, on = at && el && el.contains(at) && at.closest('.rv-menu'), nth = on ? [...on.querySelectorAll('button')].indexOf(at) : -1;
+            if (!_rsCalm(el, h, m)) return;
+            if (on && !R.root.activeElement) { const b = el.querySelector('#' + on.id + ':not([hidden])')?.querySelectorAll('button')[nth]; if (b) b.focus({ preventScroll: true }); }
+            _rsReviewBindings(el);
+            _rsBindDecide(m, el);
+            _rsL2BindUndo(el);
+            if (writing && el === bar) _rsBindComposer(bar);
+        });
         if (active) {
             if (_rsCalm(act, _rsFinishHtml(m), m)) { _rsBindFinish(m, act); _rsReviewBindings(act); }
         } else if (_rsCalm(act, '<span class="held">' + RI.clock + _re(m.note) + '</span>' + _rsPingHtml(m), m)) _rsBindPing(m, act);

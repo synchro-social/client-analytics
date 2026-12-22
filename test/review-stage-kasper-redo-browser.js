@@ -97,23 +97,23 @@ async function runEngine(type, origin) {
   {
     const t = await openKasper(type, origin, {});
     try {
-      // Same action for each part, only one More menu, including the compact picker at laptop width.
+      // Same action for each part, in that part's own menu, at laptop width too.
       for (const w of [1440, 1920]) {
         await t.page.setViewportSize({ width: w, height: 900 }); await sleep(500);
         for (const part of ['video', 'graphic', 'caption']) {
           await pickReviewPart(t.page, part);
           await openReviewMenu(t.page, 'more');
-          const row = await R(t.page, r => {
-            const d = r.querySelector('.rv-row');
+          const row = await R(t.page, (r, k) => {
+            const d = r.querySelector('.rv-col[data-pd="' + k + '"]');
             const box = e => e.getBoundingClientRect().toJSON();
             const bs = [...d.querySelectorAll('button')].filter(b => b.offsetParent && !b.closest('.rv-menu')).map(box).sort((a, b) => a.x - b.x);
-            const more = d.querySelector('[data-rpop="more"]'), rd = d.querySelector('[data-redo]');
-            return { part: rd.dataset.redo, count: r.querySelectorAll('[data-redo]').length, redo: box(rd), more: box(more),
+            const more = d.querySelector('[data-rpop^="more"]'), rd = d.querySelector('[data-redo]');
+            return { part: rd.dataset.redo, count: [...r.querySelectorAll('[data-redo]')].filter(b => b.offsetParent).length, redo: box(rd), more: box(more),
               approve: box(d.querySelector('[data-ok]')), bounds: box(d), overlap: bs.some((b, i) => i && b.x < bs[i - 1].right - 0.5) };
-          });
+          }, part);
           expect(row.count === 1 && row.part === part && row.redo.width >= 24 && row.redo.height >= 24 &&
-            row.redo.bottom <= row.more.top && row.redo.x >= row.bounds.left - 0.5 && row.redo.right <= row.bounds.right + 0.5 &&
-            Math.abs(row.more.y - row.approve.y) < 4 && !row.overlap, w + ' second layout, ' + part + ': only its own Redo opens above the shared row, no overlaps');
+            row.redo.bottom <= row.more.top && row.redo.x >= 0 && row.redo.right <= w &&
+            Math.abs(row.more.y - row.approve.y) < 4 && !row.overlap, w + ' second layout, ' + part + ': only its own Redo opens above its buttons, no overlaps');
           await t.page.keyboard.press('Escape');
         }
       }
@@ -138,7 +138,7 @@ async function runEngine(type, origin) {
     try {
       const before = writes(t);
       await pickReviewPart(t.page, 'caption');
-      const more = inS(t.page, '[data-rpop="more"]');
+      const more = inS(t.page, '[data-rpop="more-caption"]');
       await more.focus(); await t.page.keyboard.press('ArrowDown');
       await t.page.keyboard.press('Enter');
       await t.page.keyboard.press('Escape');

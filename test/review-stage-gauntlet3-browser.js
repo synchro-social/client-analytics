@@ -299,7 +299,12 @@ async function exercise(t, role, action, condition) {
   }
   let button;
   if (kind === 'approve') button = inS(t.page, '[data-ok="' + part + '"]');
-  else if (kind === 'frame') button = inS(t.page, '[data-frame="video"]');
+  else if (kind === 'frame') {
+    // The first press only asks; the one under test is the yes.
+    button = inS(t.page, '[data-frame="video"]');
+    await button.click();
+    await inS(t.page, '[data-frame="video"].armed').waitFor();
+  }
   else if (kind === 'caption-edit' || kind === 'title-edit') {
     const edit = inS(t.page, '#editBtn');
     if (!await edit.count() && condition === 'status-moved') return;
