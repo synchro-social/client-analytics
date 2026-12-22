@@ -85,7 +85,7 @@ const DID = 'del_vid_1';
     let principal;
     if (staffKey) principal = { kind: 'staff', actor: 'staff:m1', role: 'admin' };
     else if (token) { if (token !== RS.TOKEN) return refuse(401, 'invalid_client_token'); principal = { kind: 'client', actor: 'client:' + client, role: 'client' }; }
-    else if (CLIENT_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
+    else if (L.TOKENLESS_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
     else return refuse(401, 'credentials_required');
     if (principal.kind === 'client' && !CLIENT_ACTIONS.includes(action)) return refuse(403, 'staff_only');
     if (principal.kind === 'staff' && L.staffAllows && !L.staffAllows(principal.role, action)) return refuse(403, 'role_not_allowed');
