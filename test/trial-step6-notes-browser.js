@@ -84,6 +84,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.setViewportSize({ width: w, height: h });
     await S.openCalendar(page);
     await sleep(1500);
+    // A phone's Sheet opens as a grid of pictures: its List view shows the cards with their letters.
+    const listBtn = await page.$('[data-thumb-display="list"]');
+    if (listBtn) { await listBtn.click(); await sleep(800); }
     if (tab) { await page.evaluate((l) => svTrialTab('p_t1', l), tab); await sleep(300); }
     await page.evaluate(() => openCalComments('p_t1'));
     await sleep(2200);

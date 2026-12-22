@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS, THE WHOLE JOURNEY OF ONE CARD, in real browsers, fully offline. Session Probe, 2026-10-27 (the

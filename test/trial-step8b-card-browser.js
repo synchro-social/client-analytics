@@ -71,7 +71,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1500);
     const listBtn = await page.$('[data-thumb-display="list"]');
     if (listBtn) { await listBtn.click(); await sleep(800); }
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-row'), null, { timeout: 15000 }).catch(() => {});
     await sleep(300);
     return page;
   };
@@ -104,11 +104,12 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1200);
     ok(!(await ask(page)) && T.calls.some((x) => x.action === 'version_status_set'), `${label}: before Scheduled, Tweaks Needed asks nothing (as before)`);
     await page.close();
-    // B waits on the client's OK on a Scheduled card: the strip says so.
+    // B waits on the client's OK on a Scheduled card: the trial dropdown says so.
     T.scheduled = true; T.bClient = true;
     page = await open(w, h);
-    const line = await page.evaluate(() => ((document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip-line') || {}).textContent || '').trim());
-    ok(/Waiting for the client's OK on Version B\./.test(line), `${label}: the strip says "Waiting for the client's OK on Version B." (${line})`);
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-menu-btn').locator('visible=true').last().click();
+    const line = await page.evaluate(() => [...document.querySelectorAll('.trl-dd .trl-dd-note')].map((x) => x.textContent.trim()).join(' | '));
+    ok(/Waiting for the client's OK on Version B\./.test(line), `${label}: the dropdown says "Waiting for the client's OK on Version B." (${line})`);
     await page.close();
   }
   await S.close();
