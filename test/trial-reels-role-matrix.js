@@ -54,6 +54,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(/staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(src), 'list_many asks staffAllows too');
   ok(/staffAllows\(principal\.role, WAITING_ACTION\)/.test(src), 'the waiting list asks staffAllows too');
   ok(L.CLIENT_ACTIONS.join() === 'list,read,answer,change_withdraw,card_scrap', 'a client link: read, answer, take back its own change, scrap the clip, and nothing else');
+  ok(L.TOKENLESS_ACTIONS.join() === 'list,read,answer,change_withdraw' && /e\.code === "credentials_required" && TOKENLESS_ACTIONS\.includes\(action\)/.test(src),
+    'with no token of its own, by the client\'s name alone: the same without the scrap (22 Dec 2026)');
   const logic = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'), 'utf8');
   ok(/staffAllows[\s\S]{0,600}only guard/.test(logic) || /only guard[\s\S]{0,600}export function staffAllows/.test(logic), 'logic.mjs says staffAllows is the only guard (round 17 L3)');
 

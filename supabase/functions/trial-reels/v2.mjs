@@ -118,20 +118,24 @@ export function ownPartWord(v, part, current) {
  *   - Every later version: In Progress on each of its parts, as a new card starts. A part it takes from Version A
  *     (16.4) still reads Version A's word; these records only count once it has its own.
  * `alfred`: the Alfred step is on for this client, so a card that waits on Alfred goes on waiting on him.
+ * N/A on the thumbnail or the caption means this post has no such part, so nobody is asked about it (one added later has another
+ * value, and starts at the SMM). A trial always has a video: N/A there is a clip somebody scrapped or never started, and
+ * the whole version starts In Progress. Nobody ever approved it.
  */
 const CARD_STATUS_COLUMN = Object.freeze({ video: "video_status", thumbnail: "graphic_status", caption: "caption_status" });
 export function startParts({ first, card, current, alfred }) {
   const out = {};
+  const onCard = (p) => clean(card && card[CARD_STATUS_COLUMN[p]], 40) || "In Progress";
+  const unused = (p) => p !== "video" && onCard(p) === "N/A" && onCard("video") !== "N/A";
   for (const p of PARTS) {
     const r = emptyPart();
-    const word = first ? clean(card && card[CARD_STATUS_COLUMN[p]], 40) || "In Progress" : "In Progress";
+    const word = !first || (onCard(p) === "N/A" && !unused(p)) ? "In Progress" : onCard(p);
     const at = new Date(0).toISOString();
     const key = () => valueKey(p, (current && current[p]) || "");
     if (word === "In Progress") r.held = true;
     else if (word === ALFRED && alfred) Object.assign(r, { smm_ok_at: at, alfred_wait: true, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Kasper Approval") Object.assign(r, { smm_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === "Client Approval") Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
-    // N/A: this post has no such part, so nobody is asked about it; one added later has another value, and starts at the SMM.
     else if (["Approved", "Scheduled", "Posted", "N/A"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === TWEAKS) r.change = { by: "smm", note: null, at, needs_client: true };
     // "For SMM Approval" (or anything unknown) is the empty record: it waits on the SMM.
@@ -557,7 +561,8 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
       if (passed(v)) return { error: "version_passed" };
       if (!PARTS.some((p) => !inherits(v, p, cardLetter) && ownPartWord(v, p) === "Client Approval")) return { error: "stage_order" };
       if (!vs.some((x) => x.letter !== v.letter && counted(x))) return { error: "last_live_version" };
-      return { patch: { client_pass_at: now } };
+      const old = expectedCheck(versions, expected, []);
+      return old ? { error: old } : { patch: { client_pass_at: now } };
     }
     const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
     const now_ = currentValues(v, vs, { card, cardLetter, mainLink, settled });
@@ -641,6 +646,13 @@ export function editedApprovePatchV2(versions, { letter, from, to, expected, car
 /* The parts object of a version made explicit (parts null reads as its one status and stamps, partRecord). */
 export function explicitParts(v) {
   return Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p)]));
+}
+/* The Alfred step is off for this client: a part sent to him while it was on waits on Kasper, as it does without the step, so
+   nothing stays with a reviewer who no longer gets it. Read-side only, as skipClientStep. */
+export function skipAlfredStep(versions) {
+  const waits = (r) => !!r && r.alfred_wait === true;
+  return versions.map((v) => (hasParts(v) && PARTS.some((p) => waits(v.parts[p]))
+    ? Object.assign({}, v, { parts: Object.fromEntries(Object.entries(v.parts).map(([p, r]) => [p, waits(r) ? Object.assign({}, r, { alfred_wait: false }) : r])) }) : v));
 }
 /* Clients do not review trials (Sidney, 8 Dec 2026): with the switch off, every v2 version except the card's own
    skips the client step, so its parts read Approved once the team has approved them instead of Client Approval.
@@ -872,20 +884,33 @@ export function revisionCheck(v, expected, opts) {
 
 /*
  * Two people on one version at the same moment (21 Dec 2026). `changes` were worked out on `fresh`; may they go in for somebody who
- * pressed on `before`? Yes when everything they write over still reads as it did then: another part answered meanwhile
- * is no reason to refuse this one. The version's own status and revision follow from its parts, so they do not count.
+ * pressed on `before`? Yes when both hold:
+ *   - everything they write over still reads as it did then: another part answered meanwhile is no reason to refuse this
+ *     one. The version's own status and revision follow from its parts, so they do not count. A write about the version
+ *     as a whole (the client's "Not this one", Drop) is about what they saw of it: the same link, the same part numbers.
+ *   - nothing of what the press wanted (`asked`, worked out on `before`) is left out in silence: a part that `changes` no
+ *     longer write reads as asked already, or its version is dropped.
  * `change`: a change is asked on the cut they saw, so an OK somebody gave that same cut meanwhile never loses it.
  */
-export function sameGround(before, fresh, changes, { change } = {}) {
+export function sameGround(before, fresh, changes, { change, asked } = {}) {
   const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
   const asSeen = (was, is) => same(was, is) || (!!change && was.rev === is.rev && same(was.change, is.change));
-  return (changes || []).every((c) => {
-    const was = (before || []).find((v) => v.id === c.id), is = (fresh || []).find((v) => v.id === c.id);
-    return !!was && !!is && Object.keys(c.patch || {}).every((k) => {
+  const of = (vs, c) => (vs || []).find((v) => v.id === c.id);
+  const fits = (changes || []).every((c) => {
+    const was = of(before, c), is = of(fresh, c), patch = c.patch || {};
+    if (!was || !is) return false;
+    if (!patch.parts && !(same(was.frame_url, is.frame_url) && PARTS.every((p) => partRecord(was, p).rev === partRecord(is, p).rev))) return false;
+    return Object.keys(patch).every((k) => {
       if (k === "status" || k === "revision") return true;
       if (k !== "parts") return same(was[k], is[k]);
-      return PARTS.every((p) => same(c.patch.parts[p], partRecord(is, p)) || asSeen(partRecord(was, p), partRecord(is, p)));
+      return PARTS.every((p) => same(patch.parts[p], partRecord(is, p)) || asSeen(partRecord(was, p), partRecord(is, p)));
     });
+  });
+  const writes = (c, v, p) => !!(c && c.patch && c.patch.parts) && !same(c.patch.parts[p], partRecord(v, p));
+  return fits && (asked || []).every((c) => {
+    const was = of(before, c), is = of(fresh, c), now = (changes || []).find((x) => x.id === c.id);
+    return !!was && !!is && (!live(is) || PARTS.every((p) => !writes(c, was, p) || writes(now, is, p)
+      || ownPartWord(is, p) === ownPartWord(Object.assign({}, was, { parts: c.patch.parts }), p)));
   });
 }
 

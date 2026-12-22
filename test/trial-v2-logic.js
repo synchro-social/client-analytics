@@ -282,6 +282,7 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   W2 = W2.map((x) => apply([x], AP(W2, { stage: 'kasper', kind: 'approve', letter: x.letter }))[0]);
   eq(AP(W2, { stage: 'client', kind: 'pass', letter: 'C' }).patches[0].patch, { client_pass_at: NOW }, 'v2 answer: the client\'s Not this one on a version at the client');
   eq(AP([v('A'), v('B')], { stage: 'client', kind: 'pass', letter: 'B' }), { error: 'stage_order' }, 'v2 answer: no Not this one on a version still with the team');
+  eq([AP(W2, { stage: 'client', kind: 'pass', letter: 'C', expected: { C: { video: 9 } } }), (AP(W2, { stage: 'client', kind: 'pass', letter: 'C', expected: { C: { video: 0 } } }).patches || []).length], [{ error: 'conflict' }, 1], 'v2 answer: nor on another cut than the one they saw');
   eq(AP([v('A', { frame_url: null })], { stage: 'smm', kind: 'approve', letter: 'A' }), { error: 'version_has_no_link' }, 'v2 answer: nothing to approve without a link');
   eq(AP([v('A', { status: 'dropped' })], { stage: 'smm', kind: 'approve', letter: 'A' }), { error: 'version_dropped' }, 'v2 answer: a dropped version takes no answer');
   const tc = AP([v('A'), v('B', { caption: 'x' })], { stage: 'smm', kind: 'approve', letter: 'B', toClient: true });
@@ -754,6 +755,21 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     const a = v('A', { parts: na });
     eq([V.ownPartWord(a, 'video', 'https://f.io/fixture-a'), V.ownPartWord(a, 'thumbnail', ''), V.ownPartWord(a, 'caption', 'Words|')], ['For SMM Approval', 'Approved', 'Kasper Approval'], 'N/A on the card: that part waits on nobody, the others start where they stand');
     eq(V.ownPartWord(a, 'thumbnail', 'https://example.invalid/added.jpg'), 'For SMM Approval', 'N/A on the card: a thumbnail added later starts at the SMM');
+    // A trial always has a video: N/A there is a clip somebody scrapped, or never started. Nobody approved any of it.
+    const from = (video, graphic, caption) => V.startParts({ first: true, card: { video_status: video, graphic_status: graphic, caption_status: caption }, current: { video: 'https://f.io/fixture-a', thumbnail: 't', caption: 'Words|' } });
+    const words = (parts) => V.PARTS.map((p) => V.ownPartWord(v('A', { parts }), p));
+    const scrapped = from('N/A', 'N/A', 'N/A');
+    eq([words(scrapped), V.PARTS.some((p) => scrapped[p].smm_ok_at || scrapped[p].kasper_ok_at || scrapped[p].client_ok_at)], [['In Progress', 'In Progress', 'In Progress'], false], 'a scrapped clip put on trial again starts In Progress, with no approval on it');
+    eq(words(from('N/A', 'N/A', 'Approved')), ['In Progress', 'In Progress', 'Approved'], 'the video alone at N/A: it starts In Progress, and so does a thumbnail at N/A beside it');
+    eq(words(from('Approved', 'N/A', 'N/A')), ['Approved', 'Approved', 'Approved'], 'an approved video whose post has no thumbnail and no caption is approved');
+  }
+
+  // ---- the Alfred step switched off again ----
+  {
+    const sent = v('B', Object.assign({}, ownFields, { parts: allParts({ smm_ok_at: T0, alfred_wait: true }) })), plain = v('A', { parts: approved() }), old = v('C', { parts: null, smm_ok_at: T0 });
+    const seen = V.skipAlfredStep([plain, sent, old]);
+    eq(V.PARTS.map((p) => V.ownPartWord(seen[1], p)), ['Kasper Approval', 'Kasper Approval', 'Kasper Approval'], 'the step switched off: what waited on Alfred waits on Kasper');
+    ok(seen[0] === plain && seen[2] === old && sent.parts.video.alfred_wait === true, '... every other version, and the stored row, stay as they are');
   }
 
   // ---- the client changes the caption and approves it in one press ----
@@ -817,6 +833,19 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     // What is not a part: a link, a drop, a version that is gone.
     const link = [{ id: 'id-B', letter: 'B', patch: { frame_url: 'https://f.io/mine', status: 'waiting' } }];
     eq([V.sameGround(seen, seen, link), V.sameGround(seen, change(seen, { frame_url: 'https://f.io/theirs' }), link), V.sameGround(seen, [seen[0]], link)], [true, false, false], 'a link pasted meanwhile is never written over, nor a version that is gone');
+    // About the version as a whole ("Not this one", Drop): the same link and the same part numbers, or it is about something else.
+    const newCut = change(cut, { frame_url: 'https://f.io/newer' });
+    for (const [name, patch] of [['Not this one', { client_pass_at: NOW }], ['Drop', { status: 'dropped' }]]) {
+      const whole = [{ id: 'id-B', letter: 'B', patch }];
+      eq([V.sameGround(seen, caption, whole), V.sameGround(seen, newCut, whole), V.sameGround(seen, cut, whole)], [true, false, false], name + ': fine while a part is approved, refused when a new cut came in');
+    }
+    // What the press wanted at first is never left out in silence.
+    const all = (rows) => V.answerPatchesV2(rows, { stage: 'smm', kind: 'approve_all', card: {}, cardLetter: 'A' }, NOW).patches;
+    const wanted = all(seen), tweaks = change(other, { parts: V.PARTS.reduce((o, p) => Object.assign(o, { [p]: Object.assign(V.emptyPart(), { change: { by: 'smm', note: 'x', at: T0 } }) }), {}) });
+    const theirs = change(seen, { parts: allParts({ smm_ok_at: T0 }) });
+    eq([wanted.length, all(tweaks).length], [1, 0], 'Approve all: one version to approve, and none once a change is open on all of it');
+    eq([V.sameGround(seen, tweaks, all(tweaks), { asked: wanted }), V.sameGround(seen, other, all(other), { asked: wanted })], [false, false], '... so a press that would approve nothing, or only some of what it was for, is refused');
+    eq([V.sameGround(seen, theirs, all(theirs), { asked: wanted }), V.sameGround(seen, change(seen, { status: 'dropped' }), [], { asked: wanted })], [true, true], '... but not when somebody else approved it, or dropped the version');
   }
 
   // ---- a swap asked for again after it is over ----

@@ -22,6 +22,9 @@ export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "versi
 // change_withdraw: a client deleting their own change comment reopens that part (only their own; v2.mjs withdrawPatchV2).
 // card_scrap: the client's Scrap clip on a card with trial versions, as on any other card (scrapRefusal below).
 export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw", "card_scrap"];
+// What of it a link may do without its own token, by the client's name alone (owner, Q5: links from before tokens). Scrapping a
+// whole clip is not on it.
+export const TOKENLESS_ACTIONS = ["list", "read", "answer", "change_withdraw"];
 
 /* Many clients' lists in one request (session Trialchange, OPEN_REPAIRS 631). Kasper's queue asked once per client
    (48 at once on 2 Nov), and the platform refused part of such a burst (RATE_LIMIT_EXCEEDED). Staff only: a client link
@@ -42,6 +45,13 @@ export const flagOnForSome = (value) => !!value && typeof value === "object" && 
 export function requestIdOf(raw) {
   if (raw === undefined || raw === null || raw === "") return { id: "" };
   return typeof raw === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(raw) ? { id: raw } : { error: "request_id_invalid" };
+}
+/* What was pressed, as one text: the request without its id, the card it names and what the reader had on screen (a second try may
+   send newer numbers). The same id on anything else is another press, never "already done". */
+export function pressText(body) {
+  const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
+  const { client: _c, post_id: _p, request_id: _r, expected: _e, expected_revision: _v, ...press } = body || {};
+  return JSON.stringify(sorted(press));
 }
 
 /** Which of the asked clients a list_many answers: the slugs (already normalised by the caller), each once, and only

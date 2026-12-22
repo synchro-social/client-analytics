@@ -56,8 +56,8 @@ function matches(row: Row, params: URLSearchParams): boolean {
 }
 
 const moved = { id: "" };
-// The next N writes to this table are refused (a database error), set by a check below.
-const refuse: Record<string, number> = {};
+// The next N writes to (or reads of) this table are refused (a database error), set by a check below.
+const refuse: Record<string, number> = {}, refuseRead: Record<string, number> = {};
 // What somebody else does between our read and our write: run once, just before the next write to this table.
 const meanwhile: { table: string; run: (() => void) | null } = { table: "", run: null };
 // The keys these tables hold unique: a second row with the same one is refused (23505), as live does.
@@ -121,6 +121,7 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   if (req.method === "GET") {
     if (asked.on) asked.reads.push(t + "?" + decodeURIComponent(u.search));
+    if (refuseRead[t] > 0) { refuseRead[t]--; return out({ code: "57014", message: "fixture refused this read" }, 503); }
     const all = rows.filter((r) => matches(r, u.searchParams));
     const hit = asked.cap ? all.slice(Number(u.searchParams.get("offset")) || 0).slice(0, asked.cap) : all;
     return single ? (hit.length ? out(hit[0]) : out({ message: "none" }, 406)) : out(hit);
@@ -1664,7 +1665,17 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     flag("trial_alfred_review", null);
     const offPick = await ask("wa", { action: "version_status_set", letter: "A", status: "Alfred Review" });
     const offBack = await ask("wa", { action: "read" });
-    ok(offPick.status === 400 && offPick.body.error === "status_invalid" && word(offBack.body, "B", "video") === "Alfred Review", "off again: it cannot be picked, and what waits on Alfred keeps saying so (" + why(offPick) + ", " + word(offBack.body, "B", "video") + ")");
+    ok(offPick.status === 400 && offPick.body.error === "status_invalid" && word(offBack.body, "B", "video") === "Kasper Approval" && partOf("wa", "B", "video").alfred_wait === true,
+      "off again: it cannot be picked, and what waited on Alfred waits on Kasper, never on a reviewer who no longer gets it (" + why(offPick) + ", " + word(offBack.body, "B", "video") + ")");
+    const offKasperOk = await ask("wa", { action: "answer", stage: "kasper", kind: "approve", letter: "B" }, "admin");
+    ok(offKasperOk.body.ok === true && word(offKasperOk.body, "B", "video") === "Approved" && partOf("wa", "B", "video").alfred_wait === false, "and Kasper can approve it (" + why(offKasperOk) + ", " + word(offKasperOk.body, "B", "video") + ")");
+    // The bot decides nothing, on any card, while it cannot read its list: one stumble of the database is no reason to stop it.
+    refuseRead.syncview_runtime_flags = 1;
+    const stumble = await ask("", { action: "waiting", stage: "kasper", client: "" });
+    refuseRead.syncview_runtime_flags = 9;
+    const down = await ask("", { action: "waiting", stage: "kasper", client: "" });
+    refuseRead.syncview_runtime_flags = 0;
+    ok(stumble.status === 200 && stumble.body.on === false && down.status === 503 && down.body.error === "switch_unreadable", "waiting: a switch that cannot be read is asked once more before the bot is told no (" + why(stumble) + ", " + why(down) + ")");
   }
 
   /* 7. SCRAP THE CLIP (Sidney, 21 Dec 2026: "go ahead"): the client's own link, or the team, all versions in one press. */
@@ -1807,6 +1818,137 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     for (const l of ["A", "B"]) Object.assign(ver("ma", l), { status: "waiting", parts: { video: part({ rev: 1 }), thumbnail: part({ rev: 1 }), caption: part({ rev: 1 }) } });
     const finish = await ask("ma", { action: "winner_undo", attempt_id: "ma-clear-002" });
     ok(finish.body.ok === true && (swOf("ma").swap_record as Row).state === "done" && swOf("ma").swap_count === 2 && partOf("ma", "A", "video").rev === 1, "Finish on a Clear whose versions were written: done, nothing written twice (" + why(finish) + ", " + swOf("ma").swap_count + ")");
+  }
+
+  /* 13. What an independent reading of these changes found (22 December 2026). */
+  {
+    const later = (id: string, letters: string, change: (l: string) => void) => {
+      meanwhile.table = "studio_trial_versions";
+      meanwhile.run = () => { for (const l of letters) { change(l); ver(id, l).updated_at = "2026-12-21T12:00:0" + (presses++ % 10) + ".000Z"; } };
+    };
+    const newLink = (id: string) => (l: string) => { Object.assign(ver(id, l), { frame_url: "https://f.io/" + id + "-new" }); (ver(id, l).parts as Record<string, Row>).video = part({ rev: Number(partOf(id, l, "video").rev) + 1 }); };
+    const askedChange = (id: string, p = "video") => (l: string) => { ver(id, l).status = "change asked"; Object.assign(partOf(id, l, p), { change: { by: "smm", note: "Louder", at: T0, needs_client: true }, rev: Number(partOf(id, l, p).rev) + 1 }); };
+
+    // Scrapping a whole clip takes the link's own token. The client's name alone reads and answers, as before.
+    trial("na", { A: "client client client", B: "kasper kasper kasper" });
+    const before = snap("na");
+    const bare = await ask("na", { action: "card_scrap" }, "client-none");
+    await calm();
+    const bareRead = await ask("na", { action: "read" }, "client-none");
+    ok(bare.status === 401 && bare.body.error === "credentials_required" && snap("na") === before && bareRead.body.ok === true && bareRead.body.enabled !== false,
+      "a scrap with no key and no token is refused and changes nothing; that link still reads (" + why(bare) + ")");
+
+    // A scrapped clip whose trial is switched on again starts over: nobody approved it.
+    trial("nb", { A: "done done done", B: "kasper kasper kasper" }, { card: { video_status: "Approved", graphic_status: "Approved", caption_status: "Approved", status: "Approved" } });
+    await ask("nb", { action: "card_scrap" });
+    const again = await ask("nb", { action: "switch_set", enabled: true });
+    const nb = await ask("nb", { action: "read" }), nbLink = await asClient("nb", { action: "read" });
+    ok(again.body.ok === true && ["video", "thumbnail", "caption"].every((p) => word(nb.body, "A", p) === "In Progress" && !partOf("nb", "A", p).smm_ok_at && !partOf("nb", "A", p).kasper_ok_at && !partOf("nb", "A", p).client_ok_at)
+      && ver("nb", "A").status === "waiting" && ver("nb", "B").status === "dropped" && (nbLink.body.versions as Row[]).every((x) => x.ready === false),
+      "a scrapped clip put on trial again: Version A starts In Progress, with nobody's approval on it (" + ["video", "thumbnail", "caption"].map((p) => word(nb.body, "A", p)).join(", ") + ")");
+    post("nc", { video_status: "N/A", graphic_status: "N/A", caption_status: "Approved" });
+    await ask("nc", { action: "switch_set", enabled: true });
+    const nc = await ask("nc", { action: "read" });
+    ok(word(nc.body, "A", "video") === "In Progress" && word(nc.body, "A", "thumbnail") === "In Progress" && word(nc.body, "A", "caption") === "Approved", "a first trial on a card whose video reads N/A: the same ("
+      + ["video", "thumbnail", "caption"].map((p) => word(nc.body, "A", p)).join(", ") + ")");
+
+    // The client's "Not this one" is about the video they saw.
+    trial("nd", { A: "client client client", B: "kasper kasper kasper" });
+    later("nd", "A", newLink("nd"));
+    const pass = await asClient("nd", { action: "answer", kind: "pass", letter: "A" });
+    ok(pass.status === 409 && pass.body.error === "version_moved" && !ver("nd", "A").client_pass_at, "the client says Not this one while its video is replaced: refused, never put on a cut they did not see (" + why(pass) + ")");
+    trial("ne", { A: "client client client", B: "kasper kasper kasper" });
+    partOf("ne", "A", "video").rev = 2;
+    const oldPass = await asClient("ne", { action: "answer", kind: "pass", letter: "A", expected: { A: { video: 1 } } });
+    ok(oldPass.status === 409 && oldPass.body.error === "version_moved" && !ver("ne", "A").client_pass_at, "nor from a page that still shows an older cut (" + why(oldPass) + ")");
+    later("ne", "A", () => Object.assign(partOf("ne", "A", "caption"), { client_ok_at: T0 }));
+    const goodPass = await asClient("ne", { action: "answer", kind: "pass", letter: "A", expected: { A: { video: 2 } } });
+    ok(goodPass.body.ok === true && !!ver("ne", "A").client_pass_at && partOf("ne", "A", "caption").client_ok_at === T0, "the same video, another part approved meanwhile: it lands, and the approval stands (" + why(goodPass) + ")");
+    // Drop is about the version they saw too.
+    trial("nf", { A: "smm smm smm", B: "smm smm smm", C: "smm smm smm" });
+    later("nf", "B", newLink("nf"));
+    const drop = await ask("nf", { action: "version_drop", letter: "B" });
+    later("nf", "C", () => Object.assign(partOf("nf", "C", "caption"), { smm_ok_at: T0 }));
+    const dropC = await ask("nf", { action: "version_drop", letter: "C" });
+    ok(drop.status === 409 && ver("nf", "B").status === "waiting" && dropC.body.ok === true && ver("nf", "C").status === "dropped", "dropped while its new cut comes in: refused; while a part of it is approved: dropped (" + why(drop) + ", " + why(dropC) + ")");
+
+    // One id, another press: never "already done".
+    trial("nh", { A: "smm smm smm", B: "smm smm smm" });
+    const id = newPress();
+    const first: Row = { action: "answer", stage: "smm", kind: "approve", letter: "A", part: "video", expected: { A: { video: 0 } }, request_id: id };
+    const others: Row[] = [{ ...first, letter: "B", expected: { B: { video: 0 } } }, { ...first, part: "caption", expected: { A: { caption: 0 } } }, { ...first, kind: "change", part: "thumbnail", note: "Brighter", expected: { A: { thumbnail: 0 } } },
+      { action: "version_add", link: "https://f.io/nh-c", request_id: id }, { action: "version_add", link: "https://f.io/nh-d", request_id: id }, { action: "version_drop", letter: "D", request_id: id }];
+    const landed = [await ask("nh", first)];
+    for (const body of others) landed.push(await ask("nh", body));
+    ok(landed.every((r) => r.body.ok === true && !r.body.already) && !!partOf("nh", "B", "video").smm_ok_at && !!partOf("nh", "A", "caption").smm_ok_at && !!partOf("nh", "A", "thumbnail").change
+      && ver("nh", "C").frame_url === "https://f.io/nh-c" && ver("nh", "D").status === "dropped", "the same press id on seven different presses: each one lands (" + landed.map(why).join(", ") + ")");
+    await calm();
+    const same = snap("nh"), second = await ask("nh", { ...first, expected: { A: { video: 7 } } }), addTwice = await ask("nh", others[3]);
+    await calm();
+    ok(second.body.already === true && addTwice.body.already === true && snap("nh") === same, "and the very same press again is still done already, also with newer numbers (" + why(second) + ", " + why(addTwice) + ")");
+
+    // Approve all and Set all: nothing they were pressed for is left out in silence.
+    trial("ni", { A: "kasper kasper kasper", B: "kasper kasper kasper" });
+    later("ni", "AB", askedChange("ni"));
+    const allMoved = await ask("ni", { action: "answer", stage: "kasper", kind: "approve_all" }, "admin");
+    trial("nj", { A: "kasper kasper kasper", B: "kasper kasper kasper" });
+    later("nj", "B", askedChange("nj"));
+    const oneMoved = await ask("nj", { action: "answer", stage: "kasper", kind: "approve_all" }, "admin");
+    trial("nk", { A: "smm smm smm", B: "smm smm smm" });
+    later("nk", "B", askedChange("nk", "thumbnail"));
+    const whole = await ask("nk", { action: "answer", stage: "smm", kind: "approve", letter: "B" });
+    trial("nl", { A: "smm smm smm", B: "smm smm smm" });
+    later("nl", "AB", (l) => { ver("nl", l).status = "on trial"; });
+    const setAll = await ask("nl", { action: "version_status_set", all: true, status: "Tweaks Needed" });
+    ok([allMoved, oneMoved, whole, setAll].every((r) => r.status === 409 && r.body.error === "conflict") && ["A", "B"].every((l) => !partOf("ni", l, "caption").kasper_ok_at && !partOf("nj", l, "video").kasper_ok_at)
+      && !partOf("nk", "B", "video").smm_ok_at, "approved while a change is asked on all of it, on one version, or on one part, or set on a trial somebody just started: refused, nothing half done (" + [allMoved, oneMoved, whole, setAll].map(why).join(", ") + ")");
+    trial("nm", { A: "kasper kasper kasper", B: "kasper kasper kasper", C: "kasper kasper kasper" });
+    later("nm", "AC", (l) => { if (l === "C") ver("nm", "C").status = "dropped"; else for (const p of ["video", "thumbnail", "caption"]) partOf("nm", "A", p).kasper_ok_at = T0; });
+    const rest = await ask("nm", { action: "answer", stage: "kasper", kind: "approve_all" }, "admin");
+    trial("nn", { A: "smm smm smm", B: "smm smm smm" });
+    later("nn", "A", () => { for (const p of ["video", "thumbnail", "caption"]) partOf("nn", "A", p).smm_ok_at = T0; });
+    const setRest = await ask("nn", { action: "version_status_set", all: true, status: "Kasper Approval" });
+    ok(rest.body.ok === true && !!partOf("nm", "B", "video").kasper_ok_at && partOf("nm", "A", "video").kasper_ok_at === T0 && setRest.body.ok === true && !!partOf("nn", "B", "video").smm_ok_at && partOf("nn", "A", "video").smm_ok_at === T0,
+      "what is so already, or was dropped, does not stand in the way of the rest (" + why(rest) + ", " + why(setRest) + ")");
+
+    // The function stopped after a last step's history line: the same press again does what was left, before it says "already".
+    const item = (n: number, status: string) => { const uuid = "13131313-0000-4000-8000-00000000000" + n; tables.deliverables.push({ id: uuid, status, file_url: null, updated_at: T0 }); return uuid; };
+    const itemOf = (cardId: string) => tables.deliverables.find((d) => d.id === cardOf(cardId).video_deliverable_id)!;
+    const stopped = (cardId: string, itemStatus: string) => {
+      const rec = swOf(cardId).swap_record as Row | null;
+      if (rec) swOf(cardId).swap_record = { ...rec, state: "pending", steps_done: (rec.steps_done as string[]).filter((x) => x !== "reconciled") };
+      Object.assign(itemOf(cardId), { status: itemStatus, updated_at: "2026-12-21T12:30:00.000Z" });
+    };
+    trial("no", { A: "done done done", B: "done done done" }, { card: { video_deliverable_id: item(1, "approved"), video_status: "Approved" } });
+    await ask("no", { action: "trial_start" });
+    await ask("no", { action: "swap_begin", direction: "pick", letter: "B", attempt_id: "no-pick-0001" });
+    const pick: Row = { action: "winner_set", attempt_id: "no-pick-0001", request_id: newPress() };
+    await ask("no", pick); await calm();
+    stopped("no", "scheduled");
+    const pickLines = lines("no", "trial_winner_set").length, pickAgain = await ask("no", pick);
+    ok(pickAgain.body.already === true && (swOf("no").swap_record as Row).state === "done" && itemOf("no").status === "posted" && swOf("no").swap_count === 1 && lines("no", "trial_winner_set").length === pickLines,
+      "a pick that stopped before its last step, sent again: the card is Posted and the pick is over, counted once (" + why(pickAgain) + ", " + (swOf("no").swap_record as Row).state + ", " + itemOf("no").status + ")");
+    await ask("no", { action: "swap_begin", direction: "clear", attempt_id: "no-clear-001" });
+    const clear: Row = { action: "winner_undo", attempt_id: "no-clear-001", request_id: newPress() };
+    await ask("no", clear); await calm();
+    stopped("no", "posted");
+    const clearAgain = await ask("no", clear);
+    ok(clearAgain.body.already === true && (swOf("no").swap_record as Row).state === "done" && itemOf("no").status === "smm_approval" && partOf("no", "B", "video").rev === 1, "the same for Clear winner (" + why(clearAgain) + ", " + itemOf("no").status + ")");
+    trial("np", { A: "done done done", B: "smm smm smm" }, { card: { video_deliverable_id: item(2, "approved"), video_status: "Approved" } });
+    await ask("np", { action: "swap_begin", direction: "drop", letter: "A", attempt_id: "np-drop-0001" });
+    const dropCard: Row = { action: "swap_finish", attempt_id: "np-drop-0001", request_id: newPress() };
+    await ask("np", dropCard); await calm();
+    stopped("np", "approved");
+    const dropAgain = await ask("np", dropCard);
+    ok(dropAgain.body.already === true && (swOf("np").swap_record as Row).state === "done" && itemOf("np").status === "smm_approval" && swOf("np").card_letter === "B", "and for a dropped Version A (" + why(dropAgain) + ", " + itemOf("np").status + ")");
+    trial("nq", { A: "done done done", B: "done done done" }, { card: { video_deliverable_id: item(3, "approved"), video_status: "Approved" } });
+    await ask("nq", { action: "trial_start" }); await calm();
+    const end: Row = { action: "trial_end", request_id: newPress() };
+    await ask("nq", end); await calm();
+    stopped("nq", "scheduled");
+    const endAgain = await ask("nq", end);
+    ok(endAgain.body.already === true && itemOf("nq").status === "approved", "and for End trial: the card leaves Scheduled (" + why(endAgain) + ", " + itemOf("nq").status + ")");
+    meanwhile.run = null;
   }
   await calm();
 }
