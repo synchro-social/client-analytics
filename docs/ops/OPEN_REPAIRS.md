@@ -38746,6 +38746,13 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - In full screen the arrow keys no longer reach the page underneath (they moved the review to its next part).
 - Proof: `test/carousel-flip-browser.js` (new), `test/carousel-preview-browser.js` (card view, computer and phone), `test/carousel-folder-preview-resolver.js`. Undo: revert the merge; the function's extra answer is only sent to a page that asks for it.
 
+## 880. [2026-12-22 UTC, branch] The video board no longer asks whether a change is for the video kit
+- Sidney, 2026-12-22: Kasper writes one kind of change. Whether it is for that video or for every next one is decided afterwards by the Studio's own routine, from the comments in SyncView and on Frame.io.
+- Removed on the main board: the "This video only / Change video kit" choice, its confirmation step and its draft kept in the browser. No real video note ever used it (0 cards, checked in the live table the same day).
+- The graphics board keeps "This thumbnail only / Change graphic kit" as it was. A note typed with "KIT CHANGE:" at the start is still stopped on both boards, because the bots act on those words.
+- Page only: no function, table or setting. Undo: revert the merge.
+- Proof: `test/review-stage-kit-browser.js` (graphics board unchanged, no choice on any part of the main board, a lasting wish sent once, word for word).
+
 ## 878. [2026-12-22 UTC, branch] No loading words anywhere on the page: grey shapes instead, and three small faults of the Month cards
 
 - Sidney's rule: never the word "Loading", always the grey shapes. After 870 (phones) about 20 places still wrote one: Time Off, staff sign in, and lines inside windows, side panels and lists (onboarding, briefs, archive, uploads, Kasper's dashboard, SyncLinear's pickers). They now draw grey lines about as long as the text that follows (133 `_svWait`). The words stay for screen readers. `test/loading-family.js` fails on a new visible one.
