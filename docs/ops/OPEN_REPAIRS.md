@@ -38887,6 +38887,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Who may save:** any creative, either team, may write a note or give the board's two answers on a video at `video_review` (`VIDEO_REVIEW_OUTCOMES` in policy.mjs, mirrored in 220). Every other step keeps its rules.
 - **Wake:** a video already assigned to the bot that moves into To Do now wakes it (reason `todo`); before, it waited for the sweep.
 - **Database:** `20261222220000_video_review_status.sql` first, then the merge. No functions-cope marker on purpose: without it Postgres refuses the hand-in, so the changed functions hold until it is applied. The deploy preflight pins the new status map, so a function deploy from an older main between the two steps is refused.
-- Known and left: at For SMM Approval the SMM gets a Slack ping and a row in Today; at Video Review there is neither yet, as on the graphics board. Trial versions B to E do not use this step.
+- Slack: nothing is lost. The status ping needs a staff press, and the bot's hand-in is a system write: 0 of its 23 hand-ins between 4 and 22 Dec made one. Its note, when it leaves one, still posts as a new comment. An Approve on the board is a staff press, so it does post "Ready for SMM approval".
+- Known and left: For SMM Approval gives the SMM a row in Today, Video Review does not. Trial versions B to E do not use this step.
 - Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
 - Undo: revert the merge, then the rollback lines at the end of the migration.

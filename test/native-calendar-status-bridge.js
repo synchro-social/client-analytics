@@ -204,7 +204,7 @@ const BRIDGE = 'migrations/2026-09-18-native-calendar-status-bridge.sql';
 const NA_WINS = 'migrations/2026-10-08-native-calendar-na-wins-one-client.sql';
 const expectedRoutines = [
   ['production_native_calendar_status_above(text)', BRIDGE],
-  /* Re-defined 2026-12-22 by the Video Review status migration. */
+  /* Re-defined by the Video Review status migration (22 Dec 2026). */
   ['production_native_calendar_status_map(text,text)', 'supabase/migrations/20261222220000_video_review_status.sql'],
   ['production_native_calendar_status_project()', NA_WINS],
   ['production_native_calendar_status_backfill(timestamp with time zone,boolean)', NA_WINS],
