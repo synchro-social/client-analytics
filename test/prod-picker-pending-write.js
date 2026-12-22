@@ -31,7 +31,7 @@ function lift(name) {
 function harness(gateway) {
   const row = { id: 'd1', status: 'in_progress', updated_at: 'T0' };
   const row2 = { id: 'd2', status: 'todo', updated_at: 'T0' };
-  const env = { toasts: [], recorded: [], renders: 0, row, row2 };
+  const env = { toasts: [], recorded: [], renders: 0, trial: [], row, row2 };
   const run = new Function('env', 'gateway', `
     const _prodState = { deliverables: [env.row, env.row2], adapter: {} };
     const PROD_STATUS_FROM_ARTIFACT = {};
@@ -44,6 +44,8 @@ function harness(gateway) {
     const _prodWriteErrorText = error => 'refused: ' + (error && error.code);
     const _prodToast = text => env.toasts.push(String(text));
     const _prodRender = () => { env.renders++; };
+    const svTrialProdMoving = (ids, status) => env.trial.push('moving ' + ids + ' ' + (status || 'back') + ' at draw ' + env.renders);
+    const svTrialProdMoved = ids => env.trial.push('moved ' + ids);
     const _writeUiRecordFailure = (surface, kind, error) => env.recorded.push(error && error.code);
     const _prodGatewayWrite = gateway;
     ${lift('_prodOptimisticStillOurs')}
@@ -74,6 +76,8 @@ function harness(gateway) {
     await run('status', ['d1'], 'approved');
     ok(env.toasts.length === 1 && env.toasts[0] === 'Status updated', 'a sent change still toasts "Status updated"');
     ok(env.row.status === 'approved', 'and keeps the new value');
+    // Trials: the versions move with the column before the page is drawn, and are read again once the save is in.
+    ok(env.trial.join(' | ') === 'moving d1 approved at draw 0 | moved d1', 'a trial hears of the move before the draw and after the save (' + env.trial.join(' | ') + ')');
   }
 
   // --- a real refusal still rolls back, reports and records -------------------
@@ -83,6 +87,7 @@ function harness(gateway) {
     ok(env.toasts.length === 1 && env.toasts[0] === 'refused: write_failed', 'a refused change shows the gateway reason');
     ok(env.recorded.length === 1 && env.recorded[0] === 'write_failed', 'and is recorded in the refusal log as before');
     ok(env.row.due_date === undefined, 'and the optimistic value is rolled back');
+    ok(!env.trial.length, 'a due date is nothing to a trial');
   }
 
   // --- a selection where a later row is still saving --------------------------
@@ -104,6 +109,7 @@ function harness(gateway) {
     ok(n === 2, 'the second card is still sent after the first is refused');
     ok(env.row.status === 'in_progress', 'only the refused card goes back');
     ok(env.row2.status === 'approved', 'the card that was sent keeps its new value');
+    ok(env.trial.join(' | ') === 'moving d1,d2 approved at draw 0 | moving d1 back at draw 1 | moved d2', 'a trial takes back only the refused card (' + env.trial.join(' | ') + ')');
     ok(env.toasts.length === 1 && /^1 of 2 updated/.test(env.toasts[0]), 'the toast says how many landed');
   }
   if (failures) { console.log('\n' + failures + ' check(s) failed'); process.exit(1); }
