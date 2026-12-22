@@ -26,11 +26,16 @@ assert.deepStrictEqual(Array.from(sortByName([{ name: '10.png' }, { name: '2.png
 const f = (id, name, mimeType) => ({ id, name, mimeType });
 assert.strictEqual(judgeListing([]).state, 'empty');
 const a = judgeListing([f('c', '03.png', 'image/png'), f('a', '01.png', 'image/png'), f('b', '02.png', 'image/png')]);
-assert.deepStrictEqual({ ...a }, { state: 'ok', count: 3, has_video: false, first_file_id: 'a' }, 'first image by name, not by list order');
+assert.deepStrictEqual({ ...a, file_ids: Array.from(a.file_ids) }, { state: 'ok', count: 3, has_video: false, first_file_id: 'a', file_ids: [] }, 'first image by name, not by list order');
 const v = judgeListing([f('v', '00.mp4', 'video/mp4'), f('z', '09.jpg', 'image/jpeg'), f('y', '08.JPG', 'application/octet-stream')]);
-assert.deepStrictEqual({ ...v }, { state: 'ok', count: 2, has_video: true, first_file_id: 'y' }, 'a video is noted, never previewed');
+assert.deepStrictEqual({ ...v, file_ids: Array.from(v.file_ids) }, { state: 'ok', count: 2, has_video: true, first_file_id: 'y', file_ids: [] }, 'a video is noted, never previewed');
 assert.strictEqual(judgeListing([f('d', 'notes.pdf', 'application/pdf')]).state, 'no_images');
 assert.strictEqual(slugOf('Sidney Test-Client'), 'sidneytestclient');
+// Flipping (OPEN_REPAIRS 876): every picture's id in reading order, never the video's, and only ids that look like one.
+const id = n => 'SYNTHPICTURE0' + n;
+const all = judgeListing([f(id(3), '10.png', 'image/png'), f(id(2), '2.png', 'image/png'), f('SYNTHVIDEO001', '1.mp4', 'video/mp4'), f('bad id!', '11.png', 'image/png'), f(id(1), '1.png', 'image/png')]);
+assert.deepStrictEqual(Array.from(all.file_ids), [id(1), id(2), id(3)], 'the list is in the order a person reads the names');
+assert(/if \(row && !body\.refresh && !body\.list\)/.test(src) && /body\.list \? \{ file_ids: answer\.file_ids \|\| \[\] \} : \{\}/.test(src), 'only a page that asks for the list gets it, and it is never answered from the row that lacks it');
 // Permanent for every client (6 Nov 2026): no switch and no staff key are asked for, so a client added later gets it.
 const preview = pick('async function folderPreview', 'Deno.serve');
 assert(!/syncview_runtime_flags|authorizeStaffKey|x-syncview-key|carousel_preview/.test(preview + src.slice(src.indexOf('Deno.serve'))), 'folder_preview is not behind a switch or a staff key');

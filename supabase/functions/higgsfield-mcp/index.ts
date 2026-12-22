@@ -45,7 +45,7 @@ import { ACTION_NAMES as STUDIO_ACTION_NAMES, actionArgs, actionName, CARD_ACTIO
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
 import { frameAccessAllowed, frameAccessLookup } from "./frameaccess.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
-import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
+import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, findVaultClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { lookLine } from "./briefcard.mjs";
 import { vault } from "./vault.mjs";
@@ -1342,7 +1342,7 @@ async function copyToVault(name: string, rawArgs: JsonMap, member: string, passO
     await saveCopy({
       enabled: String(Deno.env.get("HF_VAULT_SAVE_COPY") || "").toLowerCase() !== "off",
       vault: (action: string, a: JsonMap) => vault(deps, action, a),
-      resolve: async (c: string) => { const f = await findClient(db(), c); return f.plan?.client_slug || null; },
+      resolve: async (c: string) => (await findVaultClient(db(), c)).slug || null,
     }, plan);
   } catch { /* quiet */ }
 }
@@ -1763,7 +1763,7 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
     await logVaultActivity({
       enabled: String(Deno.env.get("HF_VAULT_ACTIVITY") || "").toLowerCase() !== "off",
       vault: (action: string, a: JsonMap) => vault(deps, action, a),
-      resolve: async (t: { client: string }) => { const f = await findClient(db(), t.client); return f.plan?.client_slug || null; },
+      resolve: async (t: { client: string }) => (await findVaultClient(db(), t.client)).slug || null,
       who,
     }, name, rawArgs);
   } catch { /* quiet */ }
@@ -1796,7 +1796,7 @@ function lookDeps(author: string) {
     approved: async (slug: string, ids: string[]) => {
       const out = new Set<string>();
       const cards = await db().from("calendar_posts").select("id,video_status").eq("client", slug).in("id", ids);
-      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids.filter((i) => /^[0-9a-f-]{36}$/i.test(i)));
+      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids);
       for (const r of cards.data || []) if (ok(r.video_status)) out.add(String(r.id));
       for (const r of work.data || []) if (ok(r.status)) out.add(String(r.id));
       return out;
@@ -1839,7 +1839,7 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown) {
     url: String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/client-vault",
     fetch, timeout: (ms: number) => AbortSignal.timeout(ms),
     // A client's normal name -> the slug the vault files are kept under (vault.mjs uses it when the vault does not know the name).
-    findClient: async (c: string) => { const f = await findClient(db(), c); return { slug: f.plan?.client_slug || "", name: f.plan?.client_name || "", choices: f.choices || [] }; },
+    findClient: (c: string) => findVaultClient(db(), c),
   };
 }
 

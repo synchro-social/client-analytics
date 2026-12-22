@@ -38735,3 +38735,13 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - On the page (290), a refused question about a status is settled by the part's own status, as when there is no receipt. It is never sent again by itself.
 - The client half was fixed on 23 Sep. Proof: `test/staff-reconcile-after-moved-on.js`. `production-write` deploys on merge; no migration.
 - No table or live setting changed. Undo for all of 874: revert the merge.
+
+## 876. [2026-12-22 UTC, branch] A post with several pictures is flipped through on the page
+
+- A carousel (its thumbnail is a Drive folder) showed its first picture only; the others took a trip to Drive. Sidney, 22 Dec: "you should let them flip through them."
+- Now an arrow on each side, the arrow keys and a swipe on a phone, with "2 of 5" in the badge: on the review page (195), the card view and the older expanded preview (`svCarouselBigHtml`), and full screen (192). One engine in 191 (`svCarouselAt`, `svCarouselGo`), one place per folder, so full screen and the page stay on the same picture. A post that comes on screen starts at its first one.
+- On a computer the arrows stand beside the picture when the card has room, so they never cover a word on a slide.
+- `thumbnail-folder-resolve`, action `folder_preview`: with `list: true` the answer also has `file_ids`, every image in the order of the names (100 at most). Nothing else changes, so an open page from before is served as it was. The cache row has no room for the list, so Drive is read for it, once per ten minutes for each carousel a page puts on screen; no table was changed.
+- The next two pictures and the one before are fetched ahead. A press before the list is here waits on a skeleton. No list (an error, or this page before the function is out): the first picture, "N images", no arrows.
+- In full screen the arrow keys no longer reach the page underneath (they moved the review to its next part).
+- Proof: `test/carousel-flip-browser.js` (new), `test/carousel-preview-browser.js` (card view, computer and phone), `test/carousel-folder-preview-resolver.js`. Undo: revert the merge; the function's extra answer is only sent to a page that asks for it.

@@ -4,7 +4,7 @@
  *   - PERMANENT for every client (no switch, any staff member, any client link, a client the page has never heard of);
  *   - the first image by name replaces the folder card in Month and Week, with a count chip;
  *   - a no-video (carousel) thumbnail on the client link opens the card view, whose stage shows the first image,
- *     "Carousel . N images" and "Open in Drive", with "About this post" (thumbnail + caption, Show more) in Notes;
+ *     "Carousel . 1 of N", arrows and "Open in Drive", with "About this post" (thumbnail + caption, Show more) in Notes;
  *   - a reel (Frame link) still opens its own stage, and the not-shared folder keeps the folder card (staff see the note);
  *   - the server was asked with action folder_preview and the client's slug, and no token travels in the page.
  * Env: CAROUSEL_SHOTS_DIR saves screenshots; CAROUSEL_SHARED_URL / CAROUSEL_PRIVATE_URL / CAROUSEL_IMG_DIR (files 01..03.png
@@ -79,7 +79,7 @@ async function install(ctx, origin, calls) {
     if (u.pathname === '/functions/v1/thumbnail-folder-resolve') {
       let body = {}; try { body = JSON.parse(r.postData() || '{}'); } catch (e) {}
       calls.preview.push({ body, headers: r.headers() });
-      if (folderIdOf(String(body.folder_url || '')) === folderIdOf(SHARED_URL)) return json({ ok: true, enabled: true, state: 'ok', count: FILE_IDS.length, has_video: false, first_file_id: FILE_IDS[0] });
+      if (folderIdOf(String(body.folder_url || '')) === folderIdOf(SHARED_URL)) return json({ ok: true, enabled: true, state: 'ok', count: FILE_IDS.length, has_video: false, first_file_id: FILE_IDS[0], ...(body.list ? { file_ids: FILE_IDS } : {}) });
       return json({ ok: true, enabled: true, state: 'not_shared', count: 0, has_video: false, first_file_id: '' });
     }
     if (r.method() !== 'GET' && r.method() !== 'HEAD') { calls.writes.push(u.pathname); return json({ ok: true }); }
@@ -151,7 +151,18 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.waitForSelector('#calNotesStage .sv-car-frame img', { timeout: 10000 });
       ok(await page.locator('#calNotesShell[data-video]').count() === 1, label + ': the card view takes the stage shape');
       const badge = (await page.locator('#calNotesStage .sv-car-pill').first().textContent()).trim();
-      ok(/Carousel\s+·\s+3 images/.test(badge), label + ': badge reads "Carousel · 3 images" (got ' + badge + ')');
+      ok(/Carousel\s+·\s+1 of 3/.test(badge), label + ': badge reads "Carousel · 1 of 3" (got ' + badge + ')');
+      // Flipping (OPEN_REPAIRS 876): the arrows change the picture and nothing else; the first one is back for the rest.
+      const shown = n => page.waitForFunction(id => { const i = document.querySelector('#calNotesStage .sv-car-frame > img'); return i.src.includes(id) && i.complete && i.naturalWidth > 0 && !i.parentElement.matches('.is-turning'); }, FILE_IDS[n - 1], { timeout: 4000 }).then(() => true, () => false);
+      const arrow = way => page.locator('#calNotesStage .sv-car-go.is-' + way);
+      ok(await arrow('prev').isHidden() && await arrow('next').isVisible(), label + ': the first picture only offers the next one');
+      await arrow('next').click();
+      ok(await shown(2) && /2 of 3/.test(await page.locator('#calNotesStage .sv-car-pill').first().textContent()), label + ': the arrow shows the second picture');
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'notes-flip-' + label.replace(/\W+/g, '-') + '.png') });
+      await arrow('next').click();
+      ok(await shown(3) && await arrow('next').isHidden() && await page.locator('#calCommentsOverlay.open').count() === 1 && !await page.locator('.sv-tz.open').count(), label + ': the last one offers no next, and the window stays as it was');
+      await arrow('prev').click(); await arrow('prev').click();
+      ok(await shown(1), label + ': and back to the first');
       ok((await page.locator('#calNotesStage a.is-open').getAttribute('href')) === SHARED_URL, label + ': "Open in Drive" opens the folder');
       const first = page.locator('#calNotesStage .sv-car-frame button.cal-thumb-zoom');
       ok(await first.evaluate(b => {
@@ -323,7 +334,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.unroute('**/functions/v1/thumbnail-folder-resolve*');
       let attempts = 0;
       await page.route('**/functions/v1/thumbnail-folder-resolve*', route => {
-        if (route.request().method() !== 'POST' || route.request().postDataJSON().folder_url !== SHARED_URL) return route.fallback();
+        if (route.request().method() !== 'POST' || route.request().postDataJSON().folder_url !== SHARED_URL || route.request().postDataJSON().list) return route.fallback();
         attempts++;
         if (attempts > 1) return route.fallback();
         return route.fulfill({ headers: CORS, json: { ok: false } });
@@ -349,6 +360,23 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.keyboard.press('Escape');
       ok(await page.locator('#calNotesStage .cal-thumb-zoom:focus').count() === 1, 'staff: closing returns focus to the recovered picture');
       ok(attempts === 2 && await page.locator('#calCommentComposer').inputValue() === 'Keep these words', 'staff: retrying the image keeps the draft and does not list the folder again');
+      // A press before the list is here, and the list then fails at once: the first picture is back, not a skeleton.
+      await page.locator('.cal-comments-close').click();
+      await page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = function (url, init) {
+          if (!/"list":true/.test(String(init && init.body))) return real.apply(this, arguments);
+          return new Promise((resolve, reject) => { window.__failList = () => { window.fetch = real; reject(new Error('no list')); }; });
+        };
+        svCarouselForget(); openCalComments('p_car_shared');
+      });
+      const next = page.locator('#calNotesStage .sv-car-go.is-next');
+      await next.waitFor({ timeout: 4000 });
+      await page.waitForFunction(() => window.__failList && document.querySelector('#calNotesStage .sv-car-frame > img').complete);
+      await next.evaluate(b => { b.click(); setTimeout(window.__failList, 20); });
+      await next.waitFor({ state: 'detached', timeout: 4000 });
+      await page.waitForTimeout(300);
+      ok(await page.locator('#calNotesStage .sv-car-frame').evaluate(f => !f.classList.contains('is-turning') && getComputedStyle(f.querySelector('img')).opacity === '1'), 'staff: a list that fails right after a press leaves the first picture on show');
       await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
       await ctx.close();
