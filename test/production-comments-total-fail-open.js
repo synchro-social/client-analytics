@@ -316,7 +316,7 @@ async function call(extra = {}) {
       _isClientLink: false,
       _prodIssue: () => null,
       _prodRender: () => {},
-      _prodWaitingCommentsHTML: () => '',   // comments still on their way (OPEN_REPAIRS 844), none here
+      _prodWaitingCommentsHTML: () => '',   // comments still on their way (OPEN_REPAIRS 846), none here
       _prodState: { quietIds: new Set() },
       _prodClientCommentSurfaceKey: surface => JSON.stringify(surface || null),
       _syncviewEfHeaders: () => ({ 'content-type': 'application/json' }),
