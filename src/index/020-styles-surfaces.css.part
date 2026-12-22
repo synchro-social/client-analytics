@@ -3647,16 +3647,32 @@
         .cal-preview-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-preview-btn.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); }
         .cal-preview-btn > svg { width: 16px; height: 16px; }
-        .cal-preview-card { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        .cal-preview-card { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        /* The video plays where the picture is, in the picture's place and size (190 svCalPreviewPlay). */
+        .cal-preview-stage { --fv-h: var(--cal-thumb-h); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0 16px; pointer-events: none; }
+        .cal-preview-stage[hidden], .cal-preview-stage > .fv-stage-foot { display: none; }
+        .cal-preview-stage > .fv-player { border-radius: 10px; pointer-events: auto; }
+        /* The picture stays until the video's first frame, so pressing play does not flash black. */
+        .cal-preview-stage .fv-player[data-state="loading"] > .fv-poster { visibility: visible; }
+        .cal-preview-stage:not([hidden]) ~ .cal-card .cal-card-thumb > :not(.cal-linear-pile, .cal-card-color-tag, .cal-card-color-picker, .sv-pm-badge, .cal-card-platforms, .sv-phone-card-tools) { visibility: hidden !important; }
         #calView #calPreview .cal-card { border: 0; border-radius: 0; box-shadow: none; }
         #calPreview .cal-card-grip { display: none; }
         @media (min-width: 768px) {
             /* Copy link and Archive stand in the bar, always in sight, instead of in the card's corners on hover. */
             #calPreview :is(.cal-card-link, .cal-card-del) { display: none; }
             /* Picture left, everything else right. */
-            #calView #calPreview { --cal-thumb-h: calc(var(--cal-preview-h) - 85px); }
+            #calView #calPreview { --cal-thumb-h: calc(var(--cal-preview-h) - 115px); }
             #calView #calPreview .cal-card { height: 100%; display: grid; grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-            #calView #calPreview .cal-card-thumb { height: auto; padding: 16px; }
+            #calView #calPreview .cal-card-thumb { height: auto; padding: 46px 16px 16px; }
+            /* What the Sheet lays over the picture is one row above it here, clear of the player (Sidney, 22 Dec 2026):
+               colour, Promo and platforms left, the files and the two SyncLinear buttons right. */
+            #calPreview .cal-linear-pile { flex-direction: row; gap: 6px; right: 16px; top: 10px; bottom: auto; }
+            #calPreview .cal-card-color-tag { left: 16px; top: 12px; bottom: auto; }
+            #calPreview .cal-card-color-picker[role="menu"] { left: 44px; top: 4px; bottom: auto; }
+            #calPreview .cal-card-thumb > .sv-pm-badge { left: 46px; top: 15px; }
+            #calPreview .cal-card-platforms { flex-flow: row nowrap; left: 46px; top: 13px; gap: 1px; }
+            #calPreview .cal-card-thumb:has(> .sv-pm-badge) > .cal-card-platforms { left: 108px; }
+            #calView #calPreview .cal-card-thumb > .cal-smm-warn-overlay { left: 24px; right: 24px; bottom: 24px; }
             /* The place of the scroll bar is kept, so nothing moves sideways when a caption grows. */
             #calView #calPreview .cal-card-body { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 14px 14px 16px 18px; gap: 9px; }
             /* One picture, so its play button is always in sight. */
@@ -3664,7 +3680,9 @@
             #calPreview .cal-thumb-play svg { width: 18px; height: 18px; }
             /* The client's Scrap clip stands above the picture, not over its edge. */
             #calPreview .cal-card-scrap { right: calc(58% + 16px); }
-            #calView #calPreview .cal-card-scrap ~ .cal-card-thumb { --cal-thumb-h: calc(var(--cal-preview-h) - 117px); padding-top: 44px; }
+            /* A mouse press on play leaves the focus there; only the keyboard's keeps the controls in sight. */
+            .cal-preview-stage .fv-player[data-playing]:not(:hover):not(:has(:focus-visible)) .fv-controls { opacity: 0; }
+            #calPreview .cal-preview-stage { position: absolute; z-index: 4; left: 0; top: 46px; bottom: 16px; width: 42%; }
         }
         /* Room for twice the caption the Sheet shows (170 reads --cal-cap-rows). */
         @media (min-width: 768px) and (min-height: 760px) { #calView #calPreview { --cal-cap-rows: 10; } }
@@ -3675,6 +3693,10 @@
             #calView #calPreview .cal-card-thumb:has(> img) { height: calc(var(--cal-thumb-h) + 16px); }
             #calPreview .cal-card-thumb > img { max-height: var(--cal-thumb-h) !important; }
             #calPreview [data-bar] { display: none; }
+            /* The player takes the picture's place above the tools, taller than the picture: at the picture's size a tall
+               video leaves no room for the time, the skip buttons and full screen. */
+            #calPreview .cal-preview-stage { --fv-h: min(66dvh, 560px); padding: 0; background: var(--media-tub-bg); }
+            #calView #calPreview .cal-preview-stage:not([hidden]) ~ .cal-card .cal-card-thumb > :not(.sv-phone-card-tools) { display: none !important; }
         }
 
         /* Shared buttons */
