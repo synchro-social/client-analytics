@@ -238,8 +238,9 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }
 
     /* "ABOUT THIS POST" at the top of the Notes column (Carouselpreview's design): the post's picture and its caption,
-       the caption cut at three lines with "Show more". Read only (the caption is edited on the Calendar card). Drawn
-       only where the carousel switch is on for the card's client. */
+       the caption cut at three lines with "Show more". Read only (the caption is edited on the Calendar card). No words
+       over them: the block's name, "Thumbnail" and "Caption" said what anyone can see (Sidney, 21 Dec 2026), and only a
+       screen reader still hears the name. Staff can open the picture full size. */
     function svAboutThisPostHtml(post, thumbInfo) {
         if (!post) return '';
         // Collablock (170): a caption the client may not see yet reads the neutral word, and a locked picture is left out.
@@ -249,10 +250,10 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const look = _calClientThumbLocked(post) ? null : svCarouselLook(post);
         const c = thumbInfo && thumbInfo.carousel;
         let tile;
-        let label = 'Thumbnail';
         let sub = '';
+        const zoom = !!(thumbInfo && thumbInfo.url) && !_isClientLink;
         if (thumbInfo && thumbInfo.url) {
-            tile = `<img src="${_calEscAttr(thumbInfo.url)}" alt="" onerror="this.remove()">`;
+            tile = `<img src="${_calEscAttr(thumbInfo.url)}" alt="" onerror="${zoom ? 'this.parentNode.disabled=true;' : ''}this.remove()">`;
             if (c && c.state === 'ok') sub = 'First image of ' + c.count;
         } else if (look && look.state === 'ok' && look.fileId) {
             tile = `<img src="${_calEscAttr(svCarouselImageUrl(look.fileId, 240))}" alt="" onerror="this.remove()">`;
@@ -262,14 +263,14 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         if (look && look.state === 'ok') tile += `<span class="sv-car-about-ico">${_calThumbFolderIconSvg()}</span>`;
         const open = SV_CAR_ABOUT_OPEN.has(post.id);
         const more = caption && !capLock ? `<button type="button" class="sv-car-more" aria-controls="calNotesCaption" hidden onclick="svAboutToggle(${_calEscAttr(JSON.stringify(String(post.id)))})" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Show less' : 'Show more'}</button>` : '';
+        const picture = zoom
+            ? `<button type="button" class="sv-car-about-th" data-folder="${_calEscAttr((c && c.folderUrl) || '')}" onclick="svThumbZoomOpen(this.querySelector('img').src,{opener:this,openUrl:this.dataset.folder})" data-tip="See the thumbnail full size" aria-label="See the thumbnail full size">${tile}</button>`
+            : `<span class="sv-car-about-th">${tile}</span>`;
         return `<section class="sv-car-about" aria-label="About this post">
-            <div class="sv-car-about-head"><span>About this post</span>${more}</div>
             <div class="sv-car-about-row">
-                <span class="sv-car-about-th">${tile}</span>
+                ${picture}
                 <span class="sv-car-about-txt">
-                    <span class="sv-car-about-lab">${label}</span>${sub ? `<span class="sv-car-about-sub">${_calEsc(sub)}</span>` : ''}
-                    <span class="sv-car-about-lab">Caption</span>
-                    <span id="calNotesCaption" class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>
+                    <span id="calNotesCaption" class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>${more}${sub ? `<span class="sv-car-about-sub">${_calEsc(sub)}</span>` : ''}
                 </span>
             </div>
         </section>`;
@@ -285,7 +286,10 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const cap = modal.querySelector('#calNotesCaption');
         const check = () => {
             if (!cap.isConnected || !cap.clientWidth) return;
-            more.hidden = cap.scrollHeight <= Math.round(3 * parseFloat(getComputedStyle(cap).lineHeight)) + 1;
+            cap.classList.remove('is-cut');   // measured without the room that "Show more" takes from the third line
+            const long = cap.scrollHeight > Math.round(3 * parseFloat(getComputedStyle(cap).lineHeight)) + 1;
+            cap.classList.toggle('is-cut', long);
+            more.hidden = !long;
             const row = cap.closest('.sv-car-about-row');
             if (row.scrollHeight > row.clientHeight + 1) row.tabIndex = 0;
             else row.removeAttribute('tabindex');
