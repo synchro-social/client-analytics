@@ -52,5 +52,10 @@ for (const [f, gone] of [['110-time-off.js.part', /pto-spinner|<strong>Loading|P
   ['100-onboarding-staff-controls.js.part', /Preparing secure sign-in|Loading the active/], ['030-body-shell.html.part', /Preparing secure sign-in/]]) {
   assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), gone, f + ' shows grey shapes while it loads, not waiting words');
 }
-checks += 9;
+// And for every page: script writes no visible "Loading…" line (a shape carries its words in aria-label). The one
+// exception is the boot text, which is a screen-reader-only element (#bootLoadingText, .sr-only).
+const lines = files.flatMap(f => fs.readFileSync(path.join(dir, f), 'utf8').split('\n')
+  .filter(line => /(?:>|')Loading[^<'"`]*(?:…|\.\.\.)/.test(line) && !/bootLoadingText|_setBootLoadingText|^\s*(?:\/\/|\*|\/\*)|label[:=( ]|_calLoaderHtml|_prodToast/.test(line)).map(line => f + ': ' + line.trim().slice(0, 110)));
+assert.deepStrictEqual(lines, [], 'no page writes a loading line on screen:\n' + lines.join('\n'));
+checks += 10;
 console.log('loading-family: ' + checks + ' checks passed');

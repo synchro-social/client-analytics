@@ -844,7 +844,7 @@
         if (m.detailHead.hidden !== !detail) m.detailHead.hidden = !detail;
         if (detail) {
             const post = state.posts.find(p => String(p.id) === String(r.detail));
-            const title = post?.name || (state.loading ? 'Loading card' : 'Content card');
+            const title = post?.name || 'Content card';
             if (m.detailHead.querySelector('strong').textContent !== title) m.detailHead.querySelector('strong').textContent = title;
         }
         const review = root.querySelector('[data-cal-view=smmreview]');

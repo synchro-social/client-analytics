@@ -69,6 +69,7 @@ import { svFrameThumbAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialsTabPosts } from './189-trial-reels-card.js';
+import { _svWait } from './133-core-loading-skeletons.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -418,14 +419,14 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 <div class="cal-native-editor-row">
                     <label class="cal-native-editor-label" for="calNativeEditorBtn">Video editor</label>
                     ${_svSelectHtml('calNativeEditor', editorItems, state.videoEditorId,
-                        state.videoEditorStatus === 'loading' ? 'Checking workloads…' : 'Assigned automatically',
+                        'Assigned automatically',
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
                           onchange: '_calSetNativePostEditor()' })}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
         const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
         const previous = state.batchesPending
-            ? '<span id="calNativeBatchWait" role="status">Loading batches…</span>'
+            ? '<span id="calNativeBatchWait">' + _svWait('Loading batches', ['180px']) + '</span>'
             : compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : '';
         const failure = state.batchLoadFailed ? 'Could not load batches. Close this window and try again when the calendar reconnects.' : '';
         // An independent reply should only touch its own controls. Replacing
@@ -2497,7 +2498,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.' +
                 '</div>' +
                 '<label class="cal-gen-label" for="calCtaTA">Call to action choices <span class="cal-gen-opt">(one per line)</span></label>' +
-                '<textarea class="cal-gen-note" id="calCtaTA" rows="3" maxlength="400" disabled data-loaded="0" placeholder="Loading…"></textarea>' +
+                '<textarea class="cal-gen-note" id="calCtaTA" rows="3" maxlength="400" disabled data-loaded="0"></textarea>' +
                 '<div class="cal-prompt-hint">Shown as choices in the Generate caption box, next to \u201cLet the AI choose\u201d. Keep each one short, like BACK, and explain what each one means in the prompt above. Leave empty for no choices.</div>' +
             '</div>' +
             '<div class="cal-prompt-foot">' +
@@ -2656,7 +2657,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const modal = document.getElementById('calPromptModal');
         if (!overlay || !modal) return;
         const closeOnly = '<div class="cal-prompt-foot-left"></div><div class="cal-prompt-foot-right"><button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Close</button></div>';
-        modal.innerHTML = _calThumbTitlePromptHtml(client, '<div class="cal-prompt-banner is-default"><span>Loading the prompt…</span></div>', closeOnly);
+        modal.innerHTML = _calThumbTitlePromptHtml(client, _svWait('Loading the prompt', ['38%', '94%', '88%', '91%', '62%']), closeOnly);
         overlay.classList.add('open');
         svLayerOverlay('cal-prompt', '#calPromptOverlay', '#calPromptModal', () => _calCloseCaptionPromptModal());
         let j;
@@ -3266,7 +3267,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             '<button class="cal-prompt-close caph-x" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close">' + CAL_CAPH_ICONS.x + '</button></div>';
         let body = '', foot = '';
         const vs = st.versions;
-        if (!vs) body = '<div class="caph-wait" role="status">Loading the history…</div>';
+        if (!vs) body = '<div class="caph-wait">' + _svWait('Loading the history', ['34%', '92%', '96%', '71%']) + '</div>';
         else if (st.error && !vs.length) body = '<div class="caph-empty"><b>' + _calEsc(st.error) + '</b><button type="button" class="cal-prompt-btn" onclick="_calCapHistFetch()">Try again</button></div>';
         else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>Every change to this caption is kept here from now on.</p></div>';
         else {
@@ -5209,7 +5210,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const modal = document.getElementById('calPromptModal');
         if (!overlay || !modal) return;
         const closeOnly = '<div class="cal-prompt-foot-left"></div><div class="cal-prompt-foot-right"><button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Close</button></div>';
-        modal.innerHTML = _calYtTitlePromptHtml(client, '<div class="cal-prompt-banner is-default"><span>Loading the prompt…</span></div>', closeOnly);
+        modal.innerHTML = _calYtTitlePromptHtml(client, _svWait('Loading the prompt', ['38%', '94%', '88%', '91%', '62%']), closeOnly);
         overlay.classList.add('open');
         svLayerOverlay('cal-prompt', '#calPromptOverlay', '#calPromptModal', () => _calCloseCaptionPromptModal());
         let j;

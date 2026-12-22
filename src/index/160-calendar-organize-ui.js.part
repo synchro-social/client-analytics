@@ -26,7 +26,7 @@ import {
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calAddDaysISO } from './132-calendar-dates-ids.js';
-import { _calLoaderHtml } from './133-core-loading-skeletons.js';
+import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
   _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs,
@@ -986,7 +986,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const who = _calEsc(_notifyClient.client);
         let body = '';
         if (_notifyClient.loading) {
-            body = '<p class="nc-note" role="status">Checking…</p>';
+            body = '<div class="nc-note">' + _svWait('Checking what was sent', ['88%', '56%']) + '</div>';
         } else if (st) {
             // One short line, only when an alert really went out before. Inside six hours it is the warning.
             let last = '';
@@ -4284,11 +4284,11 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
-    function _thumbCompareLoading(message) {
+    function _thumbCompareLoading() {
         const content = document.getElementById('thumbCompareContent');
         const dialog = document.getElementById('thumbCompareDialog');
         if (dialog) dialog.setAttribute('aria-busy', 'true');
-        if (content) content.innerHTML = `<div class="thumb-compare-loading"><span class="cal-refresh-spin" aria-hidden="true"></span><strong>${_calEsc(message || 'Loading thumbnail history…')}</strong><p>Fetching the captured previous and current images securely.</p></div>`;
+        if (content) content.innerHTML = `<div class="thumb-compare-grid" role="status" aria-label="Loading thumbnail history">${[0, 1].map(() => `<div>${_svSkel('sv-skeleton-line', 'width:96px;height:12px;')}${_svSkel('', 'margin-top:9px;aspect-ratio:9/16;max-height:52vh;border-radius:12px;')}</div>`).join('')}</div>`;
     }
     function _thumbCompareOpen(event, surface, pid) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
@@ -4305,7 +4305,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         _thumbCompareState = { surface, client, pid: String(pid), trigger: trigger || document.activeElement, controller: null };
         overlay.classList.add('open');
         document.body.classList.add('cal-modal-open');
-        _thumbCompareLoading('Loading thumbnail history…');
+        _thumbCompareLoading();
         setTimeout(() => overlay.querySelector('.thumb-compare-close')?.focus(), 0);
         // Staff routes must never send an anonymous read. Keep the comparison
         // open underneath the existing sign-in dialog and continue automatically
@@ -4370,7 +4370,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (state.controller) state.controller.abort();
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         state.controller = controller;
-        _thumbCompareLoading('Loading thumbnail history…');
+        _thumbCompareLoading();
         if (restorePhoneFocus) document.querySelector('.thumb-compare-close')?.focus();
         try {
             const headers = _syncviewEfHeaders({

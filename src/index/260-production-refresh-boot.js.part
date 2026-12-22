@@ -34,7 +34,7 @@ import { _writeUiRefreshAuthority } from './120-calendar-flags-write-repair.js';
 import { _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender } from './125-title-name-rule.js';
 import { _calSetFocusRequest, _calSetPendingDeepLink, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
 import {
   _calFlushAllPending, _calResolvePendingDeepLink, _calSetClient, _calSetLinearOutboxFlushTimer,
   _linearOutboxFlushTimer
@@ -1315,13 +1315,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 // would be the same lie F37 exists to prevent, one source
                 // further back.
                 const historyPending = _prodState.cachePartial && _prodState.tab === 'all';
-                if (historyPending && !myGate) msg = 'Loading completed work...';
+                if (historyPending && !myGate) msg = '';
                 else if (myGate) msg = myGate;
                 else if (_prodState.filters && _prodState.filters.length) msg = 'No issues match your filters.';
                 else if (_prodState.view === 'my') msg = 'No issues assigned to you.';
                 else if (_prodState.tab === 'backlog') msg = 'Nothing in the backlog.';
                 else if (_prodState.tab === 'active') msg = 'No active issues.';
-                const emptyHTML = '<div class="prod-empty-state" data-prod-empty-state><span class="es-ico">' + (_prodState.view === 'my' ? _prodIcon('issues') : _prodIcon('issues')) + '</span><span>' + _calEsc(msg) + '</span>' + ((_prodState.filters || []).length ? '<button class="es-clear" type="button" onclick="_prodClearFilters()">Clear filters</button>' : '') + '</div>';
+                const emptyHTML = '<div class="prod-empty-state" data-prod-empty-state>' + (msg ? '<span class="es-ico">' + _prodIcon('issues') + '</span><span>' + _calEsc(msg) + '</span>' : _svWait('Loading completed work', ['min(420px,80%)', 'min(320px,62%)', 'min(380px,72%)'])) + ((_prodState.filters || []).length ? '<button class="es-clear" type="button" onclick="_prodClearFilters()">Clear filters</button>' : '') + '</div>';
                 // Only wrap when there is actually a notice to carry: prod-content
                 // is a flex row, so the empty state must stay the single child,
                 // and the unwrapped markup is what every pixel run measures.

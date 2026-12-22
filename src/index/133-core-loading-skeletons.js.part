@@ -9,6 +9,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _svSkel(cls, style) {
         return `<div class="sv-skeleton${cls ? ' ' + cls : ''}"${style ? ` style="${style}"` : ''}></div>`;
     }
+    /* A small wait inside a window, list or panel: one grey line per width, each about as long as the line that will
+       stand there. The words are for screen readers only (Sidney: no loading words on screen);
+       a second block of the same wait passes ''. */
+    function _svWait(label, widths) {
+        return `<span class="sv-wait" ${label ? `role="status" aria-label="${_calEscAttr(label)}"` : 'aria-hidden="true"'}>${widths.map(w => `<span class="sv-skeleton sv-skeleton-line" style="width:${w}"></span>`).join('')}</span>`;
+    }
     function _svTableSkeletonHtml(rows) {
         rows = rows || 5;
         return `<div class="table-skeleton" role="status" aria-label="Loading">${Array.from({ length: rows }, (_, i) => `
@@ -534,4 +540,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (t.includes('kasper') || t.includes('filming') || t.includes('linear') || t.includes('message')) return _svLoadingSkeletonHtml('kasper', { label: raw });
         return _svLoadingSkeletonHtml('calendar', { label: label ? raw : '' });
     }
-export { _calLoaderHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svSkel };
+export { _calLoaderHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svSkel, _svWait };

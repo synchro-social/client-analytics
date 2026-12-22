@@ -4894,7 +4894,8 @@
         .pto-sk-box.is-note { height: 76px; }
         .pto-sk-box.is-send { grid-column: 1 / -1; height: 42px; }
         .pto-admin .sv-skeleton { --sv-skel-base: var(--border-light); --sv-skel-sheen: var(--border); }
-        html[data-theme="dark"] :is(.pto-layout, .pto-admin, .staff-auth-card) .sv-skeleton, html[data-theme="dark"] .staff-gate-note.sv-skeleton { --sv-skel-base: var(--field-bg-hover); --sv-skel-sheen: var(--border); }
+        html[data-theme="dark"] :is(.pto-layout, .pto-admin, .staff-auth-card, .sv-wait, .thumb-compare-grid) .sv-skeleton, html[data-theme="dark"] .staff-gate-note.sv-skeleton { --sv-skel-base: var(--field-bg-hover); --sv-skel-sheen: var(--border); }
+        :is(.cn-hint, .nc-note) .sv-wait .sv-skeleton.sv-skeleton-line { --sv-skel-base: var(--border); }
         .pto-signin { display: grid; justify-items: center; gap: 10px; padding: 44px 18px; text-align: center; }
         .pto-signin strong { font-size: 0.92rem; }
         .pto-signin span { max-width: 420px; color: var(--text-muted); font-size: 0.7rem; line-height: 1.5; }

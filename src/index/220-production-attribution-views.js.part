@@ -26,6 +26,7 @@ import {
   _prodTitleAttrs, _prodToggleCardSelection, _prodToggleRowSelection, _prodWirePlainMenu
 } from './250-production-controls-data.js';
 import { _prodRender } from './260-production-refresh-boot.js';
+import { _svWait } from './133-core-loading-skeletons.js';
         function _prodConfiguredProjectIds(value) {
             if (typeof value === 'string') {
                 const text = value.trim();
@@ -2701,7 +2702,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const draft = _prodState.createDraft;
             if (!draft) return '';
             if (_prodState.createCatalogStatus === 'loading') {
-                return '<div class="prod-create-label-empty" data-prod-create-label-state="loading">Loading the Linear label catalog…</div>';
+                return '<div class="prod-create-label-empty" data-prod-create-label-state="loading">' + _svWait('Loading labels', ['46%', '60%', '38%']) + '</div>';
             }
             if (_prodState.createCatalogStatus === 'error') {
                 return '<div class="prod-create-label-empty" data-prod-create-label-state="error">' + _calEsc(_prodState.createCatalogError || 'Labels unavailable.') + ' <button class="prod-label-retry" type="button" onclick="_prodLoadCreateOptions(true)">Retry</button></div>';
