@@ -38319,6 +38319,39 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - Client links: a note whose stored copy carried `can_resolve` from a staff read showed the client a Mark done button that did nothing. The button is gone and the click is refused, on the Calendar and Samples. Otherwise unchanged. No function, table or live setting changed. Undo: revert the merge.
 - `notes-mark-done-instant-browser.js` drives real clicks on the three surfaces: slow and lost server, click as Notes opens, fast clicks, closing the panel, board refreshes mid-save, a refusal, a reload, two people, offline. 26 of its checks fail on the code before this change. The engine is also run without a browser through `test/helpers/note-actions-world.js`.
 
+## 858. [2026-12-22 UTC, branch] Trials on Kasper's tab: every press shows at once, lands once and is never lost
+
+Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished. This is Kasper's side: his Review Session, and the SMM's Review tab, which draws the same trial page. Page files only. No function, table, migration or live switch changes; it stands on 849.
+
+**What was wrong, each seen in a real browser on the live rules**
+- An approval on a version waited for the server (half a second, up to three on a slow line) before anything moved, and in the first seconds after opening it asked for a second press. An answer lost on the way was simply gone.
+- Pressed quickly, answers on two versions could pass each other. One was then refused with "this version changed", although only he had changed it.
+- When only a new thumbnail waited on a version, the card opened on the video he had already approved.
+- Drop and "Approve the rest" were missing on phones and narrower windows. Scrap clip was missing on every trial card.
+- A card could stay in his list with nothing left to answer, or leave it while a version still waited.
+- The page jumped 96 pixels down and back each time the Undo message showed, on every card.
+- A trial that ended without a winner still drew its versions, and nothing could be approved on it.
+- Typing a "/" in the note box of the review page opened the quick search (096), and the rest of the words went there. It happened on every card, for Kasper and the SMM. On keyboards where the "-" sits on that key it happened with "-" too.
+
+**What it does now**
+- **A press is drawn at once and kept in this browser until the server has it** (194-review-trial-answers). Each is one saved item with its own `request_id`, sent in the order pressed. A second try sends the same id with the same body, after reading the card again. It goes on by itself after a slow line, a lost connection, a reload or a closed window (any page of the app sends what was left, 040), and gives up after 24 hours, with a message.
+- **The page works out the next words of every version itself**, by the server's rules, so nothing waits and nothing flickers back. A read that began before the last press never undoes it.
+- **What he saw is what he answers.** Each answer names the part numbers on screen (`expected`). A part replaced since is not approved; a message asks him to look again. A press that could not go out for 15 seconds is held against a fresh read first; a Drop never lands on a version that moved on, and Undo never takes back an OK the client gave meanwhile.
+- **A browser that stores nothing** (full, or storage off): leaving with a press on its way asks first.
+- **The words of a change are a kept press too**: in the conversation at once, sent once by the note's own id, and still there with Try again when the server refuses them.
+- **One press on Approve is enough** in the first seconds too, on the new trial rules. A double click still never answers the next version (574).
+- **It opens on the version that waits, on the part that waits**, then the version's next part, then the next version. A shared part is answered on Version A, or on the card's own version once A is dropped.
+- **Undo** on every approval and Drop, for a few seconds, above the page and without moving it.
+- **Scrap clip on trial cards** takes all versions together (`card_scrap`), not while the trial is scheduled, running or won. Every scrapped card, trial or not, now leaves the list at the second press and the next one opens; one that cannot be saved comes back and says why. A scrap whose window was closed at once is finished on the next visit within the hour, note included; an older one is only told.
+- **Finish** opens when every version is answered. The count says "2 of 3 versions reviewed", and the closing line names the client only when something goes to the client.
+
+**Left as it was, on purpose**
+- Cards on the old trial rules (13 running on 22 Dec) keep the old way, press and wait: the server has no press ids for them.
+- Alfred's board still answers the card as a whole. Version by version comes behind `trial_alfred_review` (off).
+- A version with a caption but no call to action of its own can get other words when Version A is dropped. The server says so a moment later.
+
+- Proof: `test/trial-answers-mirror.js` draws 6,000 made-up cards the way the page does and compares each with the server's own rules after the same press. `test/trial-kasper-answers-browser.js` presses in a real browser at 1440 and 390: slow line, lost answers, double clicks, a reload in the middle of a save, refused words, a replaced part, Undo, Scrap, Drop, an ended trial, a closed window right after Scrap, a stale kept press, Undo after the client said yes (92 checks). Undo: revert the merge. A press still kept in a browser at that moment is not sent by the older page; it has to be pressed again.
+
 ## 842. [2026-12-21 UTC, branch] Trials tab, and a calmer Month and Week for clients
 A client on a call found Month too full: trial reels sat among the feed posts, posts not approved yet said nothing, and undated posts pushed the calendar down. Sidney approved the plan on 21 Dec 2026. Trial only cards now live in a Trials tab (client link and staff, only for a client with a trial) and leave the Sheet, Month and Week; a trial that also goes to the feed shows in both. The client's Month and Week label an unapproved post "Needs your OK" (the same rule as the Review badge) or "In progress", and "Not scheduled yet" is folded at every width. Which cards are trials comes from the trial list the page already reads; the last answer is kept in the browser so nothing flashes, and stands when that read fails. Display only: no save, function or database change. Test: test/trials-tab-browser.js. Undo: revert the merge.
 
@@ -38399,6 +38432,17 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
+## 856. [2026-12-22 UTC, branch] The video window shows the status, so a card is reviewed where its video plays
+
+- Owner, 21 Dec 2026: SMMs look at a video in the window opened from the play button or Notes, but had to close it to change the status. Asked for: the video's status there, with the Sheet's saving line round the window; no Approve button, "just the status so SMM can choose freely where it should go to"; the thumbnail left out; fewer words.
+- Staff see the Sheet's own status bar under the video, for the part picked in "About the…". It is one function now, for the card and the window (`_calStatusBarHtml`, 170; `svTrialNotesBarHtml`, 189, for the version picked on a trial card), so the menu, the save and the refusals cannot differ. Where the bar stands and the line round the window are `198-notes-status.js.part`; it decides no status. The Review tab, Kasper's "Watch here" and Messages open the same window and show the same bar. A client link never has it.
+- A trial version's status now runs the saving line as well, on the card and round the window. Before, its save showed nothing.
+- The window's arrows follow the view behind it. From Month and Week there were none.
+- Fewer words, client links included: the labels "About this post", "Thumbnail" and "Caption" are gone, and the line under the note box shows only when the client will see the note. A small lock says team only. "Show more" no longer lies over the caption's third line. For staff the small picture opens the thumbnail full size, and "Open in Frame.io" is an icon. On a phone with the browser's bars showing, the writing box no longer ends below the screen.
+- Known limits, both as before: a phone turned on its side redraws the calendar and closes the window. On Kasper's page the list behind the window keeps the old status until it refreshes. Samples keeps its own bar.
+- No function, table or live setting changed. Undo: revert the merge.
+- Checks: `test/notes-status-browser.js`, `test/trial-notes-status-browser.js`, and the Month and Week part of `test/calendar-notes-prev-next-browser.js`.
+
 ## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
 
 - When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
@@ -38427,35 +38471,16 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Page only: no function, table or live setting changed, and every action calls what it called before. A card on the old rules keeps its versions list. Undo: revert the merge.
 - Proof: `test/trial-one-menu-browser.js` (the dropdown, its lines, the same height with trials on and off), `test/trial-request-button-browser.js` (Make), `test/trial-kasper-ping-browser.js` (P9: the letter follows when Kasper answered meanwhile), and the other trial suites, which now press the new controls.
 
-## 858. [2026-12-22 UTC, branch] Trials on Kasper's tab: every press shows at once, lands once and is never lost
+## 859. [2026-12-22 UTC, branch] Month and Week: a calmer page around the cards
+Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. This entry is the page around the cards. The cards themselves, the window a card opens in and the client's own rules ship separately.
 
-Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished. This is Kasper's side: his Review Session, and the SMM's Review tab, which draws the same trial page. Page files only. No function, table, migration or live switch changes; it stands on 849.
-
-**What was wrong, each seen in a real browser on the live rules**
-- An approval on a version waited for the server (half a second, up to three on a slow line) before anything moved, and in the first seconds after opening it asked for a second press. An answer lost on the way was simply gone.
-- Pressed quickly, answers on two versions could pass each other. One was then refused with "this version changed", although only he had changed it.
-- When only a new thumbnail waited on a version, the card opened on the video he had already approved.
-- Drop and "Approve the rest" were missing on phones and narrower windows. Scrap clip was missing on every trial card.
-- A card could stay in his list with nothing left to answer, or leave it while a version still waited.
-- The page jumped 96 pixels down and back each time the Undo message showed, on every card.
-- A trial that ended without a winner still drew its versions, and nothing could be approved on it.
-- Typing a "/" in the note box of the review page opened the quick search (096), and the rest of the words went there. It happened on every card, for Kasper and the SMM. On keyboards where the "-" sits on that key it happened with "-" too.
-
-**What it does now**
-- **A press is drawn at once and kept in this browser until the server has it** (194-review-trial-answers). Each is one saved item with its own `request_id`, sent in the order pressed. A second try sends the same id with the same body, after reading the card again. It goes on by itself after a slow line, a lost connection, a reload or a closed window (any page of the app sends what was left, 040), and gives up after 24 hours, with a message.
-- **The page works out the next words of every version itself**, by the server's rules, so nothing waits and nothing flickers back. A read that began before the last press never undoes it.
-- **What he saw is what he answers.** Each answer names the part numbers on screen (`expected`). A part replaced since is not approved; a message asks him to look again. A press that could not go out for 15 seconds is held against a fresh read first; a Drop never lands on a version that moved on, and Undo never takes back an OK the client gave meanwhile.
-- **A browser that stores nothing** (full, or storage off): leaving with a press on its way asks first.
-- **The words of a change are a kept press too**: in the conversation at once, sent once by the note's own id, and still there with Try again when the server refuses them.
-- **One press on Approve is enough** in the first seconds too, on the new trial rules. A double click still never answers the next version (574).
-- **It opens on the version that waits, on the part that waits**, then the version's next part, then the next version. A shared part is answered on Version A, or on the card's own version once A is dropped.
-- **Undo** on every approval and Drop, for a few seconds, above the page and without moving it.
-- **Scrap clip on trial cards** takes all versions together (`card_scrap`), not while the trial is scheduled, running or won. Every scrapped card, trial or not, now leaves the list at the second press and the next one opens; one that cannot be saved comes back and says why. A scrap whose window was closed at once is finished on the next visit within the hour, note included; an older one is only told.
-- **Finish** opens when every version is answered. The count says "2 of 3 versions reviewed", and the closing line names the client only when something goes to the client.
-
-**Left as it was, on purpose**
-- Cards on the old trial rules (13 running on 22 Dec) keep the old way, press and wait: the server has no press ids for them.
-- Alfred's board still answers the card as a whole. Version by version comes behind `trial_alfred_review` (off).
-- A version with a caption but no call to action of its own can get other words when Version A is dropped. The server says so a moment later.
-
-- Proof: `test/trial-answers-mirror.js` draws 6,000 made-up cards the way the page does and compares each with the server's own rules after the same press. `test/trial-kasper-answers-browser.js` presses in a real browser at 1440 and 390: slow line, lost answers, double clicks, a reload in the middle of a save, refused words, a replaced part, Undo, Scrap, Drop, an ended trial, a closed window right after Scrap, a stale kept press, Undo after the client said yes (92 checks). Undo: revert the merge. A press still kept in a browser at that moment is not sent by the older page; it has to be pressed again.
+- The header stands together on the left: Today, the two arrows, then the month or week. A month or week with nothing in it says so there. The gap where the Sheet's zoom stands is gone.
+- Month names the weekdays once, in a row that stays in view, and draws only the weeks that hold a day of the month (four to six, `_calMonthDays` in 132). It always drew six.
+- Unscheduled is one row that scrolls sideways and folds behind its own line. The browser remembers open or folded (`syncview_cal_tray`). Until someone chooses it is open, and folded on a phone.
+- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window, never both at once. The dates above, and the day a refresh or an arrow starts from, follow the days as they move; they waited until the wheel had stopped. A refresh that lands meanwhile waits until the days rest. Every day keeps room for its label, so a label that arrives late moves nothing.
+- On a phone a day's label stands above its posts and "+" is a small square inside the day.
+- For the team, Month opens at today after a refresh too, also when an earlier week turns out taller than its loading shape or the posts are slow; it opened at the first of the month. A client's Month still does, until the client's part ships.
+- On a phone, the team's and the client's, a placeholder is a row as tall as a post; it was two to four times taller. On a client's phone a day that held only a placeholder drew its date at the top of the page, over the date buttons, and said "Nothing scheduled" beside the placeholder. A month with nothing in it said so twice.
+- The loading shapes (133 and 160) have the loaded page's header, weekday names, weeks and sizes, and no longer show the word "Loading" on a phone.
+- Known limit, as before: on a phone, days without posts fold into one line, so a label on such a day is not seen there. No function, table or live setting changed. Undo: revert the merge.
+- Proof: `polish-calendar-browser.js`, `calendar-month-week-skeleton-shape-browser.js` (a four week month joined the five and six week ones), `calendar-marks-browser.js`, `calendar-placeholders-browser.js`, `staff-calendar-expanded-browser.js`.

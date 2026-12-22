@@ -30,6 +30,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     const box = () => page.evaluate(() => ({
       comp: (document.querySelector('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn.is-active') || {}).textContent || '',
       eye: !!document.querySelector('#calCommentsModal .cal-cm-aud-icon'),
+      lock: !!document.querySelector('#calCommentsModal .cal-cm-lock[aria-label]'),
       quiet: (document.querySelector('#calCommentsModal [data-cm-quiet]') || {}).textContent || '',
       draft: (document.getElementById('calCommentComposer') || {}).value || '',
     }));
@@ -41,15 +42,15 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     const c1 = await box();
     console.log('     ' + JSON.stringify(c1));
     check(c1.comp === 'Caption' && c1.eye, 'picking Caption shows the eye button at once');
-    check(c1.quiet === 'Team only · Caption', 'the quiet line names the Caption (' + c1.quiet + ')');
+    check(c1.quiet === '', 'team only needs no words under the box, the lock says it (' + c1.quiet + ')');   // Sidney, 21 Dec 2026: less noise
     check(c1.draft === 'Fixture draft about the caption', 'the draft in the box survives the switch');
     await page.click('#calCommentsModal .cal-cm-aud-icon');
     const c2 = await box();
-    check(/The client will see this · Caption/.test(c2.quiet), 'the eye button switches the Caption note to the client (' + c2.quiet + ')');
+    check(c2.quiet === 'The client will see this', 'the eye button switches the Caption note to the client (' + c2.quiet + ')');
     await page.click('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn[data-comp="video"]');
     await sleep(150);
     const c3 = await box();
-    check(c3.comp === 'Video' && !c3.eye && c3.quiet === 'Team only · Video', 'picking the linked Video again takes the eye button away and is team only (' + c3.quiet + ')');
+    check(c3.comp === 'Video' && !c3.eye && c3.quiet === '' && c3.lock, 'picking the linked Video again takes the eye button away and is team only, with a lock (' + c3.quiet + ')');
     const note = page.locator('#calCommentComposer');
     const height = () => note.evaluate(el => el.clientHeight);
     const short = await height();
