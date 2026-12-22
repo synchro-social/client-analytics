@@ -98,7 +98,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         }
         function _prodDescriptionEditorClose(id, state) {
             Object.assign(state, {
-                editing: false, preview: false, source: false, sourceReason: '', draft: state.value, error: '', remoteChanged: false, restoredDraft: false
+                editing: false, preview: false, source: false, sourceReason: '', wasSource: state.source, draft: state.value, error: '', remoteChanged: false, restoredDraft: false
             });
             svLayerRelease('prod-desc:' + id);
             _prodDescLinkPopHide(true);
@@ -2310,7 +2310,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 _svDraftSave('prod', item.shelf, item.id, 'description', item.value, { base: item.base });
                 if (state && _prodState.view === 'detail' && _prodOpenRowId() === item.id) {
                     _prodDescriptionEditorOpen(state, item.value);
-                    state.restoredDraft = true;
+                    // In the view it was typed in. Somebody else's text is there now: typing on does not take that notice away.
+                    Object.assign(state, { restoredDraft: true, source: state.source || state.wasSource === true, remoteChanged: item.theirs === true });
                 } else if (state) state.draftOffered = false;
             }
             if (state && state.editing) state.error = reason;

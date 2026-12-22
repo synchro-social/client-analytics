@@ -709,7 +709,8 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
         },
       };
     }
-    row.updated_at = `2026-07-12T12:00:${String(++revision).padStart(2, '0')}.000Z`;
+    // Always later than what the row had, as on the server: the page leaves an answer that is older than its own copy.
+    row.updated_at = new Date(Math.max(Date.parse(row.updated_at), Date.parse('2026-07-12T12:00:00.000Z') + revision++ * 1000) + 1000).toISOString();
     const comment = body.operation === 'comment'
       ? { id: `comment-${revision}`, deliverable_id: row.id, body: body.comment.body, audience: body.comment.audience }
       : null;
@@ -1334,11 +1335,14 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     'Production due success did not emit the exact ephemeral native receipt for sibling Workload tabs');
 
     phase('assignee_projection');
-    await page.locator('[data-prod-prop="assignee"]').click();
-    const assigneeResponse = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
-      && JSON.parse(response.request().postData() || '{}').operation === 'assignee');
-    await page.locator('[data-prod-pick]', { hasText: 'Browser Designer' }).click();
-    await assigneeResponse;
+    // The fixture starts with this person, and picking who is already there saves nothing: off first, then on.
+    for (const name of ['Unassigned', 'Browser Designer']) {
+      await page.locator('[data-prod-prop="assignee"]').click();
+      const assigneeResponse = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
+        && JSON.parse(response.request().postData() || '{}').operation === 'assignee');
+      await page.locator('[data-prod-pick]', { hasText: name }).click();
+      await assigneeResponse;
+    }
     expect(writes.some(write => write.body.operation === 'assignee' && write.body.assignee_id === 'designer'), 'assignee did not route through the gateway');
     /* The picker must have ASKED the gateway who is eligible, not guessed
      * from a client-side roster. Without this the suite would pass again the
@@ -1523,7 +1527,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
         && _prodIssue('gra-description-child').updatedRaw === '2026-07-12T12:30:00.000Z'),
     '409 did not retain the child draft while adopting the current server row and CAS cursor');
     await page.locator('[data-prod-description-control="source"]').fill(childDraft);
-    expect((await page.locator('[data-prod-description-write-error]').textContent()).includes('changed elsewhere'),
+    expect((await page.locator('[data-prod-description-write-error]').textContent()).includes('Somebody else just changed this description'),
       'editing the retained draft silently cleared the description conflict acknowledgement');
 
     const childRetryResponse = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
@@ -1620,11 +1624,12 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     expect((await page.locator('#prodDescLinkPop .prod-linkpop-url').textContent()) === 'linked.example'
       && await page.locator('#prodDescLinkPop [data-prod-linkpop="edit"]').isVisible(),
     'hovering a link did not show its card with Edit');
-    /* A view-only card must not freeze the background refresh; an editing one must. */
-    expect(await page.evaluate(() => { const ed = document.activeElement; ed.blur(); const busy = _prodRefreshBusy(); ed.focus(); return busy; }) === false,
+    /* A view-only card must not freeze the background refresh; an editing one must. (true: without the seconds
+       after the last key, which hold back a full read by themselves.) */
+    expect(await page.evaluate(() => { const ed = document.activeElement; ed.blur(); const busy = _prodRefreshBusy(true); ed.focus(); return busy; }) === false,
       'a view-only link card made the Production refresh busy');
     await page.locator('#prodDescLinkPop [data-prod-linkpop="edit"]').click();
-    expect(await page.evaluate(() => { const ed = document.activeElement; ed.blur(); const busy = _prodRefreshBusy(); ed.focus(); return busy; }) === true,
+    expect(await page.evaluate(() => { const ed = document.activeElement; ed.blur(); const busy = _prodRefreshBusy(true); ed.focus(); return busy; }) === true,
       'a link card in edit mode did not make the Production refresh busy');
     await page.locator('#prodDescLinkPop [data-prod-linkpop-text]').fill('the brief');
     await page.locator('#prodDescLinkPop [data-prod-linkpop-href]').fill('https://brief.example/x');

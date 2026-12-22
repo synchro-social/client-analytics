@@ -86,6 +86,12 @@ function expect(condition, message) {
         && body.surface === 'production'
         && typeof body.id === 'string'
         && typeof body.client_slug === 'string') return;
+      // The names for the assignee menu are asked for when an issue opens, so the menu shows them at the click.
+      if (body && Object.keys(body).sort().join(',') === 'action,client_slug,id,surface'
+        && body.action === 'assignee_options'
+        && body.surface === 'production'
+        && typeof body.id === 'string'
+        && typeof body.client_slug === 'string') return;
     }
     unexpectedWrites.push(`${request.method()} ${request.url()}`);
   });

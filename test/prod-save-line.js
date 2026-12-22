@@ -339,7 +339,7 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     page.put('description', 'd1', 'Mine', { value: text, shelf: 'client-a' });
     await w.pass(3000);
     const [kind, item, why] = page.textCalls.pop();
-    ok(w.server.rows.get('d1').brief === 'Somebody else\'s text' && kind === 'refused' && item.value === 'Mine' && /Save again to replace theirs/.test(why),
+    ok(w.server.rows.get('d1').brief === 'Somebody else\'s text' && kind === 'refused' && item.value === 'Mine' && item.theirs && /Save again to replace theirs/.test(why),
       'changed by somebody else meanwhile: theirs stays, mine is back in the editor');
     page.put('description', 'd1', 'Mine', { value: item.base, stamp: item.stamp, shelf: 'client-a' });
     await w.pass(3000);

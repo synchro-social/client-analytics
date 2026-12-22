@@ -442,6 +442,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         if (known && [item.base, ...item.was].some(value => _prodSavesSame(item.op, held, value))) { _prodSavesFrom(item, row); return true; }
         _writeUiRecordFailure('production', _prodSavesKind(item), error || { code: 'write_conflict', status: 409 }, { id: item.id });
         _prodSavesFrom(item, row);
+        item.theirs = true;
         _prodSavesEnd(item, item.op === 'title'
             ? 'Somebody else just renamed this to "' + held + '", so your name "' + SYNC_TITLE_RULE.nameOfTitle(item.value) + '" was not saved.'
             : _prodSavesPicked(item)
