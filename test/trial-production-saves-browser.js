@@ -94,6 +94,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
     if (b.action === 'read') {
       if (b.settle && T.lose) { T.lose = false; return route.abort('failed').catch(() => {}); }
       if (b.settle) settle();
+      if (T.bare) return reply([200, { ok: true }]);
       return reply([200, Object.assign({ ok: true }, shape(), b.probe && T.on ? { link_states: Object.fromEntries(T.rows.map((v) => [v.letter, { state: 'available', http_status: 200 }])) } : {})]);
     }
     // 'dropped': the request never reaches the function. The others: it does its work, and the answer never comes back
@@ -299,6 +300,23 @@ const T0 = '2026-12-10T10:00:00.000Z';
   r = [await words(page)];
   await until(async () => /In Progress/.test(await words(page))); r.push(await words(page));
   ok(r[0] === 'A For SMM Approval, B For SMM Approval' && r[1] === 'A In Progress, B In Progress' && vid.status === 'in_progress', `a refused move puts the versions back (${r.join(' then ')})`);
+  // No connection for longer than any answer may take, then a refresh: the move waits in the save line (235), and the
+  // versions wait with it.
+  S.behave['gw:status'] = { mode: 'reject' };
+  await pick(page, 'For SMM approval');
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 30000; });
+  await tell(page); await sleep(500); await page.evaluate(() => _prodRender());
+  r = [await words(page)];
+  await again('[data-trl-block]');
+  await until(async () => /^A For SMM/.test(await words(page))); r.push(await words(page));
+  ok(r[0] === 'A For SMM Approval, B For SMM Approval' && r[1] === r[0] && vid.status === 'in_progress' && word('B') === 'In Progress', `a move that waits for the connection stays on the versions, also after a refresh (${r.join(' then ')})`);
+  delete S.behave['gw:status'];
+  await until(() => word('B') === 'For SMM Approval', 9000); await sleep(400);
+  r = [vid.status, word('A'), word('B'), await words(page)];
+  ok(r.join() === 'smm_approval,For SMM Approval,For SMM Approval,A For SMM Approval, B For SMM Approval', `and it reaches the versions once it is saved (${r.join(' | ')})`);
+  await page.close();
+  start({ A: 'In Progress', B: 'In Progress' });
+  page = await open();
   // A step no version is at (Todo here; Rocio approval and Alfred review alike) is said, or the menu seems to do nothing.
   delete S.behave['gw:status'];
   r = [await side(page)];
@@ -344,6 +362,18 @@ const T0 = '2026-12-10T10:00:00.000Z';
   page = await open('del_vid_1', { width: 360, height: 800 });
   r = await fits(page);
   ok(!r.cut.length && !r.out.length && r.wide <= 1, `360px: every row keeps its link, its status and its buttons inside the block (${JSON.stringify(r)})`);
+  await page.close();
+
+  // An answer without versions: the column still changes, and the page stands.
+  start({ A: 'In Progress', B: 'In Progress' });
+  page = await open();
+  T.bare = true;
+  await tell(page);
+  await until(async () => !/B In Progress/.test(await words(page).catch(() => '')));
+  await pick(page, 'For SMM approval');
+  await until(() => vid.status === 'smm_approval'); await sleep(300);
+  ok(vid.status === 'smm_approval' && await page.locator('.prod-detail-title').count() === 1, 'an answer without versions does not break the page (' + vid.status + ')');
+  T.bare = false;
   await page.close();
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

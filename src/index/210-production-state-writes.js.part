@@ -144,7 +144,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             todo: { type: 'unstarted', color: '#a8a8a8' },
             prog: { type: 'started', color: '#c6a333', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 6.531088913245535, 1.749999999999999 z' },
             smm: { type: 'started', color: '#ed86bc', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 6.531088913245535, 5.249999999999998 z' },
-            alfred: { type: 'started', color: '#111827', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 5.5, 6.2 z' },
+            alfred: { type: 'started', color: 'var(--prod-st-alfred-review)', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 5.5, 6.2 z' },
             rocio: { type: 'started', color: '#7c3aed', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 5.8, 1.2 z' },
             kasper: { type: 'started', color: '#eb5757', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 3.5, 7 z' },
             tweak: { type: 'started', color: '#db6e1f', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 1,1 0.4689110867544648, 5.249999999999998 z' },
@@ -919,6 +919,8 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                     .then(parsed => (seq === _prodTerminalCopySeq ? _prodTerminalCopyValidate(parsed) : null), () => null);
             } catch (e) { return Promise.resolve(null); }
         }
+        // Then its finished sub-issues are wanted at once: coming later they would push the others down.
+        const _prodIssueOnScreen = () => _prodState.view === 'detail' || _prodState.view === 'batch';
         /* `snapshot` is the IndexedDB copy when there is one (_prodMountFromIdbOrLoad);
            otherwise the localStorage copy is read here, as it always was. */
         function _prodHydrateFromCache(snapshot) {
@@ -944,9 +946,9 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             _prodState.authority = null;
             _prodState.authorityLoaded = false;
             _prodState.authorityReadAt = 0;
-            // The finished rows join the painted list only for a link that is waiting
-            // at a card; otherwise they wait for the live swap (see _prodAdoptTerminalCopy).
-            _prodState.adapter = _prodAdapter({ clients, members, batches, deliverables: _prodState.deepLink ? _prodState.deliverables : deliverables });
+            // The finished rows join the painted list only for a link that is waiting at a card, or an open batch
+            // or issue; otherwise they wait for the live swap (see _prodAdoptTerminalCopy).
+            _prodState.adapter = _prodAdapter({ clients, members, batches, deliverables: _prodState.deepLink || _prodIssueOnScreen() ? _prodState.deliverables : deliverables });
             _prodState.loaded = true;
             _prodState.cachedAt = Number(cached.savedAt) || 0;
             _prodState.fromCache = true;
@@ -3371,7 +3373,7 @@ export {
   _prodCarryBatchDescriptions, _prodClientRows, _prodDeliverableLive, _prodEnabled,
   _prodEnsureAssets, _prodEnsureAssigneeOptions, _prodEnsureBatchFiles, _prodEnsureLabels,
   _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHasOwn, _prodHashText, _prodHeaders,
-  _prodHydrateFromCache, _prodIdbCacheRead, _prodInitials, _prodIssueScopeSignature,
+  _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead, _prodInitials, _prodIssueScopeSignature,
   _prodTerminalCopyRead, _prodTerminalCopyWrite,
   _prodLabelState, _prodLinearRaw, _prodLinkRefused, _prodLinkSaved, _prodLinkSource, _prodLinkTrouble,
   _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,

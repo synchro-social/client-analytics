@@ -56,7 +56,7 @@ const EDITOR = [
   /const PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE = .*/.exec(INDEX)[0],
   ...['_prodDescriptionState', '_prodDescriptionText', '_prodDescriptionReread', '_prodDescriptionOperation', '_prodIssueScopeSignature',
     '_prodWriteTeam', '_prodNextDescriptionRequestToken', '_prodNextBatchDescriptionToken', '_prodSyncBatchDescriptionRow',
-    '_prodBeginDescriptionEdit', '_prodCancelDescriptionEdit', '_prodSaveDescription', '_prodDescriptionSaved', '_prodDescriptionRefused'].map(lift)
+    '_prodBeginDescriptionEdit', '_prodCancelDescriptionEdit', '_prodDescriptionTrouble', '_prodSaveDescription', '_prodDescriptionSaved', '_prodDescriptionRefused'].map(lift)
 ].join('\n');
 
 const HELD_IN = { status: 'status', assignee: 'assignee_id', due: 'due_date', title: 'title', attachment: 'file_url', description: 'brief' };
@@ -224,7 +224,7 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
       _writeUiPrincipalKey: () => self.owner,
       _writeUiRecordFailure: (surface, kind, error) => self.recorded.push(kind + ':' + error.code),
       _calEsc: String, _calEscAttr: String, _isClientLink: false, _renamePropPoke: () => { self.pokes++; },
-      _prodState: self.state, _prodIssue: issue, _prodEditors: () => self.editors, _prodOpenRowId: () => self.openId || '',
+      _prodState: self.state, _prodIssue: issue, _prodBatch: id => self.state.batches.find(one => one.id === id) || null, _prodEditors: () => self.editors, _prodOpenRowId: () => self.openId || '',
       _prodPostRows: of => self.state.deliverables.filter(row => row.id === of.id || (of.batchId && row.batch_id === of.batchId)),
       _prodStatusLabel: status => status, _prodListsFollow: () => {}, _prodKeepWatermark: () => {}, _prodRefreshAuthority: () => {},
       _prodRender: () => { self.renders++; },
@@ -233,8 +233,7 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
       _prodLinkRefused: (item, why) => self.linkCalls.push(['refused', Object.assign({}, item), why]),
       _prodDescriptionSaved: item => self.textCalls.push(['saved', Object.assign({}, item)]),
       _prodDescriptionRefused: (item, why) => self.textCalls.push(['refused', Object.assign({}, item), why]),
-      svTrialProdMoving: (ids, status) => self.trial.push('moving ' + ids + ' ' + (status || 'back') + ' at draw ' + self.renders),
-      svTrialProdMoved: ids => self.trial.push('moved ' + ids),
+      svTrialProdMoved: (id, status) => self.trial.push('moved ' + id + ' ' + status),
       _prodCanWrite: () => true, _prodWriteGateText: () => 'not yours', _prodWriteTeam: team => team,
       _prodSmmArtifactGate: () => ({ ok: true }), _prodEnsureAssets: () => {}, _prodVideoFileMissing: async () => false,
       _prodOpenNoFilePop: ids => self.noFile.push(ids),

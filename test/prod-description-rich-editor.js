@@ -80,16 +80,16 @@ const panel = grabFunc(INDEX, 'function _prodDescriptionPanelHTML(');
 ok(/data-prod-description-control="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description"/.test(panel),
   'the visual editor is a contenteditable textbox (it closes at the press of Save, so it is never on screen while its text is being saved: prod-save-line.js)');
 ok(/class="prod-description-rich prod-desc' \+/.test(panel), 'it carries the read view\'s own class, so it is typeset identically');
-ok(/_prodDescRichBuild\(state\.draft\)/.test(panel), 'and is built from the draft on every render');
+ok(/_prodDescriptionRichHTML\(state\)/.test(panel) && /_prodDescRichBuild\(state\.draft\)/.test(grabFunc(INDEX, 'function _prodDescriptionRichHTML(')), 'and is built from the draft on every render');
 ok(/data-prod-description-control="markdown-tab" aria-pressed="' \+ \(source \? 'true' : 'false'\)/.test(panel), 'the Markdown toggle is a pressed/unpressed button');
 ok(/data-prod-description-source-notice/.test(panel), 'a description that opened as Markdown says why');
 ok(/data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick\(event,/.test(panel) && /const clickEdit = writable && loaded;/.test(panel) && /const loaded = state\.hasValue \|\| waiting !== null;/.test(panel),
   'the read view is click-to-edit only where the write gate is open and there is a text to edit. It need not be read again first: what somebody else changed is told under the draft, and a save counts from what was seen');
-ok(/'No description\.'/.test(panel) && !/Add a description…'/.test(panel.slice(panel.indexOf('const body'))), 'the empty read state keeps its contracted copy');
+ok(/clickEdit \? 'Add a description…' : 'No description\.'/.test(panel), 'an empty description invites a text where it can be written, and says there is none where it cannot');
 ok(/data-prod-description-edit="1"/.test(panel), 'the Edit button stays, for the keyboard and for the gate\'s refusal copy');
 ok(/data-prod-description-count-quiet="1"/.test(panel) && /\.prod-description-count\.is-quiet \{ display: none; \}/.test(INDEX),
   'the character count is silent until it matters');
-ok(/'Paste or drop an image to add it'/.test(panel) || /Paste or drop an image to add it/.test(panel), 'the paste hint is still a visible sentence');
+ok(/Paste or drop images\. Select text to format it\./.test(grabFunc(INDEX, 'function _prodDescriptionHint(')), 'the paste hint is still a visible sentence');
 
 const begin = grabFunc(INDEX, 'function _prodBeginDescriptionEdit(');
 const open = grabFunc(INDEX, 'function _prodDescriptionEditorOpen(');

@@ -825,21 +825,12 @@
             --cnd-hover: rgba(127,127,127,.12);
             --cnd-thumb: rgba(127,127,127,.35);
             --cnd-ring: 0 0 0 3px rgba(94,106,210,.18);
-            --cnd-bar-bg: #1b1b1f;
-            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.25);
-            --cnd-bar-fg: #f1f1f3;
-            --cnd-bar-hover: rgba(255,255,255,.1);
-            --cnd-bar-on: rgba(255,255,255,.18);
-            --cnd-bar-rule: rgba(255,255,255,.16);
-            --cnd-bar-focus: #8ea0ff;
             --cnd-ok: #43bc58;
             --cnd-err: #d64b4b;
             --cnd-warn-bg: rgba(230,184,102,.16);
         }
         html[data-theme="dark"] .cal-native-desc {
             --prod-link: #8ea0ff;
-            --cnd-bar-bg: #2a2a30;
-            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);
         }
         .cal-native-desc-add { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
         .cal-native-desc-add:hover { background: var(--cnd-hover); color: var(--text-primary); }
@@ -862,6 +853,20 @@
         .cal-native-desc-ed.prod-desc > :first-child { margin-top: 0; }
         .cal-native-desc-ed.prod-desc .prod-desc-image { max-height: 150px; margin: 6px 0; border-radius: 8px; cursor: default; }
         .cal-native-desc-ed.is-empty::before { content: 'What this batch is about: hook, shots, references. Paste images here.'; position: absolute; left: 12px; right: 12px; top: 10px; color: var(--sv-fg-aaa); pointer-events: none; }
+        /* The format bar brings its own colours: SyncLinear's description editor shows it too. */
+        .cal-native-desc-bar {
+            --cnd-bar-bg: #1b1b1f;
+            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.25);
+            --cnd-bar-fg: #f1f1f3;
+            --cnd-bar-hover: rgba(255,255,255,.1);
+            --cnd-bar-on: rgba(255,255,255,.18);
+            --cnd-bar-rule: rgba(255,255,255,.16);
+            --cnd-bar-focus: #8ea0ff;
+        }
+        html[data-theme="dark"] .cal-native-desc-bar {
+            --cnd-bar-bg: #2a2a30;
+            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);
+        }
         .cal-native-desc-bar { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: var(--cnd-bar-bg); box-shadow: var(--cnd-bar-shadow); }
         .cal-native-desc-bar[hidden] { display: none; }
         .cal-native-desc-bar button { min-width: 30px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--cnd-bar-fg); font: inherit; font-size: 0.8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

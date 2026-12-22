@@ -7,6 +7,7 @@ import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.j
 import { _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
 import { PROD_STATUS_FROM_ARTIFACT } from './210-production-state-writes.js';
 import { _prodCanWrite, _prodIssue, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteGateText, _prodWriteRequestId } from './220-production-attribution-views.js';
+import { _prodSavesStatus } from './235-production-save-line.js';
 import { _prodRender } from './260-production-refresh-boot.js';
     /* TRIAL REELS IN PRODUCTION (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352; Trial
        version card, steps 4 and 5b, plan docs/plans/2026-11-trial-version-card/plan.md 2.2, 3.5, 3.6, Q-V, H7, S5).
@@ -44,8 +45,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return _trlProdCards[key] || (_trlProdCards[key] = {
             slug, pid,
             shape: null,              // the newest answer; null: no versions here, or not read yet
-            moving: null,             // a person's move of a sub-issue, until the function applied it: { at, video, thumbnail }
-            settle: false,            // that move is saved: the next read lets the function apply it to the versions first
+            moved: null,              // a person's move of a sub-issue that is saved, until the function applied it: { at, video, thumbnail }
+            settle: false,            // there is such a move: the next read lets the function apply it to the versions first
             asked: 0,                 // when that answer was asked for
             wrote: 0,                 // when this page's last change was answered: an older read must not undo it
             sent: 0, at: 0,           // when the card's own read last left, and last ended
@@ -57,22 +58,29 @@ import { _prodRender } from './260-production-refresh-boot.js';
         });
     }
     const _trlProdOf = issue => (_trlProdPid(issue) && _trlProdSlug(issue) ? _trlProdHold(_trlProdSlug(issue), _trlProdPid(issue)) : null);
+    // The move of a sub-issue the versions still have to follow: in the save line (235) however long that takes, also after a
+    // refresh, or saved and not yet applied. The line's word is the newer one.
+    function _trlProdMoving(c) {
+        const parts = [['video', _prodSavesStatus(c.video)], ['thumbnail', _prodSavesStatus(c.graphic)]].filter(x => x[1] !== null);
+        return parts.length ? Object.assign({}, c.moved, Object.fromEntries(parts.map(([part, status]) => [part, _trlProdStatus(status)]))) : c.moved;
+    }
     // What the page shows: the newest answer, with the changes still on their way laid over it.
     function _trlProdShape(c) {
-        if (!c || !c.shape || !(c.ops.length || c.moving)) return c ? c.shape : null;
+        const moving = c && c.shape && c.shape.versions && _trlProdMoving(c);   // an ordinary item's answer holds none
+        if (!c || !c.shape || !(c.ops.length || moving)) return c ? c.shape : null;
         const shape = JSON.parse(JSON.stringify(c.shape));
-        if (c.moving) _trlProdMove(shape, c.moving);
+        if (moving) _trlProdMove(shape, moving);
         c.ops.forEach(op => op.apply(shape));
         return shape;
     }
     const _trlProdFind = (shape, letter) => ((shape && shape.versions) || []).find(v => v.letter === letter);
-    const _trlProdSaid = c => JSON.stringify([c.shape, c.links, c.video, c.graphic, c.fails]);
+    const _trlProdSaid = c => JSON.stringify([c.shape, c.links, c.video, c.graphic, c.fails, c.moved]);
     // Keep an answer, unless a newer one is already here.
     function _trlProdTake(c, json, asked) {
         if (asked < c.asked || asked < c.wrote) return;
         c.asked = asked;
-        // A move whose save never came to an end does not stay on the page.
-        if (c.moving && asked > c.moving.at + TRL_PROD_WAIT_MS) c.moving = null;
+        // A saved move the function could not apply does not stay on the page.
+        if (c.moved && asked > c.moved.at + TRL_PROD_WAIT_MS) c.moved = null;
         if (!json || json.enabled === false) { c.shape = null; return; }
         const { ok, link_states: states, probe_pending: pending, ...shape } = json;
         if ('video_deliverable_id' in shape) c.video = String(shape.video_deliverable_id || '');
@@ -105,7 +113,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         if (c.promise) { c.again = Object.assign({ full: true }, c.again, want); return; }
         svTrialOnChange(_trlProdOnChange);
         clearTimeout(c.timer);
-        const asked = c.sent = Date.now(), before = _trlProdSaid(c), settle = c.settle, moving = settle && c.moving;
+        const asked = c.sent = Date.now(), before = _trlProdSaid(c), settle = c.settle, moved = settle && c.moved;
         c.settle = false;
         c.promise = _trlProdCall(Object.assign({ action: 'read', client: c.slug, post_id: c.pid, probe: true },
             settle ? { settle } : {}, want.full ? {} : { probe_budget_ms: TRL_PROD_PROBE_BUDGET_MS }))
@@ -114,7 +122,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 // OPEN_REPAIRS 557): no versions here, today's single row, and no red 409 in the console.
                 c.fails = 0;
                 _trlProdTake(c, json, asked);
-                if (moving && c.moving === moving) c.moving = null;
+                if (moved && c.moved === moved) c.moved = null;
                 if (asked < c.wrote || (!want.full && json && json.probe_pending)) c.again = Object.assign({ full: true }, c.again);
             })
             .catch(err => {
@@ -131,7 +139,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 c.at = Date.now(); c.promise = null;
                 const again = c.again;
                 c.again = null;
-                if (_trlProdSaid(c) !== before || moving) _prodRender();
+                if (_trlProdSaid(c) !== before) _prodRender();
                 if (again) _trlProdRead(c, again);
             });
     }
@@ -668,23 +676,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return 'Moves only the sub-issue.' + (!sent.some(l => l.length) ? '' : ' For SMM approval also sends ' + (trials.length > 1 ? 'the versions still In Progress' : letters) + '.');
     }
     const _trlProdMove = (shape, m) => ['video', 'thumbnail'].forEach(part => { if (m[part]) _trlProdHandOver(shape, part, m[part]); });
-    /* Called by the status save: at the click (`Moving`, before the page is drawn again; with '' when the save is
-       refused), so the versions' words move with the column, and once the save is in (`Moved`), when the function applies
-       the move to the versions and answers what they are now. Neither does anything on an ordinary item. */
-    function svTrialProdMoving(ids, status) {
-        for (const issue of (ids || []).map(id => _prodIssue(id))) {
-            const c = _trlProdRunning(issue) && _trlProdPart(issue) && _trlProdOf(issue);
-            if (!c) continue;
-            c.moving = Object.assign({}, c.moving, { at: Date.now(), [_trlProdPart(issue)]: _trlProdStatus(status) });
-            // Nothing to show: the move changes no version, or it is back where it was.
-            const after = JSON.parse(JSON.stringify(c.shape));
-            _trlProdMove(after, c.moving);
-            if (JSON.stringify(after) === JSON.stringify(c.shape)) c.moving = null;
-        }
-    }
-    function svTrialProdMoved(ids) {
-        if (!document.getElementById('prodRoot')) return;
-        new Set((ids || []).map(id => _prodIssue(id)).filter(issue => _trlProdRunning(issue)).map(_trlProdOf)).forEach(c => { c.settle = true; _trlProdRead(c); });
+    /* Called by the save line when a status is saved: the function applies the move to the versions and answers what they are
+       now. Until then they show it. A card that is not read yet is settled by its first read. */
+    function svTrialProdMoved(id, status) {
+        const issue = _prodIssue(id), part = issue && _trlProdPart(issue), c = part && _trlProdOf(issue);
+        if (!c) return;
+        c.moved = Object.assign({}, c.moved, { at: Date.now(), [part]: _trlProdStatus(status) });
+        c.settle = true;
+        if (c.promise || _trlProdRunning(issue)) _trlProdRead(c);
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
@@ -692,4 +691,4 @@ import { _prodRender } from './260-production-refresh-boot.js';
         svTrialProdCancel, svTrialProdDraft, svTrialProdEdit, svTrialProdMainEdit, svTrialProdNewCut,
         svTrialProdRetry, svTrialProdSave
     });
-export { svTrialProdMenuNote, svTrialProdMoved, svTrialProdMoving, svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };
+export { svTrialProdMenuNote, svTrialProdMoved, svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };

@@ -80,7 +80,7 @@ import {
   _prodFirstLoadSettled, _prodFreshnessHTML, _prodGroupsFor, _prodInvalidateScopedReadsFor,
   _prodIssueRows, _prodIssuesOfBatches, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
   _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMyQueueUnavailableText, _prodOpenSub, _prodProjectAllRows,
-  _prodProjectRows, _prodProjectScopeTeam, _prodReadNamed, _prodRefreshAgeLabel, _prodRefreshDegraded,
+  _prodProjectRows, _prodProjectScopeTeam, _prodReadNamed, _prodRefresh, _prodRefreshAgeLabel, _prodRefreshDegraded,
   _prodTargetIds, _prodTitleAttrs, _prodWireSubHover
 } from './250-production-controls-data.js';
 import { SXR_CACHE_PREFIX, _sxrAbortActiveLoad, _sxrNextLoadSeq, sxrState } from './270-samples-model.js';
@@ -622,6 +622,12 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         window.prodRtStatus = () => _prodRt.status();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) _prodRt.resume(); });
         window.addEventListener('online', () => { if (_prodRtActive()) _prodRt.online(); });
+        window.addEventListener('online', () => {
+            // The first read never arrived, or only the saved copy is showing: ask again now, without a press on Retry.
+            if (!document.getElementById('prodRoot') || _prodState.loading || _prodState.refreshing) return;
+            if (!_prodState.loaded) { if (_prodState.error) _prodLoadData(); }
+            else if (_prodState.fromCache) _prodRefresh({ silent: true, incremental: true });
+        });
         function _prodOperationalRefreshDelay() {
             const failures = Number(_prodState.refreshFailures || 0);
             if (!failures) return _prodRt.pollInterval();
@@ -1017,7 +1023,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const showParent = !!parent;
             const ctxKind = d ? 'issue' : 'batch';
             const ctxId = d ? d.id : batch ? batch.id : '';
-            const currentKind = d ? (showParent ? 'Sub-issue' : 'Issue') : 'Batch';
             const currentId = d && !showParent ? '<b>' + _calEsc(_prodIssueDisplayLabel(d)) + '</b>' : !d ? '<b>Batch</b>' : '';
             // Sibling navigation (owner 2026-08-18): inside a sub-issue, step to
             // the previous/next sibling without going back to the parent. Order
@@ -1041,8 +1046,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             }
             return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodLeaveDetail()" aria-label="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb" data-phone-issue-label="' + _calEscAttr(d ? _prodIssueDisplayLabel(d) : _prodState.view === 'batch' ? 'Batch' : 'Card') + '">'
                 + '<button class="prod-crumb-link" type="button" data-prod-crumb-client="' + _calEscAttr(clientSlug) + '" data-prod-crumb-project="' + _calEscAttr(clientSlug) + '" onclick="_prodOpenProject(' + _jsAttrArg(clientSlug) + ')" data-prod-tip="Open project"><span style="font-size:12px">' + _prodProjectGlyph(clientSlug) + '</span><span>' + _calEsc(_prodDisplayClient(clientSlug)) + '</span></button>'
-                + (showParent ? '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">Issue</span><button class="prod-crumb-link" type="button" data-prod-crumb-batch="' + _calEscAttr(parent.id) + '" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodParentNameHTML(parent) + '</button>' : '')
-                + '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">' + currentKind + '</span>' + currentId + '<span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div>' + _prodOpenInCalendarHTML(d) + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + siblingNav + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg(ctxKind) + ',' + _jsAttrArg(ctxId) + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>';
+                + (showParent ? '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><button class="prod-crumb-link" type="button" data-prod-crumb-batch="' + _calEscAttr(parent.id) + '" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodParentNameHTML(parent) + '</button>' : '')
+                + '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span>' + currentId + '<span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div>' + _prodOpenInCalendarHTML(d) + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + siblingNav + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg(ctxKind) + ',' + _jsAttrArg(ctxId) + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>';
         }
         function _prodBody() {
             if (_prodState.loading) return _svLoadingSkeletonHtml('production');
@@ -1180,7 +1185,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                places that act -- activate() and hi() -- instead. */
             const refused = (label, icon, act, kbd, reason, danger) =>
                 '<div class="prod-mi disabled' + (danger ? ' danger' : '') + '" data-prod-ctx="' + _calEscAttr(act) + '" data-prod-disabled="bulk-' + _calEscAttr(act) + '" data-prod-bulk-label="' + _calEscAttr(label) + '" aria-description="' + _calEscAttr(reason) + '" data-prod-tip="' + _calEscAttr(reason) + '"><span class="mic">' + icon + '</span><span class="mlbl">' + _calEsc(label) + '</span>' + (kbd ? '<span class="kbd">' + _calEsc(kbd) + '</span>' : '') + '</div>';
-            const html = '<div class="prod-bulk-head"><span class="prod-bulk-chip">' + count + ' ' + (plural ? 'issues' : 'issue') + '</span><span class="prod-bulk-ask">Ask Linear <kbd>Tab</kbd></span></div><div class="prod-pop-search"><input data-prod-search placeholder="Type a command or search..."></div><div class="prod-pop-list">'
+            const html = '<div class="prod-bulk-head"><span class="prod-bulk-chip">' + count + ' ' + (plural ? 'issues' : 'issue') + '</span></div><div class="prod-pop-search"><input data-prod-search placeholder="Type a command or search..."></div><div class="prod-pop-list">'
                 + command('Assign to...', _prodIcon('assign'), 'assign', 'A', true)
                 + command('Change status...', _prodIcon('issues'), 'status', 'S', true)
                 /* Not a command. It built a searchable list of every client and
@@ -1494,6 +1499,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         function _prodSubIssueRowHTML(k) {
             const ka = _prodMember(k.assignee);
             const title = k.title || 'Untitled sub-issue';
+            const parent = _prodIssue(k.parent);
             const selected = _prodState.selected && _prodState.selected.has(k.id);
             const assigneeTip = ka ? ('Assignee: ' + ka.name) : 'Unassigned';
             const dueWriteAttrs = _prodWriteGateAttrs(k, 'due', k.due
@@ -1507,7 +1513,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<span class="prod-title"' + _prodTitleAttrs(title) + '><b>' + _calEsc(title) + '</b></span>'
                 + svTrialProdRowWords(k) + '<span class="prod-spacer"></span>'
                 + _prodTtRowChipHTML(k)
-                + _prodProjectChipHTML(k)
+                // The whole post belongs to one client, and the top of the page names it.
+                + (_prodAttributionResolved(k) && parent && parent.project === k.project ? '' : _prodProjectChipHTML(k))
                 /* The file pill, next to the project and due-date pills the
                    owner asked it to sit beside. It is absent, never disabled,
                    when the sub-issue has no file: a control that does nothing
@@ -3122,7 +3129,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     });
 export {
   _isClientLink, _isIntake, _isOnboarding, _isOnboardingView, _isSmmWeeklyEntry,
-  _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender,
+  _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender, _prodTyping,
   _prodRowSetComplete, _prodScrollDetailBack, _prodScrollDetailToTop, _prodSmmPurgeSensitiveState,
   _prodStartOperationalRefresh, _syncviewAppBooted, _syncviewClientEntryCapability,
   _syncviewClientEntryDataRun, _syncviewClientEntryEnvelope, _syncviewClientEntryLoader,

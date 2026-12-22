@@ -9,7 +9,8 @@
  * It now starts with the live read whenever a full tail is due, and a catch-up
  * point (`_prodState.catchUpSince`) that the NEXT regular refresh starts from
  * closes the only gap overlap could open: a card that moves between the two
- * halves while they are in flight. It adds no request at load time. Since
+ * halves while they are in flight. It adds no request at load time, except by
+ * name for an issue this browser saved in that moment. Since
  * 22 Dec 2026 every load leaves that point, and it also stands in front of any
  * row that did not come from a refresh.
  *
@@ -53,7 +54,9 @@ ok(tail.indexOf('if (generation !== _prodState.projectionGeneration) return fals
   && tail.indexOf('_prodKeepWatermark();') < tail.indexOf('_prodMergeDeliverableRows(tail);')
   && tail.indexOf('_prodKeepWatermark();') < tail.indexOf('.concat(tail.filter('),
   'the generation check still guards the merge, and the point the next refresh starts from is kept before the finished rows join');
-ok(!/_prodReconcileSince|_prodDeltaRefresh\(\{/.test(tail), 'the tail sends no extra request for it');
+ok(!/_prodReconcileSince/.test(tail) && (tail.match(/_prodDeltaRefresh\(/g) || []).length === 1
+  && /const absent = _prodSavesAbsent\(_prodState\.deliverables\);\s*if \(absent\.length\) _prodDeltaRefresh\(\{ rows: absent, force: true \}\);/.test(tail),
+  'the tail sends no extra request for it, except by name for an issue this browser just saved that neither read brought');
 ok(/_prodState\.catchUpSince = '';/.test(grab('_prodDeltaRefresh', 'async')), 'a refresh that read clears it');
 ok(/_prodTailPrefetch = null;\s*\/\/ a failed load/.test(loadData), 'a failed load drops what it held');
 const delta = grab('_prodDeltaRefresh', 'async');

@@ -14,7 +14,7 @@ import {
   _prodById, _prodCacheIsTerminal,
   _prodCachePurge, _prodCacheWrite, _prodCarryBatchDescriptions, _prodClientRows,
   _prodDeliverableLive, _prodEnabled, _prodEnsureAssets, _prodEnsureAssigneeOptions,
-  _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIdbCacheRead,
+  _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead,
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
   _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
@@ -33,7 +33,7 @@ import {
   _prodComments, _prodDescriptionReread, _prodDueIso, _prodInvalidateScopedReads, _prodMarkDescriptionsStale,
   _prodRunPickerWrite
 } from './230-production-create-comments.js';
-import { _prodReceiptsOver, _prodSavesWaitingHTML, _prodStampNewer } from './235-production-save-line.js';
+import { _prodReceiptsOver, _prodSavesAbsent, _prodSavesWaitingHTML, _prodStampNewer } from './235-production-save-line.js';
 import { _prodInvalidateBatchDescriptionReads, _prodPlacePop } from './240-production-description.js';
 import { svTrialProdMenuNote } from './245-production-trial-versions.js';
 import {
@@ -1224,8 +1224,8 @@ import {
             _prodFirstLoadSettle = () => { if (!done) { done = true; resolve(); } };
             setTimeout(() => _prodFirstLoadSettle(), 10000);
         });
-        function _prodRevalidateCachedPaint() {
-            return Promise.resolve(_prodLoadData({ silent: true })).then(ok => {
+        function _prodRevalidateCachedPaint(live) {
+            return Promise.resolve(live || _prodLoadData({ silent: true })).then(ok => {
                 _prodFirstLoadSettle();
                 if (ok !== false || !_prodState.fromCache) return;
                 const status = Number(_prodState.lastSilentLoadStatus || 0);
@@ -1251,14 +1251,19 @@ import {
         function _prodMountFromIdbOrLoad() {
             if (_prodState.loaded || _prodState.loading) return;
             const generation = _prodState.projectionGeneration;
-            Promise.resolve(_prodLoadData()).then(() => _prodFirstLoadSettle(), () => _prodFirstLoadSettle());
+            const live = _prodLoadData();
+            _prodRevalidateCachedPaint(live);
             let read;
             try { read = _prodIdbCacheRead(); } catch (e) { return; }
             Promise.resolve(read).then(cached => {
-                // Still the same boot, still waiting on it, nothing painted yet.
-                if (!cached || !_prodState.loading || _prodState.loaded || _prodState.error
+                // Still the same boot, nothing painted yet, and the live read is out or could not reach the server.
+                const refused = [401, 403].includes(Number(_prodState.lastSilentLoadStatus || 0));
+                const failed = !!_prodState.error && !refused;
+                if (!cached || !(_prodState.loading || failed) || _prodState.loaded
                     || generation !== _prodState.projectionGeneration) return;
                 if (!_prodHydrateFromCache(cached)) return;
+                _prodState.error = '';
+                if (failed) _prodState.lastSyncError = 'Could not load the live list.';
                 // Hydration marks the tab loaded; the live read is still out and
                 // takes over when it lands (it clears fromCache and repaints).
                 _prodState.loading = false;
@@ -1868,6 +1873,7 @@ import {
            the newest row held, which can be later than a card that moved during
            the load. Same merge path, no extra request at load time. */
         const PROD_TAIL_SKEW_MS = 30000;   // server stamps against this clock
+        let _prodFinishedLent = new Set();   // finished rows kept on screen until the full read of them lands
         let _prodTailPrefetch = null;
         function _prodStartTailPrefetch() {
             const promise = _prodLoadDeliverableProjection(PROD_TERMINAL_FILTER);
@@ -1945,9 +1951,11 @@ import {
                     // De-duplicate by id rather than concatenating blind: a status
                     // edited between the two reads can legitimately appear in both
                     // halves, and the live half is the fresher of the two.
-                    const seen = new Set((_prodState.deliverables || []).map(row => String(row && row.id || '')));
-                    _prodState.deliverables = (_prodState.deliverables || [])
-                        .concat(tail.filter(row => row && !seen.has(String(row.id || ''))));
+                    // A finished row on loan goes, unless something newer took its place since: then it is another object.
+                    const own = (_prodState.deliverables || []).filter(row => !_prodFinishedLent.has(row));
+                    const seen = new Set(own.map(row => String(row && row.id || '')));
+                    _prodState.deliverables = own.concat(tail.filter(row => row && !seen.has(String(row.id || ''))));
+                    _prodFinishedLent = new Set();
                     _prodState.terminalTailFullAt = Date.now();
                 }
                 const merged = _prodState.deliverables;
@@ -2020,6 +2028,8 @@ import {
                 _prodApplyDeepLinkFallback(true);
                 if (document.getElementById('prodRoot')) _prodRender();
                 settled = true;
+                const absent = _prodSavesAbsent(_prodState.deliverables);
+                if (absent.length) _prodDeltaRefresh({ rows: absent, force: true });
                 return true;
             } catch (e) {
                 // The board is already usable without it; a failed tail is not a
@@ -2134,7 +2144,7 @@ import {
                    waits for the copy (a local read, 400 ms at the longest), and a
                    copy that is late, missing, stale, or for another shape simply
                    leaves the full read exactly as it was. */
-                const copyRead = (!silent && !_prodState.terminalCopyTried)
+                const copyRead = !_prodState.terminalCopyTried
                     ? (_prodState.terminalCopyTried = true, Promise.race([
                         Promise.resolve().then(() => _prodTerminalCopyRead()).catch(() => null),
                         new Promise(resolve => setTimeout(() => resolve(null), 400))]))
@@ -2221,9 +2231,13 @@ import {
                    the previous set at this point, archive included. */
                 const tailFull = _prodTerminalTailFullDue(silent);
                 _prodState.terminalCopyBoot = false;   // only this first load may lean on the saved copy
-                const mergedDeliverables = tailFull
-                    ? _prodCarryDeepLinkRows(liveRows)
-                    : _prodCarryTerminalRows(_prodCarryDeepLinkRows(liveRows), _prodState.deliverables);
+                /* The finished rows this page holds stay on screen in both cases. Before a full pass they are only on
+                   loan: the read of the finished ones replaces them (_prodFinishedLent). Dropping them here took the
+                   Posted sub-issues out of an open batch for seconds, and their return pushed the rows down under the
+                   mouse (22 Dec 2026), at every opening, Refresh and hourly full pass. */
+                const ownRows = _prodCarryDeepLinkRows(liveRows);
+                const mergedDeliverables = _prodCarryTerminalRows(ownRows, _prodState.deliverables);
+                _prodFinishedLent = new Set(tailFull ? mergedDeliverables.slice(ownRows.length) : []);
                 _prodState.projectionGeneration++;
                 _prodInvalidateScopedReads();
                 _prodState.clients = mergedClients;
@@ -2330,7 +2344,8 @@ import {
                 // so it cannot seed a subsequent paint.
                 const status = Number(e && e.status);
                 if (status === 401 || status === 403) _prodCachePurge();
-                if (silent) {
+                // The saved copy may have been painted while this read was out: a dropped connection never takes it away.
+                if (silent || (_prodState.loaded && _prodState.fromCache)) {
                     /* Returns FALSE rather than throwing, and the difference is
                        the whole repair. An async function that catches and
                        returns RESOLVES, so _prodDeltaRefresh went on to stamp
@@ -2361,6 +2376,7 @@ import {
                     console.warn('[Production] background refresh failed', e);
                     return false;
                 }
+                _prodState.lastSilentLoadStatus = status || 0;
                 _prodState.error = e && e.message ? e.message : String(e);
                 _prodRender();
                 return false;
@@ -3005,9 +3021,9 @@ import {
         }
         /* Is the NEXT tail a full pass? Decided here rather than inside the
            tail, because `_prodLoadData` has to know the answer BEFORE it
-           replaces the projection: a full pass re-reads the archive and must
-           not carry a stale copy of it, an incremental pass carries the copy
-           and reads only what moved. Two callers, one rule. */
+           replaces the projection: a full pass re-reads the archive and keeps
+           the old copy only until that read lands, an incremental pass carries
+           the copy and reads only what moved. Two callers, one rule. */
         function _prodTerminalTailFullDue(silent) {
             const age = Date.now() - Number(_prodState.terminalTailFullAt || 0);
             /* The saved finished rows (see _prodAdoptTerminalCopy) stand in for a
@@ -3042,7 +3058,7 @@ import {
             const link = _prodState.deepLink;
             const linkWaiting = !!link && ((link.kind === 'issue' && !_prodIssue(link.id))
                 || (link.kind === 'batch' && !_prodBatchParentIssue(_prodBatch(link.id))));
-            if (_prodState.loaded && _prodState.fromCache && linkWaiting) {
+            if (_prodState.loaded && _prodState.fromCache && (linkWaiting || _prodIssueOnScreen())) {
                 _prodState.adapter = _prodAdapter({
                     clients: _prodState.clients,
                     members: _prodState.members,
@@ -3235,7 +3251,7 @@ export {
   _prodOpenProjectLeadPicker, _prodOpenProjectStatusPicker, _prodOpenProjectTargetPicker,
   _prodOpenSub, _prodOpenTeamView, _prodParseDue, _prodPickerHTML, _prodPolicyTodayISO,
   _prodProjectAllRows, _prodProjectRows, _prodProjectScopeTeam, _prodReadNamed, _prodReconcileSelection,
-  _prodRefreshAgeLabel, _prodRefreshDegraded, _prodSetQuery, _prodSetSubPop, _prodLeaveDetail, _prodSetView,
+  _prodRefresh, _prodRefreshAgeLabel, _prodRefreshDegraded, _prodSetQuery, _prodSetSubPop, _prodLeaveDetail, _prodSetView,
   _prodShortcutAt, _prodShortcutKind, _prodShortcutTarget, _prodTabAllows, _prodTargetIds,
   _prodTitleAttrs, _prodToggleCardSelection, _prodToggleRowSelection, _prodVisibleRowOrder,
   _prodWirePicker, _prodWirePlainMenu, _prodWireSubHover, mountProductionView,

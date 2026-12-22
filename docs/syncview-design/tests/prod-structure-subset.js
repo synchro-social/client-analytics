@@ -945,9 +945,9 @@ async function assertNoWriteRequests(requests) {
         const issue = id ? _prodIssue(id) : null;
         const label = issue ? _prodIssueLabel(issue) : '';
         const text = row ? row.textContent.replace(/\s+/g, ' ').trim() : '';
-        return !!row && !!row.querySelector('.prod-title') && !!row.querySelector('.prod-chip-client') && (!label || !text.includes(label));
+        return !!row && !!row.querySelector('.prod-title') && !!row.querySelector('.prod-due') && (!!row.querySelector('.prod-chip-client') === (issue.project !== _prodIssue(issue.parent).project)) && (!label || !text.includes(label));
       });
-      if (!parentSubIssueShape) throw new Error('Parent sub-issue rows should show title plus project metadata, without child issue IDs');
+      if (!parentSubIssueShape) throw new Error('Parent sub-issue rows should show title and date, the client only when it is not the parent\'s, and no child issue IDs');
       await page.locator('[data-prod-section="subissues"] .prod-subrow').first().click();
       await page.waitForSelector('[data-prod-subissue-of]', { timeout: 10000 });
       if (!(await text(page, '[data-prod-subissue-of]')).includes('Sub-issue of')) throw new Error('Child issue missing Sub-issue of body context');

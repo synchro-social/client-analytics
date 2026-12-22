@@ -1663,21 +1663,30 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     });
     expect(afterRender.focused && afterRender.pane === afterRender.before && afterRender.draft === linkedDraft,
       'a re-render while editing lost focus, moved the pane, or changed the draft: ' + JSON.stringify(afterRender));
-    // Escape closes the editor but never throws the typed text away (owner rule,
-    // 2026-10-14): the saved text is untouched, the draft comes back on Edit, and
-    // the Cancel button is the explicit discard.
+    // Leaving the editor saves what was written (owner, 2026-12-22); Cancel is the way to throw it away.
     phase('inplace_save');
-    await page.locator('[data-prod-description-control="rich"]').press('Escape');
-    await page.waitForFunction(() => _prodDescriptionState('gra-description-child')?.editing === false);
-    expect(await page.evaluate(() => _prodDescriptionState('gra-description-child').value) === childBefore,
-      'Escape changed the saved description');
+    const childWrites = () => writes.filter(write => write.body.operation === 'description' && write.body.id === 'gra-description-child');
+    const leave = async (text, act) => {
+      const answered = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
+        && JSON.parse(response.request().postData() || '{}').operation === 'description');
+      await act();
+      await answered;
+      await page.waitForFunction(want => { const state = _prodDescriptionState('gra-description-child'); return state?.editing === false && state.value === want; }, text);
+      expect(childWrites().pop().body.description === text, 'leaving the editor saved another text: ' + JSON.stringify(childWrites().pop().body.description));
+    };
+    await leave(linkedDraft, () => page.locator('[data-prod-description-control="rich"]').press('Escape'));
+    // Back to the text it had, this time left by a click elsewhere.
     await page.locator('[data-prod-description-edit]').click();
-    await page.waitForFunction(() => document.activeElement?.matches('[data-prod-description-control="rich"]'));
-    expect(await page.evaluate(() => _prodDescriptionState('gra-description-child').draft) === linkedDraft,
-      'Escape threw the typed description away instead of keeping it as a draft');
+    await page.locator('[data-prod-description-control="markdown-tab"]').click();
+    await page.locator('[data-prod-description-control="source"]').fill(childBefore);
+    await leave(childBefore, () => page.locator('#prodRoot .prod-detail-title').click({ position: { x: 2, y: 2 } }));
+    await page.locator('[data-prod-description-edit]').click();
+    await page.waitForFunction(() => document.activeElement?.matches('[data-prod-description-control="source"], [data-prod-description-control="rich"]'));
+    await page.keyboard.type('Thrown away');
+    const beforeCancel = childWrites().length;
     await page.locator('[data-prod-description-control="cancel"]').click();
     await page.waitForFunction(() => _prodDescriptionState('gra-description-child')?.editing === false);
-    expect(await page.evaluate(() => _prodDescriptionState('gra-description-child').value) === childBefore,
+    expect(await page.evaluate(() => _prodDescriptionState('gra-description-child').value) === childBefore && childWrites().length === beforeCancel,
       'Cancel did not discard the visual draft');
     // Save from the visual editor writes the serialized Markdown exactly.
     await page.locator('[data-prod-description-edit]').click();

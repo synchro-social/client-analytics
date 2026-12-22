@@ -76,8 +76,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         function _prodDescDraftRestore(id, state, shown) {
             const kept = _svDraftRead('prod', _prodDescDraftClient(id), String(id), 'description');
             if (!kept) return false;
-            if (_svDraftNorm(kept.text) === _svDraftNorm(shown)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return false; }
-            _prodDescriptionEditorOpen(state, kept.text);
+            const text = _prodDescStripPlaceholders(kept.text);
+            if (_svDraftNorm(text) === _svDraftNorm(shown)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return false; }
+            _prodDescriptionEditorOpen(state, text);
             state.restoredDraft = true;
             if (kept.meta.base != null && _svDraftNorm(kept.meta.base) !== _svDraftNorm(shown)) {
                 state.remoteChanged = true;
@@ -91,7 +92,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         function _prodDescriptionEditorOpen(state, text) {
             const source = !_prodDescRichRoundTrips(text);
             Object.assign(state, {
-                editing: true, preview: false, draft: text, error: '', refreshError: '', remoteChanged: false, draftOffered: true,
+                editing: true, preview: false, draft: text, typed: false, saveWhenIn: false, error: '', refreshError: '', remoteChanged: false, draftOffered: true,
                 selectionStart: text.length, selectionEnd: text.length, caretBlock: text.split('\n').length - 1, caretOffset: 1e9,
                 source, sourceReason: source ? 'This description uses Markdown the visual editor cannot keep exactly, so it opened as Markdown.' : ''
             });
@@ -106,6 +107,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         /* After every draw of the open issue: a draft that waits for it opens its editor (once: one that was set aside with
            Escape waits for the Edit button), and an editor that is on screen closes with Escape or a click elsewhere. */
         function _prodDescriptionDrawn(id) {
+            // Another issue is open now (Back, the arrows, a link): what was being written there is saved as well.
+            _prodState.descriptions.forEach((other, key) => { if (other.editing && key !== id) _prodLeaveDescriptionEdit(key); });
             const issue = _prodIssue(id);
             const state = issue && _prodDescriptionState(id);
             if (!state) return;
@@ -113,7 +116,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 state.draftOffered = true;
                 const waiting = _prodSavesText(issue);
                 if (_prodDescDraftRestore(id, state, waiting === null ? state.value : waiting)) _prodRender();
-            } else if (state.editing) _prodDescLayer(id);
+            } else if (state.editing) { _prodDescLayer(id); _prodDescriptionBarSync(); }
         }
         function _prodDescriptionDraftDiscard(id) {
             const state = _prodDescriptionState(id);
@@ -370,10 +373,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
            whose hover card asked to edit it from the read view. */
         function _prodFocusDescriptionControl(id, control, options) {
             options = options || {};
-            setTimeout(() => {
+            /* At once when it is on the page: letters typed in the wait went to the page, where S and A are shortcuts. */
+            const take = () => {
                 const panel = document.querySelector('[data-prod-description="' + CSS.escape(String(id || '')) + '"]');
                 const target = panel && panel.querySelector('[data-prod-description-control="' + CSS.escape(String(control || '')) + '"]');
-                if (!target) return;
+                if (!target) return false;
                 try {
                     _prodDescriptionKeepScroll(() => {
                         target.focus({ preventScroll: true });
@@ -403,7 +407,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         }
                     });
                 } catch (e) {}
-            }, 0);
+                return true;
+            };
+            if (!take()) setTimeout(take, 0);
         }
         /* The ONE-row batch description read, in one place because two surfaces
            need it: the synthetic batch parent's panel (through
@@ -816,6 +822,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const state = _prodDescriptionState(id);
             if (!state) return;
             value = String(value == null ? '' : value);
+            state.typed = state.typed || value !== state.draft;
             state.draft = value;
             _prodDescDraftKeep(id, state);
             state.error = state.remoteChanged ? PROD_DESC_CHANGED : '';
@@ -909,10 +916,26 @@ import { _prodRender } from './260-production-refresh-boot.js';
             _prodFocusDescriptionControl(id, _prodDescriptionEditorControl(state));
             return false;
         }
-        /* Escape and a click elsewhere close the editor but never throw the text
-           away: the draft stays in the shared draft store and the editor reopens
-           on it (with the "Restored" line) the next time Edit is pressed. The
-           explicit Cancel button still discards, as before. */
+        /* Escape, a click elsewhere and opening another issue save what was written, as in Linear: a text that only its
+           writer can see looks saved and is not. Cancel is the way to throw it away. An image that is still uploading is
+           waited for. */
+        function _prodLeaveDescriptionEdit(id) {
+            const state = _prodDescriptionState(id);
+            if (!state || !state.editing) return false;
+            if (state.uploading > 0) {
+                state.saveWhenIn = true;
+                _prodDescriptionHintDraw(id, state);
+                return false;
+            }
+            const issue = _prodIssue(id);
+            const changed = _svDraftNorm(state.draft) !== _svDraftNorm(state.baseline);
+            /* It stays a draft when saving it is a decision: somebody else's text would be replaced, or this one came back
+               from an earlier visit and was not touched. And when it cannot be saved as it is. */
+            if (!changed || state.remoteChanged || (state.restoredDraft && !state.typed) || !_prodCanWrite(issue, _prodDescriptionOperation(issue))
+                || _prodDescriptionTrouble(state)) return _prodCloseDescriptionEditKeepDraft(id);
+            return _prodSaveDescription(null, id);
+        }
+        // The draft stays in the shared draft store and the editor reopens on it (with the "Restored" line) at the next Edit.
         function _prodCloseDescriptionEditKeepDraft(id) {
             const state = _prodDescriptionState(id);
             if (!state || !state.editing) return false;
@@ -932,7 +955,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 opener: () => document.querySelector(sel + ' [data-prod-description-control="edit"]'),
                 isOpen: () => { const st = _prodDescriptionState(id); return !!(st && st.editing); },
                 holdRefresh: false,
-                close: () => _prodCloseDescriptionEditKeepDraft(id),
+                close: () => _prodLeaveDescriptionEdit(id),
             });
         }
         function _prodCancelDescriptionEdit(id) {
@@ -962,11 +985,24 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const state = _prodDescriptionState(id);
             if (!state || !root) return false;
             const caret = _prodDescRichCaret(root) || { block: state.caretBlock, offset: state.caretOffset };
-            root.innerHTML = _prodDescRichBuild(state.draft);
+            root.innerHTML = _prodDescriptionRichHTML(state);
             _prodDescRichNormalize(root);
             _prodDescRichSetCaret(root, caret);
             _prodDescriptionRememberCaret(id, root);
             return true;
+        }
+        /* A stored image is only a reference in the text, and the server signs its address for the read view. The editor
+           shows the same picture inside the reference, which still goes back into the text as it was. */
+        function _prodDescriptionRichHTML(state) {
+            const IMAGE = /!\[[^\]]*\]\(<?([^)>]+)>?\)/g;
+            const urls = text => Array.from(String(text || '').matchAll(IMAGE), found => found[1]);
+            const kept = urls(state.value), signed = urls(state.renderValue);
+            const html = _prodDescRichBuild(state.draft);
+            if (!signed.length || kept.length !== signed.length) return html;
+            return html.replace(/(<span class="prod-desc-media-ref" data-md-media="([0-9a-f-]{36})"[^>]*>)[^<]*(?=<\/span>)/g, (whole, tag, media) => {
+                const at = kept.indexOf('syncview-media:' + media);
+                return at >= 0 && /^https:/.test(signed[at]) ? tag + '<img class="prod-desc-image" src="' + _calEscAttr(signed[at]) + '" alt="" referrerpolicy="no-referrer">' : whole;
+            });
         }
         function _prodDescriptionRichRoot(id) {
             const panel = document.querySelector('[data-prod-description="' + CSS.escape(String(id || '')) + '"]');
@@ -990,7 +1026,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopPropagation();
-                _prodCloseDescriptionEditKeepDraft(id);
+                _prodLeaveDescriptionEdit(id);
+                _prodFocusDescriptionControl(id, 'edit');
                 return false;
             }
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -1542,6 +1579,135 @@ import { _prodRender } from './260-production-refresh-boot.js';
              (Codex on #1320). */
           return false;
         }
+        /* ---- The format bar, for both description editors: this one and Create post's (241) ----
+           Shown while text is selected inside the editor. On a computer it floats just above the selection; docked (on a
+           phone) it sits under the box, so it never covers the phone's own copy and paste menu. Buttons keep the selection
+           (mousedown is prevented) and act on every line the selection touches. onclick: the name of the function that
+           gets the command; typed(root): what the editor does after a key. */
+        function _prodDescBarHTML(id, onclick, docked) {
+            const b = (cmd, title, inner, extra) => '<button type="button" data-cmd="' + cmd + '" data-prod-tip="' + title + '" aria-label="' + title + '"' + (extra || '')
+                + ' onmousedown="event.preventDefault()" onclick="' + onclick + '(\'' + cmd + '\')">' + inner + '</button>';
+            return '<div class="cal-native-desc-bar' + (docked ? ' is-docked' : '') + '" id="' + id + '" role="toolbar" aria-label="Format text" hidden>'
+                + b('heading', 'Heading', 'H')
+                + b('bold', 'Bold (Ctrl+B)', 'B')
+                + b('italic', 'Italic (Ctrl+I)', '<span class="cal-native-desc-i">I</span>')
+                + '<i aria-hidden="true"></i>'
+                + b('list', 'Bullet list', '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="3" cy="4" r=".9" fill="currentColor"/><circle cx="3" cy="8" r=".9" fill="currentColor"/><circle cx="3" cy="12" r=".9" fill="currentColor"/><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/></svg>')
+                + b('link', 'Link (Ctrl+K)', '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/></svg>')
+                + '</div>';
+        }
+        function _prodDescRichSelectionBlocks(root) {
+            const sel = window.getSelection();
+            if (!sel || !sel.rangeCount) return [];
+            const range = sel.getRangeAt(0);
+            const first = _prodDescRichBlockOf(root, range.startContainer);
+            const last = _prodDescRichBlockOf(root, range.endContainer);
+            if (!first || !last) return [];
+            const out = [];
+            for (let b = first; b; b = b.nextElementSibling) {
+                if (b.getAttribute('data-md') !== 'hr') out.push(b);
+                if (b === last) break;
+            }
+            return out;
+        }
+        function _prodDescBarSync(bar, root) {
+            if (!bar || !root) return;
+            const sel = window.getSelection();
+            const inside = sel && sel.rangeCount && !sel.isCollapsed && root.contains(sel.anchorNode) && root.contains(sel.focusNode);
+            if (!inside) { bar.hidden = true; return; }
+            const blocks = _prodDescRichSelectionBlocks(root);
+            const all = kind => blocks.length > 0 && blocks.every(b => b.getAttribute('data-md') === kind);
+            const state = (cmd, on) => { const btn = bar.querySelector('[data-cmd="' + cmd + '"]'); if (btn) { btn.classList.toggle('is-on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); } };
+            let bold = false, italic = false;
+            try { bold = document.queryCommandState('bold'); italic = document.queryCommandState('italic'); } catch (e) {}
+            state('heading', all('h')); state('list', all('ul')); state('bold', bold); state('italic', italic);
+            bar.hidden = false;
+            if (bar.classList.contains('is-docked')) return;
+            const wrap = bar.parentNode;
+            const rect = sel.getRangeAt(0).getBoundingClientRect();
+            const box = wrap.getBoundingClientRect();
+            const bw = bar.offsetWidth || 200, bh = bar.offsetHeight || 38;
+            let left = rect.left - box.left;
+            left = Math.max(0, Math.min(left, box.width - bw));
+            let top = rect.top - box.top - bh - 8;
+            /* No room above inside what scrolls: show it under the text. */
+            const scroller = wrap.closest('.cal-import-body, .prod-detail-main');
+            const limit = scroller ? scroller.getBoundingClientRect().top : 0;
+            if (rect.top - bh - 8 < limit + 4) top = rect.bottom - box.top + 8;
+            bar.style.left = Math.round(left) + 'px';
+            bar.style.top = Math.round(top) + 'px';
+        }
+        /* Runs a change of the marked lines and keeps the same text marked, so a second press undoes the first and the next
+           button acts on the same words. */
+        function _prodDescRichKeepMarked(root, change) {
+            const blocks = _prodDescRichSelectionBlocks(root);
+            if (!blocks.length) return;
+            const at = (block, node, offset) => {
+                const before = document.createRange();
+                before.selectNodeContents(_prodDescRichContainer(block));
+                try { before.setEnd(node, offset); } catch (e) {}
+                return { block: Array.prototype.indexOf.call(root.children, block), offset: before.toString().length };
+            };
+            const marked = window.getSelection().getRangeAt(0);
+            const from = at(blocks[0], marked.startContainer, marked.startOffset);
+            const to = at(blocks[blocks.length - 1], marked.endContainer, marked.endOffset);
+            change(blocks);
+            try {
+                const ends = [from, to].map(caret => { _prodDescRichSetCaret(root, caret); return window.getSelection().getRangeAt(0).cloneRange(); });
+                const range = document.createRange();
+                range.setStart(ends[0].startContainer, ends[0].startOffset);
+                range.setEnd(ends[1].startContainer, ends[1].startOffset);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            } catch (e) {}
+        }
+        function _prodDescBarFormat(bar, root, cmd, typed) {
+            if (!root) return;
+            if (document.activeElement !== root) { try { root.focus({ preventScroll: true }); } catch (e) {} }
+            if (cmd === 'link') {
+                const anchor = _prodDescRichAnchorAtCaret(root) || _prodDescRichMakeLink(root, '', '');
+                typed(root);
+                if (anchor) _prodDescLinkPopShow(anchor, true);
+                if (bar) bar.hidden = true;
+                return;
+            }
+            _prodDescRichKeepMarked(root, blocks => {
+                if (cmd === 'bold' || cmd === 'italic') {
+                    try { document.execCommand(cmd, false); } catch (e) {}
+                } else {
+                    const kind = cmd === 'heading' ? 'h' : 'ul';
+                    const off = blocks.every(b => b.getAttribute('data-md') === kind);
+                    blocks.forEach(b => { if (off) _prodDescRichConvert(b, 'p', ''); else _prodDescRichConvert(b, kind, kind === 'h' ? '# ' : '- '); });
+                }
+                typed(root);
+            });
+            _prodDescBarSync(bar, root);
+        }
+        /* A placeholder only means something while its upload runs in this page.
+           After a reload it is just the words "Uploading image", so it is dropped. */
+        function _prodDescStripPlaceholders(text) {
+            return String(text == null ? '' : text).split('\n').filter(line => !PROD_DESC_RICH_PLACEHOLDER_RE.test(line)).join('\n')
+                .replace(/!\[Uploading image \d+…\]\(\)/g, '');
+        }
+        // The caret goes where something was dropped, when the browser can say.
+        function _prodDescRichCaretAtPoint(root, event) {
+            try {
+                const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(event.clientX, event.clientY) : null;
+                if (range && root.contains(range.startContainer)) { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+            } catch (e) {}
+        }
+        const _prodDescRichOf = bar => bar && bar.parentNode.querySelector('[data-prod-description-control="rich"]');
+        function _prodDescriptionFormat(cmd) {
+            const bar = document.getElementById('prodDescBar');
+            const root = _prodDescRichOf(bar);
+            if (root) _prodDescBarFormat(bar, root, cmd, box => _prodDescriptionRichInput(bar.closest('[data-prod-description]').getAttribute('data-prod-description'), box));
+        }
+        function _prodDescriptionBarSync() {
+            const bar = document.getElementById('prodDescBar');
+            _prodDescBarSync(bar, _prodDescRichOf(bar));
+        }
+        if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('selectionchange', _prodDescriptionBarSync);
         /* ---- Link popover ------------------------------------------------------
            Hover a link in a description and a small card shows where it goes, with
            Open, and -- where the description is editable -- Edit (text and URL) and
@@ -1943,6 +2109,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const files = _prodDescriptionTransferImages(event && event.dataTransfer, false);
             if (!files.length) return true;
             event.preventDefault();
+            if (input.getAttribute('data-prod-description-control') === 'rich') _prodDescRichCaretAtPoint(input, event);
             _prodDescriptionInsertImages(id, input, files);
             return false;
         }
@@ -2060,10 +2227,17 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const panel = document.querySelector('[data-prod-description="' + CSS.escape(String(id || '')) + '"]');
             const save = panel && panel.querySelector('[data-prod-description-control="save"]');
             if (save) save.disabled = state.uploading > 0 || String(state.draft || '').length > 100000;
-            const hint = panel && panel.querySelector('[data-prod-description-hint]');
-            if (hint) hint.textContent = state.uploading > 0
-                ? 'Uploading ' + (state.uploading === 1 ? 'image' : state.uploading + ' images') + '…'
-                : 'Paste or drop an image to add it';
+            _prodDescriptionHintDraw(id, state);
+            if (!state.uploading && state.saveWhenIn && state.editing) _prodLeaveDescriptionEdit(id);
+        }
+        function _prodDescriptionHint(state) {
+            const many = Number(state.uploading) || 0;
+            if (many) return 'Uploading ' + (many === 1 ? '1 image' : many + ' images') + (state.saveWhenIn ? '. The text is saved with it.' : '');
+            return state.source ? 'Paste or drop images.' : 'Paste or drop images. Select text to format it.';
+        }
+        function _prodDescriptionHintDraw(id, state) {
+            const hint = document.querySelector('[data-prod-description="' + CSS.escape(String(id || '')) + '"] [data-prod-description-hint]');
+            if (hint) hint.textContent = _prodDescriptionHint(state);
         }
         function _prodDescriptionInsertImages(id, input, files) {
             const issue = _prodIssue(id);
@@ -2245,6 +2419,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 _prodDescriptionImageOpen(event);
             });
         }
+        /* Why the text cannot be saved as it is, or ''. A placeholder is not a description: saving it would store the
+           literal text "Uploading image 1…" and lose the URL that arrives a second later. */
+        function _prodDescriptionTrouble(state) {
+            const text = String(state.draft == null ? '' : state.draft);
+            return text.includes('\0') ? 'Descriptions cannot contain NUL characters.'
+                : state.uploading > 0 || PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE.test(text) ? 'An image is still uploading. Save once it has finished.'
+                : text.length > 100000 ? 'Descriptions can contain at most 100,000 characters.' : '';
+        }
         /* Save closes the editor at the press. From there the text is on the save line (235): it is on the page, it survives a
            refresh, and it is saved behind it. Its answer comes back to the two functions below. */
         function _prodSaveDescription(event, id) {
@@ -2261,13 +2443,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 return false;
             }
             const description = String(state.draft == null ? '' : state.draft);
-            /* A placeholder is not a description. Saving it would store the
-               literal text "Uploading image 1…" and lose the URL that arrives
-               a second later. */
-            const trouble = description.includes('\0') ? 'Descriptions cannot contain NUL characters.'
-                : state.uploading > 0 || PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE.test(description)
-                    ? 'An image is still uploading. Save once it has finished.'
-                    : description.length > 100000 ? 'Descriptions can contain at most 100,000 characters.' : '';
+            const trouble = _prodDescriptionTrouble(state);
             if (trouble) {
                 state.error = trouble;
                 _prodRender();
@@ -2281,7 +2457,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             };
             _prodDescriptionEditorClose(id, state);
             if (_prodSavesPut(operation, issue, description, seen, 'Description updated').kept) _svDraftClear('prod', shelf, String(id), 'description');
-            _prodFocusDescriptionControl(id, 'edit');
+            if (event) _prodFocusDescriptionControl(id, 'edit');   // after a click elsewhere the focus is where that click was
             return false;
         }
         /* The save line knows what the server holds now (item.base, since item.stamp). A post with videos and graphics has
@@ -2352,20 +2528,21 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         + ' onselect="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
                         + ' onkeyup="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
                         + ' onclick="_prodDescriptionRememberSelection(' + _jsAttrArg(id) + ',this)"'
-                        + handlers + '>' + _calEsc(state.draft) + '</textarea>'
-                        + '<div class="prod-description-footer"><span class="prod-description-count' + (count > 100000 ? ' is-invalid' : '') + '" data-prod-description-count>' + count.toLocaleString() + ' / 100,000</span>'
-                        + '<span class="prod-description-hint" data-prod-description-hint>Paste or drop an image to add it</span>'
-                        + '</div></div>'
+                        + handlers + '>' + _calEsc(state.draft) + '</textarea></div>'
                     : '<div class="prod-description-rich prod-desc' + (String(state.draft || '').trim() ? '' : ' is-empty') + '" data-prod-description-control="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description" spellcheck="true"'
                         + ' oninput="_prodDescriptionRichInput(' + _jsAttrArg(id) + ',this)"'
                         + ' onkeyup="_prodDescriptionRememberCaret(' + _jsAttrArg(id) + ',this)"'
                         + ' onclick="_prodDescriptionRememberCaret(' + _jsAttrArg(id) + ',this)"'
-                        + handlers + '>' + _prodDescRichBuild(state.draft) + '</div>'
-                        + '<div class="prod-description-footer prod-description-footer-rich"><span class="prod-description-hint" data-prod-description-hint>Paste or drop an image to add it</span>'
-                        + '<span class="prod-description-count' + (count > 100000 ? ' is-invalid' : '') + (count < 90000 ? ' is-quiet' : '') + '" data-prod-description-count data-prod-description-count-quiet="1">' + count.toLocaleString() + ' / 100,000</span>'
-                        + '</div>';
+                        + handlers + '>' + _prodDescriptionRichHTML(state) + '</div>'
+                        + _prodDescBarHTML('prodDescBar', '_prodDescriptionFormat', window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+                const foot = '<div class="prod-description-footer"><span class="prod-description-hint" data-prod-description-hint>' + _calEsc(_prodDescriptionHint(state)) + '</span>'
+                    + '<span class="prod-description-count' + (count > 100000 ? ' is-invalid' : '') + (count < 90000 ? ' is-quiet' : '') + '" data-prod-description-count data-prod-description-count-quiet="1">' + count.toLocaleString() + ' / 100,000</span>'
+                    + '<span class="prod-spacer"></span>'
+                    + '<button class="prod-description-action" type="button" data-prod-description-control="cancel" onclick="return _prodCancelDescriptionEdit(' + _jsAttrArg(id) + ')">Cancel</button>'
+                    + '<button class="prod-description-action prod-description-save" type="button" data-prod-description-control="save" data-prod-tip="Save (Ctrl Enter)" onclick="return _prodSaveDescription(event,' + _jsAttrArg(id) + ')"' + (count > 100000 || state.uploading > 0 ? ' disabled' : '') + '>Save</button></div>';
                 const editorState = state.error
-                    ? '<div class="prod-description-state is-error" data-prod-description-write-error>' + _calEsc(state.error) + '</div>'
+                    ? '<div class="prod-description-state is-error" data-prod-description-write-error>' + _calEsc(state.error)
+                        + (state.remoteChanged ? '<button type="button" onclick="return _prodDescriptionDraftDiscard(' + _jsAttrArg(id) + ')">Use theirs</button>' : '') + '</div>'
                     : state.refreshing
                         ? '<div class="prod-description-state" data-prod-description-refreshing>Refreshing the server description. Your draft and cursor are preserved.</div>'
                         : state.sourceReason
@@ -2377,9 +2554,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + '<div class="prod-description-head"><span class="prod-description-title" id="prod-description-title-' + _calEscAttr(id) + '">Description</span>'
                     + '<div class="prod-description-actions">'
                     + '<button class="prod-description-action' + (source ? ' is-active' : '') + '" type="button" data-prod-description-control="markdown-tab" aria-pressed="' + (source ? 'true' : 'false') + '" onclick="return _prodSetDescriptionMode(' + _jsAttrArg(id) + ',' + _jsAttrArg(source ? 'rich' : 'source') + ')">Markdown</button>'
-                    + '<button class="prod-description-action" type="button" data-prod-description-control="cancel" onclick="return _prodCancelDescriptionEdit(' + _jsAttrArg(id) + ')">Cancel</button>'
-                    + '<button class="prod-description-action prod-description-save" type="button" data-prod-description-control="save" onclick="return _prodSaveDescription(event,' + _jsAttrArg(id) + ')"' + (count > 100000 || state.uploading > 0 ? ' disabled' : '') + '>Save</button>'
-                    + '</div></div>' + restoredNote + editor + editorState + '</section>';
+                    + '</div></div>' + restoredNote + editor + foot + editorState + '</section>';
             }
             /* The read view is click-to-edit where a write is allowed: the
                text is the control, the way it is in Linear. The Edit button
@@ -2390,7 +2565,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const clickEdit = writable && loaded;
             const body = failed
                 ? ''
-                : '<div class="prod-description-body prod-desc"' + (clickEdit ? ' data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodDescriptionHTML(waiting === null ? state.renderValue || state.value : waiting, loaded, 'No description.', true) + '</div>';
+                : '<div class="prod-description-body prod-desc"' + (clickEdit ? ' data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodDescriptionHTML(waiting === null ? state.renderValue || state.value : waiting, loaded, clickEdit ? 'Add a description…' : 'No description.', true) + '</div>';
             const readState = failed
                 ? '<div class="prod-description-state is-error" data-prod-description-error>' + _calEsc(state.error || 'Description could not load.')
                     + '<button type="button" onclick="return _prodRefreshDescription(' + _jsAttrArg(id) + ')">Retry</button></div>'
@@ -2470,7 +2645,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + ' onsubmit="return _prodSaveAsset(event,' + _jsAttrArg(id) + ')"'
                     + ' onkeydown="return _prodAssetEditorKey(event,' + _jsAttrArg(id) + ')">'
                     + '<input class="prod-assets-input" data-prod-asset-input="' + _calEscAttr(id) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="'
-                    + _calEscAttr(batchWide ? 'Paste a supported HTTPS folder link, or clear it to empty' : 'Paste a supported HTTPS deliverable link')
+                    + _calEscAttr(batchWide ? 'Paste the link to the folder' : 'Paste the link to the file')
                     + '" value="' + _calEscAttr(state.draft) + '"' + (state.draft === String((state.assets && state.assets[spec.key] || {}).url || '') ? '' : ' data-sv-unsaved-edit="1"')
                     + ' oninput="_prodAssetDraftInput(' + _jsAttrArg(id) + ',this.value)">'
                     /* Say the blast radius before the press, not after. These
@@ -2478,7 +2653,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                        every sibling sub-issue and on the parent -- which is the
                        point, and exactly the kind of thing a reader should not
                        have to discover by watching another issue change. */
-                    + (batchWide ? '<div class="prod-assets-scope">Shared by the whole post — the parent issue and every sub-issue show this link.</div>' : '')
+                    + (batchWide ? '<div class="prod-assets-scope">The whole post uses this link: every sub-issue shows it.</div>' : '')
                     + '<div class="prod-assets-editor-actions"><button class="prod-assets-action" type="button" onclick="return _prodCancelAssetEdit(' + _jsAttrArg(id) + ')">Cancel</button><span class="prod-spacer"></span>'
                     + '<button class="prod-assets-action prod-assets-save" type="submit"' + (pending ? ' disabled' : '') + '>'
                     + (pending ? svBusyHtml('Saving…') : (batchWide ? 'Save for the batch' : 'Save deliverable')) + '</button></div>'
@@ -2705,5 +2880,10 @@ export {
 };
 export { _prodRefreshDescription };
 export {
-  _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichConvert, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
+  _prodDescBarFormat, _prodDescBarHTML, _prodDescBarSync, _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild,
+  _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtPoint, _prodDescRichCaretAtStart, _prodDescRichContainer,
+  _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize,
+  _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescStripPlaceholders, _prodDescriptionImageAlt,
+  _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage,
+  _prodDescriptionTransferImages
 };

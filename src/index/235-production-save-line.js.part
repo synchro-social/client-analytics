@@ -4,10 +4,10 @@ import { _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flag
 import { SYNC_TITLE_RULE, _renamePropPoke } from './125-title-name-rule.js';
 import { _calEsc } from './131-core-html.js';
 import { _prodLinkRefused, _prodLinkSaved, _prodPostRows, _prodState } from './210-production-state-writes.js';
-import { _prodEditors, _prodIssue, _prodListsFollow, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteRequestId } from './220-production-attribution-views.js';
+import { _prodBatch, _prodEditors, _prodIssue, _prodListsFollow, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteRequestId } from './220-production-attribution-views.js';
 import { _prodGatewayWrite, _prodWriteErrorText } from './230-production-create-comments.js';
 import { _prodDescriptionRefused, _prodDescriptionSaved } from './240-production-description.js';
-import { svTrialProdMoved, svTrialProdMoving } from './245-production-trial-versions.js';
+import { svTrialProdMoved } from './245-production-trial-versions.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     /* THE SAVE LINE: status, assignee, due date, name, links and descriptions (owner, 21 Dec 2026: nothing is ever lost,
        and it is immediate).
@@ -61,6 +61,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     let _prodSavesSaid = '';
     let _prodSavesPutAt = 0;
     let _prodSavesKept = true;   // false: this browser had no room to write the line down
+    const _prodSavesOld = new Set();   // what earlier visits wrote down, until this page has it written down itself
 
     const _prodSavesPicked = item => PROD_SAVES_PICKS.includes(item.op);
     const _prodSavesKey = (op, slot, id, owner) => [op + (slot ? ':' + slot : ''), id, owner].join('|');
@@ -105,6 +106,8 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         try {
             if (_prodSaves.size) _prodSavesStore(Date.now());
             else localStorage.removeItem(_prodSavesPage);
+            _prodSavesOld.forEach(key => localStorage.removeItem(key));
+            _prodSavesOld.clear();
         } catch (e) { _prodSavesKept = false; }
         return _prodSavesKept;
     }
@@ -114,7 +117,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         _prodSavesLoaded = true;
         try {
             const taken = Object.keys(localStorage).filter(key => {
-                if (!key.startsWith(PROD_SAVES_KEY) || key === _prodSavesPage) return false;
+                if (!key.startsWith(PROD_SAVES_KEY) || key === _prodSavesPage || _prodSavesOld.has(key)) return false;
                 let box = null;
                 try { box = JSON.parse(localStorage.getItem(key)); } catch (e) {}
                 if (!box || !Array.isArray(box.saves)) return true;
@@ -126,8 +129,8 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
                 return true;
             });
             if (!taken.length) return;
+            taken.forEach(key => _prodSavesOld.add(key));
             _prodSavesKeep();
-            taken.forEach(key => localStorage.removeItem(key));
         } catch (e) {}
         if (_prodSaves.size) { _prodSavesDraw(); _prodSavesArm(0); }
     }
@@ -173,6 +176,11 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const item = mine.find(one => rows.has(one.id));
         return item ? item.value : null;
     }
+    // A status that is still on its way, or null. The versions of a trial follow it (245).
+    function _prodSavesStatus(id) {
+        const item = _prodSaves.size ? _prodSaves.get(_prodSavesKey('status', '', id, _writeUiPrincipalKey())) : null;
+        return item ? item.value : null;
+    }
     // A description that is still on its way, or null. A parent issue shows the one of its batch.
     function _prodSavesText(issue) {
         if (!issue || !_prodSaves.size) return null;
@@ -200,10 +208,12 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
                 + (first.title ? first.title + ': ' : '') + first.text);
         } else if (group.saved && document.getElementById('prodRoot')) _prodToast(group.total > 1 ? group.total + ' issues updated' : group.said);
     }
-    // The answer can come when the person is somewhere else already: then the issue is named.
+    // The answer can come when the person is somewhere else already: then the issue, or the batch, is named.
     function _prodSavesNamed(refused) {
         const open = document.getElementById('prodRoot') && _prodOpenRowId();
-        return (refused.title && refused.id !== open ? refused.title + ': ' : '') + refused.text;
+        const here = refused.batch ? (open ? (_prodIssue(open) || {}).batchId : _prodState.openBatchId) === refused.batch
+            : refused.id === open;
+        return (refused.title && !here ? refused.title + ': ' : '') + refused.text;
     }
     // Picked again before the first pick was saved: the new pick has its own word, the old one counts without this issue.
     function _prodSavesLeaveGroup(item) {
@@ -281,7 +291,6 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         });
         if (refused.length && !group.left.size) _prodSavesSayGroup(group);
         _prodSavesKeep();
-        if (op === 'status') svTrialProdMoving(issues.map(issue => issue.id), value);
         _prodSavesDraw(true);
         _prodSavesPump();
         return Promise.all(checks);
@@ -297,7 +306,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const start = _prodSavesStart(op, issue, owner, _prodSavesRow(String(issue.id)) || issue.raw || {});
         const key = _prodSavesKey(op, slot, batch || issue.id, owner);
         const item = _prodSavesWrite(key, _prodSavesValue(op, value), { total: 1, refused: [], left: new Set(), saved: false, said },
-            Object.assign(start, { slot, batch, shelf, base: _prodSavesValue(op, seen.value), stamp: String(seen.stamp || '') }, batch ? { card: batch } : null));
+            Object.assign(start, { slot, batch, shelf, base: _prodSavesValue(op, seen.value), stamp: String(seen.stamp || '') }, batch ? { card: batch, title: String((_prodBatch(batch) || {}).title || '').slice(0, 60) } : null));
         const kept = _prodSavesKeep();
         _prodSavesPutAt = Date.now();
         _prodSavesDraw(true);
@@ -314,7 +323,6 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     function _prodSavesDrop(item) {
         _prodSavesLeaveGroup(item);
         _prodSaves.delete(item.key);
-        if (item.op === 'status') svTrialProdMoving([item.id], '');
     }
 
     // ---- saving ----
@@ -506,7 +514,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const group = item.group;
         const needed = refusal ? [..._prodSaves.values()].filter(other => other.needs === item.key) : [];
         _prodSaves.delete(item.key);
-        if (item.op === 'status') { if (refusal) svTrialProdMoving([item.id], ''); else svTrialProdMoved([item.id]); }
+        if (item.op === 'status' && !refusal) svTrialProdMoved(item.id, item.value);
         needed.forEach(_prodSavesDrop);
         if (needed.length) refusal += ' The status was not changed either.';
         if (!refusal && item.op === 'title') _renamePropPoke();
@@ -518,7 +526,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             if (refusal) _prodSavesSay((item.title ? item.title + ': ' : '') + refusal);
             return;
         }
-        if (refusal) group.refused.push({ id: item.id, title: item.title, text: refusal });
+        if (refusal) group.refused.push({ id: item.id, batch: item.batch, title: item.title, text: refusal });
         else group.saved = true;
         group.left.delete(item.key);
         if (!group.left.size) _prodSavesSayGroup(group);
@@ -640,6 +648,14 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             return saved && !_prodStampNewer(row.updated_at, saved.updated_at) ? Object.assign({}, row, saved) : row;
         }).concat((held || []).filter(row => later(row) && !listed.has(String(row.id))));
     }
+    /* Issues saved around a refresh that no list brought: finished between the read of the open issues and the read of the
+       finished ones, so each left it to the other. */
+    function _prodSavesAbsent(rows) {
+        const listed = new Set((rows || []).map(row => String(row && row.id)));
+        const saved = [..._prodSaves.values()].filter(item => !item.batch).map(item => item.id);
+        _prodReceiptsOpen().forEach((receipt, id) => { if (Date.now() - receipt.at < 120000) saved.push(id); });
+        return [...new Set(saved)].filter(id => !listed.has(id));
+    }
     function _prodReceiptsPurge() {
         _prodReceipts = null;
         try { localStorage.removeItem(PROD_RECEIPTS_KEY); } catch (e) {}
@@ -650,6 +666,6 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         _prodSavesNow
     });
 export {
-  _prodReceiptKeep, _prodReceiptsOver, _prodReceiptsPurge, _prodSavesLink, _prodSavesOver, _prodSavesPick, _prodSavesPut, _prodSavesSending, _prodSavesText,
+  _prodReceiptKeep, _prodReceiptsOver, _prodReceiptsPurge, _prodSavesAbsent, _prodSavesLink, _prodSavesOver, _prodSavesPick, _prodSavesPut, _prodSavesSending, _prodSavesStatus, _prodSavesText,
   _prodSavesWaitingHTML, _prodStampNewer
 };
