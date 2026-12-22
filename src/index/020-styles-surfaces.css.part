@@ -3520,7 +3520,9 @@
             /* One picture, so its play button is always in sight. */
             #calPreview .cal-thumb-play { opacity: 1; width: 52px; height: 52px; }
             #calPreview .cal-thumb-play svg { width: 18px; height: 18px; }
-            #calPreview .cal-card-scrap { left: 12px; right: auto; }
+            /* The client's Scrap clip stands above the picture, not over its edge. */
+            #calPreview .cal-card-scrap { right: calc(58% + 16px); }
+            #calView #calPreview .cal-card-scrap ~ .cal-card-thumb { --cal-thumb-h: calc(var(--cal-preview-h) - 117px); padding-top: 44px; }
         }
         /* Room for twice the caption the Sheet shows (170 reads --cal-cap-rows). */
         @media (min-width: 768px) and (min-height: 760px) { #calView #calPreview { --cal-cap-rows: 10; } }
