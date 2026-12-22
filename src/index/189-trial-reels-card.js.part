@@ -236,7 +236,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _trlTagEntry(slug) {
         const e = _trlTagCards[slug] || (_trlTagCards[slug] = { at: 0, cards: {}, promise: null });
         if (!e.promise && Date.now() - e.at > TRL_LIST_TTL_MS) {
-            e.promise = svTrialCall({ action: 'list', client: slug, post_id: '' })
+            e.promise = svTrialRead({ action: 'list', client: slug, post_id: '' }, !e.at)
                 .then(json => { e.cards = (json && json.cards) || {}; e.read = true; }, () => {})
                 .finally(() => {
                     const first = !e.at;
@@ -387,7 +387,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }
         }
     }
-    const svTrialRead = body => _trlRead(body);
+    /* A client link's first list: the review page (194) and the tags (above) both want it when the page opens, and the
+       <head> has already asked (005 __svEarlyLinkTrials). One read for both, each with its own copy; one that was refused
+       or lost is asked again as usual. `opening` is said by a reader that has no list yet: a later read is always its own. */
+    let _trlOpening = null;
+    function svTrialRead(body, opening) {
+        if (!opening || !_isClientLink || body.action !== 'list') return _trlRead(body);
+        if (!_trlOpening || _trlOpening.slug !== body.client || Date.now() - _trlOpening.at > 15000) {
+            let early = null;
+            try { early = window.__svEarlyLinkTrials; window.__svEarlyLinkTrials = null; } catch (e) {}
+            const asked = early && early.slug === body.client && Date.now() - early.at < 15000 ? early : null;
+            _trlOpening = { slug: body.client, at: asked ? asked.at : Date.now(),
+                read: (asked ? asked.response.then(resp => _trlAnswer(resp, body)).catch(() => _trlRead(body)) : _trlRead(body)).then(json => JSON.stringify(json)) };
+        }
+        return _trlOpening.read.then(text => JSON.parse(text));
+    }
     function _trlSignedIn() {
         /* The staff list needs a verified staff key: without one the function answers 401 and the page logs an error.
            Not read, so no versions, as with Trial reels off; the next draw after sign-in reads it (OPEN_REPAIRS 630). */

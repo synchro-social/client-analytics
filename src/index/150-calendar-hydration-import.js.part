@@ -1053,11 +1053,19 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
        for the member and key it was sent for and within ten seconds of the
        page opening; anything else returns null and the page reads for itself.
        Only a genuine answer is used: a refusal or error is re-asked normally. */
-    function _calTakeEarlyPostsPage(url) {
+    function _calTakeEarlyPostsPage(url, signal) {
         let early = null;
         try { early = window.__svEarlyCalendar; } catch (e) {}
-        if (!early || early.url !== url || !early.response || !(Date.now() - early.at < 10000)) return null;
+        if (!early || early.url !== url || !early.response || !(Date.now() - early.at < (early.link ? 15000 : 10000))) return null;
         try { window.__svEarlyCalendar = null; } catch (e) {}
+        // A client link's own read: it counts only once this visit's link check has passed.
+        // Leaving the Calendar ends it, like the page's own read.
+        if (early.link) {
+            const ours = _isClientLink && _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun);
+            if (!ours) early.stop.abort();
+            else if (signal) signal.addEventListener('abort', () => early.stop.abort(), { once: true });
+            return ours ? early.response : null;
+        }
         const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
         return early.response;
@@ -1091,7 +1099,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 pageUrl += '&or=(id.gt.' + enc(curId) + ',and(id.eq.' + enc(curId) + ',client.gt.' + enc(curClient == null ? '' : curClient) + '))';
             }
             let rows = null;
-            const early = page === 0 ? _calTakeEarlyPostsPage(pageUrl) : null;
+            const early = page === 0 ? _calTakeEarlyPostsPage(pageUrl, signal) : null;
             if (early) {
                 try {
                     const r = await early;

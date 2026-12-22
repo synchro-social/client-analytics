@@ -70,7 +70,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         // A staff page's first read is the Calendar's list of this client (189), which Kasper's queue starts as it
         // arrives; every later one is this page's own, so it never takes back an answer given here since. Its own reads
         // are retried with backoff on a 429 or a lost connection (svTrialRead, OPEN_REPAIRS 631).
-        const read = !_isClientLink && !e.at ? svTrialListShared(slug, false) : svTrialRead({ action: 'list', client: slug, post_id: '' });
+        const read = !_isClientLink && !e.at ? svTrialListShared(slug, false) : svTrialRead({ action: 'list', client: slug, post_id: '' }, !e.at);
         if (!e.at && !e.started) { e.started = Date.now(); setTimeout(_trvLanded, TRV_HOLD_MS + 20); }
         let lost = false, moved = false;
         e.promise = read

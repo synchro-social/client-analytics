@@ -770,6 +770,10 @@ function installBfcacheSyntheticNetwork(config) {
         state.supportReads.push({ at, kind: 'messages_inbox', url: url.href });
         return jsonResponse({ ok: true, scope: 'all', conversations: [] });
       }
+      // The link's own trial cards, asked from the <head> beside the link check (see the router below).
+      if (url.pathname === '/functions/v1/trial-reels') {
+        return jsonResponse({ ok: true, trials: [], versions: [] });
+      }
       if (url.pathname === '/functions/v1/smm-weekly-reports') {
         state.supportReads.push({ at, kind: 'smm_roster', url: url.href });
         return jsonResponse({ managers: [] });
@@ -1350,6 +1354,12 @@ async function installSyntheticNetwork(context, origin, config = {}) {
           return;
         }
         await fulfillJson(route, []);
+        return;
+      }
+      // A client link that opens the calendar asks for its trial cards from the <head> (005), beside the link check: that
+      // function checks the link's own key itself, so it is not one of the reads that must wait for the check.
+      if (url.pathname === '/functions/v1/trial-reels') {
+        await fulfillJson(route, { ok: true, trials: [], versions: [] });
         return;
       }
       // Staff fixtures boot with a stored identity, and the entry gate makes
