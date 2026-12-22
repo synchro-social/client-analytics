@@ -41,7 +41,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       parts: { video: okP(), thumbnail: okP(), caption: okP() } }));
     T.versions.forEach((v) => { v.status = 'on trial'; });
     T.sw = { enabled: true, rules: 'v2', card_letter: 'A', scheduled_at: new Date().toISOString(), trial_closed_at: null, winner_letter: null, swap_record: null };
-    T.calls = []; T.seen = {}; T.done = []; T.fault = null; T.wait = 0;
+    T.calls = []; T.seen = {}; T.done = []; T.fault = null; T.wait = 0; T.alfred = false;
     Object.assign(card, { video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled', status: 'Scheduled', scheduled_date: iso(-1), cta: '',
       thumbnail_url: 'https://e.example/fixture-card-thumb.jpg', caption: 'The card caption, fixture.' });
     vid.file_url = LINK('A'); card.asset_url = LINK('A');
@@ -78,7 +78,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       const base = L.readShape(vs, { client: false, mainLink: mainLink(), cardStatus: null, card: cardF() });
       const out = V.readShapeV2(base, vs, { client: false, cardLetter: T.sw.card_letter || 'A', card: cardF(), mainLink: mainLink() });
       return Object.assign({ enabled: true, winner_letter: null }, out, { scheduled: V.isScheduled(T.sw, card), gate: V.gate(vs, { cardLetter: 'A', current: current() }),
-        scheduled_at: T.sw.scheduled_at, trial_closed: !!T.sw.trial_closed_at, start_on: true, winner_letter: T.sw.winner_letter || null, rules: 'v2', card_letter: T.sw.card_letter || 'A',
+        scheduled_at: T.sw.scheduled_at, trial_closed: !!T.sw.trial_closed_at, start_on: true, ...(T.alfred ? { alfred: true } : {}), winner_letter: T.sw.winner_letter || null, rules: 'v2', card_letter: T.sw.card_letter || 'A',
         swap: T.sw.swap_record ? Object.assign({}, T.sw.swap_record, { stalled: T.stalled === true }) : null });
     };
     if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shape() } });
@@ -293,6 +293,18 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   await run('one version', () => { idle(); T.versions.length = 1; }, async (page) => {
     await page.evaluate(() => { window._calStatusPick('p_t1', 'Kasper Approval', 'video'); });
     ok(await till(() => T.calls.some((c) => c.action === 'read' && c.settle === true && c.post_id === 'p_t1'), 8000), 'one version: after a pick on the card\'s own pill the function carries it to the version at once');
+  });
+  await run('past Alfred', () => { idle(); T.alfred = true; }, async (page) => {
+    await page.evaluate(() => { _syncviewStaffIdentityForHeaders = () => ({ role: 'smm' }); window.svTrialPartPick('p_t1', 'B', 'video', 'Kasper Approval'); });
+    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 });
+    const box = await said(page);
+    ok(/Alfred reviews this first/.test(box) && /Send to Kasper anyway/.test(box), 'past Alfred: an SMM is asked first (' + box.slice(0, 60) + ')');
+    await page.evaluate(() => dismissConfirm()); await sleep(400);
+    ok(!writes('version_status_set').length, 'past Alfred: Cancel saves nothing');
+    await page.evaluate(() => { window.svTrialPartPick('p_t1', 'B', 'video', 'Kasper Approval'); });
+    await yes(page);
+    ok(await till(() => T.done.some((c) => c.letter === 'B' && c.part === 'video' && c.status === 'Kasper Approval'), 5000), 'past Alfred: Send to Kasper anyway saves that press');
+    ok(writes('version_status_set').length === 1, 'past Alfred: once');
   });
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.close();
