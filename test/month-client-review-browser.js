@@ -63,7 +63,8 @@ async function until(t, wanted) {
 }
 async function press(t, id) { await t.page.locator('#calBody [data-preview-post="' + id + '"] .cal-month-pill-name, #calBody [data-preview-post="' + id + '"]').first().click(); return until(t, s => s.open && s.id === id && s.title && s.step); }
 const saved = (t, id) => t.state.cards.find(c => c.id === id);
-async function savedAs(t, id, key, value) { for (let i = 0; i < 60; i++) { if (saved(t, id)[key] === value) return true; await sleep(100); } return false; }
+// value: the word a status must be, or what the notes must contain (they are saved a moment after the status).
+async function savedAs(t, id, key, value) { for (let i = 0; i < 60; i++) { const v = saved(t, id)[key]; if (value instanceof RegExp ? value.test(v) : v === value) return true; await sleep(100); } return false; }
 
 async function review(browser, origin, view) {
   const t = await visit(browser, origin, view), at = view + ': ';
@@ -91,13 +92,13 @@ async function review(browser, origin, view) {
   await t.page.locator(RS + '#ta').fill('');
 
   // The box takes the words once it has the focus.
-  const ask = async () => { await t.page.locator(RS + '[data-chg="video"]').click(); await t.page.waitForFunction(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; return a && a.tagName === 'TEXTAREA' && a.id !== 'ta'; }); };
+  const ask = async () => { await t.page.locator(RS + '[data-chg="video"]').click(); await t.page.waitForFunction(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; return a && a.tagName === 'TEXTAREA' && a.closest('#drow'); }); };
   await ask(); await t.page.keyboard.type('Shorter intro please');
   await t.page.keyboard.press('Escape');
   s = await now(t);
   expect(s.open && s.id === 'w_all', at + 'Escape closes the change box first, the window stays');
   await ask(); await t.page.keyboard.press('Control+A'); await t.page.keyboard.type('Shorter intro please'); await t.page.keyboard.press('Enter');
-  expect(await savedAs(t, 'w_all', 'video_status', 'Tweaks Needed') && /Shorter intro please/.test(saved(t, 'w_all').video_tweaks), at + 'Ask for a change sends the part back with the words');
+  expect(await savedAs(t, 'w_all', 'video_status', 'Tweaks Needed') && await savedAs(t, 'w_all', 'video_tweaks', /Shorter intro please/), at + 'Ask for a change sends the part back with the words');
   await sleep(500);
   await t.page.locator(RS + '#oneBar [data-tip="Close"], ' + RS + '#oneBar [aria-label^="Close"]').first().click();
   s = await until(t, x => !x.open).catch(() => null);
