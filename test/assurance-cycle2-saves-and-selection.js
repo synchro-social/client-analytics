@@ -217,7 +217,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok(selected.join() === 'shown-1,shown-2', 'Calendar: cards a filter has hidden leave the selection');
     ok(env.count.textContent === '2 selected' && env.action.disabled === false && env.swatches[0].disabled === false,
       'Calendar: the select bar shows the real count after a render, not "0 selected"');
-    ok(/_calSelectionFollowsTheSheet\(\)/.test(code('_calRenderBody')), 'Calendar: every Sheet render applies it');
+    ok(/_calSelectionFollowsTheSheet\(\)/.test(code('_calRenderBoard')), 'Calendar: every Sheet render applies it');
     ok(/sxrState\.selected\.size/.test(lift('renderSxrOrganizer')) || /sxrSelectCount">\$\{/.test(INDEX),
       'Samples: the select bar is rendered with the real count');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
