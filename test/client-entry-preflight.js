@@ -11,6 +11,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const clientNames = require('./helpers/client-names');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
@@ -484,9 +485,13 @@ async function preflight({
   currentHref = href,
 }) {
   const requests = [];
+  // The page's own names module: what the answer teaches it decides who the link opens.
+  const names = clientNames({ seed: ['Other Client'], search: '?c=Client+One' });
   const context = {
     CLIENT_TOKEN_VERIFY_URL: 'https://supabase.invalid/functions/v1/client-token-verify',
     SYNCVIEW_CLIENT_ENTRY_PROTOCOL: 'syncview-client-entry-v1',
+    wlLearnClientIds: names.wlLearnClientIds,
+    wlNormalizeClient: names.wlNormalizeClient,
     _syncviewClientEntryEnvelope: () => envelopeResult || {
       ok: true,
       client: 'Client One',
@@ -494,7 +499,7 @@ async function preflight({
       token: 'current-token',
       view: 'calendar',
     },
-    _syncviewClientEntrySlug: normalizeClient,
+    _syncviewClientEntrySlug: names.wlNormalizeClient,
     _syncviewClientEntryGeneration: currentGeneration,
     location: { href: currentHref },
     fetch: async (url, options) => {
@@ -508,7 +513,7 @@ async function preflight({
   vm.createContext(context);
   vm.runInContext(preflightSource, context);
   const verdict = await context._syncviewPreflightClientEntry(generation, href);
-  return { verdict: plain(verdict), requests };
+  return { verdict: plain(verdict), requests, addressOf: names.wlNormalizeClient };
 }
 
 (async () => {
@@ -579,24 +584,36 @@ async function preflight({
   });
   assert.strictEqual(wrongBinding.verdict.kind, 'invalid');
 
-  const displayNameMismatch = await preflight({
-    response: {
+  // A renamed client (OPEN_REPAIRS 850). The database answers with their id and the name they have now; a link names them
+  // by either one, and the page then goes by the id. Any other pair is somebody else and stays refused.
+  const answer = (slug, display_name) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
       ok: true,
-      status: 200,
-      json: async () => ({
-        ok: true,
-        valid: true,
-        active: true,
-        strict: true,
-        protocol: 'syncview-client-entry-v1',
-        slug: 'clientone',
-        view: 'calendar',
-        display_name: 'Different Client',
-      }),
-    },
+      valid: true,
+      active: true,
+      strict: true,
+      protocol: 'syncview-client-entry-v1',
+      slug,
+      view: 'calendar',
+      display_name,
+    }),
   });
-  assert.strictEqual(displayNameMismatch.verdict.kind, 'invalid',
-    'canonical display name must normalize to the exact verified slug before init/data');
+  const linkNaming = client => ({ ok: true, client, slug: normalizeClient(client), token: 'current-token', view: 'calendar' });
+  for (const [when, client] of [['before', 'Client One'], ['after', 'Different Client']]) {
+    const renamed = await preflight({ envelopeResult: linkNaming(client), response: answer('clientone', 'Different Client') });
+    assert.strictEqual(renamed.verdict.kind, 'ok', 'a link made ' + when + ' the rename opens');
+    assert.deepStrictEqual([renamed.verdict.entry.client, renamed.verdict.entry.slug], ['Different Client', 'clientone'],
+      'as the client it is now, at the id everything is saved under');
+    assert.strictEqual(renamed.addressOf('Different Client'), 'clientone', 'and the page reads and saves at that id from then on');
+  }
+  const thirdName = await preflight({ envelopeResult: linkNaming('Third Client'), response: answer('clientone', 'Different Client') });
+  assert.strictEqual(thirdName.verdict.kind, 'invalid', 'a link naming neither the id nor today\'s name is refused');
+  const idAsName = await preflight({ response: answer('clientone', 'otherclient') });
+  assert.strictEqual(idAsName.verdict.kind, 'invalid', 'a name that would lead the page to another client\'s id is refused');
+  const noName = await preflight({ response: answer('clientone', '') });
+  assert.strictEqual(noName.verdict.kind, 'invalid', 'an answer without a name is refused');
 
   const denied = await preflight({
     response: { ok: false, status: 410, json: async () => ({ ok: false }) },

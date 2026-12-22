@@ -53,14 +53,13 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     function svSharedClientGet() {
         if (_svClientLinkMode()) return null;
         try {
-            const v = localStorage.getItem(SV_SHARED_CLIENT_KEY);
-            return v && v.trim() ? v : null;
+            return _svCanon(localStorage.getItem(SV_SHARED_CLIENT_KEY));
         } catch (e) { return null; }
     }
     function svRecentClients() {
         try {
             const a = JSON.parse(localStorage.getItem(SV_RECENT_CLIENTS_KEY) || '[]');
-            return Array.isArray(a) ? a.filter(n => typeof n === 'string' && n.trim()).slice(0, SV_RECENT_MAX) : [];
+            return Array.isArray(a) ? [...new Set(a.filter(n => typeof n === 'string' && n.trim()).map(_svCanon))].slice(0, SV_RECENT_MAX) : [];
         } catch (e) { return []; }
     }
     // What a following tab should open on, or null (client link, or none picked).
