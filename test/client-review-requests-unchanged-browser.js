@@ -20,6 +20,9 @@
  * card an approve is its version's answer (test/client-trial-answers-browser.js), and a change asked with keepStatus is
  * no longer dropped by the guard for parts the client cannot answer. The requests on any other card are unchanged.
  *
+ * OPEN_REPAIRS 874 (2026-12-22): only the _calReviewRequestTweak hash was re-pinned. The change is staff-only (it asks for
+ * no client link): their words on a trial part with no work item are saved with the card. The client requests are unchanged.
+ *
  * Step K (2026-10-01): the golden was re-recorded on purpose. A client link now always sends to the
  * function with its token; the two route lines and the four transport hashes are the only changes.
  *

@@ -4590,8 +4590,13 @@ ${RS_CORNERS}
     function _rsReopens(m, k, letter) {
         return R.mode === 'client' && ((k === 'video' && svTrialReviewCanReopen(m, R.mode, letter)) || svTrialClientCanReopen(m.post, k));
     }
+    // The part a change is about, in words: on a trial version it is the one picked under the chip.
+    function _rsChgPart(m) {
+        const { part, trialPart, aat } = R.S.note;
+        return part === 'video' && trialPart && !aat && svTrialReviewFieldsOn(m) ? svTrialReviewPartComp(trialPart) : part;
+    }
     function _rsComposer(m) {
-        const S = R.S, nt = S.note, k = nt.part, chg = !!k, n = chg ? _rsLname(k) : '', typed = !!nt.text.trim();
+        const S = R.S, nt = S.note, k = nt.part, chg = !!k, about = _rsChgPart(m), n = chg ? _rsLname(about) : '', typed = !!nt.text.trim();
         if (nt.kit) return _rsKitComposer(m, nt.kit);
         const scope = chg && _rsKitKind(m, k);
         const cpst = _rsCpChgState(m, k);
@@ -4609,7 +4614,7 @@ ${RS_CORNERS}
         const tpart = chg && R.mode !== 'client' && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, R.mode, nt.trialPart || k, nt.trialLetter) : null;
         const why = tpart && !nt.aat ? (tpart.shared.length ? 'The editor will change it for Versions ' + _re(tpart.shared.slice(0, -1).join(', ') + ' and ' + tpart.shared.slice(-1)) : tpart.st === 'ok' ? 'This takes back the approval' : 'The editor will change it')
             : nt.aat ? 'Approved once the editor fixes it' : reopenNote ? 'Your team will reopen it' : x && x.st === 'ok' ? 'This takes back the approval' : R.mode === 'client' ? 'Your team will edit it' : 'The editor will change it';
-        const chip = chg ? '<span class="tochip">' + _rsDot(k) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[k] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" data-tip="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
+        const chip = chg ? '<span class="tochip">' + _rsDot(about) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[about] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" data-tip="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
         // V4: a trial card's change on a version picks its part (Video, Thumbnail, Caption) under the chip (194).
         const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
         // Step 8 (16.2): a staff send-back on a Scheduled v2 trial card asks whether the client must approve again (off:
@@ -4959,7 +4964,7 @@ ${RS_CORNERS}
         const st = _rsQ('cpSt'), k = S.note.part;
         if (st && k) { const h = _rsCpChgState(m, k) || (st.querySelector('[data-net]') && !_rsError(m, k) ? _rsCpSentHtml(1) : ''); if (h && st.innerHTML !== h) st.innerHTML = h; }
         const ta = _rsQ('ta');
-        if (ta && k && S.cpSent[m.id + '|' + k] && !ta.value) { const ph = 'Another change to the ' + _rsLname(k) + '?'; if (ta.placeholder !== ph) { ta.placeholder = ph; ta.setAttribute('aria-label', ph); } }
+        if (ta && k && S.cpSent[m.id + '|' + k] && !ta.value) { const ph = 'Another change to the ' + _rsLname(_rsChgPart(m)) + '?'; if (ta.placeholder !== ph) { ta.placeholder = ph; ta.setAttribute('aria-label', ph); } }
     }
     /* Polish: someone typing in the box keeps it (the page waits to redraw it until they stop), but what they are waiting
        for still shows: the conversation, the steps, and the box's own spinner turning into "Sent". */

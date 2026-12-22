@@ -399,7 +399,8 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
                 job.until = Date.now() + job.waited;
                 if (!job.told && Date.now() - job.at > TRVA_NOTE_LOST_MS) {
                     job.told = true;
-                    showToast('Your words for the team are not on the card yet. They are kept, and go out when the card is open here again.', { duration: 10000 });
+                    const title = _trvaPage.name ? _trvaPage.name(job.slug, job.pid) : '';
+                    showToast('Your words for the team' + (title ? ' on \u201c' + title + '\u201d' : '') + ' are not on the card yet. They are kept, and go out when the card is open here again.', { duration: 10000 });
                 }
                 return false;
             }

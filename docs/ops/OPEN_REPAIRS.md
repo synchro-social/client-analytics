@@ -38689,3 +38689,11 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Issue #168 (Templates drawn over the Calendar) needed nothing more. The two reads it names already ask which page is open (`_maybeRerenderTemplates`, 050); the one that did not was the list of onboarding answers, fixed with 851 (060).
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
+
+## 874. [2026-12-22 UTC, branch] Trial cards with a part that has no work item: the words of a change were refused
+
+- Seen in the signed-in check of 858 on the live site, on a test card. Kasper asked for a change on the thumbnail of a trial version, on a card whose thumbnail has no work item: the version went to Tweaks Needed, but his words were refused (`native_link_required`) and Try again failed the same way. Scrap on such a card closed the trial, then said "Write not saved" and left no note. The SMM's words were refused the same way.
+- Now such words are saved with the card, as a caption's are (`_kasperWriteNote` in 330, the staff branch of `_calReviewRequestTweak` in 190). The scrap note goes on a part that has a work item when there is one.
+- The change box names the part that was picked (it said "Change to the video" with Thumbnail picked), and the message about words that are not on the card yet names the card.
+- Left as it was, on purpose: Scrap does not move the clip's work items.
+- Proof: case 15 of `test/trial-kasper-answers-browser.js`. The client's requests are the same (`test/client-review-requests-unchanged-browser.js`, one staff-only hash re-pinned). No function, table or live setting changed. Undo: revert the merge.

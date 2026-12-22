@@ -1324,6 +1324,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 const acknowledgement = inspection.state === 'active'
                     || inspection.rearmed_team_delivery === true
                     ? { skipped: true, source_gate_retry: true, deferred_until_source_save: true }
+                    // Staff, only the words, on a part with no work item (a trial version's thumbnail): saved with the card, as a caption's.
+                    : !_isClientLink && keepStatus && !_calCompLinked(post, comp) ? { skipped: true, source_only: true, deferred_until_source_save: true }
                     : await _calPostLinearComment(_calLinearUrlFor(post, comp), body, newComment.author, {
                         post,
                         component: comp,
