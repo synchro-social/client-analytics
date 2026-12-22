@@ -1536,6 +1536,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (archive) archive.disabled = n === 0;
         const markPosted = document.getElementById('calSelectPosted');
         if (markPosted) markPosted.disabled = n === 0;
+        const captions = document.getElementById('calSelectCaptions');
+        if (captions) captions.disabled = n === 0;
         // Bulk-colour swatches share the same empty-selection guard.
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
     }
@@ -2359,7 +2361,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // selection is captured, the picker UI has done its job, and
         // leaving the blue overlays + red button up is just noise
         // alongside the floating progress bar.
-        if (calState.selectMode && calState.selectAction === 'caption') {
+        if (calState.selectMode) {
             calState.selectMode = false;
             calState.selectAction = 'archive';
             calState.selected = new Set();
@@ -2378,7 +2380,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ok + ' caption' + (ok === 1 ? '' : 's') + ' generated' +
             (failed ? ', ' + failed + ' failed' : '') +
             (cancelled ? ', ' + cancelled + ' cancelled' : '') +
-            (skippedExisting ? '. Skipped ' + skippedExisting + ' card' + (skippedExisting === 1 ? '' : 's') + ' that already had a caption.' : '.');
+            (skippedExisting ? '. Skipped ' + skippedExisting + ' card' + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
         showNotify(ok ? 'Done' : (cancelled === results.length ? 'Cancelled' : 'Generation failed'), summary);
     }
     /* The chip's Cancel cancels everything in flight — queued jobs die

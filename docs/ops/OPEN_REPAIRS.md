@@ -38901,6 +38901,14 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
 - Undo: revert the merge, then the rollback lines at the end of the migration.
 
+## 892. [2026-12-22 UTC, branch] Staff calendar: captions for several cards start from Select cards, and Share with client is first in More
+
+- Asked by the owner on 22 Dec, after 885. The star button "Write captions for several cards" left the desktop bar. **Select cards** now opens one row with colour, **Write captions**, Mark posted and Archive, so one selection serves all of them.
+- **Write captions** starts the same writer as before for the picked cards. Cards with a caption, or without a video, are still skipped, and the closing message now says both reasons (it only named the first).
+- **More options:** Share with client, a line, then Select cards right before Caption prompt.
+- Unchanged on purpose: the phone keeps **Write captions** as its own row in More, and the embedded calendar and Samples keep their toolbar.
+- Guards: `test/calendar-quiet-bar-browser.js`, `test/helpers/calendar-sheet-selection.js`, `test/caption-generate-browser.js` (picks cards and presses the button), `test/calendar-kebab-import-menu.js`.
+
 ## 894. [2026-12-22 UTC, branch] Download on a card: the full-size video, the thumbnail and the caption in one press
 
 - Asked by the owner on 22 Dec, with the spot circled on the Sheet's card (under Archive): download the video in the format Frame.io's menu calls "Proxy, MP4 H264 1080x1920", download the thumbnail, copy the caption; two files, never a zip.
