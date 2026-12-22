@@ -53,6 +53,17 @@ async function visit(browser, origin, opt, view) {
   const t = await (opt.stage === 'client' ? openClient : open)(browser, origin, Object.assign({ flags: 'on', nativeReceipts: true, project: true,
     state: { cards: cards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } }, opt, { flagValues: { ...MARKS, ...opt.flagValues } }));
   t.page.on('request', sent => { if (sent.method() === 'POST' && sent.url().endsWith('/calendar-placeholder-write')) t.state.upserts.push(JSON.parse(sent.postData())); });
+  // The cards' own work items exist. Otherwise a pointer that comes to rest on Notes or play (it reads the notes early)
+  // takes the card's SyncLinear buttons away, on the Sheet or in the window, whichever it was.
+  await t.ctx.route('**/rest/v1/deliverables?*', route => {
+    const asked = new URL(route.request().url()).searchParams.get('id') || '';
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(Object.values(t.state.nativeRows).filter(row => asked.includes(row.id)).map(row => ({ ...row, origin: 'calendar' }))) });
+  });
+  // Marks, trials and the player's switch are asked for once a card is drawn. quiet() waits until every answer is in.
+  const asking = new Set();
+  t.page.on('request', sent => asking.add(sent));
+  for (const end of ['requestfinished', 'requestfailed']) t.page.on(end, sent => asking.delete(sent));
+  t.quiet = async () => { for (let still = 0; still < 4; still++) { await sleep(120); if (asking.size) still = -1; } };
   if (opt.trials) await t.ctx.route('**/functions/v1/trial-reels', route => {
     const b = JSON.parse(route.request().postData() || '{}');
     const body = b.action === 'list_many' ? { clients: Object.fromEntries((b.clients || []).map(c => [c, { cards: TRIALS }])) } : b.action === 'list' ? { cards: TRIALS } : TRIALS[b.post_id] || { enabled: false, versions: [] };
@@ -79,9 +90,9 @@ const inWindow = id => `${WINDOW} .cal-card[data-pid="${id}"]`;
 
 /* ---- 1. the controls ---- */
 // What a person can press or type in, on screen or shown on hover: what it is, what it says, what it does, and if it is off.
-const controls = (t, sel) => t.page.evaluate(q => [...document.querySelectorAll(q + ' :is(button, a[href], input, textarea, select, summary, [role="button"], [tabindex="0"], [onclick])')]
+const controls = (t, sel) => t.quiet().then(() => t.page.evaluate(q => [...document.querySelectorAll(q + ' :is(button, a[href], input, textarea, select, summary, [role="button"], [tabindex="0"], [onclick])')]
   .filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getBoundingClientRect().width > 0)
-  .map(n => [n.tagName.toLowerCase(), n.getAttribute('aria-label') || n.dataset.tip || n.placeholder || n.textContent.replace(/\s+/g, ' ').trim(), n.getAttribute('onclick') || n.dataset.fld || '', n.disabled || n.readOnly ? 'off' : ''].join(' | ')), sel);
+  .map(n => [n.tagName.toLowerCase(), n.getAttribute('aria-label') || n.dataset.tip || n.placeholder || n.textContent.replace(/\s+/g, ' ').trim(), n.getAttribute('onclick') || n.dataset.fld || '', n.disabled || n.readOnly ? 'off' : ''].join(' | ')), sel));
 const OWN = /^button \| (Previous post|Next post|Open in Sheet|Close) \| (_calPreviewStep|editInOrganizerFromPreview|closeCalPreview)\(/;
 
 // The card's menus stand on the page, not inside the card, so each one has to rise above the window.
@@ -114,7 +125,6 @@ async function sameControls(browser, origin, label, opt, views, ids) {
     if (opt.trials) await t.page.evaluate(pid => { calState.focusPid = pid; _calRenderBody(); }, id);   // a trial only card is on the Sheet when asked for
     const rowOnPhone = opt.staff && opt.width < 768 && t.page.locator(onSheet(id)).getByRole('button', { name: /^Open / });
     if (rowOnPhone) await rowOnPhone.click();
-    await sleep(500);
     sheet[id] = await controls(t, onSheet(id));
     if (rowOnPhone) { await t.page.goBack(); await rowOnPhone.waitFor(); }
   }
@@ -123,7 +133,6 @@ async function sameControls(browser, origin, label, opt, views, ids) {
     for (const id of ids) {
       await t.page.evaluate(pid => openCalPreview(pid), id);
       await t.page.locator(inWindow(id)).waitFor();
-      await sleep(300);
       const found = await controls(t, WINDOW);
       const missing = sheet[id].filter(c => !found.includes(c)), extra = found.filter(c => !sheet[id].includes(c) && !OWN.test(c));
       expect(sheet[id].length > 3 && !missing.length && !extra.length && found.filter(c => OWN.test(c)).length === 4,
@@ -175,6 +184,7 @@ const EDITS = {
     // Off to another window to copy the link: the browser says the box was left while it is still the focused one.
     await link.evaluate(input => input.dispatchEvent(new FocusEvent('blur')));
     expect(await link.isVisible(), 'a link box stays open while another window is in front');
+    await page.waitForFunction(() => !svCalSaveBusy());   // Enter while that save still runs sends the new link twice, on the Sheet too
     await link.fill('https://f.io/new-cut');
     await page.keyboard.press('Enter');
   },
@@ -190,6 +200,7 @@ async function edit(t, box) {
     await act(t.page, box);
     await sleep(900);
     if (await F.confirmText(t.page)) { await t.page.locator('#confirmYes').click(); await sleep(700); }
+    await t.quiet();
     sent[name] = plain([t.state.gateway.slice(from[0]).map(body => JSON.parse(body)), t.state.upserts.slice(from[1])]);
   }
   return sent;
@@ -258,8 +269,23 @@ async function edit(t, box) {
     await page.locator(WINDOW).getByRole('button', { name: 'Archive' }).click();
     await page.locator('#confirmYes').click();
     await page.waitForFunction(() => !document.querySelector('#calPreviewOverlay.open') && !document.querySelector('[data-preview-post="w_full"]')).catch(() => {});
-    expect(!await up(WINDOW) && !await up('[data-preview-post="w_full"]'), 'an archived post leaves the calendar and its window closes');
-    expect(!a.errors.length && !b.errors.length, 'no page errors (' + a.errors.concat(b.errors).slice(0, 2).join(' | ') + ')');
+    expect(!await up(WINDOW) && !await up('[data-preview-post="w_full"]') && !await up('.sv-toast'), 'an archived post leaves the calendar and its window closes');
+
+    // The same post changed by somebody else while it is open here, found by the quiet refresh of the calendar.
+    const elsewhere = (t, id, change) => { Object.assign(t.state.cards.find(c => c.id === id), change, { updated_at: new Date().toISOString() }); return t.page.evaluate(() => loadCalendarPosts({ background: true })); };
+    await page.evaluate(() => openCalPreview('w_done'));
+    await page.locator(inWindow('w_done') + ' .cal-fld-cap').click();
+    const saved = b.state.upserts.length;
+    await elsewhere(b, 'w_done', { status: 'Archived' });
+    expect(!await up(WINDOW) && /no longer on the calendar/.test(await page.locator('.sv-toast').textContent()) && b.state.upserts.length === saved, 'archived by a teammate: the window closes, says why and saves nothing');
+    const c = await visit(browser, origin, { stage: 'client', collab: false }, 'month');
+    await c.page.locator('#calBody [data-preview-post="w_done"] .cal-month-pill-name').click();
+    const day = await c.page.locator(WINDOW + ' .cal-preview-day').textContent();
+    await elsewhere(c, 'w_done', { scheduled_date: near(60) });
+    expect(await c.page.locator(inWindow('w_done')).count() === 1 && await c.page.locator(WINDOW + ' .cal-preview-day').textContent() !== day, 'moved to another month by the team: the client still has it open, with its new day');
+    await elsewhere(c, 'w_done', { video_status: 'Tweaks Needed' });
+    expect(!await c.page.locator(WINDOW).count(), 'taken back by the team: it leaves the client\'s calendar and the window closes');
+    expect(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors (' + a.errors.concat(b.errors, c.errors).slice(0, 2).join(' | ') + ')');
   } finally {
     await browser.close();
     server.close();

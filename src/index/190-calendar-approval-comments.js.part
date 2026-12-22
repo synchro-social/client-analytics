@@ -16,7 +16,7 @@ import {
   _calSaveInFlight,
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
-  _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
+  _calIsCollabOn, _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
@@ -34,7 +34,7 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
-  _calIsBlankId, _calClientScrapped,
+  _calIsBlankId, _calClientScrapped, _calIsClientReady,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
@@ -1716,8 +1716,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const box = document.getElementById('calPreview'), id = calState.previewId;
         if (!box || !id) return true;
         const p = calState.posts.find(x => x.id === id);
-        // Archived meanwhile, or (client link) no longer on the client's calendar: scrapped, or taken back by the team.
-        if (!p || (_isClientLink && !_calPreviewTile(id))) { closeCalPreview(); return true; }
+        // Gone meanwhile: archived by a teammate, or (client link) scrapped or taken back by the team, as on the client's
+        // Sheet. A post being typed in is still in the list (150), so nothing typed is lost here.
+        if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calIsClientReady(p))) {
+            closeCalPreview();
+            if (!_isClientLink) showToast('This post is no longer on the calendar.');
+            return true;
+        }
         // Just opened, or the frame around the board was rebuilt under it (a phone turned on its side).
         if (!box.parentElement.classList.contains('open')) {
             box.parentElement.classList.add('open');
