@@ -37,7 +37,7 @@ let checks = 0;
 const ok = (value, message) => { assert(value, message); checks++; };
 const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
-const CLIENT = 'Fixture Client';
+const CLIENT = 'Fixture Client', CLIENT_ID = 'fixtureclient';   // the page names the client to the server by id
 
 const HEADLINE = { calendar: 'New content is ready for your review.', samples: 'New samples are ready for your review.' };
 function statusBody(surface, over) {
@@ -133,7 +133,7 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     await openNotify();
     await page.locator('#notifyClientDialog[open] .nc-msg').waitFor();
     eq(calls.length, 1, L + ': one request on open');
-    eq(calls[0].body, { action: 'status', client: CLIENT, surface }, L + ': the page sends only action, client and surface');
+    eq(calls[0].body, { action: 'status', client: CLIENT_ID, surface }, L + ': the page sends only action, client and surface');
     ok(calls[0].key.length > 0, L + ': the staff key header is attached');
     ok(/\/functions\/v1\/client-review-alert$/.test(calls[0].url), L + ': goes to the client-review-alert function');
     let text = await page.locator('#notifyClientDialog').innerText();
@@ -155,7 +155,7 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     await page.locator('#notifyClientDialog .nc-send').click();
     await page.waitForFunction(() => !document.querySelector('#notifyClientDialog[open]'));
     eq(calls.length, 2, L + ': exactly one send request');
-    eq(calls[1].body, { action: 'send', client: CLIENT, surface, confirm_recent: false }, L + ': send body');
+    eq(calls[1].body, { action: 'send', client: CLIENT_ID, surface, confirm_recent: false }, L + ': send body');
     await page.waitForFunction(() => /Alert sent/.test((document.getElementById('toast') || document.body).innerText));
     ok(await page.evaluate(() => (document.body.innerText.match(/Alert sent/g) || []).length === 1), L + ': the toast says Alert sent');
     await shot(page, `${label}-${surface}-3-sent-toast`);
@@ -181,7 +181,7 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     mock.send = { status: 200, body: { ok: true, sent: true, tagged: true, receipt_saved: true } };
     await page.locator('#notifyClientDialog .nc-send').click();
     await page.waitForFunction(() => !document.querySelector('#notifyClientDialog[open]'));
-    eq(calls.map(c => c.body), [{ action: 'status', client: CLIENT, surface }, { action: 'send', client: CLIENT, surface, confirm_recent: false }], L + ': with a tag the page still sends only action, client and surface');
+    eq(calls.map(c => c.body), [{ action: 'status', client: CLIENT_ID, surface }, { action: 'send', client: CLIENT_ID, surface, confirm_recent: false }], L + ': with a tag the page still sends only action, client and surface');
     ok(!/Pat Fixture|U0/.test(JSON.stringify(calls.map(c => c.body))), L + ': no person, name or member id ever leaves the page');
     for (const [over, sel, pattern] of [
       [{ mention: { available: true, linked: true, name: 'Pat Fixture', in_channel: false } }, '[data-nc-tag="not-in-channel"]', /Pat Fixture is not in this client's channel, so the tag will not reach them/],

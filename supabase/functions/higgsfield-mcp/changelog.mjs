@@ -20,6 +20,9 @@ export const OWN_LINK_ONLY = new Set(["sidney", "kasper"]);
 const NOTHING = " Nothing was saved.";
 
 const norm = (v) => clean(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Seen 2026-12-22: refused on the shared link, Claude ran the same change through the person's other SyncMate connection,
+// which logs it under that connection's name.
+export const SAME_LINK = " Do not run this change through another SyncMate connection: it would be logged under that connection's name. Stop and ask the person.";
 const isBot = (name) => /\bbot$/.test(norm(name));
 
 // The one person this call is by. typed is the name given on the shared team link; a personal link names itself.
@@ -29,9 +32,9 @@ export function matchPerson({ member, teamLink, typed, members, bots = false }) 
   if (!asked) return { error: "Tell me your first name first, so the log shows who made this change." };
   const exact = active.filter((m) => norm(m.name) === asked);
   const hits = exact.length ? exact : active.filter((m) => norm(m.name).startsWith(asked + " "));
-  if (teamLink && OWN_LINK_ONLY.has(asked.split(" ")[0])) return { error: `${clean(typed)} has a personal SyncMate link, so changes in that name only work from that link. If you are someone else, give your own first name.` };
-  if (hits.length > 1 && teamLink) return { error: `More than one person on the team is called ${clean(typed)}. Give the full name.` };
-  if (hits.length !== 1 && teamLink) return { error: `"${clean(typed)}" is not on SyncView's active team list, so I can't log who made this change. Give your name as SyncView shows it.` };
+  if (teamLink && OWN_LINK_ONLY.has(asked.split(" ")[0])) return { error: `${clean(typed)} has a personal SyncMate link, so changes in that name only work from that link. If you are someone else, give your own first name.` + SAME_LINK };
+  if (hits.length > 1 && teamLink) return { error: `More than one person on the team is called ${clean(typed)}. Give the full name.` + SAME_LINK };
+  if (hits.length !== 1 && teamLink) return { error: `"${clean(typed)}" is not on SyncView's active team list, so I can't log who made this change. Give your name as SyncView shows it.` + SAME_LINK };
   const name = hits.length === 1 ? clean(hits[0].name) : clean(member);
   if (!bots && isBot(name)) return { error: "Bots cannot change the calendar." };
   return { name, id: hits.length === 1 ? clean(hits[0].id) || null : null };

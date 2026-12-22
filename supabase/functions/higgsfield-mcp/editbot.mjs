@@ -8,12 +8,19 @@
 //           LOCK_MS belongs to a run that died and can be taken over.
 //   finish: only the run that holds the lock. A tweak note that arrived after the claim is handed back once, before anything
 //           is written. A card a person has moved on is left exactly where it is.
+//   ask:    a card sent back with no note at all gets one Frame.io comment asking what to change (Sidney, 22 Dec 2026). Once per
+//           return: the row robot "edit-bot-ask" holds the status_at it asked for, and is taken before anything is posted.
+// ask deps, on top of the ones below: frameRead(link) -> { comments, comments_error }, comment(link, text) -> frame_comment's answer,
+//       asked(id) -> value | null, takeAsk(id, value, seen | null) -> boolean (atomic)
 // deps: item(id), openItems(), card(id), clientName(slug), setItem(id, fromStatuses, patch), setCard(id, patch),
 //       tweakNotes(id, sinceIso) -> [{ body, author_name, created_at }], locks(ids) -> { id: value }, now() -> ms, newRunId(),
 //       takeLock(id, value, seenLock | null) -> boolean (atomic: false when the lock is no longer the one seen, renewals included)
 export const EDITOR_BOT_ID = "88bafe14-3567-47f0-97f0-bf1e2ea4fdb1";
 export const LOCK_MS = 2 * 60 * 60 * 1000;
 export const EDIT_OPEN = ["tweak", "todo", "in_progress"];
+export const BOT_LABEL = "Edit Bot";
+export const ASK_WAIT_MS = 5 * 60 * 1000;
+export const ASK_TEXT = "This video came back to me with no note, so I have not changed anything. What should I change? Reply here, or add a tweak note on the card in SyncView, and I will pick it up on my next check.";
 const clean = (v) => String(v == null ? "" : v).trim();
 const iso = (ms) => new Date(ms).toISOString();
 const time = (v) => { const t = new Date(v || 0).getTime(); return Number.isFinite(t) ? t : 0; };
@@ -118,4 +125,38 @@ export async function editBotFinish(deps, a) {
   if (d.card_id) await deps.setCard(d.card_id, { asset_url: link });
   await release();
   return { ok: true, finished: true, status: "smm_approval", frame_url: link };
+}
+
+// A comment this bot wrote itself (frame_comment puts the label in front). Never a note to act on; a person's reply to it is.
+export const isOwnComment = (text) => new RegExp(`^\\[${BOT_LABEL}\\]`, "i").test(clean(text));
+
+export async function editBotAsk(deps, a) {
+  const { d, lock, error } = await load(deps, a);
+  if (error) return { ok: false, error };
+  const now = deps.now(), no = (message) => ({ ok: true, asked: false, message });
+  if (d.status !== "tweak") return no(`The card is "${d.status}", not at Tweaks Needed. Nothing was posted.`);
+  if (lockLive(lock, now)) return no("A run is working on this card. Nothing was posted.");
+  if (!time(d.status_at)) return no("SyncView does not say when the card came back. Nothing was posted.");
+  if (now - time(d.status_at) < ASK_WAIT_MS) return no("The card came back less than 5 minutes ago; the note may still be on its way. Look again later. Nothing was posted.");
+  const seen = await deps.asked(d.id);
+  if (seen && time(seen.asked_for) === time(d.status_at)) return { ...no("You already asked about this return. Do not ask again: stop here."), already_asked: true };
+  const notes = await deps.tweakNotes(d.id, (lock && lock.released_at) || iso(0));
+  if (notes.length) return { ...no("There is a note on the card after all. Claim the card and do it. Nothing was posted."), notes: notes.map(noteView) };
+  const card = d.card_id ? await deps.card(d.card_id) : null;
+  const link = frameLink(card && card.asset_url) || frameLink(d.file_url);
+  if (!link) return no("The card has no Frame.io video to comment on. Nothing was posted.");
+  let frame;
+  try { frame = await deps.frameRead(link); } catch (e) { frame = { error: clean(e && e.message) || "no answer" }; }
+  if (!frame || frame.error || frame.comments_error || !Array.isArray(frame.comments)) return no("The Frame.io notes could not be read, so it is not sure there are none. Nothing was posted.");
+  const open = frame.comments.filter((c) => c.done !== true && (!isOwnComment(c.text) || (c.replies || []).some((r) => clean(r.text) && !isOwnComment(r.text))));
+  if (open.length) return no("There is an open Frame.io note after all: read it with review_notes and claim the card. Nothing was posted.");
+  // Taken before posting, so two runs can never both ask.
+  const mark = { asked_for: d.status_at, asked_at: iso(now) };
+  if (!(await deps.takeAsk(d.id, mark, seen))) return { ...no("Another run just asked. Stop here."), already_asked: true };
+  const said = clean(await deps.comment(link, ASK_TEXT));
+  if (/^Posted on Frame\.io/.test(said)) return { ok: true, asked: true, message: "Asked on Frame.io what to change. Leave the card as it is and stop." };
+  // No answer from Frame.io may still have posted it, so the mark stays: rather no question than two.
+  if (/^Frame\.io did not answer/.test(said)) return { ok: false, asked: false, error: said };
+  await deps.takeAsk(d.id, { asked_for: null, asked_at: null }, mark);
+  return { ok: false, asked: false, error: said || "Nothing was posted." };
 }

@@ -122,7 +122,9 @@ async function trialRoute(t) {
     const r = route.request();
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' });
     const shape = Object.assign({ enabled: true }, L.readShape(versions, { client: false, mainLink: versions[0].frame_url, cardStatus: 'Kasper Approval', card: { thumbnail_url: null, caption: null } }));
-    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: true, cards: { rs1: shape } }) });
+    // One client's list, or every client's (clients: 'all', what Kasper's queue asks).
+    const cards = { rs1: shape }, all = (r.postDataJSON() || {}).action === 'list_many';
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(all ? { ok: true, clients: { [SLUG]: { cards } } } : { ok: true, cards }) });
   });
 }
 

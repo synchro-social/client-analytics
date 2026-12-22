@@ -504,7 +504,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         const resp = await _writeUiTrackSave('share', 'client_link_issue', () => ({ client_slug: calClientSlug(clientName) }), () => fetch(CLIENT_REVIEW_LINK_URL, {
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CLIENT_REVIEW_LINK_URL),
-            body: JSON.stringify({ client: clientName })
+            body: JSON.stringify({ client: calClientSlug(clientName) })
         }), { requireOk: true });
         let json = null; try { json = await resp.json(); } catch (e) {}
         if (!resp.ok || !json || !json.ok || !json.token) throw new Error(_syncviewShareLinkErrorMessage(json && json.error, resp.status));
