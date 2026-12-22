@@ -2431,7 +2431,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const drag = calState.view === 'organizer' ? document.getElementById('calStrip')?._calPreview
             : _calDayDrag?.desktop && _calDayDrag;
         const held = drag && drag.owner === calState.client;
-        if ((_calPress.down || held) && body.isConnected) {
+        // A refresh would stop the days of Week half way. It waits until they rest.
+        const gliding = opts?.preserveScroll && calState.view === 'week' && (_calWeekRaf || _calWeekIdle);
+        if ((_calPress.down || held || gliding) && body.isConnected) {
             if (held) drag.after = _calPressFlush;
             const prev = _calPress.pending, o = opts || {};
             _calPress.pending = {
@@ -3105,7 +3107,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
                 _calWeekRaf = requestAnimationFrame(tick);
             } else {
                 _calWeekRaf = 0;
-                if (recentreOnRest) { recentreOnRest = false; recentre(); }
+                if (recentreOnRest) { recentreOnRest = false; recentre(); _calPressFlush(); }
             }
         };
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
@@ -3342,9 +3344,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         let tries = 0;
         let left = null; // where the skeleton was left, once it has been moved
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor) return;
+            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return;
             const cell = document.querySelector('#calBody .cal-month-cell.today');
-            if (!cell) {
+            if (!cell || (left !== null && calState.loading)) {
                 if (calState.loading || ++tries < 240) requestAnimationFrame(step);
                 return;
             }
@@ -3363,8 +3365,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
             if (!calState.loading) return;
             left = window.scrollY;
-            const landed = () => requestAnimationFrame(calState.loading ? landed : step);
-            landed();
+            requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
     }

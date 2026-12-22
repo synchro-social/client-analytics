@@ -281,7 +281,7 @@ async function previewKeys(page, source, label) {
     expect((await strip()).days === 2, 'a sideways wheel always moves the days');
     await t.page.evaluate(() => { calState.posts = calState.posts.filter(p => !/^tall/.test(p.id)); });
     await t.page.locator('.cal-today-btn').click();
-    // A steady wheel never lets the days rest, and they are only drawn again at rest. Then a refresh draws them again half way.
+    // A steady wheel never lets the days rest, and they are only drawn again at rest. A refresh that lands half way waits for that.
     const steady = await t.page.evaluate(async step => {
       const now = () => {
         const left = document.querySelector('.cal-week-viewport').getBoundingClientRect().left, off = c => Math.abs(c.getBoundingClientRect().left - left);
@@ -294,12 +294,16 @@ async function previewKeys(page, source, label) {
         await new Promise(r => setTimeout(r, 150));
         seen.push(now());
       }
-      _calRenderBody();
-      return { seen, refreshed: now() };
+      const place = () => getComputedStyle(document.querySelector('.cal-week-grid')).transform, before = place();
+      calState.posts.find(p => p.id === 'day0').name = 'Renamed meanwhile';
+      _calRenderBody({ preserveScroll: true });
+      return { seen, kept: place() === before };
     }, flick);
     const days = steady.seen.map(([day, cursor, dates]) => day === cursor && dates ? (Date.parse(day) - Date.parse(home)) / 86400000 : day + ' under ' + cursor);
     expect(days[3] > 0 && days.every((d, i) => !i || d >= days[i - 1]), 'the dates above keep up with a steady wheel (' + days.join(', ') + ')');
-    expect(steady.refreshed.join() === steady.seen[3].join(), 'and a refresh meanwhile leaves the days where they are (' + steady.refreshed[0] + ')');
+    const rested = await strip();
+    expect(steady.kept && rested.days === 4 && rested.rest < .01 && /Renamed meanwhile/.test(await t.page.locator('.cal-week-grid [data-preview-post="day0"]').innerText()),
+      'a refresh meanwhile neither moves nor stops them, and shows once they rest (' + rested.days + ')');
     await t.page.locator('.cal-today-btn').click();
     await t.page.evaluate(() => {
       document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 550, bubbles: true, cancelable: true }));
