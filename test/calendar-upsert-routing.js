@@ -29,7 +29,7 @@ function ok(cond, msg) {
    write that this same action's native status push had just made stale out
    from under it. 2026-09-29: 11 -- the archived-card restore (_arxRestore in
    186-archived-restore.js.part) writes the card's live status through the same
-   helper archive uses, with the same minimal body. 2026-12-22: 13 -- _crqPatch
+   helper archive uses, with the same minimal body. Now: 13 -- _crqPatch
    (185-client-review-queue.js.part), a client's words sent again after a closed
    tab or a dropped line: only the fields named, never this page's whole copy. */
 const frontendCalls = (INDEX.match(/_calUpsertFetch\(/g) || []).length;

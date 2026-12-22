@@ -38415,7 +38415,7 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
 - One test only: no page, function, table or live setting changed. Undo: revert the merge.
 
-## 858. [2026-12-22 UTC, branch] What a client answers, types or suggests is never lost
+## 862. [2026-12-22 UTC, branch] What a client answers, types or suggests is never lost
 
 - Owner, 21 Dec 2026: the client's Review tab, Sheet and Month have to answer as fast as they can, and nothing a client does may ever be lost. Tried on the test client's link in a real browser: no internet, a busy server, a lost answer, a refresh or a closed tab in the same second as the press, two open tabs, and the team saving the same card at the same moment.
 - **Review tab.** An approval or a change that was half sent when the tab closed now goes out as the page closes (`keepalive`), with the same request ids, so a repeat counts once. What is left goes at the next visit, for up to 7 days (it was 30 minutes). A rewritten caption, its note and its approval are one save instead of three. Comments and further changes sent in a hurry are kept too. An approval is stored in about 1.5 s instead of 2.5 s: the check of who may write and the lookup of the work item run while the client is still looking.
