@@ -22,7 +22,9 @@
  *  14. A browser that stores nothing: leaving with an answer or a scrap on its way asks first.
  *  15. A card with a part that has no work item: his words for that part, and the scrap note, are saved with the card.
  *      The box names the part he picked.
- *  16. The wide page has every part's buttons on screen: two parts approved one right after the other both count, a double
+ *  16. Alfred's step (switch trial_alfred_review): his board lists the versions that wait on him and answers in his name,
+ *      Kasper reads "With the team: Alfred looks at", the SMM's Approve goes to Alfred or past him. Off: as before.
+ *  17. The wide page has every part's buttons on screen: two parts approved one right after the other both count, a double
  *      click counts once, and Approve all is there only on a version whose parts are all its own.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -65,10 +67,10 @@ const T0 = '2026-12-20T10:00:00.000Z';
     const T = { rows, sw: Object.assign({ letter: 'A', closed: false, on: true }, sw), calls: [], done: new Map(), delay: 0, lose: 0, drop: 0, moved: null };
     const card = () => t.state.cards.find(c => c.id === 'rs1');
     const at = () => ({ card: { thumbnail_url: card().thumbnail_url, caption: card().caption, cta: '' }, cardLetter: T.sw.letter, mainLink: T.rows.find(v => v.letter === T.sw.letter).frame_url });
-    const seen = () => V.skipClientStep(T.rows, T.sw.letter);
+    const seen = () => { const rows = V.skipClientStep(T.rows, T.sw.letter); return T.sw.alfred ? rows : V.skipAlfredStep(rows); };
     T.shape = () => {
       const o = at(), base = L.readShape(seen(), { client: false, mainLink: o.mainLink, cardStatus: null, card: o.card });
-      return T.sw.on ? Object.assign({ enabled: true, winner_letter: null }, V.readShapeV2(base, seen(), Object.assign({ client: false }, o)), { trial_only: false, trial_closed: T.sw.closed, scheduled: false }) : { enabled: false };
+      return T.sw.on ? Object.assign({ enabled: true, winner_letter: null }, V.readShapeV2(base, seen(), Object.assign({ client: false }, o)), { trial_only: false, trial_closed: T.sw.closed, scheduled: false }, T.sw.alfred ? { alfred: true } : {}) : { enabled: false };
     };
     T.words = l => { const v = seen().find(x => x.letter === l); return v.status === 'dropped' ? 'dropped' : PARTS.map(p => V.ownPartWord(v, p)).join(', '); };
     T.of = action => T.calls.filter(b => b.action === action);
@@ -76,8 +78,8 @@ const T0 = '2026-12-20T10:00:00.000Z';
       if (b.request_id && T.done.has(b.request_id)) return { already: true };
       const now = new Date().toISOString();
       let r = { patches: [] };
-      if (b.action === 'answer') r = V.answerPatchesV2(seen(), Object.assign({ stage: b.stage, kind: b.kind, letter: b.letter, part: b.part || null, note: b.note, expected: b.expected }, at()), now);
-      else if (b.action === 'version_status_set') { r = V.statusPatchV2(seen(), Object.assign({ letter: b.letter, status: b.status, part: b.part }, at()), now); if (r.patch) r.patches = [{ letter: b.letter, patch: r.patch }]; }
+      if (b.action === 'answer') r = V.answerPatchesV2(seen(), Object.assign({ stage: b.stage, kind: b.kind, letter: b.letter, part: b.part || null, note: b.note, expected: b.expected, alfred: !!T.sw.alfred, skipAlfred: b.skip_alfred === true }, at()), now);
+      else if (b.action === 'version_status_set') { r = V.statusPatchV2(seen(), Object.assign({ letter: b.letter, status: b.status, part: b.part, alfred: !!T.sw.alfred }, at()), now); if (r.patch) r.patches = [{ letter: b.letter, patch: r.patch }]; }
       else if (b.action === 'version_drop') r = { patches: [{ letter: b.letter, patch: { status: 'dropped' } }] };
       else if (b.action === 'card_scrap') { T.sw.on = false; Object.assign(card(), { video_status: 'N/A', graphic_status: 'N/A', caption_status: 'N/A', status: 'N/A', updated_at: now }); r.scrapped = true; }
       else return { error: 'unknown_action' };
@@ -138,10 +140,11 @@ const T0 = '2026-12-20T10:00:00.000Z';
     const t = await open(browser, origin, Object.assign({ stage: o.smm ? 'smm' : 'kasper', flags: 'on', flagValues, staff: STAFF, layout2: true, linkedParts: true, mergeComments: true, nativeReceipts: true }, o.width ? { width: o.width, height: 844 } : {}));
     t.state.cards.forEach(c => { if (o.alone && c.id !== 'rs1') ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = 'Approved'; }); });
     (o.unlinked || []).forEach(k => { t.state.cards.find(c => c.id === 'rs1')[k + '_deliverable_id'] = ''; });
+    if (o.status) { const c = t.state.cards.find(x => x.id === 'rs1'); ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = o.status; }); }
     t.T = trials(t, rows, o.sw);
     await t.ctx.route('**/functions/v1/trial-reels', t.T.route);
     t.go = async () => {
-      await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+      await t.page.goto(origin + '/index.html' + (o.board ? '?board=' + o.board : ''), { waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
       if (!o.smm) return t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
       await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
@@ -149,7 +152,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await t.page.evaluate(() => onCalViewChange('smmreview'));
     };
     await t.go();
-    await until(t.page, s => (o.sw ? s.buttons.some(b => /^Approve/.test(b)) : !!s.on), 20000);
+    await until(t.page, s => (o.sw && !o.sw.alfred ? s.buttons.some(b => /^Approve/.test(b)) : !!s.on), 20000);
     await sleep(900);
     return t;
   }
@@ -445,7 +448,70 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(T.of('card_scrap').length === 1 && [c.video_status, c.graphic_status, c.caption_status].every(x => x === 'N/A') && !said && !s.on, 'and no window says it was not saved');
       await done(t, 'scrap, ' + how);
     }
+
     /* ---- 16 ---- */
+    const toAlfred = l => { const p = () => Object.assign(at('smm'), { alfred_wait: true }); return version(l, p(), p(), p()); };
+    const fresh = l => version(l, V.emptyPart(), V.emptyPart(), V.emptyPart());
+    const listed = page => inStage(page, r => [...r.querySelectorAll('[data-id]')].map(b => b.dataset.id).filter((x, i, a) => a.indexOf(x) === i));
+    const inList = page => page.evaluate(() => _kasperState.items.map(x => x.post.id).join());
+    const ALFRED = { sw: { alfred: true }, board: 'alfred', status: 'Tweaks Needed' };
+    for (const width of [1440, 390]) {
+      const t = await kasper([fresh('A'), toAlfred('B'), waiting('C')], Object.assign({}, ALFRED, width === 390 ? { width } : {})), { page, T } = t;
+      const s = await look(page);
+      ok(s.on === 'B' && String(await listed(page)) === 'rs1', width + ": Alfred's board lists the card for the version that waits on him, and opens on it (" + s.on + ', ' + await listed(page) + ')');
+      ok(!s.buttons.some(b => /^Drop/.test(b)) && !await inStage(page, r => !!r.querySelector('[data-trk-drop], [data-tdrop]')), width + ': and offers him no Drop');
+      await press(page, '[data-trk-ok], [data-ok]');
+      const told = await until(page, x => /Undo/.test(x.toast), 4000);
+      for (let i = 0; i < 40 && await inList(page); i++) await sleep(100);
+      const b = T.of('answer')[0] || {};
+      ok(b.stage === 'alfred' && b.kind === 'approve' && b.letter === 'B' && T.words('B') === 'Kasper Approval, Kasper Approval, Kasper Approval', width + ': his approve is his and goes to Kasper (' + b.stage + ', ' + T.words('B') + ')');
+      ok(await inList(page) === '', width + ': the card leaves his list, though another version waits on Kasper');
+      if (/Undo/.test(told.toast)) {
+        await toast(page, /Undo/);
+        const back = await until(page, x => x.on === 'B' && x.kept === 0 && x.buttons.some(b => /^Approve/.test(b)), 8000);
+        for (let i = 0; i < 30 && !await inList(page); i++) await sleep(100);   // its exit is over first
+        ok(!back.late && await inList(page) === 'rs1' && T.words('B') === 'Alfred Review, Alfred Review, Alfred Review', width + ': Undo brings it back to him (' + T.words('B') + ')');
+      } else ok(false, width + ': the approve offers an Undo');
+      await done(t, width + ", Alfred's board, approve");
+    }
+    {
+      const t = await kasper([fresh('A'), toAlfred('B')], ALFRED), { page, T } = t;
+      await press(page, '[data-trk-chg], [data-chg]'); await sleep(350);
+      await press(page, '[data-trv-part="caption"]'); await sleep(200);
+      await press(page, '#ta'); await page.keyboard.type('Shorter words please'); await press(page, '#sendBtn');
+      await until(page, x => x.kept === 0 && T.of('answer').length > 0, 15000); await sleep(600);
+      const b = T.of('answer')[0] || {}, said = JSON.parse(t.state.cards.find(x => x.id === 'rs1').caption_tweaks || '[]').filter(n => /Shorter words/.test(n.body));
+      ok(b.stage === 'alfred' && b.kind === 'change' && b.part === 'caption' && T.words('B') === 'Alfred Review, Alfred Review, Tweaks Needed', 'his change is his, on the part he picked (' + T.words('B') + ')');
+      ok(said.length === 1 && said[0].author === 'Alfred', 'his words are on the card once, under his name');
+      ok((await look(page)).on === 'B', 'the card stays while the rest of the version waits on him');
+      await done(t, "Alfred's board, change");
+    }
+    {
+      const rows = [waiting('A'), toAlfred('B')], t = await kasper(rows, { sw: { alfred: true } }), { page } = t;
+      ok((await look(page)).on === 'A', "Kasper's page opens on the version that waits on him");
+      await press(page, '[data-trv-go="B"], [data-trk-go="B"]'); await sleep(500);
+      const s = await look(page), say = await inStage(page, r => r.textContent.replace(/\s+/g, ' '));
+      ok(s.on === 'B' && /With the team: Alfred looks at Version B/.test(say) && !s.buttons.some(b => /^Approve/.test(b)), 'and one that waits on Alfred has no Approve and says so (' + s.buttons.filter(b => /^Approve/.test(b)) + ')');
+      await done(t, "Kasper's page, one version at Alfred");
+    }
+    for (const past of [false, true]) {
+      const t = await kasper([fresh('A'), fresh('B')], { sw: { alfred: true }, smm: true }), { page, T } = t;
+      ok((await look(page)).buttons.some(b => /^Approve to Alfred/.test(b)), "the SMM's button says Approve to Alfred");
+      if (past) { await press(page, '[data-menu="video"]'); await sleep(250); await press(page, /^Send to Kasper anyway$/); }
+      else await press(page, '[data-ok="video"]');
+      for (let i = 0; i < 60 && !T.of('answer').length; i++) await sleep(100);
+      await until(page, x => x.kept === 0, 6000);
+      const b = T.of('answer')[0] || {}, want = past ? 'Kasper Approval' : 'Alfred Review';
+      ok(b.stage === 'smm' && (b.skip_alfred === true) === past && T.words('A') === [want, want, want].join(', '), (past ? 'Send to Kasper anyway' : 'the approve') + ' sends it to ' + want + ' (' + T.words('A') + ')');
+      ok((await look(page)).on === 'B', 'and Version B is next');
+      await done(t, 'the SMM, Alfred on' + (past ? ', past him' : ''));
+    }
+    {
+      const t = await kasper([fresh('A'), fresh('B')], { smm: true }), { page } = t, s = await look(page);
+      ok(s.buttons.some(b => /^Approve to Kasper/.test(b)) && !await inStage(page, r => !!r.querySelector('[data-menu="video"]')), 'with the step off the button says Approve to Kasper, with no other way beside it');
+      await done(t, 'the SMM, Alfred off');
+    }
+    /* ---- 17 ---- */
     {
       const t = await kasper([waiting('A'), waiting('B')], { width: 1440 }), { page, T } = t;
       T.delay = 600;
