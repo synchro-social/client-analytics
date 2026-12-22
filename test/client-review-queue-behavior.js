@@ -98,13 +98,14 @@ function sandbox(opts) {
         fetch: async () => {
             log.fetches++;
             if (o.fetchFails) throw new TypeError('Failed to fetch');
+            if (o.duringRead) await o.duringRead();
             return { ok: true, json: async () => (o.serverRow ? [o.serverRow] : []) };
         },
         _calMintCommentId: () => 'm' + (++log.mints),
         setTimeout: () => 0, clearTimeout: () => {},
     };
     const names = Object.keys(env);
-    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
+    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
         (...names.map(n => env[n]));
     return { api, env, log, post, o };
 }
@@ -363,6 +364,10 @@ const DAY = 24 * 60 * 60 * 1000;
         const cap = sandbox();
         cap.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         cap.api._crqLeave(); await settle();
+        t(!cap.log.patches.length && cap.api._crqMine().length === 1,
+            'closing before the caption was read against the team\'s: the approval stays for the next visit, nothing goes unchecked');
+        cap.api._calCrqChecked('p1', true);   // 170 has read it
+        cap.api._crqLeave(); await settle();
         t(JSON.stringify(cap.log.patches) === JSON.stringify([{ id: 'p1', caption_status: 'Approved', status: 'overall', client_caption_approved_at: 'x' }]) && !cap.log.statuses.length,
             'closing on an approval of a caption: one small card save with its sign-off time');
         const req = sandbox({ post: linked });
@@ -380,6 +385,54 @@ const DAY = 24 * 60 * 60 * 1000;
         wait.api._calCrqFailed('p1', 'video', 'Failed to fetch');
         wait.api._crqLeave(); await settle();
         t(!wait.log.comments.length && !wait.log.patches.length, 'closing on an answer that is only held: nothing goes out unchecked');
+        // 3f2. Leaving while a held answer is being read again: the team may have moved the part on.
+        for (const [kind, data] of [['approve', { edits: { video_status: 'Approved', client_video_approved_at: 'x' }, serverStatus: { video: 'Client Approval' } }],
+            ['request', { body: 'cut the start', actionId: 'v1' }]]) {
+            const mid = sandbox({ post: linked, serverRow: { video_status: 'Kasper Approval' }, duringRead: () => { mid.api._crqLeave(); } });
+            mid.api._calCrqBegin(kind, 'p1', 'video', data);
+            mid.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+            await mid.api._calCrqResend(); await settle();
+            t(mid.log.fetches === 1 && !mid.log.statuses.length, 'leaving while a held ' + kind + ' is being checked: its status is not sent over the team\'s');
+        }
+        const passed = sandbox({ post: linked, serverRow: { video_status: 'Client Approval' } });
+        passed.api._calCrqBegin('approve', 'p1', 'video', { edits: { video_status: 'Approved', client_video_approved_at: 'x' }, serverStatus: { video: 'Client Approval' } });
+        passed.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+        await passed.api._calCrqResend();
+        t(passed.log.flushes === 1 && !passed.api._crqRun.checking.size, 'a held answer that passed its check goes, and is no longer marked as being checked');
+    }
+    // 3f3. What an answer was given to decides whether it may still land.
+    {
+        const DATA = { edits: { video_status: 'Approved', client_video_approved_at: '2026-12-02T10:00:00.000Z' }, serverStatus: { video: 'Client Approval' } };
+        const post = { video_status: 'Client Approval', asset_url: 'https://f.io/one' };
+        const aged = async (minutes, seen) => {
+            const a = sandbox({ post, serverRow: { video_status: 'Client Approval', asset_url: 'https://f.io/one' } });
+            a.api._calCrqBegin('approve', 'p1', 'video', DATA);
+            a.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+            const all = JSON.parse(a.env.localStorage.getItem('sv-client-review-queue-v1')), e = all[Object.keys(all)[0]];
+            e.at = Date.now() - minutes * 60000;
+            if (!seen) delete e.seen;
+            a.env.localStorage.setItem('sv-client-review-queue-v1', JSON.stringify(all));
+            await a.api._calCrqResend();
+            return a.log.flushes;
+        };
+        t(await aged(29, false) === 1 && await aged(31, false) === 0, 'an answer kept by the page before this one, which does not say what was seen, is held 30 minutes as it was then');
+        t(await aged(31, true) === 1, 'one that says what was seen is held for a week');
+        const other = sandbox({ post, serverRow: { video_status: 'Approved', asset_url: 'https://f.io/two' } });
+        other.api._calCrqBegin('approve', 'p1', 'video', DATA);
+        other.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+        await other.api._calCrqResend();
+        t(!other.log.patches.length && !other.api._crqMine().length, 'a newer video somebody else approved does not get the client\'s sign-off time');
+        const round = sandbox({ post, serverRow: { video_status: 'Client Approval', asset_url: 'https://f.io/two' } });
+        round.api._calCrqBegin('request', 'p1', 'video', { body: 'cut the start', actionId: 'v1' });
+        round.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+        await round.api._calCrqResend(); await settle();
+        t(!round.log.tweaks && round.log.comments.length === 1, 'a request about the video before this one arrives as a note, the new round keeps its status');
+        const two = sandbox({ serverRow: { caption_status: 'Client Approval' }, draft: { text: 'mine', meta: { conflict: true } } });
+        two.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        two.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await two.api._calCrqResend();
+        t(!two.api._crqMine().length && two.post.caption_status === 'Client Approval' && /pick a version on the Sheet/.test(two.log.notes.join()),
+            'an approval of a caption with two versions waiting is not shown as approved: the client is told to pick one');
     }
     // 3g. A caption rewritten on the review page: the new words, the note about them and the approval are one answer.
     {
@@ -435,6 +488,9 @@ const DAY = 24 * 60 * 60 * 1000;
         t(late.post.caption === OLD && late.log.toTeam.join() === NEW && !late.env._calReviewState.errors['p1|caption'], 'rewritten caption: refused after a wait, the words go to the team as a note');
 
         const close = press();
+        close.api._crqLeave(); await settle();
+        t(!close.log.patches.length, 'rewritten caption: closing before it was read against the team\'s sends nothing, it waits for the next visit');
+        close.api._calCrqChecked('p1', true);
         close.api._crqLeave(); await settle();
         t(close.log.patches.length === 1 && whole(close.log.patches[0]) && close.log.patches[0].client_caption_approved_at === 'x', 'rewritten caption: closing the page sends all of it in one save');
 

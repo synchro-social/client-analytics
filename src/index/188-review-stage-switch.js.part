@@ -422,7 +422,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
        member the switch names, Alfred Review is on every status menu, and the SMM's approve sends a part to Alfred Review
        before Kasper. Off for everyone else (the menus do not offer it, approve goes straight to Kasper as before). A card
        already at Alfred Review shows its colour and name for everyone. Never the client link. Off until the read is in. */
-    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMakeHtml):
+    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMainMenu):
        on an approved video card, for a staff member the switch names. Missing or unreadable: nobody. */
     function svTrialRequestOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.trq); }
     /* Leads: the Clients tile and tab and the Deal block (switch leads_clients_v1). Missing or unreadable: Leads as before. */

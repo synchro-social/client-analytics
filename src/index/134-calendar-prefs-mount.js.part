@@ -787,7 +787,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     }
     document.addEventListener('visibilitychange', () => {
         const hidden = document.visibilityState === 'hidden';
-        _calPageGoingAway(hidden);
+        if (!hidden) _calPageGoingAway(false);
         if (hidden) _calFlushAllPending();
     });
     window.addEventListener('pagehide', _calFlushScroll);

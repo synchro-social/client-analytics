@@ -1,15 +1,16 @@
 'use strict';
 /*
- * The Make trial reels button (Sidney, 2026-12-03; switch trial_request_button). IN A REAL BROWSER, fully offline, on
- * the shared fixture (a fictional client and card). The trial-request function is answered here.
- * At 1440 and 390:
- *   B1. the Video not Approved: no button; the switch off: no button.
- *   B2. Approved and the switch on: the "Trial reels" button right of Notes; the card is no taller than without it.
- *   B3. pressing it opens one row, 2 to 6 (3 picked), no note box; picking 4 and Make sends ONE create with versions 4
- *       and the card's id, and the row closes (the card is back to its height); the chip reads Queued.
- *   B4. the status the function answers is drawn: Making, Ready (a link to the Frame folder), Failed (the error and
- *       "Tell Sidney." with a Try again button that asks again with the same versions), cancelled = the button again.
- *   - no sideways scroll, no page errors. TRIAL_REQUEST_SHOTS=<dir> saves a picture of each state.
+ * MAKE TRIAL REELS (Sidney, 2026-12-03; switch trial_request_button), a line of the Video row's one trial dropdown since
+ * 21 Dec. IN A REAL BROWSER, fully offline, on the shared fixture (a fictional client and card). The trial-request
+ * function is answered here. At 1440 and 390:
+ *   B1. the Video not Approved: the line is grey and says why; the switch off: no line.
+ *   B2. Approved and the switch on: pressing it asks "How many?", 2 to 6, in its own place; no note box.
+ *   B3. pressing 4 sends ONE create with versions 4 and the card's id, and closes the dropdown; the row says Queued.
+ *   B4. the status the function answers is one word beside the arrow: Making, Ready (the dropdown opens the Frame folder),
+ *       Failed (the dropdown has the error, "Tell Sidney." and Try again, which asks again with the same versions), and
+ *       no word once cancelled.
+ *   - none of it makes the card taller; no sideways scroll, no page errors. TRIAL_REQUEST_SHOTS=<dir> saves a picture of
+ *     each state.
  */
 const L = require('./helpers/trialcheck-lib');
 const SHOTS = process.env.TRIAL_REQUEST_SHOTS || '';
@@ -41,19 +42,22 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const look = (page) => page.evaluate(() => {
     const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop();
     if (!c) return null;
-    const t = c.querySelector('.trm');
-    const foot = c.querySelector('.cal-card-foot');
-    return { h: c.getBoundingClientRect().height, footH: foot ? foot.getBoundingClientRect().height : 0, text: t ? t.innerText.replace(/\s+/g, ' ').trim() : '', btn: !!(t && t.querySelector('.trm-btn')),
-      inFoot: !!(t && foot && foot.contains(t)), pick: !!(t && t.querySelector('.trm-pick')), note: !!(t && t.querySelector('input,textarea')),
-      link: t && t.querySelector('a.trm-done') ? t.querySelector('a.trm-done').href : '', retry: !!(t && /retry/i.test(t.innerText)),
-      wide: document.documentElement.scrollWidth > window.innerWidth + 1,
-      fits: !t || [...t.querySelectorAll('button,a')].every((b) => { const r = b.getBoundingClientRect(), cr = c.getBoundingClientRect(); return r.left >= cr.left - 1 && r.right <= cr.right + 1; }) };
+    const row = c.querySelector('.cal-link-post'), word = row.querySelector('.trl-word'), m = document.querySelector('.trl-dd'), box = row.getBoundingClientRect();
+    return { h: Math.round(c.getBoundingClientRect().height), word: word ? word.innerText.trim() : '',
+      fits: [...row.querySelectorAll('button, a')].filter((b) => b.getClientRects().length).every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left - 1 && r.right <= box.right + 1; }),
+      lines: m ? [...m.querySelectorAll('.trl-dd-i')].map((i) => i.querySelector('.trl-dd-t').textContent + (i.disabled ? ' (off)' : '')).join('|') : '',
+      says: m ? [...m.querySelectorAll('.trl-dd-note')].map((n) => n.textContent).join(' | ') : '', make: m && m.querySelector('.trl-dd-make') ? m.querySelector('.trl-dd-make').innerText.replace(/\s+/g, ' ').trim() : '',
+      nums: m ? [...m.querySelectorAll('.trl-dd-n')].map((n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.width >= (window.innerWidth < 768 ? 44 : 20); }).join() : '',
+      note: !!(m && m.querySelector('input, textarea')), link: m && m.querySelector('a.trl-dd-i') ? m.querySelector('a.trl-dd-i').href : '',
+      wide: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
+  const menu = async (page) => { await page.locator('.cal-card[data-pid="p_t1"] .trl-menu-btn >> visible=true').last().click(); await L.sleep(400); return look(page); };
+  const press = (page, sel, text) => page.locator('.trl-dd ' + sel, { hasText: new RegExp('^' + text + '$') }).click();
   const shot = async (page, name) => {
     if (!SHOTS) return;
     let el = null; for (const t of await page.$$('.cal-card[data-pid="p_t1"]')) { if (await t.isVisible()) el = t; }
     const w = page.viewportSize().width;
-    if (w < 600) { await page.evaluate(() => { const b = [...document.querySelectorAll('.trm')].pop() || [...document.querySelectorAll('.cal-card-foot')].pop(); if (b) b.scrollIntoView({ block: 'center' }); }); await L.sleep(300); el = null; }
+    if (w < 600 || await page.$('.trl-dd')) el = null;
     await (el || page).screenshot({ path: SHOTS + '/' + name + '-' + w + '.png' });
   };
 
@@ -63,65 +67,56 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     // B1
     set('For SMM Approval');
     let page = await openCard(w, h);
-    let v = await look(page);
-    const base = v.footH;
-    ok(v && !v.text, tag + ' B1: not approved, no button');
+    let v = await menu(page);
+    const h0 = v.h;
+    ok(v.lines === 'Make trial reels (off)|Turn on trial reels' && v.says === 'Once the video is Approved.' && !v.word, tag + ' B1: not approved, the line is grey and says why (' + v.lines + '; ' + v.says + ')');
     await page.close();
     set('Approved');
     E.flags.trial_request_button = { enabled: false };
-    page = await openCard(w, h); v = await look(page);
-    ok(v && !v.text, tag + ' B1: switch off, no button');
+    page = await openCard(w, h); v = await menu(page);
+    ok(v.lines === 'Turn on trial reels', tag + ' B1: switch off, no line (' + v.lines + ')');
     await page.close();
     E.flags.trial_request_button = { all: true };
     // B2
-    page = await openCard(w, h); v = await look(page);
-    // 7 Dec 2026 (one Trial menu): the request is an item of the Trial menu, not a button by Notes.
-    await page.click('.cal-card[data-pid="p_t1"] .trl-menu-btn >> visible=true'); await L.sleep(400);
-    const mk = await page.evaluate(() => [...document.querySelectorAll('.trl-mm .cal-fld-status-item')].some((b) => /Make trial reels from this video/.test(b.textContent)));
-    ok(mk, tag + ' B2: the Trial menu offers Make trial reels from this video');
-    ok(Math.abs(v.footH - base) <= 1, tag + ' B2: the Notes row is no taller (' + base + ' -> ' + v.footH + ')');
-    await shot(page, 'b2-button');
-    const h0 = v.h;
-    // B3
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.trl-mm .cal-fld-status-item')].find((x) => /Make trial reels/.test(x.textContent)); b && b.click(); });
+    page = await openCard(w, h); v = await menu(page);
+    ok(v.lines === 'Make trial reels|Turn on trial reels' && !v.says, tag + ' B2: the trial dropdown offers Make trial reels (' + v.lines + ')');
+    await shot(page, 'b2-line');
+    await press(page, '.trl-dd-i', 'Make trial reels');
     await L.sleep(300); v = await look(page);
-    ok(v.pick && !v.note, tag + ' B3: the picker opens, no note box');
-    ok(v.fits, tag + ' B3: every button of the picker is inside the card');
-    ok(/How many versions\? 2 3 4 5 6 Make/.test(v.text), tag + ' B3: 2 to 6 and Make (' + v.text + ')');
-    await page.click('.cal-card[data-pid="p_t1"] .trm-segb:text-is("4") >> visible=true');
-    await L.sleep(200);
-    await shot(page, 'b3-picker');
-    await page.click('.cal-card[data-pid="p_t1"] .trm-go >> visible=true');
+    ok(v.make === 'How many? 2 3 4 5 6' && !v.note, tag + ' B2: it asks how many in its own place, 2 to 6, no note box (' + v.make + ')');
+    ok(v.nums === 'true,true,true,true,true', tag + ' B2: all five numbers are on the screen, wide enough to press (' + v.nums + ')');
+    await shot(page, 'b2-how-many');
+    // B3
+    await press(page, '.trl-dd-n', '4');
     await L.sleep(700); v = await look(page);
     ok(Q.creates.length === 1 && Q.creates[0].versions === 4 && Q.creates[0].post_id === 'p_t1' && Q.creates[0].client === 'fixtureclient' && !('note' in Q.creates[0]), tag + ' B3: one create, 4 versions, this card (' + JSON.stringify(Q.creates) + ')');
-    ok(!v.pick && /Queued/.test(v.text), tag + ' B3: the row closes, the chip reads Queued (' + v.text + ')');
-    ok(Math.abs(v.h - h0) <= 1, tag + ' B3: the card is back to its height (' + h0 + ' -> ' + v.h + ')');
+    ok(!v.lines && v.word === 'Queued' && v.fits, tag + ' B3: the dropdown closes, the row says Queued (' + v.word + ')');
+    ok(v.h === h0, tag + ' B3: the card is no taller (' + h0 + ' -> ' + v.h + ')');
     await shot(page, 'b3-queued');
     await page.close();
     // B4
-    for (const [st, row, want] of [
-      ['working', { status: 'working', versions: 4 }, /Making/],
-      ['done', { status: 'done', versions: 4, result_link: 'https://f.io/fixture-trials' }, /Ready/],
-      ['failed', { status: 'failed', versions: 4, error: 'The approved video could not be downloaded.' }, /Failed.*could not be downloaded.*Tell Sidney\. Try again/],
-      ['cancelled', null, /^$/],   // 7 Dec 2026: with no request the card shows nothing (the Trial menu has the item)
+    for (const [st, row, word, says] of [
+      ['working', { status: 'working', versions: 4 }, 'Making', /^Making 4 versions\./],
+      ['done', { status: 'done', versions: 4, result_link: 'https://f.io/fixture-trials' }, 'Ready', /^$/],
+      ['failed', { status: 'failed', versions: 4, error: 'The approved video could not be downloaded.' }, 'Failed', /could not be downloaded\. Tell Sidney\./],
+      ['cancelled', null, '', /^$/],
     ]) {
       Q.status.p_t1 = row;
       page = await openCard(w, h); v = await look(page);
-      ok(want.test(v.text), tag + ' B4: ' + st + ' (' + v.text + ')');
-      if (st === 'done') ok(v.link === 'https://f.io/fixture-trials', tag + ' B4: Ready opens the Frame folder');
-      if (st === 'failed') {
-        const hF = v.h;
-        ok(v.fits, tag + ' B4: Try again is inside the card');
-        await shot(page, 'b4-failed-try-again');
-        Q.creates.length = 0;
-        await page.click('.cal-card[data-pid="p_t1"] .trm-retry >> visible=true');
-        await L.sleep(700); const r2 = await look(page);
-        ok(Q.creates.length === 1 && Q.creates[0].versions === 4 && Q.creates[0].post_id === 'p_t1', tag + ' B4: Try again asks again, same card, same 4 versions (' + JSON.stringify(Q.creates) + ')');
-        ok(/Queued/.test(r2.text) && !/Failed/.test(r2.text), tag + ' B4: the chip reads Queued (' + r2.text + ')');
-        ok(r2.h <= hF + 1, tag + ' B4: the card is no taller after Try again (' + hF + ' -> ' + r2.h + ')');
-      }
+      ok(v.word === word && v.fits && v.h === h0, tag + ' B4: ' + st + ' reads ' + (word || 'nothing') + ' in the row, the card is no taller (' + v.word + ', ' + v.h + ')');
       ok(!v.wide, tag + ' B4: no sideways scroll (' + st + ')');
       await shot(page, 'b4-' + st);
+      v = await menu(page);
+      ok(says.test(v.says) && /Make trial reels/.test(v.lines) === !row, tag + ' B4: ' + st + ', its dropdown says how it goes (' + v.says + '; ' + v.lines + ')');
+      if (st === 'done') ok(v.link === 'https://f.io/fixture-trials' && /^Open the reels in Frame\|/.test(v.lines), tag + ' B4: Ready opens the Frame folder');
+      if (st === 'failed') {
+        await shot(page, 'b4-failed-try-again');
+        Q.creates.length = 0;
+        await press(page, '.trl-dd-i', 'Try again');
+        await L.sleep(700); v = await look(page);
+        ok(Q.creates.length === 1 && Q.creates[0].versions === 4 && Q.creates[0].post_id === 'p_t1', tag + ' B4: Try again asks again, same card, same 4 versions (' + JSON.stringify(Q.creates) + ')');
+        ok(v.word === 'Queued', tag + ' B4: the row then says Queued (' + v.word + ')');
+      }
       await page.close();
     }
   }

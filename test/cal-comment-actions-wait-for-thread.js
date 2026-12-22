@@ -16,7 +16,7 @@ const extract = name => extractFunction(INDEX, name);
 const canonicalRoot = { id: 'c1', canonical: true, can_edit: true, can_resolve: true, can_delete: true, done: false };
 const buttons = html => html.match(/<button[^>]*>/g) || [];
 for (const p of ['_cal', '_sxr']) {
-  const ctx = { _jsAttrArg: v => JSON.stringify(String(v)), _sxrJsArg: v => JSON.stringify(String(v)) };
+  const ctx = { _jsAttrArg: v => JSON.stringify(String(v)), _sxrJsArg: v => JSON.stringify(String(v)), svReactBtnsHtml: () => '' };
   for (const n of ['CommentRole', 'MsgIsTweak', 'CanDeleteComment', 'CanResolveComment']) ctx[p + n] = () => n === 'CommentRole' ? 'smm' : true;
   vm.createContext(ctx);
   vm.runInContext(extract(p + 'CommentActionsHtml'), ctx);
