@@ -333,7 +333,14 @@ async function previewKeys(page, source, label) {
     await client.page.getByRole('button', { name: 'Previous month', exact: true }).click();
     expect(await picture.evaluate((img, old) => img === old && !img.closest('[data-cal-move]'), loaded),
       'the client keeps the read-only picture when paging through months');
-    await previewKeys(client.page, client.page.locator('.cal-notyet-list .cal-month-pill').first(), 'client');
+    // A client's post opens in their own Review page, in a window (month-client-review-browser has the rest of it).
+    const post = client.page.locator('.cal-notyet-list .cal-month-pill').first();
+    await post.locator('.cal-month-pill-name').click();
+    await client.page.locator('#svReviewStage #oneBar .cal-preview-close').waitFor({ state: 'visible' });
+    await client.page.waitForFunction(() => document.getElementById('svReviewStage').shadowRoot.activeElement?.classList.contains('cal-preview-close'));
+    await client.page.keyboard.press('Escape');
+    await client.page.waitForFunction(() => !calState.previewId);
+    expect(await post.evaluate(el => el === document.activeElement), 'client Escape returns to the same post');
     await client.page.locator('#rsTabs [data-tab="organizer"]').click();
     await content(client.page, 'Scheduled');
     await jumpAndFilter(client.page, 'client', 'ru1');

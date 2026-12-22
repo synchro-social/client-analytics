@@ -2366,6 +2366,14 @@
       "ci": "representative"
     },
     {
+      "file": "month-client-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. On a client link a post pressed in Month or Week opens the client's own Review page for just that post: approve, ask for a change, a new caption and Scrap save as in the Review tab, a part still in production shows nothing of it, Escape closes the top layer first, unsent words stay with their post, and at 390 nothing is cut off or covered.",
+      "reproduce": "node test/month-client-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "polish-kasper-empty-board-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

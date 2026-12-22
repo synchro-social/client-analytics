@@ -76,6 +76,9 @@ async function visit(browser, origin, opt, view) {
   }
   await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
   t.page.setDefaultTimeout(8000);
+  // A client gets this window only on a post they are writing themselves; any other opens in their Review page
+  // (month-client-review-browser).
+  if (opt.stage === 'client' && !opt.review) await t.page.evaluate(() => calState.posts.forEach(p => _calClientOwnNew.add(p.id)));
   await go(t, view);
   return t;
 }
@@ -319,13 +322,13 @@ async function edit(t, box) {
       expect(missing && now.caption.length === length + 1 && now.name && now.asset_url && !await a.page.locator('.sv-toast').count(), 'the calendar left and opened again during a save, ' + copy + ': the words are saved once the list is read, and nothing says the post is gone');
       await a.ctx.unroute(THE_POST); await a.ctx.unroute(THE_LIST);
     }
-    const c = await visit(browser, origin, { stage: 'client', collab: false }, 'month');
+    const c = await visit(browser, origin, { stage: 'client', collab: false, review: true }, 'month');
     await c.page.locator('#calBody [data-preview-post="w_done"] .cal-month-pill-name').click();
-    const day = await c.page.locator(WINDOW + ' .cal-preview-day').textContent();
+    const shown = c.page.locator('#svReviewStage #oneBar .cal-preview-day'), day = await shown.textContent();
     await elsewhere(c, 'w_done', { scheduled_date: near(60) });
-    expect(await c.page.locator(inWindow('w_done')).count() === 1 && await c.page.locator(WINDOW + ' .cal-preview-day').textContent() !== day, 'moved to another month by the team: the client still has it open, with its new day');
+    expect(await c.page.evaluate(() => calState.previewId) === 'w_done' && await shown.textContent() !== day, 'moved to another month by the team: the client still has it open, with its new day');
     await elsewhere(c, 'w_done', { video_status: 'Tweaks Needed' });
-    expect(!await c.page.locator(WINDOW).count(), 'taken back by the team: it leaves the client\'s calendar and the window closes');
+    expect(!await c.page.evaluate(() => calState.previewId) && !await shown.isVisible(), 'taken back by the team: it leaves the client\'s calendar and the window closes');
     expect(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors (' + a.errors.concat(b.errors, c.errors).slice(0, 2).join(' | ') + ')');
   } finally {
     await browser.close();

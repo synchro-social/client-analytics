@@ -3495,7 +3495,7 @@
         .cal-preview-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--sv-bg-rgba-0-0-0-0_35); z-index: 250; align-items: center; justify-content: center; }
         .cal-preview-overlay.open { display: flex; }
         /* Not the class cal-modal-open: Notes or a picture opened above this window takes that off when it closes. */
-        body:has(#calPreviewOverlay.open) { overflow: hidden; }
+        body:has(:is(#calPreviewOverlay.open, #svReviewStage.one)) { overflow: hidden; }
         .cal-preview { --cal-preview-h: min(700px, 92vh); display: flex; flex-direction: column; width: 860px; max-width: 94vw; height: var(--cal-preview-h); box-sizing: border-box; background: var(--white); border-radius: 14px; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
         .cal-preview-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
         .cal-preview-day { flex: 1; min-width: 0; margin: 0 0 0 8px; font-size: 0.95rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

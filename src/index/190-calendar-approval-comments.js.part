@@ -59,7 +59,7 @@ import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
@@ -673,7 +673,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
 
     function _calReviewRepaintCard(pid) {
-        if (svRsCalOn()) { svRsCalSync(); return; }   // the new review page draws it (188/195)
+        if (svRsStageOn()) { svRsCalSync(); return; }   // the new review page draws it (188/195)
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         const post = calState.posts.find(p => p.id === pid);
@@ -695,7 +695,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calReviewRemoveCard(pid) {
         // The new review page (188/195) has no old card to remove: it draws the change itself. Without this an
         // approval that cleared the card's last part left the new page on "Saving" (session Curtain Nine).
-        if (svRsCalOn()) { svRsCalSync(); _calUpdateReviewBadge(); return; }
+        if (svRsStageOn()) { svRsCalSync(); _calUpdateReviewBadge(); return; }
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         if (!el) return;
@@ -1721,6 +1721,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calIsClientReady(p))) {
             closeCalPreview();
             if (!_isClientLink) showToast('This post is no longer on the calendar.');
+            return true;
+        }
+        // A client gets the review page for this one post (188 svRsOneOn, 195 _rsOneSync), not the Sheet's card.
+        if (svRsOneOn()) {
+            box.parentElement.classList.remove('open');
+            box.innerHTML = '';
+            svRsCalSync();
             return true;
         }
         // Just opened, or the frame around the board was rebuilt under it (a phone turned on its side).
@@ -3113,6 +3120,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function openCalComments(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        // On Month, Week and Trials a client has one window for a post, whichever part of it they press.
+        if (svRsOneOn(pid)) { openCalPreview(pid); return; }
         /* A switched-on client link opens the Notes view with the player, but only once the player's switch has been
            read. Opened before that, the old dialog painted for a moment and then turned into the new view (owner
            feedback 2026-10-17, session Curtain Nine), so the open waits for the switch (up to the switch read's 4 s cut-off). Only a client the new page is on for waits:
@@ -4601,7 +4610,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // The component's status is left untouched here; the SMM moves it via
             // the status pill when ready.
             _calNoteOnCard(live, comp, commentId, { kind: 'delete' });
-            if (postId && svRsCalOn()) svRsCalSync();
+            if (postId && svRsStageOn()) svRsCalSync();
             // OPEN_REPAIRS 690: the Production copy the client's add made goes too.
             _writeUiClientFrontDoorDelete('calendar', live, comp, target);
             // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
@@ -5023,7 +5032,7 @@ function _calCaptionEditBodyHtml(c) {
 export {
   _calClientScrapMiniHtml,
   _calClientScrapOffered,
-  closeCalComments, closeCalPreview, _calPreviewSync, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,

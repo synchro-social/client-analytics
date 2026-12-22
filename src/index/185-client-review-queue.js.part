@@ -5,7 +5,7 @@ import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsStageOn, svRsClientPolishOn } from './188-review-stage-switch.js';
 import { _calMintCommentId, _calReviewRequestTweak } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Client review send queue: a client's Approve or Request changes is
@@ -171,7 +171,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             at: replay && prior && prior.at || Date.now(), diag }, data || {}));
         _crqRun.inflight.add(key);
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
-        if (!(typeof svRsCalOn === 'function' && svRsCalOn())) _crqSending();
+        if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
     }
 
     /* True while this part's action waits in the queue for a re-send (the
@@ -190,7 +190,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!_crqMine().length) _crqRun.attempt = 0;
         if (!entry) { _crqQuiet(); return false; }
         // The new review page confirms on the part itself ("Saved" on its step); a toast there covered Finish on a phone.
-        if (typeof svRsCalOn === 'function' && svRsCalOn()) { _crqQuiet(); return true; }
+        if (typeof svRsStageOn === 'function' && svRsStageOn()) { _crqQuiet(); return true; }
         _crqSay(entry.kind === 'request' ? 'Changes sent' : 'Approved', true);
         return true;
     }
@@ -231,7 +231,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page's polish says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (typeof svRsCalOn === 'function' && svRsCalOn() && svRsClientPolishOn(calState.client)) _crqQuiet();
+        else if (typeof svRsStageOn === 'function' && svRsStageOn() && svRsClientPolishOn(calState.client)) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
             _crqTell('Your ' + _crqWhat(entry) + ' was not saved', words.whole ? words.text

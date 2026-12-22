@@ -3,6 +3,7 @@ import { render } from './050-market-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagRawMembers, _calRuntimeFlagSlug } from './120-calendar-flags-write-repair.js';
 import { _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calClientOwnNew } from './170-calendar-links-status.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperPaintReview, _kasperState } from './305-core-kasper-shared.js';
@@ -329,6 +330,13 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (!document.getElementById('calView')) return false;
         return _rsClientOn(calState.client);
     }
+    /* A client opened one post from Month, Week or Trials: the review page draws it, in a window (195 _rsOneSync). A card
+       the client is still making opens as the Sheet's card instead: there is nothing of the team's in it to review. */
+    function svRsOneOn(id = calState && calState.previewId) {
+        return !!id && ['month', 'week', 'trials'].includes(calState.view) && !_calClientOwnNew.has(id) && svRsClientFull();
+    }
+    // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
+    function svRsStageOn() { return svRsCalOn() || svRsOneOn(); }
     // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
     // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
     // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
@@ -976,5 +984,5 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _kasperPaintReview();
         }
     });
-export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
+export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
 export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };
