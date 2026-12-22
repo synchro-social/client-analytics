@@ -38338,7 +38338,7 @@ Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished, a
 - **From the independent review (22 Dec).** A scrap sent as the page closes on an ordinary card names the copy of the card it means, so `calendar-upsert` refuses it when the team scheduled the card meanwhile; it carries the card's notes of that moment, since a save that names a copy drops the notes it leaves out. A scrapped card the team brings back is let go, not scrapped again. An answer kept from the last visit goes whatever view opens. A change of mind takes back an OK still on its way. A change from the Notes box carries the version and revision it was asked on. A refusal no later try can change ends the retries.
 - Clients on the old trial rules: 13 running cards on 22 Dec, none waiting for the client's video, so the page no longer holds the first button until the trial read is in.
 - In the window a client's click on Month, Week or Trials opens (the Month window, 22 Dec), a trial answers, changes and scraps the same way. A Trial only card asks for nothing there: no "You can review it here" while it is made, no "Change my mind" on an OK the client never gave, and "On trial" once it is out.
-- Proof: `test/client-trial-answers-browser.js` (514 checks) and `test/client-trial-scrap-browser.js` (178), a real browser on a made-up client. The same checks were also run against the real function's code on a stand-in database. Undo: revert the merge.
+- Proof: `test/client-trial-answers-browser.js` (518 checks) and `test/client-trial-scrap-browser.js` (178), a real browser on a made-up client. The same checks were also run against the real function's code on a stand-in database. Undo: revert the merge.
 
 ## 843. [2026-12-21 UTC, branch] Staff usage log
 
