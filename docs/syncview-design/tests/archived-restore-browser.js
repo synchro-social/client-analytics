@@ -194,7 +194,7 @@ const itemSel = kind => `${menuSel(kind)} [data-staff-capability="restore-archiv
 async function openList(page, kind) {
   await page.click(kebabSel(kind));
   await page.click(itemSel(kind));
-  await page.waitForSelector('#arxOverlay .arx-row, #arxOverlay .arx-empty-t, #arxOverlay .arx-error-t', { timeout: 10000 });
+  await page.waitForSelector('#arxOverlay .arx-row-name, #arxOverlay .arx-empty-t, #arxOverlay .arx-error-t', { timeout: 10000 });
 }
 const rowNames = page => page.$$eval('#arxOverlay .arx-row-name', els => els.map(e => e.textContent.trim()));
 const dialogText = page => page.$eval('#arxDialog', e => e.innerText).catch(() => '');
@@ -217,7 +217,7 @@ async function runSurface(browser, origin, kind) {
   const label1 = await page.$eval(itemSel(kind), e => e.textContent.trim());
   expect(label1 === (kind === 'cal' ? 'Archived cards' : 'Archived samples'), `${label}: the item is named "${label1}"`);
   await page.click(itemSel(kind));
-  await page.waitForSelector('#arxOverlay .arx-row', { timeout: 10000 });
+  await page.waitForSelector('#arxOverlay .arx-row-name', { timeout: 10000 });
 
   // list: only last 30 days, newest first, paged by cursor
   let names = await rowNames(page);
@@ -332,7 +332,7 @@ async function runSurface(browser, origin, kind) {
   expect(/Couldn.t load archived (cards|samples)/.test(await page.$eval('#arxOverlay .arx-error', e => e.innerText)), `${label}: read failure shows the error state`);
   w.failList = false;
   await page.click('#arxOverlay [data-arx-act="retry"]');
-  await page.waitForSelector('#arxOverlay .arx-row', { timeout: 10000 });
+  await page.waitForSelector('#arxOverlay .arx-row-name', { timeout: 10000 });
   expect(true, `${label}: Try again recovers`);
   await page.click('#arxOverlay [data-arx-act="close"]');
 
