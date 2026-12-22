@@ -38404,3 +38404,35 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
 - Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
 - Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
+
+## 858. [2026-12-22 UTC, branch] Trials on Kasper's tab: every press shows at once, lands once and is never lost
+
+Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished. This is Kasper's side: his Review Session, and the SMM's Review tab, which draws the same trial page. Page files only. No function, table, migration or live switch changes; it stands on 849.
+
+**What was wrong, each seen in a real browser on the live rules**
+- An approval on a version waited for the server (half a second, up to three on a slow line) before anything moved, and in the first seconds after opening it asked for a second press. An answer lost on the way was simply gone.
+- Pressed quickly, answers on two versions could pass each other. One was then refused with "this version changed", although only he had changed it.
+- When only a new thumbnail waited on a version, the card opened on the video he had already approved.
+- Drop and "Approve the rest" were missing on phones and narrower windows. Scrap clip was missing on every trial card.
+- A card could stay in his list with nothing left to answer, or leave it while a version still waited.
+- The page jumped 96 pixels down and back each time the Undo message showed, on every card.
+- A trial that ended without a winner still drew its versions, and nothing could be approved on it.
+- Typing a "/" in the note box of the review page opened the quick search (096), and the rest of the words went there. It happened on every card, for Kasper and the SMM. On keyboards where the "-" sits on that key it happened with "-" too.
+
+**What it does now**
+- **A press is drawn at once and kept in this browser until the server has it** (194-review-trial-answers). Each is one saved item with its own `request_id`, sent in the order pressed. A second try sends the same id with the same body, after reading the card again. It goes on by itself after a slow line, a lost connection, a reload or a closed window (any page of the app sends what was left, 040), and gives up after 24 hours, with a message.
+- **The page works out the next words of every version itself**, by the server's rules, so nothing waits and nothing flickers back. A read that began before the last press never undoes it.
+- **What he saw is what he answers.** Each answer names the part numbers on screen (`expected`). A part replaced since is not approved; a message asks him to look again.
+- **The words of a change are a kept press too**: in the conversation at once, sent once by the note's own id, and still there with Try again when the server refuses them.
+- **One press on Approve is enough** in the first seconds too, on the new trial rules. A double click still never answers the next version (574).
+- **It opens on the version that waits, on the part that waits**, then the version's next part, then the next version. A shared part is answered on Version A, or on the card's own version once A is dropped.
+- **Undo** on every approval and Drop, for a few seconds, above the page and without moving it.
+- **Scrap clip on trial cards** takes all versions together (`card_scrap`), not while the trial is scheduled, running or won. Every scrapped card, trial or not, now leaves the list at the second press and the next one opens; one that cannot be saved comes back and says why.
+- **Finish** opens when every version is answered. The count says "2 of 3 versions reviewed", and the closing line names the client only when something goes to the client.
+
+**Left as it was, on purpose**
+- Cards on the old trial rules (13 running on 22 Dec) keep the old way, press and wait: the server has no press ids for them.
+- Alfred's board still answers the card as a whole. Version by version comes behind `trial_alfred_review` (off).
+- A version with a caption but no call to action of its own can get other words when Version A is dropped. The server says so a moment later.
+
+- Proof: `test/trial-answers-mirror.js` draws 6,000 made-up cards the way the page does and compares each with the server's own rules after the same press. `test/trial-kasper-answers-browser.js` presses in a real browser at 1440 and 390: slow line, lost answers, double clicks, a reload in the middle of a save, refused words, a replaced part, Undo, Scrap, Drop, an ended trial (55 checks). Undo: revert the merge. A press still kept in a browser at that moment is not sent by the older page; it has to be pressed again.

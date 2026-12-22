@@ -528,6 +528,16 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - One row below the previews follows the selected part. With one part it shows just the name. With several, use the part buttons or the part picker when space is tight. With the buttons focused, Left, Right, Home and End select a part.
   - **More** holds Redo and, where available, Approve after tweaks. The three dots beside the card title open **Card actions**. Use Up or Down to open or browse a menu and Escape to close it.
   - **Undo** remains available briefly after Approve.
+- **Trial cards on both boards (since 22 Dec 2026, no switch of their own; cards on the new trial rules):**
+  - Every press shows at once and is sent behind the page. One press is one answer: a double click never answers the next version. **Undo** at the top of the page, or in the message, takes it back.
+  - A press is never lost. It is kept in this browser until the server has it, and goes on by itself after a slow line, a lost connection, a reload or a closed window. Without internet a message says so. If a cut or a caption was replaced since you looked, it is not approved and a message asks you to look again.
+  - The board opens the version that waits, on the part that waits. After an answer it opens the version's next part, then the next version. The part marks in the row are those of the version on screen; the dots in the list are those of the whole card.
+  - **Approve all** answers every version that waits. When a version has a change asked, the button reads **Approve the rest**.
+  - The words of a change are in the conversation at once. If they cannot be saved they stay there with **Try again**.
+  - A part a version shares ("Same as Version A") is answered on Version A, and on the card's own version once A is dropped.
+  - **Drop** (Kasper) also shows on the phone and the narrower desktop layout, with a few seconds to undo it.
+  - The count reads "2 of 3 versions reviewed". **Finish reviewing** opens once every version is answered.
+  - A trial that ended without a winner is an ordinary card again for staff.
 - Kasper's click-to-check polish is on for every signed-in staff member wherever his Review Session is on.
 - Samples appear in Kasper's list with a **Sample** tag and a **Watch the video** link instead of the player.
 
@@ -891,7 +901,7 @@ Double click the video to fill the screen. Double click again to return to the s
 - **Finish reviewing** becomes available once each required answer has saved. It records completion and moves on without approving anything else. If the approved card has already left the queue, use **Next post**.
 - **Close card** is in **Card actions** on the wide layout. It hides the main-board card across devices until a new message arrives. On the other two boards it hides the card only on this screen. Neither action changes an answer.
 - **Ping editor** sends the editor a Slack ping.
-- **Scrap clip** is also in **Card actions** on eligible main-board posts. Choose it twice within four seconds. It marks video, thumbnail and caption N/A and adds the usual team note. The narrower desktop layout keeps the whole-card controls with the step controls.
+- **Scrap clip** is also in **Card actions** on eligible main-board posts. Choose it twice within four seconds. The card leaves the list at the second press and the next one opens; if it cannot be saved it comes back and a message says why. It marks video, thumbnail and caption N/A and adds the usual team note. On a trial card it takes every version off with it (not while the trial is scheduled, running or won). The narrower desktop layout keeps the whole-card controls with the step controls.
 
 **Local usage counts**
 - This browser keeps daily totals for 90 days by board, part, control and whether the browser identifies itself as automated. The remaining presses have unknown origin. A press does not prove a save. Counts include no text, names or card references and never leave this browser.

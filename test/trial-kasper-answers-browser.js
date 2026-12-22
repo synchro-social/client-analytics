@@ -1,0 +1,294 @@
+'use strict';
+/*
+ * Kasper's answers on a trial card (Dec 2026): every press shows at once, lands once and is never lost. In a real
+ * browser, fully offline, on the shared review fixture (fictional client, cards and people). trial-reels is answered by
+ * its own rules (logic.mjs, v2.mjs) on the rows of one made-up card, and does one press (request_id) once.
+ *   1. Approve on a slow line: the next version is on screen at once, a double click answers one version, the page does
+ *      not move when the message with Undo shows, and Undo puts the version back, on the page and on the server.
+ *   2. An answer whose reply is lost is sent again with the same id and counts once. A version of which only the
+ *      thumbnail waits opens on its thumbnail.
+ *   3. Three changes in a row (1440 and 390): each stays on its version, with its words once in the card's conversation.
+ *   4. The page is reloaded while an answer is on its way: it lands once, and the version does not come back.
+ *   5. Words the server refuses stay on the card with a Try again, which sends them once.
+ *   6. A part that was replaced since he looked is not approved, and he is told.
+ *   7. Scrap clip: the card leaves at the second press and the next one opens; one card_scrap, one note, parts at N/A.
+ *   8. Drop at 390: Undo in time sends nothing; without it the version is dropped once.
+ *   9. A trial that ended is an ordinary card: no versions, no version to answer.
+ * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
+ */
+const path = require('node:path');
+const PW = require('playwright');
+const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { CLIENT, SLUG, STAFF, open, sleep, openReviewMenu } = require('./fixtures/review-stage-fixture.js');
+
+let passed = 0;
+const failures = [];
+function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+const PARTS = ['video', 'thumbnail', 'caption'];
+const T0 = '2026-12-20T10:00:00.000Z';
+
+(async () => {
+  const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
+  const V = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try { browser = await PW[ENGINE].launch(); } catch (e) {
+    if (process.env.TRIAL_TABS_REQUIRE_WEBKIT === '1') { console.error('FAIL  ' + ENGINE + ' could not start'); process.exit(1); }
+    console.log('trial-kasper-answers-browser: ' + ENGINE + ' is not installed here; skipped'); server.close(); process.exit(0);
+  }
+  console.log('engine: ' + ENGINE);
+
+  const at = (...st) => Object.assign(V.emptyPart(), Object.fromEntries(st.map(s => [s + '_ok_at', T0])));
+  const KASPER = () => at('smm'), DONE = () => at('smm', 'kasper', 'client');
+  // Every version has its own thumbnail and caption, so each of its parts is its own.
+  const version = (letter, video, thumbnail, caption) => ({ id: 'v' + letter, letter, status: 'waiting', frame_url: 'https://f.io/fixture-answers-' + letter.toLowerCase(), revision: 0, updated_at: T0, post_id: 'rs1',
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, change_part: null,
+    thumbnail_url: letter === 'A' ? null : 'https://e.example/fixture-answers-' + letter + '.jpg', caption: letter === 'A' ? null : 'Version ' + letter + ' words.', cta: null, parts: { video, thumbnail, caption } });
+  const waiting = l => version(l, KASPER(), KASPER(), KASPER());
+
+  /* trial-reels for one card. delay: how long an answer takes; lose: so many answers are done and then not heard; drop: so
+     many never arrive; moved: runs before the next answer, as somebody else's press would. */
+  function trials(t, rows, sw) {
+    const T = { rows, sw: Object.assign({ letter: 'A', closed: false, on: true }, sw), calls: [], done: new Map(), delay: 0, lose: 0, drop: 0, moved: null };
+    const card = () => t.state.cards.find(c => c.id === 'rs1');
+    const at = () => ({ card: { thumbnail_url: card().thumbnail_url, caption: card().caption, cta: '' }, cardLetter: T.sw.letter, mainLink: T.rows.find(v => v.letter === T.sw.letter).frame_url });
+    const seen = () => V.skipClientStep(T.rows, T.sw.letter);
+    T.shape = () => {
+      const o = at(), base = L.readShape(seen(), { client: false, mainLink: o.mainLink, cardStatus: null, card: o.card });
+      return T.sw.on ? Object.assign({ enabled: true, winner_letter: null }, V.readShapeV2(base, seen(), Object.assign({ client: false }, o)), { trial_only: false, trial_closed: T.sw.closed, scheduled: false }) : { enabled: false };
+    };
+    T.words = l => { const v = seen().find(x => x.letter === l); return v.status === 'dropped' ? 'dropped' : PARTS.map(p => V.ownPartWord(v, p)).join(', '); };
+    T.of = action => T.calls.filter(b => b.action === action);
+    const act = b => {
+      if (b.request_id && T.done.has(b.request_id)) return { already: true };
+      const now = new Date().toISOString();
+      let r = { patches: [] };
+      if (b.action === 'answer') r = V.answerPatchesV2(seen(), Object.assign({ stage: b.stage, kind: b.kind, letter: b.letter, part: b.part || null, note: b.note, expected: b.expected }, at()), now);
+      else if (b.action === 'version_status_set') { r = V.statusPatchV2(seen(), Object.assign({ letter: b.letter, status: b.status, part: b.part }, at()), now); if (r.patch) r.patches = [{ letter: b.letter, patch: r.patch }]; }
+      else if (b.action === 'version_drop') r = { patches: [{ letter: b.letter, patch: { status: 'dropped' } }] };
+      else if (b.action === 'card_scrap') { T.sw.on = false; Object.assign(card(), { video_status: 'N/A', graphic_status: 'N/A', caption_status: 'N/A', status: 'N/A', updated_at: now }); r.scrapped = true; }
+      else return { error: 'unknown_action' };
+      if (r.error) return r;
+      r.patches.forEach(p => Object.assign(T.rows.find(v => v.letter === p.letter), p.patch, { updated_at: now }));
+      if (b.request_id) T.done.set(b.request_id, true);
+      return r.scrapped ? { scrapped: true } : {};
+    };
+    T.route = async route => {
+      const q = route.request();
+      if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+      const b = JSON.parse(q.postData() || '{}');
+      const say = (o, status) => route.fulfill({ status: status || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(o) }).catch(() => {});
+      const listed = () => (T.sw.on ? { rs1: T.shape() } : {});
+      if (b.action === 'list') return say({ ok: true, cards: listed() });
+      if (b.action === 'list_many') return say({ ok: true, clients: { [SLUG]: { cards: listed() } } });
+      if (b.action === 'read') return say(Object.assign({ ok: true }, T.shape()));
+      T.calls.push(Object.assign({ _at: Date.now() }, b));
+      if (T.moved) { const m = T.moved; T.moved = null; m(); }
+      if (T.drop > 0 && T.drop--) return route.abort('connectionreset').catch(() => {});
+      const lose = T.lose > 0 && T.lose--, r = act(b);
+      if (T.delay) await sleep(T.delay);
+      if (lose) return route.abort('connectionreset').catch(() => {});
+      return r.error ? say({ ok: false, error: r.error }, r.error === 'conflict' ? 409 : 400) : say(Object.assign({ ok: true, changed: [] }, T.shape(), r));
+    };
+    return T;
+  }
+
+  const inStage = (page, fn, arg) => page.evaluate(([src, a]) => { const h = document.getElementById('svReviewStage'); return h && h.shadowRoot ? (0, eval)('(' + src + ')')(h.shadowRoot, a) : null; }, [fn.toString(), arg]);
+  // What is on screen: the version on stage, his answer buttons, the conversation, the message at the top, and where the parts are.
+  const look = page => inStage(page, r => {
+    const vis = b => { const q = b.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(b).visibility !== 'hidden'; }, t = b => (b ? b.innerText || b.textContent || '' : '').replace(/\s+/g, ' ').trim();
+    const on = [...r.querySelectorAll('.trs-s, [data-trk-go], [data-trv-go]')].filter(vis).find(b => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'true');
+    const parts = [...r.querySelectorAll('#l2g, #stepper')].find(vis), toast = [...document.querySelectorAll('.sv-toast')].filter(vis).map(t).join(' / ');
+    return { on: on ? (on.dataset.trkGo || on.dataset.trvGo || t(on)).slice(0, 1) : '', buttons: [...r.querySelectorAll('button')].filter(vis).map(t).filter(Boolean), chat: t([...r.querySelectorAll('#tscroll, #chat')].find(vis)), toast,
+      open: (r.querySelector('[data-id][aria-current="true"], [data-id].on') || { dataset: {} }).dataset.id || '', y: parts ? Math.round(parts.getBoundingClientRect().top) : null, wide: document.documentElement.scrollWidth > innerWidth + 1,
+      kept: Object.keys(localStorage).filter(k => /trial_answer_pending/.test(k)).length };
+  });
+  const until = async (page, fn, ms) => { const end = Date.now() + (ms || 8000); for (;;) { const s = await look(page).catch(() => null); if (s && fn(s)) return Object.assign(s, { ms: 0 }); if (Date.now() > end) return Object.assign(s || {}, { late: true }); await sleep(40); } };
+  // A real mouse click on the visible button with these words (or this selector).
+  const press = async (page, what, o) => {
+    const spot = await inStage(page, (r, a) => {
+      const vis = b => { const q = b.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(b).visibility !== 'hidden' && !b.disabled; };
+      const b = [...r.querySelectorAll(a.sel || 'button')].filter(vis).find(x => !a.re || new RegExp(a.re).test((x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim()));
+      if (!b) return null;
+      b.scrollIntoView({ block: 'nearest' });
+      const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2];
+    }, what instanceof RegExp ? { re: what.source } : { sel: what });
+    if (!spot) { ok(false, 'a button to press: ' + what); return; }
+    await page.mouse.click(spot[0], spot[1], o || {});
+  };
+  const toast = (page, re) => page.locator('.sv-toast button').filter({ hasText: re }).first().click({ timeout: 4000 });
+  const notes = t => PARTS.flatMap(p => JSON.parse(t.state.cards.find(c => c.id === 'rs1')[(p === 'thumbnail' ? 'graphic' : p) + '_tweaks'] || '[]')).filter(n => n.role === 'kasper' || /kasper|owner/i.test(n.author || '')).map(n => n.body);
+
+  async function kasper(rows, o) {
+    o = o || {};
+    const flagValues = { trial_reels_pages: { clients: [SLUG] }, trial_versions_v2: { clients: [SLUG] } };
+    const t = await open(browser, origin, Object.assign({ stage: 'kasper', flags: 'on', flagValues, staff: STAFF, layout2: true, linkedParts: true, mergeComments: true, nativeReceipts: true }, o.width ? { width: o.width, height: 844 } : {}));
+    t.state.cards.forEach(c => { if (o.alone && c.id !== 'rs1') ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = 'Approved'; }); });
+    t.T = trials(t, rows, o.sw);
+    await t.ctx.route('**/functions/v1/trial-reels', t.T.route);
+    t.go = async () => {
+      await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+      await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+    };
+    await t.go();
+    await until(t.page, s => (o.sw ? s.buttons.some(b => /^Approve/.test(b)) : !!s.on), 20000);
+    await sleep(900);
+    return t;
+  }
+  const done = async (t, what) => {
+    const s = await look(t.page);
+    ok(!t.errors.length, what + ': no page errors' + (t.errors.length ? ' (' + t.errors.join(' | ').slice(0, 300) + ')' : ''));
+    ok(!(s && s.wide), what + ': nothing scrolls sideways');
+    await t.ctx.close();
+  };
+  // Ask for a change on the version on stage, at any width.
+  async function change(t, words) {
+    await press(t.page, '[data-trk-chg], [data-chg]'); await sleep(350);
+    await press(t.page, '#ta'); await t.page.keyboard.type(words);
+    await press(t.page, '#sendBtn');
+  }
+
+  try {
+    /* ---- 1 and 2 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B'), version('C', DONE(), KASPER(), DONE())]), { page, T } = t;
+      const before = await look(page);
+      ok(before.on === 'A', 'the card opens on Version A (' + before.on + ')');
+      T.delay = 1500;
+      const t0 = Date.now();
+      await press(page, '[data-trk-ok]', { clickCount: 2, delay: 20 });
+      const next = await until(page, s => s.on === 'B', 3000);
+      ok(next.on === 'B' && T.done.size <= 1 && Date.now() - t0 < 1400, 'Version B is on screen before the server has answered (' + (Date.now() - t0) + ' ms)');
+      const said = await until(page, s => /Undo/.test(s.toast), 2000);
+      ok(/Version A/.test(said.toast), 'the message names the version and offers Undo (' + said.toast + ')');
+      ok(said.y === before.y, 'nothing moves when it shows (' + before.y + ', ' + said.y + ')');
+      await sleep(300);
+      ok(T.of('answer').length === 1 && T.calls[0].letter === 'A', 'a double click answers one version');
+      ok(/^[\w-]{8,64}$/.test(T.calls[0].request_id || '') && PARTS.every(p => (T.calls[0].expected.A || {})[p] === 0), 'the press has its own id and names what was on screen');
+      await toast(page, /Undo/);
+      const back = await until(page, s => s.on === 'A' && s.buttons.some(b => /^Approve/.test(b)), 3000);
+      ok(back.on === 'A' && !back.late, 'Undo shows Version A waiting again at once');
+      await until(page, s => s.kept === 0, 12000);
+      ok(T.words('A') === 'Kasper Approval, Kasper Approval, Kasper Approval', 'and so does the server (' + T.words('A') + ')');
+
+      T.delay = 0; T.drop = 1; T.lose = 1;
+      await sleep(800); await press(page, '[data-trk-ok]');
+      await until(page, s => s.on === 'B', 3000);
+      await until(page, s => s.kept === 0, 20000);
+      const a = T.of('answer').slice(1), moves = T.done.size;
+      ok(a.length === 2 && a[0].request_id === a[1].request_id, 'an answer that never arrived is sent again with the same id (' + a.length + ' tries)');
+      ok(T.words('A') === 'Client Approval, Client Approval, Client Approval', 'one that arrived and was not heard counts once (' + T.words('A') + ')');
+      await sleep(800); await press(page, '[data-trk-ok]');
+      const c = await until(page, s => s.on === 'C', 3000);
+      ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, opens on its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
+      await until(page, s => s.kept === 0, 12000);
+      ok(T.done.size === moves + 1 && T.words('B') === 'Approved, Approved, Approved', 'after Kasper a version that is not the card\u2019s own is approved (' + T.words('B') + ')');
+      await done(t, 'approve');
+    }
+
+    /* ---- 3 ---- */
+    for (const width of [1440, 390]) {
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], width === 390 ? { width } : {}), { page, T } = t;
+      T.delay = 900; t.state.gatewayDelay = 500;
+      const asked = { A: 'A stronger first line', B: 'Shorter in the middle', C: 'Hold the last shot' };
+      for (const l of ['A', 'B', 'C']) {
+        await press(page, new RegExp('^(Version )?' + l + '$')); await until(page, s => s.on === l, 2000);
+        await change(t, asked[l]);
+        const s = await until(page, x => x.chat.includes(asked[l]), 1500);
+        ok(!s.late, width + ': the request for Version ' + l + ' is in the conversation at the press');
+        await sleep(750);
+      }
+      await until(page, s => s.kept === 0, 20000); await sleep(400);
+      ok(T.rows.every(v => v.parts.video.change && v.parts.video.change.note === asked[v.letter]), width + ': each version has its own request (' + T.rows.map(v => v.letter + ': ' + (v.parts.video.change || {}).note).join('; ') + ')');
+      ok(notes(t).length === 3 && Object.values(asked).every(w => notes(t).filter(n => n.includes(w)).length === 1), width + ': and the card has the words of each, once (' + notes(t).join(' / ') + ')');
+      ok(T.of('answer').map(b => b.letter).join('') === 'ABC', width + ': they were sent in the order he pressed');
+      await done(t, width + ', three changes');
+    }
+
+    /* ---- 4 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      T.delay = 1500;
+      await press(page, '[data-trk-ok]'); await sleep(250);
+      ok((await look(page)).kept === 1, 'an answer on its way is kept in the browser');
+      T.delay = 0;
+      await t.go();
+      const s = await until(page, x => !!x.on, 20000);
+      ok(s.on === 'B', 'after a reload in the middle of the save, Version B is the one that waits (' + s.on + ')');
+      await until(page, x => x.kept === 0, 20000);
+      ok(T.words('A') === 'Client Approval, Client Approval, Client Approval' && T.done.size === 1, 'and the answer landed once (' + T.words('A') + ')');
+      await done(t, 'reload');
+    }
+
+    /* ---- 5 and 6 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      t.state.refusal = { code: 'operation_forbidden', status: 403 };
+      await change(t, 'Words / that must not get lost');
+      const s = await until(page, x => /Try again/.test(x.chat), 20000);
+      ok(!s.late && /Words \/ that must not get lost/.test(s.chat), 'refused words stay on the card with a Try again');
+      ok(T.rows[0].parts.video.change && T.rows[0].parts.video.change.note === 'Words / that must not get lost', 'the version has the request all the same');
+      t.state.refusal = null;
+      await press(page, /^Try again$/);
+      await until(page, x => !/Try again/.test(x.chat), 8000); await until(page, x => x.kept === 0, 12000);
+      ok(notes(t).filter(n => /must not get lost/.test(n)).length === 1, 'Try again saves them, once');
+
+      await press(page, /^(Version )?B$/); await until(page, x => x.on === 'B', 2000); await sleep(800);
+      T.moved = () => { T.rows[1].parts.video = Object.assign(V.emptyPart(), { smm_ok_at: T0, rev: 1 }); };
+      await press(page, '[data-trk-ok]');
+      const told = await until(page, x => /Version B/.test(x.toast) && !/Undo/.test(x.toast), 12000);
+      ok(!told.late, 'a cut that was replaced since he looked: he is told (' + told.toast + ')');
+      await until(page, x => x.kept === 0, 12000);
+      ok(V.ownPartWord(T.rows[1], 'video') === 'Kasper Approval', 'and the new cut is not approved');
+      await done(t, 'refusals');
+    }
+
+    /* ---- 7 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      await openReviewMenu(page, 'card');
+      await press(page, '#scrapBtn'); await sleep(500);
+      ok(!T.calls.length, 'the first press on Scrap clip sends nothing');
+      T.delay = 1200;
+      await press(page, '#scrapBtn');
+      const gone = await until(page, s => !s.on && s.buttons.some(b => /^Approve/.test(b)), 1100);
+      ok(!gone.late, 'at the second press the card is gone and the next one is open');
+      for (let i = 0; i < 80 && !notes(t).length; i++) await sleep(100);
+      await sleep(1200);
+      const c = t.state.cards.find(x => x.id === 'rs1');
+      ok(T.of('card_scrap').length === 1 && [c.video_status, c.graphic_status, c.caption_status].every(s => s === 'N/A'), 'the trial is closed once and its parts read N/A');
+      ok(notes(t).filter(n => /Kasper scrapped this clip/.test(n)).length === 1, 'the team reads it once');
+      await done(t, 'scrap');
+    }
+
+    /* ---- 8 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 390 }), { page, T } = t;
+      await press(page, /^(Version )?B$/); await until(page, s => s.on === 'B', 2000); await sleep(800);
+      await press(page, '[data-tdrop]');
+      await until(page, s => /Undo/.test(s.toast), 3000);
+      await toast(page, /Undo/); await sleep(7500);
+      ok(!T.of('version_drop').length && T.words('B') !== 'dropped', 'Drop with an Undo in time sends nothing');
+      await press(page, /^(Version )?B$/); await sleep(800);
+      await press(page, '[data-tdrop]');
+      for (let i = 0; i < 100 && !T.of('version_drop').length; i++) await sleep(100);
+      await until(page, s => s.kept === 0, 5000);
+      ok(T.of('version_drop').length === 1 && T.words('B') === 'dropped', 'without it the version is dropped, once');
+      await done(t, 'drop');
+    }
+
+    /* ---- 9 ---- */
+    {
+      const t = await kasper([version('A', KASPER(), KASPER(), KASPER()), version('B', DONE(), DONE(), DONE())], { sw: { closed: true } }), s = await look(t.page);
+      ok(!s.on && !s.buttons.some(b => /Version [A-G]/.test(b)) && s.buttons.some(b => /^Approve/.test(b)), 'a trial that ended is an ordinary card (' + s.buttons.filter(b => /^Approve|Version/.test(b)).join(', ') + ')');
+      await done(t, 'ended');
+    }
+  } finally { await browser.close(); server.close(); }
+  if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }
+  console.log('\ntrial-kasper-answers-browser: ' + passed + ' checks passed');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

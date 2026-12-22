@@ -3103,6 +3103,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-kasper-answers-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally on the shared review fixture, with trial-reels answered by its own rules (logic.mjs, v2.mjs); no hosted credentials and no live data. Kasper's answers on a trial card: Approve shows at once on a slow line, a double click answers one version, a lost answer is sent again with the same id and counts once, a reload in the middle of a save loses nothing, refused words stay with Try again, a replaced part is not approved, Undo, Scrap clip, Drop, and a trial that ended is an ordinary card; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-kasper-answers-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8a-parts-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
