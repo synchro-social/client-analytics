@@ -38848,3 +38848,14 @@ Measured in a container, the version live on 22 Dec against this one: pick a sta
 - Left on purpose: the import window and its code stay, with no button (`openCalImport`), so bringing it back is one row.
 - Also in here: 886 made a step press on the review page read the posts once more than needed, which turned `test/review-stage-smooth-browser.js` red on main. The second look now happens only after a phone's fade (195 `_rsSetStep`).
 - Proof: `test/calendar-quiet-bar-browser.js` (new), `test/calendar-sheet-fit-window-browser.js`, `test/calendar-sheet-skeleton-shape-browser.js`, `test/calendar-sheet-quick-repaint-browser.js`, `docs/syncview-design/tests/calendar-card-status-filter-browser.js`. Page only: no function, table or setting. Undo: revert the merge.
+
+## 887. [2026-12-22 UTC, branch] Close card and Scrap clip are two icons at the top right of the review page, with no menu
+
+- Asked by the owner on 22 Dec, picture approved the same day: no "0 of 3 reviewed", no three dots; Close card at the top right, Scrap clip just left of it, and a hover that says what each does.
+- `195`: `_rsReviewHeader` draws the two buttons through `_rsCardIcon` (icon, name for a screen reader, a hover box that also opens on keyboard focus). The `card` menu and the count are gone. While a save is on its way the header still reads "Saving…"; when every part is answered it shows **Finish reviewing**.
+- Scrap still takes two presses within four seconds. The first turns the icon into a red "Scrap it?" that grows to the left, so Close card never moves. Escape or a click elsewhere takes the first press back.
+- The same header serves Alfred's and Rocío's boards and samples from 1360 px: those get Close card alone, as before. Narrower windows and phones are unchanged (text buttons).
+- Also in here, from the signed-in look at 882 on 22 Dec: **Finish** on a trial card with one version approved and one sent back says "Answered" (it said "Sent to the editors"); the round in the title ("First review", "Back after tweaks, round 3") no longer moves while he answers; a short approved caption has no "Expand the caption".
+- Seen there and left: an approved card with older open change requests can show under With the editors for a moment (seen on a test card only).
+- Guards: `review-stage-kasper-scrap-browser.js` (places, hover, arming, keyboard), `review-stage-kasper-layout2-browser.js` (round, caption), `review-stage-kit-browser.js`, `trial-kasper-answers-browser.js` (Answered).
+- Undo: revert the merge.

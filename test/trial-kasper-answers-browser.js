@@ -555,6 +555,19 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await done(t, 'the line as a mixed card leaves');
     }
     {
+      const t = await kasper([waiting('A'), waiting('B')]), { page } = t, finish = () => inStage(page, r => !!r.querySelector('#finishBtn'));
+      await change(t, 'Shorter'); await until(page, x => x.kept === 0, 8000); await sleep(600);
+      for (let n = 0; n < 8 && !await finish(); n++) {
+        const s = await look(page);
+        if (s.buttons.some(x => /^Approve(?! all| the rest)/.test(x))) await press(page, '[data-trk-ok], [data-ok]'); else await page.keyboard.press('Escape');
+        await until(page, x => x.kept === 0, 6000); await sleep(600);
+      }
+      await press(page, '#finishBtn'); await sleep(300);
+      const say = await inStage(page, r => (r.getElementById('rsToast') || {}).textContent || '');
+      ok(/^Answered/.test(say), 'Finish on a card with one version approved and one sent back says Answered (' + say + ')');
+      await done(t, 'Finish on a mixed card');
+    }
+    {
       const t = await kasper([fresh('A'), fresh('B')], { sw: { alfred: true }, smm: true }), { page } = t, menu = () => inStage(page, r => !!r.querySelector('.apmenu'));
       await press(page, '[data-menu="video"]'); await sleep(250);
       const open = await menu(); await page.keyboard.press('Escape'); await sleep(250);

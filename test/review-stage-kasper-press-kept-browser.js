@@ -47,7 +47,7 @@ async function goKasper(t, origin) {
 function release(t) { t.state.gatewayHang = false; t.state.writeHang = false; const h = t.state.hung || []; t.state.hung = []; h.forEach(f => f()); }
 
 const type = async (t, text) => { await t.page.keyboard.type(text); await t.page.keyboard.press('Enter'); };
-const menu = async (t, id) => { await press(t, '[data-rpop="card"]'); await press(t, '#' + id); };
+const menu = async (t, id) => { await press(t, '#' + id); };
 const PRESSES = {
   approve: { go: t => press(t, '[data-ok="video"]'), landed: t => card(t).video_status === 'Client Approval', once: t => statuses(t).length === 1 },
   'approve all': { go: t => press(t, '#approveTogether'), landed: t => PARTS.every(k => card(t)[k + '_status'] === 'Client Approval'), once: t => statuses(t).length === 2 },
