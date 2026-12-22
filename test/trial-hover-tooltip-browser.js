@@ -153,15 +153,16 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
     try {
       H.seed(env, ['A', 'B', 'C']);
       const page = await env.open(1280, 800);
-      const row = page.locator('.cal-card[data-pid="p_t1"]:visible .trl-strip').last();
-      await row.locator('.trl-strip-menu').press('Enter');
-      const menu = page.locator('.trl-strip-pop');
-      await menu.locator('.trl-sbtn:disabled').first().hover();
+      const row = page.locator('.cal-card[data-pid="p_t1"]:visible').last();
+      await row.locator('.trl-menu-btn').press('Enter');
+      const main = page.locator('.trl-dd');
+      await main.locator('.trl-dd-i:disabled').first().hover();
       await sleep(300);
-      ok(!await page.locator('#globalTooltip').isVisible() && await menu.locator('.trl-strip-note').isVisible(),
+      ok(!await page.locator('#globalTooltip').isVisible() && await main.locator('.trl-dd-note').isVisible(),
         'the disabled step keeps one readable explanation');
       await page.keyboard.press('Escape');
       await row.locator('.trl-setall').press('Enter');
+      const menu = page.locator('.trl-strip-pop');
       const note = menu.locator('.cal-fld-status-note');
       const steps = menu.locator('.trl-sbtn:disabled');
       ok(await note.count() === 1 && await steps.count() >= 2 && await steps.evaluateAll(items =>

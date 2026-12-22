@@ -98,7 +98,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // A phone's card list may open as a grid of tiles: its List view shows the cards themselves.
     const listBtn = await page.$('[data-thumb-display="list"]');
     if (listBtn) { await listBtn.click(); await sleep(800); }
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-row'), null, { timeout: 15000 }).catch(() => {});
     await sleep(300);
     if (w < 600) {
       // 17 Nov polish (item 4): the card shows no grid and no line of pips on a phone either; the tabs' dots say it.

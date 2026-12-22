@@ -71,6 +71,7 @@ function harness(opts) {
         calClientSlug: () => 'aclient',
         _calV2LeaseCurrent: () => true,
         _calV2Log() {},
+        svReactLive() {},   // emoji reactions (197), nothing to do with reloads
         _calBgLoadInFlight: false,
         loadCalendarPosts(o) { state.reloads.push({ at: state.t, background: !!(o && o.background) }); },
     };

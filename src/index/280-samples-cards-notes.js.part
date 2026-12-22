@@ -1,9 +1,11 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
+import { svuFitNotes } from './327-core-unread-badges.js';
+import { svReactAdopt, svReactAnswered, svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { _prodCrosswalkInFlight,
-  _prodCommentAddRoutesLegacy, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
+  _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
   _writeUiAdoptReplayStatus, _writeUiAppendRepairRef, _writeUiBindRepairAck,
   _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiGatewayPost, _writeUiIntentId, _writeUiLegacyItemOwnedBy, _writeUiLegacyResumeOwner,
@@ -42,7 +44,7 @@ import { _svSaveIndApply } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calWireDragEdgeScroll, _calWireShiftScroll, _notesGetSeen, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
+import { CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calCurrentAuthorId, _calNoteAuthorName, _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability, _syncviewClientEntrySlug, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
 import {
@@ -735,7 +737,9 @@ import {
     function _sxrMergeCommentLists(a, b) {
         const out = new Map();
         const absorb = (list) => { if (!Array.isArray(list)) return; for (const c of list) { if (!c || !c.id) continue; const prev = out.get(c.id); if (!prev || _sxrCommentStamp(c) >= _sxrCommentStamp(prev)) out.set(c.id, c); } };
-        absorb(a); absorb(b); return Array.from(out.values());
+        absorb(a); absorb(b);
+        // A note and its copy in the server's thread are one note, as in the Calendar (_calMergeCommentLists).
+        return _prodDropCanonicalTwins(Array.from(out.values()));
     }
     function _sxrMergePostComments(winner, other) {
         if (!winner || !other) return winner;
@@ -795,6 +799,9 @@ import {
     function _sxrCommentRoots(arr) { return arr.filter(c => !c.parent_id && (!c.deleted || c.canonical) && !c.hidden).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); }
     function _sxrCommentReplies(arr, rootId) { return arr.filter(c => c.parent_id === rootId && (!c.deleted || c.canonical) && !c.hidden).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); }
     function _sxrCommentRole() { return _isClientLink ? 'client' : 'smm'; }
+    // Staff see who wrote it, as in the Calendar; the client's page reads the stored name.
+    function _sxrAuthorName(c, fallback) { return _isClientLink ? String(c.author || fallback) : _calNoteAuthorName(c, fallback); }
+    window.addEventListener('sv-staff-names', () => { try { if (_sxrOpenCommentsPid) { _sxrCaptureModalDrafts(); _sxrRenderCommentsModal(); } } catch (e) {} });
     function _sxrCurrentAuthor() { return _isClientLink ? (sxrState.client ? String(sxrState.client) : 'Client') : 'Synchro Social'; }
     function _sxrMintCommentId() { return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
     function _sxrOpenCommentCount(post) { if (!post) return 0; let n = 0; for (const c of SXR_COMPONENTS) { const list = _sxrCommentsForView(post, c); for (const root of _sxrCommentRoots(list || [])) { if (!root.deleted && _sxrMsgIsTweak(root) && !root.done) n++; } } return n; }
@@ -1809,7 +1816,7 @@ import {
             for (const m of list) {
                 if (!m || m.deleted || m.role === myRole) continue;
                 const t = String(m.updated_at || m.created_at || '');
-                if (t && (!seen || t > seen)) return true;
+                if (t && (!seen || t > seen) && !svReactAnswered('sxr', post, m, m.parent_id ? list.find(x => x && x.id === m.parent_id) : m)) return true;
             }
         }
         return false;
@@ -2002,7 +2009,7 @@ import {
         const postName = _sxrEsc(post.name || 'Untitled sample');
         const renderRow = (c, isReply, comp) => {
             const roleCls = c.role === 'client' ? 'is-client' : 'is-smm';
-            const author = c.author || (c.role === 'client' ? 'Client' : 'SMM');
+            const author = _sxrAuthorName(c, c.role === 'client' ? 'Client' : 'SMM');
             const initial = _sxrAvatarInitial(author, c.role);
             const doneTag = (!isReply && c.done) ? `<span class="cal-cm-done-tag">Resolved</span>` : '';
             const compLabel = (!isReply && comp) ? `<span class="cal-cm-comp-label cal-cm-comp-${comp}">${_sxrEsc(COMP_LABELS[comp])}</span>` : '';
@@ -2014,7 +2021,7 @@ import {
                     '<a class="prod-comment-attachment" href="' + _sxrEscAttr(item.url) + '" target="_blank" rel="noopener noreferrer">' + _sxrEsc(item.name || 'Attachment') + '</a>'
                 ).join('') + '</div>'
                 : '';
-            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div>${_noteOutboxStatusHtml(c)}</div>${c._outbox ? '' : _sxrCommentActionsHtml(c, isReply)}</div>`;
+            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}"><div class="cal-cm-avatar ${roleCls}">${_sxrEsc(initial)}</div><div class="cal-cm-body-col"><div class="cal-cm-head-line"><span class="cal-cm-author">${_sxrEsc(author)}</span>${typeTag}${lock}<span class="cal-cm-time">${_sxrEsc(_sxrFmtCommentTime(c.created_at))}</span>${doneTag}${compLabel}</div><div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _sxrEsc(c.body || '')}${editedTag}${attachments}</div>${c.deleted ? '' : svReactChipsHtml('sxr', post, c)}${_noteOutboxStatusHtml(c)}</div>${c._outbox ? '' : _sxrCommentActionsHtml(c, isReply, post)}</div>`;
         };
         const renderThread = (entry) => { const replies = _sxrCommentReplies(entry.list, entry.root.id); return `<div class="cal-cm-thread${entry.root.done ? ' is-done' : ''}" data-thread="${entry.root.id}">${renderRow(entry.root, false, entry.comp)}${replies.map(r => renderRow(r, true, entry.comp)).join('')}</div>`; };
         const emptyMsg = _sxrShowResolved
@@ -2046,6 +2053,7 @@ import {
             <div class="cal-comments-feed" id="sxrCommentsFeed"><div class="cal-comments-feed-inner">${feedHtml}</div></div>
             ${_sxrComposerHtml(post, videoComments)}`;
         _svPhoneNotesPresentation();
+        svuFitNotes('sxrCommentsModal');
         modal.setAttribute('data-feed-pid', pid);
         { const feed = document.getElementById('sxrCommentsFeed'); if (feed) feed.scrollTop = atBottom ? feed.scrollHeight : prevTop; }
         const ta = document.getElementById('sxrCommentComposer');
@@ -2054,7 +2062,7 @@ import {
     function _sxrCanDeleteComment(c) { return _sxrCommentRole() === 'smm' || c.role === 'client'; }
     function _sxrCanResolveComment() { return _sxrCommentRole() === 'smm'; }
     // Never switched off: see the calendar twin, _calCommentActionsHtml.
-    function _sxrCommentActionsHtml(c, isReply) {
+    function _sxrCommentActionsHtml(c, isReply, post) {
         if (c.deleted) return '';
         const replyIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5L1.5 8L5 11.5M1.5 8h7a4 4 0 0 1 4 4"/></svg>`;
         const checkIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
@@ -2064,12 +2072,13 @@ import {
         const replyBtn = c.done ? '' : `<button class="cal-cm-action" type="button" onclick="_sxrBeginReply(${_sxrJsArg(rootId)})" data-tip="Reply">${replyIco}<span>Reply</span></button>`;
         const editBtn = c.canonical && c.can_edit ? `<button class="cal-cm-action" type="button" onclick="_sxrBeginCommentEdit(${_sxrJsArg(c.id)})" data-tip="Edit"><span>Edit</span></button>` : '';
         // can_resolve may have been saved on the card by a staff read: it never gives a client the button.
-        const canResolve = _sxrCanResolveComment() && (c.canonical ? c.can_resolve : _sxrMsgIsTweak(c));
+        const canResolve = _sxrCanResolveComment() && (c.done || _sxrMsgIsTweak(c)) && (c.canonical ? c.can_resolve : _sxrMsgIsTweak(c));
         const doneBtn = (!isReply && canResolve) ? (c.done ? `<button class="cal-cm-action is-done-on" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>` : `<button class="cal-cm-action" type="button" onclick="_sxrToggleCommentDone(${_sxrJsArg(c.id)})" data-tip="Mark thread done">${checkIco}<span>Mark done</span></button>`) : '';
         const canDelete = c.canonical ? c.can_delete : _sxrCanDeleteComment(c);
         const delBtn = canDelete ? `<button class="cal-cm-action is-danger" type="button" onclick="_sxrDeleteComment(${_sxrJsArg(c.id)})" data-tip="Delete">${trashIco}<span>Delete</span></button>` : '';
-        if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
-        return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
+        const reactBtns = svReactBtnsHtml('sxr', post, c);
+        if (!reactBtns && !replyBtn && !editBtn && !doneBtn && !delBtn) return '';
+        return `<div class="cal-cm-actions">${reactBtns}${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
     }
     function _sxrComposePlaceholder(role) {
         if (role === 'client') return 'Message your Synchro Social team…';
@@ -2086,8 +2095,8 @@ import {
         const targetId = isEdit ? _sxrEditTarget : _sxrReplyTarget;
         const target = targetId ? allLists.flatMap(l => l).find(c => c && c.id === targetId) : null;
         const draft = isEdit ? (_sxrEditDrafts[_sxrEditTarget] || '') : isReply ? (_sxrReplyDrafts[_sxrReplyTarget] || '') : (_sxrRootDraft || '');
-        const placeholder = isEdit ? 'Edit this note...' : isReply ? `Reply to ${target ? (target.author || 'thread') : 'thread'}…` : _sxrComposePlaceholder(role);
-        const replyingTo = target ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_sxrEsc(target.author || 'thread')}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_sxrBeginCommentEdit(null)' : '_sxrBeginReply(null)'}" aria-label="Cancel" data-tip="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>` : '';
+        const placeholder = isEdit ? 'Edit this note...' : isReply ? `Reply to ${target ? _sxrAuthorName(target, 'thread') : 'thread'}…` : _sxrComposePlaceholder(role);
+        const replyingTo = target ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_sxrEsc(_sxrAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_sxrBeginCommentEdit(null)' : '_sxrBeginReply(null)'}" aria-label="Cancel" data-tip="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>` : '';
         const lockIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg>`;
         const canonicalGate = _prodCanonicalCommentGate(post, (isReply || isEdit) && target ? _sxrFindCompForCommentId(post, target.id) : _sxrComposeComp);
         if (role === 'client' && !canonicalGate.linked) {
@@ -2178,7 +2187,7 @@ import {
         const isTweak = !parentId && role === 'client' && _sxrComposeIsTweak;
         const entry = _noteOutboxPut({
             id: _sxrMintCommentId(), surface: 'sxr', kind: parentId ? 'reply' : 'note', pid, comp, parent_id: parentId || null, body,
-            author: _sxrCurrentAuthor(), role, audience: parentId ? undefined : (role === 'client' ? 'client' : _sxrComposeAudience),
+            author: _sxrCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, role, audience: parentId ? undefined : (role === 'client' ? 'client' : _sxrComposeAudience),
             is_tweak: isTweak, round: isTweak ? _sxrNextTweakRound(post, comp) : undefined,
             created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
         });
@@ -2291,7 +2300,7 @@ import {
         let nativeCommentCommitted = false;
         let committedBatch = null;
         let serverId = '';
-        const msg = { id: o.id || _sxrMintCommentId(), parent_id: parentId || null, author: _sxrCurrentAuthor(), role, body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' };
+        const msg = { id: o.id || _sxrMintCommentId(), parent_id: parentId || null, author: _sxrCurrentAuthor(), ...(_calCurrentAuthorId() ? { author_member_id: _calCurrentAuthorId() } : {}), role, body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' };
         if (isRoot) { msg.audience = (role === 'client') ? 'client' : (o.audience || _sxrComposeAudience); msg.is_tweak = role === 'client' && ('isTweak' in o ? !!o.isTweak : _sxrComposeIsTweak); if (msg.is_tweak) msg.round = Number.isInteger(o.round) ? o.round : _sxrNextTweakRound(post, comp); }
         if (comp === 'video' || comp === 'graphic') {
             const rootMsg = isRoot ? msg : arr.find(c => c && c.id === parentId);
@@ -2569,6 +2578,7 @@ import {
             }
             // Comment arrays via the accessor so the comments/video_comments duality
             // (and the graphic list) is compared exactly as the renderer reads it.
+            if (JSON.stringify(a[i].note_reactions || []) !== JSON.stringify(b[i].note_reactions || [])) return false;
             for (const comp of SXR_COMPONENTS) {
                 if (JSON.stringify(_sxrCommentsFor(a[i], comp) || []) !== JSON.stringify(_sxrCommentsFor(b[i], comp) || [])) return false;
             }
@@ -2647,6 +2657,7 @@ import {
         const out = [], serverIds = new Set();
         const adoptThumbnailMeta = (post, serverPost) => {
             if (!post || !serverPost) return post;
+            post = svReactAdopt(post, serverPost);
             if (String(post.thumbnail_url || '').trim() !== String(serverPost.thumbnail_url || '').trim()) return post;
             const keys = ['thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at'];
             let changed = false;

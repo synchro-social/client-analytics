@@ -324,7 +324,7 @@ async function open(browser, origin, o) {
       expect(after.replaced.join() === 'c3' && after.title === 'Changed title', 'a genuinely changed card still updates on the same draw');
       expect(after.play === N && after.trial === N, 'exactly one play icon and Trial button per card');
       await t.page.locator('#calStrip .trl-menu-btn').first().click();
-      expect(await t.page.locator('.trl-mm .trl-mm-sw').isVisible(), 'the button that arrived late opens the menu');
+      expect(await t.page.locator('.trl-dd', { hasText: 'Turn on trial reels' }).isVisible(), 'the button that arrived late opens the menu');
       await t.page.keyboard.press('Escape');
       expect(!t.errors.length, 'the delayed buttons raised no errors');
       await t.ctx.close();
