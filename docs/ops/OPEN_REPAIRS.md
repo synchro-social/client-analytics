@@ -38399,6 +38399,12 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
+## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
+
+- When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
+- Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
+- Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
+
 ## 856. [2026-12-22 UTC, branch] The video window shows the status, so a card is reviewed where its video plays
 
 - Owner, 21 Dec 2026: SMMs look at a video in the window opened from the play button or Notes, but had to close it to change the status. Asked for: the video's status there, with the Sheet's saving line round the window; no Approve button, "just the status so SMM can choose freely where it should go to"; the thumbnail left out; fewer words.
