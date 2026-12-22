@@ -18,6 +18,10 @@
  *         bridge bumping updated_at after the person's own write
  *   T4  other writer changed a DIFFERENT field, or the same value -> NO notice
  *   T5  offline and slow reads                                 -> save behaves as before
+ *   T6  Create Post left open while its batch moved (OPEN_REPAIRS 844)
+ *         only the clock moved, or a different named post landed -> goes through by itself, once
+ *         the same name, an unnamed post after another post, a renamed batch -> stops and says so;
+ *         the next press in the same window works
  */
 const { createEnv, sleep } = require('./lost-work-lib');
 const CARD = '.cal-card[data-pid="p_t1"]';
@@ -205,6 +209,84 @@ async function twoTabs() {
     const took = Date.now() - t0;
     check(S.card('p_t1').video_status === 'Tweaks Needed' && took < 6000, 'T5: a slow fresh read is cut off and the save goes ahead (' + took + ' ms)');
     check((await banner(A)) === null, 'T5: slow read: no notice');
+    await S.close();
+  }
+  // ---------------- T6 Create Post into a batch that moved ----------------
+  const openPost = async (page, name) => {
+    await page.evaluate(() => _calOpenNativePost());
+    await page.waitForFunction(() => typeof _calNativePostState !== 'undefined' && _calNativePostState && !_calNativePostState.batchesPending && _calNativePostState.videoEditorStatus !== 'loading');
+    await page.locator('input[name="calNativeBatchChoice"][value="batch"]').check({ force: true });
+    await page.fill('#calNativePostOverlay input.cal-native-name-input', name);
+  };
+  // Press Create and wait until the window closed or gave the button back.
+  const create = async (page) => {
+    await page.click('#calNativePostCreate');
+    await page.waitForFunction(() => { const o = document.getElementById('calNativePostOverlay'); return !o || !o.dataset.busy || o.dataset.busy === '0'; }, null, { timeout: 25000 });
+    await sleep(200);
+    return page.evaluate(() => {
+      const box = document.getElementById('calNativePostError');
+      return { open: !!document.getElementById('calNativePostOverlay'), error: box && !box.hidden ? box.textContent : '' };
+    });
+  };
+  const sends = (S, from) => S.log.slice(from).filter(l => l.key === 'gw:intake_create');
+  const videos = (S) => S.deliv.filter(d => d.batch_id === 'b1' && d.team === 'video' && /^Video /.test(d.title)).map(d => d.title);
+  const touch = (S, patch) => Object.assign(S.batches[0], { updated_at: new Date(Date.parse(S.batches[0].updated_at) + 60000).toISOString() }, patch || {});
+  {
+    const { S, A, B } = await twoTabs();
+    await openPost(B, 'Second'); await openPost(A, 'First');
+    check(!(await create(A)).open && videos(S).length === 1, 'T6: the first window creates its post');
+    const mark = S.log.length;
+    const r = await create(B);
+    const sent = sends(S, mark).map(l => JSON.parse(l.summary));
+    check(!r.open && JSON.stringify(videos(S)) === JSON.stringify(['Video 1 \u2014 First', 'Video 2 \u2014 Second']),
+      'T6: a window opened before that post still creates its own, once: ' + JSON.stringify([r, videos(S)]));
+    check(sent.length === 2 && sent[0].req === sent[1].req && sent[0].expected !== sent[1].expected,
+      'T6: the second send kept the request id and only moved the clock: ' + JSON.stringify(sent));
+    await S.close();
+  }
+  {
+    const { S, A, B } = await twoTabs();
+    await openPost(B, 'Same post'); await openPost(A, 'Same post');
+    await create(A);
+    let mark = S.log.length;
+    let r = await create(B);
+    check(r.open && /already in this batch/.test(r.error) && sends(S, mark).length === 1 && videos(S).length === 1,
+      'T6: the same post from a second window is not created twice: ' + JSON.stringify([r, videos(S)]));
+    mark = S.log.length;
+    r = await create(B);
+    check(!r.open && sends(S, mark).length === 1 && videos(S).length === 2, 'T6: pressing Create again in that window is a choice, and works: ' + JSON.stringify(r));
+    await S.close();
+  }
+  {
+    const { S, A, B } = await twoTabs();
+    await openPost(B, ''); await openPost(A, 'First');
+    await create(A);
+    let r = await create(B);
+    check(r.open && /Another post was added/.test(r.error) && videos(S).length === 1, 'T6: an unnamed post stops when another post landed meanwhile: ' + JSON.stringify(r));
+    r = await create(B);
+    check(!r.open && videos(S).length === 2, 'T6: and goes through on the next press: ' + JSON.stringify(r));
+    await S.close();
+  }
+  {
+    const S = await createEnv(); const A = await S.newPage(); await S.openCalendar(A);
+    await openPost(A, ''); touch(S);   // what adding a thumbnail to a post already there does
+    let mark = S.log.length;
+    let r = await create(A);
+    check(!r.open && sends(S, mark).length === 2 && videos(S).length === 1, 'T6: only the clock moved: the post goes through by itself: ' + JSON.stringify(r));
+    await dismiss(A);
+    await openPost(A, 'Third'); touch(S, { name: 'Renamed batch' });
+    mark = S.log.length; r = await create(A);
+    check(r.open && /was changed while this window was open/.test(r.error) && sends(S, mark).length === 1 && videos(S).length === 1, 'T6: a renamed batch stops: ' + JSON.stringify(r));
+    // Someone keeps changing the batch: one automatic second try, never a loop.
+    touch(S); S.behave['gw:intake_create'] = { mode: 'http', status: 409, body: { ok: false, error: 'write_conflict', conflict: true }, commit: false };
+    mark = S.log.length; r = await create(A);
+    check(r.open && !!r.error && sends(S, mark).length === 2 && videos(S).length === 1, 'T6: a second refusal is not tried a third time: ' + JSON.stringify(r));
+    delete S.behave['gw:intake_create'];
+    // The batch cannot be read again: refused as before, nothing sent blind.
+    touch(S); await A.route('**/rest/v1/batches?*', route => route.abort('failed'));
+    mark = S.log.length; r = await create(A);
+    check(r.open && !!r.error && sends(S, mark).length === 1 && videos(S).length === 1, 'T6: an unreadable batch is not retried: ' + JSON.stringify(r));
+    check(!A.errors.length, 'T6: no page errors ' + JSON.stringify(A.errors));
     await S.close();
   }
   if (failures.length) { console.error('\nlost-work-conflict: ' + failures.length + ' FAILED\n- ' + failures.join('\n- ')); process.exit(1); }

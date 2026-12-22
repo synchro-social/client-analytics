@@ -234,7 +234,15 @@ async function createEnv(opts = {}) {
           }
           S.intakeCount = (S.intakeCount || 0) + 1;
           const items = (body.items || []).map((item, item_index) => ({ item_index, id: 'native-' + S.intakeCount + '-' + item.team + '-' + item.videoNumber, team: item.team, card_id: item.card_id, origin: 'calendar', title: 'Fixture ' + item.team + ' ' + item.videoNumber + (item.name ? ' \u2014 ' + item.name : ''), linear_issue_url: 'https://linear.invalid/x' }));
-          if (b) b.updated_at = iso(Date.now());
+          if (b) {   // an append: the posts take the next numbers of the batch and move its clock (production_intake_append)
+            const top = Math.max(0, ...S.deliv.filter(d => d.batch_id === b.id).map(d => Number((/(?:Video|Thumbnail) (\d+)/.exec(d.title) || [])[1]) || 0));
+            items.forEach(item => {
+              const sent = body.items[item.item_index];
+              item.title = (item.team === 'video' ? 'Video ' : 'Thumbnail ') + (top + Number(sent.videoNumber)) + (sent.name ? ' \u2014 ' + sent.name : '');
+              S.deliv.push({ id: item.id, batch_id: b.id, card_id: item.card_id, client_slug: SLUG, team: item.team, title: item.title, status: 'in_progress', origin: 'calendar', created_at: iso(Date.now()), updated_at: iso(Date.now()) });
+            });
+            b.updated_at = iso(Math.max(Date.now(), Date.parse(b.updated_at) + 1));
+          }
           S.lastIntake = { body, items };
           return { status: 201, body: { ok: true, native_committed: true, mirror_pending: false, batch: { id: body.batch_id || 'native-batch-' + S.intakeCount }, items } };
         });
