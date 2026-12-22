@@ -187,10 +187,20 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
        readShapeV2); its own stamps live in its parts, so the version-level ones above say nothing. Read from those. */
     const _TRV_V2_RANK = { 'In Progress': 0, 'For SMM Approval': 1, 'Kasper Approval': 2, 'Client Approval': 3, 'Approved': 4 };
     const _TRV_V2_STAGE = { smm: 1, kasper: 2, client: 3 };
+    /* A thumbnail or caption this version has none of its own for is Version A's (trial-reels v2.mjs inherits): it follows
+       Version A's answer, so it says nothing about this version. Before, a version just approved read "with the team"
+       while Version A's thumbnail still waited, and "change asked" when only Version A's was. A client's read does not say
+       what a version has of its own, so there every part counts. */
+    const _trvText = s => String(s || '').trim();
+    const _trvFollowsA = (v, part) => !!v.part_words && part !== 'video' && v.letter !== 'A' && !v.on_card
+        && (part === 'thumbnail' ? !_trvText(v.thumbnail_url) : !_trvText(v.caption) && !_trvText(v.cta));
+    const _trvOwnWords = v => ['video', 'thumbnail', 'caption'].filter(p => !_trvFollowsA(v, p)).map(p => (v.parts || {})[p]).filter(Boolean);
+    // A change is open on this version itself.
+    const _trvChanged = v => v.waits && v.parts ? _trvOwnWords(v).includes('Tweaks Needed') : v.status === 'change asked';
     function _trvAnswerV2(v, stage) {
         if (v.client_pass_at && v.status === 'waiting') return stage === 'client' ? 'pass' : 'cpass';
         if (v.waits[stage]) return 'wait';
-        const words = Object.values(v.parts || {});
+        const words = _trvOwnWords(v);
         if (words.includes('Tweaks Needed')) return 'chg';
         const least = Math.min(...words.map(w => (w in _TRV_V2_RANK ? _TRV_V2_RANK[w] : 4)));
         return least > _TRV_V2_STAGE[stage] ? 'ok' : 'team';
@@ -286,7 +296,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     function svTrialV2ChangeOpen(post, comp) {
         const shape = post && post.id && _trvCard(_trvSlug(post.client || ''), post.id);
         if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.winner_letter || !Array.isArray(shape.versions)) return false;
-        return shape.versions.some(v => v.status === 'change asked' && !v.client_pass_at
+        return shape.versions.some(v => _trvChanged(v) && !v.client_pass_at
             && (comp === 'video' || (v.parts && v.parts[_TRV_V2_PART[comp]] === 'Tweaks Needed')));
     }
     // The Calendar's Review badge (190) is in the core bundle, which loads before this one: hand it the helper.
@@ -366,15 +376,15 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         /* The part reads as answered (the client's: nothing waits for them while a version is still with the team; the
            team's: the card is further on), but this version waits for its new cut: its own "Change asked", never
            "Approved · Change my mind" over a change just sent (Nightreel, 2026-10-30). */
-        if (partSt === 'ok' && cur.status === 'change asked') {
+        if (partSt === 'ok' && _trvChanged(cur)) {
             const re = _trvNoteRe(cur.letter);
             const last = (m.thread || []).filter(t => t.part === 'video' && t.change && re.test(t.text)).slice(-1)[0];
             const q = String(cur.change_note || '') || (last ? last.text.replace(re, '') : '');
             return '<span class="dst chg"><span class="ck chg">' + TRV_BACK + '</span>Change asked on ' + _trvW(m) + L + _trvPartWord(cur) + '</span>' + (q ? '<span class="dq" data-tip="' + _calEscAttr(q) + '">' + _calEsc(q) + '</span>' : '');
         }
         if (partSt === 'ok') return '';
-        if (cur.status === 'change asked') return '';
-        const asked = m.trial.versions.filter(v => v.status === 'change asked').map(v => _trvW(m) + _calEsc(v.letter));
+        if (_trvChanged(cur)) return '';
+        const asked = m.trial.versions.filter(_trvChanged).map(v => _trvW(m) + _calEsc(v.letter));
         const who = asked.length ? asked.join(' and ') + (asked.length > 1 ? "'s changes are" : "'s change is") + ' with the editor' : 'the card is with the editor';
         if (_trvAnswer(cur, stage) === 'ok') return '<span class="dst ok"><span class="ck">' + TRV_CHECK + '</span>' + _trvW(m) + _calEsc(cur.letter) + ' approved</span>' + svTrialReviewMindHtml(m, mode);
         return '<span class="dst">' + _trvW(m) + _calEsc(cur.letter) + ' waits: ' + who + '</span>';
@@ -386,7 +396,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     // The part a version's change is open on ('' for none). On the part by part rules its words say it, else its row does.
     function _trvChangePart(v) {
         const words = v && v.waits && (v.part_words || v.parts);
-        return words ? ['video', 'thumbnail', 'caption'].find(p => words[p] === 'Tweaks Needed') || '' : String((v && v.change_part) || '');
+        return words ? ['video', 'thumbnail', 'caption'].find(p => words[p] === 'Tweaks Needed' && !_trvFollowsA(v, p)) || '' : String((v && v.change_part) || '');
     }
     /* What was asked: the version's own note, else (part by part, where the card's thread holds it) the last change request
        naming this version and this part. */
@@ -401,7 +411,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const cur = _trvCurOf(m, mode);
         // Part by part rules: a change asked on one part leaves the others to answer, and then their Approve shows.
         if (svTrialReviewVideoState(m, mode) !== 'chg' && _trvV2(m) && _trvAnswer(cur, _trvStage(mode)) === 'wait') return null;
-        return cur && cur.status === 'change asked' ? { letter: cur.letter, note: _trvChangeNote(m, cur), part: _trvChangePart(cur) } : null;
+        return cur && _trvChanged(cur) ? { letter: cur.letter, note: _trvChangeNote(m, cur), part: _trvChangePart(cur) } : null;
     }
     /* THE CLIENT'S "CHANGE MY MIND" ON A VERSION THEY APPROVED (Sidney, 2026-10-31: "if a client says change my mind, that
        means they actually want to put a comment, like a better comment, like a tweak needed"). On a trial card it reopens
@@ -497,7 +507,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         return live.some(v => v.status !== 'change asked' && _trvAnswer(v, stage) === 'ok');
     }
     // Part by part rules: a change is asked on one of its parts, and what is left to approve is the rest of it.
-    const _trvPartly = v => !!(v && v.waits && v.status === 'change asked');
+    const _trvPartly = v => !!(v && v.waits && _trvChanged(v));
     function svTrialReviewApproveWord(m, mode) {
         if (!m || !m.trial || m.trial.winner) return '';
         const v = _trvCurOf(m, mode);
@@ -577,20 +587,41 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     const _TRV_STAGE_AT = { smm: 1, kasper: 2, client: 3 };
     function _trvPartState(m, v, part, stage) {
         if (!v || !m.trial || !m.trial.shape || m.trial.shape.rules !== 'v2') return '';
-        if (part === 'caption' && !String(v.caption || '').trim() && !String(v.cta || '').trim() && !v.on_card && v.letter !== 'A') return '';
-        if (part === 'thumbnail' && !String(v.thumbnail_url || '').trim() && !v.on_card && v.letter !== 'A') return '';
+        if (_trvFollowsA(v, part)) return '';
         const w = (v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '';
         if (w === 'Tweaks Needed') return 'chg';
         const at = _TRV_STAGE_WORDS.indexOf(w);
         if (at < 0) return '';
         return at === _TRV_STAGE_AT[stage] ? 'wait' : at > _TRV_STAGE_AT[stage] ? 'ok' : '';
     }
+    /* One part of a version (`letter`, else the one on screen) on a card on the part by part rules, null on any other:
+         of      the version it belongs to: a shared thumbnail or caption is Version A's, and is answered there
+         shared  every version that shows it, when more than one does
+         st      this reviewer: wait, ok, chg, or team (it has not come to them yet); '' on a version the client passed on
+         whole   the version itself is approved, all of it
+         note    what was asked, for chg */
+    function svTrialReviewPartOf(m, mode, comp, letter) {
+        if (!_trvV2(m) || !['video', 'graphic', 'thumbnail', 'caption'].includes(comp)) return null;
+        const part = comp === 'graphic' ? 'thumbnail' : comp, stage = _trvStage(mode), vs = m.trial.versions;
+        const v = (letter && vs.find(x => x.letter === letter)) || _trvCurOf(m, mode);
+        const of = _trvPartOwner(m, v, part), a = _trvAnswer(v, stage);
+        const st = a === 'pass' || a === 'cpass' ? '' : _trvPartState(m, of, part, stage) || 'team';
+        const shared = vs.filter(x => _trvLive(x) && _trvPartOwner(m, x, part) === of).map(x => x.letter);
+        const re = new RegExp('^(?:Video|Version) ' + of.letter + (part === 'video' ? '' : ', ' + part) + ':\\s*');
+        const last = st === 'chg' ? (m.thread || []).filter(t => t.change && re.test(t.text)).slice(-1)[0] : null;
+        return { letter: v.letter, of: of.letter, part, st, whole: a === 'ok', shared: shared.length > 1 ? shared : [], note: last ? last.text.replace(re, '') : '' };
+    }
+    // The version whose thumbnail or caption this one shows: its own, Version A's, or the card's once Version A is gone.
+    function _trvPartOwner(m, v, part) {
+        if (!_trvFollowsA(v, part)) return v;
+        return m.trial.versions.find(x => x.letter === 'A' && _trvLive(x)) || m.trial.versions.find(x => x.on_card) || v;
+    }
     function svTrialReviewPartView(m, mode) {
         if (!_trvTabs(m)) return null;
         const cur = _trvCurOf(m, mode), eff = (cur && cur.effective) || {};
         const stage = _trvStage(mode);
         return { partState: { thumbnail: _trvPartState(m, cur, 'thumbnail', stage), caption: _trvPartState(m, cur, 'caption', stage) }, letter: cur.letter, onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || ''),
-            answer: _trvAnswer(cur, _trvStage(mode)), status: cur.status, part: cur.status === 'change asked' ? (_trvChangePart(cur) || 'video') : '', note: _trvChangeNote(m, cur) };
+            answer: _trvAnswer(cur, _trvStage(mode)), status: cur.status, part: _trvChanged(cur) ? (_trvChangePart(cur) || 'video') : '', note: _trvChangeNote(m, cur) };
     }
     // The quiet "Trial" chip a trial card carries on the review boards ('' for any other card, or with the switch off).
     function svTrialReviewChipHtml(m) { return _trvTabs(m) ? '<span class="trv-chip">Trial</span>' : ''; }
@@ -770,9 +801,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
        shows at once and is saved behind it (194-review-trial-answers), and the page goes on to the next version that
        waits; after one part it stays while another part of that version waits. trial-reels moves the card itself. */
     function _trvPress(m, mode, all, part) {
-        const slug = m.trial.slug, stage = _trvStage(mode), cur = _trvCurOf(m, mode), letter = cur.letter;
-        const rest = part && _trvRest(m, cur, stage, part).length;
-        const next = all || rest ? null : _trvNextWait(m, mode, letter);
+        const slug = m.trial.slug, stage = _trvStage(mode), cur = _trvCurOf(m, mode);
+        const letter = part ? _trvPartOwner(m, cur, part).letter : cur.letter;   // a shared part is approved where it belongs
+        const rest = part && _trvRest(m, cur, stage, letter === cur.letter ? part : '').length;
+        const next = all || rest ? null : _trvNextWait(m, mode, cur.letter);
         const entry = svTrialAnswer(slug, m.id, stage, _trvCard(slug, m.id), { kind: all ? 'approve_all' : 'approve', letter: all ? '' : letter, part });
         if (entry) {
             if (next) _trvCur[m.id] = next.letter;
@@ -786,8 +818,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     const _trvRest = (m, v, stage, part) => ['video', 'thumbnail', 'caption'].filter(p => p !== part && _trvPartState(m, v, p, stage) === 'wait');
     /* The part to show next once `comp` of the version on stage was approved: the thumbnail and the caption first, the video
        last, since its Approve covers the whole version. '' when no other part of the version waits. */
-    function svTrialReviewNextPart(m, mode, comp) {
-        const rest = _trvRest(m, _trvCurOf(m, mode), _trvStage(mode), comp === 'graphic' ? 'thumbnail' : comp);
+    function svTrialReviewNextPart(m, mode, comp, letter) {
+        const v = _trvCurOf(m, mode);
+        const rest = _trvRest(m, v, _trvStage(mode), v && v.letter !== letter ? '' : comp === 'graphic' ? 'thumbnail' : comp);
         return rest.includes('thumbnail') ? 'graphic' : rest.includes('caption') ? 'caption' : rest.length ? 'video' : '';
     }
     /* Approve the version on screen. `proceed` is today's approve on the video part; it runs only once the stage is done. */
@@ -1035,9 +1068,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
        (Probe bugs 10 and 10b). Without it, the version on screen. */
     function svTrialReviewChangeText(m, mode, text, frameNote, asked, onLanded, part, needsClient) {
         const had = asked && m.trial.versions.find(v => v.letter === asked);
-        const letter = had ? had.letter : _trvCurOf(m, mode).letter;
+        let letter = had ? had.letter : _trvCurOf(m, mode).letter;
         // V4: with the switch on, the change names its part (Kasper's "Tweaks are on Frame" is always the video's).
         const pt = svTrialReviewFieldsOn(m) ? (frameNote ? 'video' : _trvPart(part)) : '';
+        if (pt && _trvV2(m)) letter = _trvPartOwner(m, had || _trvCurOf(m, mode), pt).letter;   // a shared part is Version A's
         // Kasper's "Tweaks are on Frame" stays word for word: every page reads that exact note.
         const named = frameNote ? text : _trvW(m) + letter + (pt && pt !== 'video' ? ', ' + pt : '') + ': ' + text;
         if (_trvV2(m)) {
@@ -1300,5 +1334,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewPartOf, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

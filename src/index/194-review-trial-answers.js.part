@@ -183,7 +183,11 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         const now = Date.now(), job = { id: _trvaId(), slug, pid: String(pid), stage, kind: what.kind, expected, saw, owner: _writeUiPrincipalKey(), at: now, tries: 0, looks: 0 };
         ['letter', 'part', 'note', 'of'].forEach(k => { if (what[k]) job[k] = String(what[k]); });
         ['needs_client', 'alfred', 'skip_alfred'].forEach(k => { if (what[k] === true) job[k] = true; });
+        // A version with a change asked on one part: the approval is for the rest of it, and is called that.
+        if (/^approve/.test(job.kind) && !job.part) job.rest = Object.keys(expected).filter(l => { const v = _trvaRow(card, l), words = _trvaWords(v); return TRVA_PARTS.some(p => words[p] === TRVA_TWEAKS && !_trvaFollows(card, v, p)); });
         if (what.hold) { job.until = now + what.hold; job.held = true; }
+        // "Approve all" is for what is on screen: a version dropped a moment ago leaves the server's card first.
+        if (job.kind === 'approve_all') _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });
         job.steps = _trvaSteps(job, expected, true);
         return _trvaAdd(job);
     }
@@ -394,10 +398,14 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     }
     const svTrialAnswerName = job => _trvaName(job);
     const _trvaAnd = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
-    // "Version B", "Version B's thumbnail", "Versions A and B", with the card's name when it is not the one on screen.
+    // "Version B", "Version B's thumbnail", "Versions A and B", "Version A and the rest of Version B", with the card's
+    // name when it is not the one on screen.
     function _trvaName(job, letters) {
         const l = letters || Object.keys(job.expected), title = _trvaPage && _trvaPage.name ? _trvaPage.name(job.slug, job.pid) : '';
-        return (title ? '\u201c' + title + '\u201d: ' : '') + (l.length > 1 ? 'Versions ' : 'Version ') + _trvaAnd(l) + (job.part && job.part !== 'video' ? "'s " + job.part : '');
+        const some = l.filter(x => (job.rest || []).includes(x)), whole = l.filter(x => !some.includes(x));
+        const say = of => (of.length > 1 ? 'Versions ' : 'Version ') + _trvaAnd(of), said = whole.length ? [say(whole)] : [];
+        if (some.length) said.push((said.length ? 'the' : 'The') + ' rest of ' + say(some));
+        return (title ? '\u201c' + title + '\u201d: ' : '') + _trvaAnd(said) + (job.part && job.part !== 'video' ? "'s " + job.part : '');
     }
 
     // ---- keeping it going ----------------------------------------------------------------------------------------
