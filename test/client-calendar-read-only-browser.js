@@ -45,6 +45,13 @@ async function openStaff(browser, origin, opt) {
 }
 const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption' in u || 'cta' in u || 'caption_alt' in u || 'scheduled_date' in u);
 
+// On 22 Dec 2026 this walk stopped answering on GitHub four times and took the whole job to its 15 minute limit, without
+// a word about where. It takes about 2.5 minutes, so after 6 it says how far it got and fails (the lane tries it once more).
+let last = 'the start';
+const say = console.log;
+console.log = (...a) => { last = a.join(' ').trim(); say(...a); };
+setTimeout(() => { console.error('FAIL  no answer for too long. The last line before it: ' + last); process.exit(1); }, 6 * 60000).unref();
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
