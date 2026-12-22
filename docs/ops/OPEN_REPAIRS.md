@@ -38714,3 +38714,10 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - When a card has no work item, the refusal said it was "linked to a Linear issue", which was not true. It now says there is no SyncView work item behind the card. Only the text changed.
 - Left as it was, on purpose: Scrap does not move the clip's work items.
 - Proof: case 15 of `test/trial-kasper-answers-browser.js`. The client's requests are the same (`test/client-review-requests-unchanged-browser.js`, one staff-only hash re-pinned). No function, table or live setting changed. Undo: revert the merge.
+
+## 875. [2026-12-22 UTC, branch] A staff page that asks "did my change land?" gets its answer after the card has moved on
+
+- The page keeps a change until the server confirms it, and asks with `reconcile_only`, which writes nothing. For staff the question was judged like a new change: against the status and assignee the card has now. Once the card moved on it was refused (403 `operation_forbidden`) on every refresh. Measured 22 Dec: one designer, one change, about 150 refusals in a morning; the change had landed on 18 Dec. Two changes of that kind, both landed, nothing lost.
+- Now `staffReconcileAllowed` (production-write `policy.mjs`) judges only who asks and what was asked: role, team, status. A real write keeps the full check, and the answer is matched to the asker's own receipt.
+- On the page (290), a refused question about a status is settled by the part's own status, as when there is no receipt. It is never sent again by itself.
+- The client half was fixed on 23 Sep. Proof: `test/staff-reconcile-after-moved-on.js`. `production-write` deploys on merge; no migration. Undo: revert the merge.

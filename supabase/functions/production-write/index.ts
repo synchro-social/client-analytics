@@ -78,6 +78,7 @@ import {
   sourceTimestamp,
   staffAssetReadAllowed,
   staffOperationAllowed,
+  staffReconcileAllowed,
   validDateOrNull,
   validRequestId,
   MAX_ARTIFACT_URL_LENGTH,
@@ -5144,8 +5145,12 @@ async function handleEntityOperation(
   }
   // F136: the creative decision now reads the row's current status and current
   // assignee, not just the requested next status. CAS still guards concurrency;
-  // this guards legality.
+  // this guards legality. A reconcile-only request writes nothing, so it is not
+  // judged against where the row sits now (staffReconcileAllowed below does
+  // it; the client half follows). Live 2026-12-22: one designer's page asked
+  // about a change that had landed four days earlier, 150 times in one morning.
   if (principal.kind === "staff"
+      && body.reconcile_only !== true
       && !staffOperationAllowed(principal.keyRole, operation, principal.memberTeam, team, nextStatus, {
         currentStatus: lower(existing.status),
         targetAssigneeId: clean(existing.assignee_id),
@@ -5175,6 +5180,12 @@ async function handleEntityOperation(
     throw new GatewayError(403, "operation_forbidden");
   }
   if (body.reconcile_only === true) {
+    if (principal.kind === "staff"
+        && !staffReconcileAllowed(
+          principal.keyRole, operation, principal.memberTeam, team, nextStatus, clean(principal.memberId),
+        )) {
+      throw new GatewayError(403, "operation_forbidden");
+    }
     // Reconcile resolves its own historical authority inside
     // reconcileEntityOperation and is permitted for still-Linear-authoritative
     // teams, so the approval-artifact gate stays here before delegating.
