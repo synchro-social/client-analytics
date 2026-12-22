@@ -76,6 +76,8 @@ async function installFixture(ctx, origin, ROW, writes, surfaceName) {
       if (body.slug !== SLUG || body.token !== TOKEN) return json({ ok: true, valid: false, allowed: false, error: 'invalid_client_link' });
       return json({ ok: true, valid: true, allowed: true, slug: SLUG, display_name: CLIENT, view: body.view, strict: true, active: true, protocol: 'syncview-client-entry-v1' });
     }
+    // The page's opening read of the trial cards (005) is a POST that only lists; every other POST is a write.
+    if (u.pathname === '/functions/v1/trial-reels' && /"action":"list"/.test(r.postData() || '')) return json({ ok: true, trials: [] });
     if (r.method() !== 'GET' && r.method() !== 'HEAD') {
       writes.push({ method: r.method(), path: u.pathname, body: r.postData() || '' });
       if (/\/rest\/v1\//.test(u.pathname)) return json([Object.assign({}, ROW)]);

@@ -329,16 +329,15 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* The confirm / notice box is a layer on the staff side: Escape and a click
        on the dim area dismiss it (same as Cancel / OK), and focus goes back to
-       the button that opened it. The client link keeps its own behaviour. */
-    /* A client's page has no staff layers: the question takes the focus itself, Escape is Cancel, and Tab stays inside. */
+       the button that opened it. A client's page has no staff layers: the question takes the focus itself, Escape is Cancel, and Tab stays inside. */
+    let _confirmKeysOff = null;   // taken off with every close, so the next question never answers one key twice
     function _confirmClientKeys(initial) {
+        if (typeof _confirmKeysOff === 'function') _confirmKeysOff();
         const box = document.getElementById('confirmOverlay'), from = document.activeElement;
         if (!box) return;
         const keys = e => {
-            if (!box.classList.contains('active')) { document.removeEventListener('keydown', keys, true); return; }
             if (e.key === 'Escape') {
                 e.preventDefault(); e.stopPropagation();
-                document.removeEventListener('keydown', keys, true);
                 dismissConfirm();
                 try { from.focus({ preventScroll: true }); } catch (err) {}
             } else if (e.key === 'Tab') {
@@ -348,6 +347,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             }
         };
         document.addEventListener('keydown', keys, true);
+        _confirmKeysOff = () => { document.removeEventListener('keydown', keys, true); _confirmKeysOff = null; };
         document.querySelector(initial)?.focus({ preventScroll: true });
     }
     function _confirmLayer(initial, opener) {
@@ -359,6 +359,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         document.querySelector(initial)?.focus({ preventScroll: true });
     }
     function dismissConfirm() {
+        if (typeof _confirmKeysOff === 'function') _confirmKeysOff();
         if (typeof svLayerRelease === 'function') svLayerRelease('confirm', { focus: true });
         document.getElementById('confirmOverlay').classList.remove('active');
         _confirmCb = null;

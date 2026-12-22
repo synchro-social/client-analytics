@@ -242,13 +242,16 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             svSheetFitSync();
             try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
         } catch (e) {
-            _rsFlags = _rsLastRowsFlags() || _rsFlagsOff();
+            const last = _rsLastRowsFlags();
+            _rsFlags = last || _rsFlagsOff();
             _rsFlagFailed = true;
             _rsAnalyticsSync();
             svPhonePolishSync();
             svSheetFitSync();
             _rsFlagPromise = null;
-            console.warn('[Review page] switch unreadable; the old page stays', e && e.message);
+            console.warn('[Review page] switch unreadable; ' + (last ? 'the last answer is used' : 'the old page stays'), e && e.message);
+            // The cards can be in already, with the loader on the Review tab: the last answer draws like a live one.
+            if (last) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (err) {} }
         } finally {
             if (timer) clearTimeout(timer);
             // The Review tab showed a loader while the answer was on its way (below): draw it again now, whatever the

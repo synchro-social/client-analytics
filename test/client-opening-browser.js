@@ -117,6 +117,29 @@ function watch(page) {
       await t.page.keyboard.press('Enter'); await sleep(800);
       expect(card(t).graphic_status !== 'Approved' && card(t).caption_status !== 'Approved', 'keys: a second Enter answers nothing');
     });
+
+    // The switches never answer and the cards are in first: the loader gives way to the review page by itself.
+    await part('line', async t => {
+      await t.go(); await sleep(800);
+      let cut = 0;
+      await t.page.route(u => /\/syncview_runtime_flags$/.test(u.pathname), async r => { cut++; await sleep(1800); await r.abort(); });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      const there = await until(() => t.page.evaluate(() => { const h = document.getElementById('svReviewStage'), r = h && h.shadowRoot; return !!(r && !h.hidden && r.querySelector('.stp.on')); }), 20000);
+      expect(cut > 0 && there, 'line: with no answer about the switches the review page comes by itself, with nothing pressed');
+    });
+
+    // A question closed with the mouse leaves nothing behind that answers the next question's keys.
+    await part('question', async t => {
+      await t.go(); await sleep(800);
+      const ask = () => t.page.evaluate(() => showConfirm('Sure?', 'Really.', () => {}));
+      const on = () => t.page.evaluate(() => (document.activeElement || {}).id || (document.activeElement || {}).textContent);
+      await ask(); await t.page.locator('#confirmOverlay .brief-action-btn:not(.primary)').click();
+      await ask();
+      const from = await on(); await t.page.keyboard.press('Tab');
+      expect(from === 'Cancel' && await on() === 'confirmYes', 'question: Tab goes from Cancel to Confirm after an earlier question was closed with the mouse (' + await on() + ')');
+      await t.page.keyboard.press('Escape');
+      expect(!await t.page.locator('#confirmOverlay.active').count(), 'question: Escape is Cancel');
+    });
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? '\nclient-opening-browser: ' + failures.length + ' check(s) failed' : '\nclient-opening-browser: all checks passed');
   process.exit(failures.length ? 1 : 0);
