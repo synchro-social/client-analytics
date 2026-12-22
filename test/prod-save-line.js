@@ -240,6 +240,49 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     ok(sent(w).length === 0 && page.shown('d1').status === 'tweak' && /The status was just changed to tweak/.test(page.toasts[0]),
       'a refresh that brings somebody else\'s value while mine waits: theirs stays, before anything is sent');
   }
+  {
+    const w = world({ rows: issues(5).map(row => Object.assign(row, { brief: 'The old text' })) });
+    const page = w.page();
+    const old = page.state.deliverables.map(row => Object.assign({}, row));
+    page.pick('status', ids(5), 'approved');
+    page.put('description', 'd5', 'Mine', { value: 'The old text', shelf: 'client-a' });
+    await w.pass(200);
+    page.close();   // four were on their way; of the fifth only the status goes out now
+    await w.pass(2000);
+    ok(w.server.rows.get('d5').status === 'approved' && w.server.rows.get('d5').brief === 'The old text', 'a tab closed with two changes of one issue: the first is saved on the way out');
+    w.server.change('d5', { brief: 'Somebody else\'s text' });
+    const next = w.page({ held: old });   // it paints the list it kept, from before both
+    await w.pass(60000);
+    const [kind, item] = next.textCalls.pop() || [];
+    ok(w.server.rows.get('d5').brief === 'Somebody else\'s text' && kind === 'refused' && item.value === 'Mine' && item.theirs,
+      'and the second does not overwrite what somebody else wrote since: mine is back in the editor');
+  }
+  {
+    const w = world({ rows: issues(5) });
+    const page = w.page();
+    const old = page.state.deliverables.map(row => Object.assign({}, row));
+    page.pick('status', ids(5), 'approved');
+    await w.pass(200);
+    page.close();
+    await w.pass(2000);
+    const next = w.page({ held: old });
+    next.pick('status', ['d5'], 'todo');
+    await w.pass(60000);
+    ok(w.server.rows.get('d5').status === 'todo', 'picked back on the next page: the first pick may be saved already, so the old value is sent too');
+  }
+  {
+    const w = world({ rows: issues(1) });
+    const page = w.page();
+    page.editors = { m9: { name: 'Somebody' } };
+    w.server.next({ lose: true });
+    page.pick('status', ['d1'], 'approved');
+    page.pick('assign', ['d1'], 'm2');
+    await w.pass(1200);
+    w.server.change('d1', { assignee_id: 'm9' });
+    await w.pass(20000);
+    ok(w.server.rows.get('d1').status === 'approved' && w.server.rows.get('d1').assignee_id === 'm9' && /just assigned to Somebody/.test(page.toasts.join()),
+      'an answer that got lost, and somebody else picked another person before it was asked for again: theirs stays');
+  }
 
   console.log('5. A real refusal');
   {

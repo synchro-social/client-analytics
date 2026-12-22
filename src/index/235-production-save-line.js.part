@@ -132,7 +132,8 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         if (_prodSaves.size) { _prodSavesDraw(); _prodSavesArm(0); }
     }
     /* Both pages sending one wish is harmless (the same request id). Of two different wishes for one field the later pick
-       counts, and either may already be on the server. */
+       counts, and either may already be on the server: a page that goes away sends without waiting for the answer, so a
+       wish of another page always counts as sent. */
     function _prodSavesTake(left) {
         if (!left || !left.key || !PROD_SAVES_FIELD[left.op] || Date.now() - left.at > PROD_SAVES_MAX_AGE_MS) return;
         const mine = _prodSaves.get(left.key);
@@ -141,7 +142,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         if (mine && mine.at >= left.at) { mine.was = was; return; }
         _prodSavesLeaveGroup(item);
         Object.assign(item, left, {
-            was, seq: ++_prodSavesSeq, tries: 0, broke: 0, moved: 0, notBefore: 0, hold: '', why: '', group: null, sending: item.sending
+            was, sent: true, seq: ++_prodSavesSeq, tries: 0, broke: 0, moved: 0, notBefore: 0, hold: '', why: '', group: null, sending: item.sending
         });
         _prodSaves.set(left.key, item);
     }
@@ -396,9 +397,13 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
        answer can hold somebody else's later change as well. */
     function _prodSavesLanded(item, seq, row, from) {
         /* Our own save moved the issue on, and may have moved more than the one field (a new status also moves a due date
-           that has passed): the picks that still wait for this issue count from here. */
+           that has passed): the picks that still wait for this issue count from here. When the answer can hold somebody
+           else's change too, only that due date does; the other picks are judged before they are sent (_prodSavesStillOurs). */
         if (!item.batch) {
-            _prodSaves.forEach(other => { if (other.id === item.id && other.owner === item.owner && _prodSavesPicked(other)) _prodSavesFrom(other, row); });
+            _prodSaves.forEach(other => {
+                if (other === item || other.id !== item.id || other.owner !== item.owner || !_prodSavesPicked(other)) return;
+                if (from || (item.op === 'status' && other.op === 'due')) _prodSavesFrom(other, row);
+            });
         }
         // So does what was typed on that same copy, and the page's copy of the batch is the new one but for this field.
         if (from && row.updated_at) {
@@ -576,7 +581,9 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         [..._prodSaves.values()].sort((a, b) => a.seq - b.seq).forEach(item => {
             if (item.owner !== me || cards.has(item.card)) return;
             cards.add(item.card);
-            if (!item.hold) _prodSavesRequest(item, { again: true, leaving: true }).catch(() => {});
+            if (item.hold) return;
+            item.sent = true;
+            _prodSavesRequest(item, { again: true, leaving: true }).catch(() => {});
         });
     });
     // Back from the browser's back/forward store: another page may have taken these long ago, and finished them.
