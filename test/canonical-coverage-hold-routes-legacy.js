@@ -235,6 +235,8 @@ function makeApp(opts, source) {
     extractFunction('_prodMarkLegacyReadIncomplete', source),
     extractFunction('_prodRootAudienceClientRows', source),
     extractFunction('_prodLegacyUnrepresentableState', source),
+    extractFunction('_prodCommentInstant', source),
+    extractFunction('_prodDeletedInstants', source),
     extractFunction('_prodCanonicalCoversLegacy', source),
     extractFunction('_calLoadCommentsField', source),
     extractFunction('_prodFetchCrosswalkRows', source),

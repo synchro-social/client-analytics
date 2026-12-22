@@ -374,6 +374,9 @@
         if (!_svLayers.length) return;
         _svLayerPrune();
         const target = e.target;
+        // The message line at the bottom ("Your ❤️ was not saved", Retry) lies over every pop-up: pressing its button is
+        // not a click next to one, so Notes stays open on Retry or Undo.
+        if (target && target.closest && target.closest('.sv-toast')) return;
         for (let i = _svLayers.length - 1; i >= 0; i--) {
             const layer = _svLayers[i];
             if (_svLayerContains(layer, target)) return;   // clicked inside this one: it and everything below stay
