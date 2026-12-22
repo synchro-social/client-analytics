@@ -6134,7 +6134,7 @@
             html.boot-client .cal-tab-view .cal-month-wrap:has(.cal-card-dragging) .pocket-run-head > :not(.pocket-run-label) { display: revert; }
             html.boot-client .cal-tab-view .cal-week-wrap:has(.cal-card-dragging) .pocket-run-head > :not(.pocket-run-label) { display: revert; }
             html.boot-client .cal-tab-view .cal-month-wrap .cal-month-grid .cal-month-cell:not(.out):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-month-pill)):not(:has(.cal-ph)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
-            html.boot-client .cal-tab-view .cal-month-cell.today:not(:has(.cal-month-pill)):not(:has(.cal-ph)) .cal-month-cellhead { position: static; flex-direction: row; width: 64px; }
+            html.boot-client .cal-tab-view .cal-month-cell.today:not(:has(.cal-month-pill)):not(:has(.cal-ph)) .cal-month-cellhead { position: static; padding: 8px 0; }
             html.boot-client .cal-tab-view .cal-week-grid { gap: 10px; }
             html.boot-client .cal-tab-view .cal-week-col:nth-child(n+8):nth-child(-n+14):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-week-card)):not(:has(.cal-ph)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
         }
@@ -10823,6 +10823,10 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     }
     html.sv-staff-phone body #calView[data-pocket-staff-phone] :is(.sv-phone-menu-head, .sv-phone-more-grid) > button,
     html.sv-staff-phone body:has(#calView[data-pocket-staff-phone]) .cal-fld-status-menu .cal-fld-status-item { border-radius: 7px !important; }
+    /* The YouTube title's status stays a small square with a finger's room round it (17px less that 11px is its 6px corner). */
+    html.sv-staff-phone body #calView[data-pocket-staff-phone] .cal-card .cal-title-status-sq.cal-title-status-sq {
+        padding: 11px; border-radius: 17px; background-clip: content-box; box-shadow: none;
+    }
     /* Reach full contrast before the first line, even on a white cover. */
     html.sv-staff-phone body #calView[data-thumb-collection] .thumb-tile-info {
         background: linear-gradient(transparent, var(--sv-bg-rgba-0-0-0-0_62) 28px, var(--sv-bg-rgba-0-0-0-0_82));
