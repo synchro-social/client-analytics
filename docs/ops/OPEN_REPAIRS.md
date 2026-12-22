@@ -38770,7 +38770,7 @@ What it does now:
 - The line belongs to who is signed in. Another person on the same browser neither sees nor sends it; it waits for its owner, seven days at most.
 - **The page is changed in place** (`src/index/257`): the new page is compared with the one on screen and only what differs is touched, so a press, a caret, a scrolled list and a hover stay.
 - Renaming, the links and the descriptions use the same line. A refused text goes back into its editor in the view it was typed in, with the reason.
-- Back goes one step at a time (sub-issue, batch, list, on the same row). The keys S, A, D and the right click menu work on the row under the mouse in a batch as in the list.
+- Back goes one step at a time (sub-issue, batch, list, on the same row). The keys S, A, Shift D and the right click menu work on the row under the mouse in a batch as in the list.
 - Live updates read only the issues they name. Before, every robot heartbeat made every open page read everything, about 75 times a day.
 
 Measured in a container, the version live on 22 Dec against this one: pick a status 504 to 49 ms; pick a person 417 to 31; names in the assignee menu 1,144 to 28; save raw footage 2,912 to 28; the Frame folder 2,377 to 25; the deliverable file 2,706 to 24; a description 2,396 to 26; eight dates saved after 12.5 to 2.1 seconds. A letter in the search box 28 to 3 ms.
