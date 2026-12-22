@@ -8,7 +8,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { SLUG, CLIENT, STAFF, open, openClient, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const { SLUG, CLIENT, STAFF, open, openClient, inS, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const NOTE = 'Kasper scrapped this clip.';
 const failures = [];
@@ -75,10 +75,24 @@ async function runEngine(type, origin) {
       await inS(t.page, '#l2bar [data-chg="video"]').click(); await sleep(400);
       expect(!(await scrapOf(t.page)).armed && await R(t.page, r => !!r.querySelector('textarea')) && !notes(t).length, 'another button pressed in between does its own job, and Scrap starts over');
       await t.page.keyboard.press('Escape'); await sleep(400);
-      await inS(t.page, '#scrapBtn').first().click(); await sleep(500);
-      await inS(t.page, '#scrapBtn').first().click();
+      const spot = async id => { const b = await inS(t.page, '#' + id).boundingBox(); return [b.x + b.width - 12, b.y + b.height / 2]; };
+      const cards = () => JSON.stringify(t.state.cards.filter(c => c.id !== 'rs1').map(c => [c.id, c.video_status, c.graphic_status, c.caption_status, c.kasper_closed_at || '']));
+      await t.page.mouse.move(5, 5); await sleep(200);
+      const bin = await spot('scrapBtn'), others = cards();
+      await t.page.mouse.dblclick(...bin); await sleep(400);
+      expect((await scrapOf(t.page)).armed && writes(t) === before && !notes(t).length, 'a double click only arms it: "Scrap it?" has to be read first');
+      // The next card has its own bin in the same spot: the rest of the burst must not reach it.
+      for (let i = 0; i < 8; i++) { await t.page.mouse.click(...bin); await sleep(220); }
+      const said = await R(t.page, r => { const x = r.getElementById('rsToast'); return x && x.classList.contains('on') ? x.textContent : ''; });
+      expect(/Clip scrapped\. Video, thumbnail and caption are N\/A\./.test(said), 'a line on screen says the clip is scrapped (' + said + ')');
+      expect(!(await scrapOf(t.page) || {}).armed, 'fast extra presses do not even arm the next card');
       for (let i = 0; i < 100 && !notes(t).length; i++) await sleep(100);
       await sleep(2000);
+      expect(cards() === others, 'fast extra presses leave every other card alone');
+      const open0 = await t.page.evaluate(() => _kasperPartitionItems(_kasperState.items).waiting.length), x = await spot('closeBtn');
+      for (let i = 0; i < 4; i++) { await t.page.mouse.click(...x); await sleep(200); }
+      await sleep(1500);
+      expect(await t.page.evaluate(() => _kasperPartitionItems(_kasperState.items.filter(i => !_kasperIsClosed(i.post))).waiting.length) === open0 - 1, 'fast presses on Close card close one card');
       const n = notes(t);
       expect(n.length === 1, 'the second press writes the note exactly once (' + n.length + ')');
       expect(n.length === 1 && n[0].part === 'video' && String(n[0].body).trim() === NOTE, 'the note is "Kasper scrapped this clip." on the video');
@@ -113,6 +127,22 @@ async function runEngine(type, origin) {
       await sleep(1500);
       expect(notes(t).length === 1 && card(t).video_status === 'N/A' && card(t).graphic_status === 'N/A' && card(t).caption_status === 'N/A', w + ' wide: the second press scraps the clip once');
       expect(!t.errors.length, w + ' wide: no page errors (' + t.errors.join(' | ') + ')');
+    } finally { await t.browser.close(); }
+  }
+  // The guard after a scrap is about Scrap and Close only: his Approve on the next card counts at once.
+  {
+    const t = await openKasper(type, origin, { linkSecondVideo: true });
+    try {
+      await inS(t.page, '#scrapBtn').click(); await sleep(500);
+      const had = t.state.cards.filter(c => c.id !== 'rs1' && c.video_status === 'Client Approval').length;
+      await inS(t.page, '#scrapBtn').click();
+      const next = await t.page.evaluate(() => new Promise(done => {
+        const r = document.getElementById('svReviewStage').shadowRoot, t0 = performance.now();
+        (function look() { const b = r.querySelector('[data-ok="video"]:not(:disabled)'); if (b) { b.click(); return done(Math.round(performance.now() - t0)); } if (performance.now() - t0 > 5000) return done(-1); setTimeout(look, 10); })();
+      }));
+      const approved = () => t.state.cards.filter(c => c.id !== 'rs1' && c.video_status === 'Client Approval').length === had + 1;
+      for (let i = 0; i < 80 && !approved(); i++) { await answerConfirm(t.page); await sleep(100); }
+      expect(next >= 0 && next < 900 && approved(), 'Approve on the next card counts right after a scrap (pressed after ' + next + ' ms)');
     } finally { await t.browser.close(); }
   }
   // Keyboard: Enter arms, focus stays, a second Enter scraps once.
