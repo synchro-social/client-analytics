@@ -4134,11 +4134,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return { parts, agree, one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
     }
     // One bar when every part says the same (it opens Set all), a bar for each part when they differ (Sidney, 22 Dec 2026).
-    // A card whose trial versions carry the status shows their letters, as the Sheet's card does.
+    // A card whose trial versions carry the status shows their letters, as the Sheet's card does, and once it is approved,
+    // scheduled, out on trial or posted that word too: a label, no bar, since its versions are changed on the card itself.
     function _calTileBarsHtml(p, info) {
         if (_isClientLink) return `<span class="cal-tile-bars">${_calPillBadgeHtml(p, info)}</span>`;
         const mark = svTrialMonthMarkHtml(p, true);
-        if (mark && svTrialVersionsCarryStatus(p)) return `<span class="cal-tile-bars" data-bars="versions">${mark}</span>`;
+        if (mark && svTrialVersionsCarryStatus(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
         const { parts, agree, one } = _calTileParts(p, info), id = _calEscAttr(p.id);
         let bars;
         if (one) {
