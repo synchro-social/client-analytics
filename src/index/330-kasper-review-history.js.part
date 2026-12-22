@@ -1768,7 +1768,12 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
        _kasperTrialBack needs to undo it, or null when the card stays. */
     function _kasperTrialDone(pid, changeOpen) {
         const idx = _kasperState.items.findIndex(x => x.post.id === pid), item = _kasperState.items[idx];
-        if (!item || window.__svAlfredBoard || _kasperState.oldList || _kasperState.freshUnpainted) return null;
+        if (!item || window.__svRocioBoard || _kasperState.oldList || _kasperState.freshUnpainted) return null;
+        if (window.__svAlfredBoard) {   // no history on his board, and what he sent back is out of his hands
+            if (_kasperUndecidedComps(item.post).length) return null;
+            _kasperRemoveItem(pid);
+            return { item, entry: null, idx, at: Date.now() };
+        }
         if (_kasperUndecidedComps(item.post).length || (changeOpen && _calPostHasUnresolvedKasperTweak(item.post))) return null;
         const entry = _kasperHistoryEntryFromPost(item.post, item.client, item.slug, item.post.kasper_approved_at || new Date().toISOString());
         _kasperRecordHistory(entry);

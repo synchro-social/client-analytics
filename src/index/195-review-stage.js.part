@@ -20,14 +20,14 @@ import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords, _calCrqHeld, _calCrqOwn, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqHeldNotes } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { _trvTook, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
+import { _trvTook, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits, svTrialLiveCount, svTrialScrapOffer } from './189-trial-reels-card.js';
+import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits, svTrialLiveCount, svTrialScrapOffer, svTrialAlfredOn } from './189-trial-reels-card.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
@@ -2009,11 +2009,11 @@ ${RS_CORNERS}
                 /* Kasper keeps all three parts of a trial card on stage, and its versions say what each part is. The card's
                    own status is one word for all of them: with one version back at the SMM it says nothing about his
                    answers on the others, and the parts he had answered went missing. */
-                if (mode === 'kasper' && !window.__svAlfredBoard && svTrialReviewIsV2(post)) return { st: svTrialV2ChangeOpen(post, comp) ? 'chg' : 'ok' };
+                if (mode === 'kasper' && !window.__svRocioBoard && svTrialReviewIsV2(post)) return { st: svTrialV2ChangeOpen(post, comp) ? 'chg' : 'ok' };
                 const was = _rsPartStateByStatus(post, comp, mode, item, s);
                 if (!was || was.st !== 'wait') return was;
                 // The card's status says this reviewer, no version does: answered, on its way to the next reviewer.
-                return mode === 'smm' ? { st: 'ok', route: 'kasper' } : { st: 'ok' };
+                return mode === 'smm' ? { st: 'ok', route: svTrialAlfredOn(post) ? 'alfred' : 'kasper' } : { st: 'ok' };
             }
         }
         return _rsPartStateByStatus(post, comp, mode, item, s);
@@ -2077,7 +2077,7 @@ ${RS_CORNERS}
             // A completed graphic leaves the side queue. Do not fall back to all the post's media in its receipt.
             if (window.__svRocioBoard) return ['graphic'];
             if (item && item._sxr) return ['video', 'graphic'].filter(c => _calNormStatus(post[c + '_status'] || '') && _calNormStatus(post[c + '_status'] || '') !== 'N/A');
-            if (!window.__svAlfredBoard && svTrialReviewIsV2(post)) return _calComponentsFor(post);   // _rsPartState says why
+            if ((!window.__svAlfredBoard || svTrialAlfredOn(post)) && svTrialReviewIsV2(post)) return _calComponentsFor(post);   // _rsPartState says why
             try { const c = _kasperPanelComps(post); if (Array.isArray(c) && c.length) return c; } catch (e) {}
         }
         return _calComponentsFor(post);
@@ -3775,7 +3775,7 @@ ${RS_CORNERS}
         setTimeout(() => { if (R.S === S) _rsRender(); }, RS_CP_CHECK_MS + 20);
     }
     function _rsApprovalChoice(k) {
-        const alt = R.mode === 'smm' ? ['client', RI.skip + 'Approve to client'] : ['aat', RI.aat + 'Approve after tweaks'];
+        const m = _rsCur(), alt = R.mode === 'smm' && m && m.trial && k === 'video' ? ['kasper', RI.skip + 'Send to Kasper anyway'] : R.mode === 'smm' ? ['client', RI.skip + 'Approve to client'] : ['aat', RI.aat + 'Approve after tweaks'];
         return '<div class="apmenu" role="menu"><button role="menuitem" type="button" data-alt="' + alt[0] + '" data-for="' + k + '">' + alt[1] + '</button></div>';
     }
     function _rsSplit(x, busy, trialWord) {
@@ -3785,16 +3785,18 @@ ${RS_CORNERS}
         if (held) {
             return '<button class="b-ok busy" type="button" aria-busy="true" disabled>' + RS_SPIN + 'Approving ' + (held.comps.length > 1 ? 'all' : _rsLname(held.comps[0])) + '</button>';
         }
+        const cur0 = _rsCur(), toAlfred = R.mode === 'smm' && (cur0 && cur0.trial ? svTrialAlfredOn(cur0.post) : svAlfredReviewOn());
         // While the save runs the pressed button already says the result (past tense, with its spinner), so the click is answered
         // at once; a refused save puts the part back and says so (speed pass, session Swift).
-        const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approved to Alfred' : 'Approved to Kasper') : 'Approved') : R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approve to Alfred' : 'Approve to Kasper') : (trialWord || 'Approve the ' + n);
+        const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? (toAlfred ? 'Approved to Alfred' : 'Approved to Kasper') : 'Approved') : R.mode === 'smm' ? (toAlfred ? 'Approve to Alfred' : 'Approve to Kasper') : (trialWord || 'Approve the ' + n);
         /* A trial card's SMM approve always goes to Kasper (plan, per-version routing), so the SMM's "Approve to client" is
            not offered on its video: it read "client" and did what "Approve to Kasper" does (Nightreel, 2026-10-30). The
            status menu still sends a whole card to the client. Nor is Kasper's "Approve after tweaks": a version he sent
            back always comes to him again, so it would promise what does not happen. */
-        const cur0 = _rsCur();
         if (R.mode !== 'client' && k === 'video' && cur0 && cur0.trial && !cur0.trial.winner) {
-            return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
+            const one = '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
+            // Past Alfred is offered beside it, as on the Calendar.
+            return !toAlfred || busy ? one : '<div class="split' + (open ? ' open' : '') + '">' + one + '<button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" data-tip="Send to Kasper anyway">' + RI.down + '</button>' + (open ? _rsApprovalChoice(k) : '') + '</div>';
         }
         // The Alfred board: one approve (to Kasper), no Approve after tweaks.
         if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to ' + window.__svBoardNext() : 'Approve to ' + window.__svBoardNext()) + '</button>';
@@ -3869,7 +3871,7 @@ ${RS_CORNERS}
         if (behind && !busy) return '<span class="dst ok trv-behind"><span class="ck">' + RI.check + '</span>' + (R.mode === 'client' ? 'You approved every version' : 'Every version is approved') + '</span>'
             + (R.mode === 'client' ? '<button class="b-ok" type="button" data-ok="' + x.key + '">' + RI.check + 'Approve the ' + n + '</button>' : _rsSplit(x, busy, ''));
         // A version the SMM has not looked at yet: nothing to answer here (Probe rule-miss 13).
-        if (x.key === 'video' && svTrialReviewWithTeam(_rsCur(), R.mode)) return '<span class="dst">With the team: the SMM looks at ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' first</span>';
+        if (x.key === 'video' && svTrialReviewWithTeam(_rsCur(), R.mode)) return '<span class="dst">With the team: ' + svTrialReviewTeamWho(_rsCur(), R.mode) + ' looks at ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' first</span>';
         // Part by part rules: the video is past this reviewer and only its thumbnail or caption came back.
         if (x.key === 'video' && !svTrialReviewAnswered(_rsCur(), R.mode) && svTrialReviewVideoState(_rsCur(), R.mode) === 'ok') return '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + "'s video approved</span>";
         // A version this reviewer already approved: its approved state, as today's page shows an answered part.
@@ -3952,7 +3954,7 @@ ${RS_CORNERS}
         const rest = !R.l2 && p.part === 'video' && p.open
             ? '<button class="b-ok" type="button" data-ok="video" aria-label="Approve the rest of ' + word + '">' + RI.check + 'Approve the rest</button>' : '';
         if (p.st === 'chg') return { dc: ' is-chg', d: tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + what + '</span>' + (p.note ? '<span class="dq" data-tip="' + _re(p.note) + '">' + _re(p.note) + '</span>' : '') + rest };
-        if (p.st === 'team') return { dc: '', d: tabs + '<span class="dst">With the team: the SMM looks at ' + what + ' first</span>' };
+        if (p.st === 'team') return { dc: '', d: tabs + '<span class="dst">With the team: ' + p.who + ' looks at ' + what + ' first</span>' };
         const u = R.S.undo, undo = R.l2 && u && u.letter === p.of ? _rsL2UndoHtml(m, x) : '';
         return { dc: ' is-ok', d: tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (p.part === 'video' && !p.whole ? word + "'s video" : what) + ' approved</span>' + rest + (undo || ask('qlink o', 'Change my mind')) };
     }
@@ -4345,6 +4347,7 @@ ${RS_CORNERS}
             e.stopPropagation(); S.menu = '';
             if (R.l2) _rsDismissPop(false);
             if (b.dataset.alt === 'client') _rsApprove(cur(), b.dataset.for, 'client');
+            else if (b.dataset.alt === 'kasper') _rsApprove(cur(), b.dataset.for, 'pastAlfred');
             else _rsStartChange(b.dataset.for, 'stage', true);
         });
         el.querySelectorAll('[data-alt]').forEach(bindChoice);
@@ -5436,7 +5439,7 @@ ${RS_CORNERS}
     }
     function _rsApprove(m, parts, how, trialDone, now) {
         const asked = [].concat(parts), comp = asked[0];
-        if (comp === 'video' && !trialDone && svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode); return; }
+        if (comp === 'video' && !trialDone && svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode, null, false, null, null, '', how === 'pastAlfred'); return; }
         if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'client' && !now && _rsOkAfterNote(m, comp)) { _rsApproveAfterNote(m, comp, how); return; }
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.
