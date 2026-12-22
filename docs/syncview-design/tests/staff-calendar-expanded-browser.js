@@ -200,9 +200,11 @@ async function review(browser, origin, width, theme) {
     await page.evaluate(() => closeCalImport());
     await page.locator('[data-staff-menu=more]').click();
     await require('./staff-phone-browser').openCollectionTools(page);
-    await page.locator('dialog[open] .cal-kebab-import-toggle').click();
-    await page.locator('dialog[open] .cal-kebab-subitem').click();
-    ok(await page.locator('dialog[open]').count() === 0, 'More trapped the Import dialog');
+    // Import left More options (OPEN_REPAIRS 885); its window still opens by name.
+    ok(await page.locator('dialog[open] .cal-kebab-item', { hasText: /import/i }).count() === 0, 'Import is still in More');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+    await page.evaluate(() => openCalImport());
     await page.locator('.cal-import-overlay.open').waitFor();
     await measure(page, 'import-' + suffix);
     await shot(page, 'import-' + suffix);

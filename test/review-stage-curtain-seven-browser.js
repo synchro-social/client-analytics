@@ -267,8 +267,8 @@ async function refuseSound(t) {
       const bar = () => t.page.evaluate(() => {
         const b = document.querySelector('#calView > .cal-toolbar');
         const n = b.querySelector('.notify-client-btn'), k = b.querySelector('.cal-kebab'), z = b.querySelector('.cal-zoom');
-        const r = e => e.getBoundingClientRect();
-        return { gap: Math.round(r(k).left - r(n).right), zoom: !!z && getComputedStyle(z).display !== 'none' && getComputedStyle(z).visibility !== 'hidden', zoomBox: !!z && getComputedStyle(z).display !== 'none' };
+        const r = e => e.getBoundingClientRect(); // Notify client closes the row since OPEN_REPAIRS 885
+        return { gap: Math.round(r(n).left - r(k).right), zoom: !!z && getComputedStyle(z).display !== 'none' && getComputedStyle(z).visibility !== 'hidden', zoomBox: !!z && getComputedStyle(z).display !== 'none' };
       });
       const B = await bar();
       if (flags === 'on') {

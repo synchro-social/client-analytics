@@ -124,7 +124,8 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     eq(geo.fg, 'rgb(255, 255, 255)', L + ': white label on the accent');
     ok(geo.overflowX <= 0, L + ': nothing scrolls sideways (' + geo.overflowX + ')');
     if (phone) ok(geo.h >= 44, L + ': tap target is at least 44px (' + geo.h + ')');
-    if (surface === 'calendar' && !phone) eq(geo.prevId, 'calOrganizeWrap', L + ': sits directly after Organize');
+    // Sidney, 22 Dec 2026 (OPEN_REPAIRS 885): the main button closes the row, after the small tools.
+    if (surface === 'calendar' && !phone) eq(await page.evaluate(sel => { const b = document.querySelector(sel); return [...b.closest('.cal-toolbar').querySelectorAll('button')].filter(x => x !== b && x.checkVisibility()).every(x => x.getBoundingClientRect().right <= b.getBoundingClientRect().left); }, btn), true, L + ': closes the row, after every other button');
     if (surface === 'samples' && !phone) ok(/cal-view-toggle/.test(geo.prevClass), L + ': sits right after the Review / Sheet switch (' + geo.prevClass + ')');
     await shot(page, `${label}-${surface}-1-toolbar`);
 

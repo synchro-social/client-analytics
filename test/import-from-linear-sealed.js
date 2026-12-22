@@ -81,7 +81,9 @@ ok(!/>Bulk Linear sync<\/button>/.test(INDEX), 'the kebab no longer offers Bulk 
 ok(!/id="calLinearImportOverlay"/.test(INDEX) && !/id="calBulkLinkOverlay"/.test(INDEX),
   'both Linear pull-in dialogs are gone from the page');
 ok(!/>Match to Linear<\/button>/.test(INDEX), 'the multi-select bar no longer offers Match to Linear');
-ok(/>Import from Excel<\/button>/.test(INDEX), 'the native Import from Excel entry point is still there');
+// Sidney, 22 Dec 2026 (OPEN_REPAIRS 885): nobody uses Import from Excel, so its row left the More menu. The window stays.
+ok(!/>Import from Excel<\/button>/.test(INDEX), 'the More menu no longer offers Import from Excel');
+ok(/function openCalImport\b/.test(INDEX), 'the native Import from Excel window is still in the app');
 
 /* ---- 4. The three in-app recommendations no longer point at a tool that -- */
 /* ---- mints broken cards; they point at the one that still works ---------- */

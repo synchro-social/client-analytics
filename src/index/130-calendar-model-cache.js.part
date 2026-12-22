@@ -831,7 +831,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         calState.selectAction = 'archive';
         calState.selected = new Set();
         calState.lastSel = null;
-        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(b => b.classList.remove('active'));
         _calRenderBody({ preserveScroll: true });
         // Persist through the same per-card flush the picker uses, pooled.
         ids.forEach(pid => { if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; } });
