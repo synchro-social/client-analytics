@@ -1654,12 +1654,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else discard.closest('[data-sv-draft-note]')?.remove();
         }, { capture: true, once: true });
     }, true);
+    // Saved from here, but not on the list. A post the client suggested on an earlier visit is not missing: the server never
+    // got it (175), so it still goes as new.
+    const _calLostItsCard = pid => !_calIsBlankId(pid) && !_calNewPostUnmade(pid) && !calState.posts.some(p => p.id === pid);
     /* Archived by somebody else while its box is still on screen here (a refresh leaves the card in use alone), or by this
        person while its words were being saved. Only a blank card may become a new one: saved as new, the archived post
        came back with no name, date, video or picture (OPEN_REPAIRS 851). A post is gone only when its client's list, as
        the server has it, lacks it: not while that list is being read, could not be read, or is an earlier visit's copy. */
     function _calCardGone(pid, slug = calClientSlug(calState.client)) {
-        if (_calIsBlankId(pid) || calState.posts.some(p => p.id === pid)) return false;
+        if (!_calLostItsCard(pid)) return false;
         if (calState.loading || calState.error || calState.fromCache || calClientSlug(calState.client) !== slug) return false;
         showToast('This post is no longer on the calendar.');
         setTimeout(() => _calRenderBody({ preserveScroll: true }), 0);
@@ -2212,7 +2215,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
         }
-        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || !calState.posts.some(p => p.id === realId))) {
+        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
             if (_calCardGone(realId, _saveSlug)) return;
             /* The view moved to another client during that read, or the calendar
                was left and opened again and this client's list is still being

@@ -2998,11 +2998,21 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
      * _kasperRenderStrandedNotice reports it to the SMM by name, which is the
      * person who can fix it. See OPEN_REPAIRS 135. */
     function _kasperUndecidedComps(post) {
-        return _calComponentsFor(post).filter(c =>
-            !(c === 'graphic' && !_calCompLinked(post, c))
-            && _kasperCompReviewable(post, c)
-            && (_calNormStatus(post[c + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardAt() : 'Kasper Approval')
-                || !(typeof window !== 'undefined' && window.__svAlfredBoard) && c === 'video' && _calNormStatus(post[c + '_status'] || '') === 'Client Approval' && svTrialWaitsWith(post, 'kasper')));
+        const board = typeof window !== 'undefined' && window.__svAlfredBoard;
+        // The review page's own answer once it has loaded (194): it already counts what he just pressed there.
+        const trialAsk = typeof window !== 'undefined' && !board ? window.svTrialReviewWaits : null;
+        return _calComponentsFor(post).filter(c => {
+            if (c === 'graphic' && !_calCompLinked(post, c)) return false;
+            /* A v2 trial card: its versions say what waits on him, never the card's own status, which reads Tweaks Needed
+               as soon as one version is out for a change. Going by the status, a card he had finished never came back
+               when a new version was sent to him while another was still being fixed. */
+            const v2 = board ? null : trialAsk ? trialAsk(post, c) : svTrialV2Waits(post, c, 'kasper');
+            if (v2 !== null) return v2;
+            if (!_kasperCompReviewable(post, c)) return false;
+            const at = _calNormStatus(post[c + '_status'] || '');
+            return at === (board ? window.__svBoardAt() : 'Kasper Approval')
+                || (!board && c === 'video' && at === 'Client Approval' && svTrialWaitsWith(post, 'kasper'));
+        });
     }
     function _calCommentTotal(post) {
         let n = 0;

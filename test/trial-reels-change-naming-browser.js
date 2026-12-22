@@ -8,8 +8,8 @@
  *   - the client opens "Ask for a change" on Video C, then looks at Video D before sending: the change is Video C's
  *     (the version marked, and today's request starting "Video C:");
  *   - Kasper's second layout: "Ask for a change" on tile C, then a press on tile E to look at it, then send: Video C's;
- *   - Kasper's "Approve after tweaks" on a trial card records which version the editor must fix (the version on stage
- *     is marked "change asked"), as every other change on a trial card does.
+ *   - Kasper's stepped layout: no "Approve after tweaks" on a version (one he sent back always comes to him again, so it
+ *     promised what does not happen; OPEN_REPAIRS 858), and a change there is the version's on stage.
  */
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -105,20 +105,19 @@ const OK_AT = '2026-10-27T08:00:00.000Z';
     ok(/Video C: Fictional note: the hook/.test(sentText(t, n0, g0)), '10b Kasper tiles: today\'s note starts "Video C:"');
     await t.ctx.close();
 
-    // ---------- 11: Kasper's "Approve after tweaks" on a trial card ----------
+    // ---------- 11: Kasper's stepped layout: one Approve, and a change on the version on stage ----------
     t = await start('kasper');
     await inS(t.page, '.trv [data-trv-go="B"]').click();
     await sleep(600);
     n0 = t.state.upserts.length; g0 = t.state.gateway.length;
-    await inS(t.page, '[data-menu="video"]').click();
-    await sleep(300);
-    await inS(t.page, '[data-alt="aat"]').click();
-    await sleep(300);
+    ok(!await inS(t.page, '[data-menu="video"]').count() && await inS(t.page, '[data-ok="video"]').count() === 1,
+      '11 a version has one Approve and no "Approve after tweaks" beside it, as on a wide screen');
+    await inS(t.page, '[data-chg="video"]').click();
     await inS(t.page, '#ta').fill('Fictional note: fix the caption burn-in, then send it on.');
     await inS(t.page, '#sendBtn').click();
     await until(() => /caption burn-in/.test(sentText(t, n0, g0)));
     await sleep(1200);
-    ok(/caption burn-in/.test(sentText(t, n0, g0)), '11 Kasper\'s Approve after tweaks goes as today');
+    ok(/caption burn-in/.test(sentText(t, n0, g0)), '11 his change goes as a note');
     ok(changes(t).join(',') === 'B' && t.T.versions[1].status === 'change asked',
       '11 and it records which version the editor must fix: Video B, the one on stage (marked: ' + (changes(t).join(',') || 'none') + ')');
     await t.ctx.close();

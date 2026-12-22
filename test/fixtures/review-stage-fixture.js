@@ -334,9 +334,10 @@ async function open(browser, origin, opt) {
       // A slow card read (opt.postsDelay ms, or state.postsDelay set at run time).
       if (opt.postsDelay || state.postsDelay) await sleep(state.postsDelay || opt.postsDelay);
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
-      const one = String(sp.get('id') || '').replace(/^eq\./, '');
+      const one = String(sp.get('id') || '').replace(/^eq\./, ''), some = /^in\.\((.*)\)$/.exec(one);   // id=eq.x or id=in.("x","y")
+      const ids = !one ? null : some ? some[1].split(',').map(x => x.replace(/^"|"$/g, '')) : [one];
       const live = /status\.neq\.Archived/.test(String(sp.get('or') || ''));   // the calendar's own read leaves archived posts out
-      return json(state.cards.filter(c => (!slug || c.client === slug) && (!one || c.id === one) && !(live && c.status === 'Archived')));
+      return json(state.cards.filter(c => (!slug || c.client === slug) && (!ids || ids.includes(c.id)) && !(live && c.status === 'Archived')));
     }
     if (opt.phone && p === '/rest/v1/deliverables') {
       const id = String(sp.get('id') || '').replace(/^eq\./, '');

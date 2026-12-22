@@ -44,7 +44,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { _caRender, _kasperEnsureAllTabCounts, _kasperRenderReplies } from './323-kasper-dashboard-tail.js';
 import { _kasperLoadReview, _kasperRenderEditors, _kasperRenderReview } from './330-kasper-review-history.js';
 import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
-import { svTrialOnChange } from './189-trial-reels-card.js';
+import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
@@ -687,6 +687,8 @@ import { svTrialOnChange } from './189-trial-reels-card.js';
                 if (typeof it._expanded !== 'boolean') it._expanded = false;
                 if (!it._drafts || typeof it._drafts !== 'object') it._drafts = { video: '', graphic: '', caption: '' };
                 it._touchedComps = Array.isArray(it._touchedComps) ? new Set(it._touchedComps) : new Set();
+                svTrialFromSave(it.post, it.trial);
+                delete it.trial;
                 if (!Array.isArray(it.post.comments)) it.post.comments = _calLoadComments(it.post);
                 _calMigratePostShape(it.post);
             }
