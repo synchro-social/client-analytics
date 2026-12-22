@@ -1251,16 +1251,17 @@
            sides + bottom. The overlay sits on top of every card child,
            shares the card's border-radius, and so the dark frame traces
            the full rounded shape including the top. */
-        .cal-card.is-saving::after, .cal-card.is-error::after { content: ''; position: absolute; inset: 0;
+        :is(.cal-card, .cal-save-frame).is-saving::after, :is(.cal-card, .cal-save-frame).is-error::after { content: ''; position: absolute; inset: 0;
             border: 1.5px solid currentColor; border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; }
-        .cal-card.is-saving::after { color: var(--text-primary); }
+        :is(.cal-card, .cal-save-frame).is-saving::after { color: var(--text-primary); }
         /* Saving reads as a thin line running round the card's edge (owner, 7 Dec: the small
            spinning circle was too subtle). A 2px ring cut out of the overlay by a mask, with a
            bright stretch that travels round it over a faint full track; no layout change, so
-           the card keeps its height. The circle stays for Saved (green check) and errors. */
+           the card keeps its height. The circle stays for Saved (green check) and errors.
+           The video window has the same line round it (.cal-save-frame, put on by 198). */
         @property --sv-save-sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
         @keyframes sv-save-sweep { to { --sv-save-sweep: 360deg; } }
-        .cal-card.is-saving::after { border: 0; padding: 2px;
+        :is(.cal-card, .cal-save-frame).is-saving::after { border: 0; padding: 2px;
             background: conic-gradient(from var(--sv-save-sweep), transparent 0deg 210deg, currentColor 345deg, transparent 346deg),
                 linear-gradient(var(--border), var(--border));
             -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0); -webkit-mask-composite: xor;
@@ -1270,14 +1271,16 @@
         /* Saved: the whole line turns green for a moment, then fades. Error ("Save failed · Retry"):
            the whole line stays red, the same 2px, until the save is retried. */
         @keyframes sv-save-landed { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
-        .cal-card.is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
+        :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
             border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; animation: sv-save-landed 1.6s ease forwards; }
-        .cal-card.is-error::after { border-width: 2px; }
+        :is(.cal-card, .cal-save-frame).is-error::after { border-width: 2px; }
         @media (prefers-reduced-motion: reduce) {
-            .cal-card.is-saving::after { animation: none; background: currentColor; }
-            .cal-card.is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
+            :is(.cal-card, .cal-save-frame).is-saving::after { animation: none; background: currentColor; }
+            :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
         }
-        .cal-card.is-error::after  { color: var(--dn); }
+        :is(.cal-card, .cal-save-frame).is-error::after  { color: var(--dn); }
+        .cal-save-frame:is(.is-saving, .is-saved, .is-error)::after { border-radius: inherit; z-index: 30; }
+        :is(.cal-notes-shell, .cal-comments-modal).cal-save-frame { position: relative; }
         .cal-card.is-error { border-color: var(--dn); }
         /* Close-button × glyphs across the app are now SVG crosses instead of
            the unicode multiplication sign — the unicode glyph sits a pixel
@@ -3738,7 +3741,11 @@
         .cal-cm-send-menu button:hover, .cal-cm-send-menu button:focus-visible { background: var(--bg); outline: none; }
         .cal-cm-send-menu strong { font-size: 0.82rem; font-weight: 700; }
         .cal-cm-send-menu span { font-size: 0.7rem; color: var(--text-muted); }
+        /* The same place when nothing can be chosen: the note is team only, and the lock only says so. */
+        .cal-cm-composer > .cal-cm-lock { width: 28px; height: 28px; justify-content: center; }
+        .cal-cm-composer > .cal-cm-lock svg { width: 14px; height: 14px; }
         .cal-cm-quiet { padding: 6px 6px 0; font-size: 0.7rem; font-weight: 600; color: var(--text-muted); }
+        .cal-cm-quiet:empty { display: none; }
         .cal-cm-composer.is-to-client + .cal-cm-quiet { color: var(--sv-fg-2563eb); }
         .cal-cm-to-tag { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 0.6rem; font-weight: 700; padding: 0 6px; border-radius: 99px; line-height: 1.6; }
         .cal-cm-to-tag svg { width: 9px; height: 9px; }
@@ -3756,6 +3763,7 @@
            (UI_DESIGN_STANDARDS), the icons themselves stay compact. */
         @media (max-width: 767px) {
             .cal-cm-aud-icon { width: 44px; height: 44px; }
+            .cal-cm-composer > .cal-cm-lock { height: 44px; }
             .cal-cm-composer-actions.is-split .cal-cm-send, .cal-cm-send-more { height: 44px; }
             .cal-cm-composer-actions.is-split .cal-cm-send { width: 44px; }
             .cal-cm-send-more { width: 44px; }
@@ -9449,6 +9457,34 @@ html .fv-player .fv-icon-btn:hover { background: var(--sv-bg-rgba-255-255-255-0_
 .fv-stage-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: min(100%, calc(var(--fv-h) * var(--fv-ar, 1.7778))); min-width: min(100%, 260px); }
 .fv-small-note { margin-right: auto; font-size: 0.7rem; font-weight: 600; color: var(--text-secondary); }
 .fv-small-note[hidden] { display: none; }
+/* The status under the video (198): the Sheet's own bar, a little taller. On a trial card the versions have the line above
+   it. With nothing to play it opens the note box. */
+.cal-notes-status { position: relative; flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cal-notes-status > .cal-fld-substatus-wrap { flex: 1 1 auto; min-width: 0; }
+.cal-notes-status > .cal-card-saving { flex: none; }
+.cal-notes-status .cal-fld-substatus-trigger { min-height: 29px; padding: 0 10px; font-size: 0.66rem; }
+.cal-notes-status .cal-fld-substatus-trigger:not(:disabled):hover { filter: brightness(1.07); }
+.cal-notes-status .cal-fld-substatus-trigger:focus-visible, .cal-notes-status > .cal-card-saving:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The question about a status someone else changed floats over the video, so nothing under it moves. */
+.cal-notes-status > .cal-conflict { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 4; width: 340px; max-width: calc(100vw - 24px); box-shadow: 0 8px 24px var(--sv-shadow-rgba-0-0-0-0_30); }
+.cal-cm-composer-wrap > .cal-notes-status { margin-bottom: 10px; }
+.fv-stage-foot:has(> .cal-notes-status) { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+.fv-stage-foot:has(> .cal-notes-status) > :is(.trl-notes-sw, .fv-small-note) { flex: 1 0 100%; }
+.fv-stage-foot > .cal-notes-status { flex-basis: 0; }
+/* Under a carousel's picture: as wide as a 4 by 5 one, or as its folder card. The arrows keep their room above it. */
+.cal-notes-stage:has(> .cal-notes-status) { --fv-h: calc(min(86vh, 760px) - 105px); padding-top: 52px; }
+.cal-notes-stage > .cal-notes-status { flex: none; width: min(100%, calc(var(--fv-h) * 0.8)); }
+.cal-notes-stage > .sv-car-frame:is(.is-folder, .is-loading) + .cal-notes-status { width: min(100%, 320px); }
+/* Beside the status, "Open in Frame.io" is its icon only (the words are its hover hint): a vertical video leaves no room
+   for both on a laptop. */
+.cal-notes-shell:has(.cal-notes-status) .fv-open-link { flex: none; width: 29px; height: 29px; padding: 0; }
+.cal-notes-shell:has(.cal-notes-status) .fv-open-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 768px) { .cal-notes-stage:has(> .trl-foot > .cal-notes-status) { --fv-h: calc(min(86vh, 760px) - 129px); } }
+/* A version that cannot play here (a Drive link) leaves no stage for the versions to stand under. They are the top of the
+   same window then: the strip used to stand beside the window, over the page, and squeezed it on a phone. */
+.cal-notes-shell:not([data-video]):has(> .trl-notes-bar) { display: flex; flex-direction: column; width: 560px; max-width: 96vw; height: 86vh; max-height: 720px; border-radius: 16px; overflow: hidden; background: var(--surface-subtle); box-shadow: 0 24px 70px var(--sv-shadow-rgba-0-0-0-0_24); }
+.cal-notes-shell:not([data-video]) > .trl-notes-bar { flex: none; justify-content: flex-start; gap: 10px 14px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.cal-notes-shell:not([data-video]) > .trl-notes-bar ~ .cal-comments-modal { flex: 1 1 0; min-height: 0; border-radius: 0; box-shadow: none; }
 
 /* The Frame.io comments in the notes list: the same row as a note (avatar, name, time, status, text, replies under
    it), no box. A grey square avatar and a quiet "FRAME.IO" where a note names its part; the video time leads the
@@ -9481,6 +9517,16 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  .fv-stage-foot .fv-open-link { padding: 5px 9px; border: 0; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); font-size: 0.7rem; }
  .fv-stage-foot .fv-open-link svg { color: var(--sv-fg-fff); }
  .fv-small-note { display: none; }
+ /* There the status has a line of its own under the video, and the link's icon stands clear of the picture. */
+ .cal-notes-shell > .cal-notes-status { flex: none; padding: 0 12px 8px; background: var(--surface-subtle); }
+ .cal-notes-shell > .cal-notes-status > .cal-conflict { left: 12px; }
+ .cal-notes-shell > .trl-notes-bar:has(> .cal-notes-status) { padding: 6px 12px 8px; gap: 8px 12px; background: var(--surface-subtle); }
+ .cal-notes-shell:not([data-video]):has(> .trl-notes-bar) { width: 100%; max-width: 100%; height: min(90dvh, 760px); max-height: none; border-radius: 22px 22px 0 0; }
+ .cal-notes-shell:not([data-video]) > .trl-notes-bar:has(> .cal-notes-status) { justify-content: center; padding-top: 14px; border-bottom: 0; }
+ .trl-notes-bar > .cal-notes-status { flex: 1 0 100%; }
+ .cal-notes-status .cal-fld-substatus-trigger { min-height: 44px; font-size: 0.7rem; }
+ .cal-notes-shell:has(.cal-notes-status) .fv-open-link { width: 44px; height: 44px; border: 1px solid var(--border); background: var(--surface-raised); }
+ .cal-notes-shell:has(.cal-notes-status) .fv-open-link svg { width: 16px; height: 16px; color: var(--text-primary); }
  html body .cal-comments-modal .cal-cm-tc { min-height: 26px !important; padding: 2px 9px; }
 }
 
@@ -10367,34 +10413,47 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
 .sv-car-folder-cta { font: 700 .88rem 'Plus Jakarta Sans', sans-serif; }
 .cal-notes-stage[data-car] .sv-car-frame { max-height: var(--fv-h, 60vh); }
 /* About this post, at the top of the Notes column */
-.sv-car-about { display: flex; flex-direction: column; padding: 10px 16px 12px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-family: 'Plus Jakarta Sans', sans-serif; flex: none; }
-.sv-car-about-head { display: flex; align-items: center; justify-content: space-between; flex: none; font-size: .66rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #6f675f); font-weight: 700; margin-bottom: 7px; }
-.sv-car-about-row { display: flex; gap: 10px; align-items: flex-start; min-height: 0; overflow-y: auto; }
+.sv-car-about { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-family: 'Plus Jakarta Sans', sans-serif; flex: none; }
+.sv-car-about-row { display: flex; gap: 12px; align-items: center; min-height: 0; padding: 12px 16px; overflow-y: auto; }
 .sv-car-about-th { flex: none; width: 54px; aspect-ratio: 4 / 5; border-radius: 7px; overflow: hidden; background: #16130f; display: flex; align-items: center; justify-content: center; color: #fff; }
+button.sv-car-about-th { padding: 0; border: 0; cursor: zoom-in; }
+button.sv-car-about-th:disabled { cursor: default; }
+button.sv-car-about-th:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .sv-car-about-th img + .sv-car-about-ico { display: none; }
 .sv-car-about-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-car-about-ico svg { width: 20px; height: 20px; }
-.sv-car-about-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
-.sv-car-about-lab { font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6f675f); margin-bottom: 2px; }
-.sv-car-about-sub { font-size: .76rem; color: var(--text-muted, #6f675f); margin-bottom: 6px; }
-.sv-car-about-cap { width: 100%; font-size: .78rem; line-height: 1.4; color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(30vh + 64px); }
-.sv-car-about-cap.is-open { display: block; -webkit-line-clamp: unset; }
+.sv-car-about-txt { min-width: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+.sv-car-about-sub { grid-row: 3; margin-top: 4px; font-size: .76rem; color: var(--text-muted, #6f675f); }
+.sv-car-about-cap { grid-area: 1 / 1; font-size: .78rem; line-height: 1.4; color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden; }
+/* Three lines of 1.4em. When there is more, the third ends early and "Show more" stands beside the words, never over them. */
+.sv-car-about-cap.is-cut:not(.is-open)::before { content: ''; float: right; width: 5.9em; height: 4.2em; shape-outside: inset(2.8em 0 0); }
+.sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(30vh + 88px); align-items: flex-start; }
+.sv-car-about-cap.is-open { max-height: none; }
 .sv-car-about-cap.is-none { color: var(--text-muted, #6f675f); font-style: italic; }
-.sv-car-more { margin: -6px -4px; padding: 5px 4px; border: 0; border-radius: 7px; background: none; font: 700 .76rem/1.2 'Plus Jakarta Sans', sans-serif; color: var(--text); text-transform: none; letter-spacing: normal; cursor: pointer; }
-.sv-car-more:hover { text-decoration: underline; text-underline-offset: 2px; }
-.sv-car-more:focus-visible { outline: 2px solid currentColor; outline-offset: -1px; }
+/* "Show less" stands under the whole caption. What can be pressed is larger than the words (::before), inside the block's
+   own padding so that it never makes the block scroll. */
+html .cal-comments-modal .sv-car-more { grid-area: 1 / 1; align-self: end; justify-self: end; position: relative; min-width: 0 !important; min-height: 0 !important; padding: 0; border: 0; background: none; font: 600 .74rem/18px 'Plus Jakarta Sans', sans-serif; color: var(--text-secondary); cursor: pointer; }
+html .cal-comments-modal .sv-car-about-cap.is-open + .sv-car-more { grid-row: 2; }
+html .cal-comments-modal .sv-car-more::before { content: ''; position: absolute; inset: -8px -12px -8px -8px; }
+html .cal-comments-modal .sv-car-more:hover { color: var(--text-primary); }
+html .cal-comments-modal .sv-car-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 4px; }
 @media (max-width: 767px) {
- .sv-car-about { padding: 8px 12px 8px; }
- .sv-car-about-head { margin-bottom: 4px; }
+ .sv-car-about-row { padding: 8px 12px; }
  .sv-car-about-th { width: 40px; }
+ /* A thumb needs 44 px and the button itself is that tall here: the two lines beside it end early, and it reaches into the
+    block's padding. Its words stay where they are on a computer. */
+ .sv-car-about-cap.is-cut:not(.is-open)::before { shape-outside: inset(1.4em 0 0); }
+ html .cal-comments-modal .sv-car-more { height: 44px; margin: 0 -12px -8px 0; padding: 18px 12px 8px 8px; }
+ html .cal-comments-modal .sv-car-about-cap.is-open + .sv-car-more { padding-block: 13px; }
+ html .cal-comments-modal .sv-car-more::before { content: none; }
+ html .cal-comments-modal .sv-car-more:focus-visible { outline-offset: -2px; }
  .sv-car-about-sub { display: none; }
- .sv-car-about-cap { -webkit-line-clamp: 3; font-size: .76rem; }
+ .sv-car-about-cap { font-size: .76rem; }
  .sv-car-about + .cal-comments-feed { min-height: 84px; }
  /* Show more on a phone: the opened caption scrolls inside a shorter box, and About this post itself gives way (it
     shrinks and scrolls) before the Notes box and Send are pushed off the sheet: at 30vh they sat 15 px below a 390x844
     phone's edge (Layoutpass, OPEN_REPAIRS 714). */
- .sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(18vh + 32px); }
+ .sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(18vh + 48px); }
  .sv-car-about { flex: 0 1 auto; min-height: 0; }
 }
 /* no-hardcoded-colors: allow-end */
@@ -10736,7 +10795,10 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     #calCommentsOverlay.open #calNotesShell[data-video] {
         height: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
     }
-    #calNotesShell[data-video] > #calCommentsModal { flex: 1 0 0px; min-height: min(100%, 418px); }
+    /* The least the notes may have: their head, About this post, a note and the writing box, which is taller for a
+       client. Below that the window scrolls. (:where, so that the shortest window's rule below still wins.) */
+    #calNotesShell[data-video] > #calCommentsModal { flex: 1 0 0px; min-height: min(100%, 392px); }
+    #calNotesShell[data-video]:where(:has(.cal-notes-status)) > #calCommentsModal { min-height: min(100%, 338px); }
     #calCommentsOverlay.open #calCommentsModal { max-height: 100%; overscroll-behavior: auto; }
     #calCommentsModal #calCommentComposer { max-height: clamp(62px, calc(100cqh - 624px), 160px); font-size: 16px; }
     @container notes (max-height: 720px) {

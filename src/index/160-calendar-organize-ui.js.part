@@ -53,6 +53,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
+import { svNotesStatusSync } from './198-notes-status.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -2422,6 +2423,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
     }
     function _calRenderBody(opts) {
+        svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
         const body = document.getElementById('calBody');
         if (!body) return;
         if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
