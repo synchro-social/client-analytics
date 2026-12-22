@@ -180,8 +180,10 @@ async function main(){
     assert(await root.locator('.cal-select-bar').isVisible(),'More must enter the existing bulk selection mode');
     await shot(page,type+'-selection',width,theme);
     await root.locator('.cal-select-cancel').tap();
-    await root.locator('.thumb-review-dock button').tap();
-    await shot(page,type+'-review',width,theme);
+    // Samples has its Review bar; the team's Calendar has neither the bar nor the tab (OPEN_REPAIRS 884).
+    if(type==='samples')await root.locator('.thumb-review-dock button').tap();
+    else assert.equal(await root.locator('.thumb-review-dock,[data-cal-view=smmreview]').count(),0,'The team Calendar must offer no Review');
+    if(type==='samples')await shot(page,'samples-review',width,theme);
     await root.locator('[data-cal-view=organizer]').tap();
     if(type==='calendar'){
      await root.locator('.thumb-calendar-view').tap();await shot(page,'calendar-view-picker',width,theme);
