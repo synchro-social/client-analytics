@@ -202,6 +202,12 @@ async function review(browser, origin, width, theme) {
     await require('./staff-phone-browser').openCollectionTools(page);
     // Import left More options (OPEN_REPAIRS 885); its window still opens by name.
     ok(await page.locator('dialog[open] .cal-kebab-item', { hasText: /import/i }).count() === 0, 'Import is still in More');
+    // The two switches (Collaborative mode, YouTube title review) each keep a full row of their own.
+    const switches = await page.locator('dialog[open] .cal-kebab-toggle').evaluateAll(rows => rows.map(row => {
+      const box = row.getBoundingClientRect(), menu = row.parentElement.getBoundingClientRect();
+      return row.checkVisibility() && row.querySelector('[role=switch]').checkVisibility() && box.width > menu.width * 0.9;
+    }));
+    ok(switches.length === 2 && switches.every(Boolean), 'More hides a switch or squeezes it into half a row (' + switches.join(', ') + ')');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
     await page.evaluate(() => openCalImport());
