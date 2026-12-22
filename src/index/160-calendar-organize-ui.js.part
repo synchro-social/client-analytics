@@ -26,7 +26,7 @@ import {
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calAddDaysISO } from './132-calendar-dates-ids.js';
-import { _calLoaderHtml } from './133-core-loading-skeletons.js';
+import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
   _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs,
@@ -51,7 +51,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
+import { svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { _calClientScrapGoing } from './197-client-scrap.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
@@ -986,7 +986,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const who = _calEsc(_notifyClient.client);
         let body = '';
         if (_notifyClient.loading) {
-            body = '<p class="nc-note" role="status">Checking…</p>';
+            body = '<div class="nc-note">' + _svWait('Checking what was sent', ['88%', '56%']) + '</div>';
         } else if (st) {
             // One short line, only when an alert really went out before. Inside six hours it is the warning.
             let last = '';
@@ -3354,30 +3354,47 @@ import { svNotesStatusSync } from './198-notes-status.js';
     let _calMonthRevealSeq = 0;
     function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
+        // After a refresh the browser puts the page back where it was (here: at the top) a moment after today was shown.
+        if (document.readyState !== 'complete' && history.scrollRestoration === 'auto') {
+            history.scrollRestoration = 'manual';
+            window.addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; }, { once: true });
+        }
         const month = calState.monthCursor;
         let tries = 0;
-        let left = null; // where the skeleton was left, once it has been moved
+        let left = null; // how far down the page was left, frame by frame, once the skeleton has been looked at
+        // Until the posts and a client link's header are there, today is put back in view on every frame, so only a person,
+        // or a page grown shorter than its scroll, moves the page: the browser does not follow what arrives above today.
+        const page = document.documentElement;
+        page.style.overflowAnchor = 'none';
+        const done = () => { page.style.overflowAnchor = ''; };
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return;
+            if (seq !== _calMonthRevealSeq) return;
+            if (calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return done();
             const cell = document.querySelector('#calBody .cal-month-cell.today');
-            if (!cell || (left !== null && calState.loading)) {
+            if (!cell) {
                 if (calState.loading || ++tries < 240) requestAnimationFrame(step);
+                else done();
                 return;
             }
-            if (left === null ? !requested && window.scrollY > 2 : Math.abs(window.scrollY - left) > 2) return;
+            const y = window.scrollY;
+            const end = page.scrollHeight - window.innerHeight;
+            if (left === null ? !requested && y > 2 : y > left + 2 || (y < left - 2 && y < end - 2)) return done(); // the person scrolled
+            const wide = window.innerWidth >= 768;
+            const busy = calState.loading || (wide && _isClientLink && !document.getElementById('svReviewStage')?.offsetHeight && ++tries < 240);
             const r = cell.getBoundingClientRect();
             const over = r.bottom + 12 - window.innerHeight;
-            if (window.innerWidth >= 768 && (over > 0 || requested)) {
+            if (wide && (over > 0 || requested || left !== null)) {
                 // A busy day can be taller than the window. Keep the date
                 // itself below the weekday names, the lowest bar that stays
                 // on screen (020), even when the whole row won't fit.
+                svRsHeadSize();
                 const names = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-heads');
                 const covered = names ? parseFloat(getComputedStyle(names).top) + names.offsetHeight : 0;
                 const room = r.top - covered - 12;
                 const shift = Math.min(Math.max(0, over), room);
-                if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
-            } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
-            if (!calState.loading) return;
+                if (shift) window.scrollBy(0, Math.ceil(shift));
+            } else if (over > 0 && (left === null || !busy)) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
+            if (!busy) return done();
             left = window.scrollY;
             requestAnimationFrame(step);
         };
@@ -3533,9 +3550,10 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // Clients never see internal routing vocabulary — the underlying
         // status VALUES are untouched (writes stay raw); this is display-only.
         if (_isClientLink) {
-            if (s === 'For SMM Approval' || s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In team review';
+            // One set of words on every tab: the small tag of Month and Week (180 _calPillBadgeHtml) says the same.
+            if (s === 'In Progress' || s === 'For SMM Approval' || s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In progress';
             if (s === 'Tweaks Needed') return 'Changes in progress';
-            if (s === 'Client Approval') return 'Ready for your review';
+            if (s === 'Client Approval') return 'Needs your OK';
             return s;
         }
         return s === 'Client Approval' ? `${_calClientFirstName()} Approval` : s;
@@ -4289,11 +4307,11 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
-    function _thumbCompareLoading(message) {
+    function _thumbCompareLoading() {
         const content = document.getElementById('thumbCompareContent');
         const dialog = document.getElementById('thumbCompareDialog');
         if (dialog) dialog.setAttribute('aria-busy', 'true');
-        if (content) content.innerHTML = `<div class="thumb-compare-loading"><span class="cal-refresh-spin" aria-hidden="true"></span><strong>${_calEsc(message || 'Loading thumbnail history…')}</strong><p>Fetching the captured previous and current images securely.</p></div>`;
+        if (content) content.innerHTML = `<div class="thumb-compare-grid" role="status" aria-label="Loading thumbnail history">${[0, 1].map(() => `<div>${_svSkel('sv-skeleton-line', 'width:96px;height:12px;')}${_svSkel('', 'margin-top:9px;aspect-ratio:9/16;max-height:52vh;border-radius:12px;')}</div>`).join('')}</div>`;
     }
     function _thumbCompareOpen(event, surface, pid) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
@@ -4310,7 +4328,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         _thumbCompareState = { surface, client, pid: String(pid), trigger: trigger || document.activeElement, controller: null };
         overlay.classList.add('open');
         document.body.classList.add('cal-modal-open');
-        _thumbCompareLoading('Loading thumbnail history…');
+        _thumbCompareLoading();
         setTimeout(() => overlay.querySelector('.thumb-compare-close')?.focus(), 0);
         // Staff routes must never send an anonymous read. Keep the comparison
         // open underneath the existing sign-in dialog and continue automatically
@@ -4375,7 +4393,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (state.controller) state.controller.abort();
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         state.controller = controller;
-        _thumbCompareLoading('Loading thumbnail history…');
+        _thumbCompareLoading();
         if (restorePhoneFocus) document.querySelector('.thumb-compare-close')?.focus();
         try {
             const headers = _syncviewEfHeaders({

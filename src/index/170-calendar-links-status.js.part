@@ -832,7 +832,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            leaves no bucket behind. An empty _calPendingEdits entry is read
            by _calFlushCardSave as a card to write and becomes a full-card
            resend of this tab's snapshot. */
-        const staged = {};
+        const staged = {}, prior = { status: post.status };   // prior: what a refused part goes back to, as in _calStatusPick
         let changed = false;
         for (const c of settable) {
             const key = c + '_status';
@@ -841,6 +841,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
             if (_calReviewBlockReason(post, c, status)) continue;
             _calNoteEditBase(pid, key, post[key]);
+            prior[key] = post[key];
             svUsageDecision(post[key], status, c, 'calendar', calState.view);
             post[key] = status;
             staged[key] = status;
@@ -849,6 +850,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!changed) return false;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         const edits = Object.assign(_calPendingEdits[pid], staged);
+        edits._calPriorStatus = Object.assign(prior, edits._calPriorStatus);
         // Recompute overall from the new sub-statuses. The overall is
         // NEVER pushed to Linear (the historical bug); only the
         // per-component *_status edits in this patch will, via the

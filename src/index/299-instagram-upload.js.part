@@ -8,6 +8,7 @@ import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared } from './189-trial-reels-card.js';
+import { _svWait } from './133-core-loading-skeletons.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -809,7 +810,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         if (!cards.length) {
             let read = null;
             try { read = _igCardSource(client).read; } catch (e) { read = null; }
-            if (read && read.state === 'loading') return `<div class="tk-step-note" id="${prefix}SrcLoading" role="status">Loading the Calendar's cards…</div>`;
+            if (read && read.state === 'loading') return `<div class="tk-step-note" id="${prefix}SrcLoading">${_svWait("Loading the Calendar's cards", ["64%", "48%"])}</div>`;
             if (read && read.state === 'failed') {
                 const again = (read.tries || 0) < SV_CARD_READ_TRIES ? 'This tries again on its own in a few seconds. ' : '';
                 return `<div class="tk-step-note" id="${prefix}SrcFailed" role="status">The Calendar's cards could not be read just now. ${again}Choose From files to drop the file instead.</div>`;
@@ -1904,7 +1905,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         };
         const tabBtn = (key, label) => `<button type="button" class="tk-q-tab${tab === key ? ' on' : ''}${key === 'failed' && groups.failed.length ? ' alert' : ''}" role="tab" aria-selected="${tab === key}" data-ig-tab="${key}">${label}<b>${groups[key].length}</b></button>`;
         const empty = { upcoming: 'Nothing scheduled yet.', failed: 'No failed uploads.', done: 'No posts yet.' }[tab];
-        const notice = igState.queueReadState === 'loading' ? '<div class="tk-queue-empty" role="status">Loading uploads…</div>'
+        const notice = igState.queueReadState === 'loading' ? '<div class="tk-queue-empty">' + _svWait('Loading uploads', ['72%', '54%', '66%', '46%']) + '</div>'
             : igState.queueReadState === 'error' ? `<div class="tk-queue-empty" role="alert">Couldn't load your ${IG_NET_LABEL[_igNet()]} uploads. ${all.length ? 'Showing what we have. ' : ''}Trying again shortly.</div>` : '';
         col.innerHTML = `
             <div class="tk-card">

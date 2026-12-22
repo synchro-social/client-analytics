@@ -12,6 +12,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import {
   _sxrArchivedRemove, _sxrReorderFetch, _sxrUpsertFetch, computeSampleOverallStatus, loadSxrCards, sxrClientSlug, sxrState
 } from './270-samples-model.js';
+import { _svWait } from './133-core-loading-skeletons.js';
 /* ARCHIVED CARDS AND SAMPLES: SEE THEM, RESTORE ONE (Calendar and Samples).
    Plan: docs/plans/2026-09-29-calendar-unarchive.md. Mock-up:
    docs/syncview-design/mockups/calendar-unarchive/.
@@ -325,7 +326,7 @@ import {
         } else if (!arxState.rows.length && !arxState.loading) {
             body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. ' + (arxState.canWiden ? 'Use Show older to look further back, up to 90 days.' : 'This list covers the last 90 days.') + '</div></div>';
         } else if (!arxState.rows.length) {
-            body = '<div class="arx-empty"><div class="arx-empty-s" role="status">Loading…</div></div>';
+            body = ['46%', '38%', '52%', '42%'].map((w, i) => '<div class="arx-row"><div class="arx-row-main">' + _svWait(i ? '' : 'Loading archived ' + k.nouns, [w, '64%']) + '</div></div>').join('');
         } else {
             body = arxState.rows.map(r => {
                 const e = arxState.events[r.id];
@@ -343,7 +344,7 @@ import {
                     + (arxState.busy || saving ? ' disabled' : '') + '>' + action + '</button></div>';
             }).join('') + (arxState.error ? '<div class="arx-error-s">Couldn\'t load more. <button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>' : '');
         }
-        const more = (arxState.hasMore || arxState.canWiden) ? '<button class="cal-prompt-btn" type="button" data-arx-act="more"' + (arxState.loading ? ' disabled aria-busy="true">Loading…' : '>Show older') + '</button>' : '';
+        const more = (arxState.hasMore || arxState.canWiden) ? '<button class="cal-prompt-btn" type="button" data-arx-act="more"' + (arxState.loading ? ' disabled aria-busy="true"' : '') + '>Show older</button>' : '';
         /* A redraw (a page loaded, a restore finished) keeps the focused
            button and the list position instead of dropping to the page. */
         const fa = document.activeElement;

@@ -5,7 +5,7 @@
  * cards and token), with review_client_polish on as it is live for every client. Each part fails on main:
  *   enter    (Q6)  on a touch screen the message box's Enter key makes a new line and does not send, and no "Enter
  *                  sends" hint is drawn; with a mouse (1440) Enter still sends, and the hint is still there;
- *   colour   (Q7)  "Ready for your review" on the client's Sheet (a part's pill and the YouTube title's) is violet, not
+ *   colour   (Q7)  "Needs your OK" on the client's Sheet (a part's pill and the YouTube title's) is violet, not
  *                  red, with text contrast of at least 4.5:1, light and dark; a staff page keeps red;
  *   empty    (Q8)  with nothing waiting and nothing reviewed the heading is "Nothing else waiting" alone, without
  *                  "You can still change your mind" (the loading screen for that page is checked in
@@ -82,7 +82,7 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
       }
     }
 
-    /* Q7: "Ready for your review" is violet on the client's Sheet, light and dark; red stays for staff. */
+    /* Q7: "Needs your OK" is violet on the client's Sheet, light and dark; red stays for staff. */
     if (run('colour')) {
       for (const dark of [false, true]) {
         const st = baseState(cards => {
@@ -104,7 +104,7 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
         });
         const label = 'colour ' + (dark ? 'dark' : 'light');
         const title = C.out.find(p => /title/i.test(p.text));
-        expect(C.out.length >= 2 && !!title, label + ': the Sheet shows "Ready for your review" pills, the YouTube title\'s among them (' + C.out.map(p => p.text).join(', ') + ')');
+        expect(C.out.length >= 2 && !!title, label + ': the Sheet shows "Needs your OK" pills, the YouTube title\'s among them (' + C.out.map(p => p.text).join(', ') + ')');
         const reddish = c => { const [r, g, b] = String(c).match(/\d+/g).map(Number); return r > 200 && g < 140 && b < 140; };
         expect(C.out.length && C.out.every(p => p.bg === 'rgb(167, 139, 250)' && !reddish(p.bg)), label + ': every one is violet, not red (' + C.out.map(p => p.bg).join(', ') + ')');
         expect(C.out.length && C.out.every(p => p.cr >= 4.5), label + ': text contrast at least 4.5:1 (' + C.out.map(p => p.cr).join(', ') + ')');

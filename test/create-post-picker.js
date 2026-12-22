@@ -163,6 +163,7 @@ const PICKER_SOURCES = [
   'function _svSelectToggle(){}',
   extract('_svTone'),
   extract('_svSelectHtml'),
+  extract('_svWait'),
   // Post/batch naming (2026-09-07). The renderer calls all four, so the vm
   // needs them or every picker assertion fails on a ReferenceError instead of
   // on what it is actually checking.

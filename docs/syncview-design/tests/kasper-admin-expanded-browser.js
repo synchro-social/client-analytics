@@ -115,7 +115,7 @@ for (const label of ['clients-create-manager-menu','clients-create-empty','clien
    if(label==='clients-create-empty') await page.waitForFunction(()=>Array.isArray(_cnState.managers));
    await page.getByRole('combobox',{name:'Social media manager'}).waitFor();
    expect(await page.locator('#cnManagerBtn').isDisabled(),label+': unavailable manager choices stay disabled');
-   expect(await page.locator('#cnManagerLabel').innerText()===(label.endsWith('loading')?'Loading managers\u2026':'No managers available'),label+': loading and empty managers have distinct honest labels');
+   expect(await page.locator('#cnManagerLabel').innerText()===(label.endsWith('loading')?'Pick a manager':'No managers available'),label+': loading and empty managers have distinct honest labels');
   }
  });
 }
@@ -134,7 +134,7 @@ add('clients-loading', 'clients', null, async page => {
     _kasperGotoTab('clients');
   });
   await page.waitForFunction(()=>_caState.loading===true);
-  await page.getByText('Loading clients\u2026',{exact:true}).waitFor();
+  await page.getByRole('status',{name:'Loading clients'}).waitFor();
 });
 add('client-detail', 'clients', (data, row) => { _caState.rows = [row]; _caState.loaded = true; _caState.loading = false; _caState.error = null; _caState.selected = row.slug; _caPaint(); });
 add('clients-error', 'clients', () => { _caState.rows = []; _caState.loading = false; _caState.loaded = false; _caState.error = 'The client list could not load. Refresh to try again.'; _caPaint(); });
@@ -255,7 +255,7 @@ for(const kind of ['open','step-menu','loading']) add('client-onboarding-'+kind,
   await page.evaluate(()=>_cbReload());
   const fold=page.locator('details[data-ca-fold=onboarding]');
   await fold.locator('summary').click();
-  if(kind==='loading')await page.locator('#cbChecklist .cb-lead').getByText('Loading\u2026',{exact:true}).waitFor();
+  if(kind==='loading')await page.locator('#cbChecklist .cb-lead').getByRole('status',{name:'Loading the checklist'}).waitFor();
   else {
     await page.locator('#cbChecklist [data-step=fixture_step]').waitFor();
     if(kind==='step-menu') {

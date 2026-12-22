@@ -8,6 +8,7 @@ import { _calNativePostState } from './170-calendar-links-status.js';
 import {
   _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichConvert, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
 } from './240-production-description.js';
+import { _svWait } from './133-core-loading-skeletons.js';
     /* ---- Batch description in Create Post (owner 2026-12-10) ------------------
        "we need to be able to put a description to the parent issue, but in the
        create post menu ... make sure nothing will be lost."
@@ -99,7 +100,7 @@ import {
         const existing = target !== 'new';
         if (existing && (entry.status === 'idle' || entry.status === 'loading')) {
             if (entry.status === 'idle') setTimeout(() => _calNativeDescLoad(target), 0);
-            return '<div class="cal-native-desc-loading" role="status">Loading this batch’s description…</div>';
+            return '<div class="cal-native-desc-loading">' + _svWait('Loading this batch’s description', ['90%', '72%']) + '</div>';
         }
         if (existing && entry.status === 'error') {
             return '<div class="cal-native-desc-err" role="alert">This batch’s description could not be loaded, so it cannot be edited here. '
