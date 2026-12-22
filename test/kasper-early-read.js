@@ -71,10 +71,11 @@ function open(search, o) {
   vm.runInContext(`
     const CAL_SUPABASE_URL = '${URL_BASE}', CAL_SUPABASE_ANON_KEY = '${KEY}', CAL_SUPABASE_PAGE = 1000, _isClientLink = false;
     const TRIAL_REELS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/trial-reels', TRL_RETRIES = 2, TRL_RETRY_MS = 1, TRL_RETRY_MAX_MS = 4, TRL_LIST_TTL_MS = 30000, TRL_FAIL_COOL_MS = 10000, TRL_BATCH_MAX = 30;
-    const KASPER_TRIAL_WAIT_MS = 4000, KASPER_READ_LIMIT_MS = 30000, WL_CLIENT_CANONICAL = new Map([['c-one', 'C One']]), WL_CLIENT_NAMES = ['C One'];
+    const KASPER_TRIAL_WAIT_MS = 4000, KASPER_READ_LIMIT_MS = 30000, KASPER_ROSTER_WAIT_MS = 60, WL_CLIENT_CANONICAL = new Map([['c-one', 'C One']]), WL_CLIENT_NAMES = ['C One'];
     let _kasperLoadGen = 1, _trlBatch = '', _trlWroteAt = {}, _trlPending = {}, calState = {};
     const _trlCards = {}, _kasperPaints = [];
     const _syncviewStaffIdentityForHeaders = () => __staff, _calTakeEarlyPostsPage = () => null, _msgInboxLive = () => true, wlRosterIsReady = () => __listIn;
+    const wlRosterReady = () => (__listIn ? Promise.resolve() : __listComes ? __listComes(() => WL_CLIENT_CANONICAL.set('c-new', 'C New')) : new Promise(() => {}));
     const svRsFlagsReady = async () => {}, svTrialWaitingCards = () => __waiting, _trlListen = () => {}, _trlKindsNote = () => false, _trlNotesChanged = () => {}, _trlSlug = s => String(s || ''), svTrialVersionsV2On = () => true, svTrialReelsOn = () => true, svTrialReelsAny = () => true;
     const _writeUiRecordFailure = () => {}, _kasperCutRows = (rows, names) => ({ rows, names, queue: [], unknown: false }), _kedRestIn = async () => [], wlNormalizeClient = name => String(name).toLowerCase().replace(' ', '-');
     const _svReadWithRetry = async read => { try { return await read(); } catch (e) { if (e.name === 'AbortError') throw e; return read(); } };
@@ -84,7 +85,7 @@ function open(search, o) {
     ${['_syncviewEfHeaders', 'svTrialCall', '_trlAnswer', '_trlRead', '_trlSignedIn', '_trlDue', '_trlLoad', '_trlLoadMany', '_trlAllNow', '_trlTakeEarlyList', '_trlAskAll', 'svTrialPrimeAll',
       '_calTakeEarlyAllPage', '_calSupabaseFetchAllRows', '_kasperReadClients', '_kasperClientNames', '_kasperFetchAllRelevantPosts'].map(fn).join('\n')}
     this.load = () => _kasperFetchAllRelevantPosts(() => { _kasperPaints.push(1); });
-    this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn }));
+    this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn, __listComes: o.listComes }));
   // The app's `n` overlapping loads, once the head's questions are out.
   const load = async (n = 1) => { await settle(); phase = 'app'; clock += o.now; return Promise.all(Array.from({ length: n }, () => world.load())); };
   return { asksBeforeCheck, load, world, early: () => asked.filter(a => a.by === 'head'), own: () => asked.filter(a => a.by === 'app') };
@@ -174,6 +175,19 @@ const kinds = list => list.map(a => a.kind).sort().join();
     ok((await later()).asked === 'cards,trials', 'a client list that knows every card\'s client is enough');
     const added = await later({ newClient: true });
     ok(added.asked === 'cards,clients,trials' && added.names.get('c-new') === 'C New', 'a card of a client it does not have: that client is looked up, not left off the board');
+  }
+
+  // 7. The early question about the clients never comes back, and a card is of a client the page does not know yet.
+  {
+    const stuck = async o => {
+      const began = Date.now(), never = new Promise((_, no) => setTimeout(() => no(new Error('the board was never drawn')), 2000));
+      const [got] = await Promise.race([open('', { hangEarly: 'clients', newClient: true, ...o }).load(), never]);
+      return { names: got.names, ms: Date.now() - began };
+    };
+    const list = await stuck({ listComes: async fill => { await settle(); fill(); } });
+    ok(list.names.get('c-new') === 'C New' && list.ms < 60, 'the page\'s own client list ends that wait as soon as it knows everyone');
+    const none = await stuck({});
+    ok(none.names.size === 1 && none.names.has('c-one'), 'with no list at all the board is still drawn, after a limit');
   }
   console.log('\nkasper-early-read: ' + passed + ' checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

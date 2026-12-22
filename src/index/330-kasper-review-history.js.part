@@ -367,17 +367,17 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
     /* Each client's display name, by slug: the page's own list, then the clients table for one it does not know (that list
        can be this browser's saved copy, older than a new client). Only a name that gives its own slug back is used: every
        save finds the client by the name (calClientSlug), so any other name would write the card under another client. A
-       table that did not answer: the page's own list is waited for (KASPER_ROSTER_WAIT_MS at most) instead of drawing a
-       short board from the few names it starts with. */
+       table that did not answer: the page's own list is waited for instead of drawing a short board from the few names it
+       starts with. The page's own list ends the wait on the table as soon as it knows every client, and both together get
+       KASPER_ROSTER_WAIT_MS: a request the <head> sent has no time limit of its own. */
     async function _kasperClientNames(rows, clients) {
-        const own = () => new Map(WL_CLIENT_CANONICAL), names = own();
-        if (rows.every(r => names.has(r.client))) return names;
-        const read = await clients();
-        if (!read) {
-            await Promise.race([wlRosterReady(), new Promise(done => setTimeout(done, KASPER_ROSTER_WAIT_MS))]);
-            return own();
-        }
-        for (const c of read) {
+        const own = () => new Map(WL_CLIENT_CANONICAL), known = () => rows.every(r => WL_CLIENT_CANONICAL.has(r.client));
+        if (known()) return own();
+        const late = new Promise(done => setTimeout(done, KASPER_ROSTER_WAIT_MS)), listIn = wlRosterReady();
+        const read = await Promise.race([clients(), late, listIn.then(() => (known() ? null : late))]);
+        if (!read) await Promise.race([listIn, late]);
+        const names = own();
+        for (const c of read || []) {
             if (!names.has(c.slug) && wlNormalizeClient(c.display_name) === c.slug) names.set(c.slug, c.display_name);
         }
         return names;

@@ -2,11 +2,11 @@
 /*
  * Create Post was completely broken, and the cause was a cache nobody bounded.
  *
- * Round-3 tester, 2026-08-31 (PR 1186): Kasper's queue kept a whole calendar per client in the browser
+ * Round-3 tester, 31 Aug 2026 (PR 1186): Kasper's queue kept a whole calendar per client in the browser
  * (`syncview_kasper_cal_<slug>_v1`), 34 of them beside a 4.6 MB cache, and together they reached the browser's limit.
  * From then on `localStorage.setItem` threw, and the native intake write that stages a new post failed.
  *
- * First they were capped at eight. Since 2026-12-21 his queue reads only its own cards and keeps no calendar at all, so:
+ * First they were capped at eight. Since 21 Dec 2026 his queue reads only its own cards and keeps no calendar at all, so:
  *   - nothing in the page writes such a copy;
  *   - what a browser still holds is removed when his tab opens, and when Create Post finds the store full;
  *   - nothing else in the store is touched.

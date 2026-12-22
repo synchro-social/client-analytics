@@ -328,7 +328,8 @@ async function unlistedClientsAreReported() {
   const at = (id, client, word) => ({ id, client, status: word, video_status: word, asset_url: 'v' });
   const rows = () => [at('p20', 'knownslug', 'Kasper Approval'), at('p21', 'sheetonlyslug', 'Kasper Approval'), at('p22', 'sheetonlyslug', 'Approved'), at('p23', 'quietslug', 'Approved')];
   const s = {
-    Map, Set, console, WL_CLIENT_CANONICAL: new Map([['knownslug', 'Known Client']]),
+    Map, Set, console, setTimeout, KASPER_ROSTER_WAIT_MS: 50, wlRosterReady: () => new Promise(() => {}),
+    WL_CLIENT_CANONICAL: new Map([['knownslug', 'Known Client']]),
     wlNormalizeClient: v => String(v || '').toLowerCase().replace(/[^a-z0-9&]+/g, '').replace(/client$/, 'slug'),
     _calArchivedRefs: () => [], _calIsArchivedRef: () => false, _calNormStatus: v => String(v || ''),
     _calCoerceDate: v => v, _calLoadComments: () => [], _calMigratePostShape: post => { if (post.id === 'broken') throw new Error('unreadable'); }, _kasperPatchSnapshot: () => ({}),
