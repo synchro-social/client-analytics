@@ -1,11 +1,11 @@
-import { hideToast, showNotify, showToast } from './040-shared-briefs.js';
+import { hideToast, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _writeRefusalNewId, _writeRefusalStageAttempt, _writeUiFailureSentence } from './120-calendar-flags-write-repair.js';
 import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import { _calMintCommentId, _calReviewRequestTweak } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Client review send queue: a client's Approve or Request changes is
@@ -171,7 +171,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             at: replay && prior && prior.at || Date.now(), diag }, data || {}));
         _crqRun.inflight.add(key);
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
-        if (!(typeof svRsCalOn === 'function' && svRsCalOn())) _crqSending();
+        if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
     }
 
     /* True while this part's action waits in the queue for a re-send (the
@@ -179,6 +179,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _calCrqHeld(pid, comp) {
         if (!_crqActive()) return false;
         return !!_crqGet(pid, comp) && !_crqRun.inflight.has(pid + '|' + comp);
+    }
+
+    // This part's own action while it is on its way or held for a re-send; null when there is none (or it is too old).
+    function _calCrqEntry(pid, comp) {
+        const entry = _crqActive() ? _crqGet(pid, comp) : null;
+        return entry && !_crqExpired(entry) ? entry : null;
     }
 
     /* Hand-off 2: the server confirmed. Returns true when the confirmation
@@ -190,7 +196,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!_crqMine().length) _crqRun.attempt = 0;
         if (!entry) { _crqQuiet(); return false; }
         // The new review page confirms on the part itself ("Saved" on its step); a toast there covered Finish on a phone.
-        if (typeof svRsCalOn === 'function' && svRsCalOn()) { _crqQuiet(); return true; }
+        if (typeof svRsStageOn === 'function' && svRsStageOn()) { _crqQuiet(); return true; }
         _crqSay(entry.kind === 'request' ? 'Changes sent' : 'Approved', true);
         return true;
     }
@@ -231,10 +237,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page's polish says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (typeof svRsCalOn === 'function' && svRsCalOn() && svRsClientPolishOn(calState.client)) _crqQuiet();
+        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && svRsClientPolishOn(calState.client)) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
-            _crqTell('Your ' + _crqWhat(entry) + ' was not saved', words.whole ? words.text
+            // The window from Month shows another post by now: the message says which one it is about.
+            const other = typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid) && (calState.posts || []).find(p => p.id === pid);
+            _crqTell('Your ' + _crqWhat(entry) + (other && other.name ? ' for "' + other.name + '"' : '') + ' was not saved', words.whole ? words.text
                 : 'SyncView refused it, so nothing was saved: ' + words.text
                 + ' Please try again, or tell your team if it keeps happening.');
         }
@@ -323,11 +331,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         if (again) { _crqSending(); _crqSchedule(); }
     }
+    // Set by the review stage (194-review-trial-client): a held approve of a trial card's part is its version's answer.
+    // It resolves 'done', 'wait' or 'changed', or false for any other card. Until that code is here, such an entry waits.
+    let _crqTrial = null;
+    function calCrqSetTrial(fn) { _crqTrial = typeof fn === 'function' ? fn : null; }
+    // The Sheet, Month and Week do not load the review stage by themselves on a client link.
+    async function _crqTrialCode() {
+        try { await svRsFlagsReady(); if (svTrialReelsOn(_crqSlug())) return await svArea('reviewstage'); } catch (e) {}
+        return null;
+    }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
         const comps = _crqCompsOf(entry.comp);
         let row;
         _crqRun.inflight.add(key);
+        if (!_crqTrial) await _crqTrialCode();
+        const trial = _crqTrial ? await _crqTrial(entry) : entry.trial ? 'wait' : false;
+        if (trial) { if (trial === 'wait') _crqRun.inflight.delete(key); return trial; }
         try { row = await _crqReadServerRow(entry); }
         catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
         const target = entry.edits || {};
@@ -395,6 +415,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             setTimeout(() => _crqResumeWhenLoaded(tries + 1), 1000); return;
         }
         if (_crqMine().length) _calCrqResend();
+        // A change on a trial card's version is kept by the review stage itself (194-review-trial-versions).
+        let kept = ''; try { kept = localStorage.getItem('syncview_trv_pending_v1') || ''; } catch (e) {}
+        if (kept) _crqTrialCode().then(api => { if (api && api.trialResume) api.trialResume(); });
     }
 
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -404,4 +427,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
         setTimeout(() => _crqResumeWhenLoaded(0), 1500);
     }
-export { _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve };
+export { _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _crqIsConnectionFailure, _crqTellChanged, calCrqSetTrial };

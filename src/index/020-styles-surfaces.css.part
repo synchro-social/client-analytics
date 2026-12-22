@@ -1723,8 +1723,8 @@
         .cal-linear-btn.cal-files-btn:hover, .cal-linear-btn.cal-files-btn[aria-expanded="true"] { background: var(--field-bg-hover); border-color: var(--text-muted); color: var(--text-primary); }
         .cal-linear-btn.cal-files-btn:focus-visible, .cal-linear-btn.cal-prod-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--focus-ring); }
         /* Per-card files menu: the toolbar menus' chrome (.dropdown-menu), placed
-           beside the pile button. */
-        .cal-files-menu.dropdown-menu { position: absolute; top: auto; right: auto; min-width: 236px; padding: 6px; z-index: 80; }
+           beside the pile button. As high as the status menu, so also above the window a post opens in. */
+        .cal-files-menu.dropdown-menu { position: absolute; top: auto; right: auto; min-width: 236px; padding: 6px; z-index: 1000; }
         .cal-files-menu .cal-files-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 0.78rem; font-weight: 600; color: var(--text-primary); text-decoration: none; }
         .cal-files-menu .cal-files-item svg { width: 15px; height: 15px; flex: 0 0 15px; opacity: 0.75; }
         .cal-files-menu .cal-files-item .cal-files-ext { margin-left: auto; width: 11px; height: 11px; flex-basis: 11px; opacity: 0.45; }
@@ -2243,10 +2243,6 @@
         .trl-cta-row .trl-retry:hover { background: var(--dn-bg); }
         /* Trialcheck 16: a thumbnail link that is not one, said under its field. */
         .trl-thumb-err { font-size: 11.5px; color: var(--dn); padding: 2px 4px 0; }
-        /* Trialcheck 12: the Month and Week preview of a trial card. */
-        .trl-preview { margin: 4px 0 10px; }
-        .trl-preview-h { font-size: 12px; font-weight: 700; color: var(--text-secondary, var(--text-muted)); margin-bottom: 4px; }
-        .trl-preview .trl-grid { width: 100%; }
         .trl-grid-key { margin-top: 5px; font-size: 10.5px; color: var(--text-muted); }
         /* While another version is on show its own Thumbnail row stands in the card's own row's place (189 _trlDress). */
         .cal-card.trl-other .cal-link-field[data-fld-wrap="thumbnail_url"] { display: none; }
@@ -2325,10 +2321,11 @@
         /* The state tags: a small radius, not pills (owner, 2026-10-28). */
         .trl-v .trl-lab { margin-left: auto; flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
-        /* The client's "3 versions" beside a trial card's title on Sheet and Month (194): one of the small tags, muted. */
+        /* The client's "Trial reel" beside a trial card's title on Sheet and Month (189): one of the small tags, muted. */
         .cal-trial-tag { flex: none; align-self: center; min-height: 0; min-width: 0; display: inline-flex; align-items: center; margin-left: 4px; border: 0; border-radius: 4px; padding: 1px 6px;
-            font: inherit; font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap; cursor: pointer;
+            font: inherit; font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
+        .cal-trial-tag[onclick] { cursor: pointer; }   /* only while the card waits for them */
         /* THE TRIAL IN ONE PLACE (Sidney, 21 Dec 2026): the Video row carries the versions as letters and one arrow, the
            Thumbnail row's own, whose dropdown holds the rest. Nothing about a trial adds a line to the card. */
         .trl-menu-btn { display: inline-flex; align-items: center; justify-content: flex-end; flex: none; align-self: stretch; min-width: 32px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
@@ -2782,9 +2779,7 @@
             :is(.cal-month-pill, .cal-week-card):hover .cal-mini-scrap { opacity: 1; }
             .cal-mini-scrap:hover { background: var(--dn); color: var(--err-solid-fg); }
         }
-        .cal-mini-scrap > svg, .cal-preview-scrap > svg { width: 14px; height: 14px; flex: 0 0 auto; }
-        .cal-preview-foot .cal-preview-scrap { margin-right: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-        .cal-preview-foot:has(.cal-preview-scrap) .cal-btn { white-space: nowrap; }
+        .cal-mini-scrap > svg { width: 14px; height: 14px; flex: 0 0 auto; }
         .cal-card-scrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-del:hover { background: var(--dn); color: var(--err-solid-fg); }
 
@@ -3031,10 +3026,10 @@
         /* Collablock (170 _calClientPartLocked): on the client link with Collaborative mode on, a part the client may not
            see yet. Its picture is blurred (and does not open), its video has no link, its caption is one neutral line. */
         [data-cl-thumb-lock] .cal-card-thumb img, [data-cl-thumb-lock] .cal-month-pill-thumb img,
-        [data-cl-thumb-lock] .cal-week-card-thumb img, .cal-preview-thumb[data-cl-thumb-lock] img, .kcard-thumb[data-cl-thumb-lock] img { filter: blur(16px) saturate(.8); cursor: default; }
+        [data-cl-thumb-lock] .cal-week-card-thumb img, .kcard-thumb[data-cl-thumb-lock] img { filter: blur(16px) saturate(.8); cursor: default; }
         [data-cl-thumb-lock] .cal-month-pill-thumb img, [data-cl-thumb-lock] .cal-week-card-thumb img { filter: blur(12px) saturate(.8); }
         .cal-card[data-cl-thumb-lock] .cal-card-thumb:has(> img)::after { content: "In production"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-            padding: 5px 12px; border-radius: 999px; background: var(--white); color: var(--text-secondary); font-size: 12px; font-weight: 600;
+            padding: 5px 12px; border-radius: 7px; background: var(--white); color: var(--text-secondary); font-size: 12px; font-weight: 600;
             box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_12); pointer-events: none; white-space: nowrap; }
         .cal-link-field.cal-link-locked .cal-link-pill-open,
         html.boot-client .cal-tab-view .cal-card .cal-link-field.cal-link-locked .cal-link-pill-open { font-style: normal; font-weight: 500; color: var(--text-secondary); cursor: default; }
@@ -3507,39 +3502,53 @@
                 .cal-week-card, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
         }
 
-        /* Preview popover (Month/Week → read-only post details) */
+        /* A post opened from Month, Week or Trials (190 openCalPreview): the Sheet's own card in a window. The card keeps
+           its styles from the Sheet. Only the window, its bar and where the picture stands are styled here. The size is
+           fixed, so the arrows stay under the mouse from one post to the next. */
         .cal-preview-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--sv-bg-rgba-0-0-0-0_35); z-index: 250; align-items: center; justify-content: center; }
         .cal-preview-overlay.open { display: flex; }
-        .cal-preview { background: var(--white); border-radius: 16px; padding: 0; width: 460px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
-        /* The whole thumbnail, not a 200px strip cut through the middle of an upright image (polish audit 18 Nov 2026, finding 12). */
-        .cal-preview-thumb { width: 100%; height: min(300px, 38vh); background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-        .cal-preview-thumb img { width: 100%; height: 100%; object-fit: contain; }
-        .cal-preview-body { padding: 18px 22px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-        .cal-preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-        .cal-preview-title { font-size: 1.05rem; font-weight: 800; color: var(--text-primary); flex: 1; }
-        .cal-preview-close { width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--bg); font-size: 1.3rem; line-height: 1; cursor: pointer; color: var(--text-muted); flex-shrink: 0; }
-        .cal-preview-close:hover { background: var(--border); color: var(--text-primary); }
-        .cal-preview-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-secondary); }
-        .cal-preview-row { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
-        .cal-preview-label { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-        .cal-preview-val { font-size: 0.86rem; color: var(--text-primary); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
-        .cal-preview-val.empty { color: var(--text-muted); font-style: italic; }
-        .cal-preview-val a { color: var(--sv-fg-4338ca); text-decoration: underline; }
-        .cal-preview-foot { padding: 12px 22px 18px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); }
-
-        .cal-preview-content { display: contents; }
+        /* Not the class cal-modal-open: Notes or a picture opened above this window takes that off when it closes. */
+        body:has(:is(#calPreviewOverlay.open, #svReviewStage.one)) { overflow: hidden; }
+        .cal-preview { --cal-preview-h: min(700px, 92vh); display: flex; flex-direction: column; width: 860px; max-width: 94vw; height: var(--cal-preview-h); box-sizing: border-box; background: var(--white); border-radius: 14px; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
+        .cal-preview-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+        .cal-preview-day { flex: 1; min-width: 0; margin: 0 0 0 8px; font-size: 0.95rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cal-preview-btn { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--white); color: var(--text-secondary); font-size: 1rem; cursor: pointer; }
+        .cal-preview-btn:hover:not(:disabled) { border-color: var(--sv-border-888); color: var(--text-primary); }
+        .cal-preview-btn:disabled { opacity: 0.4; cursor: default; }
+        .cal-preview-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        .cal-preview-btn.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); }
+        .cal-preview-btn > svg { width: 16px; height: 16px; }
+        .cal-preview-card { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        #calView #calPreview .cal-card { border: 0; border-radius: 0; box-shadow: none; }
+        #calPreview .cal-card-grip { display: none; }
         @media (min-width: 768px) {
-            /* One scroll area for the picture and text. A long caption used
-               to squeeze the picture down to the height of a line of text. */
-            #calPreview .cal-preview-content { display: block; overflow-y: auto; overscroll-behavior: contain; }
-            #calPreview .cal-preview-title { min-width: 0; overflow-wrap: anywhere; }
-            #calPreview .cal-preview-body { overflow: visible; }
-            #calPreview .cal-preview-foot { flex: none; }
-            #calPreview .cal-preview-close, #calPreview .cal-preview-foot .cal-btn { border-radius: 7px; }
-            #calPreview .cal-preview-close, #calPreview .cal-preview-label { color: var(--text-secondary); }
+            /* Copy link and Archive stand in the bar, always in sight, instead of in the card's corners on hover. */
+            #calPreview :is(.cal-card-link, .cal-card-del) { display: none; }
+            /* Picture left, everything else right. */
+            #calView #calPreview { --cal-thumb-h: calc(var(--cal-preview-h) - 85px); }
+            #calView #calPreview .cal-card { height: 100%; display: grid; grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+            #calView #calPreview .cal-card-thumb { height: auto; padding: 16px; }
+            /* The place of the scroll bar is kept, so nothing moves sideways when a caption grows. */
+            #calView #calPreview .cal-card-body { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 14px 14px 16px 18px; gap: 9px; }
+            /* One picture, so its play button is always in sight. */
+            #calPreview .cal-thumb-play { opacity: 1; width: 52px; height: 52px; }
+            #calPreview .cal-thumb-play svg { width: 18px; height: 18px; }
+            /* The client's Scrap clip stands above the picture, not over its edge. */
+            #calPreview .cal-card-scrap { right: calc(58% + 16px); }
+            #calView #calPreview .cal-card-scrap ~ .cal-card-thumb { --cal-thumb-h: calc(var(--cal-preview-h) - 117px); padding-top: 44px; }
+        }
+        /* Room for twice the caption the Sheet shows (170 reads --cal-cap-rows). */
+        @media (min-width: 768px) and (min-height: 760px) { #calView #calPreview { --cal-cap-rows: 10; } }
+        @media (max-width: 767px) {
+            /* One column that scrolls under the bar. A tall cover leaves room for the title and the statuses below it.
+               Copy link and Archive are in the card's own menu here (099 Card actions). */
+            #calView #calPreview { --cal-thumb-h: min(40dvh, 340px); }
+            #calView #calPreview .cal-card-thumb:has(> img) { height: calc(var(--cal-thumb-h) + 16px); }
+            #calPreview .cal-card-thumb > img { max-height: var(--cal-thumb-h) !important; }
+            #calPreview [data-bar] { display: none; }
         }
 
-        /* Shared buttons (used by preview popover) */
+        /* Shared buttons */
         .cal-btn { padding: 9px 18px; border-radius: 99px; font-family: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); }
         .cal-btn:hover { border-color: var(--sv-border-aaa); }
         .cal-btn-primary { background: var(--text-primary); border-color: var(--text-primary); color: var(--white); }
@@ -5961,14 +5970,7 @@
             html.boot-client .cal-tab-view .cal-comments-overlay { padding: 0; align-items: flex-end; }
             html.boot-client .cal-tab-view .cal-preview,
             html.boot-client .cal-tab-view .cal-comments-modal { width: 100%; max-width: 100%; max-height: 100dvh; box-sizing: border-box; border-radius: 22px 22px 0 0; }
-            html.boot-client .cal-tab-view .cal-preview { overflow-y: auto; }
-            html.boot-client .cal-tab-view .cal-preview-body { padding: 18px 16px; }
-            html.boot-client .cal-tab-view .cal-preview-title { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
-            html.boot-client .cal-tab-view .cal-preview-label { color: var(--text-secondary); }
-            html.boot-client .cal-tab-view .cal-preview-val a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; overflow-wrap: anywhere; }
-            html.boot-client .cal-tab-view .cal-preview-foot { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
-            html.boot-client .cal-tab-view .cal-preview-foot .cal-btn-primary { grid-column: 1 / -1; }
-            html.boot-client .cal-tab-view .cal-preview-foot .cal-preview-scrap { margin-right: 0; }
+            html.boot-client .cal-tab-view .cal-preview { --cal-preview-h: 96dvh; }
             html.boot-client .cal-tab-view .cal-comments-close,
             html.boot-client .cal-tab-view .cal-comments-send,
             html.boot-client .cal-tab-view .cal-comments-hist,
@@ -7851,13 +7853,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-overlay { padding: 0; align-items: flex-end; }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview,
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-modal { width: 100%; max-width: 100%; max-height: 100dvh; box-sizing: border-box; border-radius: 22px 22px 0 0; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview { overflow-y: auto; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-body { padding: 18px 16px; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-title { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-label { color: var(--text-secondary); }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-val a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; overflow-wrap: anywhere; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-foot { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-foot .cal-btn-primary { grid-column: 1 / -1; }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview { --cal-preview-h: 96dvh; }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-close,
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-send,
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-hist,
@@ -9206,11 +9202,10 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
  html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-card:not(:first-child) {display:none;}
  html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-thumb {height:104px;}
  html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-status {background:var(--border);}
- body:has(:is(#calView[data-pocket-staff-phone],#sxrView[data-pocket-staff-samples],.pocket-client-calendar,#sxrView[data-pocket-client-phone="samples"])) .cal-preview-overlay :is(.cal-preview-label,.cal-preview-meta,.cal-client-comp-pill) {font-size:13px;color:var(--text-secondary);}
- body:has(:is(#calView[data-pocket-staff-phone],#sxrView[data-pocket-staff-samples],.pocket-client-calendar,#sxrView[data-pocket-client-phone="samples"])) .cal-preview-val a {display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-size:14px;text-decoration:underline;overflow-wrap:anywhere;}
  :is(.pocket-cal-menu,#calView[data-pocket-staff-phone]) .cal-organize .dropdown-item:has(.cal-month-filter-tag) {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
  :is(.pocket-cal-menu,#calView[data-pocket-staff-phone]) .cal-month-filter-tag {font-size:13px;color:var(--text-secondary);white-space:nowrap;}
  :is(#calView[data-pocket-staff-phone],#sxrView[data-pocket-staff-samples],html.boot-client #calView:has(.pocket-client-calendar),html.boot-client #sxrView[data-pocket-client-phone="samples"]) :is(.cal-link-input,.cal-fld-name,.cal-fld-cap,.cal-fld-cta,.sxr-cd-input)::placeholder {color:var(--text-secondary);opacity:1;}
+ :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .cal-card :is(.cal-date-txt,.cal-client-comp-pill,.cal-comments-count) {font-size:13px;}
  html.boot-client #calView:has(.pocket-client-calendar) .cal-date-txt {color:var(--text-secondary);}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton .sv-skeleton {--sv-skel-base:var(--border);--sv-skel-sheen:var(--border-light);}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton::before {content:"Loading analytics...";display:block;font-size:14px;color:var(--text-secondary);margin-bottom:16px;}

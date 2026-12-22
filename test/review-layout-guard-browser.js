@@ -13,8 +13,8 @@
  *   - a page that scrolls sideways.
  * Surfaces: Kasper's Review Session in his second layout (a vertical and a wide video, the Approve menu open, the
  * conversation with notes, a trial card with its version tiles), his one-at-a-time page below 1360, Messages and the
- * More menu; the client link's Review, Sheet, Month and Week, the card view with Notes and About this post (a reel and
- * a carousel), and a phone. The thumbnail zoom (#2623) at every width and zoom: the picture is pressable where it shows,
+ * More menu; the client link's Review, Sheet, Month and Week, a post opened from Month (its own review window, every part), the
+ * card view the Sheet opens with Notes and About this post (a reel and a carousel), and a phone. The thumbnail zoom (#2623) at every width and zoom: the picture is pressable where it shows,
  * has the zoom-in cursor, opens a viewer that fits the window with its X (and a carousel's "Open in Drive") clear of
  * each other, and Esc closes it. LAYOUT_GUARD_ENGINES=chromium,webkit picks the engines (both by default); CI requires WebKit
  * with LAYOUT_GUARD_REQUIRE_WEBKIT=1 (Kasper reviews on a Mac in Safari). LAYOUT_GUARD_FULL=1 runs every width at every
@@ -203,6 +203,7 @@ async function openClient(browser, origin, opt) {
   const sun = new Date(); sun.setDate(sun.getDate() + (7 - sun.getDay()) % 7);
   t.state.cards.push(Object.assign({}, done[0], { id: 'rsun', name: 'End of the week', order_index: 10, scheduled_date: sun.getFullYear() + '-' + pad(sun.getMonth() + 1) + '-' + pad(sun.getDate()) }));
   t.reel = done[0].name;
+  t.reelId = done[0].id;
   await carouselRoutes(t);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', tab: 'review', t: TOKEN }), { waitUntil: 'domcontentloaded' });
   return t;
@@ -221,11 +222,27 @@ async function carouselRoutes(t) {
     ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' })
     : r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: true, enabled: true, state: 'ok', count: 4, has_video: false, first_file_id: 'FixtureCarouselFile1' }) }));
 }
-async function openCard(t, name) {
+// Month opens a post in the client's own review page, in a window (195 _rsOneSync).
+async function openWindow(t, name) {
   await clientTab(t, 'month');
   const pill = t.page.locator('.cal-month-pill', { hasText: name }).first();
   if (!await pill.count()) { if (process.env.LAYOUT_GUARD_DEBUG) console.log('pills: ' + await t.page.evaluate(() => [...document.querySelectorAll('.cal-month-pill')].map(e => e.textContent.trim()).join(' | '))); return false; }
   await pill.locator('.cal-month-pill-thumb').click();
+  await t.page.waitForSelector('#svReviewStage.one', { timeout: 10000 }).catch(() => null);
+  await sleep(900);
+  return await t.page.locator('#svReviewStage.one').isVisible();
+}
+async function closeWindow(t) {
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('#svReviewStage.one'), null, { timeout: 5000 }).catch(() => null);
+  await sleep(300);
+}
+// The card view with Notes and About this post is what the Sheet's Notes button opens.
+async function openCard(t, name) {
+  await clientTab(t, 'organizer');
+  const card = t.page.locator('.cal-card[data-pid="' + (name === t.reel ? t.reelId : 'rcar') + '"]');
+  if (!await card.count()) return false;
+  await card.locator('.cal-foot-tweaks').click();
   await t.page.waitForSelector('#calCommentsModal.active, #calNotesShell', { timeout: 10000 }).catch(() => null);
   await sleep(900);
   return true;
@@ -258,7 +275,7 @@ async function runClient(type, origin) {
       expect(!t.errors.length, 'client at ' + z + ': no page errors (' + t.errors.join(' | ') + ')');
     } finally { await browser.close(); }
   }
-  // The card view (a reel and a carousel) with Notes and About this post, at laptop widths and on a phone.
+  // A post opened from Month, on each of its parts, then the card view (a reel and a carousel) with Notes and About this post, at laptop widths and on a phone.
   for (const [W, phone] of [[1280, false], [1536, false], [1920, false], [390, true]]) {
     const browser = await type.launch();
     const t = await openClient(browser, origin, Object.assign({ flags: 'on', tab: 'review', finished: true, thread: true, width: W, height: phone ? 844 : Math.round(W * 0.625) }, phone ? { context: { isMobile: type.name() !== 'firefox', hasTouch: true, deviceScaleFactor: 3 } } : {}));
@@ -269,8 +286,22 @@ async function runClient(type, origin) {
         await shot(t.page, 'client-phone-review');
       }
       for (const name of [t.reel, 'A carousel of four']) {
+        const kind = name.startsWith('A carousel') ? 'carousel' : 'reel';
+        const win = await openWindow(t, name);
+        expect(win, 'client window ' + W + ': "' + name + '" opens from Month');
+        if (win) {
+          const parts = await shadow(t.page, r => [...r.querySelectorAll('[data-step]')].filter(b => b.offsetParent).map(b => b.dataset.step));
+          expect(parts.includes('graphic') && parts.includes('caption'), 'client window ' + W + ', ' + name + ': the picture and the caption are there (' + parts + ')');
+          for (const part of parts) {
+            await shadow(t.page, (r, k) => r.querySelector('[data-step="' + k + '"]').click(), part);
+            await sleep(450);
+            judge('client window ' + (phone ? 'phone' : W) + ', ' + name + ', ' + part, await scan(t.page));
+            await shot(t.page, 'client-window-' + (phone ? 'phone' : W) + '-' + kind + '-' + part);
+          }
+          await closeWindow(t);
+        }
         const opened = await openCard(t, name);
-        expect(opened, 'client card view ' + W + ': "' + name + '" opens from Month');
+        expect(opened, 'client card view ' + W + ': "' + name + '" opens from the Sheet');
         if (!opened) continue;
         const about = await t.page.locator('.sv-car-about').count();
         expect(about === 1, 'client card view ' + W + ', ' + name + ': About this post shows (' + about + ')');

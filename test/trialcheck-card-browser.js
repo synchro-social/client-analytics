@@ -15,7 +15,7 @@ const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseSta
  *   9. a first own caption on a version nobody reviewed says nothing about going back to the SMM; one that undoes an
  *      approval still does;
  *  10. a version with a caption says how to generate a new one;
- *  12. the Month preview of a trial card shows every version's parts, not the card's stored status;
+ *  12. a trial card opened from Month shows each version's own parts, not the card's stored status;
  *  13. a pick whose card save fails offers Finish and Put back at once, in words with no code;
  *  14. a lost connection and an unknown refusal are said in plain words;
  *  16. a thumbnail link that is not a link is said under its field, which keeps what was typed;
@@ -235,13 +235,18 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       if (items.includes('Finish')) { await vis(page, C + ' .trl-fixbtn.primary').click(); await sleep(3500); ok(E.M.sw.winner_letter === 'B', `${label} 13: Finish then makes Version B the winner`); }
       await E.done();
     }
-    // ---- 12: the Month preview --------------------------------------------------------------------------------
+    // ---- 12: a trial card opened from Month --------------------------------------------------------------------
     {
       const { E, page } = await start(w, (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.versions[2].parts = E.R.V.startParts({ first: false, card: E.card, current: { video: LINK('C'), thumbnail: '', caption: '|' } }); }, 'month');
       await page.evaluate(() => openCalPreview('p_t1')); await sleep(900);
-      const pv = await page.evaluate(() => { const b = document.getElementById('calPreview'); return { grid: !!b.querySelector('.trl-grid'), rows: [...b.querySelectorAll('.trl-grid tbody tr')].length, text: b.innerText.replace(/\s+/g, ' ').slice(0, 260), pills: b.querySelectorAll('.cal-preview-meta [class*="cal-client-pill"], .cal-preview-meta .cal-fld-status-pill').length }; });
-      ok(pv.grid && pv.rows === 3 && /Trial · 3 versions/.test(pv.text), `${label} 12: the preview of a trial card shows every version's parts (${JSON.stringify(pv)})`);
-      ok(!/Video: |Thumbnail: |Caption: /.test(pv.text), `${label} 12: and not the card's stored status`);
+      const letters = await page.locator('#calPreview .trl-tabs .trl-tab:not(.trl-tab-add)').locator('visible=true').allTextContents();
+      ok(letters.join('') === 'ABC', `${label} 12: a trial card opened from Month has a tab for every version (${letters.join(', ')})`);
+      const parts = () => page.locator('#calPreview .trl-part').locator('visible=true').evaluateAll((bars) => bars.map((b) => b.innerText.replace(/\s+/g, ' ').trim().toLowerCase()).join(' '));
+      const a = await parts();
+      await tab(page, 'C');
+      const c = await parts();
+      ok(a === 'video approved thumbnail approved caption approved' && c === 'video in progress thumbnail approved caption approved',
+        `${label} 12: with that version's own parts, not the card's stored status (A: ${a}; C: ${c})`);
       ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${label}: no sideways scroll`);
       await E.done();
     }

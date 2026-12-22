@@ -111,7 +111,8 @@ async function open(browser, origin, opt) {
   /* OPEN_REPAIRS 674: a diagnostics report is sent with keepalive so it survives a closing page. In a test that let
      it OUTLIVE the test: a report sent just before ctx.close() went to the real write-diagnostics past this fixture's
      route (10 "person" reports from Firefox, 2 Nov). Under the fixture the report is a plain request, which this route
-     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. */
+     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. A client's answer on a
+     trial card is sent the same way, and is plain here too. */
   await ctx.addInitScript(() => {
     const orig = window.fetch;
     window.__svDiagKeepaliveDropped = 0;
@@ -120,6 +121,8 @@ async function open(browser, origin, opt) {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
         if (init && init.keepalive && /\/functions\/v1\/write-diagnostics(?:[?#]|$)/.test(String(url))) {
           init = Object.assign({}, init); delete init.keepalive; window.__svDiagKeepaliveDropped++;
+        } else if (init && init.keepalive && /\.supabase\.co\/functions\/v1\/trial-reels$/.test(String(url))) {
+          init = Object.assign({}, init); delete init.keepalive;
         }
       } catch (e) {}
       return orig.call(this, input, init);

@@ -1,11 +1,10 @@
 import { svUsageDecision } from './042-core-usage-log.js';
-import { svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svFocusKeep, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
-  _calTitleEngaged,
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
   _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
@@ -16,10 +15,11 @@ import {
   _calSaveInFlight,
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
-  _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
+  _calIsCollabOn, _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
+import { _calNameSyncScheduleRefresh } from './125-title-name-rule.js';
 import {
   _calApplyUrgentButtonState, _calPostLinearComment, _calShowKasperUrgent, _calUrgentButtonHtml,
   _writeUiApplySupersededTeamDelivery, _writeUiCommentActionFailureHtml,
@@ -33,17 +33,17 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
-  _calIsBlankId, _calClientScrapped,
+  _calClientScrapped, _calIsClientReady,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
+  _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _calRenderBody, _calReviewFrameHtml, _calStaffPhoneActive, _calStatusLabel, _calThumbIconSvg, _calThumbImgTag,
-  _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
+  _kcardReuseThumbInto, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
-  _calForgetUnsent,
-  _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
-  _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
+  _calAutoResolveDestStatus, _calAutosizeTextareas, _calRenderInlineCard, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
+  _calStatusSlug, _calClientPartLocked, _calClientThumbLocked
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _CAL_REVIEW_CFG, _calHasBeenToKasper, _calHasUnreadNotes,
@@ -57,8 +57,8 @@ import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svTrialChangeWithdraw, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
@@ -71,8 +71,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // null when there's nothing to flag (not awaiting approval, or both URLs
     // present); otherwise { video, thumb } booleans naming exactly what's
     // absent so the warning can say whether it's the video, the thumbnail, or
-    // both. Drives the warning overlay on the card / banner on the preview /
-    // dot on the month + week pills.
+    // both. Drives the warning overlay on the card / dot on the month + week pills.
     function _calSmmMediaGap(p) {
         if (!p) return null;
         // A component is flagged once its sub-status moves past In Progress —
@@ -119,13 +118,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calSmmWarnIconSvg() {
         return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
     }
-    // Inline banner — used in the read-only preview popover where stacking it
-    // in the body flow is fine.
-    function _calSmmWarnBannerHtml(p) {
-        const parts = _calSmmWarnParts(_calSmmMediaGap(p));
-        if (!parts) return '';
-        return `<div class="cal-smm-warn" data-tip="${_calEscAttr(parts.title)}">${_calSmmWarnIconSvg()}<span><strong>${_calEsc(parts.strong)}</strong> ${_calEsc(parts.rest)}</span></div>`;
-    }
     // Overlay variant — pinned in front of the card's thumbnail so the warning
     // never changes the card's height (it sits over the missing media instead
     // of pushing the body down).
@@ -149,8 +141,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // null for any other card). Core keeps only this slot, so it never reaches into the on-demand area.
     let _calV2Waits = null;
     function calSetV2Waits(fn) { _calV2Waits = typeof fn === 'function' ? fn : null; }
-    // Does a part of this card wait on this reviewer ('client' or 'smm')?
+    // Set by the review stage too (194-review-trial-client): a client's approve on a trial card's part is its version's
+    // answer. true: it took the press. A function: this save goes as on any card, and that runs once it has landed.
+    let _calTrialApprove = null;
+    function calSetTrialApprove(fn) { _calTrialApprove = typeof fn === 'function' ? fn : null; }
+    // Does a part of this card wait on this reviewer ('client' or 'smm')? Never on the client for a clip they scrapped, nor
+    // for a card marked Trial only: that one goes SMM, Kasper, ready, whatever its statuses still say (Sidney, 21 Dec 2026).
     function _calWaitsOn(p, mode) {
+        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return false;
         // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
         // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
         // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
@@ -218,7 +216,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // non-client preview in _calReviewComponentActive; the real client
             // queue drops it until the revised work returns for approval.
             if (_isClientLink) {
-                return _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'client'));
+                return !_calClientScrapped(p) && !svTrialOffCalendar(p) && _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'client'));
             }
             return true;
         }).slice().sort((a, b) => {
@@ -680,8 +678,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calReviewRepaintCard(pid);
     }
 
+    // In the window over Month, Week or Trials the post's small card behind it changes at the same moment.
+    function _calReviewStageDraw() {
+        if (svRsOneOn()) _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });   // draws the window as well (_calPreviewSync)
+        else svRsCalSync();
+    }
     function _calReviewRepaintCard(pid) {
-        if (svRsCalOn()) { svRsCalSync(); return; }   // the new review page draws it (188/195)
+        if (svRsStageOn()) { _calReviewStageDraw(); return; }   // the new review page draws it (188/195)
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         const post = calState.posts.find(p => p.id === pid);
@@ -703,7 +706,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calReviewRemoveCard(pid) {
         // The new review page (188/195) has no old card to remove: it draws the change itself. Without this an
         // approval that cleared the card's last part left the new page on "Saving" (session Curtain Nine).
-        if (svRsCalOn()) { svRsCalSync(); _calUpdateReviewBadge(); return; }
+        if (svRsStageOn()) { _calReviewStageDraw(); _calUpdateReviewBadge(); return; }
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         if (!el) return;
@@ -857,7 +860,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 return;
             }
         }
-        _calReviewApplyApprove(pid, comp, dest);
+        const trial = _isClientLink && _calTrialApprove ? _calTrialApprove(post, comp) : null;
+        if (trial !== true) _calReviewApplyApprove(pid, comp, dest, undefined, trial);
     }
     /* The toast after a send that marked change-requests done: "N change requests marked done" with Undo for a few
        seconds. Undo reopens exactly those requests (only the ones still done), the same way Notes' Reopen does. */
@@ -1046,99 +1050,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         });
     }
 
-    /* CLIENT SCRAP CLIP (owner, 2026-12-21: a client asked for a way to delete what they do not want). After a confirm box,
-       the same two writes Kasper's scrap makes (_kasperScrapClip): the plain note "Client scrapped this clip." on the video
-       (on the thumbnail when only that part has a work item, as on a carousel), which is what pings the team in Slack, then ONE row save that sets the video, thumbnail and caption to N/A. A work
-       item has no N/A, so its own status does not move (the same as any N/A today, OPEN_REPAIRS 789).
-       Not offered once a part is Scheduled or Posted: N/A would not take the post off the platform. Every other
-       card the client can see can go, also one still in progress in Collaborative mode. */
-    const CLIENT_SCRAP_NOTE = 'Client scrapped this clip.';
-    // The note's id for a card whose scrap failed: pressing again re-sends that same note, never a second one.
-    const _calClientScrapNotes = new Map();
-    function _calClientScrapOffered(post) {
-        // A card running trial versions keeps its status with the versions (189), so it is not scrapped here, as on Kasper's page.
-        if (!_isClientLink || !post || _calIsBlankId(post.id) || svTrialRouted(post)) return false;
-        const sts = ['video', 'graphic', 'caption'].map(c => _calNormStatus(post[c + '_status'] || ''));
-        return !sts.some(s => s === 'Scheduled' || s === 'Posted') && !_calClientScrapped(post);
-    }
-    // The Month and Week shortcut, shown on hover. The mini card is itself a button, so this is a mouse-only span; keyboards
-    // and touch screens use Scrap clip in the box the card opens (openCalPreview).
-    const CLIENT_SCRAP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
-    function _calClientScrapMiniHtml(p) {
-        return _calClientScrapOffered(p)
-            ? `<span class="cal-mini-scrap" aria-hidden="true" data-tip="Scrap this clip: you do not want it" onclick="event.stopPropagation();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}</span>` : '';
-    }
-    function _calClientScrapAsk(pid, done) {
-        if (!_calClientScrapOffered(calState.posts.find(p => p.id === pid))) return;
-        showConfirm('Scrap this clip?',
-            'The video, thumbnail and caption will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
-            () => { _calClientScrapClip(pid).then(ok => { if (typeof done === 'function') done(ok); }); }, 'Yes, scrap it');
-    }
-    async function _calClientScrapClip(pid) {
-        const post = calState.posts.find(p => p.id === pid);
-        // Asked again here: the card may have moved on while the box was open.
-        if (svTrialRouted(post) || !_calClientScrapOffered(post)) { showNotify('This clip cannot be scrapped now', 'It changed while you were deciding. Please message your team.'); return false; }
-        // A YouTube title under review goes too, or the scrapped clip would stay in the client's queue for it.
-        const comps = ['video', 'graphic', 'caption'].concat(_calTitleEngaged(post) ? ['title'] : []), saving = _calReviewState.saving, keys = comps.map(c => pid + '|' + c);
-        if (keys.some(k => saving[k]) || _calSaveInFlight[pid]) {
-            _calReportDropped('calendar_double_click', pid, 'video');
-            showNotify('Still saving', 'Your last change to this post is still being saved. Try again in a moment.');
-            return false;
-        }
-        keys.forEach(k => { saving[k] = true; });
-        _calReviewRepaintCard(pid);
-        const held = _calClientScrapNotes.get(pid), now = new Date().toISOString();
-        const on = held ? held.on : (!post.video_deliverable_id && post.graphic_deliverable_id ? 'graphic' : 'video');
-        const note = held ? held.note : {
-            id: _calMintCommentId(), parent_id: null, author: _calCurrentAuthor(), role: 'client', is_tweak: false,
-            round: _calNextTweakRound(post, on), audience: 'client', body: CLIENT_SCRAP_NOTE,
-            created_at: now, updated_at: now, done: false, done_at: '', done_by: ''
-        };
-        _calClientScrapNotes.set(pid, { note, on });
-        let ok = false, moved = false;
-        try {
-            await _calPostLinearComment(_calLinearUrlFor(post, on), CLIENT_SCRAP_NOTE, note.author, {
-                post, component: on, comment: note, audience: 'client', isTweak: false, round: note.round
-            });
-            // Read again: a background refresh can replace the card while the note is on its way.
-            const cur = calState.posts.find(p => p.id === pid);
-            if (!cur) throw new Error('This card is not loaded.');
-            // Asked once more: the team may have scheduled or posted it while the note was sending.
-            if (!_calClientScrapOffered(cur)) { moved = true; throw new Error('The card changed while the note was sending.'); }
-            const was = _calCommentsFor(cur, on).slice(), list = was.filter(c => c && c.id !== note.id).concat(note);
-            // The save builds the notes it sends from the card's own thread, so the note goes there first.
-            _calSetCommentsFor(cur, on, list);
-            if (on === 'video') cur.comments = list;
-            const edits = { [on + '_tweaks']: _calStringifyComments(list) };
-            const next = Object.assign({}, cur);
-            comps.forEach(c => { next[c + '_status'] = edits[c + '_status'] = 'N/A'; });
-            next.status = edits.status = computeOverallStatus(next);
-            _calClearStaleApprovals(next, edits);
-            comps.forEach(c => _calMarkLocalStatus(pid, c));
-            // The save itself puts the statuses on the card, and takes them back off when it is refused.
-            _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, edits);
-            await _calFlushCardSave(pid);
-            const after = calState.posts.find(p => p.id === pid);
-            ok = !!after && !(after._saveError && !/^Not saved yet: /.test(String(after._saveError)));
-            if (!ok && after) {
-                // The person is told below and presses again; nothing scraps the clip later behind their back.
-                delete after._calFailedIntent; delete after._calFailedIntentLabel; delete after._saveError;
-                _calForgetUnsent(pid, pid, edits);
-                _calSetCommentsFor(after, on, was);
-                if (on === 'video') after.comments = was;
-            }
-            if (ok) _calClientScrapNotes.delete(pid);
-        } catch (e) {
-            _writeUiRecordFailure('calendar', 'comment', e, { card: String(pid), component: on });
-        }
-        keys.forEach(k => { saving[k] = false; });
-        if (ok) { _calReviewRemoveCard(pid); showToast('Clip scrapped.'); }
-        else if (moved) showNotify('The clip was not scrapped', 'It was scheduled, posted or changed in the meantime. Please message your team.');
-        else showNotify('The clip was not scrapped', 'We could not save it. Check your connection and try again.');
-        _calRenderBody({ preserveScroll: true });
-        return ok;
-    }
-
     /* Leave a plain comment from a review panel — a conversation message that
        does NOT change the component's status and does NOT ping the editor.
        Mirrors _calReviewRequestTweak but without the Tweaks-Needed flip / Linear
@@ -1182,7 +1093,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const key = pid + '|' + comp;
         const note = _calReviewState.sendingNotes[key];
         if (!note) return null;
-        if (!_calReviewState.saving[key]) { delete _calReviewState.sendingNotes[key]; return null; }
+        if (!_calReviewState.saving[key]) { if (!note.landed) delete _calReviewState.sendingNotes[key]; return null; }
         return Object.assign({}, note, { held: _isClientLink && _calCrqHeld(pid, comp) });
     }
     /* Put an outbox review comment in the card's local thread (once). */
@@ -1239,7 +1150,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const rawDraft = String(_calReviewState.drafts[key] || '');
         const body = rawDraft.trim();
         if (!body || _calReviewState.saving[key]) return;
-        if (_isClientLink) {
+        // With keepStatus the words move no status, and a trial card's own is one word for all its versions: 194 has
+        // already asked whether this version may be changed. Held to it, the words were dropped without a sound.
+        if (_isClientLink && !keepStatus) {
             const cur = String(initialPost[comp + '_status'] || '').trim().toLowerCase();
             if (cur !== 'client approval' && cur !== 'tweaks needed') return;
         }
@@ -1276,7 +1189,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             async () => {
                 const post = calState.posts.find(p => p.id === pid);
                 if (!post) throw new Error('This review item is no longer available');
-                if (_isClientLink) {
+                if (_isClientLink && !keepStatus) {
                     const currentStatus = String(post[comp + '_status'] || '').trim().toLowerCase();
                     if (currentStatus !== 'client approval' && currentStatus !== 'tweaks needed') {
                         throw new Error('This item changed while your request was waiting. Your draft is preserved.');
@@ -1532,6 +1445,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 return;
             }
             if (outcome && outcome.state === 'committed') {
+                // It had landed before: the words stay in the conversation while the card gets its own copy.
+                if (_calReviewState.sendingNotes[key]) _calReviewState.sendingNotes[key].landed = true;
                 if (outcome.action) {
                     _writeUiRollbackRequestTweak('calendar', current, comp, outcome.action);
                     outcome.action.rollbackApplied = true;
@@ -1709,80 +1624,119 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         });
     }
 
-    /* ── Read-only preview popover (Month/Week → click) ──────────── */
-    function openCalPreview(id) {
+    /* ── A post opened from Month, Week or Trials ────────────────────
+       The window holds the Sheet's OWN card (170 _calRenderInlineCard). No field, status or button of a post is drawn
+       or saved here, so a change to the Sheet's card is a change to this window too. The window adds the bar above the
+       card, and follows every repaint of the board (160 _calRenderBody) the way a card on the Sheet does. */
+    const CAL_PREVIEW_TAB = ':is(button, a[href], input, textarea, [tabindex="0"]):not([tabindex="-1"])';
+    let _calPreviewDrawn = { id: '', bar: '', card: '' };   // the post shown last, and its markup
+    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"]');
+    function _calPreviewBarHtml(p) {
+        const id = _calEscAttr(p.id);
+        const day = p.scheduled_date
+            ? _calParseIso(String(p.scheduled_date).slice(0, 10)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+            : 'No date set';
+        const btn = (tip, call, icon, more) => `<button type="button" class="cal-preview-btn" onclick="${call}" data-tip="${tip}" aria-label="${tip}"${more || ''}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`;
+        const step = (n, tip, icon) => btn(tip, `_calPreviewStep(${n})`, icon, ` data-step="${n}"${_calNotesNeighbour(p.id, n) ? '' : ' disabled'}`);
+        return step(-1, 'Previous post', '<path d="M10 3.5L5.5 8l4.5 4.5"/>') + step(1, 'Next post', '<path d="M6 3.5L10.5 8 6 12.5"/>')
+            + `<h2 class="cal-preview-day" id="calPreviewTitle">${_calEsc(day)}<span class="sr-only">, ${_calEsc(p.name || 'Untitled')}</span></h2>`
+            + (_isClientLink ? '' : btn('Copy a link to this card', `_calCopyCardLink(event,'${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link"'))
+            + btn('Open in Sheet', `editInOrganizerFromPreview('${id}')`, '<rect x="2" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="10" rx="1"/><rect x="10.6" y="3" width="3.4" height="10" rx="1"/>')
+            + (_isClientLink ? '' : btn('Archive', `archiveCalPost('${id}')`, '<rect x="2" y="2.8" width="12" height="3" rx="0.8"/><path d="M3.2 5.8v6a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4v-6M6.6 8.6h2.8"/>', ' data-bar="archive"'))
+            + '<button type="button" class="cal-preview-btn cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
+    }
+    /* Draws the window for calState.previewId, or swaps in only what changed. Answers false when a change has to wait
+       because the person is using the card (opts.patchOnly, a background refresh); its caller then repaints later. */
+    function _calPreviewSync(opts) {
+        const box = document.getElementById('calPreview'), id = calState.previewId;
+        if (!box || !id) return true;
         const p = calState.posts.find(x => x.id === id);
-        if (!p) return;
+        // Gone meanwhile: archived by a teammate, or (client link) scrapped or taken back by the team, as on the client's
+        // Sheet. A post being typed in is still in the list (150), so nothing typed is lost here.
+        if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calIsClientReady(p))) {
+            closeCalPreview();
+            if (!_isClientLink) showToast('This post is no longer on the calendar.');
+            return true;
+        }
+        // A client gets the review page for this one post (188 svRsOneOn, 195 _rsOneSync), not the Sheet's card.
+        if (svRsOneOn()) {
+            box.parentElement.classList.remove('open');
+            box.innerHTML = '';
+            svRsCalSync();
+            return true;
+        }
+        // Just opened, or the frame around the board was rebuilt under it (a phone turned on its side).
+        if (!box.parentElement.classList.contains('open')) {
+            box.parentElement.classList.add('open');
+            if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
+                opener: () => _calPreviewTile(_calPreviewDrawn.id),
+                tabBounds: CAL_PREVIEW_TAB,
+                // On a phone the card's own menu (099 Card actions) is a dialog inside this window, so it closes first.
+                escape: () => { const menu = box.querySelector('dialog[open]'); menu?.close(); return !!menu; },
+            });
+        }
+        const bar = _calPreviewBarHtml(p);
+        const card = _calRenderInlineCard(p, false, false, null, true).replace(' draggable="true"', ' draggable="false"');
+        const old = box.querySelector('.cal-card');
+        if (!old || _calPreviewDrawn.id !== id) {
+            box.innerHTML = `<div class="cal-preview-bar">${bar}</div><div class="cal-preview-card">${card}</div>`;
+            _calAutosizeTextareas(box);
+        } else {
+            if (_calPreviewDrawn.bar !== bar) {
+                const keep = svFocusKeep(box);
+                box.firstElementChild.innerHTML = _calPreviewDrawn.bar = bar;
+                keep();
+            }
+            if (_calPreviewDrawn.card === card) return true;
+            if (opts?.patchOnly && _calPatchItemInUse(old)) return false;
+            const live = _calCaptureLiveUi(box), scroll = _calCaptureScroll(box);
+            scroll.page.anchors = null;   // the page behind stays where it is
+            const t = document.createElement('template');
+            t.innerHTML = card;
+            _calPatchSwap(old, t.content.firstElementChild, 'organizer');
+            _calRestoreLiveUi(box, live);
+            _calRestoreScroll(box, scroll);
+        }
+        _calPreviewDrawn = { id, bar, card };
+        // What the Sheet does for its cards after a paint.
+        _calLabelColorTags(box);
+        _thumbCompareScheduleAvailability('calendar');
+        _calNameSyncScheduleRefresh();
+        return true;
+    }
+    // A field saves when it is left. Closing the window or going to another post takes it away, so it is left first.
+    function _calPreviewLeaveField() {
+        const a = document.activeElement;
+        if (a?.closest('#calPreview')) a.blur();
+    }
+    function _calPreviewShow(id) {
+        _calPreviewLeaveField();
         calState.previewId = id;
-        const ovl = document.getElementById('calPreviewOverlay');
+        _calPreviewSync();
+    }
+    function _calPreviewStep(n) {
+        const to = _calNotesNeighbour(calState.previewId, n);
+        if (!to) return;
+        _calPreviewShow(to);
+        // Stay on the arrow, so the next press steps again. After the last post the other arrow takes over.
         const box = document.getElementById('calPreview');
-        if (!ovl || !box) return;
-        const thumb = _calDeriveThumb(p);
-        const dateStr = p.scheduled_date
-            ? _calParseIso(String(p.scheduled_date).slice(0, 10)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-            : 'Unscheduled';
-        /* Polish audit 18 Nov 2026, finding 12: a link reads "Open video", not
-           the raw address (the address is the tooltip); a field with nothing in
-           it is left out instead of shown as a dash; the button names the view
-           by the name on its tab ("Sheet", not "Organizer"). */
-        const linkRow = (label, u, text) => {
-            const v = String(u || '').trim();
-            if (!v) return '';
-            return `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val"><a href="${_calEscAttr(v)}" target="_blank" rel="noopener" data-tip="${_calEscAttr(v)}">${text}</a></div></div>`;
-        };
-        const textRow = (label, v) => {
-            const t = String(v || '').trim();
-            return t ? `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${_calEsc(t)}</div></div>` : '';
-        };
-        // Collablock (170): a part the client may not see yet says so instead of showing itself; its picture is blurred.
-        const lockedRow = label => `<div class="cal-preview-row" data-cl-locked="${label.toLowerCase()}"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${CAL_CLIENT_LOCKED_WORD}</div></div>`;
-        const vidLock = _calClientPartLocked(p, 'video'), thumbLock = _calClientThumbLocked(p), capLock = _calClientPartLocked(p, 'caption');
-        // Trialcheck 12 (19 Nov): a v2 trial card shows every version's parts here, not the card's stored status (189).
-        let trialPreview = '';
-        try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
-        box.innerHTML = `
-            <div class="cal-preview-content">
-                ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
-                <div class="cal-preview-body">
-                    <div class="cal-preview-head">
-                        <div class="cal-preview-title" id="calPreviewTitle">${_calEsc(p.name || 'Untitled')}</div>
-                        <button class="cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
-                    </div>
-                    <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
-                    ${trialPreview}
-                    ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                    ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
-                    ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
-                    ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
-                    ${capLock ? '' : textRow('Call to action', p.cta)}
-                </div>
-            </div>
-            <div class="cal-preview-foot">
-                ${_calClientScrapOffered(p)
-                    ? `<button class="cal-btn cal-btn-secondary cal-preview-scrap" onclick="closeCalPreview();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}Scrap clip</button>`
-                    : '<button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>'}
-                <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview();openCalComments('${_calEscAttr(p.id)}')">Notes${_calOpenCommentCount(p) ? ` · ${_calOpenCommentCount(p)} open` : ''}</button>
-                <button class="cal-btn cal-btn-primary" onclick="editInOrganizerFromPreview('${_calEscAttr(p.id)}')">Open in Sheet</button>
-            </div>
-        `;
-        ovl.classList.add('open');
-        document.body.classList.add('cal-modal-open');
-        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
-            tabBounds: '.cal-preview-close, .cal-preview-foot button',
-        });
-        box.querySelector('.cal-preview-close')?.focus({ preventScroll: true });
+        (box.querySelector(`[data-step="${n}"]:enabled`) || box.querySelector('[data-step]:enabled'))?.focus({ preventScroll: true });
+    }
+    function openCalPreview(id) {
+        if (!calState.posts.some(p => p.id === id)) return;
+        _calNotesOrderRead(id);
+        _calPreviewShow(id);
+        document.querySelector('#calPreview .cal-preview-close')?.focus({ preventScroll: true });
     }
 
     function closeCalPreview() {
-        svLayerRelease('cal-preview', { focus: true });
-        const ovl = document.getElementById('calPreviewOverlay');
-        if (ovl) ovl.classList.remove('open');
-        if (_isClientLink && calState.previewId) {
-            const card = document.querySelector('#calBody [data-preview-post="' + CSS.escape(calState.previewId) + '"]');
-            card?.focus({ preventScroll: true });
-        }
+        _calPreviewLeaveField();
         calState.previewId = null;
-        document.body.classList.remove('cal-modal-open');
+        const box = document.getElementById('calPreview');
+        if (box) { box.parentElement.classList.remove('open'); box.innerHTML = ''; }
+        _calRenderBody({ preserveScroll: true });   // the board shows what was changed: a new day, a new name
+        svLayerRelease('cal-preview', { focus: true });
+        if (_isClientLink) _calPreviewTile(_calPreviewDrawn.id)?.focus({ preventScroll: true });
     }
 
     /* From a review card → jump to the Sheet and centre that card. Sets a
@@ -2670,7 +2624,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         await _calWaitNotesLoaded(pid, entry);
                         if (!await _noteOutboxWriterHere(entry)) { ok = null; break; }
                         ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
-                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, background: true, waitOnline: _noteOutboxWaits(entry)
+                            id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, named: entry.named || '', seen: entry.seen || null, background: true, waitOnline: _noteOutboxWaits(entry)
                         });
                         if (ok !== null || entry.surface !== 'msg') break;
                         if (go === 2 || !document.getElementById('msgPage')) {
@@ -3131,6 +3085,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function openCalComments(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        // On Month, Week and Trials a client has one window for a post, whichever part of it they press.
+        if (svRsOneOn(pid)) { openCalPreview(pid); return; }
         /* A switched-on client link opens the Notes view with the player, but only once the player's switch has been
            read. Opened before that, the old dialog painted for a moment and then turned into the new view (owner
            feedback 2026-10-17, session Curtain Nine), so the open waits for the switch (up to the switch read's 4 s cut-off). Only a client the new page is on for waits:
@@ -3454,8 +3410,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (box) {
                 if (e.key === 'Escape') { e.preventDefault(); closeCalPreview(); return; }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const first = box.querySelector('.cal-preview-close');
-                const last = box.querySelector('.cal-preview-foot button:last-child');
+                const ends = [...box.querySelectorAll(CAL_PREVIEW_TAB)].filter(n => !n.disabled && n.getClientRects().length);
+                const first = ends[0], last = ends[ends.length - 1];
                 const active = document.activeElement;
                 if (!box.contains(active) || active === (e.shiftKey ? first : last)) {
                     e.preventDefault();
@@ -3514,6 +3470,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const to = pid ? _calNotesNeighbour(pid, step) : '';
         if (!to) return;
         closeCalComments();
+        if (calState.previewId) _calPreviewShow(to);
         openCalComments(to);
         const again = document.querySelector('.cal-notes-nav-btn[data-notes-step="' + step + '"]:not([disabled])');
         if (again) again.focus({ preventScroll: true });
@@ -3547,7 +3504,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // while the client writes. Find that same card in the new Sheet.
             let opener = _calNotesDoor;
             if (!opener?.isConnected && pid && window.matchMedia?.('(min-width: 1024px)').matches) {
-                opener = document.querySelector('#calStrip [data-comments-btn="' + CSS.escape(pid) + '"]');
+                opener = document.querySelector(':is(#calStrip, #calPreview) [data-comments-btn="' + CSS.escape(pid) + '"]');
             }
             if (opener?.isConnected) opener.focus({ preventScroll: true });
         }
@@ -3683,7 +3640,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Trial version card step 6 (plan 5): on a v2 card with a version chosen, only that version's notes (and the
         // Frame.io comments, which already follow the version on screen); Whole post lists every note.
         const notesFor = svTrialNotesFilter(post);
-        const versionThreads = notesFor ? compThreads.filter(e => e.root._fio || svTrialNotesIsFor(notesFor, e.root.body)) : compThreads;
+        const versionThreads = notesFor ? compThreads.filter(e => e.root._fio || svTrialNotesIsFor(notesFor, e.root)) : compThreads;
         const resolvedCount = versionThreads.filter(e => e.root.done).length;
         const visibleThreads = _calShowResolved ? versionThreads : versionThreads.filter(e => !e.root.done);
         const trialLetter = svTrialNotesLetter(post);
@@ -3718,6 +3675,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 c = Object.assign({}, c, { _outbox: mark._outbox, _outboxError: mark._outboxError });
             }
             if (c._outbox && !_isClientLink) waitingRows.set(String(c.id), { m: c, root: c, comp });
+            if (_isClientLink) c = Object.assign({}, c, { body: svTrialClientWords(post, c) });
             const roleCls = c.role === 'client' ? 'is-client' : 'is-smm';
             const author  = _calNoteAuthorName(c, c.role === 'client' ? 'Client' : 'SMM');
             const initial = _calAvatarInitial(author, c.role);
@@ -4280,6 +4238,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             author: _calCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, role,
             audience: parentId ? undefined : (role === 'client' ? 'client' : _calComposeAudience),
             is_tweak: isTweak, round: isTweak ? _calNextTweakRound(post, comp) : undefined,
+            // A client's change on a trial card: the version it is filed under (189), never shown to them.
+            named: isTweak ? svTrialClientName(post, comp) : '', seen: isTweak ? svTrialClientSeen(post, comp) : null,
             created_at: now, at: Date.now(), state: 'sending'
         });
         // The words are safe in the outbox now: the box is free for the next note.
@@ -4351,7 +4311,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             author: _calCurrentAuthor(),
             ...(_calCurrentAuthorId() ? { author_member_id: _calCurrentAuthorId() } : {}),
             role: role,
-            body: body,
+            body: (o.named || '') + body,
             created_at: _now,
             updated_at: _now,
             done: false,
@@ -4415,7 +4375,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                    — the review-tweak lane, the repair drain, Kasper — is
                    untouched. */
                 const canonicalUnlinked = await _prodCommentAddRoutesLegacy('calendar', post, comp);
-                const acknowledgement = await _calPostLinearComment(_calLinearUrlFor(post, comp), body, msg.author, {
+                const acknowledgement = await _calPostLinearComment(_calLinearUrlFor(post, comp), msg.body, msg.author, {
                     post, component: comp, comment: msg, parentId: msg.parent_id,
                     audience: _calMsgAudience(rootMsg), isTweak: isRoot && _calMsgIsTweak(msg),
                     round: rootMsg && Number.isInteger(rootMsg.round) ? rootMsg.round : null,
@@ -4433,10 +4393,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     _writeUiRecordFailure('calendar', 'comment', e, { note_outbox: 1 });
                     throw e;
                 }
-                _writeUiReportFailure('calendar', 'comment', e);
+                _writeUiReportFailure('calendar', 'comment', e, { card: String(pid || '') });
                 return false;
             }
         }
+        // A trial card's version takes the change itself (189). The team has the words by now, whatever it says.
+        const asked = isRoot && role === 'client' && msg.is_tweak && !_calReviewBlockReason(post, comp, 'Tweaks Needed')
+            && await svTrialClientAsk(calState.posts.find(p => p.id === pid) || post, comp, body, msg.id, o.seen, msg.created_at);
         /* The thread as it is NOW, not the copy taken before the send (session Trialchange, OPEN_REPAIRS 634).
            `arr` was copied before the awaits above (the route check and the gateway send). Two notes sent close
            together each held their own copy, and the one answered last wrote its copy back over the other: the
@@ -4462,7 +4425,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, { [fieldKey]: _calStringifyComments(latest) });
         // Only a client's explicit change-REQUEST root flips status — a plain
         // comment or any reply leaves the status untouched.
-        if (isRoot && role === 'client' && msg.is_tweak && !alreadyHere && !hereNow) _calApplyAutoStatus(pid, 'client_added', comp);
+        if (isRoot && role === 'client' && msg.is_tweak && !asked && !alreadyHere && !hereNow) _calApplyAutoStatus(pid, 'client_added', comp);
         if (committedBatch) _writeUiMergeCommittedBatch(_calPendingEdits[pid], committedBatch);
         // Part B — route a video/thumbnail note to its Linear sub-issue so the
         // editor / designer sees every piece of feedback in their inbox: BOTH
@@ -4634,7 +4597,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // The component's status is left untouched here; the SMM moves it via
             // the status pill when ready.
             _calNoteOnCard(live, comp, commentId, { kind: 'delete' });
-            if (postId && svRsCalOn()) svRsCalSync();
+            if (postId && svRsStageOn()) svRsCalSync();
             // OPEN_REPAIRS 690: the Production copy the client's add made goes too.
             _writeUiClientFrontDoorDelete('calendar', live, comp, target);
             // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
@@ -4839,8 +4802,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return false;
         if (post.status === 'Posted' || post.status === 'Scheduled') return false;
-        // Step 1b: a v2 trial card's status moves only through the route writer (189 svTrialRouted), never from here.
-        if (svTrialRouted(post)) return false;
+        // Step 1b: a v2 trial card's status moves only through the route writer (189 svTrialRouted), never from here. The
+        // YouTube title is the card's own: no version holds it.
+        if (comp !== 'title' && svTrialRouted(post)) return false;
         const which = comp || 'video';
         const subKey = which + '_status';
         let next = null;
@@ -5045,19 +5009,17 @@ function _calCaptionEditBodyHtml(c) {
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calBeginCommentEdit, _calBeginReply, _calClientScrapAsk, _calCloseSendMenu, _calComposerPrimarySend,
-        _calDeleteComment, _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput,
-        _calOnComposerKey, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput,
-        _calReviewOpenInSheet, _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp,
-        _calSetComposeIsTweak, _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience,
-        _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard,
-        _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview,
-        editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
+        _calBeginCommentEdit, _calBeginReply, _calCloseSendMenu, _calComposerPrimarySend, _calDeleteComment,
+        _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput, _calOnComposerKey,
+        _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
+        _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp, _calSetComposeIsTweak,
+        _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
+        _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,
+        _noteOutboxRetryRequest, closeCalComments, closeCalPreview, openCalComments, openCalPreview,
+        svCalNotesStep, svCardNotesIntent
     });
 export {
-  _calClientScrapMiniHtml,
-  _calClientScrapOffered,
-  closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
@@ -5067,7 +5029,7 @@ export {
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
+  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,

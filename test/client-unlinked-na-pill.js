@@ -71,6 +71,7 @@ const sandbox = {
   _calClientAsked: p => p,
   _calEsc: v => String(v),
   _calEscAttr: v => String(v),
+  svTrialOut: () => false,   // no trial on these cards (189)
 };
 vm.createContext(sandbox);
 // Executing the real source is the point: an undefined free identifier (the
