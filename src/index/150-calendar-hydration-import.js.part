@@ -1,3 +1,4 @@
+import { svReactAdopt, svReactLive } from './197-note-reactions.js';
 import { svLayerClose, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
@@ -1411,6 +1412,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (!rearmOnly) {
             const arrivedAt = Date.now();
             const row = payload && payload.new && payload.new.id ? payload.new : null;
+            svReactLive('calendar', row);
             const stamp = row ? Date.parse(row.updated_at || '') : NaN;
             _calV2RtWaiting.push({ arrivedAt, id: row ? String(row.id) : '', stamp: isFinite(stamp) ? stamp : 0 });
             // Only foreign events count towards a storm; the echo of our own
@@ -1906,6 +1908,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 }
                 winner = _calAdoptThumbnailFolderMeta(winner, fp);
                 winner = _thumbAdoptPersistedRevision(winner, fp);
+                winner = svReactAdopt(winner, fp);
                 if (_calV2DebugOn() && winner === lp &&
                     (lp.video_status !== fp.video_status || lp.graphic_status !== fp.graphic_status ||
                      lp.caption_status !== fp.caption_status || lp.title_status !== fp.title_status || lp.status !== fp.status)) {

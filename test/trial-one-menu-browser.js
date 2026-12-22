@@ -1,8 +1,9 @@
 'use strict';
 /*
- * THE ONE TRIAL MENU (Sidney, 7 Dec 2026), IN A REAL BROWSER, fully offline. The switch, the Trial reels button, the strip's
- * menu and Set all are one menu: the strip's "Trial · N versions" on a trial card, a "Trial" button by Notes on any other.
- * It holds Trial reels on or off, where the trial goes (the feed or trial only), Set all, and the strip's actions.
+ * THE ONE TRIAL DROPDOWN (Sidney, 7 and 21 Dec 2026), IN A REAL BROWSER, fully offline. Everything about trials that is
+ * not on the card itself is behind one arrow in the Video row, on every card, in the Thumbnail arrow's kind of dropdown:
+ * the trial's steps, trial only, drop a version, turn trial reels on or off. Nothing opens a popup to hold one switch,
+ * and a trial never makes a card taller.
  * TRIAL_MENU_SHOTS=<dir> writes screenshots (fictional data only).
  */
 const path = require('path');
@@ -75,6 +76,11 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       Object.assign(vs.find((x) => x.letter === b.letter), res.patch);
       return reply(Object.assign({ ok: true, changed: [b.letter] }, shape()));
     }
+    if (b.action === 'version_add') {
+      const letter = 'ABCDEFG'[vs.length];
+      vs.push(Object.assign({}, vs[0], { id: 'v' + letter, letter, status: 'waiting', frame_url: b.link, caption: null, parts: { video: V.emptyPart(), thumbnail: V.emptyPart(), caption: V.emptyPart() } }));
+      return reply(Object.assign({ ok: true, changed: [letter] }, shape()));
+    }
     if (b.action === 'schedule' || b.action === 'unschedule') {
       const res = V.scheduleCheckV2(vs, { schedule: b.action === 'schedule', sw: T.sw, card, cardLetter: 'A', current: current(), now: new Date().toISOString() });
       if (res.error) return reply({ ok: false, error: res.error, gate: res.gate || null }, 409);
@@ -104,48 +110,95 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   const SHOTS = process.env.TRIAL_MENU_SHOTS || '';
   const shotCard = async (page, name) => { if (!SHOTS) return; require('fs').mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + '.png') }).catch(() => {}); };
   const theme = async (page, th) => { await page.evaluate((x) => { document.documentElement.setAttribute('data-theme', x); try { localStorage.setItem('syncview_theme', x); } catch (e) {} }, th); await sleep(250); };
-  const menuText = (page) => page.evaluate(() => { const m = document.querySelector('.trl-mm'); return m ? m.textContent.replace(/\s+/g, ' ').trim() : ''; });
-  const press = async (page, sel) => { await page.evaluate((q) => { try { _calCloseStatusMenu(); } catch (e) {} const b = [...document.querySelectorAll(q)].filter((x) => x.getClientRects().length).pop(); if (b) b.scrollIntoView({ block: 'center' }); }, sel); await sleep(400); await page.evaluate((q) => { const b = [...document.querySelectorAll(q)].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); }, sel); await sleep(500); };
+  // The dropdown's lines: "(off)" cannot be pressed, "(on)" is ticked.
+  const lines = (page) => page.evaluate(() => [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((i) => i.querySelector('.trl-dd-t').textContent + (i.disabled ? ' (off)' : '') + (i.getAttribute('aria-checked') === 'true' ? ' (on)' : '')));
+  const C = '.cal-card[data-pid="p_t1"]';
+  const press = async (page, sel) => { const b = page.locator(sel).locator('visible=true').last(); await b.scrollIntoViewIfNeeded(); await b.click(); await sleep(450); };
+  const look = (page) => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(), row = c.querySelector('.cal-link-post'), b = row.querySelector('.trl-menu-btn');
+    return { h: Math.round(c.getBoundingClientRect().height), arrow: c.querySelectorAll('.trl-menu-btn').length, last: !!b && b.nextElementSibling === row.querySelector('.cal-link-edit'), letters: [...c.querySelectorAll('.trl-tab:not(.trl-tab-add) .trl-tab-l')].map((t) => t.textContent).join(''),
+      inRow: !!row.querySelector('.trl-tab'), line: (c.querySelector('.trl-setall .cal-fld-setall-label') || {}).textContent || '' }; });
   const errs = [];
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     for (const th of ['light', 'dark']) {
       const label = w + 'px ' + th;
-      // ---- a trial card: the strip is the menu ----
+      const start = async (name) => { const page = await open(w, h); page.on('pageerror', (e) => errs.push(label + ' ' + name + ': ' + String(e && e.message || e))); await theme(page, th); return page; };
+      // ---- a trial card ----
       fresh();
-      let page = await open(w, h);
-      page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-      await theme(page, th);
-      await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
-      const gone = await page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); return { sw: !!c.querySelector('.trl-sw-slot'), setall: !!c.querySelector('.trl-setall'), make: !!c.querySelector('.trm-btn'), btn: !!c.querySelector('.trl-menu-btn') }; });
-      ok(!gone.sw && gone.setall && !gone.make && !gone.btn, `${label}: no separate switch or Trial reels button on a trial card, and the visible Set all is back (Sidney, 7 Dec) (${JSON.stringify(gone)})`);
-      await press(page, '.cal-card[data-pid="p_t1"] .trl-strip-menu');
-      let t = await menuText(page);
-      ok(/Trial reels\s*On/i.test(t) && /Goes to the feed/i.test(t) && /Trial only/i.test(t) && /Set all versions/i.test(t), `${label}: the one menu holds on or off, where it goes and Set all (${t.slice(0, 160)})`);
+      let page = await start('on');
+      await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
+      const on = await look(page);
+      ok(on.arrow === 1 && on.last && on.letters === 'ABC' && on.inRow === (w > 767) && on.line === 'Set all versions to…', `${label}: a trial card has the letters, one arrow beside the pencil and Set all over its bars (${JSON.stringify(on)})`);
+      await press(page, C + ' .trl-menu-btn');
+      let t = await lines(page);
+      ok(t.join('|') === 'Compare versions|Approve all versions|Schedule (off)|Start trial (off)|Post it (off)|Trial only, not on the feed|Drop Version A|Turn off trial reels', `${label}: the arrow opens everything else about the trial (${t.join('|')})`);
+      const at = await page.evaluate(() => { const m = document.querySelector('.trl-dd').getBoundingClientRect(), b = document.querySelector('.trl-menu-btn[aria-expanded="true"]').getBoundingClientRect(); return { right: Math.round(m.right - b.right), gap: Math.round(Math.min(Math.abs(m.top - b.bottom), Math.abs(b.top - m.bottom))), in: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1 }; });
+      ok(at.in && (w < 768 || (Math.abs(at.right) <= 1 && at.gap <= 5)), `${label}: it drops from the arrow, on the screen (${JSON.stringify(at)})`);
       await shotCard(page, `menu-on-${w}-${th}`);
       const n0 = T.calls.length;
-      await page.locator('.trl-mm .trl-mm-opt', { hasText: 'Trial only' }).click(); await sleep(700);
-      ok(T.calls.slice(n0).some((c) => c.action === 'feed_set' && c.trial_only === true), `${label}: Trial only sends feed_set`);
-      await press(page, '.cal-card[data-pid="p_t1"] .trl-strip-menu');
-      ok(await page.evaluate(() => { const o = document.querySelector('.trl-mm .trl-mm-opt.is-on'); return !!o && /Trial only/.test(o.textContent); }), `${label}: the menu then shows Trial only as chosen`);
+      await page.locator('.trl-dd .trl-dd-i', { hasText: 'Trial only' }).click(); await sleep(700);
+      ok(T.calls.slice(n0).some((c) => c.action === 'feed_set' && c.trial_only === true) && !await page.locator('.trl-dd').count(), `${label}: Trial only sends feed_set and closes the dropdown`);
+      await press(page, C + ' .trl-menu-btn');
+      t = await lines(page);
+      ok(t.includes('Trial only, not on the feed (on)'), `${label}: it is then ticked (${t.join('|')})`);
       await shotCard(page, `menu-only-${w}-${th}`);
-      await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-      await sleep(300); await shotCard(page, `one-bar-${w}-${th}`);
-      await press(page, '.cal-card[data-pid="p_t1"] .trl-strip-menu');
-      ok(!/Pick the winner/i.test(await menuText(page)), `${label}: a Trial only card has no Pick the winner step`);
-      await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+      await page.keyboard.press('Escape');
+      await sleep(300); await shotCard(page, `card-only-${w}-${th}`);
       await page.close();
-      // ---- a card with trial reels off: the Trial button by Notes ----
+      if (th === 'light') {
+        // ---- a link typed in the row ----
+        fresh();
+        page = await start('link');
+        await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
+        const box = page.locator(C + ' .trl-link-input').locator('visible=true').last();
+        const row = () => page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); return { box: !!c.querySelector('.trl-link-input'), says: (c.querySelector('.trl-link-err') || {}).textContent || '', letters: [...c.querySelectorAll('.trl-tab:not(.trl-tab-add) .trl-tab-l')].map((x) => x.textContent).join('') }; });
+        await press(page, C + ' .trl-tab-add');
+        const paste = page.locator('.trl-add-pop .trl-add-item', { hasText: 'Paste a link' });
+        if (await paste.count()) { await paste.click(); await sleep(300); }
+        await box.fill(LINK('D'));
+        // Another window is opened: the box is told it lost the focus, and still has it when the person comes back.
+        await box.evaluate((i) => i.dispatchEvent(new FocusEvent('blur'))); await sleep(700);
+        await box.evaluate((i) => i.blur()); await sleep(700);
+        let at2 = await row();
+        const adds = T.calls.filter((c) => c.action === 'version_add').length;
+        ok(adds === 1 && !at2.box && !at2.says && at2.letters === 'ABCD', `${label}: a link sent when another window opened is added once (${adds} sent; ${JSON.stringify(at2)})`);
+        const n1 = T.calls.length;
+        await press(page, C + ' .trl-pencil');
+        await box.fill('https://example.com/not-a-video'); await page.keyboard.press('Enter'); await sleep(400);
+        at2 = await row();
+        ok(at2.box && /Frame\.io/.test(at2.says), `${label}: a wrong link stays in its box with the reason (${JSON.stringify(at2)})`);
+        await shotCard(page, `link-refused-${w}`);
+        await press(page, C + ' .trl-link-x');
+        at2 = await row();
+        ok(!at2.box && !at2.says && at2.letters === 'ABCD' && T.calls.length === n1, `${label}: the x closes the box, nothing was sent (${JSON.stringify(at2)})`);
+        await page.close();
+      }
+      if (th === 'dark' && w > 767) {
+        // Running, the line over the bars is the one step that matters: a Trial only card has no winner to pick.
+        for (const only of [false, true]) {
+          fresh(); T.sw.trial_only = only; T.sw.scheduled_at = T0; T.versions.forEach((v) => { v.status = 'on trial'; });
+          page = await start('running');
+          if (only) await page.evaluate(() => { calState.focusPid = 'p_t1'; _calRenderBody({ preserveScroll: true }); });
+          await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-setall'), null, { timeout: 15000 }).catch(() => {});
+          const run = await look(page);
+          ok(run.line === (only ? 'End the trial' : 'Pick the winner…'), `${label}: ${only ? 'a Trial only card is ended, it has no winner' : 'a running trial picks its winner'} (${run.line})`);
+          await page.close();
+        }
+      }
+      // ---- a card with trial reels off ----
       fresh(); T.sw.enabled = false;
-      page = await open(w, h);
-      page.on('pageerror', (e) => errs.push(label + ' off: ' + String(e && e.message || e)));
-      await theme(page, th);
-      const off = await page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); return { btn: !!c.querySelector('.trl-menu-btn'), sw: !!c.querySelector('.trl-sw-slot') }; });
-      ok(off.btn && !off.sw, `${label}: with trial reels off the card has one Trial button and no switch (${JSON.stringify(off)})`);
-      await shotCard(page, `button-off-${w}-${th}`);
-      await press(page, '.cal-card[data-pid="p_t1"] .trl-menu-btn');
-      t = await menuText(page);
-      ok(/Trial reels\s*Off/i.test(t) && !/Goes to the feed/i.test(t), `${label}: the menu says Off and offers only the switch (${t.slice(0, 100)})`);
+      page = await start('off');
+      const off = await look(page);
+      ok(off.arrow === 1 && off.last && !off.letters, `${label}: with trial reels off the card has the same arrow and no letters (${JSON.stringify(off)})`);
+      if (w > 767) ok(Math.abs(off.h - on.h) <= 1, `${label}: the trial made the card no taller (${off.h}, ${on.h})`);
+      await shotCard(page, `card-off-${w}-${th}`);
+      await press(page, C + ' .trl-menu-btn');
+      t = await lines(page);
+      ok(t.join('|') === 'Turn on trial reels', `${label}: its dropdown turns trial reels on (${t.join('|')})`);
       await shotCard(page, `menu-off-${w}-${th}`);
+      await page.locator('.trl-dd .trl-dd-i').click();
+      // The press draws the card's own version at once; the others follow with the read.
+      await page.waitForFunction(() => document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tab:not(.trl-tab-add)').length === 3, null, { timeout: 8000 }).catch(() => {});
+      ok(T.calls.some((c) => c.action === 'switch_set' && c.enabled === true) && (await look(page)).letters === 'ABC', `${label}: one press, and the letters are there`);
       await page.close();
     }
   }

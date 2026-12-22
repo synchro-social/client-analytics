@@ -60,12 +60,17 @@ let _sxrRecentSaveFields = new Map();
 `;
 
 const REAL = [
+  grabFunc('svReactAdopt'),
   grabFunc('_sxrNormStatus'),
   grabFunc('computeSampleOverallStatus'),
   grabFunc('_sxrCommentsFor'),
   grabFunc('_sxrSetCommentsFor'),
   grabFunc('_sxrStringifyComments'),
   grabFunc('_sxrCommentStamp'),
+  grabFunc('_prodCommentProvenanceKey'),
+  grabFunc('_prodCommentInstant'),
+  grabFunc('_prodDeletedInstants'),
+  grabFunc('_prodDropCanonicalTwins'),
   grabFunc('_sxrMergeCommentLists'),
   grabFunc('_sxrMergePostComments'),
   grabFunc('_sxrMsgIsTweak'),
