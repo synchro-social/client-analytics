@@ -6,7 +6,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
   _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -56,7 +56,7 @@ import { _msgInboxLive } from './326-core-messages-inbox.js';
 import { _kedPaint } from './340-kasper-editors-board.js';
 import { svFrameFlagWait, svFrameWarm, svFrameWatchBtnHtml } from './187-frame-viewer.js';
 import { svRsKasperFast, svRsKasperOn, svRsKasperPaint, svRsKasperPending } from './188-review-stage-switch.js';
-import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-trial-reels-card.js';
+import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svTrialWaitingCards, svTrialWaitsSince } from './189-trial-reels-card.js';
     async function _kasperRenderReview() {
         const root = document.getElementById('kasperContent');
         if (!root) return;
@@ -2043,8 +2043,21 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
        means "no work here". N/A parts hold nothing back and show in no editor's list. Before this, he typed "scrap this
        clip" as a change request, which sent work to the editors. One note, one row save: the same two writes a change
        request makes, so the Slack "New comment" ping and the native bridge behave as they already do. Returns true when
-       the card was saved, false when it was not (the card is put back and the failure is reported). */
+       the card was saved, false when it was not (the card is put back and the failure is reported).
+       A trial card goes with all its versions: trial-reels closes the trial and sets the parts to N/A in one step (189
+       svTrialScrap), and the note and the row save follow as on any card. */
     const KASPER_SCRAP_NOTE = 'Kasper scrapped this clip.';
+    // The same press again after a lost line, so a trial is never left half scrapped: the server knows it by its id.
+    async function _kasperScrapTrial(item) {
+        const press = _writeRefusalNewId();
+        for (let tries = 1; ; tries++) {
+            try { return await svTrialScrap(item.slug, item.post.id, press); }
+            catch (err) {
+                if (!err || !err.transient || tries === 4) throw err;
+                await new Promise(done => setTimeout(done, 1200 * tries));
+            }
+        }
+    }
     async function _kasperScrapClip(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }
@@ -2056,6 +2069,8 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
         if (!item._touchedComps) item._touchedComps = new Set();
         if (comps.some(c => item._saving[c])) { _kasperDropped('scrap', 'save_in_flight', pid, 'all'); return false; }
         if (_kasperOldListHold()) return false;   // scrapped only on the fresh list (305)
+        const trial = svTrialScrapOffer(item.post);
+        if (trial === false) return false;   // scheduled, out on trial or decided since the button was drawn
         _kasperInvalidateInFlightLoad();
         const noteComp = comps.includes('video') ? 'video' : comps[0];
         const prev = Object.assign({
@@ -2092,8 +2107,14 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
         item.post.updated_at = new Date().toISOString();
         comps.forEach(c => { item._touchedComps.add(c); item._saving[c] = true; item._errors[c] = null; });
         _kasperRepaintCard(pid);
-        let nativeCommentCommitted = false;
+        let nativeCommentCommitted = false, trialClosed = !trial;
         try {
+            if (trial) {
+                await _kasperScrapTrial(item);
+                trialClosed = true;
+                // Whatever happens to the note below, the clip is scrapped.
+                ['status', ...comps.map(c => c + '_status')].forEach(k => { prev[k] = item.post[k]; });
+            }
             const linUrl = _calLinearUrlFor(item.post, noteComp);
             const edits = { status: item.post.status, [noteComp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, noteComp)) };
             comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
@@ -2116,7 +2137,10 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             _kasperPersistCache();
             return true;
         } catch (e) {
-            if (!nativeCommentCommitted) {
+            if (!trialClosed) {
+                Object.assign(item.post, prev);
+                showNotify('Not scrapped', svTrialErrorText(e));   // svTrialCall has reported it
+            } else if (!nativeCommentCommitted) {
                 Object.assign(item.post, prev);
                 _writeUiReportFailure('calendar', 'comment', e);
             } else {
@@ -2125,7 +2149,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             }
             comps.forEach(c => { item._saving[c] = false; });
             _kasperRepaintCard(pid);
-            return nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
+            return !!trial && trialClosed || nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
         }
     }
     async function _kasperDismiss(pid) {

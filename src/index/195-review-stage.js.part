@@ -21,9 +21,9 @@ import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtComment
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo } from './194-review-trial-answers.js';
 import { svTrialReviewPartOf, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialErrorText, svTrialLiveCount, svTrialReviewWanted, svTrialRouted, svTrialScrapOffer, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
        of 2026-10-16: no part list on the left (the step bar shows each part's state), the date at the stage's top
@@ -3797,18 +3797,20 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* Scrap clip (Sidney, 2026-12-08): Kasper's whole-card "I do not want this clip". Like Redo it cannot be unsent, so the
        first press only arms it in place ("Scrap it?") and the second, within RS_SCRAP_ARM_MS, scraps: one team-only
        note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Available
-       on a Calendar post (not a sample, a trial card or the Alfred board, which does not scrap), in both of his layouts. */
+       on a Calendar post (not a sample or the Alfred board, which does not scrap), in both of his layouts. A trial card
+       goes with all its versions, as long as none of them is scheduled, out or picked (189 svTrialScrapOffer). */
     const RS_SCRAP_ARM_MS = 4000;
     const RS_SCRAP_ICO = _rsSv('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 2);
-    function _rsScrapOffered(m) { return R.mode === 'kasper' && !!m && !m.sample && !m.trial && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard); }
+    function _rsScrapOffered(m) { return R.mode === 'kasper' && !!m && !m.sample && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard) && (!m.trial || svTrialScrapOffer(m.post) === true); }
+    const _rsScrapAll = m => { const n = m.trial ? svTrialLiveCount(m.post) : 0; return n > 1 ? 'all ' + n + ' versions' : ''; };
     function _rsScrapArmed(m) { const a = R.S.scrapArm; return !!(m && a && a.id === m.id && Date.now() < a.until); }
     function _rsScrapHtml(m, sending) {
         if (!_rsScrapOffered(m)) return '';
         const armed = _rsScrapArmed(m);
         if (R.l2) return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" role="menuitem" aria-label="' + (armed ? 'Scrap it?' : 'Scrap clip') + '" id="scrapBtn"' + (sending ? ' disabled' : '')
-            + '>' + RS_SCRAP_ICO + '<span>' + (armed ? 'Scrap it?' : 'Scrap clip') + '<small>' + (armed ? 'Choose again to confirm.' : 'Mark all parts N/A and tell the team.') + '</small></span></button>';
+            + '>' + RS_SCRAP_ICO + '<span>' + (armed ? 'Scrap it?' : 'Scrap clip') + '<small>' + (armed ? 'Choose again to confirm.' : _rsScrapAll(m) ? 'Mark ' + _rsScrapAll(m) + ' N/A and tell the team.' : 'Mark all parts N/A and tell the team.') + '</small></span></button>';
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
-            + ' data-tip="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+            + ' data-tip="Scrap this clip: sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
     }
     // Local press counts fill gaps in status history (especially a clean Finish). Count at the
     // controls, never in a writer, retry or replay. No text, identity, card reference or network.
@@ -3988,7 +3990,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // Checked but not drawn because he is typing: draw it now, the typed words survive (_rsHeldForFreshList).
             if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }
             const cur = _rsModelById(held.id);
-            if (_rsBatchUnchecked() || (cur && svTrialReviewPending(cur.post, cur.item))) { setTimeout(tick, 150); return; }
+            if (_rsBatchUnchecked() || (cur && svTrialReviewPending(cur.post, cur.item, true))) { setTimeout(tick, 150); return; }
             if (!cur || cur.gone || _rsHoldKey(cur) !== held.key) return drop('Not approved: this card just changed. Look again, then approve.');
             S.held = null;
             if (what !== 'all') { _rsApprove(cur, what, ''); return; }
@@ -4100,7 +4102,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     }
                     _rsRender({ force: true });
                     // A short line that fades by itself, not a pop-up he has to close: he scraps many clips.
-                    if (ok) _rsFlash('Clip scrapped. Video, thumbnail and caption are N/A.', '');
+                    if (ok) _rsFlash(cur.trial ? 'Clip scrapped, with all its versions.' : 'Clip scrapped. Video, thumbnail and caption are N/A.', '');
                 });
                 _rsRender({ force: true });
                 return;
@@ -5207,6 +5209,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (landed !== false) {
             const was = it && window._kasperTrialDone(pid, svTrialV2ChangeOpen(it.post, 'video'));
             if (was) _rsTrialLeft[pid] = was;
+            else _kasperPersistCache();   // the kept list opens on this answer, not on the version still waiting
         } else if (!it) _kasperReloadReview();   // it had left the list for an answer that did not hold
     }
     function _rsApprove(m, comp, how, trialDone) {

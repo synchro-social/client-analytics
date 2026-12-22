@@ -200,6 +200,47 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         return json;
     }
+    /* SCRAP ON A TRIAL CARD (Sidney, 21 Dec 2026: a client may scrap their trial cards too). The server does it in one
+       action, card_scrap: the trial is closed and the card's parts become N/A together, so no version of a scrapped clip
+       can still go out. A card with no trial on it answers enabled: false and nothing is written.
+       svTrialScrapOffer says if a card takes Scrap at all and svTrialScrap does it; the page's half is 197. */
+    // The lists this page may hold a card's trial in (the team's, the client link's, the review page's), newest first.
+    function _trlLists(slug) {
+        const review = typeof window !== 'undefined' && window.svTrialReviewEntry;
+        return [_trlCards[slug], _trlTagCards[slug], review ? review(slug) : null].filter(Boolean).sort((a, b) => b.at - a.at);
+    }
+    // null: no trial on this card, so the caller's own rules decide. true: yes, with svTrialScrap; also while no list has
+    // been read, the server then decides. false: a version is out, scheduled or picked, or the team is changing the card.
+    function svTrialScrapOffer(post) {
+        const slug = post && post.id ? _trlSlug(post.client || calState.client) : '';
+        if (!slug || (svRsFlagsLoaded() && !svTrialReelsOn(slug))) return null;
+        if (_isClientLink && svRsFlagsLoaded()) _trlTagEntry(slug);
+        const held = _trlLists(slug).find(e => e.read || (!_isClientLink && e.at) || (e.cards && e.cards[post.id]));
+        if (!held) return true;
+        const shape = held.cards[post.id];
+        if (!shape || !shape.enabled) return null;
+        if (shape.winner_letter || (shape.versions || []).some(v => v.status === 'winner' || v.status === 'on trial')) return false;
+        if (shape.scheduled || shape.scheduled_at || (shape.swap && shape.swap.state === 'pending')) return false;
+        // An ended test that never goes to the feed is over: there is nothing left to take back.
+        return !(shape.trial_closed && shape.trial_only === true);
+    }
+    // How many versions a trial card has in play. 0: no trial on it, or not read yet.
+    function svTrialLiveCount(post) {
+        const held = post && post.id && _trlLists(_trlSlug(post.client || calState.client)).find(e => e.cards && e.cards[post.id]);
+        const shape = held && held.cards[post.id];
+        return shape && shape.enabled ? (shape.versions || []).filter(v => v.status !== 'dropped').length : 0;
+    }
+    // Resolves to the server's answer; { scrapped: true } when a trial was closed. Any refusal is thrown. requestId: one per
+    // press and the same on every retry, so the server never does it twice ({ already: true }).
+    async function svTrialScrap(client, postId, requestId) {
+        const slug = _trlSlug(client), pid = String(postId || '');
+        let json = { ok: true, enabled: false, scrapped: false };
+        try { json = await svTrialCall({ action: 'card_scrap', client: slug, post_id: pid, request_id: requestId }); }
+        catch (e) { if (!e || e.code !== 'not_enabled') throw e; }   // trial reels off for this client: no trial to close
+        _trlWroteAt[pid] = Date.now();
+        _trlLists(slug).forEach(e => { if (e.cards && e.cards[pid]) e.cards[pid] = Object.assign({}, e.cards[pid], { enabled: false }); });
+        return json;
+    }
     // What a client is told: plain words, never a server code or the team's words (Allactions, 2026-10-28).
     const TRL_CLIENT_ERRORS = {
         conflict: 'This changed a moment ago. It has been reloaded; try again.',
@@ -752,6 +793,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (JSON.stringify(e.cards[pid] || null) === was) return;
         _trlRepaintField(pid);
         _trlNotesChanged(pid);
+    }
+    /* THE VERSIONS A SAVED LIST WAS SHOWING. Kasper's tab opens on the list this browser kept (305, 321). A trial card is
+       kept there with its versions, so it opens with them, as every other card opens whole, and not on "Checking the
+       versions" until the fresh read is in; 0 = read, and not a trial card on the part by part rules. They count only
+       while the client is unread (194), and an answer pressed on them is safe: trial-reels takes it only for the cut, the
+       thumbnail and the words that were on screen. */
+    const _trlSaved = {};   // client slug + '|' + post id -> shape or 0
+    function svTrialSaved(slug, pid) { return _trlSaved[slug + '|' + pid]; }
+    function svTrialToSave(post) {
+        const slug = _trlSlug(post.client), e = _trlCards[slug], shape = e && e.cards[post.id];
+        if (shape) return shape.rules === 'v2' ? shape : undefined;
+        return e && e.at ? 0 : svTrialSaved(slug, post.id);
+    }
+    function svTrialFromSave(post, shape) {
+        if (shape === 0 || (shape && Array.isArray(shape.versions))) _trlSaved[_trlSlug(post.client) + '|' + post.id] = shape;
     }
     /* The card reads its versions again by itself (owner, 2026-10-28: "I approved one of them, but in the SMM's
        calendar I don't see that it's approved"). A client's answer on the review link writes only the versions, which
@@ -3914,7 +3970,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
+  svTrialLiveCount, svTrialScrap, svTrialScrapOffer,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialDropLentCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

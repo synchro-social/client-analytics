@@ -4,7 +4,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calDeriveThumb, _calRenderBody } from './160-calendar-organize-ui.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { svTrialAttachBack, svTrialCall, svTrialDropLentCard, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange, svTrialTakeCard, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialAttachBack, svTrialCall, svTrialDropLentCard, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange, svTrialSaved, svTrialTakeCard, svTrialV2Waits } from './189-trial-reels-card.js';
 import { svTrialAnswer, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-comments.js';
@@ -39,11 +39,16 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 
     function svTrialReviewOnChange(fn) { _trvRepaint = typeof fn === 'function' ? fn : () => {}; }
     function _trvSlug(client) { try { return calClientSlug(String(client || '')); } catch (e) { return ''; } }
+    // One card as last read, or, while its client is unread, as the list this browser kept had it (189 svTrialSaved).
+    function _trvBare(slug, pid) {
+        const e = _trv[slug];
+        return (e && e.cards[pid]) || (!(e && e.at) && svTrialSaved(slug, pid)) || null;
+    }
     /* `cards` holds what the server last said, and nothing else on a card on the part by part rules. What this person
        pressed since is kept by 194-review-trial-answers until it has landed, and _trvCard lays it on top: every reader
        below that says where a version stands reads the card from there. */
     function _trvCard(slug, pid) {
-        const e = _trv[slug], card = e && e.cards && e.cards[pid];
+        const card = _trvBare(slug, pid);
         return card ? svTrialAnswersOver(slug, pid, card) : null;
     }
     // One card fresh from trial-reels (an answer, or a read of it): kept here and in the Calendar's list (189).
@@ -51,7 +56,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     function _trvTook(slug, pid, json) {
         if (!json || (!json.versions && json.enabled !== false)) return;
         const e = _trv[slug];
-        if (e) { _trvWroteAt[pid] = Date.now(); e.cards[pid] = Object.assign({}, e.cards[pid] || {}, json, { enabled: json.enabled !== false }); }
+        if (e) { _trvWroteAt[pid] = Date.now(); e.cards[pid] = Object.assign({}, _trvBare(slug, pid), json, { enabled: json.enabled !== false }); }
         svTrialTakeCard(slug, pid, json);
     }
     // What the page around the stage (195) wants to hear: `pressed(entry, m, letter)` before it is drawn (letter = the
@@ -140,19 +145,21 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     // with no winner? false while unread.
     function svTrialReviewIsV2(post) {
         if (!post || !post.id) return false;
-        const e = _trv[_trvSlug(post.client || '')];
-        const s = e && e.cards && e.cards[post.id];
+        const s = _trvBare(_trvSlug(post.client || ''), post.id);
         return !!(s && s.enabled && s.rules === 'v2' && !s.winner_letter);
     }
     // Asked for by name from the core bundle (189), which loads before this chunk and cannot import it.
-    if (typeof window !== 'undefined') window.svTrialReviewIsV2 = svTrialReviewIsV2;
+    if (typeof window !== 'undefined') {
+        window.svTrialReviewIsV2 = svTrialReviewIsV2;
+        window.svTrialReviewEntry = slug => _trv[slug] || null;   // this page's list, for svTrialScrapOffer
+    }
     function svTrialReviewShape(post, mode, item) {
         if (!post || !post.id || (item && item._sxr)) return null;
         const slug = _trvSlug(post.client || (item && item.client) || '');
         if (!slug || !svTrialReelsOn(slug)) return null;
         const e = _trv[slug];
-        if (!e || !e.at) { _trvLoad(slug); return null; }
-        if (Date.now() - e.at > TRV_TTL_MS) _trvLoad(slug);
+        if (!e || !e.at) { _trvLoad(slug); if (!_trvBare(slug, post.id)) return null; }
+        else if (Date.now() - e.at > TRV_TTL_MS) _trvLoad(slug);
         const shape = _trvCard(slug, post.id);
         if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
         const winner = shape.versions.find(v => v.status === 'winner');
@@ -163,15 +170,15 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         return live.length ? { slug, versions: live, shape } : null;
     }
     /* The card's trial read is not in yet for a client the switch lists: the page draws a row of tile placeholders in
-       the tiles' place (Kasper's second layout), never a late pop-in. */
-    function svTrialReviewPending(post, item) {
+       the tiles' place (Kasper's second layout), never a late pop-in. `fresh`: what the kept list knows does not count. */
+    function svTrialReviewPending(post, item, fresh) {
         if (!post || !post.id || (item && item._sxr)) return false;
         const slug = _trvSlug(post.client || (item && item.client) || '');
         if (!slug || !svTrialReelsOn(slug) || !_trvMayRead()) return false;
         if (!_trv[slug]) _trvLoad(slug);
         const e = _trv[slug];
         if (!e) return false;
-        return !e.at && (!e.started || Date.now() - e.started < TRV_HOLD_MS);
+        return !e.at && (fresh || svTrialSaved(slug, post.id) === undefined) && (!e.started || Date.now() - e.started < TRV_HOLD_MS);
     }
     const _trvStage = mode => mode === 'client' ? 'client' : mode === 'smm' ? 'smm' : 'kasper';
     // A trial card on the part by part rules, with no winner yet: its answers go through 194-review-trial-answers.
@@ -253,7 +260,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const slug = _trvSlug(post.client || '');
         if (!slug || !svTrialReelsOn(slug)) return null;
         const e = _trv[slug];
-        if (!e || !e.at) { _trvLoad(slug); return null; }
+        if (!e || !e.at) { _trvLoad(slug); if (!_trvBare(slug, post.id)) return null; }
         const shape = _trvCard(slug, post.id);
         if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
         if (shape.versions.some(v => v.status === 'winner')) return false;
@@ -277,7 +284,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const e = _trv[slug];
         // A count (the Review badge, noLoad) only reads what is already here: counting never starts a network read, so
         // a page that only draws a badge sends nothing (Production structure subset: page_error_pending_read).
-        if (!e || !e.at) { if (!noLoad) _trvLoad(slug); return null; }
+        if (!e || !e.at) { if (!noLoad) _trvLoad(slug); if (!_trvBare(slug, post.id)) return null; }
         const shape = _trvCard(slug, post.id);
         if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions)) return null;
         if (shape.winner_letter) return false;
