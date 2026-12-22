@@ -2280,6 +2280,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const toast = document.getElementById('prodToast');
             if (!toast) return;
             toast.textContent = message || '';
+            toast.classList.toggle('above-bar', !!document.querySelector('.prod-actionbar'));   // the bar of a selection sits in the same place
             toast.classList.add('show');
             // The dismiss timer carries the toast GENERATION it was armed for
             // and only dismisses its own. clearTimeout alone proved leaky: a

@@ -2456,6 +2456,14 @@
       "ci": "representative"
     },
     {
+      "file": "prod-page-paint-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (a fictional client with 700 issues and two staff members), no hosted credentials and no live data. Checks that SyncLinear is redrawn in place: one change touches one row, a press survives a redraw, 120 random changes equal a fresh page, a description being typed keeps its text and caret, Back returns to the same row, and assigning a selection of eight saves all eight.",
+      "reproduce": "node test/prod-page-paint-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-staff-layout-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

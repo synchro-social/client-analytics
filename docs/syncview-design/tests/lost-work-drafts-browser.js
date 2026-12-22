@@ -337,12 +337,13 @@ async function openProd(S, page) {
     const B = await S.newPage(); await openProd(S, B); await sleep(1200);
     const box = await B.evaluate(() => { const t = document.querySelector('.prod-description-textarea'); const r = document.querySelector('.prod-description-rich'); return t ? t.value : (r ? r.textContent : null); });
     check(box === 'Description text typed before closing' && !!(await noteText(B, '')), 'D1: the editor reopens on the typed description with the Restored line (' + box + ')');
-    S.behave['gw:description'] = { mode: 'http', status: 500, body: { ok: false, error: 'write_failed' }, commit: false, times: 1 };
+    // Refused for good: a passing server error is sent again by itself (test/prod-save-line.js).
+    S.behave['gw:description'] = { mode: 'http', status: 400, body: { ok: false, error: 'write_failed' }, commit: false, times: 1 };
     await B.click('.prod-description-save'); await sleep(2500);
-    check(S.deliv[0].brief === 'Original description' && (await draftKeys(B)).length === 1, 'D1: a failed save keeps the draft');
+    check(S.deliv[0].brief === 'Original description' && (await draftKeys(B)).length === 1, 'D1: a refused save keeps the draft');
     await leave(B);
     const C = await S.newPage(); await openProd(S, C); await sleep(1200);
-    check((await C.evaluate(() => { const t = document.querySelector('.prod-description-textarea'); const r = document.querySelector('.prod-description-rich'); return t ? t.value : (r ? r.textContent : null); })) === 'Description text typed before closing', 'D1: failed save then reload: the text is back');
+    check((await C.evaluate(() => { const t = document.querySelector('.prod-description-textarea'); const r = document.querySelector('.prod-description-rich'); return t ? t.value : (r ? r.textContent : null); })) === 'Description text typed before closing', 'D1: refused save then reload: the text is back');
     await C.click('.prod-description-save'); await sleep(3000);
     check(S.deliv[0].brief === 'Description text typed before closing' && (await draftKeys(C)).length === 0, 'D1: saving works and clears the draft');
     await leave(C);
