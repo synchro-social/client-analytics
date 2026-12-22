@@ -856,8 +856,8 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
        stands for the rest of its version (one Approve covers all of it, svTrialV2PartWaits), so by the card it waits while
        only a thumbnail does. '' on any other card. */
     function svTrialReviewPartReads(m, mode, comp, own) {
-        if (!_trvV2(m)) return '';
         const part = _TRV_V2_PART[comp], stage = _trvStage(mode);
+        if (!part || !_trvV2(m)) return '';   // a title is the card's own, like any other card's
         const st = (own ? [_trvPartOwner(m, _trvCurOf(m, mode), part)] : m.trial.versions).map(v => _trvPartState(m, v, part, stage));
         return ['wait', 'chg', 'ok'].find(x => st.includes(x)) || 'team';
     }

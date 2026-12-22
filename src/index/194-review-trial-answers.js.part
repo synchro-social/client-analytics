@@ -26,7 +26,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     const TRVA_OTHER_TAB_MS = 30 * 1000;      // an entry another tab touched this recently is that tab's to send
     const TRVA_ANSWER_MS = 45 * 1000;         // no answer for this long counts as a lost connection
     const TRVA_LANDING_MS = 3 * 1000;         // a request sent this recently by a page that has gone may still be landing
-    const TRVA_LATE_MS = 6 * 1000;            // from here on the page says that a save takes long
+    const TRVA_LATE_MS = 6 * 1000;            // without internet, the page says so once an answer waits this long
     const TRVA_TICK_MS = 4000;
     const TRVA_RETRY_MS = [1000, 3000, 8000, 15000, 30000, 60000];
     const TRVA_LOOKS = 3;                     // how often one entry is compared and sent again after a refusal
@@ -353,7 +353,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         let json = null;
         try {
             if (Date.now() - job.at > TRVA_MAX_AGE_MS) {
-                _trvaReport(job, Object.assign(new Error('trial_answer_too_old'), { code: 'trial_answer_too_old' }));
+                _trvaReport(job, Object.assign(new Error('trial answer too old'), { code: 'write_failed' }));
                 _trvaBack(job, Object.keys(job.expected), 'It could not be saved in time.');
                 return true;
             }
@@ -495,8 +495,6 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         for (const j of _trva.values()) {
             if (!_trvaMine(j)) continue;
             if (!j.resumed && now - j.beat >= TRVA_TICK_MS - 500) _trvaKeep(j);
-            // "Saving" turned into "still saving".
-            if (now - j.at >= TRVA_LATE_MS && now - j.at < TRVA_LATE_MS + TRVA_TICK_MS) _trvaChanged(j);
             if (now - j.at >= TRVA_LATE_MS && _trvaOffline() && !_trvaToldOffline) {
                 _trvaToldOffline = true;
                 showToast('No internet. Your answers are kept, and save by themselves once you are back online.', { duration: 8000 });
@@ -531,12 +529,10 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
 
     // The review page hands in how it reads and keeps cards, and hears what became of an entry.
     function svTrialAnswersUse(page) { _trvaPage = page; _trvaLoad(); if (_trva.size) _trvaArm(); }
-    /* What is still on its way for a card (any card without one): null, or { late } once it takes long or has to wait for
-       the connection. A Drop that can still be undone is not "saving", nor is a note that waits for a Try again or for
-       its card. `answers`: without the notes. */
+    /* Is something still on its way for a card (or, without one, for any card)? A Drop that can still be undone is not
+       "saving", nor is a note that waits for a Try again or for its card. `answers`: without the notes. */
     function svTrialAnswersOpen(slug, pid, answers) {
-        const jobs = [..._trva.values()].filter(j => _trvaMine(j) && !j.held && !j.refused && !j.away && !(answers && j.kind === 'note') && (!pid || (j.slug === slug && j.pid === String(pid))));
-        return jobs.length ? { late: jobs.some(j => j.tries > 0 || Date.now() - j.at > TRVA_LATE_MS) } : null;
+        return [..._trva.values()].some(j => _trvaMine(j) && !j.held && !j.refused && !j.away && !(answers && j.kind === 'note') && (!pid || (j.slug === slug && j.pid === String(pid))));
     }
     /* Everything this person answered on a card is sent now. Resolves once it is through, or after ten seconds: Scrap goes
        after the answers given before it (330). */

@@ -2075,7 +2075,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         if (!_kasperNotesOut.has(entry.id)) _kasperNotesOut.set(entry.id, _kasperTrialNoteRun(entry).finally(() => _kasperNotesOut.delete(entry.id)));
         return _kasperNotesOut.get(entry.id);
     }
-    async function _kasperTrialNoteRun({ id, slug, pid, comp, note: body, at }) {
+    async function _kasperTrialNoteRun(kept) {
+        const { id, slug, pid, comp, note: body, at } = kept;
         if (_kasperState.oldList) return false;
         const listed = () => _kasperState.items.find(it => it.post.id === pid && it.slug === slug);
         const item = listed() || await _kasperReadOne(slug, pid);
@@ -2129,7 +2130,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             }
         }
     }
-    async function _kasperScrapClip(pid, { noteId, slug } = {}) {
+    async function _kasperScrapClip(pid, opts) {
+        const { noteId, slug } = opts || {};
         const listed = _kasperState.items.find(x => x.post.id === pid);
         const item = listed || (slug ? await _kasperReadOne(slug, pid).catch(() => null) : null);
         if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }

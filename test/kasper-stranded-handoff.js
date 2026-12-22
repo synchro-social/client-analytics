@@ -70,7 +70,7 @@ function grabFunc(name) {
 
 /* The real cutter of the board (the rows it read, into queue, history, replies and stranded). Executing it is the point --
  * a paraphrase of a filter is not a test of the filter. */
-const cutter = grabFunc('_kasperCutRows') + '\n' + grabFunc('_kasperCutRow');
+const cutter = grabFunc('_kasperCutRows') + '\n' + grabFunc('_kasperCutRow') + '\n' + grabFunc('_kasperItemOf');
 /* The REAL media rule, not a stub: it is the thing this suite is about, and a
    stub would let the gate and the rule drift apart silently. */
 const realReviewable = grabFunc('_kasperCompReviewable');

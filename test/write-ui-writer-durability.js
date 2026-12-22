@@ -4147,7 +4147,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     KASPER_CACHE_KEY: 'kasper', KASPER_CACHE_MAX_AGE_MS: 1000,
     localStorage: { getItem: key => key === 'kasper' ? kasperCache : null },
     _kasperState: { items: [], history: [], dismissed: {}, closed: {}, smmByClient: null, sxrRepairs: [], lastLoaded: 0 },
-    _calLoadComments: () => [], _calMigratePostShape: () => {}, _kasperCalCachePrune: () => {}, Date, JSON, Map, Set,
+    _calLoadComments: () => [], _calMigratePostShape: () => {}, _kasperCalCachePrune: () => {}, svTrialFromSave: () => {}, Date, JSON, Map, Set,
   };
   vm.createContext(kasperContext);
   vm.runInContext(extract('_kasperHydrateCache'), kasperContext);

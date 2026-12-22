@@ -297,8 +297,8 @@ setTimeout(() => {
   const PART = [grabFunc('_calNormStatus'), grabConst('CAL_STATUSES'), grabConst('CAL_REVIEW_COMPONENTS'),
     grabFunc('_calUrgentSameRound'), grabFunc('_calKasperUrgentComp'), grabFunc('_calKasperUrgentActive'),
     grabFunc('_kasperPartitionItems')].join('\n\n');
-  const part = new Function('_kasperIsFinished', PART + ';return _kasperPartitionItems;')(
-    (p) => !!(p && p.kasper_finished_at));
+  const part = new Function('_kasperIsFinished', '_kasperScrapping', PART + ';return _kasperPartitionItems;')(
+    (p) => !!(p && p.kasper_finished_at), new Set());
   const items = [
     { post: pinged },                                            // urgent
     { post: card({ id: 'p2' }) },                                // waiting

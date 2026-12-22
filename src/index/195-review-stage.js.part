@@ -4082,13 +4082,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             } else if (S.batch === job) S.batch = null;
         }
     }
-    function _rsReviewHeader(m, sending, done, total, all, what) {
-        sending = sending || R.S.batch?.id === m.id;
-        const hold = sending === true;   // not for a trial card's own answers: they go on behind the page
+    function _rsReviewHeader(m, sending, done, total, all, what, hold) {
+        hold = hold || R.S.batch?.id === m.id;
+        sending = sending || hold;
         const close = '<button type="button" id="closeBtn" role="menuitem" aria-label="Close card" aria-describedby="closeTip"' + (hold ? ' disabled' : '') + '>' + RI.x + '<span>Close card<small id="closeTip">' + _re(window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP) + '</small></span></button>';
         const menu = _rsReviewPop('card', 'Card actions', RS_CARD_DOTS,
             '<span class="rv-label">Whole card</span>' + close + _rsScrapHtml(m, hold), hold);
-        const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml(sending === true ? 'Saving…' : sending) + '</span>'
+        const progress = sending ? '<span class="rv-count" id="finishWait" role="status">' + svBusyHtml('Saving…') + '</span>'
             : total > 1 ? '<span class="rv-count num" role="status">' + done + ' of ' + total + (what || '') + ' reviewed</span>' : '';
         // The approve-everything shortcut now sits in the bottom bar as "Approve | Video | All" (_rsSplit).
         const together = '';
@@ -4098,9 +4098,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsFinishHtml(m) {
         const S = R.S, parts = m.parts, left = parts.filter(p => p.st === 'wait').length;
-        // A trial card's own answers are sent one by one behind the page (194-review-trial-answers).
-        const own = m.trial && svTrialAnswersOpen(m.trial.slug, m.id);
-        const sending = own ? (own.late ? 'Still saving…' : 'Saving…') : R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+        const hold = R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+        // A trial card's own answers are sent one by one behind the page (194-review-trial-answers): they hold nothing back.
+        const sending = hold || !!(m.trial && svTrialAnswersOpen(m.trial.slug, m.id));
         const all = !left && !sending;
         if (all && !S.ready[m.id]) S.ready[m.id] = Date.now();
         if (!all) delete S.ready[m.id];
@@ -4111,11 +4111,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const inVersion = p => (svTrialReviewIsPartByPart(m) ? ['video', 'graphic', 'caption'] : ['video']).includes(p.key);
         const beside = tc && vid ? parts.filter(p => !inVersion(p)) : parts;
         const done = beside.filter(p => p.st !== 'wait').length + (tc ? tc.done : 0), total = beside.length + (tc ? tc.total : 0);
-        if (R.l2) return _rsReviewHeader(m, sending, done, total, all, tc && !beside.length ? ' versions' : '');
+        if (R.l2) return _rsReviewHeader(m, sending, done, total, all, tc && !beside.length ? ' versions' : '', hold);
         return svTrialReviewAllHtml(m, R.mode)
-            + _rsScrapHtml(m, sending === true)
-            + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml(own ? sending : 'Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
-            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (sending === true ? ' disabled' : '') + '>Close card</button>' : '');
+            + _rsScrapHtml(m, hold)
+            + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml('Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
+            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (hold ? ' disabled' : '') + '>Close card</button>' : '');
     }
     function _rsBindFinish(m, root) {
         const together = root.querySelector('#approveTogether');
