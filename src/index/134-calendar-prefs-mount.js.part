@@ -679,17 +679,18 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     function _calSetPendingBackgroundRender(value) { _calPendingBackgroundRender = value; }
     let _calPendingRenderInterval = null;
     function _calIsCalBusy() {
-        const calBody = document.getElementById('calBody');
-        if (!calBody) return false;
+        // The board, and the window a post of Month or Week opens in (190): it holds the same card.
+        const parts = ['calBody', 'calPreview'].map(id => document.getElementById(id)).filter(Boolean);
+        if (!parts.length) return false;
         const a = document.activeElement;
         const isTextEntry = !!(a && (
             (a.tagName === 'INPUT' && /^(text|url|email|search|number|tel|password|date)$/i.test(a.type || 'text')) ||
             a.tagName === 'TEXTAREA' || a.isContentEditable
         ));
-        if (isTextEntry && calBody.contains(a)) return true;
+        if (isTextEntry && parts.some(n => n.contains(a))) return true;
         if (Object.keys(_calPendingEdits).length > 0) return true;
         if (_calOpenStatusMenu) return true;
-        if (svLayerTouches(calBody)) return true;   // a menu, picker or panel is open inside the calendar
+        if (parts.some(svLayerTouches)) return true;   // a menu, picker or panel is open inside the calendar
         return false;
     }
     function _calSchedulePendingRender() {
@@ -897,7 +898,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (!calState.client || !pid) return;
         const slug = calClientSlug(calState.client);
         const url = svRoute.cleanAbs(`/#calendar/${slug}/${encodeURIComponent(pid)}`);
-        const btn = document.querySelector(`.cal-card-link[data-card-link="${pid}"]`);
+        const btn = e?.currentTarget || document.querySelector(`.cal-card-link[data-card-link="${pid}"]`);
         const checkSvg = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
         const restore = (origHtml) => { if (btn) { btn.classList.remove('copied'); btn.innerHTML = origHtml; } };
         const flash = () => {

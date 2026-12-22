@@ -6,8 +6,8 @@
  *    as Notify client, Status, Organize, moving the Notify client button 130px.
  *  - Month opens with today's week on screen, also with a full strip of unscheduled cards above the grid.
  *  - The view that was open (Week, Month) is the view that opens after a reload of /calendar/<client>.
- *  - The Month and Week preview shows the whole thumbnail, short links instead of raw addresses, no rows for empty
- *    fields, and its button says "Open in Sheet".
+ *  - A post opened from Month or Week (the preview; since 22 Dec 2026 a window with the Sheet's own card) shows the
+ *    whole thumbnail, short links instead of raw addresses and no dashes for empty fields. Its button says "Open in Sheet".
  *
  * Real browser, fully offline, the shared mocked backend (one fictional client).
  * Run: node test/polish-calendar-browser.js
@@ -79,15 +79,20 @@ async function previewKeys(page, source, label) {
   await box.waitFor({ state: 'visible' });
   expect(await box.evaluate(el => el.getAttribute('role') === 'dialog' && el.querySelector('.cal-preview-close') === document.activeElement),
     label + ' preview takes focus');
+  // Which control of the window has focus, of the ones on screen that Tab can reach: 0 is the first, -1 the last.
+  const at = () => box.evaluate(el => {
+    const all = [...el.querySelectorAll('button, a[href], input, textarea, [tabindex="0"]')].filter(n => !n.disabled && n.tabIndex === 0 && n.getClientRects().length);
+    const i = all.indexOf(document.activeElement);
+    return i === all.length - 1 ? -1 : i < 0 ? 'outside' : i;
+  });
+  await page.keyboard.press('Tab');
+  expect(await box.evaluate(el => el.querySelector('.cal-preview-card').contains(document.activeElement)),
+    label + ' Tab goes from Close into the card');
+  await box.locator('.cal-preview-bar button:enabled').first().focus();
   await page.keyboard.press('Shift+Tab');
-  expect(await box.evaluate(el => el.querySelector('.cal-preview-foot button:last-child') === document.activeElement),
-    label + ' Shift+Tab wraps to the last action');
+  expect(await at() === -1, label + ' Shift+Tab wraps to the last control');
   await page.keyboard.press('Tab');
-  expect(await box.evaluate(el => el.querySelector('.cal-preview-close') === document.activeElement),
-    label + ' Tab wraps to Close');
-  await page.keyboard.press('Tab');
-  expect(await box.evaluate(el => el.contains(document.activeElement) && document.activeElement !== el.querySelector('.cal-preview-close')),
-    label + ' Tab advances inside the dialog');
+  expect(await at() === 0, label + ' Tab wraps to the first');
   await page.keyboard.press('Escape');
   expect(!await box.count() && await source.evaluate(el => el === document.activeElement),
     label + ' Escape returns to the same post');
@@ -229,41 +234,49 @@ async function previewKeys(page, source, label) {
       post.caption = 'A long caption. '.repeat(300);
       openCalPreview(post.id);
       const box = document.querySelector('#calPreview');
-      const content = box.querySelector('.cal-preview-content');
+      const content = box.querySelector('.cal-card-body');
       const close = box.querySelector('.cal-preview-close');
       const within = content.scrollWidth <= content.clientWidth && close.getBoundingClientRect().right <= box.getBoundingClientRect().right;
-      const footer = box.querySelector('.cal-preview-foot').getBoundingClientRect().top;
+      const bar = close.getBoundingClientRect().top;
+      box.querySelector('.cal-cap-toggle').click();
       content.scrollTop = 500;
-      const kept = content.scrollTop > 0 && box.querySelector('.cal-preview-foot').getBoundingClientRect().top === footer;
+      const kept = content.scrollTop > 0 && close.getBoundingClientRect().top === bar;
       closeCalPreview();
       Object.assign(post, { name, caption });
       return { within, kept };
     });
-    expect(wideTitle.within && wideTitle.kept, 'a long word wraps, the content scrolls and the actions stay put');
+    expect(wideTitle.within && wideTitle.kept, 'a long word stays inside, the fields scroll and the actions stay put');
     const preview = async id => {
       await t.page.evaluate(card => openCalPreview(card), id);
       await t.page.waitForSelector('#calPreviewOverlay.open');
       const out = await t.page.evaluate(() => {
         const box = document.getElementById('calPreview');
-        // The fixture's image address loads nothing offline (the page then hides the frame), so the rule is read from a frame of the same shape.
-        const frame = document.createElement('div'); frame.className = 'cal-preview-thumb'; const probe = document.createElement('img'); frame.appendChild(probe); box.appendChild(frame);
-        return { text: box.innerText, labels: Array.from(box.querySelectorAll('.cal-preview-label')).map(l => l.textContent.trim()),
-          links: Array.from(box.querySelectorAll('.cal-preview-val a')).map(a => ({ text: a.textContent.trim(), href: a.getAttribute('href'), title: a.getAttribute('data-tip') })),
-          fit: getComputedStyle(probe).objectFit, buttons: Array.from(box.querySelectorAll('.cal-preview-foot button')).map(b => b.textContent.trim()) };
+        // The fixture's image address loads nothing offline (the page then hides the picture), so the rule is read from a picture in the same place.
+        const probe = document.createElement('img'); box.querySelector('.cal-card-thumb').appendChild(probe);
+        const fit = getComputedStyle(probe).objectFit;
+        probe.remove();
+        const open = window.open, opened = [];
+        window.open = address => { opened.push(address); return null; };
+        const links = [...box.querySelectorAll('.cal-link-field.has-link .cal-link-pill-open')];
+        links.forEach(b => b.click());
+        window.open = open;
+        return { fit, opened, text: box.innerText, links: links.map(b => b.textContent.trim()), tips: links.map(b => b.getAttribute('data-tip')).join(),
+          caption: box.querySelector('.cal-fld-cap').value, cta: box.querySelector('.cal-fld-cta').value,
+          buttons: [...box.querySelectorAll('.cal-preview-bar button')].map(b => b.getAttribute('aria-label')) };
       });
       await t.page.evaluate(() => closeCalPreview());
       return out;
     };
     const links = await preview('pu0');
     expect(links.fit === 'contain', 'the thumbnail is shown whole, not cut to a strip (object-fit ' + links.fit + ')');
-    expect(links.links.length === 2 && links.links[0].text === 'Open video' && links.links[1].text === 'Open thumbnail', 'links read "Open video" and "Open thumbnail" (' + links.links.map(l => l.text).join(', ') + ')');
-    expect(links.links[1].href === THUMB && links.links[1].title === THUMB && !/https?:\/\//.test(links.text), 'the address is the link and its tooltip, not the text on screen');
-    expect(links.labels.join(', ') === 'Video, Thumbnail' && !/—/.test(links.text.replace(/Fixture card|Links only/g, '')), 'empty fields are left out (' + links.labels.join(', ') + ')');
+    expect(links.links.join(', ') === 'Thumbnail, Video', 'links read "Thumbnail" and "Video", as on the Sheet (' + links.links.join(', ') + ')');
+    expect(links.opened.join() === [THUMB, VIDEO].join(), 'and each opens its own address (' + links.opened.join(', ') + ')');
+    expect(!/https?:\/\//.test(links.text + links.tips) && !/—/.test(links.text), 'no raw address and no dash is on screen');
     expect(links.buttons.includes('Open in Sheet') && !links.buttons.some(b => /Organizer/.test(b)), 'the button says Open in Sheet (' + links.buttons.join(', ') + ')');
     const full = await preview('pu1');
-    expect(full.labels.join(', ') === 'Video, Thumbnail, Caption, Call to action' && /A fixture caption\./.test(full.text) && /Follow for more\./.test(full.text), 'filled fields are all shown (' + full.labels.join(', ') + ')');
+    expect(full.caption === 'A fixture caption.' && full.cta === 'Follow for more.' && full.links.length === 2, 'filled fields are all shown');
     const none = await preview('pu5');
-    expect(none.labels.length === 0 && none.buttons.includes('Open in Sheet'), 'a card with nothing filled shows no empty rows');
+    expect(!none.links.length && !/—/.test(none.text) && none.buttons.includes('Open in Sheet'), 'a card with nothing filled opens too, without links or dashes');
 
     console.log('--- the view is kept when the address is opened again ---');
     // A reload of /calendar/<client> reaches the calendar through the address handler, which asks for that client

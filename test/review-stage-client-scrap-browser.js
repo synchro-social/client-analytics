@@ -110,9 +110,9 @@ async function run(browser, origin) {
       await checkScrap(t, label, 'rf1', async () => { await mini('rf1').hover(); await bin.click(); });
       expect(!await box(), label + ': the bin does not open the card');
     } else {
-      await checkScrap(t, label, 'rf1', async () => { await t.page.evaluate(() => openCalPreview('rf1')); await sleep(300); await t.page.locator('.cal-preview-scrap').click(); });
+      await checkScrap(t, label, 'rf1', async () => { await t.page.evaluate(() => openCalPreview('rf1')); await sleep(300); await t.page.locator('#calPreview .cal-card-scrap').click(); });
       await t.page.evaluate(() => openCalPreview('rf2')); await sleep(300);
-      expect(await t.page.locator('.cal-preview-scrap').count() === 0, label + ': a posted card\'s box has no Scrap clip');
+      expect(await box() && await t.page.locator('#calPreview .cal-card-scrap').count() === 0, label + ': a posted card\'s box has no Scrap clip');
     }
     expect(await mini('rf1').count() === 0, label + ': the scrapped card has left it');
     await t.page.context().close();

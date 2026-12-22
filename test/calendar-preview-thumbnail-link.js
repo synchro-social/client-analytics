@@ -12,22 +12,30 @@ function ok(condition, message) {
   console.log('PASS:', message);
 }
 
-const start = index.indexOf('function openCalPreview(id)');
-const end = index.indexOf('function closeCalPreview()', start);
-const preview = start >= 0 && end > start ? index.slice(start, end) : '';
+function cut(from, to) {
+  const start = index.indexOf(from);
+  const end = index.indexOf(to, start);
+  return start >= 0 && end > start ? index.slice(start, end) : '';
+}
 
+const preview = cut('function _calPreviewBarHtml(p)', 'function closeCalPreview()');
 ok(preview.length > 0, 'Calendar month/week preview is present');
-// Since the 18 Nov 2026 polish pass the preview shows a short link ("Open thumbnail", the address in the
-// tooltip) through linkRow, which escapes the address for the href and the title, and leaves an empty field out.
+// Since 22 Dec 2026 the preview is a window with the Sheet's own card in it, so a post's links have one drawing and the
+// rest of this file reads that one. A field drawn a second time here is how Month and the Sheet drift apart.
 ok(
-  /linkRow\('Thumbnail', p\.thumbnail_url, 'Open thumbnail'\)/.test(preview)
-    && /href="\$\{_calEscAttr\(v\)\}" target="_blank" rel="noopener" data-tip="\$\{_calEscAttr\(v\)\}"/.test(preview),
-  'Calendar month/week preview shows thumbnail_url through the safe clickable-link renderer'
+  /_calRenderInlineCard\(p, /.test(preview) && !/thumbnail_url|asset_url|caption|_status\b/.test(preview),
+  "the preview holds the Sheet's own card and draws no part of a post by itself"
 );
+const card = cut('function _calRenderInlineCard(', '_calPhoneSectionHtml(');
 ok(
-  preview.indexOf("linkRow('Video', p.asset_url") > 0 && preview.indexOf("linkRow('Video', p.asset_url") < preview.indexOf("linkRow('Thumbnail', p.thumbnail_url"),
-  'the thumbnail link appears directly after the video link'
+  /_calLinkFieldHtml\(pid, 'thumbnail_url', p\.thumbnail_url, [^\n]*\n\s*\$\{_calLinkFieldHtml\(pid, 'asset_url', p\.asset_url, /.test(card),
+  'the card shows thumbnail_url through the shared link row, right beside the video link'
 );
-ok(/>Open in Sheet<\/button>/.test(preview) && !/Edit in Organizer/.test(preview), 'the button names the view as its tab does: Sheet');
+const link = cut('function _calLinkFieldHtml(', 'function _calOnLinkInput(');
+ok(
+  /href="\$\{_calEscAttr\(href\)\}" target="_blank" rel="noopener noreferrer"/.test(link) && !/data-tip="\$\{[^"]*\b(v|href)\b/.test(link),
+  'the link row escapes the address and keeps it out of the tooltip'
+);
+ok(/btn\('Open in Sheet'/.test(preview) && !/Edit in Organizer/.test(preview), 'the button names the view as its tab does: Sheet');
 
 if (!process.exitCode) console.log('calendar-preview-thumbnail-link checks passed');

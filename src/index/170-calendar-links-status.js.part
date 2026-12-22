@@ -311,8 +311,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        same nice menu pattern used by the rest of the app. The menu is
        portaled to <body> so the card's overflow:hidden can't clip it. */
     let _calOpenStatusMenu = null;
+    // Where the Sheet's card stands: on the Sheet, and in the window a post opens in from Month, Week or Trials (190).
+    const CAL_CARD_HOME = ':is(#calStrip, #calPreview)';
     function _calDesktopSheetMenu(trigger) {
-        return !!trigger?.closest('#calStrip') && matchMedia('(min-width: 1024px)').matches;
+        return !!trigger?.closest(CAL_CARD_HOME) && matchMedia('(min-width: 1024px)').matches;
     }
     function _calPrepareSheetMenu(menu, trigger) {
         if (!_calDesktopSheetMenu(trigger)) return false;
@@ -1089,7 +1091,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // While editing a desktop Sheet caption the browser can grow the
         // field between the same two limits. Shrinking it to zero first
         // costs two extra layouts per key and moves the inner scroll.
-        if (focused && !ta.readOnly && ta.matches('#calStrip .cal-fld-cap') && _calContentSizing()) {
+        if (focused && !ta.readOnly && ta.matches(CAL_CARD_HOME + ' .cal-fld-cap') && _calContentSizing()) {
             const min = _calCapCollapsedH(ta);
             const cap = _calCapOpenMaxH(ta);
             ta.style.fieldSizing = 'content';
@@ -1479,11 +1481,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // that filter on the next re-render — so it looks like the card you just
         // created vanished. Follow the post to its month so it stays in view.
         const monthBefore = calState.monthFilter;
-        _calRevealMonthForDate(el.value);
+        if (calState.view === 'organizer') _calRevealMonthForDate(el.value);
         // Under the date sort the new date changes where this card belongs in
         // the strip, so the strip has to be rebuilt for it to move. Skipped
         // when the reveal above already re-rendered (it changed the filter).
-        if (calState.monthFilter === monthBefore && _calIsAutoSortOn()) {
+        // In Month and Week the post always moves to its new day.
+        if (calState.monthFilter === monthBefore && (calState.view !== 'organizer' || _calIsAutoSortOn())) {
             _calRenderBody({ preserveScroll: true });
         }
     }
@@ -3211,7 +3214,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // explanation so another Enter cannot undo the decision.
             if (button && !button.isConnected && document.activeElement === document.body
                 && matchMedia('(min-width: 1024px)').matches) {
-                const result = document.querySelector('#calStrip .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
+                const result = document.querySelector(CAL_CARD_HOME + ' .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
                 if (result) {
                     result.tabIndex = -1;
                     result.focus({ preventScroll: true });
@@ -4570,7 +4573,7 @@ export {
   _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
-  _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CLIENT_LOCKED_WORD,
+  _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
   _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor,

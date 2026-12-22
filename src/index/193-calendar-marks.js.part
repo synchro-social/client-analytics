@@ -95,13 +95,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!M.canPromo) { if (sw) { const row = sw.parentElement; sw.remove(); if (row && row.classList.contains('sv-pm-ctarow') && row.parentElement) { row.parentElement.insertBefore(inp, row); row.remove(); } } return; }
         const on = M.promo.has(id);
         if (!sw) {
-            if (document.activeElement === inp) return;
+            if (document.activeElement?.matches('.cal-fld-cta') && card.contains(document.activeElement)) return;
             let row = inp.parentElement;
             if (!row || !row.classList.contains('sv-pm-ctarow')) {
                 row = document.createElement('div');
                 row.className = 'sv-pm-ctarow';
                 inp.parentElement.insertBefore(row, inp);
                 row.appendChild(inp);
+                // On a trial card the picked version's own call to action stands right after the card's (189 _trlDress).
+                while (row.nextElementSibling?.matches('.trl-cta-in, .trl-cta-note, .trl-cta-row')) row.appendChild(row.nextElementSibling);
             }
             sw = document.createElement('button');
             sw.type = 'button';

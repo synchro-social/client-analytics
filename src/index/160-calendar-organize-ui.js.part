@@ -39,13 +39,13 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calPreviewSync, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -2412,8 +2412,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         if (_calPress.wired) return;
         _calPress.wired = true;
         document.addEventListener('pointerdown', (e) => {
-            const b = document.getElementById('calBody');
-            if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+            if (!(e.target instanceof Element) || !e.target.closest('#calBody, #calPreview')) return;
             _calPress.down = true;
             clearTimeout(_calPress.timer);
             _calPress.timer = setTimeout(_calPressEnd, 2500);   // never hold a repaint for a press that never reports its release
@@ -2421,6 +2420,12 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
     }
     function _calRenderBody(opts) {
+        const drawn = _calRenderBoard(opts);
+        // A post open in its window (190 openCalPreview) is one more card of the board. A press holds both.
+        if (!calState.previewId || _calPress.down) return drawn;
+        return _calPreviewSync(opts) && drawn;
+    }
+    function _calRenderBoard(opts) {
         const body = document.getElementById('calBody');
         if (!body) return;
         if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
@@ -3580,7 +3585,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        when a late cover failure arrives just after closing a menu. */
     function _calSetThumbMedia(thumbDiv, mediaHtml) {
         if (!thumbDiv) return;
-        if (thumbDiv.closest?.('#calStrip') && matchMedia('(min-width: 1024px)').matches) {
+        if (thumbDiv.closest?.(CAL_CARD_HOME) && matchMedia('(min-width: 1024px)').matches) {
             for (const node of Array.from(thumbDiv.childNodes)) {
                 if (!node.matches?.(CAL_THUMB_OVERLAY_SEL)) node.remove();
             }
@@ -4619,6 +4624,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
     }
     function _calOnLinkBlur(input) {
         _calOnFieldBlur(input);
+        // Still the focused box: the person went to another window, often to copy the link, so it stays open for them.
+        // (Redrawing it now took the focus away, which fired this a second time.)
+        if (document.activeElement === input) return;
         _calRefreshMediaWarning(input.dataset.pid);
         // A thumbnail/asset link edit must show the new image immediately —
         // including when the link TEXT is unchanged but the file behind it was
@@ -5179,7 +5187,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const moved = !open.btn.isConnected;
         if (moved) {
             const btn = open.locate?.();
-            if (!btn?.closest('#calStrip')) { _calCloseFilesMenu(); return; }
+            if (!btn?.closest(CAL_CARD_HOME)) { _calCloseFilesMenu(); return; }
             open.btn = btn;
             btn.setAttribute('aria-expanded', 'true');
         }
@@ -5645,7 +5653,7 @@ export {
   _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
-  _calCaptureLiveUi, _calCaptureScroll, _calRestoreLiveUi, _calRestoreScroll,
+  _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calBlankPost,
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo, _calDriveWarnHtml,

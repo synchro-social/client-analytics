@@ -1,0 +1,269 @@
+'use strict';
+/*
+ * MONTH IS ANOTHER WAY TO SEE THE SHEET (Sidney, 21 Dec 2026).
+ *
+ * A post opened from Month, Week or Trials is the Sheet's own card in a window (190 openCalPreview). This test keeps it
+ * that way when the Sheet changes. It opens the same posts on the Sheet and in the window and compares:
+ *  1. the controls: whatever a person can use on the Sheet's card is in the window too, for staff and for the client, on a
+ *     computer and on a phone, and the window adds only its own four (Previous, Next, Open in Sheet, Close);
+ *  2. the saves: a part's status, Set all, the date, the title, the caption and the call to action send the same requests.
+ * Then what only a window has to get right: the card's menus open above it, the calendar behind it follows, what is on top
+ * closes first, words being typed outlive a refresh and are saved on the way to the next post, a long caption does not jump
+ * under the person typing, and the bar stays in reach on a phone.
+ * A control added to the Sheet's card that is missing or does not work in Month turns this red.
+ *
+ * Real browser, fully offline, the shared mocked backend (one fictional client).
+ * Run: node test/month-window-same-as-sheet-browser.js
+ */
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const F = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, STAFF, FRAME, open, openClient, sleep } = F;
+
+const failures = [];
+let checks = 0;
+function expect(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
+
+const iso = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const near = days => { const d = new Date(); d.setDate(d.getDate() + days); return iso(d); };
+// The day next to today in the same week, so Month and Week both show it whatever today is.
+const NEXT_DAY = near(new Date().getDay() === 6 ? -1 : 1);
+const note = (id, body) => ({ id, parent_id: null, author: CLIENT, role: 'client', is_tweak: true, audience: 'client', body, created_at: '2026-10-12T16:12:00.000Z', updated_at: '2026-10-12T16:12:00.000Z', done: false, done_at: '', done_by: '' });
+const card = (id, order, name, day, [video, graphic, caption], extra) => Object.assign({
+  id, client: SLUG, name, status: video, order_index: order, updated_at: '2026-10-10T12:00:00.000Z', scheduled_date: day,
+  video_status: video, graphic_status: graphic, caption_status: caption, asset_url: FRAME, thumbnail_url: 'https://media.fixture.test/poster-p.png',
+  caption: 'A caption long enough to be folded, on the Sheet and in the window. '.repeat(20).trim(), cta: 'Save this for later.',
+  video_deliverable_id: 'del_' + id, graphic_deliverable_id: 'gra_' + id, linear_issue_id: '',
+  video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
+}, extra);
+const cards = () => [
+  card('w_full', 1, 'Everything filled', near(0), ['Client Approval', 'Approved', 'Client Approval'], { video_tweaks: JSON.stringify([note('n1', 'Could the first line come sooner?')]) }),
+  card('w_empty', 2, 'Nothing in it yet', NEXT_DAY, ['In Progress', 'In Progress', 'In Progress'], { asset_url: '', thumbnail_url: '', caption: '', cta: '', video_deliverable_id: '', graphic_deliverable_id: '' }),
+  card('w_done', 3, 'Scheduled already', near(0), ['Scheduled', 'Scheduled', 'Scheduled']),
+  card('w_undated', 4, 'No day yet', '', ['Approved', 'Approved', 'Approved']),
+  card('w_trial', 5, 'A trial, never on the feed', near(0), ['Approved', 'Approved', 'Approved']),
+];
+const version = letter => ({ letter, status: 'approved', frame_url: 'https://f.io/fixture-' + letter, revision: 0 });
+const TRIALS = { w_trial: { enabled: true, rules: 'v2', winner_letter: null, trial_only: true, versions: [version('A'), version('B')] } };
+
+// The Promo switch beside the call to action (193), on as it is on the real site.
+const MARKS = { calendar_marks: { enabled: true, all: true, clients: true } };
+
+async function visit(browser, origin, opt, view) {
+  const t = await (opt.stage === 'client' ? openClient : open)(browser, origin, Object.assign({ flags: 'on', nativeReceipts: true, project: true,
+    state: { cards: cards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } }, opt, { flagValues: { ...MARKS, ...opt.flagValues } }));
+  t.page.on('request', sent => { if (sent.method() === 'POST' && sent.url().endsWith('/calendar-placeholder-write')) t.state.upserts.push(JSON.parse(sent.postData())); });
+  if (opt.trials) await t.ctx.route('**/functions/v1/trial-reels', route => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    const body = b.action === 'list_many' ? { clients: Object.fromEntries((b.clients || []).map(c => [c, { cards: TRIALS }])) } : b.action === 'list' ? { cards: TRIALS } : TRIALS[b.post_id] || { enabled: false, versions: [] };
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(Object.assign({ ok: true }, body)) });
+  });
+  if (opt.stage !== 'client') {
+    await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+    await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+  }
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+  t.page.setDefaultTimeout(8000);
+  await go(t, view);
+  return t;
+}
+async function go(t, view) {
+  await t.page.evaluate(v => onCalViewChange(v), view);
+  await t.page.waitForFunction(v => calState.view === v && !!document.querySelector(v === 'organizer' ? '#calStrip .cal-card' : '#calBody [data-preview-post]'), view);
+  await sleep(700);
+}
+const WINDOW = '#calPreviewOverlay.open #calPreview';
+const onSheet = id => `#calStrip .cal-card[data-pid="${id}"]`;
+const inWindow = id => `${WINDOW} .cal-card[data-pid="${id}"]`;
+
+/* ---- 1. the controls ---- */
+// What a person can press or type in, on screen or shown on hover: what it is, what it says, what it does, and if it is off.
+const controls = (t, sel) => t.page.evaluate(q => [...document.querySelectorAll(q + ' :is(button, a[href], input, textarea, select, summary, [role="button"], [tabindex="0"], [onclick])')]
+  .filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getBoundingClientRect().width > 0)
+  .map(n => [n.tagName.toLowerCase(), n.getAttribute('aria-label') || n.dataset.tip || n.placeholder || n.textContent.replace(/\s+/g, ' ').trim(), n.getAttribute('onclick') || n.dataset.fld || '', n.disabled || n.readOnly ? 'off' : ''].join(' | ')), sel);
+const OWN = /^button \| (Previous post|Next post|Open in Sheet|Close) \| (_calPreviewStep|editInOrganizerFromPreview|closeCalPreview)\(/;
+
+// The card's menus stand on the page, not inside the card, so each one has to rise above the window.
+const MENU_BUTTONS = ':is([aria-haspopup], .cal-card-color-tag, .cal-fld-substatus-trigger, .cal-fld-setall, .cal-altcap-add)';
+const MENUS = '.cal-fld-status-menu, .cal-files-menu.open, .cal-card-color-picker, .dp-popup, .sv-phone-card-menu[open]';
+async function menusOnTop(t, id, label) {
+  await t.page.evaluate(pid => openCalPreview(pid), id);
+  const buttons = t.page.locator(`${inWindow(id)} ${MENU_BUTTONS}`), hidden = [];
+  let opened = 0;
+  for (let i = 0; i < await buttons.count(); i++) {
+    if (!await buttons.nth(i).isVisible()) continue;
+    await buttons.nth(i).click();
+    const menu = t.page.locator(MENUS).filter({ visible: true });
+    await menu.first().waitFor();
+    await sleep(350);   // a menu slides into place on a phone
+    const onTop = await menu.first().evaluate(n => { const r = n.getBoundingClientRect(); return [[r.left + 12, r.top + 12], [r.right - 12, r.top + 12], [r.left + 12, r.bottom - 12], [r.right - 12, r.bottom - 12]].every(at => n.contains(document.elementFromPoint(...at))); });
+    opened++;
+    if (!onTop) hidden.push(await buttons.nth(i).evaluate(n => n.getAttribute('aria-label') || n.className));
+    await t.page.keyboard.press('Escape');
+    await menu.first().waitFor({ state: 'hidden' });
+  }
+  expect(opened > 6 && !hidden.length && await t.page.locator(inWindow(id)).count() === 1, `${label}: the card's ${opened} menus open above the window, and Escape closes only the menu` + (hidden.length ? '\n        behind it: ' + hidden.join(', ') : ''));
+  await t.page.evaluate(() => closeCalPreview());
+}
+
+async function sameControls(browser, origin, label, opt, views, ids) {
+  const t = await visit(browser, origin, opt, 'organizer');
+  const sheet = {};
+  for (const id of ids) {
+    if (opt.trials) await t.page.evaluate(pid => { calState.focusPid = pid; _calRenderBody(); }, id);   // a trial only card is on the Sheet when asked for
+    const rowOnPhone = opt.staff && opt.width < 768 && t.page.locator(onSheet(id)).getByRole('button', { name: /^Open / });
+    if (rowOnPhone) await rowOnPhone.click();
+    await sleep(500);
+    sheet[id] = await controls(t, onSheet(id));
+    if (rowOnPhone) { await t.page.goBack(); await rowOnPhone.waitFor(); }
+  }
+  for (const view of views) {
+    await go(t, view);
+    for (const id of ids) {
+      await t.page.evaluate(pid => openCalPreview(pid), id);
+      await t.page.locator(inWindow(id)).waitFor();
+      await sleep(300);
+      const found = await controls(t, WINDOW);
+      const missing = sheet[id].filter(c => !found.includes(c)), extra = found.filter(c => !sheet[id].includes(c) && !OWN.test(c));
+      expect(sheet[id].length > 3 && !missing.length && !extra.length && found.filter(c => OWN.test(c)).length === 4,
+        `${label}, ${view}, ${id}: the window has the ${sheet[id].length} controls of the Sheet's card and its own four`
+        + (missing.length ? '\n        missing: ' + missing.join('\n                 ') : '') + (extra.length ? '\n        extra: ' + extra.join('\n               ') : ''));
+      await t.page.evaluate(() => closeCalPreview());
+    }
+  }
+  if (opt.staff && !opt.trials) await menusOnTop(t, ids[0], label);
+  if (opt.trials) {
+    // Another version's own call to action and the Promo switch are added after the card is drawn, in either order.
+    await t.page.evaluate(id => openCalPreview(id), ids[0]);
+    await t.page.locator(inWindow(ids[0])).getByRole('button', { name: /^Version B/ }).first().click();
+    const apart = [];
+    for (const status of ['In Progress', 'Approved', 'In Progress']) {
+      await t.page.evaluate(([id, word]) => { calState.posts.find(p => p.id === id).caption_status = word; _calRenderBody({ preserveScroll: true }); }, [ids[0], status]);
+      await sleep(300);
+      apart.push(await t.page.locator(inWindow(ids[0])).evaluate(card => { const [a, b] = ['.trl-cta-in', '.sv-pm-sw'].map(q => card.querySelector(q).getBoundingClientRect()); return Math.round(Math.abs(a.top - b.top)); }));
+    }
+    expect(Math.max(...apart) < 4, `${label}: the Promo switch stays beside the call to action of the version on show (${apart.join(', ')} px apart)`);
+  }
+  if (opt.width) {
+    const bar = await t.page.evaluate(id => {
+      openCalPreview(id);
+      const inner = document.querySelector('#calPreview .cal-preview-card'), close = document.querySelector('#calPreview .cal-preview-close');
+      const before = close.getBoundingClientRect().top;
+      inner.scrollTop = 1e6;
+      const now = close.getBoundingClientRect();
+      return { scrolled: inner.scrollTop, moved: now.top - before, onScreen: now.top >= 0 && now.right <= innerWidth, size: Math.min(now.width, now.height), wide: document.documentElement.scrollWidth - innerWidth };
+    }, ids[0]);
+    expect(bar.scrolled > 100 && !bar.moved && bar.onScreen && bar.size >= 44 && bar.wide <= 1, `${label}: the card scrolls under its bar, Close stays in reach (${JSON.stringify(bar)})`);
+  }
+  expect(!t.state.upserts.length && !t.state.gateway.length && !t.errors.length, `${label}: looking changes nothing (${t.errors.slice(0, 2).join(' | ')})`);
+  await t.ctx.close();
+}
+
+/* ---- 2. the saves ---- */
+const pick = async (page, trigger, word) => { await page.locator(trigger).click(); await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: new RegExp('^' + word + '$') }).click(); };
+const EDITS = {
+  'the video status': (page, box) => pick(page, box + ' .cal-comp-video .cal-fld-substatus-trigger', 'Tweaks Needed'),
+  'the caption status': (page, box) => pick(page, box + ' .cal-comp-caption .cal-fld-substatus-trigger', 'Approved'),
+  'the caption': async (page, box) => { await page.locator(box + ' .cal-fld-cap').click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' One more line.'); await page.locator(box + ' .cal-fld-cta').click(); },
+  'the call to action': async (page, box) => { await page.locator(box + ' .cal-fld-cta').fill('Comment START'); await page.locator(box + ' .cal-fld-name').click(); },
+  'the Promo switch': (page, box) => page.locator(box + ' .sv-pm-sw').click(),
+  'the title': async (page, box) => { await page.locator(box + ' .cal-fld-name').fill('A better title'); await page.locator(box + ' .cal-fld-cta').click(); },
+  'the video link': async (page, box) => {
+    await page.locator(box + ' .cal-link-post .cal-link-edit').click();
+    const link = page.locator(box + ' .cal-link-post .cal-link-input');
+    // Off to another window to copy the link: the browser says the box was left while it is still the focused one.
+    await link.evaluate(input => input.dispatchEvent(new FocusEvent('blur')));
+    expect(await link.isVisible(), 'a link box stays open while another window is in front');
+    await link.fill('https://f.io/new-cut');
+    await page.keyboard.press('Enter');
+  },
+  'Set all': (page, box) => pick(page, box + ' .cal-fld-setall', 'Approved'),
+  'the date': (page, box) => page.locator(box + ' .cal-fld-date-input').evaluate((input, day) => { input.value = day; input.dispatchEvent(new Event('change', { bubbles: true })); }, NEXT_DAY),
+};
+// The moment and the made-up id of a request differ from one run to the next; everything else must not.
+const plain = sent => JSON.stringify(sent).replace(/\d{4}-\d\d-\d\dT[\d:._]+Z/g, 'time').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}/g, 'id').replace(/"thumb_rev":"\w+"/g, '"thumb_rev":"time"');
+async function edit(t, box) {
+  const sent = {};
+  for (const [name, act] of Object.entries(EDITS)) {
+    const from = [t.state.gateway.length, t.state.upserts.length];
+    await act(t.page, box);
+    await sleep(900);
+    if (await F.confirmText(t.page)) { await t.page.locator('#confirmYes').click(); await sleep(700); }
+    sent[name] = plain([t.state.gateway.slice(from[0]).map(body => JSON.parse(body)), t.state.upserts.slice(from[1])]);
+  }
+  return sent;
+}
+
+(async () => {
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const staff = { stage: 'smm', staff: STAFF }, client = { stage: 'client', collab: true };
+  const phone = { width: 390, height: 844, context: { isMobile: true, hasTouch: true } };
+  const all = ['w_full', 'w_empty', 'w_done', 'w_undated'];
+  try {
+    console.log('--- the same controls ---');
+    await Promise.all([
+      sameControls(browser, origin, 'staff', staff, ['month', 'week'], all),
+      sameControls(browser, origin, 'client', client, ['month', 'week'], all),
+    ]);
+    await Promise.all([
+      sameControls(browser, origin, 'staff on a phone', { ...staff, ...phone }, ['month'], all),
+      sameControls(browser, origin, 'client on a phone', { ...client, ...phone }, ['month'], all),
+      sameControls(browser, origin, 'staff', { ...staff, trials: true, flagValues: { trial_reels_pages: { all: true }, trial_versions_v2: { all: true } } }, ['trials'], ['w_trial']),
+    ]);
+
+    console.log('--- the same saves ---');
+    const [a, b] = await Promise.all([visit(browser, origin, staff, 'organizer'), visit(browser, origin, staff, 'month')]);
+    await b.page.locator('#calBody [data-preview-post="w_full"]').click();
+    const [fromSheet, fromWindow] = await Promise.all([edit(a, onSheet('w_full')), edit(b, inWindow('w_full'))]);
+    for (const name of Object.keys(EDITS)) expect(fromSheet[name].length > 40 && fromWindow[name] === fromSheet[name],
+      `${name} sends the same save` + (fromWindow[name] === fromSheet[name] ? '' : '\n        Sheet:  ' + fromSheet[name].slice(0, 900) + '\n        window: ' + fromWindow[name].slice(0, 900)));
+
+    console.log('--- what only a window has to get right ---');
+    const page = b.page, post = inWindow('w_full'), up = sel => page.locator(sel).count();
+    expect(await page.locator('#calBody [data-preview-post="w_full"]').evaluate(n => n.closest('[data-iso]').dataset.iso) === NEXT_DAY, 'a new date moves the post to its day, behind the open window');
+    await page.locator(post + ' .cal-comp-video .cal-fld-substatus-trigger').click();
+    await page.locator('.cal-fld-status-menu').waitFor();
+    await page.keyboard.press('Escape');
+    expect(!await up('.cal-fld-status-menu') && await up(post) === 1, 'Escape closes an open status menu and leaves the window');
+    await page.locator(post + ' .cal-thumb-play').click();
+    await page.locator('#calCommentsOverlay.open').waitFor();
+    await page.keyboard.press('Escape');
+    expect(!await up('#calCommentsOverlay.open') && await up(post) === 1, 'the video opens above the window, and Escape closes the video first');
+
+    const caption = page.locator(post + ' .cal-fld-cap'), scrolled = () => page.locator(WINDOW + ' .cal-card-body').evaluate(n => Math.round(n.scrollTop));
+    await caption.click();
+    await caption.fill(Array(60).fill('One of the many lines of a long caption').join('\n'));
+    const place = await scrolled();
+    await caption.evaluate(n => n.setSelectionRange(1600, 1600));   // a line further up that is still on screen
+    await page.keyboard.type('abc');
+    expect(place > 200 && await scrolled() === place, `the card stays in place while someone types in the middle of a long caption (${place}, then ${await scrolled()})`);
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' Half a sent');
+    // Somebody else changes the post meanwhile: the light refresh that waits for a card in use, then a full repaint.
+    await page.evaluate(() => { calState.posts.find(p => p.id === 'w_full').graphic_status = 'Tweaks Needed'; _calRenderBody({ preserveScroll: true, patchOnly: true }); _calRenderBody({ preserveScroll: true }); });
+    await page.keyboard.type('ence.');
+    expect((await caption.inputValue()).endsWith(' Half a sentence.') && /Tweaks/.test(await page.locator(post + ' .cal-comp-graphic').textContent()), 'a refresh shows what changed and keeps the words being typed');
+    await page.locator(WINDOW).getByRole('button', { name: 'Next post' }).click();
+    await sleep(900);
+    expect(b.state.upserts.some(sent => String(sent.caption || '').endsWith(' Half a sentence.')), 'going to the next post saves them');
+    const next = await page.evaluate(() => calState.previewId);
+    expect(next !== 'w_full' && await up(inWindow(next)) === 1 && !await up(post), 'and opens the next post');
+    await page.keyboard.press('Escape');
+    expect(!await up(WINDOW) && await page.evaluate(id => document.activeElement.closest('[data-preview-post]')?.dataset.previewPost === id, next), 'Escape closes the window and goes back to that post on the calendar');
+
+    await page.evaluate(() => openCalPreview('w_full'));
+    await page.locator(WINDOW).getByRole('button', { name: 'Archive' }).click();
+    await page.locator('#confirmYes').click();
+    await page.waitForFunction(() => !document.querySelector('#calPreviewOverlay.open') && !document.querySelector('[data-preview-post="w_full"]')).catch(() => {});
+    expect(!await up(WINDOW) && !await up('[data-preview-post="w_full"]'), 'an archived post leaves the calendar and its window closes');
+    expect(!a.errors.length && !b.errors.length, 'no page errors (' + a.errors.concat(b.errors).slice(0, 2).join(' | ') + ')');
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  if (failures.length) { console.error('\n' + failures.length + ' of ' + checks + ' failed'); process.exit(1); }
+  console.log('\nmonth-window-same-as-sheet-browser: ' + checks + ' checks passed');
+})().catch(error => { console.error(error); process.exit(1); });

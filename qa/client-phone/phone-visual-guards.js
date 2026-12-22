@@ -62,9 +62,9 @@ async function check(page) {
     });
     minimum('html.sv-staff-phone .tdy-cl-lab, html.fph-on[data-fph="workload"] :is(.wl-loose-client-name,.wl-loose-parent-ident,.wl-loose-parent-title), html.fph-on[data-fph="production"] :is(.prod-assets-label,.prod-assets-state), html.boot-client [data-analytics-pending]','fontSize',13);
     if (document.querySelector('#calView[data-pocket-staff-phone],#sxrView[data-pocket-staff-samples],.pocket-client-calendar,#sxrView[data-pocket-client-phone="samples"]')) {
-      minimum('.cal-preview-overlay :is(.cal-preview-label,.cal-preview-meta,.cal-client-comp-pill)','fontSize',13);
-      minimum('.cal-preview-val a','height',44);
-      minimum('.cal-preview-val a','fontSize',14);
+      minimum('.cal-preview :is(.cal-preview-day,.cal-date-txt,.cal-client-comp-pill)','fontSize',13);
+      minimum('.cal-preview :is(.cal-preview-btn,.cal-link-pill-open,.cal-date-chip)','height',44);
+      minimum('.cal-preview .cal-link-pill-open','fontSize',13);
     }
     nodes('#calView[data-pocket-staff-phone] .pocket-cal-timeline-loading').forEach(node => {
       if (node.querySelectorAll('.pocket-cal-timeline-loading-row').length !== 3) failures.push('Calendar loading needs three native timeline rows');
