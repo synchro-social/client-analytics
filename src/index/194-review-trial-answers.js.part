@@ -1,5 +1,5 @@
 import { showToast } from './040-shared-briefs.js';
-import { _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { _writeUiFailureSentence, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     /* TRIAL ANSWERS: SHOWN AT ONCE, NEVER LOST (Sidney, 21 Dec 2026: "nothing should be ever lost", "every button that is
        clicked should be as fast as it can").
@@ -17,6 +17,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
          compared with a fresh read first, so an approval never lands on a cut the person has not seen.
        - EACH PRESS HAS ONE ID, the same on every try, so a try whose answer got lost does not count twice.
        - ONLY A REAL REFUSAL TAKES IT BACK, and then it is said.
+       - THE WORDS OF A CHANGE for the team go the same way, as an entry of their own (svTrialNoteSend).
 
        For cards on the part by part rules (rules 'v2') with no winner yet. Older cards and the client's "Not this one"
        keep their own path in 194-review-trial-versions, which draws and sends through this file. */
@@ -29,6 +30,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     const TRVA_TICK_MS = 4000;
     const TRVA_RETRY_MS = [1000, 3000, 8000, 15000, 30000, 60000];
     const TRVA_LOOKS = 3;                     // how often one entry is compared and sent again after a refusal
+    const TRVA_NOTE_TRIES = 6;                // about two minutes; after that a note waits for its Try again
 
     const TRVA_PARTS = ['video', 'thumbnail', 'caption'];
     const TRVA_TWEAKS = 'Tweaks Needed';
@@ -142,7 +144,9 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     }
     const _trvaPast = (word, stage) => TRVA_ROUTE.indexOf(word) > TRVA_ROUTE.indexOf(TRVA_WAIT[stage]);
     const _trvaKept = card => !!(card && card.enabled && card.rules === 'v2' && !card.winner_letter && !card.trial_closed && Array.isArray(card.versions));
-    const _trvaOf = (slug, pid) => [..._trva.values()].filter(j => j.slug === slug && j.pid === String(pid));
+    const _trvaOf = (slug, pid) => [..._trva.values()].filter(j => j.kind !== 'note' && j.slug === slug && j.pid === String(pid));
+    // Entries of one card go out one by one. Its notes have a line of their own: they take seconds, and no answer waits for one.
+    const _trvaLane = j => j.slug + '|' + j.pid + (j.kind === 'note' ? '|note' : '');
     // A Drop that can still be undone is sent now.
     const _trvaRelease = (slug, pid) => _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });
     /* The card as this person left it: the server's last answer with their entries on it. */
@@ -213,9 +217,29 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     function _trvaAdd(job) {
         _trva.set(job.id, job);
         _trvaKeep(job);
-        _trvaRun(job.slug + '|' + job.pid);
+        _trvaRun(_trvaLane(job));
         _trvaArm();
         return job;
+    }
+    /* THE WORDS OF A CHANGE, for the team on the card's own conversation (its work item gets them from there). `id` is the
+       note's own, so one that was saved already is never there twice, whichever try or window sent it. A note that is
+       refused stays, with a Try again; a reload tries it again too. note: { id, comp, body }. */
+    function svTrialNoteSend(slug, pid, stage, note) {
+        _trvaLoad();
+        return _trvaAdd({ id: note.id, slug, pid: String(pid), stage, kind: 'note', comp: note.comp, note: note.body,
+            expected: {}, saw: {}, steps: [], owner: _writeUiPrincipalKey(), at: Date.now(), tries: 0, looks: 0 });
+    }
+    // The notes a card is still waiting for, as its conversation shows them.
+    function svTrialNotes(pid) {
+        return [..._trva.values()].filter(j => j.kind === 'note' && j.pid === String(pid) && _trvaMine(j)).map(j => ({ id: j.id, comp: j.comp, body: j.note, at: j.at, refused: j.refused || '' }));
+    }
+    function svTrialNoteAgain(id) {
+        const job = _trva.get(id);
+        if (!job || !job.refused) return false;
+        Object.assign(job, { refused: '', tries: 0, until: 0 });
+        _trvaAdd(job);
+        _trvaChanged(job);
+        return true;
     }
     /* The requests of an entry. It is one, also when it is sent again (the same id, so the server knows it). Only once the
        server says that something moved, an approval goes part by part: what is still as it was on screen is approved, and
@@ -264,10 +288,11 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     const _trvaChanged = job => { try { if (_trvaPage) _trvaPage.changed(job.slug, job.pid); } catch (e) {} };
     // What an earlier visit or another tab left on its way: shown at once, looked at on a fresh read before it is sent.
     function _trvaTake(stored) {
-        Object.values(stored).forEach(j => {
+        Object.values(stored).sort((a, b) => a.at - b.at).forEach(j => {   // in the order pressed
             if (!j.expected || !Array.isArray(j.steps)) return;
             const have = _trva.get(j.id);
             if (have) { if (have.resumed) Object.assign(have, { beat: j.beat, tries: j.tries, held: j.held }); return; }   // the other window is still at it
+            if (j.refused) Object.assign(j, { refused: '', tries: 0 });
             _trva.set(j.id, Object.assign(j, { resumed: true, check: !!j.sentAt || !!j.check, until: Math.max(Number(j.until) || 0, (Number(j.sentAt) || 0) + TRVA_LANDING_MS) }));
         });
     }
@@ -292,7 +317,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
                 try { if (_trvaPage) _trvaPage.ended(j, null, null); } catch (e) {}
                 _trvaChanged(j);
             };
-            if (!_trvaPage) gone(); else _trvaPage.read(j.slug, j.pid).then(gone, gone);
+            if (!_trvaPage || j.kind === 'note') gone(); else _trvaPage.read(j.slug, j.pid).then(gone, gone);
         });
         if (_trva.size !== before) { [..._trva.values()].forEach(_trvaChanged); _trvaArm(); }
     }
@@ -314,8 +339,8 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         _trvaRunning.add(lane);
         try {
             for (;;) {
-                const next = [..._trva.values()].find(j => j.slug + '|' + j.pid === lane && _trvaMine(j) && !_trvaTheirs(j) && !(j.held && j.until > Date.now()));
-                if (!next || !_trvaFree(next) || !await _trvaSend(next)) return;
+                const next = [..._trva.values()].find(j => _trvaLane(j) === lane && _trvaMine(j) && !j.refused && !_trvaTheirs(j) && !(j.held && j.until > Date.now()));
+                if (!next || !_trvaFree(next) || !await (next.kind === 'note' ? _trvaSendNote(next) : _trvaSend(next))) return;
             }
         } catch (e) {
             try { console.warn('[SyncView] trial answers', e); } catch (_e) {}
@@ -347,6 +372,27 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         _trvaDone(job, json);
         return true;
     }
+    async function _trvaSendNote(job) {
+        job.resumed = false;
+        try {
+            job.sentAt = Date.now();
+            _trvaKeep(job);
+            // The card is not at hand yet (his list is still being read, the SMM has another client open): a moment later.
+            job.away = await _trvaLimit(_trvaPage.note(job), TRVA_ANSWER_MS) === false;
+            if (job.away) { job.until = Date.now() + 1000; return false; }
+        } catch (err) {
+            const late = _trvaLate(err);
+            job.tries++;
+            if (job.tries === 3 && !_trvaOffline()) _trvaReport(job, err);
+            if (late && (_trvaOffline() || job.tries < TRVA_NOTE_TRIES)) job.until = Date.now() + (late === 401 ? 60000 : TRVA_RETRY_MS[Math.min(job.tries, TRVA_RETRY_MS.length) - 1]);
+            else { job.refused = _writeUiFailureSentence(err); if (job.tries < 3) _trvaReport(job, err); }
+            _trvaKeep(job);
+            _trvaChanged(job);
+            return !!job.refused;
+        }
+        _trvaDone(job, null);
+        return true;
+    }
     function _trvaDone(job, json) {
         _trvaDrop(job);
         try { _trvaPage.ended(job, true, json); } catch (e) { try { console.warn('[SyncView] trial answer landed', e); } catch (_e) {} }
@@ -354,11 +400,15 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     }
     // Refusals that say the version is not as the page thought: read again and compared, never just repeated or given up.
     const TRVA_MOVED = ['conflict', 'version_moved', 'value_changed', 'nothing_waiting', 'stage_order', 'change_open', 'part_inherited', 'version_dropped'];
+    // Not a no: the line, the server or the sign-in failed (then 401), and the same request may still get through.
+    function _trvaLate(err) {
+        const status = Number(err && err.status || 0);
+        return status === 401 ? 401 : _trvaOffline() || !!(err && err.transient) || !status || status === 408 || status === 425 || status === 429 || status >= 500 || (err && err.code) === 'swap_in_progress';
+    }
     function _trvaMissed(job, err) {
-        const code = String(err && err.code || ''), status = Number(err && err.status || 0);
-        const late = _trvaOffline() || (err && err.transient) || !status || status === 408 || status === 425 || status === 429 || status >= 500 || code === 'swap_in_progress';
-        if (late || status === 401) {
-            const ms = status === 401 ? 60000 : Math.max(Number(err && err.retryAfterMs) || 0, TRVA_RETRY_MS[Math.min(job.tries, TRVA_RETRY_MS.length - 1)]);
+        const code = String(err && err.code || ''), late = _trvaLate(err);
+        if (late) {
+            const ms = late === 401 ? 60000 : Math.max(Number(err && err.retryAfterMs) || 0, TRVA_RETRY_MS[Math.min(job.tries, TRVA_RETRY_MS.length - 1)]);
             job.tries++; job.until = Date.now() + ms; job.check = true;
             if (job.tries === 3 && !_trvaOffline()) {
                 _trvaReport(job, err);
@@ -377,7 +427,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     // An answer that waits or is given up is written down like any save that failed (120). The server's own refusals are
     // recorded where they come in (189 svTrialCall).
     function _trvaReport(job, err) {
-        try { _writeUiRecordFailure('calendar', 'trial_reels_' + (job.steps[0] ? job.steps[0].body.action : 'answer'), err, { http_status: Number(err && err.status || 0) }); } catch (e) {}
+        try { _writeUiRecordFailure('calendar', job.kind === 'note' ? 'comment' : 'trial_reels_' + (job.steps[0] ? job.steps[0].body.action : 'answer'), err, { http_status: Number(err && err.status || 0) }); } catch (e) {}
     }
     let _trvaToldOffline = false;   // once per time without internet, not once per answer
     /* What became of one part of an entry, by a fresh read: 'landed' (it is as asked), 'same' (as it was when pressed) or
@@ -454,7 +504,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         }
         _trvaGo();
     }
-    const _trvaGo = () => new Set([..._trva.values()].map(j => j.slug + '|' + j.pid)).forEach(_trvaRun);
+    const _trvaGo = () => new Set([..._trva.values()].map(_trvaLane)).forEach(_trvaRun);
     // The next look is due when the first waiting entry is, at the latest at the next tick.
     let _trvaSoon = 0;
     function _trvaArm() {
@@ -470,7 +520,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         // The page goes away: a Drop still open for Undo is sent now, and everything unfinished is free for the next page.
         window.addEventListener('pagehide', () => {
             [..._trva.values()].filter(j => _trvaMine(j) && !j.resumed).forEach(j => {
-                if (j.held) { j.until = 0; _trvaRun(j.slug + '|' + j.pid); }
+                if (j.held) { j.until = 0; _trvaRun(_trvaLane(j)); }
                 _trvaKeep(j, 0);
             });
         });
@@ -482,9 +532,10 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     // The review page hands in how it reads and keeps cards, and hears what became of an entry.
     function svTrialAnswersUse(page) { _trvaPage = page; _trvaLoad(); if (_trva.size) _trvaArm(); }
     /* What is still on its way for a card (any card without one): null, or { late } once it takes long or has to wait for
-       the connection. A Drop that can still be undone is not "saving". */
-    function svTrialAnswersOpen(slug, pid) {
-        const jobs = [..._trva.values()].filter(j => _trvaMine(j) && !j.held && (!pid || (j.slug === slug && j.pid === String(pid))));
+       the connection. A Drop that can still be undone is not "saving", nor is a note that waits for a Try again or for
+       its card. `answers`: without the notes. */
+    function svTrialAnswersOpen(slug, pid, answers) {
+        const jobs = [..._trva.values()].filter(j => _trvaMine(j) && !j.held && !j.refused && !j.away && !(answers && j.kind === 'note') && (!pid || (j.slug === slug && j.pid === String(pid))));
         return jobs.length ? { late: jobs.some(j => j.tries > 0 || Date.now() - j.at > TRVA_LATE_MS) } : null;
     }
     /* Everything this person answered on a card is sent now. Resolves once it is through, or after ten seconds: Scrap goes
@@ -494,5 +545,5 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         _trvaGo();
         for (let i = 0; i < 50 && svTrialAnswersOpen(slug, pid); i++) await new Promise(done => setTimeout(done, 200));
     }
-    if (typeof window !== 'undefined') window.svTrialAnswersFlush = svTrialAnswersFlush;
-export { svTrialAnswer, svTrialAnswerName, svTrialAnswerUndo, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse };
+    if (typeof window !== 'undefined') Object.assign(window, { svTrialAnswersFlush, svTrialNotes });
+export { svTrialAnswer, svTrialAnswerName, svTrialAnswerUndo, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse, svTrialNoteAgain, svTrialNotes, svTrialNoteSend };

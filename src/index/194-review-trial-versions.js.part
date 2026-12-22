@@ -5,9 +5,9 @@ import { _calDeriveThumb, _calRenderBody } from './160-calendar-organize-ui.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialAttachBack, svTrialCall, svTrialDropLentCard, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange, svTrialSaved, svTrialTakeCard, svTrialV2Waits } from './189-trial-reels-card.js';
-import { svTrialAnswer, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse } from './194-review-trial-answers.js';
+import { svTrialAnswer, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse, svTrialNoteSend } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-comments.js';
+import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-comments.js';
     /* TRIAL REELS ON THE REVIEW PAGE (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md section 5, approved
        in PR 2352).
 
@@ -60,7 +60,8 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         svTrialTakeCard(slug, pid, json);
     }
     // What the page around the stage (195) wants to hear: `pressed(entry, m, letter)` before it is drawn (letter = the
-    // version that was on stage), `ended(entry, landed)` (landed null: another window's), and `name(pid)`, a card's title when it is not the one on stage.
+    // version that was on stage), `ended(entry, landed)` (landed null: another window's), `name(pid)`, a card's title when it
+    // is not the one on stage, and `note(entry)`, which puts a change's words on the card (194-review-trial-answers).
     let _trvOn = {};
     function svTrialReviewOnAnswer(on) { _trvOn = on || {}; }
     svTrialAnswersUse({
@@ -69,6 +70,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         changed: () => { _trvRepaint(); _trvBadge(); },
         ended: (entry, landed) => { if (_trvOn.ended) _trvOn.ended(entry, landed); },
         name: (slug, pid) => (_trvOn.name ? _trvOn.name(pid) : ''),
+        note: async entry => (_trvOn.note ? _trvOn.note(entry) : false),
     });
     /* The review pages (a second client tab, Kasper's and the SMM's) hear trial-reels' broadcast too and read their
        client's cards again at once, not on their 30 s refresh (Trialtest, 2026-10-29). */
@@ -303,7 +305,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     function svTrialReviewWaits(post, comp) {
         const mine = svTrialV2PartWaits(post, comp, 'kasper', true), list = svTrialV2Waits(post, comp, 'kasper');
         if (mine === null || list === null) return mine === null ? list : mine;
-        return svTrialAnswersOpen(_trvSlug(post.client || ''), post.id) ? mine : mine || list;
+        return svTrialAnswersOpen(_trvSlug(post.client || ''), post.id, true) ? mine : mine || list;
     }
     if (typeof window !== 'undefined') window.svTrialReviewWaits = svTrialReviewWaits;
     /* Is a change open on this part of a v2 trial card, on any of its versions? The video row carries the whole version, so
@@ -1126,6 +1128,14 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         return named;
     }
 
+    /* The team asks for a change on a version (part by part rules). Both halves go out with the press, each in its own line
+       and each kept until it has landed: the answer on the version, and its words for the team, under the version's name,
+       on `comp`, the part of the card whose work item the change is for. */
+    function svTrialReviewAsk(m, mode, comp, o) {
+        const body = svTrialReviewChangeText(m, mode, o.text, o.frame, o.letter, null, o.part, o.needsClient);
+        svTrialNoteSend(m.trial.slug, m.id, _trvStage(mode), { id: _calMintCommentId(), comp, body });
+    }
+
     /* KASPER'S SECOND LAYOUT (decision 4): every version side by side, each named "Video A"… with its own Approve, change
        and drop, like today's per-part buttons, and "Approve all" at the top. Only the version on stage loads its video
        (the player beside the tiles); the tiles show the card's poster. A press on a tile puts that version on stage. */
@@ -1366,5 +1376,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewAsk, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

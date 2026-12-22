@@ -153,6 +153,10 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             // Finished cards stay in the queue (they bucket into "Tweaks pending"
             // via _kasperIsFinished); only X-closed cards are filtered out here.
             const items = fetched.queue.filter(it => !_kasperIsClosed(it.post));
+            // A trial card he asked a change on stays while his words are on their way to it (194-review-trial-answers):
+            // they are what lists it from there on, and a refused note shows its Try again on the card.
+            const noted = window.svTrialNotes ? _kasperState.items.filter(it => !_fetchedIds.has(it.post.id) && window.svTrialNotes(it.post.id).length) : [];
+            items.push(...noted);
             // Decorate posts with SMM info.
             for (const it of items) {
                 const slug = wlNormalizeClient(it.client);
@@ -409,9 +413,9 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         }
         return cut;
     }
-    function _kasperCutRow(cut, raw, client, slug) {
+    // A card's row as this board holds it.
+    function _kasperItemOf(raw, client, slug) {
         raw.status = _calNormStatus(raw.status);
-        if (raw.status === 'Archived') return;
         raw.scheduled_date = _calCoerceDate(raw.scheduled_date);
         raw.comments = _calLoadComments(raw);
         _calMigratePostShape(raw);
@@ -421,6 +425,17 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         // Scalar snapshot for the field-level persist patch (so Kasper's
         // write only carries the columns HE changes — see _kasperPatchSnapshot).
         raw._patchBase = _kasperPatchSnapshot(raw);
+        return {
+            post: raw, client, slug, smm: null,
+            _expanded: false,
+            _saving:   { video: false, graphic: false, caption: false },
+            _drafts:   { video: '',    graphic: '',    caption: '' },
+            _errors:   { video: null,  graphic: null,  caption: null },
+        };
+    }
+    function _kasperCutRow(cut, raw, client, slug) {
+        if (_calNormStatus(raw.status) === 'Archived') return;
+        const item = _kasperItemOf(raw, client, slug);
         // His while at least one part is still at Kasper Approval, or at Tweaks Needed with an unresolved tweak of his (the
         // rule the card body uses). Anything else drops the card at once, even if he has not hit Done reviewing: the SMM
         // has moved it on.
@@ -430,13 +445,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
                the whole card, "does it carry any media", hid finished captions behind "waiting on a file". */
             if (_calComponentsFor(raw).some(c => _calCompKasperVisible(raw, c) && _kasperCompReviewable(raw, c))) {
                 // The board knows a card by its id, which is unique only within a client: the first of two is shown.
-                if (!cut.queue.some(it => it.post.id === raw.id)) cut.queue.push({
-                    post: raw, client, slug, smm: null,
-                    _expanded: false,
-                    _saving:   { video: false, graphic: false, caption: false },
-                    _drafts:   { video: '',    graphic: '',    caption: '' },
-                    _errors:   { video: null,  graphic: null,  caption: null },
-                });
+                if (!cut.queue.some(it => it.post.id === raw.id)) cut.queue.push(item);
             } else {
                 // Out of the review list, there is nothing to review, but reported: a status change alone can hand a card
                 // to him, and the SMM would believe it is with Kasper while he is never told it exists (flip-day finding E).
@@ -2038,6 +2047,63 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
            re-routes an actionable component to Kasper Approval. Replies update
            the thread in place and do not re-open the Waiting bucket. See
            _kasperIsFinished / kasper_finished_at. */
+    /* A note of his on its way out: to the part's work item, then the card's row with whatever else changed on it. It
+       rejects when that failed; with `_kasperNoted` on the error the work item has the note, and the card's copy is sent
+       again by itself (OPEN_REPAIRS 724). */
+    async function _kasperWriteNote(item, comp, note, edits) {
+        const ack = await _calPostLinearComment(_calLinearUrlFor(item.post, comp), note.body, note.author, {
+            post: item.post, component: comp, comment: note, audience: 'internal',
+            isTweak: note.is_tweak, round: note.round, clientSlug: item.slug, repairLane: 'kasper-calendar',
+            repairEdits: Object.assign({ [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp)) }, edits)
+        });
+        const noted = !!(ack && ack.native_committed), repair = ack && ack.source_repair;
+        _writeUiAdoptRepairAck(item.post, ack);
+        try { await _kasperPersistPost(item, { precommitted: noted, refs: repair ? [repair] : [], companions: _writeUiRepairCompanions(repair) }); }
+        catch (e) { if (noted && e && typeof e === 'object') e._kasperNoted = true; throw e; }
+    }
+    function _kasperNewNote(item, comp, id, body, isTweak, at) {
+        const board = typeof window !== 'undefined' && window.__svAlfredBoard;
+        return { id, parent_id: null, author: board ? window.__svBoardWho() : 'Kasper', role: 'kasper', is_tweak: isTweak,
+            round: _calNextTweakRound(item.post, comp), audience: 'internal', body, created_at: at, updated_at: at, done: false, done_at: '', done_by: '' };
+    }
+    /* THE WORDS OF A CHANGE HE ASKED ON A TRIAL VERSION (part by part rules). The answer itself is trial-reels'; this puts
+       his words on the card for the team, with the id they got at the press. 194-review-trial-answers keeps them and calls
+       this until they are there, also after a reload. true: the card has them. false: not yet, his list is still the saved
+       one. It rejects when the save failed, and leaves nothing behind on the card. */
+    const _kasperNotesOut = new Map();   // note id -> its save, while it runs
+    function _kasperTrialNote(entry) {
+        if (!_kasperNotesOut.has(entry.id)) _kasperNotesOut.set(entry.id, _kasperTrialNoteRun(entry).finally(() => _kasperNotesOut.delete(entry.id)));
+        return _kasperNotesOut.get(entry.id);
+    }
+    async function _kasperTrialNoteRun({ id, slug, pid, comp, note: body, at }) {
+        if (_kasperState.oldList) return false;
+        const listed = () => _kasperState.items.find(it => it.post.id === pid && it.slug === slug);
+        const item = listed() || await _kasperReadOne(slug, pid);
+        const has = it => _calCommentsFor(it.post, comp).some(c => c.id === id), put = (it, list) => _calSetCommentsFor(it.post, comp, list);
+        if (!item || has(item)) return true;
+        const note = _kasperNewNote(item, comp, id, body, true, new Date(at).toISOString());
+        _kasperInvalidateInFlightLoad();
+        put(item, _calCommentsFor(item.post, comp).concat(note));
+        _calClearApprovedAfterTweaks(item.post, comp);
+        (item._touchedComps || (item._touchedComps = new Set())).add(comp);
+        try { await _kasperWriteNote(item, comp, note); }
+        catch (e) {
+            if (!(e && e._kasperNoted)) { put(item, _calCommentsFor(item.post, comp).filter(c => c.id !== id)); throw e; }
+        }
+        // The list was read again meanwhile: the card on screen has them too.
+        const now = listed();
+        if (now && !has(now)) put(now, _calCommentsFor(now.post, comp).concat(note));
+        return true;
+    }
+    window._kasperTrialNote = _kasperTrialNote;
+    // One card the list does not hold, read for a save. null: it is archived or gone.
+    async function _kasperReadOne(slug, pid) {
+        const raw = (await _kedRestIn('calendar_posts', '*&client=eq.' + encodeURIComponent(slug), 'id', [pid]))[0];
+        if (!raw || _calNormStatus(raw.status) === 'Archived') return null;
+        const client = (await _kasperClientNames([raw], () => _kasperReadClients())).get(slug);
+        if (!client) throw new Error('This client is not in the list yet.');   // a save goes by the client's name
+        return _kasperItemOf(raw, client, slug);
+    }
     /* SCRAP CLIP (Sidney, 2026-12-08). Kasper does not want this clip at all: one press writes the plain note "Kasper
        scrapped this clip." on the video (team only) and sets the video, thumbnail and caption to N/A, the status that
        means "no work here". N/A parts hold nothing back and show in no editor's list. Before this, he typed "scrap this
@@ -2047,12 +2113,14 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
        so an open change of his does not keep it. One that could not be saved is put back, and he is told. Returns true
        when it was saved.
        A trial card goes with all its versions: trial-reels closes the trial and sets the parts to N/A in one step (189
-       svTrialScrap), and the note and the row save follow as on any card. */
+       svTrialScrap), and the note and the row save follow as on any card.
+       It can run again on a clip whose scrap was cut off by a reload: a trial that is closed stays closed, and the note is
+       there once when it is handed the same `noteId`. With `slug` the clip may have left his list meanwhile.
+       true: all of it is saved. false: it was not scrapped, and he was told. */
     const KASPER_SCRAP_NOTE = 'Kasper scrapped this clip.';
     // The same press again after a lost line, so a trial is never left half scrapped: the server knows it by its id.
     async function _kasperScrapTrial(item) {
         const press = _writeRefusalNewId();
-        if (window.svTrialAnswersFlush) await window.svTrialAnswersFlush(item.slug, item.post.id);   // what he answered before it goes first (194)
         for (let tries = 1; ; tries++) {
             try { return await svTrialScrap(item.slug, item.post.id, press); }
             catch (err) {
@@ -2061,8 +2129,9 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             }
         }
     }
-    async function _kasperScrapClip(pid) {
-        const item = _kasperState.items.find(x => x.post.id === pid);
+    async function _kasperScrapClip(pid, { noteId, slug } = {}) {
+        const listed = _kasperState.items.find(x => x.post.id === pid);
+        const item = listed || (slug ? await _kasperReadOne(slug, pid).catch(() => null) : null);
         if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }
         const comps = ['video', 'graphic', 'caption'].filter(c => _calComponentsFor(item.post).includes(c));
         if (!comps.length) return false;
@@ -2070,12 +2139,14 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         if (!item._errors) item._errors = { video: null, graphic: null, caption: null };
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
         if (!item._touchedComps) item._touchedComps = new Set();
-        if (comps.some(c => item._saving[c])) { _kasperDropped('scrap', 'save_in_flight', pid, 'all'); return false; }
+        if (_kasperScrapping.has(pid) || comps.some(c => item._saving[c])) { _kasperDropped('scrap', 'save_in_flight', pid, 'all'); return false; }
         if (_kasperOldListHold()) return false;   // scrapped only on the fresh list (305)
         const trial = svTrialScrapOffer(item.post);
         if (trial === false) return false;   // scheduled, out on trial or decided since the button was drawn
-        _kasperInvalidateInFlightLoad();
         _kasperScrapping.add(pid);
+        // What he answered on its versions before this goes first (194).
+        if (trial && window.svTrialAnswersFlush) await window.svTrialAnswersFlush(item.slug, pid);
+        _kasperInvalidateInFlightLoad();
         const noteComp = comps.includes('video') ? 'video' : comps[0];
         const prev = Object.assign({
             status: item.post.status,
@@ -2087,31 +2158,15 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             kasper_approved_after_tweaks: item.post.kasper_approved_after_tweaks,
             kasper_closed_at:           item.post.kasper_closed_at,
         }, comps.reduce((o, c) => { o[c + '_status'] = item.post[c + '_status']; return o; }, {}), _kasperCommentSnapshot(item.post));
-        const list = _calCommentsFor(item.post, noteComp).slice();
-        const _now = new Date().toISOString();
-        const newComment = {
-            id: _calMintCommentId(),
-            parent_id: null,
-            author: 'Kasper',
-            role: 'kasper',
-            is_tweak: false,
-            round: _calNextTweakRound(item.post, noteComp),
-            audience: 'internal',
-            body: KASPER_SCRAP_NOTE,
-            created_at: _now,
-            updated_at: _now,
-            done: false,
-            done_at: '',
-            done_by: '',
-        };
-        list.push(newComment);
-        _calSetCommentsFor(item.post, noteComp, list);
+        const list = _calCommentsFor(item.post, noteComp), noted = list.some(c => c.id === noteId);
+        const note = _kasperNewNote(item, noteComp, noteId || _calMintCommentId(), KASPER_SCRAP_NOTE, false, new Date().toISOString());
+        if (!noted) _calSetCommentsFor(item.post, noteComp, list.concat(note));
         comps.forEach(c => { item.post[c + '_status'] = 'N/A'; _calClearApprovedAfterTweaks(item.post, c); });
         item.post.status = computeOverallStatus(item.post);
         _calClearStaleApprovals(item.post, null);
         item.post.updated_at = new Date().toISOString();
         comps.forEach(c => { item._touchedComps.add(c); item._saving[c] = true; item._errors[c] = null; });
-        let nativeCommentCommitted = false, trialClosed = false, scrapped = false, why = '';
+        let trialClosed = false, scrapped = false, why = '';
         try {
             if (trial) {
                 await _kasperScrapTrial(item);
@@ -2119,29 +2174,17 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
                 // Whatever happens to the note below, the clip is scrapped.
                 ['status', ...comps.map(c => c + '_status')].forEach(k => { prev[k] = item.post[k]; });
             }
-            const linUrl = _calLinearUrlFor(item.post, noteComp);
-            const edits = { status: item.post.status, [noteComp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, noteComp)) };
-            comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
-            const acknowledgement = await _calPostLinearComment(linUrl, KASPER_SCRAP_NOTE, 'Kasper', {
-                post: item.post, component: noteComp, comment: newComment, audience: 'internal',
-                isTweak: false, round: newComment.round, clientSlug: item.slug,
-                /* No reserved status: N/A is a Calendar-row status only (a work item has no N/A), so the gateway
-                   would refuse it. The row save below carries the three N/A parts, as the SMM's N/A does. */
-                repairLane: 'kasper-calendar', repairEdits: edits
-            });
-            nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
-            _writeUiAdoptRepairAck(item.post, acknowledgement);
-            const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
             item.post.kasper_closed_at = new Date().toISOString();
-            await _kasperPersistPost(item, {
-                precommitted: nativeCommentCommitted,
-                refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
-                companions
-            });
+            /* No status goes with the note: N/A is a Calendar-row status only (a work item has no N/A), so the gateway would
+               refuse it. The row save carries the three N/A parts, as the SMM's N/A does. */
+            const edits = { status: item.post.status };
+            comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
+            await (noted ? _kasperPersistPost(item) : _kasperWriteNote(item, noteComp, note, edits));
             scrapped = true;
         } catch (e) {
-            scrapped = trialClosed || nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
-            if (nativeCommentCommitted) showNotify('Card sync incomplete', _kasperCalCopyText(e));
+            const sent = !!(e && e._kasperNoted);
+            scrapped = trialClosed || sent && !e._kasperStatusUncommitted;
+            if (sent) showNotify('Card sync incomplete', _kasperCalCopyText(e));
             else {
                 Object.assign(item.post, prev);
                 if (trial && !trialClosed) why = svTrialErrorText(e) + ' ';   // svTrialCall has reported it
@@ -2158,7 +2201,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         if (scrapped) return true;
         _kasperPersistCache();
         _kasperPaintReview();
-        showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why + 'It is back in your list.', { duration: 12000 });
+        showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why + (listed ? 'It is back in your list.' : ''), { duration: 12000 });
         return false;
     }
     async function _kasperDismiss(pid) {
