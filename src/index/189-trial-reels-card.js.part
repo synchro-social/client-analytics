@@ -673,7 +673,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!slug || !svTrialVersionsV2On(slug)) return false;
         const pick = e => (e && e.cards && e.cards[post.id]) || null;
         const shape = pick(_trlCards[slug]) || pick(_trlTagCards[slug]);
-        if (shape) return !!(shape.enabled && shape.rules === 'v2' && !shape.winner_letter);
+        if (shape) return !!(shape.enabled && shape.rules === 'v2' && !shape.winner_letter && !shape.trial_closed);
         // Defined by the Review stage area once it has loaded; until then there is no answer, so the card is not v2.
         const reviewIsV2 = typeof window !== 'undefined' ? window.svTrialReviewIsV2 : null;
         return reviewIsV2 ? !!reviewIsV2(post) : false;
@@ -700,7 +700,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !post.id || !_TRL_V2_PART[comp] || !_TRL_V2_WORD[stage] || !_trlStaffOn(post)) return null;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
         const shape = e && e.cards && e.cards[post.id];
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions)) return null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || !Array.isArray(shape.versions)) return null;
         if (shape.winner_letter) return false;
         const part = _TRL_V2_PART[comp];
         return shape.versions.some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits[stage]
@@ -718,7 +718,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !post.id || !_trlStaffOn(post)) return null;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
         const shape = e && e.cards && e.cards[post.id];
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions) || shape.winner_letter) return null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions) || shape.winner_letter || shape.trial_closed) return null;
         const kp = shape.kasper_ping && typeof shape.kasper_ping === 'object' ? shape.kasper_ping : null;
         const letters = kp && Array.isArray(kp.waits) ? kp.waits.map(String)
             : shape.versions.filter(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits.kasper).map(v => String(v.letter));

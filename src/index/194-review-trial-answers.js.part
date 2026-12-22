@@ -136,7 +136,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         return hit ? _trvaRead(card, versions) : card;
     }
     const _trvaPast = (word, stage) => TRVA_ROUTE.indexOf(word) > TRVA_ROUTE.indexOf(TRVA_WAIT[stage]);
-    const _trvaKept = card => !!(card && card.enabled && card.rules === 'v2' && !card.winner_letter && Array.isArray(card.versions));
+    const _trvaKept = card => !!(card && card.enabled && card.rules === 'v2' && !card.winner_letter && !card.trial_closed && Array.isArray(card.versions));
     const _trvaOf = (slug, pid) => [..._trva.values()].filter(j => j.slug === slug && j.pid === String(pid));
     // A Drop that can still be undone is sent now.
     const _trvaRelease = (slug, pid) => _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });

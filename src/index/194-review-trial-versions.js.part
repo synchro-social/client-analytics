@@ -142,11 +142,11 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 
     /* The trial shape of one card for the review page, or null for today's page. Samples have no trial. */
     // Trial version card, step 1b (the route gate, 189 svTrialRouted): does this page's read say the card is a v2 trial card
-    // with no winner? false while unread.
+    // still running, with no winner? false while unread.
     function svTrialReviewIsV2(post) {
         if (!post || !post.id) return false;
         const s = _trvBare(_trvSlug(post.client || ''), post.id);
-        return !!(s && s.enabled && s.rules === 'v2' && !s.winner_letter);
+        return !!(s && s.enabled && s.rules === 'v2' && !s.winner_letter && !s.trial_closed);
     }
     // Asked for by name from the core bundle (189), which loads before this chunk and cannot import it.
     if (typeof window !== 'undefined') {
@@ -164,6 +164,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
         const winner = shape.versions.find(v => v.status === 'winner');
         if (winner) return mode === 'client' ? { slug, winner, versions: [winner], shape } : null;
+        if (shape.trial_closed) return null;   // ended without a winner: an ordinary card again, answered as one
         // One live version still goes through its own answer, so the trial can start once it is approved. The client link
         // shows only versions that have come through the team (per-version routing: never one still with the SMM or Kasper).
         const live = shape.versions.filter(_trvLive).filter(v => mode !== 'client' || v.ready !== false);
@@ -264,6 +265,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const shape = _trvCard(slug, post.id);
         if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
         if (shape.versions.some(v => v.status === 'winner')) return false;
+        if (shape.trial_closed) return null;
         const stage = _trvStage(mode), live = shape.versions.filter(_trvLive);
         if (live.some(v => _trvPlace(v) === stage)) return true;
         // The client: nothing for them while the only open version is still with the team; with nothing open anywhere the
@@ -286,7 +288,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         // a page that only draws a badge sends nothing (Production structure subset: page_error_pending_read).
         if (!e || !e.at) { if (!noLoad) _trvLoad(slug); if (!_trvBare(slug, post.id)) return null; }
         const shape = _trvCard(slug, post.id);
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions)) return null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || !Array.isArray(shape.versions)) return null;
         if (shape.winner_letter) return false;
         const stage = _trvStage(mode), part = _TRV_V2_PART[comp];
         /* The video row carries the version's one Approve ("Approve Version B", which approves every part of it that
@@ -308,7 +310,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
        it says yes for a change on any part. The card's own status cannot say it: it is one word for all versions. */
     function svTrialV2ChangeOpen(post, comp) {
         const shape = post && post.id && _trvCard(_trvSlug(post.client || ''), post.id);
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.winner_letter || !Array.isArray(shape.versions)) return false;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.winner_letter || shape.trial_closed || !Array.isArray(shape.versions)) return false;
         return shape.versions.some(v => _trvChanged(v) && !v.client_pass_at
             && (comp === 'video' || (v.parts && v.parts[_TRV_V2_PART[comp]] === 'Tweaks Needed')));
     }
