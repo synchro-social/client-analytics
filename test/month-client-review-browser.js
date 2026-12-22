@@ -136,12 +136,72 @@ async function notTheirs(browser, origin) {
   await t.ctx.close();
 }
 
+// Found by the second review (22 Dec 2026): a picture the client may not see yet, and a refusal of a post they have left.
+async function onlyWhatIsTheirs(browser, origin) {
+  const own = [card('w_mix', 1, 'Thumbnail not ready', ['Client Approval', 'In Progress', 'Client Approval']), card('w_cap', 2, 'Only the caption', ['Approved', 'Approved', 'Client Approval']), card('w_end', 3, 'The last one', ['Client Approval', 'Client Approval', 'Client Approval'])];
+  const t = await visit(browser, origin, 'month', { state: { cards: own, upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
+  // The picture the player starts from (it steps aside once the video plays), or the one shown instead of a player.
+  const picture = () => t.page.evaluate(() => [...document.getElementById('svReviewStage').querySelectorAll('.fv-poster'), ...document.getElementById('svReviewStage').shadowRoot.querySelectorAll('.fv-poster, #poster')].some(i => /poster-p/.test(i.src) && (i.id !== 'poster' || i.getClientRects().length)));
+  let s = await press(t, 'w_end');
+  await sleep(300);
+  let seen = await picture();
+  expect(!s.late && seen, 'a thumbnail that is theirs to see is the video\'s still picture');
+  await t.page.keyboard.press('Escape'); await until(t, x => !x.open);
+  s = await press(t, 'w_mix');
+  await sleep(300);
+  seen = await picture();
+  expect(!s.late && s.step === 'video' && /Approve/.test(s.buttons) && !seen, 'a thumbnail still being made is not shown as the video\'s still picture, and the video can be approved (' + seen + ')');
+  await t.page.keyboard.press('Escape'); await until(t, x => !x.open);
+
+  s = await press(t, 'w_cap');
+  Object.assign(t.state, { writeDelay: 1200, writeRefuse: 1 });
+  await t.page.locator(RS + '[data-ok="caption"]').click();
+  await t.page.locator(RS + '#oneBar [data-step="1"]').click();
+  s = await until(t, x => x.id === 'w_end');
+  await t.page.waitForSelector('#confirmOverlay.active', { timeout: 6000 }).catch(() => {});
+  const told = await t.page.locator('#confirmOverlay.active').innerText().catch(() => '');
+  expect(!s.late && /for "Only the caption" was not saved/.test(told), 'an approval refused after the next post was opened is told, with the name of its post (' + told.replace(/\s+/g, ' ').slice(0, 120) + ')');
+  await t.page.locator('#confirmYes').click();
+  s = await now(t);
+  expect(s.open && s.id === 'w_end' && saved(t, 'w_cap').caption_status === 'Client Approval', 'and the post on screen stays open');
+  await t.ctx.close();
+}
+
+// A trial card whose status says Tweaks Needed because of version B, while version A waits for the client.
+async function trialWaits(browser, origin) {
+  const version = (letter, own) => Object.assign({ letter, frame_url: 'https://f.io/fixture-' + letter, revision: 0 }, own
+    ? { status: 'waiting', ready: true, waits: { smm: false, kasper: false, client: true }, parts: { video: 'Client Approval' } }
+    : { status: 'changes', ready: false, waits: { smm: false, kasper: false, client: false }, parts: { video: 'Tweaks Needed' } });
+  const trials = { w_trial: { enabled: true, rules: 'v2', winner_letter: null, trial_only: false, versions: [version('A', true), version('B', false)] } };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const t = await visit(browser, origin, 'month', { state: { cards: [card('w_trial', 1, 'One version waits', ['Tweaks Needed', 'Approved', 'Approved'])], upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 },
+    trials: true, flagValues: { trial_reels_pages: { all: true }, trial_versions_v2: { all: true } } });
+  await t.ctx.route('**/functions/v1/trial-reels*', route => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const answer = body.action === 'list' ? { cards: trials } : body.action === 'list_many' ? { clients: Object.fromEntries((body.clients || []).map(c => [c, { cards: trials }])) } : trials[body.post_id] || { enabled: false, versions: [] };
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(Object.assign({ ok: true }, answer)) });
+  });
+  await t.page.reload();
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length > 0);
+  await t.page.evaluate(() => onCalViewChange('month'));
+  const s = await press(t, 'w_trial');
+  await sleep(800);
+  const lock = await inStage(t, r => { const l = r.getElementById('oneLock'), b = l.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+  const buttons = (await now(t)).buttons;
+  expect(!s.late && /Approve/.test(buttons) && !lock, 'a trial card with a version that waits shows that version, never "in production" beside an Approve button (' + buttons.replace(/\s+/g, ' ') + ', ' + lock + ')');
+  await t.ctx.close();
+}
+
 // Collaborative mode off: Month shows finished posts only. They open the same window, to watch, read and comment.
 async function finishedOnly(browser, origin) {
   const t = await visit(browser, origin, 'month', { collab: false });
   expect(await t.page.locator('#calBody [data-preview-post]').count() === 2, 'Collaborative mode off: only the finished posts are in the month');
   let s = await press(t, 'w_out');
   expect(!s.late && s.buttons.trim() === 'Posted', 'a posted one opens in the same window, says so and cannot be taken back (' + s.buttons.trim() + ')');
+  const outside = new Set();
+  for (let i = 0; i < 40; i++) { await t.page.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); outside.add(await t.page.evaluate(() => { const a = document.activeElement; return !a || a === document.body || a.closest('#svReviewStage') ? '' : a.id || a.className || a.tagName; })); }
+  outside.delete('');
+  expect(!outside.size, 'the Tab key never reaches the page behind the window (' + [...outside].join(', ') + ')');
   await t.page.keyboard.press('Escape'); await until(t, x => !x.open);
   s = await press(t, 'w_done');
   expect(!s.late && /^Scheduled/.test(s.buttons) && !/Approve/.test(s.buttons), 'a scheduled one says Scheduled, with nothing left to approve (' + s.buttons.replace(/\s+/g, ' ') + ')');
@@ -179,6 +239,7 @@ async function onPhone(browser, origin) {
   try {
     await Promise.all([review(browser, origin, 'month'), review(browser, origin, 'week')]);
     await Promise.all([notTheirs(browser, origin), finishedOnly(browser, origin), onPhone(browser, origin)]);
+    await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
   } finally {
     await browser.close();
     server.close();

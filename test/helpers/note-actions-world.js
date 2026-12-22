@@ -49,7 +49,7 @@ function makeWorld({ surface = 'calendar', link = 'ready', notes = [{ id: 'n1' }
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     calState: surface === 'calendar' ? board : { posts: [] }, sxrState: surface === 'sxr' ? board : { posts: [] },
     _isClientLink: false, _calOpenCommentsPid: null, _sxrOpenCommentsPid: null, _calPendingEdits: {}, _sxrPendingEdits: {},
-    svRsCalOn: () => false, svRsCalSync() {}, svTrialChangeWithdraw() {}, _prodRender() {},
+    svRsStageOn: () => false, svRsCalSync() {}, svTrialChangeWithdraw() {}, _prodRender() {},
     _writeUiPrincipalKey: () => s.owner, _writeUiLegacyResumeOwner: () => (s.owner ? { principal: s.owner } : null), _writeUiTeam: () => 'video', _writeUiNativeId: q => q.video_deliverable_id,
     _writeUiIntentId: (a, b, parts) => [a, b].concat(parts).join(':'),
     _writeUiGatewayError: (status, code) => Object.assign(new Error(code), { status, code }),

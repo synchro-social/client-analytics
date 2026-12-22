@@ -4412,7 +4412,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     _writeUiRecordFailure('calendar', 'comment', e, { note_outbox: 1 });
                     throw e;
                 }
-                _writeUiReportFailure('calendar', 'comment', e);
+                _writeUiReportFailure('calendar', 'comment', e, { card: String(pid || '') });
                 return false;
             }
         }

@@ -5,7 +5,7 @@ import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { svRsStageOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { svRsOneOn, svRsStageOn, svRsClientPolishOn } from './188-review-stage-switch.js';
 import { _calMintCommentId, _calReviewRequestTweak } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Client review send queue: a client's Approve or Request changes is
@@ -231,10 +231,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page's polish says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (typeof svRsStageOn === 'function' && svRsStageOn() && svRsClientPolishOn(calState.client)) _crqQuiet();
+        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && svRsClientPolishOn(calState.client)) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
-            _crqTell('Your ' + _crqWhat(entry) + ' was not saved', words.whole ? words.text
+            // The window from Month shows another post by now: the message says which one it is about.
+            const other = typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid) && (calState.posts || []).find(p => p.id === pid);
+            _crqTell('Your ' + _crqWhat(entry) + (other && other.name ? ' for "' + other.name + '"' : '') + ' was not saved', words.whole ? words.text
                 : 'SyncView refused it, so nothing was saved: ' + words.text
                 + ' Please try again, or tell your team if it keeps happening.');
         }

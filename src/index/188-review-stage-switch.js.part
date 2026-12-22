@@ -336,7 +336,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         return !!id && ['month', 'week', 'trials'].includes(calState.view) && !_calClientOwnNew.has(id) && svRsClientFull();
     }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
-    function svRsStageOn() { return svRsCalOn() || svRsOneOn(); }
+    // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
+    function svRsStageOn(pid) { return svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
     // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
     // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
     // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
