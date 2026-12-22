@@ -76,7 +76,7 @@ function answerDeps(supabase: Db) {
   return {
     now: () => Date.now(),
     asks: async () => (read(await supabase.from("robot_state").select("key,value").eq("robot", "edit-bot-ask")
-      .gt("value->>asked_at", new Date(Date.now() - 14 * 86400000).toISOString()).limit(30)) || []) as JsonMap[],
+      .gt("value->>asked_at", new Date(Date.now() - 14 * 86400000).toISOString()).order("value->>asked_at", { ascending: false }).limit(500)) || []) as JsonMap[],
     item: async (id: string) => read(await supabase.from("deliverables").select("id,kind,assignee_id,card_id,status,status_at,file_url").eq("id", id).maybeSingle()),
     lock: async (id: string) => (read(await supabase.from("robot_state").select("value").eq("robot", "edit-bot").eq("key", id).maybeSingle()) as JsonMap | null)?.value || null,
     notes: async (id: string, since: string) => read(await supabase.from("production_comments").select("created_at").eq("deliverable_id", id).eq("component", "video")

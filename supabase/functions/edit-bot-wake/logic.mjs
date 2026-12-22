@@ -65,8 +65,12 @@ export async function answerSweep(deps) {
       if (lockLive(await deps.lock(key), deps.now())) continue;                                        // a run is on it already
       out.looked++;
       const notes = await deps.notes(key, value.asked_at);
-      const link = notes.length ? "" : await deps.link(d);
-      const answer = newestAnswer(link ? await deps.comments(link) : [], notes, value.asked_at);
+      // A tweak note not acted on yet is enough by itself; otherwise Frame.io may hold a newer answer.
+      let answer = newestAnswer([], notes, value.asked_at);
+      if (!answer || (value.woken_for && answer <= value.woken_for)) {
+        const link = await deps.link(d);
+        answer = newestAnswer(link ? await deps.comments(link) : [], notes, value.asked_at);
+      }
       if (!answer || (value.woken_for && answer <= value.woken_for)) continue;
       const marked = { ...value, woken_for: answer };
       if (!(await deps.mark(key, marked, value))) continue;

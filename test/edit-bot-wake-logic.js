@@ -32,6 +32,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   w.comments.push({ text: 'And trim the end', created_at: at(1), done: false }); await w.run(); ok(w.wakes === 2, 'a later answer wakes it again');
   await wakes(1, 'a reply under the question counts', [{ ...q, replies: [{ text: 'Lower the music', created_at: at(5) }] }]);
   await wakes(1, 'a SyncView tweak note counts, even with Frame down', 'down', { notes: [{ created_at: at(5) }] });
+  w = await wakes(1, 'one wake for a tweak note', [q], { notes: [{ created_at: at(9) }] });
+  w.comments.push({ text: 'And trim the end', created_at: at(1), done: false }); await w.run(); ok(w.wakes === 2, 'a later Frame.io answer after that note still wakes it');
   const answered = [q, { text: 'Lower the music', created_at: at(5), done: false }];
   await wakes(0, 'a run already on the card: no wake', answered, { lock: { run_id: 'r', beat_at: at(3) } });
   await wakes(0, 'the card moved since the question: no wake', answered, { d: { id: 'd1', kind: 'video', assignee_id: L.EDITOR_BOT_ID, status: 'tweak', status_at: at(20) } });
