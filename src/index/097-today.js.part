@@ -357,8 +357,10 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const [clients, open, done, review] = await Promise.all([clientsP,
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(['todo', 'in_progress', 'tweak'])),
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
-            // A trial card past the editor can hold a version that was sent back (_tdyTrialAsks).
-            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&origin=eq.calendar&status=' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled'])).catch(() => [])
+            // A trial card past the editor can hold a version that was sent back (_tdyTrialAsks). Approved and Scheduled
+            // work piles up over the months: only what got there in the last 60 days is asked for.
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&origin=eq.calendar&or=(status.' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])
+                + ',and(status.' + _tdyIn(['approved', 'scheduled']) + ',status_at.gte.' + new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) + '))').catch(() => [])
         ]);
         const names = {};
         clients.forEach(c => { names[c.slug] = c.display_name || c.slug; });
@@ -369,7 +371,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const urgent = new Set();
         // The test client's v2 trial cards pass (plan step 1b, the test-client bypass): their asks are listed on Today too.
         const asks = new Map(trial.filter(child).map(r => [r.id, r]));
-        const list = open.filter(r => real(r) && (r.status === 'tweak' || _tdyFresh(r)) && !asks.has(r.id)).concat([...asks.values()].filter(r => r.trialAsk.length));
+        const list = open.filter(r => real(r) && (r.status === 'tweak' || _tdyFresh(r)) && !asks.has(r.id)).concat([...asks.values()]);
         const listed = new Set(list.map(r => r.id)), ids = [...listed];
         const pages = [];
         for (let i = 0; i < ids.length; i += 100) pages.push(_tdyRest('deliverables', 'select=id,priority&id=' + _tdyIn(ids.slice(i, i + 100))));
@@ -380,9 +382,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
        Every version has its own statuses, so one can wait for a new cut while the sub-issue itself stands at a review
        step, or at Approved or Scheduled when it was sent back later. Such a sub-issue is work: it is listed with the
        tweaks, and every row of a trial says which versions ("changes asked on Version B"). A version the trial bot made
-       is the bot's to fix: a sub-issue that waits only on the bot comes back with no version named, and the list leaves
-       it out. One list_many read for the clients trial reels is on for; a failed read changes nothing, Today never
-       breaks over it. */
+       is the bot's to fix: it is not named, and never brings a sub-issue here. It never takes one away either: a
+       sub-issue that stands at To Do, In Progress or Tweaks Needed itself is listed as any other. One list_many read for
+       the clients trial reels is on for; a failed read changes nothing, Today never breaks over it. */
     async function _tdyTrialAsks(rows, test) {
         const cal = (rows || []).filter(r => ['video', 'graphics'].includes(r.team) && r.origin === 'calendar' && r.card_id);
         if (!cal.length) return [];
@@ -395,14 +397,11 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             // A test client's card is listed only when it is a v2 trial card (the bypass above).
             if (!card || !card.enabled || (test && test.has(r.client_slug) && !v2)) return null;
             const part = r.team === 'video' ? 'video' : 'thumbnail', opened = ['todo', 'in_progress', 'tweak'].includes(r.status);
-            const live = (card.versions || []).filter(v => !['winner', 'lost', 'dropped', 'no clear winner'].includes(v.status));
-            const asked = !v2 ? live.filter(v => part === 'video' && v.status === 'change asked')
-                : live.filter(v => !_trlInherits(card, v, part) && _trlPartWord(v, part) === 'Tweaks Needed');
-            const own = asked.filter(v => !_trlBotFixes(v, part)).map(v => v.letter);
-            // Only the bot has work left here: not when another version of an open sub-issue is still being made.
-            if (!own.length && !(asked.length && opened && !live.some(v => _trlPartWord(v, part) === 'In Progress'))) return null;
+            const asked = (card.versions || []).filter(v => !['winner', 'lost', 'dropped', 'no clear winner'].includes(v.status) && !_trlBotFixes(v, part)
+                && (v2 ? !_trlInherits(card, v, part) && _trlPartWord(v, part) === 'Tweaks Needed' : part === 'video' && v.status === 'change asked')).map(v => v.letter);
+            if (!asked.length) return null;
             // A sub-issue its editor moved to To Do or In Progress keeps that place; the row names the version all the same.
-            return Object.assign({}, r, opened ? {} : { status: 'tweak' }, { trialAsk: own, trialWord: v2 ? 'Version' : 'Video' });
+            return Object.assign({}, r, opened ? {} : { status: 'tweak' }, { trialAsk: asked, trialWord: v2 ? 'Version' : 'Video' });
         }).filter(Boolean);
     }
     // "changes asked", and on a trial which versions.

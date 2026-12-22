@@ -34,6 +34,9 @@ async function ownLists(browser, server) {
     item('smm-one', 'p_smm1', 'video', 'smm_approval'), item('smm-all', 'p_smm3', 'video', 'smm_approval'), item('smm-single', 'p_smms', 'video', 'smm_approval'),
     item('smm-closed', 'p_closed', 'video', 'smm_approval'),
     item('bot-says', 'p_botsays', 'video', 'tweak'), item('bot-done', 'p_botdone', 'video', 'tweak'), item('bot-thumb', 'p_botsays', 'graphics', 'approved'),
+    item('bot-review', 'p_botreview', 'video', 'smm_approval'),
+    // Sent back in the same way, on work that was approved 50 and 90 days ago.
+    item('days50', 'p_d50', 'video', 'approved', { status_at: new Date(Date.now() - 50 * 864e5).toISOString() }), item('days90', 'p_d90', 'video', 'approved', { status_at: new Date(Date.now() - 90 * 864e5).toISOString() }),
   ];
   // A version as list_many gives it: its video and thumbnail words, its own thumbnail (none: Version A's), and who made it.
   const v = (letter, video, thumbnail, extra) => Object.assign({ letter, status: 'waiting', waits: { smm: video === 'For SMM Approval', kasper: false, client: false },
@@ -42,6 +45,7 @@ async function ownLists(browser, server) {
   const card = (versions, extra) => Object.assign({ enabled: true, rules: 'v2', winner_letter: null, versions }, extra);
   const cards = {
     p_sent: card([v('A', OK), v('B', FIX), v('C', OK, FIX)]), p_two: card([v('A', FIX), v('B', OK), v('C', FIX), v('D', FIX)]), p_open: card([v('A', OK), v('B', FIX)]),
+    p_d50: card([v('A', OK), v('B', FIX)]), p_d90: card([v('A', OK), v('B', FIX)]), p_botreview: card([v('A', SMM), v('B', FIX, OK, bot)]),
     p_bot: card([v('A', OK), v('B', FIX, OK, bot)]), p_botfirst: card([v('A', 'In Progress'), v('B', FIX, OK, bot)]), p_mixed: card([v('A', FIX), v('B', FIX, OK, bot)]),
     p_borrowed: card([v('A', OK, OK), v('B', OK, FIX, { thumbnail_url: '' })]),
     p_over: card([v('A', OK, OK, { status: 'winner' }), v('B', FIX, OK, { status: 'lost' })], { winner_letter: 'A' }),
@@ -51,10 +55,15 @@ async function ownLists(browser, server) {
     p_botsays: card([v('A', OK), v('B', FIX, FIX, Object.assign({ bot_fixing: true }, bot))]), p_botdone: card([v('A', OK), v('B', FIX, OK, Object.assign({ bot_fixing: false }, bot))]),
   };
   const inList = raw => String(raw || '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',').filter(Boolean);
+  // PostgREST's or=(status.in.(a,b),and(status.in.(c),status_at.gte.2026-01-01)), the parts the page uses.
+  const parts = t => { let deep = 0; const out = ['']; for (const c of t) { deep += (c === '(') - (c === ')'); if (c === ',' && !deep) out.push(''); else out[out.length - 1] += c; } return out; };
+  const holds = (r, t) => (/^and\(/.test(t) ? parts(t.slice(4, -1)).every(x => holds(r, x)) : /^status\.in\./.test(t) ? inList(t.slice(7)).includes(r.status)
+    : /^status_at\.gte\./.test(t) ? r.status_at >= t.slice(14) : ok(false, 'the page asks something this test does not know: ' + t));
   const answer = u => {
     if (u.searchParams.get('raw_issue_parent_id')) return [];
+    const or = u.searchParams.get('or');
     return items.filter(r => ['assignee_id', 'team', 'origin', 'client_slug'].every(k => { const q = u.searchParams.get(k); return !q || q.replace(/^eq\./, '') === r[k]; })
-      && ['status', 'card_id'].every(k => { const q = u.searchParams.get(k); return !q || inList(q).includes(r[k]); }));
+      && ['status', 'card_id'].every(k => { const q = u.searchParams.get(k); return !q || inList(q).includes(r[k]); }) && (!or || parts(or.slice(1, -1)).some(t => holds(r, t))));
   };
   const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
   const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
@@ -89,7 +98,9 @@ async function ownLists(browser, server) {
   ok(editor.rows['sent-back'] === 'changes asked on Version B' && editor.status['sent-back'] === 'tweak', `editor's own list: a version sent back after its sub-issue was Scheduled is work, by its letter (${said})`);
   ok(editor.rows.two === 'changes asked on Versions A, C and D', `editor's own list: several versions are named together ("${editor.rows.two}")`);
   ok(editor.rows.open === 'changes asked on Version B' && editor.status.open === 'in_progress', `editor's own list: a sub-issue already moved to In Progress keeps its place and names the version (${editor.status.open})`);
-  ok(!('bot' in editor.rows) && !('bot-says' in editor.rows), 'editor\'s own list: a change only the trial bot has to make is not the editor\'s');
+  ok(!('bot-review' in editor.rows) && editor.rows.bot === 'changes asked' && editor.rows['bot-says'] === 'changes asked',
+    `editor's own list: a change only the trial bot has to make brings no row, and takes away none that stands at Tweaks Needed itself ("${editor.rows.bot}", "${editor.rows['bot-says']}")`);
+  ok(editor.rows.days50 === 'changes asked on Version B' && !('days90' in editor.rows), `editor's own list: work approved in the last 60 days is asked for, older work is not ("${editor.rows.days50}")`);
   ok(editor.rows['bot-done'] === 'changes asked on Version B' && designer.rows['bot-thumb'] === 'changes asked on Version B',
     `a version the bot made comes to a person when the bot does not have the fix, and its thumbnail always does ("${editor.rows['bot-done']}", "${designer.rows['bot-thumb']}")`);
   ok(editor.rows['bot-and-first'] === '' && editor.rows.mixed === 'changes asked on Version A', `editor's own list: with the bot on one version, the editor's own version still counts ("${editor.rows['bot-and-first']}", "${editor.rows.mixed}")`);

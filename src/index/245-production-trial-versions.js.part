@@ -82,6 +82,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             // A check that is still running keeps the last verdict on the same link.
             if (s && !(s.state === 'checking' && had && had.url === url)) c.links[v.letter] = Object.assign({ url }, s);
         }
+        _trlProdOpen(c);
     }
     function _trlProdSignedIn() {
         /* No verified staff key (signed out, or the key not yet checked): no trial-reels read, which only answers a staff
@@ -266,6 +267,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const { letter, part } = _trlProdSlot(slot), v = _trlProdFind(shape, letter);
         return v && v.revs ? v.revs[part] : undefined;
     }
+    function _trlProdLink(shape, slot) {
+        const { letter, field } = _trlProdSlot(slot);
+        return String((_trlProdFind(shape, letter) || {})[field] || '').trim();
+    }
     // Lay a change over an answer: a version's field, and the word its part will have ('?' until the function says).
     function _trlProdLay(shape, slot, word, fields) {
         const { letter, part } = _trlProdSlot(slot), at = _trlProdFind(shape, letter);
@@ -313,11 +318,13 @@ import { _prodRender } from './260-production-refresh-boot.js';
             } catch (err) { no = err; }
             // Somebody else was first: no refusal when they did the very same.
             const second = ['conflict', 'version_not_change_asked'].includes(no.code);
-            if (!no.transient && !i && !second) throw no;
+            // Not a refusal either: an answer cut off on the way, and a failure of the function after its save.
+            const lost = no.transient || no.lost || no.status >= 500 || no.status === 200;
+            if (!lost && !i && !second) throw no;
             // No answer, or the repeat was refused: the card itself says whether the change is in.
             const now = await _trlProdCall({ action: 'read', client: c.slug, post_id: c.pid }).catch(() => null);
             if (now && landed(now)) { op.second = second && !i; return now; }
-            if (!no.transient) throw no;
+            if (!lost) throw no;
             if (i === TRL_PROD_RETRY_MS.length) throw Object.assign(new Error('no_answer'), { code: now ? 'not_saved' : 'no_answer' });
             op.late = true;
             _prodRender();
@@ -330,10 +337,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
     }
     const _trlProdErr = err => (err && err.code === 'no_answer'
         ? 'SyncView did not answer, so this may not be saved. Check your connection and look at the row again.' : svTrialErrorText(err));
-    // The first change is on its way for sure (it is sent to outlive the page); one that waits its turn, or is sent
-    // again, would be lost: leaving the page asks first, as on the Calendar (Trialeyes E7, 2026-10-29).
+    // A change that is not confirmed yet: leaving the page asks first, as on the Calendar (Trialeyes E7, 2026-10-29).
+    // A closed tab can take the request with it, and nobody would see a refusal. A hidden tab waits with its update (350).
+    window.svTrialProdBusy = () => Object.values(_trlProdCards).some(c => c.ops.length);
     window.addEventListener('beforeunload', e => {
-        if (!Object.values(_trlProdCards).some(c => c.ops.some((op, i) => i || op.late))) return;
+        if (!window.svTrialProdBusy()) return;
         e.preventDefault();
         e.returnValue = '';
     });
@@ -354,6 +362,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
             c.open = {};
             try { c.open = JSON.parse(sessionStorage.getItem(_trlProdOpenKey(c)) || '{}'); } catch (e) {}
         }
+        // Saved after all while the page was gone: it is not being typed any more, and must not come back over a newer link.
+        for (const [slot, ed] of Object.entries(c.open)) {
+            if (c.shape && ed.back && !ed.sending && ed.draft.trim() === _trlProdLink(c.shape, slot)) { delete c.open[slot]; _trlProdKeep(c); }
+        }
         return c.open;
     }
     function _trlProdKeep(c) {
@@ -363,8 +375,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             else sessionStorage.removeItem(_trlProdOpenKey(c));
         } catch (e) {}
     }
-    // Is this row's link open for typing? Not while it is being saved, nor after a refresh when it was saved meanwhile.
-    const _trlProdTyping = (ed, link) => !!ed && !ed.sending && !(ed.back && ed.draft.trim() === link);
+    // Is this row's link open for typing? Not while it is being saved.
+    const _trlProdTyping = ed => !!ed && !ed.sending;
 
     /* The rows for the Deliverable file slot, or null for today's single row. `h` is what the panel already has:
        { mainUrl, readOnly, gateAttrs, stateLabel, linkLabel, graphics }. On a v2 card it answers a block of its own
@@ -401,9 +413,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const over = slot => v2 && TRL_PROD_DONE.includes(_trlProdFind(shape, slot.slice(-1)).status);
         const editHtml = slot => (readOnly || over(slot) ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(slot) + '"'
             + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')"' + h.gateAttrs + '>Edit</button>');
-        const editorHtml = (slot, own, name) => {
+        const editorHtml = (slot, name) => {
             const ed = open[slot];
-            if (readOnly || !_trlProdTyping(ed, own) || (!ed.typed && over(slot))) return '';
+            if (readOnly || !_trlProdTyping(ed) || (!ed.typed && over(slot))) return '';
             const args = _jsAttrArg(id) + ',' + _jsAttrArg(slot), what = (h.graphics ? 'the thumbnail link of ' : 'the Frame.io link of ') + name;
             return '<form class="prod-assets-editor" data-trl-editor="' + _calEscAttr(slot) + '" onsubmit="return svTrialProdSave(event,' + args + ')">'
                 + '<input class="prod-assets-input" data-trl-input="' + _calEscAttr(id) + '" data-prod-trl-input="' + _calEscAttr(slot) + '" type="url" maxlength="2048" autocomplete="off" spellcheck="false"'
@@ -424,6 +436,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const stateHtml = (v, state) => '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">'
             + _calEsc(state === 'expired' && Number((c.links[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>';
         const waitHtml = '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>';
+        // A change of this row that is being sent again.
+        const lateHtml = (slot, cls) => (c.ops.some(op => op.late && op.slot === slot) ? '<span class="' + cls + '" role="status">Not saved yet, trying again</span>' : '');
 
         if (v2) {
             /* Sidney, 18 Nov ("make the trial minimal and clear, and separate it from Assets"): Assets is the normal assets
@@ -432,8 +446,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                is wrong with it. The version on the card is edited with the file's own Edit (it asks first when that video
                is approved). Step 5b: a row where a fix was asked has the one way to say it is done. */
             const actHtml = (v, slot) => {
-                const none = '<span class="trl-prod-fix" aria-hidden="true"></span>';
-                if (c.ops.some(op => op.late && op.slot === slot)) return '<span class="trl-prod-fix trl-prod-note" role="status">Not saved yet, trying again</span>';
+                const none = '<span class="trl-prod-fix" aria-hidden="true"></span>', late = lateHtml(slot, 'trl-prod-fix trl-prod-note');
+                if (late) return late;
                 const due = _trlProdDue(issue, shape, v, part);
                 // Who made the version makes its new cut (Sidney, 21 Dec 2026): the editor is not asked for the bot's.
                 if (due === 'fix' && _trlBotFixes(v, part)) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
@@ -450,7 +464,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + '<span class="prod-asset-value">' + linkHtml(url, _trlInherits(shape, v, part) && v.status !== 'dropped' ? 'Same as Version A' : 'Not provided')
                         + (state && !['available', 'checking'].includes(state) ? stateHtml(v, state) : '') + '</span>'
                     + (word === '?' ? waitHtml : '<span class="trl-prod-pw" data-l="' + _calEscAttr(word) + '">' + _calEsc(word) + '</span>')
-                    + actHtml(v, slot) + ((onCard ? mainEdit : editHtml(slot)) || '<span></span>') + '</div>' + (onCard ? '' : editorHtml(slot, own, name));
+                    + actHtml(v, slot) + ((onCard ? mainEdit : editHtml(slot)) || '<span></span>') + '</div>' + (onCard ? '' : editorHtml(slot, name));
             };
             const lockNote = locked ? '<div class="prod-asset-row trl-prod-v trl-prod-lock" role="status"><span class="prod-asset-label">Trial</span><span class="prod-asset-value"><span>'
                 + _calEsc('Version ' + (shape.swap.target || '') + (shape.swap.direction === 'clear' ? ' is being put back on the card' : ' is being made the card') + ': editing is paused.') + '</span></span><span></span><span></span></div>' : '';
@@ -467,8 +481,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const rowHtml = v => {
             const url = String(v.frame_url || '').trim(), state = url ? stateOf(v) : 'missing', name = 'Video ' + v.letter;
             return '<div class="prod-asset-row trl-prod-v" data-trl-slot="' + _calEscAttr(v.letter) + '"><span class="prod-asset-label">Deliverable file · ' + name + '</span>'
-                + '<span class="prod-asset-value">' + linkHtml(url, 'Not provided') + labelHtml(v) + '</span>'
-                + (state === 'checking' ? waitHtml : stateHtml(v, state)) + editHtml(v.letter) + '</div>' + editorHtml(v.letter, url, name);
+                + '<span class="prod-asset-value">' + linkHtml(url, 'Not provided') + (lateHtml(v.letter, 'trl-oncard') || labelHtml(v)) + '</span>'
+                + (state === 'checking' ? waitHtml : stateHtml(v, state)) + editHtml(v.letter) + '</div>' + editorHtml(v.letter, name);
         };
         const at = vs.indexOf(main);
         return {
@@ -493,11 +507,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
     function svTrialProdEdit(id, slot) {
         const issue = _prodIssue(id);
         if (!_trlProdMay(issue)) return false;
-        const c = _trlProdOf(issue), open = _trlProdOpen(c), shape = _trlProdShape(c), { letter, field } = _trlProdSlot(slot);
-        const link = String((_trlProdFind(shape, letter) || {})[field] || '').trim();
+        const c = _trlProdOf(issue), open = _trlProdOpen(c), shape = _trlProdShape(c);
         // Another row stays open only when something was typed in it.
         for (const k of Object.keys(open)) if (k !== slot && !open[k].typed && !open[k].sending) delete open[k];
-        if (!_trlProdTyping(open[slot], link)) open[slot] = { draft: link, rev: _trlProdRev(shape, slot), error: '', typed: false };
+        if (!_trlProdTyping(open[slot])) open[slot] = { draft: _trlProdLink(shape, slot), rev: _trlProdRev(shape, slot), error: '', typed: false };
         _prodRender();
         _trlProdFocus(id, slot);
         return false;
@@ -520,7 +533,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const c = _trlProdOf(_prodIssue(id)), ed = c && _trlProdOpen(c)[slot], shape = _trlProdShape(c);
         const { letter, part, field } = _trlProdSlot(slot), v = _trlProdFind(shape, letter), thumb = part === 'thumbnail';
         if (!ed || ed.sending || !v) return false;
-        const link = ed.draft.trim(), was = String(v[field] || '').trim();
+        const link = ed.draft.trim(), was = _trlProdLink(shape, slot);
         const no = text => { ed.error = text; _prodRender(); _trlProdFocus(id, slot); return false; };
         // Step 5b (H7): the same link again is not a new cut; the row's own action says it is ready, and nothing is written.
         if (link === was) {
@@ -539,7 +552,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         _trlProdOp(c, slot, s => _trlProdLay(s, slot, word, { [field]: link || null }),
             () => Object.assign(thumb ? { action: 'version_fields_set', thumbnail_url: link } : { action: 'version_link_set', link },
                 v.revs ? { expected_revision: { part, rev: ed.rev == null ? _trlProdRev(c.shape, slot) : ed.rev } } : {}),
-            s => String((_trlProdFind(s, letter) || {})[field] || '').trim() === link)
+            s => _trlProdLink(s, slot) === link)
             .then(() => { if (c.open[slot] === ed) delete c.open[slot]; }, err => {
                 // Two people on one link: the row shows the other person's now, and a second Save is meant.
                 const moved = err && err.code === 'conflict';

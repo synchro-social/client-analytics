@@ -285,7 +285,8 @@
     }
     function wouldLoseWork(){
         /* A save still on its way is work too: a reload aborts it (27 Nov: hidden tabs reloaded on a publish mid save). */
-        try { if ((window.svCalSaveBusy && window.svCalSaveBusy()) || (window.svReviewSaveBusy && window.svReviewSaveBusy()) || (window.svKasperSaveBusy && window.svKasperSaveBusy())) return true; } catch (e) {}
+        try { if ((window.svCalSaveBusy && window.svCalSaveBusy()) || (window.svReviewSaveBusy && window.svReviewSaveBusy()) || (window.svKasperSaveBusy && window.svKasperSaveBusy())
+            || (window.svTrialProdBusy && window.svTrialProdBusy())) return true; } catch (e) {}
         var edited = document.querySelectorAll('[data-sv-unsaved-edit]');
         for (var k = 0; k < edited.length; k++) {
             if (signInCardOnly(edited[k])) continue;

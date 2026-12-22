@@ -4,9 +4,11 @@
  * (docs/syncview-design/tests/lost-work-lib.js; fictional data). trial-reels is a small copy that keeps its rows and
  * changes them with the function's own rules (v2.mjs), so a press, a lost answer and a second person behave as live:
  *   1. a change shows at the click and is sent once, whatever the connection does (double click, a request that never
- *      left, an answer that never came back), always under the same request id;
+ *      left, an answer that never came back, was cut off or said the function failed), always under the same request id;
+ *      leaving the page before it is confirmed asks first;
  *   2. a refusal takes it off again and says why; the same press by somebody else is not a refusal;
- *   3. a link that was typed is never lost: another row's Edit, a refresh, a refusal; Escape closes that box only;
+ *   3. a link that was typed is never lost: another row's Edit, a refresh, a refusal; Escape closes that box only; one
+ *      that was saved while the page was gone does not come back over a newer link;
  *   4. the sub-issue's own status: handing it over moves the versions still In Progress at the click, a refused move puts
  *      them back, the menu says what it moves, and a version added later has its own "Ready for review";
  *   5. the trial bot's fix is not asked of the editor; a trial switched on elsewhere shows in the block and in the Status
@@ -93,12 +95,14 @@ const T0 = '2026-12-10T10:00:00.000Z';
       if (b.settle) settle();
       return reply([200, Object.assign({ ok: true }, shape(), b.probe && T.on ? { link_states: Object.fromEntries(T.rows.map((v) => [v.letter, { state: 'available', http_status: 200 }])) } : {})]);
     }
-    // 'dropped': the request never reaches the function; 'lost': it does its work and the answer never comes back.
+    // 'dropped': the request never reaches the function. The others: it does its work, and the answer never comes back
+    // ('lost'), is cut off on the way ('cut'), or says that something failed after the save ('failed').
     const how = T.fail.shift();
     if (how === 'dropped') return route.abort('failed').catch(() => {});
     const answer = write(b);
     if (T.delay) await sleep(T.delay);
-    return how === 'lost' ? route.abort('failed').catch(() => {}) : reply(answer);
+    if (how === 'cut') return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: '{"ok":tr' }).catch(() => {});
+    return how === 'lost' ? route.abort('failed').catch(() => {}) : reply(how === 'failed' ? [500, { ok: false, error: 'write_failed' }] : answer);
   });
   await S.ctx.route('**/functions/v1/production-write{,?*}', async (route) => {
     const r = route.request();
@@ -142,6 +146,13 @@ const T0 = '2026-12-10T10:00:00.000Z';
     await page.locator('#prodLayer [data-prod-pick]', { hasText: name }).first().click();
   };
   const cuts = () => T.calls.filter((c) => c.action === 'version_new_cut');
+  // Close the tab, as a person does: true when the page asks first (and it is told to stay).
+  const leave = async (page) => {
+    let asked = false;
+    page.once('dialog', (d) => { asked = d.type() === 'beforeunload'; d.dismiss().catch(() => {}); });
+    await page.close({ runBeforeUnload: true }); await sleep(300);
+    return asked;
+  };
 
   // ---- 1. One press.
   start({ A: 'Kasper Approval', B: 'Tweaks Needed', C: 'For SMM Approval' }, 'tweak');
@@ -150,11 +161,13 @@ const T0 = '2026-12-10T10:00:00.000Z';
   await page.locator('[data-trl-slot="B"] [data-trl-fix]').dblclick();
   s = await see(page, 'B');
   ok(s.word === 'For SMM Approval' && !s.act && !(await said(page)), `a press shows at the click, before the answer (${s.word}, button "${s.act}")`);
+  r = [await leave(page), await page.evaluate(() => svTrialProdBusy()), !!(await said(page))];
+  ok(r[0] && r[1] && !r[2] && !page.isClosed(), `closing the tab before the answer asks first, and it does not reload itself (${r[0]}, ${r[1]})`);
   await until(async () => /new cut is ready/.test(await said(page)));
   ok(cuts().length === 1 && cuts()[0].letter === 'B' && cuts()[0].part === 'video' && /^[A-Za-z0-9_-]{8,64}$/.test(cuts()[0].request_id || ''), `a double click sends it once, with a request id (${cuts().length}: ${(cuts()[0] || {}).request_id})`);
   ok(word('B') === 'For SMM Approval' && await said(page) === 'Version B\'s new cut is ready: it goes back to the SMM.', `it is saved and said (${await said(page)})`);
 
-  for (const how of ['dropped', 'lost']) {
+  for (const how of ['dropped', 'lost', 'cut', 'failed']) {
     start({ A: 'Kasper Approval', B: 'Tweaks Needed' }, 'tweak');
     await tell(page); await until(async () => (await see(page, 'B')).act);
     T.fail = [how];
@@ -175,8 +188,9 @@ const T0 = '2026-12-10T10:00:00.000Z';
   await tell(page); await until(async () => (await see(page, 'C')).act);
   at('B').status = 'dropped';
   await press(page, 'B');
-  s = await until(async () => { const x = await see(page, 'B'); return x.word !== 'For SMM Approval' && x; });
-  ok(s && s.word === 'Dropped' && !s.act, `refused: the row shows what is true now (${s && s.word})`);
+  await until(async () => (await see(page, 'B')).word === 'Dropped');
+  s = await see(page, 'B');
+  ok(s.word === 'Dropped' && !s.act, `refused: the row shows what is true now (${s.word})`);
   Object.assign(at('C'), { parts: Object.assign({}, at('C').parts, { video: part('Kasper Approval', 4) }) });
   await press(page, 'C');
   await until(async () => /already sent/.test(await said(page)));
@@ -222,7 +236,18 @@ const T0 = '2026-12-10T10:00:00.000Z';
   await page.keyboard.press('Enter');
   s = await see(page, 'B');
   ok(/Another version already has this link/.test(s.error) && !T.calls.length, `another version's link is refused before anything is sent (${s.error})`);
-  await page.close();
+  // A save that landed while the page was being refreshed: the typed link comes back, and goes once the card has it. When
+  // somebody else then saves another one, it stays away, also after one more refresh.
+  await page.locator('[data-trl-editor="B"] input').fill(LINK('kept'));
+  const again = async (wait) => { await S.openProduction(page); await page.evaluate(() => _prodOpenDeliverable('del_vid_1')); await page.waitForSelector(wait, { timeout: 15000 }).catch(() => {}); };
+  const saves = async (link, rev) => { Object.assign(at('B'), { frame_url: link, parts: Object.assign({}, at('B').parts, { video: part('For SMM Approval', rev) }) }); await tell(page); await until(async () => (await see(page, 'B')).href === link); };
+  await again('[data-trl-editor="B"]');
+  r = [(await see(page, 'B')).typed];
+  await saves(LINK('kept'), 11); r.push((await see(page, 'B')).typed);
+  await saves(LINK('newer'), 12); r.push((await see(page, 'B')).typed);
+  await again('[data-trl-block]'); await sleep(500); s = await see(page, 'B'); r.push(s.typed);
+  ok(r[0] === LINK('kept') && r[1] === null && r[2] === null && r[3] === null && s.href === LINK('newer'), `a link saved while the page was gone does not come back over a newer one (${JSON.stringify(r)})`);
+  ok(!(await leave(page)) && page.isClosed(), 'with everything saved, the tab closes without a question');
 
   // ---- 4. The sub-issue's own status.
   start({ A: 'In Progress', B: 'In Progress', C: 'Tweaks Needed', D: 'Tweaks Needed' });
