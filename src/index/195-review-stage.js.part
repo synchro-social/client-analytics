@@ -1328,6 +1328,8 @@ ${RS_CORNERS}
 .btn-scrap+.rv-hc b{color:var(--err-solid-bg)}
 .rv-hc::before{content:"";position:absolute;top:-6px;right:14px;width:10px;height:10px;border:1px solid var(--border);border-right:0;border-bottom:0;background:inherit;transform:rotate(45deg)}
 .rv-ib:hover .rv-hc,.rv-ib:has(:focus-visible) .rv-hc{opacity:1;visibility:visible;transform:none;transition:opacity .13s ease .12s,transform .13s ease .12s,visibility 0s .12s}
+/* one box at a time: the one under the pointer */
+.l2a:has(.rv-ib:hover) .rv-ib:not(:hover) .rv-hc{opacity:0;visibility:hidden}
 @media (prefers-reduced-motion:reduce){.rv-hc{transform:none;transition:none!important}}
 .rv-parts .rv-menu{width:196px}
 .rv-label{display:block;color:var(--text-secondary);font-size:.72rem;padding:6px 10px;font-weight:650}
@@ -4124,7 +4126,14 @@ ${RS_CORNERS}
        note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Available
        on a Calendar post (not a sample or the Alfred board, which does not scrap), in both of his layouts. A trial card
        goes with all its versions, as long as none of them is scheduled, out or picked (189 svTrialScrapOffer). */
-    const RS_SCRAP_ARM_MS = 4000;
+    const RS_SCRAP_ARM_MS = 4000, RS_SCRAP_READ_MS = 350, RS_BURST_MS = 1000;
+    /* Scrap and Close open the next card with the same button right under the pointer. A press that follows within a
+       second is still about the card that left, and so is every press of that burst: it never touches the next client's. */
+    function _rsBurst(S) {
+        if (!(Date.now() < S.burstEnd)) return false;
+        S.burstEnd = Date.now() + RS_BURST_MS;
+        return true;
+    }
     const RS_SCRAP_ICO = _rsSv('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 2);
     function _rsScrapOffered(m) { return R.mode === 'kasper' && !!m && !m.sample && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard) && (!m.trial || svTrialScrapOffer(m.post) === true); }
     const _rsScrapAll = m => { const n = m.trial ? svTrialLiveCount(m.post) : 0; return n > 1 ? 'all ' + n + ' versions' : ''; };
@@ -4438,8 +4447,9 @@ ${RS_CORNERS}
         const fb = root.querySelector('#finishBtn'); if (fb) fb.addEventListener('click', _rsFinish);
         const sb = root.querySelector('#scrapBtn'); if (sb) sb.addEventListener('click', () => {
             const cur = _rsModelById(m.id) || m;
-            if (!_rsScrapOffered(cur) || sb.disabled) return;
+            if (!_rsScrapOffered(cur) || sb.disabled || _rsBurst(R.S)) return;
             if (_rsScrapArmed(cur)) {
+                if (Date.now() - R.S.scrapArm.at < RS_SCRAP_READ_MS) return;   // a double click has not read "Scrap it?"
                 _rsCountPress('scrap');
                 const S = R.S, list = _rsQueue(), at = list.findIndex(x => x.id === cur.id);
                 S.scrapArm = null;
@@ -4450,29 +4460,31 @@ ${RS_CORNERS}
                 if (!_kasperScrapping.has(cur.id)) { _rsRender({ force: true }); return; }
                 const rest = list.filter(x => x.id !== cur.id), next = rest[Math.min(Math.max(at, 0), rest.length - 1)] || null;
                 _rsStashDraft();
+                S.burstEnd = Date.now() + RS_BURST_MS;
                 Object.assign(S, { keepK: null, curId: next ? next.id : null, step: next ? _rsFirstStep(next) : '', note: _rsBlankNote(), editing: '', moved: null });
                 _rsRestoreDraft(next);
                 if (cur.trial) hideToast();   // the Undo of an answer on it
                 _kasperPaintReview();
                 _rsRender({ force: true });
                 // A short line that fades by itself, not a pop-up he has to close: he scraps many clips.
-                _rsFlash(cur.trial ? 'Clip scrapped, with all its versions.' : 'Clip scrapped. Video, thumbnail and caption are N/A.', '');
-                saved.then(ok => { if (!ok && R.S === S) _rsFlash('', ''); });
+                _rsToast(cur.trial ? 'Clip scrapped, with all its versions.' : 'Clip scrapped. Video, thumbnail and caption are N/A.');
+                saved.then(ok => { if (!ok && R.S === S) _rsQ('rsToast')?.classList.remove('on'); });
                 return;
             }
             const S0 = R.S, id = cur.id;
             const refocus = () => { if (!R.root || R.root.activeElement) return; const nb = R.root.querySelector('#scrapBtn'); if (nb) nb.focus({ preventScroll: true }); };
-            const arm = R.S.scrapArm = { id, until: Date.now() + RS_SCRAP_ARM_MS };
+            const arm = R.S.scrapArm = { id, at: Date.now(), until: Date.now() + RS_SCRAP_ARM_MS };
             _rsRender({ force: true });
             refocus();
             setTimeout(() => { if (R.S === S0 && S0.scrapArm === arm) { S0.scrapArm = null; _rsRender({ force: true }); refocus(); } }, RS_SCRAP_ARM_MS);
         });
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
-            if (_rsHeldForFreshList(m)) return;   // closed only on the fresh list: the card may have come back with a new ask
+            if (_rsHeldForFreshList(m) || _rsBurst(R.S)) return;   // closed only on the fresh list: the card may have come back with a new ask
             _rsCountPress('close');
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
+            S.burstEnd = Date.now() + RS_BURST_MS;
             S.keepK = null; S.curId = null; S.note = _rsBlankNote();
             ['urgent', 'waiting', 'tweaks'].forEach(sec => {
                 if (R.kparts && R.kparts[sec]) R.kparts[sec] = R.kparts[sec].filter(it => it.post.id !== m.id);
