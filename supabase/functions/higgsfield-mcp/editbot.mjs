@@ -124,7 +124,13 @@ export async function editBotFinish(deps, a) {
   // status and works out the card's overall status from all its parts, so writing either here could only make it wrong.
   if (d.card_id) await deps.setCard(d.card_id, { asset_url: link });
   await release();
-  return { ok: true, finished: true, status: "smm_approval", frame_url: link };
+  const out = { ok: true, finished: true, status: "smm_approval", frame_url: link };
+  const note = clean(a.note);
+  if (!note) return out;
+  // The video is handed in either way: a note that will not save is reported, never a reason to undo or repeat the hand-in.
+  try { out.note_saved = await deps.cardNote(d.id, `[${BOT_LABEL}] ${note.slice(0, 2000)}`, runId); } catch { out.note_saved = false; }
+  if (!out.note_saved) out.note_problem = "The video was handed in, but the note was not saved on the card. Leave it as a Frame comment instead.";
+  return out;
 }
 
 // A comment this bot wrote itself (frame_comment puts the label in front). Never a note to act on; a person's reply to it is.

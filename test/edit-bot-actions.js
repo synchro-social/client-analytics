@@ -46,6 +46,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   w.items.b.status = 'tweak';
   ok((await claim(w, 'b')).ok, 'a new tweak round after that can be claimed at once');
 
+  // the card note: only after the hand-in, and a note that fails never undoes it
+  w = world(); const said = []; let cn = await claim(w, 'a');
+  w.deps.cardNote = async (...x) => { said.push(x); return true; };
+  let fn = await E.editBotFinish(w.deps, { deliverable_id: 'a', run_id: cn.run_id, frame_url: url, note: 'Music lowered' });
+  ok(fn.finished && fn.note_saved && said.length === 1 && said[0][1] === '[Edit Bot] Music lowered', 'finish leaves the note on the card, with the bot\'s label');
+  w = world(); cn = await claim(w, 'a'); w.deps.cardNote = async () => { throw new Error('down'); };
+  fn = await E.editBotFinish(w.deps, { deliverable_id: 'a', run_id: cn.run_id, frame_url: url, note: 'x' });
+  ok(fn.finished && fn.note_saved === false && w.items.a.status === 'smm_approval', 'a note that fails leaves the hand-in alone and says so');
+
   // two wakes at the same moment
   w = world();
   const two = await Promise.all([claim(w, 'a'), claim(w, 'a')]);

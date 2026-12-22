@@ -3096,6 +3096,15 @@ function editBotDeps() {
   const ROBOT = "edit-bot", ASK = "edit-bot-ask";
   return {
     frameRead: (link: string) => videoCardDeps().frameio(link),
+    // A team-only note on the card, through production-write like review_decide's comment. Never a tweak, so it wakes nobody.
+    cardNote: async (id: string, text: string, runId: string) => {
+      const r = await reviewDecideDeps("").post({
+        operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: new Date().toISOString(),
+        request_id: `mcp-edit-bot-${runId}-note`, expected_status: "smm_approval",
+        comment: { body: text, native_comment_id: `mcp-edit-bot-${runId}`, parent_id: "", audience: "internal", component: "video", is_tweak: false, round: null },
+      });
+      return r.status >= 200 && r.status < 300 && (r.json as JsonMap)?.ok === true && (r.json as JsonMap)?.native_committed === true;
+    },
     asked: async (id: string) => {
       const { data, error } = await db().from("robot_state").select("value").eq("robot", ASK).eq("key", id).maybeSingle();
       if (error) throw fail("read what the bot asked", error);

@@ -481,10 +481,37 @@ async function addToStack(deps, acct, stack, newF, now) {
 
 // ---------- frame_finish ----------
 
+// file_id: a share holding this one file and nothing else, so its link never opens the client's other videos.
+async function shareOneFile(deps, fileId, make) {
+  if (!UUID.test(fileId)) return "Give file_id: the file's id from frame_upload. Nothing was changed.";
+  try {
+    const { acct, project, root } = await findProject(deps);
+    const f = await fileInfo(deps, acct, fileId);
+    const state = fileState(f.status);
+    if (state === "broken") return `Stopped: Frame.io says ${f.name || "that file"} failed. Upload it again. No share was made.`;
+    if (state === "waiting") return `Paused, call again: ${f.name || "that file"} is not processed yet (${f.status}). Try again in a minute. No share was made.`;
+    const stack = f.parent ? await stackInfo(deps, acct, f.parent) : null;
+    await insideClients(deps, acct, root, stack ? stack.parent : f.parent);
+    // The id in the name finds the share again when Frame.io's list leaves out what a share holds.
+    const name = `${f.name} (one file ${fileId.toLowerCase()})`;
+    const held = (s) => [].concat(s.asset_ids || [], (s.assets || []).map((x) => x && x.id)).map((x) => clean(x).toLowerCase()).filter(Boolean);
+    let share = (await listShares(deps, acct, project)).find((s) => nameOf(s) === name && held(s).every((x) => x === fileId.toLowerCase()));
+    if (!share) {
+      if (!make) return "There is no share for this one file yet. Call again with share: true to make one. Nothing was changed.";
+      const r = (await makeShare(deps, acct, project, name, fileId)).json;
+      share = (r && r.data) || {};
+    }
+    const link = clean(share.short_url);
+    if (!SHORT_LINK.test(link)) return "The share exists but Frame.io gave no short link (f.io/...). Use the file's own Frame link instead.";
+    return `Short link (this one file only): ${link}\nNothing was deleted or renamed.`;
+  } catch (e) { const t = failText(e); if (t) return t; throw e; }
+}
+
 export async function frameFinish(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   const no = await gate(deps); if (no) return no;
   const client = clean(a.client), folderId = clean(a.folder_id);
+  if (clean(a.file_id)) return shareOneFile(deps, clean(a.file_id), a.share === true);
   if (!client) return "Give client: the client's name. Nothing was changed.";
   const tl = trialLabel(a.trial_of); if (tl.error) return tl.error + " Nothing was changed.";
   if (!UUID.test(folderId)) return "Give folder_id: the folder's id from frame_plan or frame_upload. Nothing was changed.";

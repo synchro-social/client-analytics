@@ -268,3 +268,7 @@ The video studio sends `look` with `frame_upload` (only the lines a video did di
 Vault by client name: the name was looked up in the filming plan list only, so an active client without a filming plan was refused by name. Now the roster is asked first.
 
 Rule to keep: "newest that exists" is a guess about the date. Work out the date, then say when the folder for it is missing.
+
+## 2026-12-22 · The edit bot had no way to say what it did on the card, or to share one file
+- `edit_bot_finish` takes `note`: a team-only note on the card, saved after the hand-in. A note that fails never undoes the hand-in.
+- `frame_finish` takes `file_id`: a share holding that one file, so its link never opens the client's other videos.
