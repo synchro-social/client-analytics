@@ -927,7 +927,7 @@ Double click the video to fill the screen. Double click again to return to the s
 **Request a lasting style change**
 
 - On an eligible thumbnail on the graphics board choose **Request change**, then **Change graphic kit**. Write the rule, choose **Review kit change**, check the client and wording, then **Send kit change**. The request covers this thumbnail and future ones. The board checks the assignment before both steps. It sends the usual change note with `KIT CHANGE:` at the start. A saved request does not prove the bot has applied the rule.
-- On an eligible video on the main board choose **Request change**, then **Change video kit**, **Review kit change** and, after the check, **Send kit change**. It sends the note `KIT CHANGE: <rule>` on the card's video part (no client name in it), the same way the graphic kit does, and the video moves to Tweaks Needed. While you review, the rule is kept in this browser (30 days) and is cleared once the request lands; **Delete saved draft** removes it earlier.
+- A video has no such choice (since 2026-12-22). Kasper writes one normal change. Whether it is for that video or for all of that client's next videos is sorted afterwards by the Studio's own routine, outside SyncView. Older video notes that start with `KIT CHANGE:` stay readable in the conversation.
 - A one-time change cannot send the special kit wording by accident. Choose the kit option to review the rule or remove the prefix. A changed assignment, failed check or unsaved request needs attention before continuing.
 
 **Nothing you press is lost**
