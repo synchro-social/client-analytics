@@ -17,7 +17,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calNameSyncAfterSave } from './125-title-name-rule.js';
 import {
-  CAL_CONFLICT_WINDOW_MS, CAL_PLATFORM_BY_KEY, CAL_SAVE_DEBOUNCE_MS, _calAltCapDraftPlat, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor,
+  CAL_CONFLICT_WINDOW_MS, CAL_PLATFORM_BY_KEY, CAL_SAVE_DEBOUNCE_MS, _calAltCapDraftPlat, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor, _calSetCommentsFor,
   _calCompLinked, _calFailedNewCards, _calIsAutoSortOn, _calIsCollabOn, _calLocalRecentSaves,
   _calMigratePostShape, _calNoLinearPush, _calNormMonthFilter, _calPendingEdits,
   _calPillDisplayStatus, _calPlatformsStripHtml, _calRecentSaveFields, _calSaveInFlight,
@@ -1813,7 +1813,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         return true;
     }
     const CAL_PARKED_EDIT_MAX_CARDS = 50;
-    function _calParkEditsForClient(slug, pid) {
+    /* A change request whose save is about to write its card (`note`: comp, comment, the status the part had, the edits
+       that carry the new one). When another client was opened meanwhile, or this one again but its cards are not in yet,
+       it is parked and true comes back: saved from here it would be written as a blank card. When the card was only
+       loaded again without the note (away and back within a second), the note goes back into its thread first. */
+    function _calParkRequestIfAway(slug, pid, note) {
+        const here = calClientSlug(calState.client) === String(slug || '');
+        const shown = here && calState.posts.find(p => p && p.id === pid);
+        if (shown) { _calNoteBackOnCard(shown, note); return false; }
+        _calParkEditsForClient(slug, pid, Object.assign({ quiet: here }, note));
+        return true;
+    }
+    // The save sends the thread as the card on screen holds it.
+    function _calNoteBackOnCard(shown, note) {
+        const list = _calCommentsFor(shown, note.comp).slice(), id = note.comment.id;
+        if (list.some(c => c && (c.id === id || c.native_comment_id === id || (note.serverId && c.id === note.serverId)))) return;
+        list.push(note.comment);
+        _calSetCommentsFor(shown, note.comp, list);
+    }
+    function _calParkEditsForClient(slug, pid, note) {
         const edits = _calPendingEdits[pid];
         delete _calPendingEdits[pid];
         if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; }
@@ -1836,10 +1854,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const previous = forClient[pid];
         forClient[pid] = {
             principal: _writeUiPrincipalKey(),
+            notes: (previous && previous.notes || []).concat(note ? [note] : []),
             edits: Object.assign({}, previous && previous.edits, edits)
         };
         _writeUiQueueDiagnostic('calendar', 'queued_edit_parked_off_client',
             { kind: 'card_save' }, { code: 'client_changed_during_save' });
+        if (note) {
+            if (!note.quiet) showNotify('Your change request is not on the card yet',
+                'Another client was opened before it was saved. Open ' + key + ' again in this tab and it saves by itself. Do that before you reload this page.');
+            return;
+        }
         showNotify('That edit is not saved yet',
             'A change you typed could not be saved while the client changed, so nothing was written to the wrong one. Open ' + key + ' again in this tab and it will save. If you reload first, retype it.');
     }
@@ -1886,6 +1910,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                the plain fields onto the card now, as typing does. */
             const shown = calState.posts.find(post => post && post.id === pid);
             if (shown) {
+                (entry.notes || []).forEach(note => {
+                    _calNoteBackOnCard(shown, note);
+                    /* Somebody moved a part with no work item on meanwhile (the client approved it): the note is saved,
+                       their status stays. A part with a work item is checked against it by the save itself. */
+                    const edits = _calPendingEdits[pid], now = String(shown[note.comp + '_status'] || '');
+                    if (!note.was || now === note.was || !((note.comp + '_status') in edits) || (edits._writeUiCompanionRepairs || []).some(c => c && c.component === note.comp)) return;
+                    note.statusKeys.forEach(k => { delete edits[k]; });
+                    showNotify('Your note is on the card', 'The status changed while you were on another client, so it stays at ' + now + '.');
+                });
                 Object.keys(_calPendingEdits[pid]).forEach(k => {
                     if (k.charAt(0) !== '_' && _CAL_ROLLBACK_FIELDS.indexOf(k) < 0) shown[k] = _calPendingEdits[pid][k];
                 });
@@ -4794,7 +4827,7 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientOwnNew, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
   _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
-  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
+  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
   _calSaveChipHtml, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml

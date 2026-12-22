@@ -68,6 +68,7 @@ const sandbox = {
   _calStatusSlug: s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
   COMP_LABELS: { video: 'VIDEO', graphic: 'THUMBNAIL', caption: 'CAPTION' },
   _calCompStatusLabel: (p, c, cs) => cs,
+  _calClientAsked: p => p,
   _calEsc: v => String(v),
   _calEscAttr: v => String(v),
 };

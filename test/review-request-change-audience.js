@@ -93,6 +93,10 @@ function _calCrqBegin(){} function _calCrqDone(){ return false; } function _calC
 function _calV2Log(){}
 function setClient(b){ _isClientLink = b; }
 function svUsageDecision(){}
+function calClientSlug(v){ return String(v || ''); }
+function _writeUiOnlineFirst(){ return Promise.resolve(); }
+function _calParkRequestIfAway(){ return false; }
+const _calSaveInFlight = {};
 function addPost(p){ calState.posts.push(p); return p; }
 function setDraft(pid, comp, val){ _calReviewState.drafts[pid + '|' + comp] = val; _calReviewState.saving[pid + '|' + comp] = false; }
 function isSaving(pid, comp){ return _calReviewState.saving[pid + '|' + comp] === true; }
