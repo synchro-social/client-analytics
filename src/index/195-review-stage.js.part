@@ -3603,6 +3603,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        request keeps its box open and empty on the same part, so the next change can follow; changes sent while one is
        still saving wait their turn here and never replace each other. No sending or saving words anywhere: one spinner. */
     const RS_CP_CHECK_MS = 650;
+    const RS_CLIENT_MOVE_MS = 450;
     // The page's one spinner: the shared one (svSpinHtml, 040, session Beacon) when it is there, else the same markup
     // here. `cp-spin` only sizes it for this page's places (a note's header, Finish, the approve circle).
     function _rsSpinner(label) {
@@ -4247,6 +4248,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!m) return;
         const S = R.S, x = m.parts.find(p => p.key === S.step);
         const el = _rsQ('drow');
+        // A client on the keyboard keeps their place when the answered button goes: the row takes the focus, never the next
+        // Approve, so a second Enter answers nothing by accident. Tab goes on from there.
+        if (R.mode === 'client' && el.contains(R.root.activeElement) && R.root.activeElement.matches(':focus-visible')) {
+            requestAnimationFrame(() => { if (R.root.activeElement || !el.isConnected) return; el.tabIndex = -1; el.style.outline = 'none'; el.focus({ preventScroll: true }); });
+        }
         const elsew = _rsElsewhere(m, x) || (!x && m.parts.length === 0 ? 'Your team took this post back to work on it.' : '');
         const tsent = (S.trvSent && S.trvSent[m.id]) || {}, ls = st => Object.keys(tsent).filter(l => tsent[l] === st).sort();
         const sentL = ls('sent'), sendingL = ls('sending'), trvOn = x && x.key === 'video' && !m.gone;
@@ -5051,7 +5057,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const ok = S.cpOk[m.id + '|' + from];
             // Polish: the stage moves on once the check has shown; the save carries on in the background, and a refusal
             // brings the stage back to the part (_rsWatch).
-            if (R.cp && Date.now() - t0 < RS_PRE_MS && ((!ok && _rsSaving(cur, from)) || (ok && Date.now() - ok < RS_CP_CHECK_MS + 150))) { setTimeout(go, 40); return; }
+            // A client's answer is kept in the browser from the press (185), so their page never waits for the server: the
+            // next part comes as soon as the press has been seen, with this one still turning on its step.
+            const wait = R.mode === 'client' ? Date.now() - t0 < RS_CLIENT_MOVE_MS
+                : Date.now() - t0 < RS_PRE_MS && ((!ok && _rsSaving(cur, from)) || (ok && Date.now() - ok < RS_CP_CHECK_MS + 150));
+            if (R.cp && wait) { setTimeout(go, 40); return; }
             const nx = _rsNextOpen(cur, from);
             if (nx) _rsSetStep(nx, true);
         };

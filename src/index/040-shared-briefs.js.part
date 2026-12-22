@@ -328,8 +328,29 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* The confirm / notice box is a layer on the staff side: Escape and a click
        on the dim area dismiss it (same as Cancel / OK), and focus goes back to
        the button that opened it. The client link keeps its own behaviour. */
+    /* A client's page has no staff layers: the question takes the focus itself, Escape is Cancel, and Tab stays inside. */
+    function _confirmClientKeys(initial) {
+        const box = document.getElementById('confirmOverlay'), from = document.activeElement;
+        if (!box) return;
+        const keys = e => {
+            if (!box.classList.contains('active')) { document.removeEventListener('keydown', keys, true); return; }
+            if (e.key === 'Escape') {
+                e.preventDefault(); e.stopPropagation();
+                document.removeEventListener('keydown', keys, true);
+                dismissConfirm();
+                try { from.focus({ preventScroll: true }); } catch (err) {}
+            } else if (e.key === 'Tab') {
+                const all = [...box.querySelectorAll('button, input')].filter(b => b.offsetWidth), i = all.indexOf(document.activeElement);
+                const to = i < 0 ? 0 : i + (e.shiftKey ? -1 : 1);
+                if (all.length) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
+            }
+        };
+        document.addEventListener('keydown', keys, true);
+        document.querySelector(initial)?.focus({ preventScroll: true });
+    }
     function _confirmLayer(initial, opener) {
-        if (typeof svLayerOverlay !== 'function' || _isClientLink) return;
+        if (_isClientLink) { _confirmClientKeys(initial); return; }
+        if (typeof svLayerOverlay !== 'function') return;
         svLayerOverlay('confirm', '#confirmOverlay', '#confirmOverlay .confirm-box', () => dismissConfirm(), {
             openClass: 'active', tabBounds: 'button, input', opener,
         });
