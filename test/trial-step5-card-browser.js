@@ -3,22 +3,22 @@
  * Trial version card, STEP 5 (plan 3.3, 3.4 point 5, 16.3, 16.7) IN A REAL BROWSER, on the step-4 harness: a running v2
  * trial on the staff card. Pick the winner (menu, confirm) sends swap_begin, attaches the winner's link to the video
  * sub-issue, saves the card's thumbnail, caption and call to action, reports each step, then winner_set; the card then
- * reads Posted with Clear winner, its own status pills back. Clear winner runs the reverse and the trial strip returns.
+ * reads Posted with Clear winner, its own status pills back. Clear winner runs the reverse and the versions return.
  * End without a winner closes the trial. At 1440 and 390; no sideways scroll, no page errors.
  * Below, the step-4 header kept for the harness it shares:
  *
  * Trial version card, step 4 (plan docs/plans/2026-11-trial-version-card/plan.md, 3.1, 3.4, section 4) IN A REAL
- * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the card-wide trial strip
- * ("Trial · N versions", Schedule / Unschedule / Start trial with the gate's one reason), the selected version's three
- * part pills (each with its own menu, stopping at Approved) and the grid of every version's parts. Fully offline: the
+ * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the versions as letters in its
+ * Video row, one dropdown beside them (Schedule / Unschedule / Start trial with the gate's one reason) and the selected
+ * version's three part pills (each with its own menu, stopping at Approved) under one line for all. Fully offline: the
  * trial-reels function is answered by its own rules (logic.mjs readShape, v2.mjs readShapeV2, gate, statusPatchV2,
  * scheduleCheckV2, trialStartPatchesV2). Proves, at 1440 and 390 wide:
- *   - no card status pill or "Set all to" on the v2 trial card; the strip, the pills and the grid are there;
- *   - Version B's caption waits on the SMM: Schedule is greyed and says so; the grid's B row reads SMM in Caption;
- *   - a grid row picks that version's tab; B's Caption pill opens a menu that stops at Approved, and Approved there sends
+ *   - no card status pill or "Set all to" on the v2 trial card; the letters, the pills and the line for all are there;
+ *   - Version B's caption waits on the SMM: Schedule is greyed and says so, and so does B's letter;
+ *   - a letter picks that version; B's Caption pill opens a menu that stops at Approved, and Approved there sends
  *     version_status_set for B's caption only; the gate then passes;
- *   - Schedule asks for the date, sends schedule, and the strip reads Scheduled with Unschedule and Start trial;
- *   - Start trial sends trial_start; the strip reads Trial and every tab says Trial; no card status pill appears;
+ *   - Schedule asks for the date, sends schedule, and the pills read Scheduled, with Unschedule and Start trial;
+ *   - Start trial sends trial_start; the pills and every letter say Trial; no card status pill appears;
  *   - nothing scrolls sideways, no page errors.
  * TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -152,39 +152,39 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1800);
     return page;
   };
-  // 17 Nov polish (items 3 and 4): the card has no grid (a version is picked on its tab) and the strip's actions are in
-  // the menu its one line opens; these helpers read and press them there.
+  // A version is picked on its letter, and the trial's steps are in the dropdown on the Video row (Sidney, 21 Dec); these
+  // helpers read and press them there.
   const pickRow = async (page, l) => {
     await page.evaluate((x) => { const t = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab:not(.trl-tab-add)')].filter((b) => b.getClientRects().length).find((b) => b.textContent.trim().replace(/Trial$/, '') === x); if (t) t.click(); }, l);
     await sleep(300);
   };
-  const stripMenu = async (page) => {
+  const menuOpen = async (page) => {
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    // A scroll closes an open menu (as every house menu does), so the line is brought into view first.
-    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
+    // A scroll closes an open menu (as every house menu does), so the arrow is brought into view first.
+    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
     if (!has) return false;
     await sleep(250);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
     await sleep(350);
     return has;
   };
-  const stripRead = async (page) => {
-    if (!(await stripMenu(page))) return { btns: [], note: '' };
+  const menuRead = async (page) => {
+    if (!(await menuOpen(page))) return { btns: [], note: '' };
     const r = await page.evaluate(() => ({
-      btns: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => ({ t: (b.querySelector('.trl-sbtn-t') || b).textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })),
-      note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim() }));
+      btns: [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => ({ t: b.textContent.trim(), on: !b.disabled, say: b.getAttribute('aria-label') || '' })),
+      note: [...document.querySelectorAll('.trl-dd .trl-dd-note')].map((n) => n.textContent.trim()).join(' ') }));
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     return r;
   };
-  const stripClick = async (page, re) => {
-    await stripMenu(page);
-    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: re }).last().click();
+  const menuClick = async (page, re) => {
+    await menuOpen(page);
+    await page.locator('.trl-dd .trl-dd-i', { hasText: re }).last().click();
   };
   const view = async (page) => {
     const v = await viewNow(page);
     if (!v) return v;
-    const r = await stripRead(page);
-    v.btns = r.btns; v.line = v.line || r.note;
+    const r = await menuRead(page);
+    v.btns = r.btns; v.line = r.note;
     return v;
   };
   // What the visible copy of the card shows.
@@ -193,34 +193,27 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const c = cards[cards.length - 1];
     if (!c) return null;
     const vis = (el) => !!el && el.getClientRects().length > 0;
-    const strip = c.querySelector('.trl-strip');
-    const btns = strip ? [...strip.querySelectorAll('.trl-sbtn')].filter(vis).map((b) => ({ t: b.textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })) : [];
+    const text = (sel) => [...c.querySelectorAll(sel)].filter(vis).map((x) => x.textContent.trim()).join();
     const pills = [...c.querySelectorAll('.trl-parts .cal-fld-substatus-trigger')].filter(vis).map((b) => b.getAttribute('aria-label') || '');
-    const grid = [...c.querySelectorAll('.trl-grid tbody tr')].map((tr) => [...tr.querySelectorAll('th,td')].map((x) => x.textContent.trim()).join('|'));
     return {
       cardPills: [...c.querySelectorAll('.cal-fld-substatus-wrap[class*="cal-comp-"]')].filter(vis).length,
-      setAll: vis(c.querySelector('.cal-fld-setall')),
-      stripLbl: strip ? (strip.querySelector('.trl-strip-lbl') || {}).textContent : '',
-      stripPill: strip && strip.querySelector('.trl-spill') ? strip.querySelector('.trl-spill').textContent.trim() : '',
-      line: strip && strip.querySelector('.trl-strip-line') ? strip.querySelector('.trl-strip-line').textContent.trim() : '',
-      btns, pills, grid,
-      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.textContent.trim()),
+      top: text('.cal-fld-setall'), bars: text('.cal-card-status-row .cal-fld-substatus-label'), won: text('.trl-won'), pills,
+      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.getAttribute('aria-label')),
       wide: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
   const errs = [];
-  const cardText = (page) => page.evaluate(() => { const cs = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((c) => c.offsetParent); const c = cs[cs.length - 1]; return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const label = w + 'px ' + ENGINE;
     fresh(); T.attach = [];
     const page = await open(w, h);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     let v = await view(page);
-    ok(v && v.stripPill === 'Trial' && v.btns.some((b) => b.t === 'Pick the winner' && b.on) && v.btns.some((b) => b.t === 'End without a winner'),
-      `${label}: a running trial offers Pick the winner and End without a winner (${v && v.btns.map((b) => b.t).join('+')})`);
+    ok(v && v.bars === 'Trial,Trial,Trial' && v.top === 'Pick the winner…' && !v.btns.some((b) => /Pick the winner/.test(b.t)) && v.btns.some((b) => b.t === 'End without a winner'),
+      `${label}: a running trial has Pick the winner over its pills and End without a winner in the dropdown (${v && v.top}, ${v && v.btns.map((b) => b.t).join('+')})`);
     // Pick: menu, confirm, then the swap in order.
-    await stripClick(page, /^Pick the winner$/);
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-setall').last().click();
     await sleep(300);
     const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')));
     ok(items.join() === 'Version A,Version B,Version C', `${label}: the pick menu lists the versions on trial (${items.join()})`);
@@ -230,34 +223,33 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(askTitle === 'Make Version B the winner?', `${label}: the pick asks first ("${askTitle}")`);
     const n0 = T.calls.length;
     await page.click('#confirmYes');
-    await page.waitForFunction(() => /Clear winner/.test((document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-won'), null, { timeout: 15000 }).catch(() => {});
     const seq = T.calls.slice(n0).map((c) => c.action + (c.step ? ':' + c.step : '')).filter((a) => !['list', 'read'].includes(a));
     ok(seq.join(' > ') === 'swap_begin > swap_step:link > swap_step:fields > winner_set', `${label}: the swap runs in order: marker, link, fields, versions (${seq.join(' > ')})`);
     ok(T.attach[T.attach.length - 1] === LINK('B'), `${label}: the winner's link is attached to the video sub-issue`);
     ok(card.caption === 'Version B words, fixture.' && card.cta === 'B call to action', `${label}: the card saves the winner's caption and call to action (${card.caption} | ${card.cta})`);
     ok(T.versions.find((x) => x.letter === 'A').caption === 'The card caption, fixture.', `${label}: Version A's own caption was filed into its row first`);
     v = await view(page);
-    const txt = await cardText(page);
-    ok(/Trial · Version B won/.test(txt) && v.cardPills === 3, `${label}: after the pick the card is ordinary (its own pills back) and says Version B won (${v.cardPills} pills)`);
-    // Clear winner: the reverse swap, then the trial strip again.
-    await stripClick(page, /^Clear winner$/);
+    ok(v.won === 'B won' && v.cardPills === 3 && !v.tabs.length, `${label}: after the pick the card is ordinary (its own pills back) and says B won (${v.won}, ${v.cardPills} pills)`);
+    // Clear winner: the reverse swap, then the versions again.
+    await menuClick(page, /^Clear winner$/);
     await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
     const n1 = T.calls.length;
     await page.click('#confirmYes');
-    await page.waitForFunction(() => !/Clear winner/.test((document.querySelector('.cal-card[data-pid="p_t1"]') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('.cal-card[data-pid="p_t1"] .trl-won'), null, { timeout: 15000 }).catch(() => {});
     await sleep(600);
     const seq2 = T.calls.slice(n1).map((c) => c.action + (c.step ? ':' + c.step : '')).filter((a) => !['list', 'read'].includes(a));
     ok(seq2.join(' > ') === 'swap_begin > swap_step:link > swap_step:fields > winner_undo', `${label}: Clear runs the reverse swap (${seq2.join(' > ')})`);
     ok(T.attach[T.attach.length - 1] === LINK('A') && card.caption === 'The card caption, fixture.', `${label}: Version A's link and caption are back on the card`);
     v = await view(page);
-    ok(v && v.stripLbl === 'Trial · 3 versions' && v.cardPills === 0, `${label}: the trial strip is back and the card shows no status pill again`);
+    ok(v && v.tabs.filter((t) => /^Version /.test(t)).length === 3 && v.cardPills === 0, `${label}: the versions are back and the card shows no status pill of its own again (${v && v.tabs.join(' | ')})`);
     // End without a winner, on a fresh running trial.
     fresh();
     await page.close();
     const page2 = await open(w, h);
     page2.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page2.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
-    await stripClick(page2, /^End without a winner$/);
+    await page2.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
+    await menuClick(page2, /^End without a winner$/);
     await page2.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
     await page2.click('#confirmYes');
     await sleep(1200);

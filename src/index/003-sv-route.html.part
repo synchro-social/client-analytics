@@ -24,6 +24,22 @@
             window.__svBoardAt = function () { return window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review'; };   // the status a part waits at on a side board
             window.__svBoardWho = function () { return window.__svRocioBoard ? 'Rocio' : 'Alfred'; };
             window.__svBoardNext = function () { return window.__svRocioBoard ? 'SMM' : 'Kasper'; };   // who gets the part after an approve
+            // The cards that can be on this board: a part at one of its statuses, however that is spelled (or the card
+            // itself, on an old card with no part statuses). One text for the early read (005) and the board's own (330),
+            // and the same question of one card, for a change heard live (321).
+            window.__svQueueAt = function () { return window.__svAlfredBoard ? [window.__svBoardAt()] : ['Kasper Approval', 'Tweaks Needed']; };
+            window.__svQueueParts = function () { return window.__svRocioBoard ? ['graphic_status', 'status'] : ['video_status', 'graphic_status', 'caption_status', 'title_status', 'status']; };
+            window.__svQueueWhere = function () {
+                return 'or=(' + window.__svQueueParts().map(function (part) {
+                    return window.__svQueueAt().map(function (status) { return part + '.ilike.*' + encodeURIComponent(status) + '*'; }).join(',');
+                }).join(',') + ')';
+            };
+            window.__svQueueHas = function (card) {
+                return window.__svQueueParts().some(function (part) {
+                    var at = String(card[part] || '').toLowerCase();
+                    return window.__svQueueAt().some(function (status) { return at.indexOf(status.toLowerCase()) >= 0; });
+                });
+            };
         } catch (e) {}
         // clean first path segment -> legacy hash route
         var SIMPLE = {

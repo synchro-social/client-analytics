@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS, THE WHOLE JOURNEY OF ONE CARD, in real browsers, fully offline. Session Probe, 2026-10-27 (the
@@ -85,7 +85,7 @@ const DID = 'del_vid_1';
     let principal;
     if (staffKey) principal = { kind: 'staff', actor: 'staff:m1', role: 'admin' };
     else if (token) { if (token !== RS.TOKEN) return refuse(401, 'invalid_client_token'); principal = { kind: 'client', actor: 'client:' + client, role: 'client' }; }
-    else if (CLIENT_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
+    else if (L.TOKENLESS_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
     else return refuse(401, 'credentials_required');
     if (principal.kind === 'client' && !CLIENT_ACTIONS.includes(action)) return refuse(403, 'staff_only');
     if (principal.kind === 'staff' && L.staffAllows && !L.staffAllows(principal.role, action)) return refuse(403, 'role_not_allowed');

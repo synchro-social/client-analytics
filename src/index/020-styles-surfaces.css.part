@@ -407,6 +407,8 @@
             #calView .is-picker-shell :is(.cal-month-filter .dropdown-trigger, .cal-select-btn, .notify-client-btn, .cal-kebab, .cal-zoom) { min-height: 36px; box-sizing: border-box; }
             #calView .is-picker-shell :is(.cal-select-btn, .cal-kebab) { width: 36px; }
             #calView .is-picker-shell .cal-zoom button { width: 30px; height: 30px; }
+            /* The dates and Trials have no card sizes, so no empty place is kept there. The views stay at the left edge: no tab moves. */
+            #calView .is-picker-shell:has(:is([data-cal-view="month"], [data-cal-view="week"], [data-cal-view="trials"]).active) .cal-zoom { display: none; }
             #calView .cal-month-filter .dropdown-menu:not(.open) { display: none; }
             #calView .cal-month-filter .dropdown-menu { overscroll-behavior: contain; }
             #calView .is-picker-shell .cal-status-filter .dropdown-menu { left: auto; right: 0; }
@@ -1249,16 +1251,17 @@
            sides + bottom. The overlay sits on top of every card child,
            shares the card's border-radius, and so the dark frame traces
            the full rounded shape including the top. */
-        .cal-card.is-saving::after, .cal-card.is-error::after { content: ''; position: absolute; inset: 0;
+        :is(.cal-card, .cal-save-frame).is-saving::after, :is(.cal-card, .cal-save-frame).is-error::after { content: ''; position: absolute; inset: 0;
             border: 1.5px solid currentColor; border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; }
-        .cal-card.is-saving::after { color: var(--text-primary); }
+        :is(.cal-card, .cal-save-frame).is-saving::after { color: var(--text-primary); }
         /* Saving reads as a thin line running round the card's edge (owner, 7 Dec: the small
            spinning circle was too subtle). A 2px ring cut out of the overlay by a mask, with a
            bright stretch that travels round it over a faint full track; no layout change, so
-           the card keeps its height. The circle stays for Saved (green check) and errors. */
+           the card keeps its height. The circle stays for Saved (green check) and errors.
+           The video window has the same line round it (.cal-save-frame, put on by 198). */
         @property --sv-save-sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
         @keyframes sv-save-sweep { to { --sv-save-sweep: 360deg; } }
-        .cal-card.is-saving::after { border: 0; padding: 2px;
+        :is(.cal-card, .cal-save-frame).is-saving::after { border: 0; padding: 2px;
             background: conic-gradient(from var(--sv-save-sweep), transparent 0deg 210deg, currentColor 345deg, transparent 346deg),
                 linear-gradient(var(--border), var(--border));
             -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0); -webkit-mask-composite: xor;
@@ -1268,14 +1271,16 @@
         /* Saved: the whole line turns green for a moment, then fades. Error ("Save failed · Retry"):
            the whole line stays red, the same 2px, until the save is retried. */
         @keyframes sv-save-landed { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
-        .cal-card.is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
+        :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
             border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; animation: sv-save-landed 1.6s ease forwards; }
-        .cal-card.is-error::after { border-width: 2px; }
+        :is(.cal-card, .cal-save-frame).is-error::after { border-width: 2px; }
         @media (prefers-reduced-motion: reduce) {
-            .cal-card.is-saving::after { animation: none; background: currentColor; }
-            .cal-card.is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
+            :is(.cal-card, .cal-save-frame).is-saving::after { animation: none; background: currentColor; }
+            :is(.cal-card, .cal-save-frame).is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
         }
-        .cal-card.is-error::after  { color: var(--dn); }
+        :is(.cal-card, .cal-save-frame).is-error::after  { color: var(--dn); }
+        .cal-save-frame:is(.is-saving, .is-saved, .is-error)::after { border-radius: inherit; z-index: 30; }
+        :is(.cal-notes-shell, .cal-comments-modal).cal-save-frame { position: relative; }
         .cal-card.is-error { border-color: var(--dn); }
         /* Close-button × glyphs across the app are now SVG crosses instead of
            the unicode multiplication sign — the unicode glyph sits a pixel
@@ -2051,26 +2056,16 @@
            icon (2026-10-27); the link keeps its own hover. Not while the link is being edited (its box is the row). */
         .cal-link-thumb.has-link:not(.editing):not(.cal-link-ro) { background: var(--sv-slot-thumb-bg); border-radius: 8px; }
         .cal-link-post.has-link:not(.editing):not(.cal-link-ro) { background: var(--sv-slot-video-bg); border-radius: 8px; }
-        /* Trial reels (189, behind trial_reels_pages): the switch, the state, the arrow and the versions, all inside
-           today's Video row so a collapsed card keeps today's height. Like the row's other buttons, the switch, the
-           trophy and the arrow sit beside the link with no box; a hover changes only their own shape (owner,
-           2026-10-27: the switch was dimmed and boxed). */
-        .cal-link-post .trl-sw-slot, .cal-link-post .trl-chev, .cal-link-post .trl-state-ico {
+        /* Trial reels on a card under the old rules (189): the state, the arrow and the versions, all inside today's
+           Video row so a collapsed card keeps today's height. Like the row's other buttons, the trophy and the arrow
+           sit beside the link with no box; a hover changes only their own shape (owner, 2026-10-27). */
+        .cal-link-post .trl-chev, .cal-link-post .trl-state-ico {
             flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; padding: 0 6px; min-width: 32px;
             background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
         .cal-link-post .trl-fill { display: none; }
         .cal-link-post .trl-chev:hover, .cal-link-post .trl-state-ico:hover,
         .cal-link-post .trl-chev:focus-visible, .cal-link-post .trl-state-ico:focus-visible { color: var(--text-primary); }
         .cal-link-post .trl-chev:hover svg, .cal-link-post .trl-state-ico:hover svg { transform: scale(1.2); }
-        .cal-link-post .trl-sw { position: relative; display: block; width: 24px; height: 14px; border-radius: 999px;
-            background: color-mix(in srgb, var(--text-secondary) 45%, transparent); transition: background .12s, transform .12s; }
-        .cal-link-post .trl-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--sv-knob); box-shadow: 0 0 0 .5px var(--border); transition: left .15s; }
-        .cal-link-post .trl-sw-slot.on .trl-sw { background: var(--sv-slot-video-fg); }
-        .cal-link-post .trl-sw-slot.on .trl-sw::after { left: 12px; }
-        .cal-link-post .trl-sw-slot:hover .trl-sw, .cal-link-post .trl-sw-slot:focus-visible .trl-sw { background: color-mix(in srgb, var(--text-secondary) 70%, transparent); transform: scale(1.08); }
-        .cal-link-post .trl-sw-slot.on:hover .trl-sw, .cal-link-post .trl-sw-slot.on:focus-visible .trl-sw { background: color-mix(in srgb, var(--sv-slot-video-fg) 80%, var(--text-primary)); }
-        .cal-link-post .trl-sw-slot:focus-visible { outline: none; }
-        .cal-link-post .trl-sw-word { margin-right: 5px; font-size: 10px; font-weight: 600; white-space: nowrap; color: var(--text-muted); }
         .cal-link-post .trl-chev svg { width: 10px; height: 10px; transition: transform .15s; }
         .cal-link-post.trl-open .trl-chev svg { transform: rotate(180deg); }
         .cal-link-post.trl-open .trl-chev:hover svg { transform: rotate(180deg) scale(1.2); }
@@ -2093,10 +2088,6 @@
         .trl-tabs .trl-tab:hover, .trl-tabs .trl-tab.on { color: var(--text-primary); }
         .trl-tabs .trl-tab.on::after { background: var(--text-primary); }
         .trl-tabs .trl-tab:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 3px; }
-        /* The + after the tabs (17 Nov polish, item 6): a quiet square the height of a tab, never a pill. */
-        .trl-tabs .trl-tab.trl-tab-add { width: 22px; justify-content: center; padding: 0; font-size: 15px; font-weight: 500; color: var(--text-muted); }
-        .trl-tabs .trl-tab.trl-tab-add:hover { color: var(--text-primary); }
-        .trl-tabs .trl-tab.trl-tab-add::after { display: none; }
         .trl-tab-d { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-muted); }
         .trl-tab[data-tone="ok"] .trl-tab-d { background: var(--cal-status-approved-bg); }
         .trl-tab[data-tone="chg"] .trl-tab-d { background: var(--cal-status-tweaks-needed-bg); }
@@ -2121,22 +2112,10 @@
         /* Trial version card, step 4: On trial reads Trial on the tab, Month and Week (3.4). */
         .trl-tab[data-tone="trial"] .trl-tab-d, .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
         .trl-tab .trl-tab-w { font-size: 10px; font-weight: 700; color: var(--cal-status-scheduled-fg); background: var(--cal-status-scheduled-bg); border-radius: 4px; padding: 0 4px; line-height: 15px; }
-        /* Step 4: the card-wide trial strip, the selected version's part pills and the grid (plan 3.1, 4). */
-        .trl-v2 { display: grid; gap: 7px; width: 100%; min-width: 0; }
-        .trl-strip { display: grid; gap: 5px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field-bg); min-width: 0; }
-        /* 17 Nov polish (item 3): the strip is one quiet line above the pills, no box; its actions are in its menu. */
-        .trl-v2 .trl-strip { padding: 0 2px; border: 0; background: none; gap: 2px; }
-        .trl-v2 .trl-strip-top { flex-wrap: nowrap; min-height: 22px; }
-        .trl-strip-menu { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 22px; padding: 0 4px 0 0; border: 0; border-radius: 5px; background: none; font: inherit; color: var(--text-secondary); cursor: pointer; }
-        .trl-strip-menu .trl-strip-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .trl-strip-menu svg { width: 10px; height: 10px; flex: none; color: var(--text-muted); }
-        .trl-strip-menu:hover .trl-strip-lbl, .trl-strip-menu[aria-expanded="true"] .trl-strip-lbl { color: var(--text-primary); }
-        .trl-strip-menu:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
-        .trl-v2 .trl-strip-lbl { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
-        .trl-strip-pop .trl-strip-note { padding: 8px 11px 6px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
-        .trl-strip-pop .trl-strip-note[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
+        /* Step 4: the selected version's part pills and the grid (plan 3.1, 4). */
+        .trl-v2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; min-width: 0; }
         .trl-strip-pop .trl-sbtn { height: auto; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 0; background: none; white-space: normal; text-align: left; }
-        /* Supervisor, 17 Nov: the strip's menu reads in sentence case ("Schedule", "Start trial"), never the house menu's capitals. */
+        /* Supervisor, 17 Nov: the card's own steps in the Set all menu read in sentence case, never the house menu's capitals. */
         .trl-strip-pop .trl-sbtn, .trl-strip-pop .trl-sbtn-why { text-transform: none; letter-spacing: 0; }
         .trl-strip-pop .trl-sbtn { font-size: 13px; font-weight: 600; }
         .trl-strip-pop .trl-sbtn[disabled] { opacity: 1; color: var(--text-muted); }
@@ -2147,26 +2126,7 @@
         .trl-add-pop .trl-add-t { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
         .trl-add-pop .trl-add-sub { font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
         .trl-strip-pop .trl-sbtn-why { font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
-        .trl-strip-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-        .trl-strip-lbl { font-size: 12px; font-weight: 700; color: var(--text-primary); }
-        .trl-setall { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px 0 8px; border: 1px solid var(--border-subtle, var(--border)); border-radius: 6px; background: transparent; font: inherit; font-size: 11px; font-weight: 600; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
-        .trl-setall svg { width: 10px; height: 10px; flex: none; color: var(--text-muted); }
-        .trl-setall:hover, .trl-setall[aria-expanded="true"] { color: var(--text-primary); }
-        .trl-setall:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
-        /* Sidney, 7 Dec 2026: the A / B / + tabs sit in the Trial bar, between its menu and Set all; no added height. */
-        /* A narrow card (zoomed out Sheet): the tabs drop to a second line rather than squeezing "Trial" or hiding the +. */
-        .trl-strip-tabbed .trl-strip-top { flex-wrap: wrap; row-gap: 2px; gap: 6px; }
-        .trl-strip-tabbed .trl-strip-menu { flex: none; }
-        .trl-strip-tabbed .trl-strip-n { display: none; }
-        .trl-strip-tabbed .trl-spill[data-l="trial"] { display: none; }
-        .trl-strip-tabbed .trl-setall { margin-left: auto; flex: none; }
-        /* Compare versions (Sidney and Juani, 14 Dec 2026): a small two-column icon on the trial strip, then a panel with
-           every version side by side, each like a small card. No pill shapes: the status bars' own corners (6px). */
-        .trl-cmp-open { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 22px; padding: 0; margin-left: auto; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; }
-        .trl-cmp-open svg { width: 13px; height: 13px; }
-        .trl-cmp-open:hover { color: var(--text-primary); background: var(--field-bg); }
-        .trl-cmp-open:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
-        .trl-strip-top .trl-cmp-open + .trl-setall { margin-left: 0; }
+        /* Compare versions (Sidney and Juani, 14 Dec 2026): from the Video row's dropdown, a panel with every version side by side, each like a small card. No pill shapes: the status bars' own corners (6px). */
         .trl-cmp-ov { z-index: 270; }
         .trl-cmp { background: var(--white); border: 1px solid var(--border-light); border-radius: 16px; box-shadow: 0 24px 70px var(--sv-shadow-rgba-0-0-0-0_3); max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
         .trl-cmp-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--border-light); flex: none; }
@@ -2219,23 +2179,12 @@
             .trl-cmp-row { padding: 12px 16px 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; flex: 1; }
             .trl-cmp-col { width: calc(100vw - 64px); }
         }
-        .trl-tabs.trl-tabs-strip { position: static; transform: none; display: flex; flex: 0 0 auto; max-width: 100%; align-items: center; gap: 9px; min-width: 0; padding: 0 0 0 4px; margin: 0; background: none; border-radius: 0; overflow: hidden; }
-        .trl-tabs.trl-tabs-strip .trl-tab { height: 22px; font-size: 11.5px; }
-        .trl-spill { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 6px; }
-        .trl-spill[data-l="scheduled"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
-        .trl-newcut { flex: none; height: 22px; margin: 0 4px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--cal-status-tweaks-needed-bg); background: transparent; color: var(--text-primary); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-        .trl-newcut:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
-        .trl-spill[data-l="posted"] { background: var(--cal-status-posted-bg); color: var(--cal-status-posted-fg); }
-        .trl-spill[data-l="trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); box-shadow: inset 0 0 0 1.5px var(--cal-status-scheduled-fg); }
-        .trl-strip-acts { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: auto; }
         .trl-sbtn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
         .trl-sbtn:hover:not([disabled]) { border-color: var(--text-secondary); }
         .trl-sbtn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
         .trl-sbtn[disabled] { opacity: 0.5; cursor: not-allowed; }
         .trl-sbtn-primary:not([disabled]) { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .trl-sbtn-trial:not([disabled]) { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); border-color: transparent; }
-        .trl-strip-line { font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
-        .trl-strip-line[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
         .trl-parts { display: grid; gap: 4px; }
         .trl-grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
         .trl-grid th, .trl-grid td { padding: 3px 4px; text-align: left; border-top: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2249,15 +2198,7 @@
         .trl-grid td[data-l="on-trial"] { color: var(--cal-status-on-trial-fg); font-weight: 700; }
         .trl-grid td[data-l="tweaks-needed"] { color: var(--cal-status-tweaks-needed-fg); font-weight: 700; }
         .trl-grid-a { margin-left: 2px; color: var(--text-muted); font-size: 9.5px; }
-        .trl-tabs.trl-tabs-row { display: flex; gap: 18px; padding: 0 2px; margin: 2px 0 6px; border-bottom: 1px solid var(--border); }
-        .trl-tabs.trl-tabs-row .trl-tab { height: 32px; font-size: 13px; }
-        .trl-tabs.trl-tabs-row .trl-tab::after { bottom: -1px; }
-        /* Step 7 (plan 4, phone): more than four tabs scroll sideways; the grid is one line of pips that opens a sheet. */
-        .trl-tabs.trl-tabs-row { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-        .trl-tabs.trl-tabs-row::-webkit-scrollbar { display: none; }
-        .trl-tabs.trl-tabs-row .trl-tab { flex: none; }
-        /* The + is a full tap target on a phone. */
-        .trl-tabs.trl-tabs-row .trl-tab.trl-tab-add { width: 44px; font-size: 17px; }
+        /* Step 7 (plan 4, phone): the grid is one line of pips that opens a sheet. */
         .trl-pips { display: none; align-items: center; gap: 12px; width: 100%; min-height: 36px; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font: inherit; cursor: pointer; overflow-x: auto; }
         .trl-pips-v { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 11px; color: var(--text-secondary); }
         .trl-pips-v.on b { color: var(--text-primary); text-decoration: underline; }
@@ -2300,9 +2241,6 @@
         .trl-cta-row .trl-cta-note { display: flex; padding: 0; flex: none; }
         .trl-cta-row .trl-retry { padding: 0 3px; white-space: nowrap; border-radius: 7px; }
         .trl-cta-row .trl-retry:hover { background: var(--dn-bg); }
-        /* Trialcheck2: five versions and the + fit the phone's tab row (the + or Version A was cut off, with no sign
-           the row scrolls). Fewer tabs keep their spacing. */
-        .trl-tabs.trl-tabs-row.trl-tabs-full { gap: 6px; justify-content: space-between; }
         /* Trialcheck 16: a thumbnail link that is not one, said under its field. */
         .trl-thumb-err { font-size: 11.5px; color: var(--dn); padding: 2px 4px 0; }
         /* Trialcheck 12: the Month and Week preview of a trial card. */
@@ -2391,40 +2329,119 @@
         .cal-trial-tag { flex: none; align-self: center; min-height: 0; min-width: 0; display: inline-flex; align-items: center; margin-left: 4px; border: 0; border-radius: 4px; padding: 1px 6px;
             font: inherit; font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap; cursor: pointer;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
-        /* The one Trial menu (Sidney, 7 Dec 2026): a small button by Notes, the same corners as the status bars. */
-        .trl-menu-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px 0 8px; border: 1px solid var(--border-subtle, var(--border)); border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-        .trl-menu-btn svg { width: 13px; height: 13px; flex: none; }
-        .trl-menu-btn svg:last-child { width: 10px; height: 10px; color: var(--text-muted); }
-        .trl-menu-btn.on { color: var(--sv-slot-video-fg); border-color: color-mix(in srgb, var(--sv-slot-video-fg) 45%, transparent); }
-        .trl-menu-btn:hover, .trl-menu-btn[aria-expanded="true"] { color: var(--text-primary); }
-        .cal-link-post .trl-menu-btn { flex-shrink: 0; height: auto; align-self: stretch; margin: 0; padding: 0 6px; border: 0; background: transparent; font-size: 11px; }
-        .trl-menu-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
-        .trl-mm .cal-fld-status-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; text-align: left; white-space: normal; }
-        .trl-mm .trl-sbtn-t { text-transform: none; letter-spacing: 0; }
-        .trl-mm .trl-sbtn-why, .trl-mm .trl-mm-sub { display: block; font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
-        .trl-mm .trl-mm-sw { flex-direction: row; align-items: center; gap: 8px; }
-        .trl-mm .trl-mm-sw .trl-sbtn-t { flex: 1 1 auto; }
-        .trl-mm .trl-mm-state { font-size: 11px; font-weight: 700; color: var(--text-muted); }
-        .trl-mm .trl-sw { position: relative; display: inline-block; flex: none; width: 24px; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--text-secondary) 45%, transparent); }
-        .trl-mm .trl-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--trl-white); transition: left .12s; }
-        .trl-mm .trl-sw.on { background: var(--sv-slot-video-fg); }
-        .trl-mm .trl-sw.on::after { left: 12px; }
-        .trl-mm .trl-mm-opt { position: relative; padding-left: 28px; }
-        .trl-mm .trl-mm-opt::before { content: ""; position: absolute; left: 8px; top: 13px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--text-muted); box-sizing: border-box; }
-        .trl-mm .trl-mm-opt.is-on::before { border-color: var(--sv-slot-video-fg); background: radial-gradient(circle, var(--sv-slot-video-fg) 0 3px, transparent 3.5px); }
-        .trl-mm .trl-mm-opt.is-on .trl-sbtn-t { color: var(--text-primary); }
+        /* THE TRIAL IN ONE PLACE (Sidney, 21 Dec 2026): the Video row carries the versions as letters and one arrow, the
+           Thumbnail row's own, whose dropdown holds the rest. Nothing about a trial adds a line to the card. */
+        .trl-menu-btn { display: inline-flex; align-items: center; justify-content: flex-end; flex: none; align-self: stretch; min-width: 32px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+        .trl-down { display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: stretch; width: 32px; }
+        .trl-down svg { width: 12px; height: 12px; opacity: 0.72; transition: transform 0.12s; }
+        .trl-menu-btn:is(:hover, [aria-expanded="true"]) { color: var(--text-primary); }
+        .trl-menu-btn:is(:hover, [aria-expanded="true"]) .trl-down svg { opacity: 1; transform: scale(1.2); }
+        /* A card on the old rules has an arrow already, for its versions: this one keeps its own icon there. */
+        .trl-menu-btn.on { color: var(--sv-slot-video-fg); }
+        .trl-menu-btn.on .trl-down svg { width: 13px; height: 13px; opacity: 1; }
+        /* The word beside the arrow. With no room for it (five letters) it goes as a whole, never "Que…": it wraps under and is
+           cut. Its mark stays, and the dropdown says the rest. */
+        .trl-word { position: relative; top: 0.5px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 5px; flex: 0 1 auto; min-width: 11px; height: 1lh; margin-right: -4px; overflow: hidden; font-size: 0.68rem; line-height: 1.4; color: var(--text-secondary); }
+        .trl-word > * { height: 1lh; }
+        .trl-word > svg { width: 11px; flex: none; }
+        .trl-word-d { display: grid; place-items: center; width: 6px; flex: none; }
+        .trl-word-d::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .trl-word[data-k="mute"] { min-width: 0; }
+        .trl-word[data-k="mute"]::before, .trl-row .cal-link-label::before { content: ''; width: 0.1px; height: 1lh; }
+        .trl-word[data-k="ready"] { color: var(--ok-solid-bg-hover); }
+        .trl-word:is([data-k="making"], [data-k="hold"]) { color: var(--warn-solid-deep-bg); }
+        .trl-word[data-k="failed"] { color: var(--err-solid-bg); }
+        .trl-word[data-k="making"] .trl-word-d { animation: trmPulse 1.2s ease-in-out infinite; }
+        @keyframes trmPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+        /* The row gives room in this order: the word Video (as a whole, the same way), the word beside the arrow, the letters. */
+        .cal-link-post.trl-row .cal-link-pill-open { flex: 1 1000000000 auto; min-width: 27px; padding-right: 6px; container-type: normal; }
+        .cal-link-post.trl-row .cal-link-label { flex: 0 1 auto; flex-wrap: wrap; gap: 0; height: 1lh; min-height: 0; text-overflow: clip; }
+        .trl-row .trl-menu-btn { flex: 0 1000 auto; }
+        .trl-tabs-in + .trl-menu-btn .trl-word { margin-left: 6px; }
+        .trl-won { display: inline-flex; align-items: center; align-self: center; gap: 5px; margin-right: -4px; font-size: 0.68rem; font-weight: 700; white-space: nowrap; color: var(--text-secondary); }
+        .trl-won svg { width: 12px; height: 12px; }
+        /* The letters: the one on show is a filled key; the line under each is the colour of its bars (189 _trlLineColour). */
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab { justify-content: center; padding: 0; font-weight: 700; }
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab::after { display: none; }
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab::before { content: ''; position: absolute; inset: 4px 0; border-radius: 5px; transition: background 0.12s; }
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab.on::before { background: color-mix(in srgb, var(--text-primary) 16%, transparent); }
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab-l { position: relative; transform: translateY(-1.5px); }
+        .trl-tabs:is(.trl-tabs-in, .trl-tabs-row) .trl-tab .trl-tab-d { position: absolute; left: 4px; right: 4px; bottom: 6.5px; width: auto; height: 2px; border-radius: 1px; box-shadow: none; }
+        .trl-tabs .trl-tab-add:not(:hover) { color: var(--text-muted); }
+        .trl-tab-add svg { position: relative; width: 9px; height: 9px; }
+        .trl-tabs.trl-tabs-in { display: flex; align-items: stretch; align-self: stretch; flex: 0 1 auto; gap: 1px; min-width: 0; }
+        .trl-tabs.trl-tabs-in .trl-tab { flex: 0 1 auto; width: 20px; min-width: 12px; height: auto; font-size: 0.7rem; line-height: 1; }
+        .trl-tabs.trl-tabs-in .trl-tab.trl-tab-add { width: 19px; }
+        /* On the light theme the picked letter is a white key and the lines are a shade deeper, so yellow still reads on pink. */
+        html:not([data-theme="dark"]) .trl-tabs.trl-tabs-in .trl-tab.on::before { background: var(--trl-white); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent); }
+        html:not([data-theme="dark"]) .trl-tabs.trl-tabs-in .trl-tab-d { filter: brightness(0.84) saturate(1.15); }
+        /* The staff phone: the same letters on a line of their own, each wide enough for a thumb. */
+        .trl-tabs.trl-tabs-row { display: flex; gap: 2px; margin: 0 0 6px; overflow-x: auto; scrollbar-width: none; }
+        .trl-tabs.trl-tabs-row::-webkit-scrollbar { display: none; }
+        .trl-tabs.trl-tabs-row .trl-tab { flex: none; width: 44px; height: 44px; font-size: 15px; }
+        .trl-tabs.trl-tabs-row .trl-tab::before { inset: 3px; border-radius: 7px; }
+        .trl-tabs.trl-tabs-row .trl-tab .trl-tab-d { left: 14px; right: 14px; bottom: 9px; height: 3px; }
+        .trl-tabs.trl-tabs-row .trl-tab-add svg { width: 13px; height: 13px; }
+        /* A version's link is typed in the row itself, after its letter; why it was refused floats under it, over the card. */
+        .cal-link-field.trl-row-edit { position: relative; }
+        .trl-row-edit .trl-row-l { position: absolute; left: 7px; top: 50%; width: 18px; height: 19px; margin-top: -9.5px; border-radius: 5px; display: grid; place-items: center; font-size: 0.68rem; font-weight: 700; color: var(--sv-slot-video-fg); background: var(--sv-slot-video-bg); }
+        .trl-row-edit .cal-link-input { padding-left: 32px; }
+        .trl-row-edit .cal-link-input[aria-invalid="true"] { padding-right: 28px; border-color: var(--dn); }
+        .trl-row-edit .trl-link-x { position: absolute; right: 4px; top: 50%; width: 22px; height: 22px; margin-top: -11px; padding: 0; border: 0; border-radius: 5px; background: none; display: grid; place-items: center; color: var(--text-secondary); cursor: pointer; }
+        .trl-row-edit .trl-link-x:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-primary) 9%, transparent); color: var(--text-primary); }
+        .trl-row-edit .trl-link-x svg { width: 9px; height: 9px; }
+        html.sv-staff-phone .trl-row-edit .cal-link-input[aria-invalid="true"] { padding-right: 44px; }
+        html.sv-staff-phone .trl-row-edit .trl-link-x { right: 0; width: 44px; height: 44px; margin-top: -22px; }
+        html.sv-staff-phone .trl-row-edit .trl-link-x svg { width: 12px; height: 12px; }
+        .trl-row-edit .trl-link-err { position: absolute; z-index: 5; top: calc(100% + 3px); left: 0; right: 0; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); box-shadow: var(--shadow-sm); font-size: 11px; font-weight: 600; line-height: 1.35; color: var(--dn); }
+        /* The dropdown: the Thumbnail arrow's own menu, box for box (a bottom sheet on the staff phone, as every status menu). */
+        .trl-dd .trl-dd-g + .trl-dd-g { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+        .trl-dd .trl-dd-i { gap: 8px; color: var(--text-primary); text-decoration: none; }
+        .trl-dd .trl-dd-t { flex: 1 1 auto; min-width: 0; }
+        .trl-dd .trl-dd-i > svg { width: 12px; height: 12px; flex: none; color: var(--text-secondary); }
+        .trl-dd .trl-dd-make { display: flex; align-items: center; gap: 2px; color: var(--text-secondary); white-space: nowrap; }
+        .trl-dd .trl-dd-n { flex: none; justify-content: center; color: var(--text-primary); }
+        /* A note takes the menu's width; it never sets it. */
+        .trl-dd .trl-dd-note { box-sizing: border-box; width: 0; min-width: 100%; padding: 5px 10px 7px; font-size: 0.72rem; line-height: 1.4; color: var(--text-secondary); }
+        .trl-dd .trl-dd-note[data-k="bad"] { color: var(--err-solid-bg); }
+        html:not(.sv-staff-phone) .cal-fld-status-menu.trl-dd { min-width: 160px; max-width: 250px; width: max-content; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, var(--bg)); box-shadow: 0 10px 30px var(--sv-shadow-rgba-0-0-0-0_55); transform: none; transition: opacity 0.1s ease; }
+        html:not(.sv-staff-phone) .trl-dd .cal-fld-status-item { box-sizing: border-box; min-height: 30px; margin: 0; padding: 7px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 400; line-height: 1.25; letter-spacing: 0; text-transform: none; }
+        html:not(.sv-staff-phone) .trl-dd .cal-fld-status-item:not(:disabled):is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-primary) 9%, transparent); filter: none; outline: none; }
+        html:not(.sv-staff-phone) .trl-dd .cal-fld-status-item:disabled { opacity: 1; color: var(--text-secondary); cursor: default; }
+        html:not(.sv-staff-phone) .trl-dd .trl-dd-make { padding: 3px 4px 3px 10px; font-size: 0.8rem; }
+        html:not(.sv-staff-phone) .trl-dd .trl-dd-make .trl-dd-t { padding-right: 8px; }
+        html:not(.sv-staff-phone) .trl-dd .cal-fld-status-item.trl-dd-n { width: 22px; min-height: 24px; padding: 0; font-weight: 600; }
+        html.sv-staff-phone .trl-dd .trl-dd-note { padding: 2px 12px 8px; font-size: 13px; }
+        html.sv-staff-phone .trl-dd .trl-dd-make { flex-wrap: wrap; padding: 10px 0 0; font-size: 15px; }
+        html.sv-staff-phone .trl-dd .trl-dd-make .trl-dd-t { flex-basis: 100%; padding-left: 12px; }
+        html.sv-staff-phone .cal-fld-status-menu.trl-dd .cal-fld-status-item.trl-dd-n { flex: 1 1 44px; min-height: 44px; margin: 0 !important; padding: 0 !important; font-weight: 700; }
+        /* The line over the bars: a normal card's Set all, box for box; or, when a pick stopped half way, Finish and Put back. */
+        .trl-setall:disabled { opacity: 0.5; cursor: default; background: var(--field-bg); border-color: var(--sv-border-cfcec7); color: var(--text-secondary); }
+        .trl-setall .cal-fld-setall-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .trl-fix { display: flex; gap: 6px; }
+        .trl-fixbtn { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--field-bg); color: var(--text-primary); font-family: inherit; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+        .trl-fixbtn.primary { background: var(--text-primary); border-color: var(--text-primary); color: var(--bg); }
+        .trl-fixbtn:disabled { opacity: 0.5; cursor: default; }
+        /* The smallest card: the same row, a little tighter. */
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-tabs-in .trl-tab { width: 17px; font-size: 0.66rem; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-tabs-in .trl-tab.trl-tab-add { width: 15px; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-tabs-in .trl-tab::before { inset: 2px 0; border-radius: 4px; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-tabs-in .trl-tab .trl-tab-d { left: 3.5px; right: 3.5px; bottom: 4px; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-row .cal-link-pill-open { min-width: 24px; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-setall { gap: 5px; letter-spacing: 0; }
+        html:not(.sv-staff-phone):not(.boot-client) #calView[data-zoom="xs"] .trl-fixbtn { padding-top: 4px; padding-bottom: 4px; }
         /* Keep the version labels and menu instructions legible on the card
            and on the panel. The status colours belong to the choices. */
         html:not(.sv-staff-phone) .trl-setall-pop { max-width: 300px; }
         #trlSetAllReason { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
         html:not(.sv-staff-phone) .trl-strip-pop .trl-sbtn[disabled] { color: var(--text-secondary); font-weight: 400; }
-        html:not(.sv-staff-phone) .trl-strip-pop :is(.trl-sbtn-why, .trl-mm-sub, .trl-mm-state),
+        html:not(.sv-staff-phone) .trl-strip-pop .trl-sbtn-why,
         html:not(.sv-staff-phone) .trl-add-pop .trl-add-sub,
-        html:not(.sv-staff-phone) #calView :is(.trl-cap-view .trl-cap-k, .trl-cap-hint, .trl-tabs-strip .trl-tab:not(.on):not(:hover)) { color: var(--text-secondary); }
+        html:not(.sv-staff-phone) #calView :is(.trl-cap-view .trl-cap-k, .trl-cap-hint) { color: var(--text-secondary); }
         html:not(.sv-staff-phone) .trl-strip-pop .cal-fld-status-item:not(:disabled) .trl-sbtn-t { color: var(--text-primary); }
-        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn, .trl-mm .cal-fld-status-item) { border-radius: 7px; }
-        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn, .trl-mm .cal-fld-status-item):enabled:hover { background: var(--field-bg); filter: none; }
-        html:not(.sv-staff-phone) #calView :is(.trl-cap-view, .trl-retry, .trl-strip-menu, .trl-cmp-open, .trl-setall) { border-radius: 7px; }
+        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn) { border-radius: 7px; }
+        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn):enabled:hover { background: var(--field-bg); filter: none; }
+        html:not(.sv-staff-phone) #calView :is(.trl-cap-view, .trl-retry) { border-radius: 7px; }
         /* The client's hover card for the Trial reel and Trial only tags. */
         .trl-hover { position: fixed; z-index: 10050; width: 250px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); box-shadow: var(--trl-hover-shadow); display: flex; flex-direction: column; gap: 4px; pointer-events: none; font-size: 12px; line-height: 1.45; }
         .trl-hover b { font-size: 12px; letter-spacing: .01em; }
@@ -2883,32 +2900,6 @@
            status individually. Click opens the same portal menu as the
            overall dropdown, but writes to the chosen sub-status. */
 
-        /* Make trial reels (preview): sits in the empty right side of the Notes row; adds no height. */
-        .trm { display: contents; }
-        .cal-card-foot:has(.trm) { flex-wrap: wrap; }
-        .trm-btn, .trm-chip { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; line-height: 1.3; border-radius: 7px; font-family: inherit; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; text-decoration: none; }
-        .trm-btn { border: 1px solid var(--sv-slot-video-border); background: var(--sv-slot-video-bg); color: var(--sv-slot-video-fg); cursor: pointer; transition: background 0.12s; }
-        .trm-btn:hover, .trm-btn.on { background: var(--sv-slot-video-bg-hover); }
-        .trm-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
-        .trm-pick { flex: 1 0 100%; box-sizing: border-box; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--sv-slot-video-border); background: var(--field-bg); }
-        .trm-seg { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
-        .trm-seg .trm-segb { flex: 1 1 0; min-width: 0; }
-        .trm-seg-l { font-size: 0.7rem; font-weight: 700; color: var(--text-secondary); }
-        .trm-segb { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); font-family: inherit; font-size: 0.76rem; font-weight: 800; cursor: pointer; }
-        .trm-segb.on { background: var(--sv-slot-video-fg); border-color: var(--sv-slot-video-fg); color: var(--sv-slot-video-bg); }
-        .trm-go { margin-left: auto; padding: 5px 12px; border-radius: 7px; border: 0; background: var(--sv-slot-video-fg); color: var(--sv-slot-video-bg); font-family: inherit; font-size: 0.72rem; font-weight: 800; cursor: pointer; }
-        .trm-go:disabled { opacity: .6; cursor: progress; }
-        .trm-chip { --c: var(--text-secondary); color: var(--c); background: color-mix(in srgb, var(--c) 11%, transparent); border: 1px solid color-mix(in srgb, var(--c) 28%, transparent); }
-        .trm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
-        .trm-working { --c: var(--warn-solid-deep-bg); } .trm-done { --c: var(--ok-solid-bg-hover); } .trm-failed { --c: var(--err-solid-bg); }
-        .trm-working .trm-dot { animation: trmPulse 1.2s ease-in-out infinite; }
-        @keyframes trmPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
-        .trm-tick, .trm-done svg { width: 12px; height: 12px; flex-shrink: 0; }
-        .trm-failrow { display: flex; align-items: center; gap: 8px; flex: 1 0 100%; margin-top: 6px; padding: 6px 9px; border-radius: 8px; font-size: 0.72rem; line-height: 1.35; color: var(--text-primary); background: color-mix(in srgb, var(--err-solid-bg) 10%, transparent); border: 1px solid color-mix(in srgb, var(--err-solid-bg) 28%, transparent); }
-        .trm-failtxt { flex: 1 1 auto; min-width: 0; }
-        .trm-retry { flex: 0 0 auto; padding: 3px 10px; border-radius: 7px; border: 1px solid var(--err-solid-bg); background: transparent; color: var(--err-solid-bg); font-family: inherit; font-size: 0.7rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
-        .trm-retry:hover { background: color-mix(in srgb, var(--err-solid-bg) 12%, transparent); }
-        .trm-retry:disabled { opacity: .6; cursor: progress; }
         .cal-card-substatus-row { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
         /* "Set all" pill — visually distinct from the three component pills:
            neutral background, chain-link icon, and a centred label. Sits on
@@ -3008,9 +2999,6 @@
            title square rather than on the end of a segmented pill, so it has no
            flat edge to meet. */
         .cal-title-urgent-btn { flex: 0 0 auto; border-radius: 7px; }
-        /* A trial card's ping when the version on screen has no pill at Kasper Approval and another version waits on
-           him: the same button at the end of the trial strip's line (OPEN_REPAIRS 738). */
-        .trl-strip-top > .cal-urgent-btn.trl-strip-urgent { margin-left: auto; border-radius: 7px; padding: 3px 8px; }
         /* Client-link view — read-only adjustments */
         .cal-fld-date-wrap.is-readonly .cal-date-chip { cursor: default; }
         .cal-fld-date-wrap.is-readonly:hover .cal-date-chip { background: var(--field-bg); }
@@ -3072,17 +3060,22 @@
         }
 
         /* Month + Week shared header */
-        .cal-month-header { display: flex; align-items: center; gap: 12px; padding: 4px 4px 14px; }
-        .cal-nav-btn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--white); cursor: pointer; font-size: 1rem; line-height: 1; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
+        .cal-month-header { display: flex; align-items: center; gap: 8px; padding: 4px 0 12px; }
+        .cal-month-header .cal-today-btn { height: 32px; }
+        .cal-nav-btn { width: 32px; height: 32px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); cursor: pointer; font-size: 1rem; line-height: 1; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
         .cal-nav-btn:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
-        .cal-month-label { flex: 1; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
-        .cal-today-btn { padding: 6px 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
+        .cal-month-label { flex: 1; min-width: 0; margin-left: 6px; font-size: 1.06rem; font-weight: 700; color: var(--text-primary); }
+        .cal-month-none { margin-left: 8px; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
+        .cal-today-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
         .cal-today-btn:hover { border-color: var(--sv-border-aaa); }
 
         /* Month */
         .cal-month-wrap { padding: 4px 0; }
         .cal-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-        .cal-month-head { background: var(--bg); padding: 8px; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-align: center; letter-spacing: 0.05em; text-transform: uppercase; }
+        /* The weekday names, once. They stay below the bars above them while the days scroll under. */
+        .cal-month-heads { position: sticky; top: 60px; z-index: 39; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--bg); }
+        html.boot-client .cal-month-heads { top: 0; }
+        .cal-month-head { padding: 0 9px 7px; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
         /* An empty day is as tall as a day holding one tile (padding 12 + date row 22 + gap 4 + the tile: its square
            thumbnail, var(--cal-month-w), plus 22 for its name, state and border), and never under 196, so the loading
            skeleton (the same grid with no posts) has the loaded rows' height and posts land without moving the weeks
@@ -3094,13 +3087,14 @@
         .cal-month-cell:hover { background: var(--sv-bg-fafaf9); }
         .cal-month-cell.out { background: var(--sv-bg-fafafa); }
         .cal-month-cell.out .cal-month-num { color: var(--sv-fg-c5c5c2); }
-        .cal-month-cell.out .cal-month-dow { color: var(--sv-fg-d6d6d3); }
         .cal-month-cell.today { background: var(--sv-bg-eff3ff); }
         .cal-month-cell.today:hover { background: var(--sv-bg-e7edff); }
-        .cal-month-cell.today .cal-month-num { background: var(--sv-bg-4f46e5); color: var(--text-inverse); border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
+        .cal-month-cell.today .cal-month-num { background: var(--sv-bg-4f46e5); color: var(--text-inverse); border-radius: 7px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
         .cal-month-cellhead { display: flex; align-items: center; gap: 5px; min-height: 22px; }
         .cal-month-dow { font-size: 0.6rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-        .cal-month-num { font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
+        /* The row above names the weekday, so in the grid only a screen reader hears it with each date. A phone lists the days and shows it. */
+        @media (min-width: 768px) { .cal-month-dow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+        .cal-month-num { font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); }
         .cal-month-pill { position: relative; display: flex; flex-direction: column; align-items: stretch; background: var(--white); border: 1px solid var(--border); border-radius: 8px; padding: 0; font-family: inherit; cursor: pointer; text-align: left; width: var(--cal-month-w, 112px); max-width: 100%; overflow: hidden; transition: border-color 0.12s, box-shadow 0.12s; }
         .cal-month-pill[draggable="true"] { cursor: grab; }
         .cal-day-drop { outline: 2px dashed var(--text-primary); outline-offset: -3px; background: var(--sv-bg-f0f0ee) !important; }
@@ -3120,7 +3114,7 @@
         .cal-ph-art { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--sv-cal-ph-art-bg); color: var(--sv-cal-ph-art-fg); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-align: center; padding: 4px; }
         .cal-ph-week .cal-ph-art { aspect-ratio: 4 / 3; font-size: 0.8rem; }
         .cal-ph-title { font-size: 0.66rem; font-weight: 700; color: var(--text-primary); line-height: 1.25; overflow-wrap: anywhere; }
-        .cal-ph-add { margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+        .cal-ph-add { margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
         .cal-month-cell:hover .cal-ph-add, .cal-week-col:hover .cal-ph-add, .cal-ph-add:focus-visible { opacity: 1; }
         .cal-ph-add:hover { border-color: var(--text-primary); color: var(--text-primary); }
         @media (hover: none) { .cal-ph-add { opacity: 0.7; } }
@@ -3129,7 +3123,7 @@
         .cal-ph-pop { position: fixed; z-index: 400; width: 300px; max-width: calc(100vw - 16px); box-sizing: border-box; background: var(--white); color: var(--text-primary); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px var(--sv-shadow-rgba-0-0-0-0_10); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
         .cal-ph-pop-h { font-size: 0.8rem; font-weight: 800; }
         .cal-ph-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
-        .cal-ph-kindbtn { font: inherit; font-size: 0.72rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); cursor: pointer; }
+        .cal-ph-kindbtn { font: inherit; font-size: 0.72rem; font-weight: 700; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); cursor: pointer; }
         .cal-ph-kindbtn.on { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .cal-ph-input { font: inherit; font-size: 0.8rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text-primary); width: 100%; box-sizing: border-box; }
         .cal-ph-actions { display: flex; align-items: center; gap: 8px; }
@@ -3403,21 +3397,22 @@
         .cal-week-card[data-tweak-comp="video"]::after   { border-color: transparent var(--sv-border-06b6d4) transparent transparent; }
         .cal-week-card[data-tweak-comp="graphic"]::after { border-color: transparent var(--sv-border-d946ef) transparent transparent; }
         .cal-week-card[data-tweak-comp="caption"]::after { border-color: transparent var(--sv-border-f59e0b) transparent transparent; }
-        .cal-unscheduled, .cal-notyet { margin-top: 16px; padding: 12px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
+        .cal-unscheduled, .cal-notyet { margin-top: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
         .cal-unscheduled.cal-unscheduled-top, .cal-notyet.cal-unscheduled-top { margin-top: 0; margin-bottom: 14px; }
-        .cal-unscheduled-h, .cal-notyet-h { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+        .cal-notyet-h { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
         .cal-notyet-h { margin-top: 0; }
-        /* The client's "Not scheduled yet" list folds behind one row, so the calendar comes first. A phone has its own
-           sizes for it (CLIENT-PHONE below). */
+        /* Unscheduled, and the client's "Not scheduled yet" list, fold behind one row, so the calendar comes first. A
+           phone has its own sizes for them (STAFF-CALENDAR-PHONE and CLIENT-PHONE below). */
         .cal-notyet-h { display: none; }
-        .cal-notyet { padding: 0; }
         .cal-notyet-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; margin: 0; padding: 0 16px; border: 0; border-radius: 11px; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
         .cal-notyet-tog:focus-visible { outline: 2px solid var(--focus-ring, var(--text-primary)); outline-offset: -2px; }
         .cal-notyet-n { margin-left: 4px; color: var(--text-muted); }
         .cal-notyet-chev { flex: none; color: var(--text-secondary); transition: transform 0.2s cubic-bezier(.2,.7,.2,1); }
-        .cal-notyet.is-open .cal-notyet-chev { transform: rotate(180deg); }
-        .cal-notyet:not(.is-open) .cal-notyet-list { display: none; }
-        .cal-notyet.is-open .cal-notyet-list { padding: 4px 16px 14px; }
+        .is-open > .cal-notyet-tog .cal-notyet-chev { transform: rotate(180deg); }
+        .cal-unscheduled:not(.is-open) .cal-unscheduled-list, .cal-notyet:not(.is-open) .cal-notyet-list { display: none; }
+        .cal-unscheduled.is-open .cal-unscheduled-list, .cal-notyet.is-open .cal-notyet-list { padding: 4px 16px 14px; }
+        .cal-tray-hint { margin-left: 12px; font-weight: 500; color: var(--text-secondary); }
+        .cal-unscheduled:not(.is-open) .cal-tray-hint { display: none; }
         /* Trials tab: the trial reels in one list, no dates */
         .cal-view-btn[hidden] { display: none; }
         .cal-trials-intro { margin: 2px 2px 14px; font-size: 0.86rem; line-height: 1.45; color: var(--text-secondary); }
@@ -3434,6 +3429,9 @@
             .cal-trials-list .cal-month-pill-meta .cal-status, .cal-notyet-list .cal-month-pill-meta .cal-status { padding: 2px 5px; letter-spacing: 0; }
         }
         .cal-unscheduled-list, .cal-notyet-list { display: flex; flex-wrap: wrap; gap: 6px; }
+        /* Unscheduled is one row, however many posts it holds. A sideways swipe that reaches its end stays in it. */
+        .cal-unscheduled-list { flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; }
+        .cal-unscheduled-list > * { flex: none; }
 
         /* Week */
         .cal-week-wrap { padding: 4px 0; }
@@ -3450,7 +3448,8 @@
            then keeps every column in the strip the same height. */
         .cal-week-col { flex: 0 0 var(--cal-week-colw, 200px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; min-height: calc(var(--cal-week-h, 320px) + 160px); display: flex; flex-direction: column; overflow: hidden; }
         .cal-week-col.today { border-color: var(--sv-border-4f46e5); }
-        .cal-week-head { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
+        /* The last 23px hold the day's label, in every day, so a label that arrives late moves nothing. */
+        .cal-week-head { padding: 10px 12px 33px; border-bottom: 1px solid var(--border); background: var(--bg); }
         .cal-week-col.today .cal-week-head { background: var(--sv-bg-eef0fe); border-bottom-color: var(--sv-border-d9daf8); }
         .cal-week-day { font-size: 0.7rem; font-weight: 700; color: var(--text-muted); letter-spacing: 0.05em; text-transform: uppercase; }
         .cal-week-num { font-size: 1.1rem; font-weight: 800; color: var(--text-primary); margin-top: 2px; }
@@ -3487,13 +3486,14 @@
                 z-index: 40;
                 background: var(--bg);
             }
-            /* Scroll keyboard targets clear of both rows. Follow only the
+            body.cal-page #calView:has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-heads { top: 194px; }
+            /* Scroll keyboard targets clear of the rows. Follow only the
                toolbar path so a change in a card or menu does not require
                searching the entire board for an active view button. */
             html:has(> body.cal-page > main > #content > #calView
                 > .cal-toolbar.is-picker-shell > .cal-toolbar-mid > .cal-view-toggle
                 > :is([data-cal-view="month"], [data-cal-view="week"]).active) {
-                scroll-padding-top: 202px;
+                scroll-padding-top: 226px;
             }
         }
 
@@ -3501,9 +3501,8 @@
            existing tile, including headlines at the sides and top. */
         @media (min-width: 1120px) {
             #calView :is(.cal-month-pill-thumb, .cal-week-card-thumb) img { object-fit: contain; }
-            #calView :is(.cal-month-head, .cal-month-dow, .cal-month-cell.out .cal-month-num,
-                .cal-week-col:not(.today) .cal-week-day, .cal-unscheduled-h, .cal-notyet-h) { color: var(--text-secondary); }
-            #calView .cal-month-dow { font-size: 0.68rem; }
+            #calView :is(.cal-month-cell.out .cal-month-num,
+                .cal-week-col:not(.today) .cal-week-day, .cal-notyet-h) { color: var(--text-secondary); }
             #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-month-pill,
                 .cal-week-card, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
         }
@@ -3671,6 +3670,19 @@
         .cal-cm-action svg { width: 12px; height: 12px; }
         .cal-cm-action.is-done-on { color: var(--sv-fg-166534); }
         .cal-cm-action.is-danger:hover { color: var(--sv-fg-b91c1c); background: var(--sv-bg-fee2e2); }
+        /* Emoji reactions (197): the emojis in a note's actions, the picker, and the chips under a note. */
+        .sv-react-bar { display: inline-flex; align-items: center; gap: 2px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--border); }
+        .sv-react-e { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 1rem; line-height: 1; cursor: pointer; }
+        .sv-react-e:hover, .sv-react-e:focus-visible, .sv-react-e:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--border); color: var(--text-primary); }
+        .sv-react-more svg { width: 17px; height: 17px; }
+        .sv-react-pick { position: fixed; z-index: 1300; display: flex; gap: 2px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); box-shadow: 0 6px 20px var(--sv-shadow-rgba-0-0-0-0_12); }
+        .sv-react-pick .sv-react-e { min-width: 36px; height: 34px; font-size: 1.25rem; }
+        .sv-reacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .sv-react-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text-secondary); font: inherit; font-size: .74rem; font-weight: 600; line-height: 1; }
+        .sv-react-chip i { font-style: normal; font-size: .95rem; }
+        button.sv-react-chip { cursor: pointer; }
+        button.sv-react-chip:hover, button.sv-react-chip:focus-visible, .sv-react-chip.is-mine { color: var(--text-primary); }
+        .sv-react-chip.is-mine { border-color: var(--text-muted); }
         .cal-cm-reply-form { padding: 4px 22px 10px 64px; }
         .cal-cm-reply-form .cal-cm-composer { background: var(--bg); border: 1px solid var(--border); }
         .cal-cm-composer-wrap { padding: 10px 18px 16px; background: var(--white); border-top: 1px solid var(--border); flex-shrink: 0; }
@@ -3742,7 +3754,11 @@
         .cal-cm-send-menu button:hover, .cal-cm-send-menu button:focus-visible { background: var(--bg); outline: none; }
         .cal-cm-send-menu strong { font-size: 0.82rem; font-weight: 700; }
         .cal-cm-send-menu span { font-size: 0.7rem; color: var(--text-muted); }
+        /* The same place when nothing can be chosen: the note is team only, and the lock only says so. */
+        .cal-cm-composer > .cal-cm-lock { width: 28px; height: 28px; justify-content: center; }
+        .cal-cm-composer > .cal-cm-lock svg { width: 14px; height: 14px; }
         .cal-cm-quiet { padding: 6px 6px 0; font-size: 0.7rem; font-weight: 600; color: var(--text-muted); }
+        .cal-cm-quiet:empty { display: none; }
         .cal-cm-composer.is-to-client + .cal-cm-quiet { color: var(--sv-fg-2563eb); }
         .cal-cm-to-tag { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 0.6rem; font-weight: 700; padding: 0 6px; border-radius: 99px; line-height: 1.6; }
         .cal-cm-to-tag svg { width: 9px; height: 9px; }
@@ -3760,6 +3776,7 @@
            (UI_DESIGN_STANDARDS), the icons themselves stay compact. */
         @media (max-width: 767px) {
             .cal-cm-aud-icon { width: 44px; height: 44px; }
+            .cal-cm-composer > .cal-cm-lock { height: 44px; }
             .cal-cm-composer-actions.is-split .cal-cm-send, .cal-cm-send-more { height: 44px; }
             .cal-cm-composer-actions.is-split .cal-cm-send { width: 44px; }
             .cal-cm-send-more { width: 44px; }
@@ -4612,7 +4629,6 @@
         .kasper-save-alert-actions { display: inline-flex; gap: 8px; margin: 6px 0 0 0; }
         .kasper-save-alert-btn { font: inherit; font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); cursor: pointer; }
         .kcard-save-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--sv-bg-fef2f2); border-top: 1px solid var(--border); border-left: 3px solid var(--sv-bg-ef4444); padding: 10px 14px; }
-        .kasper-history-skip { font-size: 0.72rem; font-weight: 600; color: var(--sv-fg-92400e); background: var(--sv-bg-fef3c7); border-radius: 8px; padding: 3px 8px; margin-top: 4px; display: inline-block; }
         /* Icon-only "no more tweaks needed" badge, right of the Tweaks pill. */
         .cal-foot-tweaks { display: inline-flex; align-items: center; gap: 6px; }
         .cal-aat-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--sv-fg-166534); background: var(--sv-bg-dcfce7); border-radius: 99px; flex-shrink: 0; }
@@ -5140,7 +5156,15 @@
         @media (hover: none) {
             .cal-cm-row { flex-wrap: wrap; }
             .cal-cm-actions { position: static; opacity: 1; pointer-events: auto; flex-basis: 100%; width: max-content; margin: 2px 0 0 43px; box-shadow: none; }
-            .cal-cm-action { padding: 7px 10px; }
+            .cal-cm-action { padding: 7px 10px; white-space: nowrap; }
+            .sv-react-e { min-width: 36px; height: 34px; font-size: 1.1rem; }
+            .sv-react-bar { gap: 0; padding-right: 0; }
+            .sv-react-bar .sv-react-e:nth-child(2) { display: none; }   /* one emoji and the picker: the row fits a phone */
+            .msg-b-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -4px 0 -10px; }
+            .msg-b-acts .sv-react-bar { order: -1; border: 0; margin: 0; }
+            .msg-b-acts .sv-reacts { margin: 0; }
+            .sv-react-pick .sv-react-e { min-width: 44px; height: 44px; font-size: 1.4rem; }
+            .sv-react-chip { height: 28px; }
             .pin-pill .pin-remove { width: 20px; height: 20px; }
         }
         /* >>> SXR_BEGIN */
@@ -5540,9 +5564,11 @@
             html.boot-client .cal-tab-view .cal-month-label { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
             html.boot-client .cal-tab-view .cal-nav-btn { width: 44px; height: 44px; font-size: 1.25rem; flex-shrink: 0; }
             html.boot-client .cal-tab-view .cal-today-btn { min-height: 44px; padding: 0 16px; font-size: 0.84rem; flex-shrink: 0; }
+            html.boot-client .cal-tab-view .cal-week-year,
+            html.boot-client .cal-tab-view .cal-month-none,
+            html.boot-client .cal-tab-view .cal-tray-hint { display: none; }
             html.boot-client .cal-tab-view .cal-unscheduled,
             html.boot-client .cal-tab-view .cal-notyet { padding: 12px 0 12px 14px; border-radius: 14px; }
-            html.boot-client .cal-tab-view .cal-unscheduled-h,
             html.boot-client .cal-tab-view .cal-notyet-h { padding-right: 14px; }
             html.boot-client .cal-tab-view .cal-unscheduled-list,
             html.boot-client .cal-tab-view .cal-notyet-list { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 2px 14px 4px 0; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
@@ -5553,18 +5579,18 @@
                post fold away; each remaining day is a row with a date badge
                on the left and its posts stacked on the right. */
             html.boot-client .cal-tab-view .cal-month-grid { display: flex; flex-direction: column; gap: 0; background: var(--white); border-radius: 14px; }
-            html.boot-client .cal-tab-view .cal-month-head { display: none; }
+            html.boot-client .cal-tab-view .cal-month-heads { display: none; }
             html.boot-client .cal-tab-view .cal-month-cell { display: none; }
             /* When the client may drag posts (Collaborative), every date of the
                month stays visible as a drop target, empty ones as a slim row. */
             html.boot-client .cal-tab-view .cal-month-wrap:has(.cal-month-pill[draggable="true"]) .cal-month-cell:not(.out),
+            html.boot-client .cal-tab-view .cal-month-cell:not(.out):has(.cal-ph),
             html.boot-client .cal-tab-view .cal-month-cell:not(.out):has(.cal-month-pill) { display: flex; flex-direction: column; gap: 8px; position: relative; min-height: 0; padding: 14px 14px 14px 78px; }
             html.boot-client .cal-tab-view .cal-month-cell:not(.out):has(.cal-month-pill) ~ .cal-month-cell:not(.out):has(.cal-month-pill),
             html.boot-client .cal-tab-view .cal-month-wrap:has(.cal-month-pill[draggable="true"]) .cal-month-cell:not(.out) ~ .cal-month-cell:not(.out) { border-top: 1px solid var(--border); }
             html.boot-client .cal-tab-view .cal-month-wrap:has(.cal-month-pill[draggable="true"]) .cal-month-cell:not(.out) { min-height: 64px; }
             html.boot-client .cal-tab-view .cal-month-cell:hover { background: var(--white); }
             html.boot-client .cal-tab-view .cal-month-cell.today:hover { background: var(--sv-bg-eff3ff); }
-            html.boot-client .cal-tab-view :not(.cal-skeleton-loader) > .cal-month-wrap:not(:has(.cal-month-pill[draggable="true"])) .cal-month-grid:not(:has(.cal-month-cell:not(.out) .cal-month-pill))::after { content: "Nothing scheduled this month."; display: block; padding: 28px 16px; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
 
             /* The loading skeleton keeps a few shimmer rows so a slow read never
                looks like an empty month. */
@@ -5601,7 +5627,7 @@
             html.boot-client .cal-tab-view .cal-week-day { font-size: 0.66rem; }
             html.boot-client .cal-tab-view .cal-week-num { font-size: 1.35rem; line-height: 1; }
             html.boot-client .cal-tab-view .cal-week-stack { padding: 0; gap: 8px; min-width: 0; justify-content: center; }
-            html.boot-client .cal-tab-view .cal-week-stack:not(:has(*))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
+            html.boot-client .cal-tab-view .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
             html.boot-client .cal-tab-view .cal-week-card { width: 100%; }
         }
         /* CLIENT-PHONE:END */
@@ -5911,11 +5937,11 @@
             html.boot-client .cal-tab-view .cal-empty { border: 1px solid var(--border-light); border-radius: 18px; background: var(--white); color: var(--text-secondary); padding: 28px 20px; font-size: 14px; line-height: 1.65; }
             html.boot-client .cal-tab-view .cal-empty .cal-link { min-width: 44px; min-height: 44px; }
             html.boot-client .cal-tab-view .cal-month-label { color: var(--text-primary); font-size: 17px; }
-            html.boot-client .cal-tab-view .pocket-cal-timeline-loading { min-height: 0; padding: 20px; display: flex; flex-direction: column; gap: 18px; background: var(--white); border: 1px solid var(--border-light); border-radius: 18px; }
-            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-label { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
-            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-rows { width: 100%; display: flex; flex-direction: column; gap: 14px; }
-            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
-            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-day { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; }
+            html.boot-client .cal-tab-view .pocket-cal-timeline-loading { min-height: 0; }
+            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-rows { width: 100%; display: flex; flex-direction: column; gap: 16px; }
+            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-row { display: flex; align-items: center; min-width: 0; padding: 15px 15px 15px 22px; background: var(--white); border: 1px solid var(--border); border-radius: 17px; }
+            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-day { width: 36px; height: 36px; margin-right: 20px; border-radius: 12px; flex-shrink: 0; }
+            html.boot-client .cal-tab-view .pocket-cal-timeline-loading-pic { width: 64px; height: 64px; margin-right: 12px; border-radius: 12px; flex-shrink: 0; }
             html.boot-client .cal-tab-view .pocket-cal-timeline-loading-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
             html.boot-client .cal-tab-view .cal-month-grid,
             html.boot-client .cal-tab-view .cal-week-grid { border: 0; background: transparent; border-radius: 18px; overflow: visible; gap: 16px; }
@@ -5924,9 +5950,9 @@
             html.boot-client .cal-tab-view .cal-month-pill,
             html.boot-client .cal-tab-view .cal-week-card { box-shadow: none; border-color: var(--border-light); }
             html.boot-client .cal-tab-view .cal-month-cell { border: 1px solid var(--border); border-radius: 17px; }
-            html.boot-client .cal-tab-view .cal-month-cell:not(.out):not(:has(.cal-month-pill))::after { content: 'Nothing scheduled'; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+            html.boot-client .cal-tab-view .cal-month-cell:not(.out):not(:has(.cal-month-pill)):not(:has(.cal-ph))::after { content: 'Nothing scheduled'; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
             html.boot-client .cal-tab-view .cal-week-col { border: 1px solid var(--border); border-radius: 17px; background: var(--white); }
-            html.boot-client .cal-tab-view .cal-week-stack:not(:has(*))::after { color: var(--text-secondary); }
+            html.boot-client .cal-tab-view .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { color: var(--text-secondary); }
             html.boot-client .cal-tab-view .cal-unscheduled-list,
             html.boot-client .cal-tab-view .cal-notyet-list { flex-wrap: wrap; overflow-x: visible; }
             html.boot-client .cal-tab-view .cal-unscheduled-list .cal-month-pill,
@@ -6012,10 +6038,10 @@
             html.boot-client .cal-tab-view .cal-week-wrap:has(.cal-card-dragging) .pocket-run-label { display: none; }
             html.boot-client .cal-tab-view .cal-month-wrap:has(.cal-card-dragging) .pocket-run-head > :not(.pocket-run-label) { display: revert; }
             html.boot-client .cal-tab-view .cal-week-wrap:has(.cal-card-dragging) .pocket-run-head > :not(.pocket-run-label) { display: revert; }
-            html.boot-client .cal-tab-view .cal-month-wrap .cal-month-grid .cal-month-cell:not(.out):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-month-pill)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
-            html.boot-client .cal-tab-view .cal-month-cell.today:not(:has(.cal-month-pill)) .cal-month-cellhead { position: static; flex-direction: row; width: 64px; }
+            html.boot-client .cal-tab-view .cal-month-wrap .cal-month-grid .cal-month-cell:not(.out):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-month-pill)):not(:has(.cal-ph)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
+            html.boot-client .cal-tab-view .cal-month-cell.today:not(:has(.cal-month-pill)):not(:has(.cal-ph)) .cal-month-cellhead { position: static; flex-direction: row; width: 64px; }
             html.boot-client .cal-tab-view .cal-week-grid { gap: 10px; }
-            html.boot-client .cal-tab-view .cal-week-col:nth-child(n+8):nth-child(-n+14):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-week-card)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
+            html.boot-client .cal-tab-view .cal-week-col:nth-child(n+8):nth-child(-n+14):not(.pocket-run-head):not(.pocket-run-rest):not(:has(.cal-week-card)):not(:has(.cal-ph)) { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; }
         }
         @media (max-width: 767px) {
             html.boot-client .thumb-compare-overlay button { min-width: 44px; min-height: 44px; }
@@ -6040,6 +6066,7 @@
             html.boot-client .cal-tab-view .cal-week-col.pocket-run-head { min-height: 28px !important; }
             /* "Not scheduled yet": one row that opens the list (session Linkpolish, 2026-10-31). The heading gives way to the
                row; the list shows only once it is open. Its hover lights the row alone. */
+            html.boot-client .cal-tab-view .cal-unscheduled,
             html.boot-client .cal-tab-view .cal-notyet { padding: 0; background: var(--white); border-color: var(--border-light); overflow: hidden; }
             html.boot-client .cal-tab-view .cal-notyet-h { display: none; }
             html.boot-client .cal-tab-view .cal-notyet-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 0 16px; border: 0; border-radius: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.3; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -6048,6 +6075,7 @@
             html.boot-client .cal-tab-view .cal-notyet-chev { flex: none; color: var(--text-secondary); transition: transform 0.2s cubic-bezier(.2,.7,.2,1); }
             html.boot-client .cal-tab-view .cal-notyet.is-open .cal-notyet-chev { transform: rotate(180deg); }
             html.boot-client .cal-tab-view .cal-notyet:not(.is-open) .cal-notyet-list { display: none; }
+            html.boot-client .cal-tab-view .cal-unscheduled.is-open .cal-unscheduled-list,
             html.boot-client .cal-tab-view .cal-notyet.is-open .cal-notyet-list { padding: 0 14px 14px; }
         }
         /* CLIENT-PHONE:END */
@@ -7629,16 +7657,18 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-month-label { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
             #calView[data-pocket-staff-phone] .cal-nav-btn { width: 44px; height: 44px; font-size: 1.25rem; flex-shrink: 0; }
             #calView[data-pocket-staff-phone] .cal-today-btn { min-height: 44px; padding: 0 16px; font-size: 0.84rem; flex-shrink: 0; }
-            #calView[data-pocket-staff-phone] .cal-unscheduled { padding: 12px 0 12px 14px; border-radius: 14px; }
-            #calView[data-pocket-staff-phone] .cal-unscheduled-h { padding-right: 14px; }
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 2px 14px 4px 0; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill { flex: 0 0 104px; scroll-snap-align: start; }
+            #calView[data-pocket-staff-phone] .cal-week-year,
+            #calView[data-pocket-staff-phone] .cal-month-none,
+            #calView[data-pocket-staff-phone] .cal-tray-hint { display: none; }
+            #calView[data-pocket-staff-phone] .cal-unscheduled { margin-bottom: 16px; border-radius: 17px; background: var(--white); }
+            #calView[data-pocket-staff-phone] .cal-notyet-tog { font-size: 14px; border-radius: 16px; }
+            #calView[data-pocket-staff-phone] .cal-unscheduled.is-open .cal-unscheduled-list { padding: 0 14px 14px; }
 
             /* Month: agenda. The weekday header row and every day without a
                post fold away; each remaining day is a row with a date badge
                on the left and its posts stacked on the right. */
             #calView[data-pocket-staff-phone] .cal-month-grid { display: flex; flex-direction: column; gap: 0; background: var(--white); border-radius: 14px; }
-            #calView[data-pocket-staff-phone] .cal-month-head { display: none; }
+            #calView[data-pocket-staff-phone] .cal-month-heads { display: none; }
             #calView[data-pocket-staff-phone] .cal-month-cell { display: none; }
             /* When the client may drag posts (Collaborative), every date of the
                month stays visible as a drop target, empty ones as a slim row. */
@@ -7649,7 +7679,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-month-wrap:has(.cal-month-pill[draggable="true"]) .cal-month-cell:not(.out) { min-height: 64px; }
             #calView[data-pocket-staff-phone] .cal-month-cell:hover { background: var(--white); }
             #calView[data-pocket-staff-phone] .cal-month-cell.today:hover { background: var(--sv-bg-eff3ff); }
-            #calView[data-pocket-staff-phone] :not(.cal-skeleton-loader) > .cal-month-wrap:not(:has(.cal-month-pill[draggable="true"])) .cal-month-grid:not(:has(.cal-month-cell:not(.out) .cal-month-pill))::after { content: "Nothing scheduled this month."; display: block; padding: 28px 16px; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
 
             /* The loading skeleton keeps a few shimmer rows so a slow read never
                looks like an empty month. */
@@ -7663,14 +7692,19 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
 
             /* A post: thumbnail beside its title and status, one tap target. */
             #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill,
+            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill,
             #calView[data-pocket-staff-phone] .cal-week-card { width: 100%; flex-direction: row; align-items: center; min-height: 64px; border-radius: 12px; overflow: hidden; text-align: left; }
             #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-thumb,
+            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-thumb,
             #calView[data-pocket-staff-phone] .cal-week-card-thumb { width: 64px; height: 64px; flex: 0 0 64px; aspect-ratio: auto; }
             #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-meta,
+            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-meta,
             #calView[data-pocket-staff-phone] .cal-week-card-body { flex: 1 1 auto; min-width: 0; padding: 8px 12px; gap: 5px; }
             #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-name,
+            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-name,
             #calView[data-pocket-staff-phone] .cal-week-card-name { font-size: 0.9rem; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-meta .cal-status { font-size: 0.62rem; }
+            #calView[data-pocket-staff-phone] .cal-month-cell .cal-month-pill-meta .cal-status,
+            #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill-meta .cal-status { font-size: 0.62rem; }
             #calView[data-pocket-staff-phone] .cal-month-pill .cal-move-grip,
             #calView[data-pocket-staff-phone] .cal-week-card .cal-move-grip { display: none; }
 
@@ -7687,7 +7721,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-week-num { font-size: 1.35rem; line-height: 1; }
             #calView[data-pocket-staff-phone] .cal-week-col.today .cal-week-num { color: var(--sv-fg-4f46e5); }
             #calView[data-pocket-staff-phone] .cal-week-stack { padding: 0; gap: 8px; min-width: 0; justify-content: center; }
-            #calView[data-pocket-staff-phone] .cal-week-stack:not(:has(*))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
+            #calView[data-pocket-staff-phone] .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { content: "Nothing scheduled"; font-size: 0.84rem; color: var(--text-muted); padding: 12px 0; }
             #calView[data-pocket-staff-phone] .cal-week-card { width: 100%; }
         }
 
@@ -7805,11 +7839,14 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-month-pill,
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-week-card { box-shadow: none; border-color: var(--border-light); }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-month-cell { border: 1px solid var(--border); border-radius: 17px; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-month-cell:not(.out):not(:has(.cal-month-pill))::after { content: 'Nothing scheduled'; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-month-cell:not(.out):not(:has(.cal-month-pill)):not(:has(.cal-ph))::after { content: 'Nothing scheduled'; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-week-col { border: 1px solid var(--border); border-radius: 17px; background: var(--white); }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-week-stack:not(:has(*))::after { color: var(--text-secondary); }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-unscheduled-list { flex-wrap: wrap; overflow-x: visible; }
-            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-unscheduled-list .cal-month-pill { flex: 1 1 110px; min-height: 44px; }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-week-stack:not(:has(> :not(.sv-pm-lab)))::after { color: var(--text-secondary); }
+            /* Add: a small square under the date, inside the day. The touch area around it stays 44px. */
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-ph-add { position: relative; inset: auto; z-index: 0; display: block; flex: none; width: 44px; height: 44px; margin: -5px auto -8px; border: 0; background: none; }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-ph-add::before { content: ''; position: absolute; inset: 8px; z-index: -1; border: 1px solid var(--border); border-radius: 7px; background: var(--white); }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-month-cell.today:has(.cal-ph-add) { min-height: 116px; }
+            body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-unscheduled-list { flex-direction: column; overflow-x: visible; }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview-overlay,
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-comments-overlay { padding: 0; align-items: flex-end; }
             body:has(#calView[data-pocket-staff-phone]) #calView[data-pocket-staff-phone] .cal-preview,
@@ -7905,7 +7942,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
         @media (max-width: 767px) {
             #calView[data-pocket-staff-phone] .cal-month-cell:not(.out) { display: flex; flex-direction: column; min-height: 80px; padding: 18px 16px 18px 80px; position: relative; }
             #calView[data-pocket-staff-phone] .cal-month-grid { gap: 16px; background: transparent; }
-            #calView[data-pocket-staff-phone] .cal-month-cellhead { top: 18px; }
+            #calView[data-pocket-staff-phone] .cal-month-cellhead { top: 15px; }
             #calView[data-pocket-staff-phone] .cal-review-approve-btn { background: var(--sv-bg-166534); color: var(--sv-fg-fff); }
             #calView[data-pocket-staff-phone] .cal-review-approve-btn:disabled { background: var(--field-bg); color: var(--text-secondary); opacity: 1; }
             #calView[data-pocket-staff-phone] .cal-ap-route { background: var(--overlay); color: inherit; }
@@ -7994,7 +8031,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone] .cal-review-tweak-btn { flex: 0 0 auto; padding: 0 12px; border-radius: 12px; font-size: 12px; }
             #calView[data-pocket-staff-phone] .cal-review-comment-btn:disabled,
             #calView[data-pocket-staff-phone] .cal-review-tweak-btn:disabled { background: var(--surface-raised); border-color: var(--border); }
-            /* The outline is the link's own; the buttons beside it (folder, edit, the trial switch) sit outside it, unboxed. */
+            /* The outline is the link's own; the buttons beside it (folder, edit, the trial arrow) sit outside it, unboxed. */
             #calView[data-pocket-staff-phone] .cal-card .cal-link-field.has-link { border: 0; background: transparent; }
             #calView[data-pocket-staff-phone] .cal-card .cal-link-field.has-link .cal-link-pill-open { border: 1px solid var(--border); border-radius: 11px; background: var(--field-bg); color: var(--text-primary); font-size: 13px; font-weight: 600; }
             #calView[data-pocket-staff-phone] .cal-card .cal-link-field.has-link .cal-link-pill-open svg { color: var(--text-secondary); }
@@ -8018,7 +8055,6 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
         @media (max-width: 767px) {
             #calView[data-pocket-staff-phone] .cal-card .cal-link-field.has-link .cal-link-edit,
             #calView[data-pocket-staff-phone] .cal-card .cal-link-field.has-link .cal-link-folder { background: transparent !important; color: var(--text-secondary) !important; border-color: var(--border) !important; }
-            #calView[data-pocket-staff-phone] .cal-card .cal-link-post .trl-sw-slot,
             #calView[data-pocket-staff-phone] .cal-card .cal-link-post .trl-chev,
             #calView[data-pocket-staff-phone] .cal-card .cal-link-post .trl-state-ico,
             #calView[data-pocket-staff-phone] .cal-card .cal-link-post .trl-fill { background: transparent !important; color: var(--text-primary); }
@@ -8449,7 +8485,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #sxrView[data-pocket-staff-samples] .cal-review-tweak-btn { flex: 0 0 auto; padding: 0 12px; border-radius: 12px; font-size: 12px; }
             #sxrView[data-pocket-staff-samples] .cal-review-comment-btn:disabled,
             #sxrView[data-pocket-staff-samples] .cal-review-tweak-btn:disabled { background: var(--surface-raised); border-color: var(--border); }
-            /* The outline is the link's own; the buttons beside it (folder, edit, the trial switch) sit outside it, unboxed. */
+            /* The outline is the link's own; the buttons beside it (folder, edit, the trial arrow) sit outside it, unboxed. */
             #sxrView[data-pocket-staff-samples] .cal-card .cal-link-field.has-link { border: 0; background: transparent; }
             #sxrView[data-pocket-staff-samples] .cal-card .cal-link-field.has-link .cal-link-pill-open { border: 1px solid var(--border); border-radius: 11px; background: var(--field-bg); color: var(--text-primary); font-size: 13px; font-weight: 600; }
             #sxrView[data-pocket-staff-samples] .cal-card .cal-link-field.has-link .cal-link-pill-open svg { color: var(--text-secondary); }
@@ -9183,12 +9219,16 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-metrics {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
  html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-metric {display:flex;flex-direction:column;gap:8px;min-width:0;}
  html.boot-client [data-pocket-client-phone="analytics"] [data-analytics-pending] {font-size:13px!important;color:var(--text-secondary)!important;}
+ /* A placeholder is a row like a post, and as tall: its picture on the left, the kind and title beside it. */
+ :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .cal-ph {justify-content:center;min-height:64px;padding:6px 12px 6px 108px;border-radius:12px;overflow:hidden;}
+ :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .cal-ph-art {position:absolute;inset:0 auto 0 0;width:96px;aspect-ratio:auto;border-radius:0;font-size:0.6rem;}
+ :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .cal-ph-title {font-size:0.9rem;}
  #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading::before {display:none;}
- #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading {min-height:0;padding:20px;display:flex;flex-direction:column;gap:18px;background:var(--white);border:1px solid var(--border-light);border-radius:18px;}
- #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-label {color:var(--text-secondary);font-size:14px;line-height:1.5;}
- #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-rows {width:100%;display:flex;flex-direction:column;gap:14px;}
- #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-row {display:flex;align-items:center;gap:14px;min-width:0;}
- #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-day {width:38px;height:38px;border-radius:12px;flex-shrink:0;}
+ :is(#calView[data-pocket-staff-phone],html.boot-client #calView:has(.pocket-client-calendar)) .pocket-cal-timeline-loading {min-height:0;padding:0;}
+ #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-rows {width:100%;display:flex;flex-direction:column;gap:16px;}
+ #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-row {display:flex;align-items:center;min-width:0;padding:15px 15px 15px 22px;background:var(--white);border:1px solid var(--border);border-radius:17px;}
+ #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-day {width:36px;height:36px;margin-right:20px;border-radius:12px;flex-shrink:0;}
+ #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-pic {width:64px;height:64px;margin-right:12px;border-radius:12px;flex-shrink:0;}
  #calView[data-pocket-staff-phone] .pocket-cal-timeline-loading-lines {flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;}
 }
 
@@ -9430,6 +9470,34 @@ html .fv-player .fv-icon-btn:hover { background: var(--sv-bg-rgba-255-255-255-0_
 .fv-stage-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: min(100%, calc(var(--fv-h) * var(--fv-ar, 1.7778))); min-width: min(100%, 260px); }
 .fv-small-note { margin-right: auto; font-size: 0.7rem; font-weight: 600; color: var(--text-secondary); }
 .fv-small-note[hidden] { display: none; }
+/* The status under the video (198): the Sheet's own bar, a little taller. On a trial card the versions have the line above
+   it. With nothing to play it opens the note box. */
+.cal-notes-status { position: relative; flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cal-notes-status > .cal-fld-substatus-wrap { flex: 1 1 auto; min-width: 0; }
+.cal-notes-status > .cal-card-saving { flex: none; }
+.cal-notes-status .cal-fld-substatus-trigger { min-height: 29px; padding: 0 10px; font-size: 0.66rem; }
+.cal-notes-status .cal-fld-substatus-trigger:not(:disabled):hover { filter: brightness(1.07); }
+.cal-notes-status .cal-fld-substatus-trigger:focus-visible, .cal-notes-status > .cal-card-saving:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The question about a status someone else changed floats over the video, so nothing under it moves. */
+.cal-notes-status > .cal-conflict { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 4; width: 340px; max-width: calc(100vw - 24px); box-shadow: 0 8px 24px var(--sv-shadow-rgba-0-0-0-0_30); }
+.cal-cm-composer-wrap > .cal-notes-status { margin-bottom: 10px; }
+.fv-stage-foot:has(> .cal-notes-status) { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+.fv-stage-foot:has(> .cal-notes-status) > :is(.trl-notes-sw, .fv-small-note) { flex: 1 0 100%; }
+.fv-stage-foot > .cal-notes-status { flex-basis: 0; }
+/* Under a carousel's picture: as wide as a 4 by 5 one, or as its folder card. The arrows keep their room above it. */
+.cal-notes-stage:has(> .cal-notes-status) { --fv-h: calc(min(86vh, 760px) - 105px); padding-top: 52px; }
+.cal-notes-stage > .cal-notes-status { flex: none; width: min(100%, calc(var(--fv-h) * 0.8)); }
+.cal-notes-stage > .sv-car-frame:is(.is-folder, .is-loading) + .cal-notes-status { width: min(100%, 320px); }
+/* Beside the status, "Open in Frame.io" is its icon only (the words are its hover hint): a vertical video leaves no room
+   for both on a laptop. */
+.cal-notes-shell:has(.cal-notes-status) .fv-open-link { flex: none; width: 29px; height: 29px; padding: 0; }
+.cal-notes-shell:has(.cal-notes-status) .fv-open-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 768px) { .cal-notes-stage:has(> .trl-foot > .cal-notes-status) { --fv-h: calc(min(86vh, 760px) - 129px); } }
+/* A version that cannot play here (a Drive link) leaves no stage for the versions to stand under. They are the top of the
+   same window then: the strip used to stand beside the window, over the page, and squeezed it on a phone. */
+.cal-notes-shell:not([data-video]):has(> .trl-notes-bar) { display: flex; flex-direction: column; width: 560px; max-width: 96vw; height: 86vh; max-height: 720px; border-radius: 16px; overflow: hidden; background: var(--surface-subtle); box-shadow: 0 24px 70px var(--sv-shadow-rgba-0-0-0-0_24); }
+.cal-notes-shell:not([data-video]) > .trl-notes-bar { flex: none; justify-content: flex-start; gap: 10px 14px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.cal-notes-shell:not([data-video]) > .trl-notes-bar ~ .cal-comments-modal { flex: 1 1 0; min-height: 0; border-radius: 0; box-shadow: none; }
 
 /* The Frame.io comments in the notes list: the same row as a note (avatar, name, time, status, text, replies under
    it), no box. A grey square avatar and a quiet "FRAME.IO" where a note names its part; the video time leads the
@@ -9462,6 +9530,16 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  .fv-stage-foot .fv-open-link { padding: 5px 9px; border: 0; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); font-size: 0.7rem; }
  .fv-stage-foot .fv-open-link svg { color: var(--sv-fg-fff); }
  .fv-small-note { display: none; }
+ /* There the status has a line of its own under the video, and the link's icon stands clear of the picture. */
+ .cal-notes-shell > .cal-notes-status { flex: none; padding: 0 12px 8px; background: var(--surface-subtle); }
+ .cal-notes-shell > .cal-notes-status > .cal-conflict { left: 12px; }
+ .cal-notes-shell > .trl-notes-bar:has(> .cal-notes-status) { padding: 6px 12px 8px; gap: 8px 12px; background: var(--surface-subtle); }
+ .cal-notes-shell:not([data-video]):has(> .trl-notes-bar) { width: 100%; max-width: 100%; height: min(90dvh, 760px); max-height: none; border-radius: 22px 22px 0 0; }
+ .cal-notes-shell:not([data-video]) > .trl-notes-bar:has(> .cal-notes-status) { justify-content: center; padding-top: 14px; border-bottom: 0; }
+ .trl-notes-bar > .cal-notes-status { flex: 1 0 100%; }
+ .cal-notes-status .cal-fld-substatus-trigger { min-height: 44px; font-size: 0.7rem; }
+ .cal-notes-shell:has(.cal-notes-status) .fv-open-link { width: 44px; height: 44px; border: 1px solid var(--border); background: var(--surface-raised); }
+ .cal-notes-shell:has(.cal-notes-status) .fv-open-link svg { width: 16px; height: 16px; color: var(--text-primary); }
  html body .cal-comments-modal .cal-cm-tc { min-height: 26px !important; padding: 2px 9px; }
 }
 
@@ -10085,13 +10163,15 @@ html.sv-unread2[data-theme="dark"] {
 .svu-text-btn { border: 0; background: transparent; color: var(--svu-link); font: inherit; font-size: .78rem; font-weight: 600; padding: 4px 6px; cursor: pointer; border-radius: 6px; }
 .svu-text-btn:hover { background: var(--svu-hover); text-decoration: none; }
 .svu-tags { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.svu-tags:empty { display: none; }
 
 /* ---- Notes on a card, Slack-like ---- */
 html.sv-unread2 .cal-cm-thread { border: 0; background: transparent; box-shadow: none; padding: 0; margin: 0; }
 html.sv-unread2 .cal-cm-row { padding: 8px 20px 8px 20px; border-radius: 0; background: transparent; position: relative; column-gap: 10px; }
 html.sv-unread2 .cal-cm-row:hover { background: var(--svu-hover); }
 html.sv-unread2 .cal-cm-row.svu-flash { background: var(--svu-comment-soft); }
-html.sv-unread2 .cal-cm-avatar { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; padding: 0; background: transparent; flex: none; }
+html.sv-unread2 .cal-cm-avatar { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; padding: 0; flex: none; }
+html.sv-unread2 .cal-cm-avatar:has(.svu-slack-av) { background: transparent; }   /* Samples has no picture there: it keeps its letter on a colour */
 html.sv-unread2 .svu-slack-av { width: 36px; height: 36px; border-radius: 8px; display: block; }
 html.sv-unread2 .cal-cm-row.is-reply { padding-left: 66px; }
 html.sv-unread2 .cal-cm-row.is-reply .cal-cm-avatar, html.sv-unread2 .cal-cm-row.is-reply .cal-cm-avatar .svu-slack-av { width: 24px; height: 24px; border-radius: 6px; }
@@ -10191,7 +10271,7 @@ html.sv-unread2 #msgPage .svu-time { color: var(--text-muted); }
 html.sv-unread2 #msgPage .msg-b:has(> .svu-msg-acts) { padding-bottom: 28px; }
 html.sv-unread2 .svu-msg-acts { position: absolute; z-index: 2; grid-column: 2; bottom: 8px; left: 0; display: flex; gap: 12px; padding: 0 8px 0 0; line-height: 16px; background: var(--svu-hover-solid); opacity: 0; pointer-events: none; }
 html.sv-unread2 #msgPage .msg-b:hover .svu-msg-acts, html.sv-unread2 #msgPage .msg-b:focus-within .svu-msg-acts { opacity: 1; pointer-events: auto; }
-html.sv-unread2 .svu-msg-acts button { border: 0; background: transparent; padding: 0; font: inherit; font-size: .74rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+html.sv-unread2 .svu-msg-acts button:not(.sv-react-e) { border: 0; background: transparent; padding: 0; font: inherit; font-size: .74rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
 html.sv-unread2 .svu-msg-acts button:hover, html.sv-unread2 .svu-msg-acts button:focus-visible { color: var(--text-primary); text-decoration: none; }
 html.sv-unread2 #msgPage .svu-bub, html.sv-unread2 #msgPage .svu-bub-more { cursor: help; }
 /* Round 6 E (owner's rule swept over Messages and Notes): status words are quiet coloured words, never filled pills;
@@ -10223,7 +10303,7 @@ html.sv-unread2 .cal-cm-row .cal-cm-head-line > .cal-cm-comp-label { position: a
 /* Round 7 (owner, 2026-10-24): the hover toolbar sits at the bottom right of a note or message. When the last line of
    words runs under it, the note gets the toolbar's height of room at the bottom (327 _svuFitBars), so it never covers
    a word and adds no space anywhere else. */
-html.sv-unread2 .cal-cm-row.svu-bar-room { padding-bottom: 28px; }
+html.sv-unread2 .cal-cm-row.svu-bar-room { padding-bottom: 34px; }
 html.sv-unread2 #msgPage .msg-b.svu-bar-room { padding-bottom: 30px; }
 /* Round 8 (owner, 2026-10-24): threads like Reddit, as in Notes: replies indented under what they answer, on a thin
    line; at most two levels, then "replying to <first name>". The header: Open card as a word, then a plain × at the far
@@ -10346,34 +10426,47 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
 .sv-car-folder-cta { font: 700 .88rem 'Plus Jakarta Sans', sans-serif; }
 .cal-notes-stage[data-car] .sv-car-frame { max-height: var(--fv-h, 60vh); }
 /* About this post, at the top of the Notes column */
-.sv-car-about { display: flex; flex-direction: column; padding: 10px 16px 12px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-family: 'Plus Jakarta Sans', sans-serif; flex: none; }
-.sv-car-about-head { display: flex; align-items: center; justify-content: space-between; flex: none; font-size: .66rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #6f675f); font-weight: 700; margin-bottom: 7px; }
-.sv-car-about-row { display: flex; gap: 10px; align-items: flex-start; min-height: 0; overflow-y: auto; }
+.sv-car-about { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-family: 'Plus Jakarta Sans', sans-serif; flex: none; }
+.sv-car-about-row { display: flex; gap: 12px; align-items: center; min-height: 0; padding: 12px 16px; overflow-y: auto; }
 .sv-car-about-th { flex: none; width: 54px; aspect-ratio: 4 / 5; border-radius: 7px; overflow: hidden; background: #16130f; display: flex; align-items: center; justify-content: center; color: #fff; }
+button.sv-car-about-th { padding: 0; border: 0; cursor: zoom-in; }
+button.sv-car-about-th:disabled { cursor: default; }
+button.sv-car-about-th:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .sv-car-about-th img + .sv-car-about-ico { display: none; }
 .sv-car-about-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-car-about-ico svg { width: 20px; height: 20px; }
-.sv-car-about-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
-.sv-car-about-lab { font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6f675f); margin-bottom: 2px; }
-.sv-car-about-sub { font-size: .76rem; color: var(--text-muted, #6f675f); margin-bottom: 6px; }
-.sv-car-about-cap { width: 100%; font-size: .78rem; line-height: 1.4; color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(30vh + 64px); }
-.sv-car-about-cap.is-open { display: block; -webkit-line-clamp: unset; }
+.sv-car-about-txt { min-width: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+.sv-car-about-sub { grid-row: 3; margin-top: 4px; font-size: .76rem; color: var(--text-muted, #6f675f); }
+.sv-car-about-cap { grid-area: 1 / 1; font-size: .78rem; line-height: 1.4; color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden; }
+/* Three lines of 1.4em. When there is more, the third ends early and "Show more" stands beside the words, never over them. */
+.sv-car-about-cap.is-cut:not(.is-open)::before { content: ''; float: right; width: 5.9em; height: 4.2em; shape-outside: inset(2.8em 0 0); }
+.sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(30vh + 88px); align-items: flex-start; }
+.sv-car-about-cap.is-open { max-height: none; }
 .sv-car-about-cap.is-none { color: var(--text-muted, #6f675f); font-style: italic; }
-.sv-car-more { margin: -6px -4px; padding: 5px 4px; border: 0; border-radius: 7px; background: none; font: 700 .76rem/1.2 'Plus Jakarta Sans', sans-serif; color: var(--text); text-transform: none; letter-spacing: normal; cursor: pointer; }
-.sv-car-more:hover { text-decoration: underline; text-underline-offset: 2px; }
-.sv-car-more:focus-visible { outline: 2px solid currentColor; outline-offset: -1px; }
+/* "Show less" stands under the whole caption. What can be pressed is larger than the words (::before), inside the block's
+   own padding so that it never makes the block scroll. */
+html .cal-comments-modal .sv-car-more { grid-area: 1 / 1; align-self: end; justify-self: end; position: relative; min-width: 0 !important; min-height: 0 !important; padding: 0; border: 0; background: none; font: 600 .74rem/18px 'Plus Jakarta Sans', sans-serif; color: var(--text-secondary); cursor: pointer; }
+html .cal-comments-modal .sv-car-about-cap.is-open + .sv-car-more { grid-row: 2; }
+html .cal-comments-modal .sv-car-more::before { content: ''; position: absolute; inset: -8px -12px -8px -8px; }
+html .cal-comments-modal .sv-car-more:hover { color: var(--text-primary); }
+html .cal-comments-modal .sv-car-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 4px; }
 @media (max-width: 767px) {
- .sv-car-about { padding: 8px 12px 8px; }
- .sv-car-about-head { margin-bottom: 4px; }
+ .sv-car-about-row { padding: 8px 12px; }
  .sv-car-about-th { width: 40px; }
+ /* A thumb needs 44 px and the button itself is that tall here: the two lines beside it end early, and it reaches into the
+    block's padding. Its words stay where they are on a computer. */
+ .sv-car-about-cap.is-cut:not(.is-open)::before { shape-outside: inset(1.4em 0 0); }
+ html .cal-comments-modal .sv-car-more { height: 44px; margin: 0 -12px -8px 0; padding: 18px 12px 8px 8px; }
+ html .cal-comments-modal .sv-car-about-cap.is-open + .sv-car-more { padding-block: 13px; }
+ html .cal-comments-modal .sv-car-more::before { content: none; }
+ html .cal-comments-modal .sv-car-more:focus-visible { outline-offset: -2px; }
  .sv-car-about-sub { display: none; }
- .sv-car-about-cap { -webkit-line-clamp: 3; font-size: .76rem; }
+ .sv-car-about-cap { font-size: .76rem; }
  .sv-car-about + .cal-comments-feed { min-height: 84px; }
  /* Show more on a phone: the opened caption scrolls inside a shorter box, and About this post itself gives way (it
     shrinks and scrolls) before the Notes box and Send are pushed off the sheet: at 30vh they sat 15 px below a 390x844
     phone's edge (Layoutpass, OPEN_REPAIRS 714). */
- .sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(18vh + 32px); }
+ .sv-car-about-row:has(.sv-car-about-cap.is-open) { max-height: calc(18vh + 48px); }
  .sv-car-about { flex: 0 1 auto; min-height: 0; }
 }
 /* no-hardcoded-colors: allow-end */
@@ -10397,21 +10490,19 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
         .sv-pm-badge.tr { right: 6px; top: 6px; }
         .sv-pm-badge.bl { left: 5px; bottom: 5px; }
         @media (max-width: 640px) { .sv-pm-badge.bl { height: 14px; padding: 0 4px; font-size: 8px; gap: 2px; } .sv-pm-badge.bl svg { width: 8px; height: 8px; } }
-        .sv-pm-lab { display: inline-flex; align-items: center; flex: 0 1 auto; max-width: 100%; min-width: 0; height: 18px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--sv-promo-soft-bg); color: var(--sv-promo-soft-fg); font-family: inherit; font-size: 0.62rem; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+        .sv-pm-lab { display: block; flex: 0 1 auto; max-width: 100%; min-width: 0; height: 18px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--sv-promo-soft-bg); color: var(--sv-promo-soft-fg); font-family: inherit; font-size: 0.62rem; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
         .cal-month-cellhead .sv-pm-lab { margin-left: 2px; }
-        .cal-week-head .sv-pm-lab { display: flex; width: max-content; margin-top: 5px; }
+        .cal-week-head .sv-pm-lab { position: absolute; left: 12px; bottom: 10px; max-width: calc(100% - 24px); }
         html .sv-pm-lab.ghost { background: transparent; color: var(--text-muted); font-weight: 600; border: 1px dashed var(--border); opacity: 0; }
         .cal-month-cell:hover .sv-pm-lab.ghost, .cal-week-col:hover .sv-pm-lab.ghost, html .sv-pm-lab.ghost.show { opacity: 1; }
         @media (hover: none) { html .sv-pm-lab.ghost { opacity: .7; } }
-        .sv-pm-lab.ph { display: flex; width: max-content; height: 22px; margin: 0 0 2px; padding: 0 9px; font-size: 12px; }
+        /* On a phone the label stands above the day's cards: a small tag, inside a touch area of 44px. */
+        .sv-pm-lab.ph { position: relative; z-index: 0; align-self: flex-start; height: 44px; margin: -11px 0; padding: 0 9px; background: none; font-size: 12px; }
+        .sv-pm-lab.ph::before { content: ""; position: absolute; inset: 11px 0; z-index: -1; border-radius: 5px; background: var(--sv-promo-soft-bg); }
         [data-sv-marks-day] .cal-month-cellhead, [data-sv-marks-day] .cal-week-head { cursor: pointer; }
 
 .trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
 
-.trl-strip-fix { display: flex; gap: 6px; margin-top: 4px; }
-.trl-fixbtn { font: inherit; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border-subtle, var(--trl-line)); background: transparent; color: var(--text-primary); cursor: pointer; }
-.trl-fixbtn.primary { background: var(--uf-accent); border-color: transparent; color: var(--uf-on-accent); }   /* the app's accent pair, tuned for contrast in both themes (the old purple read 4.35:1 with white, under the 4.5 line) */
-.trl-fixbtn:disabled { opacity: .5; cursor: default; }
 /* The paste-a-link row of a new version: the label above, the field the full width of the card (live pass 4: the field was cramped beside the label). */
 .trl-v.trl-editing { flex-wrap: wrap; }
 .trl-v.trl-editing .trl-link-input { flex: 1 1 100%; }
@@ -10717,7 +10808,10 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     #calCommentsOverlay.open #calNotesShell[data-video] {
         height: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
     }
-    #calNotesShell[data-video] > #calCommentsModal { flex: 1 0 0px; min-height: min(100%, 418px); }
+    /* The least the notes may have: their head, About this post, a note and the writing box, which is taller for a
+       client. Below that the window scrolls. (:where, so that the shortest window's rule below still wins.) */
+    #calNotesShell[data-video] > #calCommentsModal { flex: 1 0 0px; min-height: min(100%, 392px); }
+    #calNotesShell[data-video]:where(:has(.cal-notes-status)) > #calCommentsModal { min-height: min(100%, 338px); }
     #calCommentsOverlay.open #calCommentsModal { max-height: 100%; overscroll-behavior: auto; }
     #calCommentsModal #calCommentComposer { max-height: clamp(62px, calc(100cqh - 624px), 160px); font-size: 16px; }
     @container notes (max-height: 720px) {

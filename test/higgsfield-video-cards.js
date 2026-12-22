@@ -48,6 +48,8 @@ const FRAME = {
   comments: [
     { id: 'f1', text: 'Zoom in here', author: 'Robin Reviewer', created_at: '2026-10-15T08:00:00Z', time_seconds: 75.4, done: false, replies: [{ text: 'On it', author: 'Eddie Editor', created_at: '2026-10-15T08:05:00Z' }] },
     { id: 'f2', text: 'Fixed already', author: '', created_at: '2026-10-14T08:00:00Z', time_seconds: null, done: true, replies: [] },
+    { id: 'f3', text: '[Edit Bot] Done in v2', author: 'Team', created_at: '2026-10-16T08:00:00Z', time_seconds: 3, done: false, replies: [] },
+    { id: 'f4', text: '[Edit Bot] What should I change?', author: 'Team', created_at: '2026-10-16T09:00:00Z', time_seconds: null, done: false, replies: [{ text: 'Lower the music', author: 'Robin Reviewer', created_at: '2026-10-16T09:05:00Z' }] },
   ],
   comments_error: '',
 };
@@ -80,6 +82,24 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.strictEqual(v.videoNumber('', 'video#12'), 12);
   assert.strictEqual(v.titleOf('Video 6 — Video 6 - Short 3'), 'Short 3');
   assert.strictEqual(v.titleOf('Video 8'), '');
+  // SyncView's own number first, the team's own name behind it: both numbers count, and the title keeps the second.
+  assert.strictEqual(v.videoNumber('Video 4 — Video 14, A study'), 4);
+  assert.strictEqual(v.namedNumber('Video 4 — Video 14, A study'), 14);
+  assert.strictEqual(v.titleOf('Video 4 — Video 14, A study'), 'Video 14, A study');
+  assert.strictEqual(v.namedNumber('Video 10 — Video 11'), 11);
+  assert.strictEqual(v.titleOf('Video 10 — Video 11'), 'Video 11');
+  assert.strictEqual(v.namedNumber('Video 2 — 19 - Three lasers'), 19);
+  assert.strictEqual(v.namedNumber('Video 6 — Video 6 - 5 things'), null, 'the same number twice is one number');
+  assert.strictEqual(v.titleOf('Video 6 — Video 6 - 5 things'), '5 things');
+  assert.strictEqual(v.titleOf('Video 5 — Video 5, The test'), 'The test');
+  assert.strictEqual(v.namedNumber('Video 3 — 5 things to know'), null, 'a number in a sentence is not a video number');
+  assert.strictEqual(v.namedNumber('Video 1 — Trailer'), null);
+  assert.strictEqual(v.namedNumber('Video 7'), null);
+  // A bot's Frame comment carries the name of the one shared login: the label says who wrote it. A person keeps their name.
+  assert.strictEqual(v.frameAuthor('Pat Example', '[ALFRED] Raise the subtitle'), "ALFRED (a bot, posted through Pat Example's Frame.io login; Pat Example did not write this)");
+  assert.ok(/^Edit Bot \(a bot/.test(v.frameAuthor('Pat Example', '[edit bot] Done in v2')));
+  for (const t of ['Raise the subtitle', '[music] too loud', 'ALFRED said [ALFRED] was fine', '[ALFREDO] pasta shot', '']) assert.strictEqual(v.frameAuthor('Pat Example', t), 'Pat Example', t);
+  assert.strictEqual(v.frameAuthor('', 'hi'), 'a guest');
   assert.strictEqual(v.clock(75.4), '1:15');
   assert.strictEqual(v.clock(3725), '1:02:05');
   assert.deepStrictEqual(v.parseVideos([12, 7, 8]), [7, 8, 12]);
@@ -121,6 +141,30 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     assert.ok(out.startsWith('Test Client: 1 video card'), out);
   }
 
+  // One batch numbered by SyncView (9, 10) while the team's names run one ahead (Video 10, Video 11).
+  {
+    const dd = deps({ noFrame: true });
+    dd.batches = async () => [NEW];
+    dd.deliverables = async () => [item('s9', 'b2', 'Video 9 — Video 10'), item('s10', 'b2', 'Video 10 — Video 11')];
+    dd.cards = async () => [];
+    const ids = (text) => parse(text).videos.map((x) => [x.video, x.named_video, x.title]);
+    out = await v.videoCards(dd, { client: 'Test', videos: [11] });
+    assert.deepStrictEqual(ids(out), [[10, 11, 'Video 11']], 'found by the name the team uses');
+    assert.ok(!/Not found|videos answer/.test(out), out);
+    out = await v.videoCards(dd, { client: 'Test', videos: [10] });
+    assert.deepStrictEqual(ids(out), [[10, 11, 'Video 11'], [9, 10, 'Video 10']], 'two videos answer to 10: both are shown');
+    assert.ok(parse(out).notes.some((n) => /^2 videos answer to 10 in /.test(n) && n.includes('"Video 10 — Video 11" and "Video 9 — Video 10"') && /ask the person which one/.test(n)), out);
+    out = await v.videoCards(dd, { client: 'Test', videos: [10, 11] });
+    assert.strictEqual(parse(out).videos.length, 2, 'a video asked for by both its numbers is listed once');
+    dd.deliverables = async () => [item('s1', 'b2', 'Video 1 — Video 14, Take 1'), item('s2', 'b2', 'Video 2 — Video 14, Take 2')];
+    out = await v.videoCards(dd, { client: 'Test', videos: [14], batch: 'latest' });
+    assert.deepStrictEqual(ids(out).map((x) => x[2]), ['Video 14, Take 1', 'Video 14, Take 2'], 'two videos with the same name number: both are shown');
+    assert.ok(parse(out).notes.some((n) => /^2 videos answer to 14 in /.test(n)) && !/is also in/.test(out), out);
+    dd.deliverables = async () => [item('s9', 'b2', 'Video 9 — Video 10'), item('s10', 'b2', 'Video 10 — Video 11')];
+    out = await v.videoCards(dd, { client: 'Test', videos: [40] });
+    assert.ok(out.includes('has videos 9, 10, 11.'), out);
+  }
+
   // Video 7 with the batch given: no ask.
   let d = deps();
   out = await v.videoCards(d, { client: 'Test Client', videos: [7, 8], batch: 'latest' });
@@ -152,8 +196,11 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.strictEqual(seven.frameio_notes[0].replies[0].text, 'On it');
   assert.strictEqual(seven.frameio_notes[1].who, 'a guest');
   assert.strictEqual(seven.frameio_notes[1].done, true);
-  // Open tweaks: 2 open change requests plus 1 open Frame.io note.
-  assert.strictEqual(seven.open_tweaks, 3);
+  // The edit bot's own Frame comments are not notes; a person's reply under one is.
+  assert(!seven.frameio_notes.some((n) => n.text === '[Edit Bot] Done in v2'));
+  assert(seven.frameio_notes[2].written_by_edit_bot && seven.frameio_notes[2].replies[0].text === 'Lower the music');
+  // Open tweaks: 2 open change requests plus 2 open Frame.io notes (one is a reply to the edit bot's question).
+  assert.strictEqual(seven.open_tweaks, 4);
   assert.deepStrictEqual(seven.download, { edit_video: 'https://assets.frame.io/orig.mov', edit_video_small: 'https://assets.frame.io/small.mp4', file_name: 'video7_v3.mov', link_expires: '2026-10-20T12:00:00.000Z' });
   assert.ok(/import_file/.test(body.how_to_download) && /client_filming_plan/.test(body.how_to_download));
   assert.ok(/SAVE AS YOU GO/.test(body.save_to_profile) && /studio_profile_save/.test(body.save_to_profile), "review_notes reminds SyncMate to save approved looks");
@@ -286,12 +333,12 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     const dd = deps();
     dd.frameio = async () => ({ ...FRAME, comments_truncated: true });
     const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
-    assert.ok(/more than 2 Frame\.io notes; only the first 2 are listed/.test(b.videos[0].frameio_problem), b.videos[0].frameio_problem);
+    assert.ok(/more than 3 Frame\.io notes; only the first 3 are listed/.test(b.videos[0].frameio_problem), b.videos[0].frameio_problem);
   }
 
   // studio_action: one tool, "review_notes" is its first action and answers what videoCards answers.
   const sa = await import(path.join(dir, 'studioaction.mjs'));
-  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'hook_brief', 'watch_order', 'calendar_summary', 'calendar_read', 'calendar_move', 'calendar_caption', 'calendar_placeholder', 'calendar_day_label', 'calendar_trial_only', 'change_history', 'work_items', 'card_edit', 'graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish', 'edit_bot_queue', 'edit_bot_claim', 'edit_bot_finish', 'review_decide', 'pizarra_list', 'pizarra_get', 'pizarra_save', 'pizarra_upload_link', 'pizarra_upload', 'pizarra_image', 'graphic_kit', 'graphic_kit_save', 'graphic_kit_history', 'graphic_kit_undo', 'review_queue', 'plan_log', 'plan_log_report', 'save_gaps', 'guide_save', 'guide_history', 'tool_save', 'tool_history', 'tool_undo', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_comment', 'frame_upload_test', 'frame_plan', 'frame_upload', 'frame_version', 'frame_finish', 'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report', 'vault_everything', 'vault_list', 'vault_save', 'vault_read', 'vault_upload_link', 'vault_download_link', 'vault_link_videos', 'vault_delete', 'vault_usage', 'storage_report']);
+  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'hook_brief', 'watch_order', 'calendar_summary', 'calendar_read', 'calendar_move', 'calendar_caption', 'calendar_placeholder', 'calendar_day_label', 'calendar_trial_only', 'change_history', 'work_items', 'card_edit', 'graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish', 'edit_bot_queue', 'edit_bot_claim', 'edit_bot_finish', 'edit_bot_ask', 'review_decide', 'pizarra_list', 'pizarra_get', 'pizarra_save', 'pizarra_upload_link', 'pizarra_upload', 'pizarra_image', 'graphic_kit', 'graphic_kit_save', 'graphic_kit_history', 'graphic_kit_undo', 'review_queue', 'plan_log', 'plan_log_report', 'save_gaps', 'guide_save', 'guide_history', 'tool_save', 'tool_history', 'tool_undo', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'trial_runner', 'sound_bank', 'frame_comment', 'frame_upload_test', 'frame_plan', 'frame_upload', 'frame_version', 'frame_finish', 'make_music', 'watch_video', 'vidiq', 'checkin_install', 'checkin', 'checkin_decline', 'checkin_report', 'vault_everything', 'vault_list', 'vault_save', 'vault_read', 'vault_upload_link', 'vault_download_link', 'vault_link_videos', 'vault_delete', 'vault_usage', 'storage_report']);
   const saDeps = { reviewNotes: () => deps() };
   const direct = await v.videoCards(deps(), { client: 'Test', videos: [7, 8], batch: 'latest' });
   assert.strictEqual(await sa.studioAction(saDeps, 'review_notes', { client: 'Test', videos: [7, 8], batch: 'latest' }), direct);

@@ -17,7 +17,8 @@ import {
 } from './050-market-briefs.js';
 import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
 import {
-  WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient
+  WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds,
+  wlNormalizeClient
 } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { tdySetClientsInfoReady } from './097-today.js';
@@ -2516,7 +2517,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 // Prefer the full allowlist (WL_CLIENT_NAMES has merged the
                 // Clients Info sheet by now) over the analytics-only client list,
                 // so a calendar-only client with no analytics row still resolves.
-                const match=WL_CLIENT_NAMES.find(n=>wlNormalizeClient(n)===slug)||clientNames.find(n=>wlNormalizeClient(n)===slug);
+                const match=WL_CLIENT_NAMES.find(n=>wlNormalizeClient(n)===slug)||clientNames.find(n=>wlNormalizeClient(n)===slug)||wlClientAtAddress(slug);
                 if(match){_calSetFocusRequest({client:match,cardId:cardId||null});navTo('calendar',false);return;}
                 navTo('calendar',false);return;
             }
@@ -2650,11 +2651,15 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // verification succeeds first, then the hash is removed in-place.
         if (hash && hash !== client) return { ok: false, reason: 'mixed_hash' };
         let state = null; try { state = history.state; } catch (e) {}
-        if (state && state.client && _syncviewClientEntrySlug(state.client) !== slug) {
+        // The entry this page wrote carries the client's id beside the name they
+        // have now. A link made before a rename spells the id, so either counts.
+        const sameClient = !!(state && state.client)
+            && (state.clientSlug === slug || _syncviewClientEntrySlug(state.client) === slug);
+        if (state && state.client && !sameClient) {
             return { ok: false, reason: 'mismatched_history' };
         }
         if (state && !state.client && state.nav) return { ok: false, reason: 'staff_history' };
-        if ((view === 'analytics' || !q.get('v')) && state && state.client && _syncviewClientEntrySlug(state.client) === slug) {
+        if ((view === 'analytics' || !q.get('v')) && sameClient) {
             if (state.clientTab === 'calendar' || state.clientTab === 'brief') view = 'calendar';
         }
         // Only the Calendar and the Samples have a Review view to open on.
@@ -2930,19 +2935,26 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if (!resp.ok) return { kind: resp.status >= 500 || resp.status === 429 || resp.status === 408 ? 'retry' : 'invalid' };
             const responseSlug = _syncviewClientEntrySlug(json && json.slug);
             const responseView = String(json && json.view || '');
+            const canonicalClient = String(json && json.display_name || '').trim();
             if (!json
                 || json.ok !== true
                 || json.valid !== true
                 || json.active !== true
                 || json.strict !== true
                 || json.protocol !== SYNCVIEW_CLIENT_ENTRY_PROTOCOL
-                || responseSlug !== entry.slug
+                || !responseSlug
+                || !canonicalClient
                 || responseView !== entry.view) {
                 return { kind: 'invalid' };
             }
-            const canonicalClient = String(json.display_name || '').trim();
-            if (!canonicalClient || _syncviewClientEntrySlug(canonicalClient) !== entry.slug) return { kind: 'invalid' };
+            // The link must name the client the answer names: by their id, or by
+            // the name they have now (the two differ for a renamed client). From
+            // here on the page goes by the verified id.
+            if (responseSlug !== entry.slug && wlNormalizeClient(canonicalClient, true) !== entry.slug) return { kind: 'invalid' };
+            wlLearnClientIds([{ client_slug: responseSlug, client_name: canonicalClient }]);
+            if (_syncviewClientEntrySlug(canonicalClient) !== responseSlug) return { kind: 'invalid' };
             entry.client = canonicalClient;
+            entry.slug = responseSlug;
             return { kind: 'ok', entry };
         } catch (e) {
             if (generation !== _syncviewClientEntryGeneration || href !== location.href) return { kind: 'stale' };

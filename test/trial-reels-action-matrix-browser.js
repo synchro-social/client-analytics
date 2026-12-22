@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS, EVERY ACTION ON EVERY SURFACE, in real browsers, fully offline. Session Allactions, 2026-10-28.
@@ -98,7 +98,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
     let principal;
     if (staffKey) principal = { kind: 'staff', actor: 'staff:m1', role: 'admin' };
     else if (token) { if (token !== RS.TOKEN) return refuse(401, 'invalid_client_token'); principal = { kind: 'client', actor: 'client:' + client, role: 'client' }; }
-    else if (L.CLIENT_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
+    else if (L.TOKENLESS_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
     else return refuse(401, 'credentials_required');
     if (principal.kind === 'client' && !L.CLIENT_ACTIONS.includes(action)) return refuse(403, 'staff_only');
     if (!L.flagAllows({ clients: W.flagClients }, client)) return refuse(403, 'not_enabled');
@@ -363,8 +363,8 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       W.versions = []; W.sw = null; vid.file_url = LINK('a'); card.asset_url = LINK('a'); vid.updated_at = stamp();
       let page = await openCal(w, h);
       let m = mark();
-      await inv(page, P + '.off', `${sz} off: today's row plus the faint switch`, { n0: m.n0, writes: 0 });
-      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw');
+      await inv(page, P + '.off', `${sz} off: today's row plus the arrow`, { n0: m.n0, writes: 0 });
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]');
       await sleep(1500);
       await inv(page, P + '.on', `${sz} switch on: Video A seeded from the card's link, list open`, { open: true, n0: m.n0, writes: 1, a0: m.a0, attaches: 0 });
       ok(P + '.on.seed', W.versions.length === 1 && V('A').frame_url === LINK('a'), `${sz} switch on: the backend has Video A = the card's link`);
@@ -557,7 +557,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.click('#confirmYes'); await sleep(1300);
       await inv(page, P + '.sw-off', `${sz} switch off`, { n0: m.n0, writes: 1 });
       ok(P + '.sw-off.row', !(await page.$('.trl-main, .trl-list')), `${sz} switch off: today's row`);
-      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500);
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); await sleep(1500);
       await inv(page, P + '.sw-on-again', `${sz} switch on again: the same versions`, { open: true });
       ok(P + '.sw-on-again.kept', W.versions.length === 3, `${sz} the three versions are kept (${W.versions.map(v => v.letter).join('')})`);
       // A17. A double click on the switch.
@@ -569,7 +569,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       // member since 2026-10-29) puts the switch where the second click lands inside the dialog, not on its backdrop.
       // The person cancels it; the next step must not press its "Turn off".
       await page.evaluate(() => { const o = document.getElementById('confirmOverlay'); if (o && o.classList.contains('active')) dismissConfirm(); }); await sleep(300);
-      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500); }
+      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); await sleep(1500); }
       await openList(page);
 
       // A18. A slow server: a new link on C answered after 2.5 s; the row shows it at once, and Escape on another row
@@ -961,14 +961,17 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       seed(['A', 'B', 'C']);
       const one = await openCal(1440, 900), two = await openCal(1440, 900);
       await openList(one); await openList(two);
-      // E1. Tab one drops C; tab two (still showing C live) changes C's link.
+      // E1. Tab one drops C; tab two (still showing C live) changes C's link: refused and said, never kept on a dropped version.
       let m = mark();
       await one.hover(sel.row(3)); await one.click(sel.row(3) + ' .trl-ico[aria-label^="Drop Video"]'); await sleep(1200);
       await versionPencil(two, 3);
       await two.fill('.trl-link-input', LINK('C5'));
       await two.keyboard.press('Enter'); await sleep(1500);
+      const told = await notices(two);
+      await dismiss(two);
+      ok('tabs.stale-link.said', /did not save/.test(told) && /This version was dropped/.test(told), `tabs: tab two is told that C was dropped ("${told.slice(0, 140)}")`);
       await inv(two, 'tabs.stale-link', 'tab two changes the link of C, which tab one dropped', { open: true });
-      ok('tabs.stale-link.state', V('C').status === 'dropped', `tabs: C stays dropped (${V('C').status}, link ${short(V('C').frame_url)})`);
+      ok('tabs.stale-link.state', V('C').status === 'dropped' && V('C').frame_url === LINK('C'), `tabs: C stays dropped, with the link it had (${V('C').status}, link ${short(V('C').frame_url)})`);
       // E2. Both tabs drop B at once.
       m = mark();
       await Promise.all([one, two].map(async p => { await p.hover(sel.row(2)); await p.click(sel.row(2) + ' .trl-ico[aria-label^="Drop Video"]'); }));

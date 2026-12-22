@@ -40,7 +40,7 @@ import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
 import { graphicKit, graphicKitHistory, graphicKitSave, graphicKitUndo } from "./graphickit.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
-import { editBotClaim, editBotFinish, editBotQueue } from "./editbot.mjs";
+import { BOT_LABEL, editBotAsk, editBotClaim, editBotFinish, editBotQueue } from "./editbot.mjs";
 
 export const STUDIO_ACTIONS = {
   review_notes: {
@@ -51,6 +51,7 @@ export const STUDIO_ACTIONS = {
       batch: "which batch, by words from its name or date (e.g. \"19 Oct\") or \"latest\" (optional)",
       post_id: "the Calendar card's id (post_id): finds that one video whatever its batch name or number, so repeated batch names and video numbers never mix (optional)",
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
+      as_link: "true to get the JSON as a 1 hour download link instead of typed out (optional)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
   },
@@ -205,6 +206,11 @@ export const STUDIO_ACTIONS = {
     does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
     args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)" },
     run: async (deps, args) => JSON.stringify(await editBotFinish(deps.editBot(), args), null, 2),
+  },
+  edit_bot_ask: {
+    does: "For the edit bot only: when its video is back at Tweaks Needed with no note anywhere, post one Frame.io comment asking what to change. Checks that itself, asks once per return, waits until the card has been back 5 minutes, and changes nothing on the card.",
+    args: { deliverable_id: "the work item id (required)" },
+    run: async (deps, args) => JSON.stringify(await editBotAsk({ ...deps.editBot(), comment: (video, text) => frameComment(deps.frameWrite(), { video, text, label: BOT_LABEL }) }, args), null, 2),
   },
   review_decide: {
     does: "Save a decision on a video, thumbnail, caption or title waiting at Alfred Review (or, with stage kasper, at Kasper Approval), the same way the SyncView page does: approve (sends it to Kasper), ask_change (saves your note as a tweak and moves the video to Tweaks Needed) or comment (a team-only note, no status change). Answers saved true only when every write landed; otherwise it says which step failed and where the card is. Only for keys switched on for review decisions.",

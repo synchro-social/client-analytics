@@ -52,6 +52,7 @@ import { vault } from "./vault.mjs";
 import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
+import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -416,11 +417,11 @@ const TOOLS = [
   {
     name: "studio_profile",
     description: "A client's video look for the Synchro video studio, as one JSON (colours, fonts, subtitle style, hook style, music rule, things to avoid, handle, platform, call to action, camera, notes). If the client has no profile yet, it returns what the Synchro Brain knows about their look so a first profile can be drafted. Read only.",
-    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." } } },
+    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." }, as_link: { type: "boolean", description: "true: put the JSON in a file and answer with a 1 hour download link." } } },
   },
   {
     name: "studio_profile_save",
-    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Only after the person has seen the profile and agreed. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
+    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Save at once, without asking, when the person calls something final or says always or never; say in one line what was saved, and that they can say undo. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
     inputSchema: {
       type: "object",
       required: ["client", "profile"],
@@ -1288,7 +1289,8 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   await refreshCatalog();
   const answer = await runTool(name, rawArgs, member, advisorOk, passOf);
   // studio_profile also opens with a save that is still owed (review_notes does it inside runTool).
-  const text = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const noted = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const text = wantsLink(name, rawArgs) ? await asLink(noted, storeAnswer) : noted;
   // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
   try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
   // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
@@ -2771,6 +2773,20 @@ async function withPendingSaveNote(_member: string, args: JsonMap, text: string)
   return await saveOwedNote(String(inner.client || ""), text);
 }
 
+// The file behind as_link (aslink.mjs): private graphic-kits bucket, answers/, files older than the link are removed.
+async function storeAnswer(json: string): Promise<string> {
+  const box = db().storage.from("graphic-kits");
+  const { data: old } = await box.list("answers", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
+  const stale = (old || []).filter((f) => Date.now() - Date.parse(String(f.created_at || "")) > LINK_SECONDS * 1000).map((f) => `answers/${f.name}`);
+  if (stale.length) await box.remove(stale);
+  const path = `answers/${crypto.randomUUID()}.json`;
+  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: "application/json", upsert: false });
+  if (error) throw new Error(error.message);
+  const { data, error: signError } = await box.createSignedUrl(path, LINK_SECONDS, { download: true });
+  if (signError) throw new Error(signError.message);
+  return String(data?.signedUrl || "");
+}
+
 async function writeActivity(row: JsonMap): Promise<void> {
   const { error } = await db().from("hf_activity").insert(row);
   if (error) throw new Error(error.message);
@@ -3035,13 +3051,33 @@ function graphicBotDeps() {
     },
   };
 }
-// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" (editbot.mjs): the Claude edit bot. Writes only work
+// studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" / "edit_bot_ask" (editbot.mjs): the Claude edit bot. Writes only work
 // items assigned to the edit bot, their calendar card, and its own lock rows in robot_state.
 function editBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at,due_date,file_url";
-  const ROBOT = "edit-bot";
+  const ROBOT = "edit-bot", ASK = "edit-bot-ask";
   return {
+    frameRead: (link: string) => videoCardDeps().frameio(link),
+    asked: async (id: string) => {
+      const { data, error } = await db().from("robot_state").select("value").eq("robot", ASK).eq("key", id).maybeSingle();
+      if (error) throw fail("read what the bot asked", error);
+      return ((data as JsonMap | null)?.value as JsonMap) || null;
+    },
+    // Atomic like takeLock: only lands while the row is still the one read.
+    takeAsk: async (id: string, value: JsonMap, seen: JsonMap | null) => {
+      const updated_at = new Date().toISOString();
+      if (!seen) {
+        const { error } = await db().from("robot_state").insert({ robot: ASK, key: id, value, updated_at });
+        if (error && error.code === "23505") return false;
+        if (error) throw fail("note the question", error);
+        return true;
+      }
+      const q = db().from("robot_state").update({ value, updated_at }).eq("robot", ASK).eq("key", id);
+      const { data, error } = await (seen.asked_at ? q.eq("value->>asked_at", String(seen.asked_at)) : q.is("value->>asked_at", null)).select("key");
+      if (error) throw fail("note the question", error);
+      return !!(data && data.length);
+    },
     now: () => Date.now(),
     newRunId: () => crypto.randomUUID(),
     item: async (id: string) => {

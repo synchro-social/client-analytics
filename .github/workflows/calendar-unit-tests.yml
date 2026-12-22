@@ -497,6 +497,7 @@ jobs:
           A note shows the moment it is sent and is never lost (slow server, error then retry, double click, refresh mid-send; desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-outbox-browser.js
           Mark done, Reopen and Delete on a note show at once and are never lost (slow or lost server, click while opening, fast clicks, two people, refusal, reload; Calendar, Samples, SyncLinear) (mocked)|node docs/syncview-design/tests/notes-mark-done-instant-browser.js
           A comment in SyncLinear or Samples shows the moment it is sent, never locks the box or loses the caret, and retries by itself (slow server, errors, refusal, leaving the item) (mocked)|node docs/syncview-design/tests/comments-instant-send-browser.js
+          An emoji on a note shows at once, is kept and answers the note (slow server, errors, refusal, live from a teammate, Samples, Messages, phone, the client sees Synchro team) (mocked)|node docs/syncview-design/tests/note-reactions-browser.js
           Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
           Notes reopen without a needless skeleton, and a reply sent while loading goes at once (staff; mocked)|node docs/syncview-design/tests/notes-quick-open-reply-browser.js
           A Calendar Retry sends the status the person chose (mocked)|node docs/syncview-design/tests/lost-work-retry-intent-browser.js
@@ -575,6 +576,7 @@ jobs:
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
           Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
           Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
+          The status in the video window: the Sheet's bar, menu and saving line, computer, phone and client link (mocked)|node test/notes-status-browser.js
           [night] Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           [night] Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
@@ -608,6 +610,7 @@ jobs:
           [night] Trial reels on the review page: Video B of 5, one version at a time, today's saves once a stage is done|node test/trial-reels-review-browser.js
           Thumbnail zoom: a click on the thumbnail opens it full screen on the client link, the SMM Review tab and Kasper's Review Session (Esc, outside, X; carousel Open in Drive; phone)|node test/thumbzoom-browser.js
           Trial reels in the Notes view: a version switch under the player, its Frame.io comments, notes that name it|node test/trial-reels-notes-browser.js
+          Trial reels in the Notes view: the status is the picked version's, also when it cannot play there|node test/trial-notes-status-browser.js
           Trial reels: two staff picking a winner at once never leave the card on another version's link|node test/trial-reels-race-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -754,6 +757,7 @@ jobs:
           SyncLinear work item opens its Calendar card in a new tab|node docs/syncview-design/tests/open-in-calendar-browser.js
           Calendar and Samples, an edit stays with its client|node test/calendar-edit-stays-with-its-client-browser.js
           Client link copy, the link pasted is the client it was copied on|node test/client-link-copy-matches-client-browser.js
+          A renamed client keeps their address (850): every page, address and client link opens on their own cards|node test/renamed-client-browser.js
           Review page skeleton has the shape of what loads (client link, 1440 and 390)|node test/review-stage-skeleton-browser.js
           Review page player never re-asks for a video it is leaving|node test/review-stage-player-leaving-browser.js
           Notes on a switched-on client link opens straight into the player view (no old dialog first, final shape from the first frame)|node test/review-stage-notes-browser.js

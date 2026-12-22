@@ -2,7 +2,7 @@ import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerClose, svLayerKeys, svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
@@ -20,7 +20,7 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
-  _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose
+  _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose, onCalClientChange
 } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
 import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -352,8 +352,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
        was still incomplete re-saved the filtered list and lost that tab for
        good. Tabs are only ever written for real clients (every add path is
        gated on wlIsAllowedClient), so the stored list is already trustworthy —
-       we just guard it's an array of non-empty strings. */
-    function _calGetPins() { try { const a = JSON.parse(localStorage.getItem(CAL_PINS_KEY) || '[]'); return Array.isArray(a) ? a.filter(n => typeof n === 'string' && n.trim()) : []; } catch { return []; } }
+       we just guard it's an array of non-empty strings. A renamed client's tab
+       reads as the name they have now. */
+    function _calGetPins() { try { const a = JSON.parse(localStorage.getItem(CAL_PINS_KEY) || '[]'); return Array.isArray(a) ? [...new Set(a.filter(n => typeof n === 'string' && n.trim()).map(wlCanonicalClient))] : []; } catch { return []; } }
     function _calSavePins(arr) { try { localStorage.setItem(CAL_PINS_KEY, JSON.stringify(arr)); } catch {} }
     function calToggleClientPin(name) {
         const pins = _calGetPins();
@@ -438,6 +439,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
                 _calSetPendingDeepLink(null);
             }
         }
+        calState.slug = name ? calClientSlug(name) : '';
         calState.client = name;
     }
     function _calOpenClientTab(name) {
@@ -486,7 +488,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // The user may have navigated away (or into a client profile) while data
         // was loading — don't yank them back to the calendar.
         if (currentNav !== 'calendar' || calState.embedded) return;
-        const match = WL_CLIENT_NAMES.find(n => wlNormalizeClient(n) === pending.slug);
+        const match = wlClientAtAddress(pending.slug);
         if (!match) {
             // Slug never resolved to a known client. Don't leave the strip stuck
             // on its loader — fall back to the normal first-pinned client.
@@ -532,6 +534,21 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _calRenderShell();
         _calSyncUrlClient();
         loadCalendarPosts();
+    }
+
+    /* The client list just landed and says the open client is saved under
+       another id, or has another name now: a renamed client, the first time
+       this browser hears of it (070 wlLearnClientIds). The cards on screen
+       were read at the old address, so switch to the same client again. A
+       client link opened on the verified id (260) and has nothing to follow. */
+    function _calFollowClientId() {
+        if (_isClientLink || !calState.client || !document.getElementById('calView')) return;
+        const name = wlCanonicalClient(calState.client);
+        if (name === calState.client && calClientSlug(name) === calState.slug) return;
+        if (calState.embedded) { mountCalendarEmbedded(name); return; }
+        svSharedClientNote(name);
+        onCalClientChange(name);
+        _calRenderTabs();
     }
 
     // Back and Forward can remove the whole calendar without a click.
@@ -599,12 +616,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.view = focusNeedsSheet ? 'organizer' : _calResolveInitialView(prefs.view);
         svUsageOpen('calendar', calState.view);
         calState.zoom = _calNormZoom(prefs.zoom);
-        if (calState.view === 'month') _calMonthRevealToday();
         _calLoadClientFilters(initial);
         const today = new Date();
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
         _calRestoreClientCursors(initial);
+        if (calState.view === 'month') _calMonthRevealToday();
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;
@@ -1209,7 +1226,7 @@ export {
   WRITE_UI_LEGACY_COMMITTED_TWEAK_KEY, WRITE_UI_LEGACY_QUARANTINE_KEY,
   WRITE_UI_LEGACY_SOURCE_GATE_PENDING_MS, _calArchivedAdd, _calArchivedRefs, _calArchivedRemove,
   _calCleanArchiveLedger, _calClearFocusHighlight, _calCoerceDate, _calDedupeByLinearIssue,
-  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calGetPins, _calGetSavedScroll,
+  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calFollowClientId, _calGetPins, _calGetSavedScroll,
   _calImportAoa, _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows,
   _calImportSelectedIdx, _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy,
   _calLinkDuplicatePeers, _calLinkKey, _calLoadClientFilters, _calLoadXLSX,

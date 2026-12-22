@@ -77,7 +77,10 @@ export function projectNativeSnapshot(value, normalizeClient) {
     // So: drop the row, count it, and let every other plan project. The safety
     // property is unchanged -- a mismatched plan is still never attached to an
     // owner -- and the blast radius stops at the row that actually drifted.
-    if (bound && normalizeClient(owner.native_plan_client_name || owner.client_name) !== plan.client) {
+    // The owner's own id counts as well as their name: a renamed client keeps
+    // the id, and their saved days are filed under it.
+    if (bound && plan.client !== owner.client_slug
+        && normalizeClient(owner.native_plan_client_name || owner.client_name) !== plan.client) {
       // COUNTED ONLY WHEN THERE WAS A WORK DAY TO LOSE. A row with a null
       // plan_date is a day somebody deliberately CLEARED, retained here as
       // history -- the card is already on automatic placement and that is

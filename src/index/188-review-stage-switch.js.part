@@ -355,6 +355,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
         return !!slug && _rsFlags.tr.has(slug);
     }
+    // For any client at all: with trial reels off for everyone, nobody's trial cards are asked for.
+    const svTrialReelsAny = () => _rsFlags.loaded && (_rsFlags.trAll || _rsFlags.tr.size > 0);
     /* Trial versions (trial_versions_v2): a listed client's staff Calendar. Off until the read is in, and off for an
        unreadable or wrongly shaped answer, as trial_reels_pages. */
     function svTrialVersionsV2On(client) {
@@ -408,7 +410,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
        member the switch names, Alfred Review is on every status menu, and the SMM's approve sends a part to Alfred Review
        before Kasper. Off for everyone else (the menus do not offer it, approve goes straight to Kasper as before). A card
        already at Alfred Review shows its colour and name for everyone. Never the client link. Off until the read is in. */
-    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMakeHtml):
+    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMainMenu):
        on an approved video card, for a staff member the switch names. Missing or unreadable: nobody. */
     function svTrialRequestOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.trq); }
     /* Leads: the Clients tile and tab and the Deal block (switch leads_clients_v1). Missing or unreadable: Leads as before. */
@@ -975,4 +977,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };
+export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };

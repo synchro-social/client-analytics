@@ -123,10 +123,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.cardApprovable(vs) === true, 'every live version Approved: card_approvable (the page then calls today\'s approve)');
   const code = fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/logic.mjs'), 'utf8')
     + fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/index.ts'), 'utf8');
-  // The one card write is the caption following the video (Sidney, 23 Nov 2026): caption_status only, nothing else on the card.
+  // Two card writes, no more: the caption following the video (Sidney, 23 Nov 2026; caption_status only), and a scrapped clip
+  // (Sidney, 21 Dec 2026; the patch is scrapCardPatch's, every part to N/A).
   const cardWrites = code.match(/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)\([^)]*\)/g) || [];
-  ok(!/video_status\s*:/.test(code) && cardWrites.length === 1 && /update\(\{ caption_status: to \}\)/.test(cardWrites[0]) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code),
-    'trial-reels writes the card only to move its caption_status after the video (the caption follows)');
+  ok(!/video_status\s*:/.test(code) && cardWrites.length === 2 && cardWrites.filter((w) => /update\(\{ caption_status: to \}\)/.test(w)).length === 1
+    && cardWrites.filter((w) => /update\(s\.patch\)/.test(w)).length === 1 && /const s = scrapCardPatch\(whole, now\);/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code),
+    'trial-reels writes the card only to move its caption_status after the video (the caption follows), and to scrap the clip');
 
   // The ledger: the card's status_change shape, under its own action, in the card's words.
   const rows = L.statusLedgerRows('fixtureclient', 'p1', [{ letter: 'B', from_word: 'For SMM Approval', to_word: 'Approved' }], { actor: 'fixture-smm', role: 'smm' }, NOW);
@@ -160,7 +162,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(V2.statusPatchV2([v('D', { frame_url: null })], { letter: 'D', status: 'Approved', part: null, card: {}, cardLetter: 'A' }, NOW).error === 'version_has_no_link',
     'set all: a version with no link cannot take a review word, so the function skips it');
   const page2 = fs.readFileSync(path.join(ROOT, 'src/index/189-trial-reels-card.js.part'), 'utf8');
-  ok(page2.includes('class="trl-setall"') && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status") && page2.includes("'approveall'"), 'the strip has a visible Set all control and an Approve all versions step, and sends all: true');
+  ok(page2.includes('class="cal-fld-setall trl-setall"') && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status") && page2.includes("'approveall'"), 'the card has a visible Set all control and an Approve all versions step, and sends all: true');
 
   // The read names the words the write would refuse for a card sent on whole, so the page never offers them.
   const wv = [v('A'), v('B')];

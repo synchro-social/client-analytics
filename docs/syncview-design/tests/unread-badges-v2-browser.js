@@ -12,8 +12,8 @@
  *      numbers coloured by kind (change, comment, staff); the hover is picture, first name and one line of the note,
  *      with no date, no kind label and no footer (round 6).
  *   D. Notes (round 6): no "Needs you" box, first names, relative times, no action row under a note; the hover
- *      toolbar carries "No reply needed" on the comment waiting for an answer, and using it takes the comment off
- *      waiting and is kept in this browser; nothing redraws while nothing changes.
+ *      toolbar carries the emojis and Reply on the comment waiting for an answer, and an emoji takes the comment off
+ *      waiting for everyone; nothing redraws while nothing changes.
  *   E. Messages: New, To answer and All, each list badge says in a hover what it counts; the row carries the
  *      client's picture; the change request is one line; a message header is first name, a lock for "Team only",
  *      a relative time and the part at the right; Reply shows on hover only; your own picture sits beside your name.
@@ -54,7 +54,7 @@ const makeNotes = () => [
   note({ id: 'n_change', min: 10, is_tweak: true, body: 'Cut the first two seconds.' }),
   note({ id: 'n_question', min: 20, body: 'Can we post this on Friday?' }),
   // The longest header in this fixture: a long first name, "Waiting for your answer", the time; with its toolbar
-  // (Reply, No reply needed, Delete) it would run under the toolbar if no room were kept for it.
+  // (emojis, Reply, Delete) it would run under the toolbar if no room were kept for it.
   note({ id: 'n_long', min: 5, author: 'Bartholomew-Maximilian Rivera', body: 'One more: can the outro be a little longer?' }),
   // Round 7: a reply already written under the change request (by you, so no count changes); it must still show.
   note({ id: 'n_change_r', parent_id: 'n_change', min: 8, author: 'Browser Staff', author_member_id: 'm1', role: 'admin', body: 'Trimmed in the next cut.' }),
@@ -74,6 +74,7 @@ async function run(flagValue, opts = {}) {
   if (opts.fixed) await S.ctx.clock.setFixedTime(fixtureNow);
   else await S.ctx.clock.install({ time: fixtureNow });
   S.cards[0].video_tweaks = JSON.stringify(NOTES);
+  S.cards[0].note_reactions = [];
   const errors = [];
   const inboxCalls = [];
   await S.ctx.route('**/rest/v1/syncview_runtime_flags*', async route => {
@@ -86,7 +87,7 @@ async function run(flagValue, opts = {}) {
   });
   const conv = { post_id: 'p_t1', client_slug: SLUG, client_name: 'Fixture Client Co', title: 'Test card one', thumbnail_url: '', asset_url: '', status: 'In Progress',
     last_at: NOTES[1].created_at, last_author: 'Fixture Client', last_author_member_id: '', last_role: 'client', last_body: NOTES[1].body,
-    unread: 2, first_unread_id: 'n_question',
+    unread: 2, first_unread_id: 'n_question', note_reactions: [],
     messages: [Object.assign({}, NOTES[1], { component: 'video' }), Object.assign({}, NOTES[0], { component: 'video' }),
       Object.assign(note({ id: 'm_team', min: 30, author: 'Fixture Editor', author_member_id: 'ed1', role: 'editor', audience: 'internal', body: 'Export is up.' }), { component: 'video', is_tweak: false }),
       Object.assign(note({ id: 'm_team2', min: 29, author: 'Fixture Editor', author_member_id: 'ed1', role: 'editor', audience: 'internal', body: 'Same export, now with captions.' }), { component: 'video', is_tweak: false, attachments: [{ name: 'export-v2.mp4', url: 'https://example.invalid/export-v2.mp4' }] }),
@@ -115,12 +116,19 @@ async function run(flagValue, opts = {}) {
     if (b.action === 'inbox_mark') return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, post_id: b.post_id, last_read_at: null }) });
     return route.fallback();
   });
+  const reacted = [];
+  await S.ctx.route('**/functions/v1/note-reactions', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const b = JSON.parse(route.request().postData() || '{}');
+    reacted.push(b);
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, reactions: b.on ? [{ n: b.note_ids, e: b.emoji, m: b.member_id, by: 'Browser Staff', at: new Date().toISOString() }] : [] }) });
+  });
   await S.ctx.route('https://pictures.example.test/**', route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>' }));
   const page = await S.newPage();
   page.on('pageerror', e => errors.push(String(e && e.message || e)));
   await S.openCalendar(page);
   await sleep(900);
-  return { S, page, errors, inboxCalls };
+  return { S, page, errors, inboxCalls, reacted };
 }
 const cardState = page => page.evaluate(() => {
   const wrap = document.querySelector('.cal-foot-tweaks[data-comments-wrap="p_t1"]');
@@ -200,7 +208,7 @@ const cardState = page => page.evaluate(() => {
     await page.mouse.move(5, 5);
 
     await page.evaluate(() => openCalComments('p_t1'));
-    await page.waitForSelector('#calCommentsModal .cal-cm-row[data-cm-row="n_question"] .svu-noreply', { timeout: 6000 }).catch(() => {});
+    await page.waitForSelector('#calCommentsModal .cal-cm-row[data-cm-row="n_question"] .sv-react-e', { timeout: 6000 }).catch(() => {});
     await sleep(300);
     const row = '#calCommentsModal .cal-cm-row[data-cm-row="n_question"]';
     const notes = await page.evaluate(sel => ({
@@ -208,12 +216,13 @@ const cardState = page => page.evaluate(() => {
       author: (document.querySelector(sel + ' .cal-cm-author') || {}).textContent,
       time: (document.querySelector(sel + ' .cal-cm-time') || {}).textContent,
       tools: [...document.querySelectorAll(sel + ' .cal-cm-actions .cal-cm-action')].map(b => b.textContent.trim()),
+      emojis: document.querySelectorAll(sel + ' .cal-cm-actions .sv-react-e').length,
       waitingTag: !!document.querySelector(sel + ' .svu-t-waiting'),
       unread: !!document.querySelector('#calCommentsModal .cal-comments-head .svu-head-unread'),
     }), row);
     ok(notes.box === 0, 'D. no "Needs you" box and no action row under a note');
     ok(notes.author === 'Casey' && notes.time === '20m ago', 'D. first name and a relative time: ' + notes.author + ', ' + notes.time);
-    ok(!notes.waitingTag && notes.tools.includes('Reply') && notes.tools.includes('No reply needed'), 'D. the comment waiting for an answer has Reply and No reply needed, and no status word (round 8): ' + notes.tools.join(', '));
+    ok(!notes.waitingTag && notes.tools.includes('Reply') && notes.emojis >= 2 && !notes.tools.some(t => /No reply|Mark done/.test(t)), 'D. the comment waiting for an answer has emojis and Reply, no "Mark done", and no status word (round 8): ' + notes.tools.join(', '));
     ok(!notes.unread, 'J. no "Mark unread" in the Notes head');
     // Round 7: make one note's last line run under where the toolbar sits, so the room case is exercised.
     await page.evaluate(() => {
@@ -221,6 +230,7 @@ const cardState = page => page.evaluate(() => {
       const body = row.querySelector('.cal-cm-row-body'), bar = row.querySelector('.cal-cm-actions');
       const last = () => { const r = document.createRange(); r.selectNodeContents(body.firstChild); const rs = [...r.getClientRects()]; return rs[rs.length - 1]; };
       for (let i = 0; i < 80 && last().right < bar.getBoundingClientRect().left + 20; i++) body.firstChild.nodeValue += ' more';
+      window.dispatchEvent(new Event('resize'));   // the words changed behind the page's back: let it measure again
     });
     await sleep(300);
     // The hover toolbar sits at the bottom right of every note and never covers a word of it (header or body).
@@ -298,16 +308,18 @@ const cardState = page => page.evaluate(() => {
       setTimeout(() => { mo.disconnect(); resolve(n); }, 1200);
     }));
     ok(writes === 0, 'D. Notes settle: no redraw while nothing changes (' + writes + ' writes in 1.2 s)');
-    await page.evaluate(sel => document.querySelector(sel + ' .svu-noreply').click(), row);
+    await page.evaluate(sel => document.querySelector(sel + ' .sv-react-e').click(), row);
     await sleep(300);
     const after = await page.evaluate(sel => ({
-      waiting: !!document.querySelector(sel + ' .svu-t-waiting'),
-      plain: !!document.querySelector(sel + ' .svu-t-plain'),
-      tool: !!document.querySelector(sel + ' .svu-noreply'),
-      stored: (() => { try { return JSON.parse(localStorage.getItem('sv-unread-v2-local')).noReply; } catch (e) { return null; } })(),
+      tags: [...document.querySelectorAll(sel + ' .svu-tags .svu-tag')].map(t => t.textContent),
+      inbox: _msgState.conversations.map(c => (c.note_reactions || []).length).join(),
+      chip: (document.querySelector(sel + ' .sv-react-chip') || {}).textContent || '',
     }), row);
-    ok(!after.waiting && after.plain && !after.tool && Array.isArray(after.stored) && after.stored.includes('n_question'), 'D. "No reply needed" takes the comment off waiting, leaves the toolbar and is kept in this browser');
+    ok(!after.tags.includes('New') && /❤/.test(after.chip) && h.reacted.length === 1 && h.reacted[0].on === true, 'D. an emoji takes the comment off waiting, shows under it and is saved for the team ' + JSON.stringify([after, h.reacted.length]));
 
+    await page.evaluate(sel => document.querySelector(sel + ' .sv-react-chip').click(), row);
+    await sleep(300);
+    ok(!(await page.$(row + ' .sv-react-chip')) && h.reacted.length === 2 && h.reacted[1].on === false, 'D. a click on one\'s own emoji takes it back, so the comment waits again (E counts it)');
     // Round 7 on the card: the read change request still open is a coloured number with no ring; the gap between the
     // Notes button and the bubbles opens Notes too.
     await page.evaluate(() => { try { closeCalComments(); } catch (e) {} });

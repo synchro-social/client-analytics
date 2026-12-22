@@ -182,7 +182,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     assert.ok(card.includes('- File: 2.0 minutes, 48000 Hz, mono, 16-bit WAV'));
     assert.ok(card.includes('- Price: about 667 ElevenLabs credits (included in the monthly plan, not counted in the dollar budget)'));
     assert.ok(card.includes('Team budget this month'));
-    assert.ok(card.includes('Say go, or tell me what to change.'));
+    assert.ok(card.includes('Under $5, so no go is needed') && !card.includes('Say go'));
     assert.strictEqual(h.calls.reserve.length, 0);
     assert.strictEqual(h.calls.stt.length, 0);
     const ranges = h.calls.fetch.map((c) => c.init.headers.Range);

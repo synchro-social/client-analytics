@@ -55,7 +55,8 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -125,6 +126,58 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const selChk = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
         const attrs = pid == null ? 'role="checkbox" tabindex="-1"' : `onclick="_calCardSelectClick(event,'${pid}')"`;
         return `<div class="cal-card-select-overlay" ${attrs}><span class="cal-card-select-check">${selChk}</span></div>`;
+    }
+    /* The status bar of one part, the same on every surface: the Sheet's card and the video window (198) both draw it
+       here, so a change to it reaches both. `beside` is what follows the button on the Sheet, its "!" ping. */
+    function _calStatusBarHtml(p, c, beside = '') {
+        const pid = _calEscAttr(p.id);
+        // Don't fall back to overall — overall is lower-priority-wins,
+        // so seeding a blank sub from it would lie about state. Migrate
+        // already guarantees a value, so a blank reaching this point is
+        // a genuine "not set yet" and should read In Progress.
+        const cs = _calNormStatus(p[c + '_status'] || 'In Progress');
+        const lock = (c !== 'caption' && c !== 'title' && !_calCompLinked(p, c)) ? ' is-locked' : '';
+        /* The SMM reads N/A too (owner ruling 2026-08-20, extending the
+           client-view rule). A locked pill was already greyed and disabled,
+           but its LABEL still said "In Progress" — the same untrue claim the
+           client used to get, just dimmer. Show what is actually true: there
+           is no sub-issue, so there is no work item to be in progress.
+
+           The tooltip beside it was stale in its own way and was corrected
+           on 2026-08-31: it read "Link a Linear sub-issue first", naming an
+           affordance the flip deleted, so a reader who took the instruction
+           was sent hunting for a control that does not exist on any surface.
+           WRITE_UI_NO_WORK_ITEM_TEXT carries the replacement, and the lock
+           itself is unchanged -- it was always correct.
+
+           DISPLAY ONLY, and narrower than it looks:
+             - `cs` and `data-val` keep the STORED status, so every
+               in-place updater and the status menu still read the truth.
+               Only the visible class and label change.
+             - It applies solely to a LOCKED pill, which is `disabled` — so
+               there is no path from this substitution to a write.
+             - A finished state is never masked, matching the client rule:
+               an Approved component that lost its link still reads
+               Approved rather than disappearing behind N/A. */
+        const shownStatus = _calPillDisplayStatus(p, c, cs);
+        const slug = _calStatusSlug(shownStatus);
+        const shownLabel = _calCompStatusLabel(p, c, shownStatus);
+        return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
+                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
+                    <span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
+                    <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>
+                    <span class="cal-fld-substatus-label" data-tip="${_calEscAttr(shownLabel)}">${_calEsc(shownLabel)}</span>
+                </button>${beside}
+            </div>`;
+    }
+    // The way back from a save that did not finish, beside the card's notes and in the video window (198).
+    function _calSaveChipHtml(p) {
+        const pid = _calEscAttr(p.id);
+        return p._saveError && p._writeUiRetrySourceAt
+            ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Status saved. The card is still updating and will retry. Click to retry now.">Saved, syncing</button>`
+            : p._saveError
+            ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
+            : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`;
     }
     function _calRenderInlineCard(p, isBlank, isCurrent, mountedCard, separateSelection) {
         const pid = _calEscAttr(p.id);
@@ -207,37 +260,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // clicks open the Linear issue so the SMM can fill the gap.
         const linearMissing = null;
         const subStatusHtml = (ro || _isClientLink) ? '' : CAL_COMPONENTS.map(c => {
-            // Don't fall back to overall — overall is lower-priority-wins,
-            // so seeding a blank sub from it would lie about state. Migrate
-            // already guarantees a value, so a blank reaching this point is
-            // a genuine "not set yet" and should read In Progress.
-            const cs = _calNormStatus(p[c + '_status'] || 'In Progress');
-            const lock = (c !== 'caption' && c !== 'title' && !_calCompLinked(p, c)) ? ' is-locked' : '';
-            /* The SMM reads N/A too (owner ruling 2026-08-20, extending the
-               client-view rule). A locked pill was already greyed and disabled,
-               but its LABEL still said "In Progress" — the same untrue claim the
-               client used to get, just dimmer. Show what is actually true: there
-               is no sub-issue, so there is no work item to be in progress.
-
-               The tooltip beside it was stale in its own way and was corrected
-               on 2026-08-31: it read "Link a Linear sub-issue first", naming an
-               affordance the flip deleted, so a reader who took the instruction
-               was sent hunting for a control that does not exist on any surface.
-               WRITE_UI_NO_WORK_ITEM_TEXT carries the replacement, and the lock
-               itself is unchanged -- it was always correct.
-
-               DISPLAY ONLY, and narrower than it looks:
-                 - `cs` and `data-val` keep the STORED status, so every
-                   in-place updater and the status menu still read the truth.
-                   Only the visible class and label change.
-                 - It applies solely to a LOCKED pill, which is `disabled` — so
-                   there is no path from this substitution to a write.
-                 - A finished state is never masked, matching the client rule:
-                   an Approved component that lost its link still reads
-                   Approved rather than disappearing behind N/A. */
-            const shownStatus = _calPillDisplayStatus(p, c, cs);
-            const slug = _calStatusSlug(shownStatus);
-            const shownLabel = _calCompStatusLabel(p, c, shownStatus);
             // URGENT ping. Two flavours, never both at once because their
             // statuses are mutually exclusive: Video at Tweaks Needed pings the
             // editor; ANY component at Kasper Approval pings Kasper. Shared
@@ -249,13 +271,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 : showKasperUrgent
                     ? _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, '', false, 'kasper')
                     : '';
-            return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${(showUrgent || showKasperUrgent) ? ' has-urgent' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
-                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
-                    <span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
-                    <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>
-                    <span class="cal-fld-substatus-label" data-tip="${_calEscAttr(shownLabel)}">${_calEsc(shownLabel)}</span>
-                </button>${urgentBtn}
-            </div>`;
+            return _calStatusBarHtml(p, c, urgentBtn);
         }).join('');
         // "Set all to..." pill — chain-link icon signals the three components
         // are about to move together. Hidden on blank cards (no statuses yet
@@ -267,15 +283,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             <span class="cal-fld-setall-label">Set all to…</span>
             <svg class="cal-fld-setall-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
         </button>`;
-        // Trial version card, step 4 (189 svTrialCardStatusHtml): a v2 trial card has no status of its own; its trial strip,
-        // the selected version's part pills and the grid stand where the card's pills would.
+        // Trial version card, step 4 (189 svTrialCardStatusHtml): a v2 trial card has no status of its own; the line over the
+        // bars and the selected version's part pills stand where the card's would, in the same boxes. A card with one live
+        // version, or an ended trial, keeps its own.
         const trialStatus = (ro || _isClientLink || isBlank) ? null : svTrialCardStatusHtml(p);
-        // Step 5: after a winner the card is ordinary; the strip (Posted, Clear winner) sits above its own pills.
-        const winnerStrip = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
+        // Step 5: after a winner the card is ordinary; only a Clear that stopped half way takes Set all's place.
+        const winnerFix = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
         const statusHtml = ro
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
-            : trialStatus !== null ? (svTrialOneVersionOn(p) ? `${trialStatus}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}` : trialStatus)
-            : `${winnerStrip}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
+            : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
+            : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
@@ -295,12 +312,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
                     ${_calCommentsBtnHtml(p, pid)}
-                    ${p._saveError && p._writeUiRetrySourceAt
-                        ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Status saved. The card is still updating and will retry. Click to retry now.">Saved, syncing</button>`
-                        : p._saveError
-                        ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
-                        : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`}
-                    ${(ro || _isClientLink || isBlank) ? '' : svTrialMakeHtml(p)}
+                    ${_calSaveChipHtml(p)}
                 </div>
                 <div class="cal-card-status-row">${statusHtml}</div>
             </div>
@@ -312,7 +324,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        portaled to <body> so the card's overflow:hidden can't clip it. */
     let _calOpenStatusMenu = null;
     function _calDesktopSheetMenu(trigger) {
-        return !!trigger?.closest('#calStrip') && matchMedia('(min-width: 1024px)').matches;
+        return !!trigger?.closest('#calStrip, #calNotesShell') && matchMedia('(min-width: 1024px)').matches;
     }
     function _calPrepareSheetMenu(menu, trigger) {
         if (!_calDesktopSheetMenu(trigger)) return false;
@@ -369,7 +381,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // The menu lives at the end of the document, away from its button.
         // Enter and Space should take the keyboard straight into the choices.
         if (value.keyboard) {
-            const choice = value.el.querySelector('.cal-fld-status-item.active:enabled') || value.el.querySelector('.cal-fld-status-item:enabled');
+            const choice = value.el.querySelector('.cal-fld-status-item.active:not(:disabled)') || value.el.querySelector('.cal-fld-status-item:not(:disabled)');
             if (choice) choice.focus();
         }
     }
@@ -380,7 +392,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
         // A trial dialog can share the same layer but contain editable fields.
         if (menu.el.querySelector('input, textarea, [contenteditable]')) return;
-        const choices = Array.from(menu.el.querySelectorAll('button.cal-fld-status-item:enabled'));
+        const choices = Array.from(menu.el.querySelectorAll('.cal-fld-status-item:not(:disabled)'));
         if (!choices.length) return;
         if (e.key === 'Tab') {
             // Return to the opener before the browser chooses its next (or previous) tab stop.
@@ -591,9 +603,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const post = calState.posts.find(p => p.id === pid);
             if (!post) return;
             const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
-            CAL_COMPONENTS.forEach(c => {
-                const wrap = document.querySelector(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`);
-                if (!wrap) return;
+            // The same bar can be on screen twice: on the card and in the video window over it (198).
+            CAL_COMPONENTS.forEach(c => document.querySelectorAll(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`).forEach(wrap => {
                 const cs = post[c + '_status'];
                 if (wrap.getAttribute('data-val') === cs) return;
                 wrap.setAttribute('data-val', cs);
@@ -604,13 +615,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 }
                 const lbl = wrap.querySelector('.cal-fld-substatus-label');
                 if (lbl) { const t = _calCompStatusLabel(post, c, cs); lbl.textContent = t; lbl.setAttribute('data-tip', t); }
-            });
+            }));
             const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
             if (wrap) {
                 wrap.setAttribute('data-val', post.status);
                 const lbl = wrap.querySelector('.cal-fld-status-label');
                 if (lbl) lbl.textContent = _calStatusLabel(post.status);
             }
+            svNotesStatusSync();
         } catch (e) { /* the repaint right after shows the truth */ }
     }
 
@@ -2205,7 +2217,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // error (the flag is re-set in the catch if this attempt also fails).
         delete post._saveError;
         _calSupersedeFailedIntent(post, edits);
-        _calSetCardStatus(realId, 'saving');
+        _calSetCardStatus(realId, 'saving', '', edits);
         const suppressAll      = _calNoLinearPush.has(realId) || _calNoLinearPush.has(pid);
         const suppressVideo    = suppressAll || _calNoLinearPush.has(realId + '|video')    || _calNoLinearPush.has(pid + '|video');
         const suppressGraphic  = suppressAll || _calNoLinearPush.has(realId + '|graphic')  || _calNoLinearPush.has(pid + '|graphic');
@@ -2741,6 +2753,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             delete _calSaveInFlight[pid];
             delete _calSaveInFlight[realId];
             if (_releaseSave) _releaseSave();
+            if (!svTrialStatusSaving(realId)) svNotesLine(realId, 'over');
             // Only while the view is still on the client this save belongs to.
             // After a client switch the queued edits are parked for their own
             // client instead (see _calParkEditsForClient).
@@ -3192,6 +3205,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         return html;
     }
+    // The video window (198) covers the card, so a status that waits for this answer asks there as well.
+    function _calStatusConflictHtml(pid) {
+        const fields = _calConflicts[pid]?.fields || {};
+        return Object.keys(fields).some(f => /_status$/.test(f) && !fields[f].resolved) ? _calConflictHtml(pid) : '';
+    }
     function _calConflictResolve(pid, choice, button) {
         const rec = _calConflicts[pid];
         const post = calState.posts.find(p => p.id === pid);
@@ -3417,17 +3435,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
     }
 
-    function _calSetCardStatus(pid, state, msg) {
-        // Modern icon-only indicator at the END of the card title row. A
-        // committed status that is still syncing reads as saved there.
-        _svSaveIndApply(document.querySelector(`[data-sv-save-ind="${pid}"]`), state === 'syncing' ? 'saved' : state, msg);
+    // `edits`, from a save that starts, tells the video window whether a status is on its way (198).
+    function _calSetCardStatus(pid, state, msg, edits) {
         // The foot element stays the Save-failed·Retry affordance. It no longer
         // carries the transient "Saving…"/"Saved" TEXT (that moved to the icon),
         // but it must still surface a failure inline; the catch's subsequent
         // _calRenderBody swaps in the full clickable retry button. Never reduce
         // the visibility of a save failure.
-        const tag = document.querySelector(`[data-saving="${pid}"]`);
-        if (tag) {
+        document.querySelectorAll(`[data-saving="${pid}"]`).forEach(tag => {
             tag.classList.remove('is-saved', 'is-error', 'is-syncing');
             if (state === 'error') {
                 tag.hidden = false; tag.textContent = msg || 'Save failed'; tag.classList.add('is-error');
@@ -3436,9 +3451,20 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             } else {
                 tag.hidden = true; tag.textContent = '';
             }
-        }
-        const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
-        if (card) {
+        });
+        _calSaveLine(pid, state, msg, edits);
+    }
+    /* What moves while something of a card saves: the mark on its title and the line round it. A trial version's status
+       (189) runs only this, so the card's own words above ("Saved, syncing", Retry) stay. With both on their way, the
+       last one to land ends it. */
+    function _calSaveLine(pid, state, msg, edits) {
+        if (state !== 'saving' && state !== 'error' && svTrialStatusSaving(pid)) return;
+        // Modern icon-only indicator at the END of the card title row. A
+        // committed status that is still syncing reads as saved there.
+        _svSaveIndApply(document.querySelector(`[data-sv-save-ind="${pid}"]`), state === 'syncing' ? 'saved' : state, msg);
+        // Wherever the card is on screen, and round the video window while it is open on this card.
+        [...document.querySelectorAll(`.cal-card[data-pid="${pid}"]`), svNotesLine(pid, state, edits)].forEach(card => {
+            if (!card) return;
             card.classList.toggle('is-saving', state === 'saving'); card.classList.toggle('is-error', state === 'error');
             /* The line round the card turns green for a moment when the save lands (owner, 7 Dec),
                then fades; a new save or an error takes over at once. */
@@ -3446,7 +3472,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const landed = state === 'saved' || state === 'syncing';
             card.classList.toggle('is-saved', landed);
             if (landed) card._svSavedTimer = setTimeout(() => { card._svSavedTimer = null; card.classList.remove('is-saved'); }, 1600);
-        }
+        });
     }
 
     function _calPromoteBlankCard(oldPid, newId) {
@@ -4555,14 +4581,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calCaptionWrapClick, _calClientApprove, _calCloseNativePost, _calConflictResolve,
-        _calConflictRestore, _calMarkPostedSelected, _calMoveLinkConfirm, _calNativeBatchFilter,
-        _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick, _calOnCaptionBlur,
-        _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
-        _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
-        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostDesigner,
-        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
-        _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption, closeCalLightbox
+        _calCaptionWrapClick, _calClientApprove, _calCloseNativePost, _calCloseStatusMenu,
+        _calConflictResolve, _calConflictRestore, _calMarkPostedSelected, _calMoveLinkConfirm,
+        _calNativeBatchFilter, _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick,
+        _calOnCaptionBlur, _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange,
+        _calOnFieldBlur, _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave,
+        _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
+        _calSetNativePostDesigner, _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName,
+        _calStatusPick, _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption,
+        closeCalLightbox
     });
 export {
   _calTextChoiceOpen, _calNoteEditBase,
@@ -4581,5 +4608,6 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
-  _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
+  _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
+  _calSaveChipHtml, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml
 };
