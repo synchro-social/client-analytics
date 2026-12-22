@@ -167,6 +167,19 @@ const dayOf = (page, id) => page.evaluate(pid => String(calState.posts.find(p =>
     const other = `#calBody [data-iso="${NEXT_DAY}"]`;
     await carry(page, tile('s_diff') + bar('graphic'), other);
     expect(await dayOf(page, 's_diff') === TODAY, 'a press on a status bar never moves the card');
+    // Safari reports a drag where the hand is by then, not where it pressed: the place of the press decides.
+    const starts = await page.evaluate(() => {
+      const card = document.querySelector('[data-cal-move="s_diff"]'), name = card.querySelector('.cal-tile-name'), bar = card.querySelector('.cal-tile-bars button');
+      const went = (pressed, then) => {
+        const r = then.getBoundingClientRect(), at = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        pressed.dispatchEvent(new PointerEvent('pointerdown', at));
+        const go = card.dispatchEvent(new DragEvent('dragstart', Object.assign(at, { dataTransfer: new DataTransfer() })));
+        card.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+        return go;
+      };
+      return { name: went(name, bar), bar: went(bar, name) };
+    });
+    expect(starts.name && !starts.bar, 'held by its name and pulled down over the bars it moves; held by a bar it does not (' + JSON.stringify(starts) + ')');
     await carry(page, tile('s_diff') + ' .cal-tile-name', other);
     expect(await dayOf(page, 's_diff') === NEXT_DAY, 'carried by its name, the card moves to the day it is dropped on');
     await carry(page, tile('s_undated') + ' .cal-tile-pic', other);
