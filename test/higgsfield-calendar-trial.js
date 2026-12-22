@@ -36,7 +36,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
       if (!ignoreWrites) trials[body.post_id].trial_only = body.trial_only;
       return { status: 200, json: { ok: true, trial_only: body.trial_only }, actor: 'Kasper' };
     },
-    record: async (row) => { logs.push(row); },
+    log: { person: async () => ({ name: 'Pat Doe', id: 'm9' }), recent: async () => [], begin: async (row) => { logs.push({ ...row, state: 'started' }); return 'log' + logs.length; }, finish: async (id, patch) => { Object.assign(logs[Number(id.slice(3)) - 1], patch); } },
   };
   const ask = (extra) => ({ client: 'test', cards: [{ id: 'a', trial_only: true }], ...extra });
 
@@ -74,7 +74,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(r.saved === true && r.saved_count === 1 && r.of === 1 && r.saved_as === 'Kasper', JSON.stringify(r));
   assert.deepStrictEqual(writes, [{ action: 'feed_set', client: 'testclient', post_id: 'a', trial_only: true }]);
   assert.strictEqual(trials.a.trial_only, true);
-  assert.ok(logs.length === 1 && logs[0].ok === true && /a: trial_only false -> true \(saved\)/.test(logs[0].summary) && /as Kasper/.test(logs[0].summary));
+  assert.ok(logs.length === 1 && logs[0].state === 'saved' && logs[0].undo.cards[0].trial_only === false && logs[0].undo.cards[0].id === 'a');
 
   // The card changed after the preview: refused.
   assert.ok(/changed since the preview/.test((await m.calendarTrialOnly(deps, ask({ cards: [{ id: 'a', trial_only: true }, { id: 'b', trial_only: true }], confirm: true, check }))).error));
@@ -90,7 +90,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   r = await m.calendarTrialOnly(deps, ask({ cards: [{ id: 'a', trial_only: true }, { id: 'c', trial_only: true }] }));
   r = await m.calendarTrialOnly(deps, ask({ cards: [{ id: 'a', trial_only: true }, { id: 'c', trial_only: true }], confirm: true, check: r.check }));
   assert.ok(r.saved === false && r.stopped_at === 'a' && /list of staff who may/.test(r.results[0].error) && /not tried/.test(r.results[1].note) && writes.length === 1);
-  assert.strictEqual(logs[logs.length - 1].ok, false);
+  assert.strictEqual(logs[logs.length - 1].state, 'failed');
   refuseWith = '';
 
   // The write says OK but the card does not read it back.
@@ -117,15 +117,15 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   // Wiring.
   const sa = await import(path.join(dir, 'studioaction.mjs'));
   assert.ok(sa.ACTION_NAMES.includes('calendar_trial_only') && sa.TOOL_DESCRIPTION.includes('calendar_trial_only'));
-  assert.ok(/never the shared team link/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does) && /previews/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does));
+  assert.ok(/Open to everyone on the team/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does) && /previews/.test(sa.STUDIO_ACTIONS.calendar_trial_only.does));
   const prev = await sa.studioAction({ calendarTrial: () => deps }, 'calendar_trial_only', { client: 'test', cards: [{ id: 'c', trial_only: true }] });
   assert.ok(JSON.parse(prev).preview === true);
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('function calendarTrialDeps('), idx.indexOf('// studio_action "watch_order"'));
-  assert.ok(/calendarEditDeps\(member, teamLink\)/.test(block) && /allowed: base\.allowed/.test(block), 'same gate as the card edits: personal links only, same switch');
+  assert.ok(/calendarEditDeps\(member, teamLink, typed, teamOk\)/.test(block) && /allowed: base\.allowed/.test(block), 'same gate as the card edits: same people, same switch, same log');
   assert.ok(/functions\/v1\/trial-reels/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block) && /ROLE_KEY_SMM/.test(block));
   assert.ok(!/\.(insert|update|upsert|delete)\(/.test(block), 'never writes the table directly');
-  assert.ok(/calendarTrial: \(\) => calendarTrialDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
+  assert.ok(/calendarTrial: \(\) => calendarTrialDeps\(member, isTeamLink\(member\), args\.who, \(\) => frameAccessFor\(member, args\.who, passOf\)\)/.test(idx), 'wired into studio_action');
   assert.ok(/WHO_REQUIRED_ACTIONS[\s\S]*calendar_trial_only/.test(read('who.mjs')), 'a save needs the asking name');
 
   console.log('higgsfield calendar trial only: ok');
