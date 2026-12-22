@@ -214,7 +214,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function mountSmmWeeklyReportFormView() {
         _srpState.lastSubmitted = null;
         _srpState.loadError = '';
-        _srpPaintFormShell('Loading form...');
+        _srpPaintFormShell();
         try {
             await _srpLoadOptions();
             _srpPaintForm();
@@ -223,7 +223,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _srpPaintForm();
         }
     }
-    function _srpPaintFormShell(text) {
+    function _srpPaintFormShell() {
         const mount = document.getElementById('smmWeeklyReportMount');
         if (!mount) return;
         mount.innerHTML = `<div class="srp-head"><div><div class="srp-kicker">SyncView</div><h1 class="srp-title">Weekly client report</h1><p class="srp-sub">Submit one report per client for the current Monday-Sunday week.</p></div></div>${_srpSkeletonHtml('form')}`;

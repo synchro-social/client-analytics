@@ -4888,6 +4888,13 @@
         .pto-cal-event { overflow: hidden; margin-top: 4px; border-radius: 6px; padding: 4px 6px; background: var(--up-bg); color: var(--pto-positive); font-size: 0.57rem; font-weight: 750; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
         .pto-cal-event.holiday { background: var(--ig-light); color: var(--ig-dark); }
         .pto-cal-more { margin-top: 4px; color: var(--text-muted); font-size: 0.55rem; font-weight: 700; }
+        /* Grey shapes while Time Off loads (110 _ptoSkeletonHtml). */
+        .pto-sk-line { height: 11px; margin: 3px 0; }
+        .pto-sk-box { height: 43px; border-radius: 10px; }
+        .pto-sk-box.is-note { height: 76px; }
+        .pto-sk-box.is-send { grid-column: 1 / -1; height: 42px; }
+        .pto-admin .sv-skeleton { --sv-skel-base: var(--border-light); --sv-skel-sheen: var(--border); }
+        html[data-theme="dark"] :is(.pto-layout, .pto-admin, .staff-auth-card) .sv-skeleton, html[data-theme="dark"] .staff-gate-note.sv-skeleton { --sv-skel-base: var(--field-bg-hover); --sv-skel-sheen: var(--border); }
         .pto-signin { display: grid; justify-items: center; gap: 10px; padding: 44px 18px; text-align: center; }
         .pto-signin strong { font-size: 0.92rem; }
         .pto-signin span { max-width: 420px; color: var(--text-muted); font-size: 0.7rem; line-height: 1.5; }
@@ -6598,6 +6605,10 @@
             body:has(.pocket-staff-bar) .pto-wrap .sv-stepper-input { min-height: 48px; font-size: 16px; }
             body:has(.pocket-staff-bar) .pto-wrap :is(.pto-field-help,.pto-notice,.pto-form-error,.pto-table-note) { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
             body:has(.pocket-staff-bar) .pto-wrap .pto-submit { min-height: 50px; font-size: 15px; border-radius: 14px; }
+            body:has(.pocket-staff-bar) .pto-sk-line.is-label { margin: 17px 0 16px; }
+            body:has(.pocket-staff-bar) .pto-balance-metric .pto-sk-line.is-label { margin: 24px 0 23px; }
+            body:has(.pocket-staff-bar) .pto-sk-box.is-note { height: 104px; }
+            body:has(.pocket-staff-bar) .pto-sk-box.is-send { height: 50px; margin-top: 18px; }
             body:has(.pocket-staff-bar) .pto-request-history-card { padding: 14px; border-radius: 14px; gap: 10px; }
             body:has(.pocket-staff-bar) .pto-request-history-dates { font-size: 14px; }
             body:has(.pocket-staff-bar) .pto-request-history-meta { font-size: 12px; }

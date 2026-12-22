@@ -47,5 +47,10 @@ assert.match(css, /\.sv-fade-in \{ animation: sv-fade-in var\(--sv-fade-in-dur\)
 // The words belong to screen readers only (each shape's aria-label); on screen a page shows its shapes (#169).
 const words = files.flatMap(f => (fs.readFileSync(path.join(dir, f), 'utf8').match(/::?(?:before|after)\s*\{[^}]*content:\s*["']Loading[^"']*["']/g) || []).map(x => f + ': ' + x.slice(0, 90)));
 assert.deepStrictEqual(words, [], 'no loading shape writes the word "Loading" on the page:\n' + words.join('\n'));
-checks += 5;
+// Time Off, the weekly report form and the staff sign in: the same rule for the shapes those pages build in script.
+for (const [f, gone] of [['110-time-off.js.part', /pto-spinner|<strong>Loading|Preparing Time Off/], ['112-smm-weekly-reports.js.part', /Loading form/],
+  ['100-onboarding-staff-controls.js.part', /Preparing secure sign-in|Loading the active/], ['030-body-shell.html.part', /Preparing secure sign-in/]]) {
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), gone, f + ' shows grey shapes while it loads, not waiting words');
+}
+checks += 9;
 console.log('loading-family: ' + checks + ' checks passed');

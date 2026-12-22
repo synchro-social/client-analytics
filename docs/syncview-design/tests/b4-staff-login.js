@@ -165,7 +165,15 @@ async function selectMember(page, member) {
     await page.waitForSelector('#staffIdentityOverlay', { timeout: 10000 });
     const loadingDialog = page.locator('#staffIdentityOverlay [role="dialog"]');
     assert(await loadingDialog.getAttribute('aria-busy') === 'true', 'roster loading exposes a busy dialog');
-    assert(await page.locator('.staff-auth-loading').textContent().then(text => text.includes('Preparing secure sign-in')), 'roster loading shows calm progress copy');
+    const authShape = () => page.evaluate(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+      const card = document.querySelector('#staffIdentityOverlay .staff-auth-card');
+      return { text: card.innerText, card: box(card), title: box(card.querySelector('h2')), fields: [...card.querySelectorAll('.staff-auth-field')].map(box) };
+    });
+    await page.waitForTimeout(250);
+    const authLoading = await authShape();
+    assert(!/loading|preparing/i.test(authLoading.text) && await page.locator('.staff-auth-loading .sv-skeleton').count() === 2, 'roster loading shows the two fields in grey and no waiting words');
+    if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'b4-staff-login-loading.png') });
     await loadingDialog.focus();
     await page.keyboard.press('Tab');
     assert(await page.evaluate(() => document.activeElement && document.activeElement.closest('#staffIdentityOverlay') !== null), 'Tab cannot escape the roster-loading dialog');
@@ -173,6 +181,9 @@ async function selectMember(page, member) {
     await page.waitForSelector('#staffIdentityForm', { timeout: 5000 });
 
     await page.waitForTimeout(250);
+    const authLoaded = await authShape();
+    const moved = [authLoading.card, authLoading.title, ...authLoading.fields].flat().map((value, i) => Math.abs(value - [authLoaded.card, authLoaded.title, ...authLoaded.fields].flat()[i]));
+    assert(moved.length === 16 && Math.max(...moved) <= 1, 'the card, its title and both fields stay in place when the roster arrives (most: ' + Math.max(...moved) + 'px)');
     if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'b4-staff-login-desktop-light.png'), fullPage: true });
     assert(await page.locator('#staffIdentityMemberMenu [data-cc-select-option]').count() === 3, 'modal lists only the two dummy active roster rows plus its placeholder');
     assert(await page.locator('#staffIdentityMember').evaluate(el => el.tagName === 'INPUT' && el.type === 'hidden'), 'custom roster control stores its selected value in a hidden input');
