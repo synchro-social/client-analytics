@@ -5,11 +5,11 @@
  *   - item 1: the toggle switched ON shows the version tabs with the little + beside them and NOTHING else under the
  *     Video row: no "Version A · In Progress" row, no "Thumbnail and caption: the card's own", no "+ Add version" row,
  *     no "Add from a Frame.io folder"; not for the moment before the read lands either. Switched OFF, the card is the
- *     normal card again: no tabs, no trial strip, the same height and the same Video row as before it was switched on;
+ *     normal card again: no tabs, the same height and the same Video row as before it was switched on;
  *   - a card switched on with no link shows the + alone, and the + opens the paste field for Version A;
- *   - item 3: the Versions menu keeps only Drop (and Bring back for a dropped version). The Frame.io folder is the +'s
- *     second choice, in plain words: "Paste a link" opens the paste field, "Every video in a Frame.io folder" opens
- *     the folder box. With a single version nothing can be dropped, so the row has no Versions arrow;
+ *   - item 3: the dropdown offers only Drop (and Bring back for a dropped version) for a version. The Frame.io folder is
+ *     the +'s second choice, in plain words: "Paste a link" opens the paste field, "Every video in a Frame.io folder"
+ *     opens the folder box. With a single version nothing can be dropped, so the dropdown has no Drop;
  *   - nothing is cut off; no page errors.
  */
 const { createTrialEnv, sleep } = require('./helpers/trial-polish-lib');
@@ -29,14 +29,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const row = c.querySelector('.cal-link-field[data-fld-wrap="asset_url"]');
     return {
       h: Math.round(c.getBoundingClientRect().height),
-      tabs: vis('.trl-tabs .trl-tab').map((b) => b.textContent.trim()).join(' '),
+      tabs: vis('.trl-tabs .trl-tab').map((b) => (b.classList.contains('trl-tab-add') ? '+' : b.textContent.trim())).join(' '),
       list: vis('.trl-list').length, rows: vis('.trl-v').length, fields: vis('.trl-fields').length, addRow: vis('.trl-addbtn').length,
-      strip: vis('.trl-strip').length, vmenu: vis('.trl-vmenu').length,
+      arrow: vis('.trl-menu-btn').length,
       text: c.innerText.replace(/\s+/g, ' '),
       rowLabel: ((row && row.querySelector('.cal-link-label')) || { textContent: '' }).textContent.trim(),
       rowClass: row ? row.className.replace(/\s+/g, ' ').trim() : '',
-      // The one Trial menu button by Notes (7 Dec 2026) replaced the switch: its title says off or on.
-      sw: (c.querySelector('.trl-menu-btn') ? (/: off/.test(c.querySelector('.trl-menu-btn').dataset.tip) ? 'false' : 'true') : ''),
     };
   });
   const OLD = /Thumbnail and caption|the card's own|\+ Add version|Add from a Frame\.io folder|Paste the Frame\.io link/;
@@ -57,7 +55,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     let page = await open(w, h);
     const errs = []; page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     const off0 = await look(page);
-    ok(off0 && !off0.tabs && !off0.strip && off0.sw === 'false', `${label}: switched off, the card has no tabs and no trial strip (${JSON.stringify(off0 && { tabs: off0.tabs, strip: off0.strip, sw: off0.sw })})`);
+    ok(off0 && !off0.tabs && off0.arrow === 1, `${label}: switched off, the card has the arrow and no tabs (${JSON.stringify(off0 && { tabs: off0.tabs, arrow: off0.arrow })})`);
     // The moment after the click, before the function's answer is drawn: never the old list.
     await page.evaluate(() => { svTrialToggle('p_t1', true); });
     const flash = await look(page);
@@ -67,14 +65,18 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(on && on.tabs === 'A +', `${label}: switched on, the tabs read "A +" (${on && on.tabs})`);
     ok(on && !on.list && !on.rows && !on.fields && !on.addRow && !OLD.test(on.text),
       `${label}: and nothing else: no version row, no "the card's own" line, no "+ Add version" row (${JSON.stringify(on && { list: on.list, rows: on.rows, fields: on.fields, addRow: on.addRow })})`);
-    ok(on && on.rowLabel === 'Version A' && !on.vmenu, `${label}: the Video row reads "Version A" and has no Versions arrow while nothing can be dropped (${on && on.rowLabel}, ${on && on.vmenu} arrows)`);
+    await press(page, '.trl-menu-btn');
+    await sleep(400);
+    const oItems = await menuItems(page);
+    ok(on && on.rowLabel === 'Video' && oItems.length && !oItems.some((t) => /^Drop/.test(t)), `${label}: the Video row still reads "Video", and its dropdown has no Drop while nothing can be dropped (${on && on.rowLabel}, ${JSON.stringify(oItems)})`);
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     const cut = await cropped(page);
     ok(!cut.length, `${label}: nothing is cut off (${JSON.stringify(cut)})`);
     // The + with one way to add (no folder yet would be the case with no version): here A exists, so it is a menu.
     await page.evaluate(() => svTrialToggle('p_t1', false, true));
     await sleep(1500);
     const off1 = await look(page);
-    ok(off1 && !off1.tabs && !off1.strip && !off1.list && off1.sw === 'false' && off1.h === off0.h && off1.rowLabel === off0.rowLabel && off1.rowClass === off0.rowClass,
+    ok(off1 && !off1.tabs && off1.arrow === 1 && !off1.list && off1.h === off0.h && off1.rowLabel === off0.rowLabel && off1.rowClass === off0.rowClass,
       `${label}: switched off again, the card is the normal card exactly as before (${off0.h} vs ${off1 && off1.h}px, "${off0.rowLabel}" vs "${off1 && off1.rowLabel}")`);
     await page.close();
 
@@ -96,17 +98,17 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(T.versions.map((v) => v.letter).join('') === 'A' && after && after.tabs === 'A +' && !after.list, `${label}: the link pasted is Version A and the tabs read "A +" (${after && after.tabs})`);
     await page.close();
 
-    // ---- item 3: the + has two choices; the Versions menu keeps only Drop ---------------------------------------
+    // ---- item 3: the + has two choices; the dropdown offers only Drop for a version ------------------------------
     vid.file_url = LINK('A'); card.asset_url = LINK('A'); T.versions = [T.row('A'), T.row('B'), T.row('C', undefined, { status: 'dropped' })]; T.calls = [];
     page = await open(w, h);
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     await page.evaluate(() => svTrialTab('p_t1', 'B'));
     await sleep(500);
-    await press(page, '.trl-vmenu');
+    await press(page, '.trl-menu-btn');
     await sleep(400);
     const vItems = await menuItems(page);
-    ok(vItems.join('|') === 'Drop Version B|Bring back Version C', `${label}: the Versions menu keeps only Drop (and Bring back for a dropped version) (${JSON.stringify(vItems)})`);
+    ok(vItems.filter((t) => /Version [A-E]/.test(t)).join('|') === 'Drop Version B|Bring back Version C', `${label}: for a version the dropdown offers only Drop (and Bring back for a dropped one) (${JSON.stringify(vItems)})`);
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     await plus(page);
     await sleep(400);
