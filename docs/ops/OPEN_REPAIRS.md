@@ -38900,3 +38900,10 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Known and left: For SMM Approval gives the SMM a row in Today, Video Review does not. Trial versions B to E do not use this step.
 - Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
 - Undo: revert the merge, then the rollback lines at the end of the migration.
+
+## 893. [2026-12-22 UTC, branch] A trial card on the video board had no Approve button
+
+- Found live on the test client, minutes after 889: the bot's video on a card that is a trial opened on `/video_review` with "With the team: the SMM looks at Version A first" and "Approved in another window", and nothing to press. The board read the trial versions, which wait on nobody before the SMM has looked.
+- Fix: on a one-part board a card is answered by its own file and status, never by its versions (194 `_trvPartBoard`, 195, 330 `_kasperOnTrial`). Kasper's page, Alfred's board, the SMM's Review tab and the client page are unchanged. trial-reels already takes the card's move to For SMM Approval to the version (`carried`).
+- The empty board said "as soon as an SMM sends them"; on the bot boards it now says the bot.
+- Guard: `test/trial-kasper-answers-browser.js` part 19. No active client's bot video was a trial when this was found.
