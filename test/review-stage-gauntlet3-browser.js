@@ -36,6 +36,24 @@ async function setup(browser, origin, role, width, state, more) {
   return t;
   } catch (e) { await t.ctx.close(); throw e; }
 }
+// The cards are read again, as the page does by itself. The page keeps its own promise and is asked whether the read is
+// over: handed to the browser tool instead, that promise was now and then dropped on GitHub while Kasper's list was still
+// being read, and Playwright 1.56 words that as "Execution context was destroyed, most likely because of a navigation"
+// (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read that never ends runs out of time:
+// both fail here, by name.
+async function readAgain(page, role) {
+  await page.evaluate(role => {
+    const read = window.__g3Read = { over: false, error: '' };
+    (role === 'client' ? loadCalendarPosts({ background: true, quiet: true }) : _kasperLoadReview(true))
+      .then(() => { read.over = true; }, e => { read.error = String((e && e.message) || e); });
+  }, role);
+  await until(async () => {
+    const read = await page.evaluate(() => window.__g3Read || null);
+    if (!read) throw Error('the page loaded itself again while the cards were read');
+    if (read.error) throw Error('the cards could not be read again: ' + read.error);
+    return read.over;
+  }, 'the cards were still being read after 15 s');
+}
 async function step(t, part) {
   await inS(t.page, '[data-step="' + part + '"]').click();
   await until(async () => await inS(t.page, '.stp.on').getAttribute('data-step') === part, 'part did not switch');
@@ -292,7 +310,7 @@ async function exercise(t, role, action, condition) {
     if (condition === 'new-version') row.asset_url += '?version=2';
     if (condition === 'status-moved') row[part + '_status'] = role === 'client' ? 'Approved' : 'Client Approval';
     row.updated_at = new Date(Date.now() + 1000).toISOString();
-    await t.page.evaluate(role => role === 'client' ? loadCalendarPosts({ background: true, quiet: true }) : _kasperLoadReview(true), role);
+    await readAgain(t.page, role);
     await sleep(700);
     if (!await inS(t.page, '[data-step="' + part + '"]').count()) { assert.equal(t.state.upserts.length, 0); return; }
   }
