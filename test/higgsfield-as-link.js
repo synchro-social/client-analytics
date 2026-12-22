@@ -1,0 +1,21 @@
+'use strict';
+const assert = require('assert');
+const path = require('path');
+const { pathToFileURL } = require('url');
+(async () => {
+  const m = await import(pathToFileURL(path.join(__dirname, '..', 'supabase/functions/higgsfield-mcp/aslink.mjs')).href);
+  assert.ok(m.wantsLink('studio_profile', { as_link: true }));
+  assert.ok(m.wantsLink('studio_action', { action: 'review_notes', args: { as_link: true } }));
+  assert.ok(!m.wantsLink('studio_action', { action: 'work_items', args: { as_link: true } }));
+  assert.ok(!m.wantsLink('client_brain', { as_link: true }));
+  let stored;
+  const store = async (j) => { stored = j; return 'https://x/y'; };
+  const out = await m.asLink('Heading:\n\n{\n  "a": { "b": 1 }\n}\n\nTail note.', store);
+  assert.deepStrictEqual(JSON.parse(stored), { a: { b: 1 } });
+  assert.ok(out.startsWith('Heading:') && out.includes('https://x/y') && out.endsWith('Tail note.') && !out.includes('"b"'));
+  const owed = await m.asLink('{\n  "save_owed": "SAVE STILL MISSING for C",\n  "videos": []\n}', store);
+  assert.ok(owed.startsWith('SAVE STILL MISSING for C'));
+  assert.strictEqual(await m.asLink('Which client?', store), 'Which client?');
+  assert.strictEqual(await m.asLink('{\n  "a": 1\n}', async () => { throw new Error('down'); }), '{\n  "a": 1\n}');
+  console.log('higgsfield-as-link ✅');
+})().catch((e) => { console.error(e); process.exit(1); });
