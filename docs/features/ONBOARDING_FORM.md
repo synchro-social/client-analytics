@@ -32,11 +32,10 @@
 > from one server-owned authorized job. There is no provider sandbox or complete inverse today, so
 > a fictional fake-client submit is not a safe TEST drill.
 >
-> **P0 CREDENTIAL-EGRESS BLOCKER (F129).** “Stored securely” is not true end to end: the active
-> provisioning full-brief builder includes account-access and backup/recovery-code answers in a
-> workspace-public Slack channel, with the same brief used for fallback DM. Stop secret-class fields
-> before all messaging/logging, emit only vault receipt metadata, and complete private history/
-> rotation review. No message or value was read during the audit.
+> **CREDENTIAL EGRESS (F129), closed for new clients on 2026-12-22.** The provisioning brief used to
+> carry the account-access answers into Slack. It now names only the platforms filled in and links to
+> SyncView, Client Credentials; an unknown answer whose key looks like a login is left out too
+> (`docs/ops/N8N_EDIT_LOG.md`, 2026-12-22).
 
 A standalone, private-link onboarding page built into `index.html`. It replaces the
 two old intake systems (the **Notion** "Onboarding Form" for normal clients and the
