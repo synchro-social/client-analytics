@@ -24,7 +24,7 @@
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, TOKEN, STAFF, open, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, TOKEN, STAFF, open, inS, sendFrameTweaks, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
 
 let passed = 0;
 const failures = [];
@@ -416,8 +416,8 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         // Probe K2, K3, K4, K5: the video part's own Approve and Ask for change give way to the tiles (only Frame
         // tweaks stays, naming the version on stage); the badge names it; Approve all sits at the top right; the list
         // says "5 versions" under the card.
-        vidOk: !!r.querySelector('.rv-row[data-pd="video"] [data-ok="video"], .rv-row[data-pd="video"] [data-chg="video"]'),
-        frame: ((r.querySelector('.rv-row[data-pd="video"] [data-frame="video"]') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+        vidOk: !!r.querySelector('[data-pd="video"] [data-ok="video"], [data-pd="video"] [data-chg="video"]'),
+        frame: ((r.querySelector('[data-pd="video"] [data-frame="video"]') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
         badge: ((r.querySelector('#fvHost > .mpill') || {}).textContent || '').trim(),
         allRight: (() => { const a = r.querySelector('[data-trk-all]'), h = r.querySelector('.trk-h'); if (!a || !h) return false; return h.getBoundingClientRect().right - a.getBoundingClientRect().right < 2; })(),
         list: ((r.querySelector('#qlList .ql-r.cur .trv-vn') || {}).textContent || '').trim() };
@@ -514,7 +514,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
     await inS(t.page, '.trv [data-trv-go="C"]').click();
     await sleep(600);
     const g0 = t.state.gateway.length;
-    await inS(t.page, '[data-frame="video"]').click();
+    await sendFrameTweaks(t.page);
     const sent = () => t.state.gateway.slice(g0).map(String).join('|') + t.state.upserts.slice(n0).map(u => String(u.video_tweaks || '')).join('|');
     for (let i = 0; i < 80 && !/Tweaks are on Frame/.test(sent()); i++) await sleep(100);
     ok(t.T.versions[2].status === 'change asked' && /"body":"Tweaks are on Frame/.test(sent()) && !/Video C: Tweaks are on Frame/.test(sent()),

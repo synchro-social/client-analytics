@@ -238,6 +238,9 @@ async function shot(t, name) { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursi
         let n0 = t3.state.upserts.length;
         const g0 = t3.state.gateway.length;
         await inS(t3.page, '[data-frame="video"]').click();
+        await sleep(500);
+        expect(t3.state.upserts.length === n0 && /Send the video back\?/.test(await inS(t3.page, '[data-frame="video"]').innerText()), 'Kasper: Tweaks are on Frame asks first, and sends nothing yet');
+        await inS(t3.page, '[data-frame="video"]').click();
         for (let i = 0; i < 80 && !t3.state.upserts.slice(n0).some(u => u.video_status === 'Tweaks Needed'); i++) { await answerConfirm(t3.page); await sleep(100); }
         const fr = t3.state.upserts.slice(n0).find(u => u.video_status === 'Tweaks Needed');
         const sentFrame = (!!fr && /Tweaks are on Frame/.test(String(fr.video_tweaks || ''))) || t3.state.gateway.some(b => /Tweaks are on Frame/.test(b));

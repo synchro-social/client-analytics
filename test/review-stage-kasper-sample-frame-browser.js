@@ -9,7 +9,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { SLUG, CLIENT, FRAME, STAFF, open, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const { SLUG, CLIENT, FRAME, STAFF, open, inS, sendFrameTweaks, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
@@ -59,12 +59,11 @@ const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.ge
       });
       console.log('     ' + opened);
       await sleep(1200);
-      const fr = inS(t.page, '[data-frame="video"]');
-      const st = await R(t.page, (r) => { const b = r.querySelector('[data-frame="video"]'); const h = r.querySelector('.sd-t h2, h2'); return { title: h ? h.textContent : '', frame: !!b, disabled: b ? b.disabled : null, cls: b ? b.className : '' }; });
+      const st = await R(t.page, (r) => { const b = r.querySelector('[data-frame="video"]'); const h = r.querySelector('.sd-t h2, h2'); return { title: h ? h.textContent : '', frame: !!b, disabled: b ? !!(r.querySelector('[data-rpop="frame"]') || b).disabled : null, cls: b ? b.className : '' }; });
       console.log('     ' + JSON.stringify(st));
       expect(st.frame && !st.disabled, 'the sample\'s video shows an enabled Tweaks are on Frame');
       if (st.frame) {
-        if (kind === 'frame') await fr.first().click({ timeout: 3000 }).catch(e => console.log('     click: ' + String(e.message).split('\n')[0]));
+        if (kind === 'frame') await sendFrameTweaks(t.page);
         else {
           await inS(t.page, '[data-chg="video"]').first().click(); await sleep(300);
           await inS(t.page, '#ta').first().fill(words);
@@ -76,7 +75,7 @@ const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.ge
         console.log('     saves: ' + t.sampleSaves.length + ', status: ' + t.sample.video_status);
         expect(tw.some(n => n.body === words && n.is_tweak), 'the sample saved Kasper\'s change request "' + words + '"');
         expect(t.sample.video_status === 'Tweaks Needed', 'the sample\'s video is at Tweaks Needed (' + t.sample.video_status + ')');
-        const after = await R(t.page, (r) => { const d = r.querySelector('.rv-row[data-pd="video"]'); return d ? d.innerText.replace(/\s+/g, ' ') : r.querySelector('#rsApp').innerText.slice(0, 300); });
+        const after = await R(t.page, (r) => { const d = r.querySelector('[data-pd="video"]'); return d ? d.innerText.replace(/\s+/g, ' ') : r.querySelector('#rsApp').innerText.slice(0, 300); });
         console.log('     after: ' + after.slice(0, 200));
       }
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');

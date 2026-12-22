@@ -33,7 +33,7 @@ function expect(value, message) { const m = '[' + engineName + '] ' + message; i
 
 const LIVE = { authorityDelay: 40, gatewayDelay: 900, writeDelay: 650 };
 const KASPER = { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true };
-const part = p => '.rv-row[data-pd="' + p + '"]';
+const part = p => '[data-pd="' + p + '"]';
 const rowText = (t, p) => inS(t.page, part(p)).first().innerText({ timeout: 1000 }).catch(() => '');
 const card = (t, id) => t.state.cards.find(c => c.id === (id || 'rs1'));
 const statusWrites = (t, from) => t.state.gateway.slice(from || 0).map(b => { try { return JSON.parse(b); } catch (e) { return {}; } }).filter(b => b.operation === 'status');

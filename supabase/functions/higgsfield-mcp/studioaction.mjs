@@ -205,7 +205,7 @@ export const STUDIO_ACTIONS = {
   },
   edit_bot_finish: {
     does: "For the edit bot only: hand in the finished video. Puts the Frame link on the card and moves it to For SMM Approval. Answers new_notes instead when a tweak note arrived during the run, and leaves the card alone when a person moved it on.",
-    args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)" },
+    args: { deliverable_id: "the work item id (required)", run_id: "the run_id from edit_bot_claim (required)", frame_url: "the Frame.io link of this one file (required)", note: "a short team-only note for the card: what was done or not done, up to 2000 characters (optional)" },
     run: async (deps, args) => JSON.stringify(await editBotFinish(deps.editBot(), args), null, 2),
   },
   edit_bot_ask: {
@@ -454,8 +454,8 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => frameVersion(deps.frameWrite(), args),
   },
   frame_finish: {
-    does: "After uploading: checks every file in the client's folder is processed, then reuses (or, with share: true, makes) one share on the folder and returns Frame.io's SHORT link (f.io/...), never a per-file link. Does not write to SyncView. Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
-    args: { client: "the client's name (required)", folder_id: "the client folder's id from frame_plan or frame_upload (required)", share: "true to make a share when there is none (optional)", trial_of: "for a trial folder: its label, e.g. Video 1, and folder_id is that Trials subfolder (optional)" },
+    does: "After uploading: checks every file in the client's folder is processed, then reuses (or, with share: true, makes) one share on the folder and returns Frame.io's SHORT link (f.io/...). With file_id instead of folder_id: the same for ONE file, a link that shows nothing else. Does not write to SyncView. Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
+    args: { client: "the client's name (required)", folder_id: "the client folder's id from frame_plan or frame_upload (required unless file_id)", file_id: "one file's id from frame_upload, for a link to that file only (optional)", share: "true to make a share when there is none (optional)", trial_of: "for a trial folder: its label, e.g. Video 1, and folder_id is that Trials subfolder (optional)" },
     run: (deps, args) => frameFinish(deps.frameWrite(), args),
   },
   make_music: {

@@ -66,7 +66,7 @@ async function exercise(browser, origin, graphic, all) {
     await press();
     const busy = inS(page, '.b-ok.busy[aria-busy="true"]');
     await busy.waitFor();
-    assert.match(await busy.innerText(), all ? /^Approving all$/ : /^Approving (video|thumbnail)$/);
+    assert.match(await busy.getAttribute('aria-label') || await busy.innerText(), all ? /^Approving all$/ : /^Approving (video|thumbnail)$/);
     assert.equal(await page.evaluate(() => svReviewSaveBusy()), true, 'the page counts as saving');
     assert.equal(state.writeAttempts, 0);
   };

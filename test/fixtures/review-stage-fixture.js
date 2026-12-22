@@ -396,13 +396,19 @@ async function openCmt(page, scope) {
   if (await inS(page, pre + '#cmtMenuBtn').count()) { await inS(page, pre + '#cmtMenuBtn').click(); await sleep(80); }
 }
 // Exercise the same visible control a reviewer uses, including the compact part picker.
+/* Kasper's wide board has every part's buttons under that part ([data-pd] on each), and a menu per part (more-<part>).
+   Alfred's and Rocio's boards, and a trial card on the older rules, have one row for the picked part and one `more`. */
+const picked = new WeakMap();
 async function openReviewMenu(page, name) {
-  const opener = inS(page, '[data-rpop="' + name + '"]');
+  const own = name + '-' + (picked.get(page) || 'video');
+  const which = await inS(page, '[data-rpop="' + own + '"]').count() ? own : name;
+  const opener = inS(page, '[data-rpop="' + which + '"]');
   if (await opener.getAttribute('aria-expanded') !== 'true') await opener.click();
-  await inS(page, '#rsPop-' + name).waitFor({ state: 'visible' });
+  await inS(page, '#rsPop-' + which).waitFor({ state: 'visible' });
 }
 async function pickReviewPart(page, key) {
-  const row = inS(page, '#l2bar [data-pd="' + key + '"]');
+  picked.set(page, key);
+  const row = inS(page, '.rv-row [data-pd="' + key + '"], .rv-row[data-pd="' + key + '"]');
   if (await row.isVisible()) return;
   const tab = inS(page, '.rv-tabs [data-pick="' + key + '"]');
   if (await tab.isVisible()) await tab.click();
@@ -412,4 +418,11 @@ async function pickReviewPart(page, key) {
   }
   await row.waitFor({ state: 'visible', timeout: 4000 });
 }
-module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };
+// Frame tweaks asks before it sends: a box over the button on the wide board, a second press everywhere else.
+async function sendFrameTweaks(page) {
+  const opener = inS(page, '[data-rpop="frame"]');
+  if (await opener.count()) await opener.click();
+  else await inS(page, '[data-frame="video"]').click();
+  await inS(page, '[data-frame="video"]').click();
+}
+module.exports = { openReviewMenu, pickReviewPart, sendFrameTweaks, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };
