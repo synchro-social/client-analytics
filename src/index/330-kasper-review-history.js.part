@@ -2110,6 +2110,41 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         }
     }
 
+    // An undone approval that had finished its card: out of the approved history, and back at its place in the list.
+    function _kasperBackInList(was) {
+        const pid = was.item.post.id;
+        if (was.entry) {
+            _kasperState.history = (_kasperState.history || []).filter(e => e && e.id !== was.entry.id);
+            _kasperSaveHistoryLog(_kasperLoadHistoryLog().filter(e => e && e.id !== was.entry.id));
+        }
+        if (_kasperState.items.some(x => x.post.id === pid)) return;
+        _kasperState.items.splice(was.idx >= 0 && was.idx <= _kasperState.items.length ? was.idx : 0, 0, was.item);
+    }
+    /* A TRIAL CARD WHOSE LAST ANSWER HAS LANDED (195, for the part by part rules: its versions are answered in trial-reels,
+       not by _kasperApproveComp). It leaves his list at once, as any card does after its last approval; before, it stayed
+       and counted as waiting until the list was next read, 11 seconds and more. `changeOpen`: a change is open on one of
+       its versions; with his own words on it still open, the card stays until Finish, as on any card. Answers what
+       _kasperTrialBack needs to undo it, or null when the card stays. */
+    function _kasperTrialDone(pid, changeOpen) {
+        const idx = _kasperState.items.findIndex(x => x.post.id === pid), item = _kasperState.items[idx];
+        if (!item || window.__svAlfredBoard || _kasperState.oldList || _kasperState.freshUnpainted) return null;
+        if (_kasperUndecidedComps(item.post).length || (changeOpen && _calPostHasUnresolvedKasperTweak(item.post))) return null;
+        const entry = _kasperHistoryEntryFromPost(item.post, item.client, item.slug, item.post.kasper_approved_at || new Date().toISOString());
+        _kasperRecordHistory(entry);
+        _kasperState.history = _kasperMergeHistory([entry], _kasperState.history);
+        _kasperRemoveItem(pid);
+        return { item, entry, idx, at: Date.now() };
+    }
+    function _kasperTrialBack(was) {
+        // Its 240 ms exit is over first, or the card would be taken out after it came back.
+        if (Date.now() - was.at < 320) { setTimeout(() => _kasperTrialBack(was), 350); return; }
+        _kasperInvalidateInFlightLoad();
+        _kasperBackInList(was);
+        _kasperPersistCache();
+        _kasperPaintReview();
+    }
+    window._kasperTrialDone = _kasperTrialDone;
+    window._kasperTrialBack = _kasperTrialBack;
     /* Compensating write for an accidental Approve: restore the snapshot the
        approve took, re-sync the sheet (and Linear, via the same persist path),
        and put the card back in the queue if the approve had completed it.
@@ -2123,14 +2158,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         _kasperInvalidateInFlightLoad();
         Object.assign(item.post, ctx.prev);
         if (item._touchedComps) item._touchedComps.delete(ctx.comp);
-        if (ctx.entry) {
-            _kasperState.history = (_kasperState.history || []).filter(e => e && e.id !== ctx.entry.id);
-            _kasperSaveHistoryLog(_kasperLoadHistoryLog().filter(e => e && e.id !== ctx.entry.id));
-        }
-        if (!_kasperState.items.some(x => x.post.id === pid)) {
-            const at = (ctx.idx >= 0 && ctx.idx <= _kasperState.items.length) ? ctx.idx : 0;
-            _kasperState.items.splice(at, 0, item);
-        }
+        _kasperBackInList(ctx);
         if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
         item._saving[ctx.comp] = true;
         _kasperPersistCache();

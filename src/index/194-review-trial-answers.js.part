@@ -168,7 +168,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     }
     /* One press, on the card as it is drawn. what: { kind: 'approve' | 'approve_all' | 'change' | 'drop', letter, part, note,
        needs_client, alfred, skip_alfred, hold }. `hold` (ms) keeps it here that long before it is sent, for an Undo.
-       Returns the entry, or null when nothing of it waits on this reviewer any more. */
+       Returns the entry, or null when nothing of it waits on this reviewer any more. The page draws it. */
     function svTrialAnswer(slug, pid, stage, card, what) {
         if (!_trvaKept(card)) return null;
         _trvaLoad();
@@ -192,7 +192,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     function svTrialAnswerUndo(job) {
         if (!job || job.undone) return null;
         job.undone = true;
-        if (_trva.has(job.id) && !job.sentAt) { _trvaDrop(job); _trvaChanged(job); return job; }
+        if (_trva.has(job.id) && !job.sentAt) { _trvaDrop(job); return job; }
         const undo = Object.assign({}, job, { id: _trvaId(), kind: 'undo', of: job.id, at: Date.now(), tries: 0, looks: 0, owner: _writeUiPrincipalKey() });
         ['sentAt', 'check', 'until', 'held', 'resumed', 'undone', 'steps', 'kept', 'told'].forEach(k => delete undo[k]);
         undo.steps = _trvaSteps(undo, undo.expected, true);
@@ -201,7 +201,6 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     function _trvaAdd(job) {
         _trva.set(job.id, job);
         _trvaKeep(job);
-        _trvaChanged(job);
         _trvaRun(job.slug + '|' + job.pid);
         _trvaArm();
         return job;
@@ -354,7 +353,8 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         if (!v || (v.status === 'dropped' && job.kind !== 'drop')) return 'moved';
         if (job.kind === 'drop') return v.status === 'dropped' ? 'landed' : 'same';
         if (!part) return v.waits && v.waits[job.stage] ? 'same' : 'landed';
-        if (_trvaFollows(card, v, part)) return 'landed';   // nothing of its own to answer: Version A's answer is its answer
+        // It has nothing of its own there any more: Version A's answer is its answer, but a change has nothing to go on.
+        if (_trvaFollows(card, v, part)) return job.kind === 'change' ? 'moved' : 'landed';
         const word = _trvaWords(v)[part], rev = _trvaRev(v, part), was = job.expected[letter][part];
         if (job.kind === 'change') return rev === was ? 'same' : rev === was + 1 && word === TRVA_TWEAKS ? 'landed' : 'moved';
         if (rev !== was) return 'moved';
