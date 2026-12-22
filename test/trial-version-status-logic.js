@@ -162,7 +162,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(V2.statusPatchV2([v('D', { frame_url: null })], { letter: 'D', status: 'Approved', part: null, card: {}, cardLetter: 'A' }, NOW).error === 'version_has_no_link',
     'set all: a version with no link cannot take a review word, so the function skips it');
   const page2 = fs.readFileSync(path.join(ROOT, 'src/index/189-trial-reels-card.js.part'), 'utf8');
-  ok(page2.includes('class="trl-setall"') && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status") && page2.includes("'approveall'"), 'the strip has a visible Set all control and an Approve all versions step, and sends all: true');
+  ok(page2.includes('class="cal-fld-setall trl-setall"') && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status") && page2.includes("'approveall'"), 'the card has a visible Set all control and an Approve all versions step, and sends all: true');
 
   // The read names the words the write would refuse for a card sent on whole, so the page never offers them.
   const wv = [v('A'), v('B')];

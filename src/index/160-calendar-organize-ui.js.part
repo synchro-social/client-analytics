@@ -1270,7 +1270,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
         if (!view || !main || !t) return;
         // Menus and popups are appended to <body>, outside #mainWrap (the Trial and status menus): they still count as the page.
         // A real menu or popup (its container, never a button that merely has "menu" in its name, and never a hover tip).
-        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, .trl-mm, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
+        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
         let menuEl = t.closest(menuSel);
         while (menuEl && (menuEl.tagName === 'BUTTON' || menuEl.matches('[role="tooltip"], .global-tip, .trl-hover'))) menuEl = menuEl.parentElement && menuEl.parentElement.closest(menuSel);
         const menuLike = !!menuEl;
@@ -3759,11 +3759,12 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
     function _calRefreshLinkField(pid, fld, post, sxr) {
         const field = document.querySelector(`.cal-link-field[data-pid-wrap="${pid}"][data-fld-wrap="${fld}"]`);
         if (!field || field.classList.contains('editing')) return;
-        const input = field.querySelector('.cal-link-input');
+        const input = field.querySelector('.cal-link-input:not(.trl-link-input)');
         const placeholder = input ? input.placeholder : (fld === 'thumbnail_url' ? 'Thumbnail URL (Google Drive image)' : 'Video URL (Frame.io / Drive)');
         if (sxr) { field.outerHTML = _sxrLinkFieldHtml(pid, fld, post ? post[fld] : '', placeholder, false, post); return; }
-        // A trial card's versions list is drawn again with its Video row (189), never left behind as a second one;
-        // not while a version's link is being typed in it (its save draws the row again).
+        // Not while a version's link is being typed in the row (its save draws the row again). The versions list of a card
+        // on the old rules is drawn again with its Video row (189), never left behind as a second one.
+        if (field.contains(document.activeElement) && document.activeElement.matches('.trl-link-input')) return;
         const list = field.nextElementSibling;
         if (list && list.classList.contains('trl-list')) { if (list.contains(document.activeElement)) return; list.remove(); }
         field.outerHTML = _calLinkFieldHtml(pid, fld, post ? post[fld] : '', placeholder, false, false, post);
@@ -4597,7 +4598,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
         }
         const input = `<input class="cal-link-input" type="url" data-pid="${pid}" data-fld="${fld}" value="${_calEsc(v)}" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnLinkInput(this)" onblur="_calOnLinkBlur(this)" onkeydown="_calOnLinkKey(event,this)">`;
         // Trial reels (189, behind trial_reels_pages): a card whose switch is on draws its own Video row; one whose
-        // switch is off gets the faint switch beside today's link. Nothing at all for any other client.
+        // switch is off gets the small Trial reels arrow beside today's link. Nothing at all for any other client.
         if (!isThumb) {
             const trialRow = svTrialVideoRowHtml(pid, v, post, { extIco, pencil, input });
             if (trialRow) return trialRow;

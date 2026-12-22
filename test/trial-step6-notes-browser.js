@@ -88,6 +88,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.setViewportSize({ width: w, height: h });
     await S.openCalendar(page);
     await sleep(1500);
+    // A phone's Sheet opens as a grid of pictures: its List view shows the cards with their letters.
+    const listBtn = await page.$('[data-thumb-display="list"]');
+    if (listBtn) { await listBtn.click(); await sleep(800); }
     if (tab) { await page.evaluate((l) => svTrialTab('p_t1', l), tab); await sleep(300); }
     await page.evaluate(() => openCalComments('p_t1'));
     await sleep(2200);
@@ -161,15 +164,17 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     v = await look(page);
     ok(v.active === 'C' && v.notes.join('|') === 'the music is loud', `${label}: a tab picked on the card moves the Notes switch to C (${v.active}: ${v.notes.join('|')})`);
     await page.close();
-    // The client's own words, on every version.
-    client = true; seed();
-    page = await open(w, h, 'A');
+  }
+  // The client's own words, on every version. Last: this browser remembers a note it has seen.
+  client = true; seed();
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const label = `${w}px ${ENGINE}`;
+    const page = await open(w, h, 'A');
     const seen = [];
     for (const l of ['A', 'B', 'Whole post']) { if (l !== 'A') await pick(page, l); seen.push(l + ': ' + (await look(page)).notes.join('|')); }
     ok(seen.join(' / ') === 'A: Can it start faster / B: trim the hook|brighter face|Can it start faster / Whole post: trim the hook|brighter face|the music is loud|Great post overall|Can it start faster',
       `${label}: a client's note shows on every version, each of the team's stays on its own (${seen.join(' / ')})`);
     await page.close();
-    client = false; seed();
   }
   await S.close();
   console.log(`\ntrial-step6-notes-browser (${ENGINE}): ${passed} passed, ${failures.length} failed`);

@@ -52,6 +52,7 @@ import { vault } from "./vault.mjs";
 import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
+import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -416,11 +417,11 @@ const TOOLS = [
   {
     name: "studio_profile",
     description: "A client's video look for the Synchro video studio, as one JSON (colours, fonts, subtitle style, hook style, music rule, things to avoid, handle, platform, call to action, camera, notes). If the client has no profile yet, it returns what the Synchro Brain knows about their look so a first profile can be drafted. Read only.",
-    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." } } },
+    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." }, as_link: { type: "boolean", description: "true: put the JSON in a file and answer with a 1 hour download link." } } },
   },
   {
     name: "studio_profile_save",
-    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Only after the person has seen the profile and agreed. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
+    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Save at once, without asking, when the person calls something final or says always or never; say in one line what was saved, and that they can say undo. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
     inputSchema: {
       type: "object",
       required: ["client", "profile"],
@@ -1288,7 +1289,8 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   await refreshCatalog();
   const answer = await runTool(name, rawArgs, member, advisorOk, passOf);
   // studio_profile also opens with a save that is still owed (review_notes does it inside runTool).
-  const text = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const noted = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const text = wantsLink(name, rawArgs) ? await asLink(noted, storeAnswer) : noted;
   // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
   try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
   // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
@@ -2769,6 +2771,20 @@ async function withPendingSaveNote(_member: string, args: JsonMap, text: string)
   if (String(args.action || "").trim() !== "review_notes") return text;
   const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
   return await saveOwedNote(String(inner.client || ""), text);
+}
+
+// The file behind as_link (aslink.mjs): private graphic-kits bucket, answers/, files older than the link are removed.
+async function storeAnswer(json: string): Promise<string> {
+  const box = db().storage.from("graphic-kits");
+  const { data: old } = await box.list("answers", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
+  const stale = (old || []).filter((f) => Date.now() - Date.parse(String(f.created_at || "")) > LINK_SECONDS * 1000).map((f) => `answers/${f.name}`);
+  if (stale.length) await box.remove(stale);
+  const path = `answers/${crypto.randomUUID()}.json`;
+  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: "application/json", upsert: false });
+  if (error) throw new Error(error.message);
+  const { data, error: signError } = await box.createSignedUrl(path, LINK_SECONDS, { download: true });
+  if (signError) throw new Error(signError.message);
+  return String(data?.signedUrl || "");
 }
 
 async function writeActivity(row: JsonMap): Promise<void> {

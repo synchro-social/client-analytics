@@ -492,7 +492,9 @@ const part = k => !process.env.TRL_PART || process.env.TRL_PART === k;
       await t.ctx.close();
     }
 
-    // ---------- early: no whole-video answer on a trial card before its trial read is in ----------
+    // ---------- early: the client never waits for the trial read (22 Dec 2026, OPEN_REPAIRS 860) ----------
+    // An answer pressed before it goes to the version once it is in (test/client-trial-answers-browser.js, "a press before
+    // the list of trials was read"). This card is on the old rules, where only the button's name changes.
     for (const [w, h, label] of [[1440, 900, 'early 1440'], [390, 844, 'early 390']].filter(() => part('early'))) {
       const vs = fresh().slice(0, 2).map(v => Object.assign(v, { kasper_ok_at: '2026-10-27T08:30:00.000Z' }));
       const t = await start('client', true, vs, Object.assign({ width: w, height: h, beforeOpen: async t2 => { t2.T.listDelay = 1200; } }, w < 600 ? { context: { hasTouch: true, isMobile: true } } : {}));
@@ -509,7 +511,7 @@ const part = k => !process.env.TRL_PART || process.env.TRL_PART === k;
         await sleep(40);
       }
       const late = await (async () => { for (let i = 0; i < 80; i++) { const g = await p2.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const b = r.querySelector('[data-ok="video"]'); return { ok: b ? b.textContent.trim() : '', bar: !!r.querySelector('.trv-under') }; }); if (g.bar && g.ok) return g; await sleep(100); } return null; })();
-      ok(!!early && !early.ok && early.wait, `${label}: before the trial read is in, no "Approve the video" on a trial card, the answer waits (${JSON.stringify(early)})`);
+      ok(!!early && early.ok === 'Approve the video' && !early.wait, `${label}: before the trial read is in the card asks like any other, with no placeholder in the button's place (${JSON.stringify(early)})`);
       ok(!!late && /^Approve Video A$/.test(late.ok), `${label}: once it is in, the version's own Approve ("${late && late.ok}")`);
       ok(t.T.listAt && t.T.listAt - t0 < 1500, `${label}: the trial read starts with the page (${t.T.listAt ? t.T.listAt - t0 : 'never'} ms after the load)`);
       ok(!t.errors.length, `${label}: no page errors (${t.errors.join(' | ')})`);
