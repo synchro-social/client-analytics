@@ -1,6 +1,6 @@
 'use strict';
 /*
- * A POST WITH SEVERAL PICTURES IS FLIPPED THROUGH ON THE PAGE (Sidney, 22 Dec 2026, OPEN_REPAIRS 875).
+ * A POST WITH SEVERAL PICTURES IS FLIPPED THROUGH ON THE PAGE (Sidney, 22 Dec 2026, OPEN_REPAIRS 876).
  *
  * A carousel (its thumbnail is a Google Drive folder of images) showed its first picture only; the others took a trip to
  * Drive. In a real browser, fully offline (the review-stage fixture), on the client's review page, it asserts:

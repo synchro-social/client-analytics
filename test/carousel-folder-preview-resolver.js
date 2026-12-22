@@ -31,7 +31,7 @@ const v = judgeListing([f('v', '00.mp4', 'video/mp4'), f('z', '09.jpg', 'image/j
 assert.deepStrictEqual({ ...v, file_ids: Array.from(v.file_ids) }, { state: 'ok', count: 2, has_video: true, first_file_id: 'y', file_ids: [] }, 'a video is noted, never previewed');
 assert.strictEqual(judgeListing([f('d', 'notes.pdf', 'application/pdf')]).state, 'no_images');
 assert.strictEqual(slugOf('Sidney Test-Client'), 'sidneytestclient');
-// Flipping (OPEN_REPAIRS 875): every picture's id in reading order, never the video's, and only ids that look like one.
+// Flipping (OPEN_REPAIRS 876): every picture's id in reading order, never the video's, and only ids that look like one.
 const id = n => 'SYNTHPICTURE0' + n;
 const all = judgeListing([f(id(3), '10.png', 'image/png'), f(id(2), '2.png', 'image/png'), f('SYNTHVIDEO001', '1.mp4', 'video/mp4'), f('bad id!', '11.png', 'image/png'), f(id(1), '1.png', 'image/png')]);
 assert.deepStrictEqual(Array.from(all.file_ids), [id(1), id(2), id(3)], 'the list is in the order a person reads the names');
