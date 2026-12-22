@@ -2912,6 +2912,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     /* Blur runs between pointer-down and click, and between Tab and the
        next focus. Keep every action that still applies in the document. */
     function _calCapAiRefresh(pid) {
+        if (_isClientLink) return;   // a client's caption is drawn without the tools (130)
         const card = _calCapAiCardEl(pid);
         const block = card ? card.querySelector('[data-capblock]') : null;
         const post = (calState.posts || []).find(p => p.id === pid);

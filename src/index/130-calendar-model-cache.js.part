@@ -1409,7 +1409,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        local row `lp`, the freshly-fetched server row `fp`, and what we last
        wrote/based for this card (`rsf`), return a COPY of `lp` with any
        sub-status the server moved to a genuinely NEW value adopted — but only
-       when the server row is strictly newer than ours. A server value equal to
+       when the server row is not older than ours. The same stamp counts: it is
+       the one the server gave our own last save, so the row holds that save and
+       whatever another person wrote just before it. A server value equal to
        what we wrote (our own echo) or to its pre-save base (a stale Linear
        round-trip) is NOT adopted, so a fresh local edit still rides those out.
        Returns null when there is nothing to adopt (caller then keeps `lp`).
@@ -1430,7 +1432,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!lp || !fp || !rsf) return null;
         const lT = Date.parse(lp.updated_at || '');
         const fT = Date.parse(fp.updated_at || '');
-        if (!(isFinite(lT) && isFinite(fT) && fT > lT)) return null;
+        if (!(isFinite(lT) && isFinite(fT) && fT >= lT)) return null;
         let merged = null;
         let statusAdopted = false;
         const wroteFields = new Set(Array.isArray(rsf.fields) ? rsf.fields : []);
@@ -1485,7 +1487,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
          · the server value differs from both what we wrote and its pre-save base
            (a plain echo or a revert-to-base is already handled by the caller);
          · WE just wrote an at-or-above Client-Approval status for it (so the
-           server value is a REGRESSION of a fresh approval); and
+           server value is a REGRESSION of a fresh approval; a save of another
+           part or of the caption only carried this one along); and
          · there is NO new, open change-request comment on the component to
            justify that regression. A real Tweaks-Needed (client/Kasper/SMM in
            SyncView) always lands a comment with the status, so it is NOT treated
@@ -1499,6 +1502,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const f = comp + '_status';
         const sv = fp[f];
         if (sv == null) return false;
+        if (Array.isArray(rsf.fields) && !rsf.fields.includes(f)) return false;
         const wrote = rsf.wrote ? rsf.wrote[f] : undefined;
         const base = rsf.base ? rsf.base[f] : undefined;
         if (sv === wrote || sv === base) return false;

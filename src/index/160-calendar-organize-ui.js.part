@@ -3338,6 +3338,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const tools = button.closest('.cal-toolbar');
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
+        if (_isClientLink && v !== calState.view) window.svRsTabHistory?.(v);   // browser Back goes back a tab (195)
         calState.view = v;
         if (!calState.embedded) svUsageOpen('calendar', v);
         // The review→Sheet focus override only applies while you're on the

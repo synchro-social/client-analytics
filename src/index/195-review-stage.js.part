@@ -2487,7 +2487,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (tabs) tabs.addEventListener('click', (e) => {
             const b = e.target.closest('[data-tab]');
             if (!b || b.classList.contains('active')) return;
-            _rsTabHistory(b.dataset.tab);
             window.onCalViewChange(b.dataset.tab);
         });
         const th = _rsQ('rsTheme');
@@ -2599,11 +2598,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (b.top < top + 16 || b.bottom > bottom - 16) t.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
     /* Browser Back after a tab switch on the client link goes back a tab, instead of leaving the calendar (card
-       gauntlet, client side, "Other" 3; session Curtain Ten). Each switch from the header adds a history entry with
-       the same address, marked rsTab; only such entries are handled here (svRsConsumeHistory, called first by the
-       page's popstate), so the staff pages' history is untouched. */
-    function _rsTabHistory(tab) {
-        if (R.mode !== 'client') return;
+       gauntlet, client side, "Other" 3; session Curtain Ten). Each switch (from the header, or a button like Open in
+       Sheet; 160 onCalViewChange) adds a history entry with the same address, marked rsTab; only such entries are
+       handled here (svRsConsumeHistory, called first by the page's popstate), so the staff pages' history is untouched. */
+    window.svRsTabHistory = (tab) => {
+        if (R.mode !== 'client' || !R.host || !R.host.isConnected || R.tabBack) return;
         try {
             const st = history.state && typeof history.state === 'object' ? history.state : {};
             // The first switch of a page load marks the entry the person is on with the tab on screen (a reload keeps
@@ -2612,12 +2611,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             R.tabMarked = true;
             history.pushState(Object.assign({}, st, { rsTab: tab }), '');
         } catch (e) {}
-    }
+    };
     window.svRsConsumeHistory = (e) => {
         const tab = e && e.state && e.state.rsTab;
         if (!tab || R.mode !== 'client' || !_isClientLink || !R.host || !R.host.isConnected) return false;
         if (!['review', 'organizer', 'month', 'week', 'trials'].includes(tab)) return false;
-        if (calState.view !== tab) window.onCalViewChange(tab);
+        // Back closed an open box (134 _calCloseForHistory): the tab under it stays, as an entry of its own again.
+        if (e.svClosedBox) { try { history.pushState(Object.assign({}, e.state, { rsTab: calState.view }), ''); } catch (x) {} return true; }
+        if (calState.view !== tab) { R.tabBack = true; try { window.onCalViewChange(tab); } finally { R.tabBack = false; } }
         return true;
     };
     function _rsFit() {

@@ -555,20 +555,24 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     // Close the lowest affected layer, including anything it opened above
     // it, through its normal handler. In particular, Notes keeps the draft
     // and stops the player. Popups attached to body would outlive the card.
+    // True when something was open.
     function _calCloseForHistory() {
-        if (!document.getElementById('calView')) return;
+        if (!document.getElementById('calView')) return false;
         const key = svLayerKeys().find(k => [
             'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
             'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',
             'trl-import', 'trl-compare',
         ].includes(k));
+        let closed = !!key;
         if (key) svLayerClose(key, 'navigation');
-        if (document.querySelector('#thumbCompareOverlay.open')) _thumbCompareClose();
+        const close = (sel, how) => { if (document.querySelector(sel + '.open')) { closed = true; how(); } };
+        close('#thumbCompareOverlay', _thumbCompareClose);
         // The private link owns its Notes and Preview outside the staff stack.
         if (_isClientLink) {
-            if (document.querySelector('#calCommentsOverlay.open')) closeCalComments();
-            if (document.querySelector('#calPreviewOverlay.open')) closeCalPreview();
+            close('#calCommentsOverlay', closeCalComments);
+            close('#calPreviewOverlay', closeCalPreview);
         }
+        return closed;
     }
     function renderCalendarView() {
         return `<div class="cal-view" id="calView">${_calLoaderHtml()}</div>`;

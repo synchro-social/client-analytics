@@ -16,6 +16,7 @@
  *   slost    the post was made and only the answer was lost, then the team worked on it: one post, their work stays;
  *   sgone    the same, but the team archived it: it stays archived and leaves the Sheet;
  *   stitle   on a phone too, a pause in the middle of a title does not save half of it.
+ * And "still": a press into a caption and out of it moves nothing on the card, and Organize can be read with a filter on.
  * Every part but "suggest" and "slost" fails on main. Run some: --only=offline,sdown
  */
 const { chromium } = require('playwright');
@@ -182,6 +183,20 @@ async function suggest(t, title, caption) {
       say(suggested(t).length === 1 && suggested(t)[0].status === 'Archived', 'and stays archived');
     }],
   ];
+  const still = [['still', async (t, say) => {
+    const look = () => t.page.evaluate(id => { const c = document.querySelector('#calStrip .cal-card[data-pid="' + id + '"]'), r = c.querySelector('textarea.cal-fld-cap').getBoundingClientRect();
+      return JSON.stringify([c.getBoundingClientRect().height, r.top, r.height, c.querySelectorAll('button').length]); }, ID);
+    const was = await look();
+    await box(t).click(); await sleep(150); await leave(t); await sleep(500);
+    say(await look() === was, 'the card is as it was: ' + was + ' then ' + await look());
+    const org = t.page.locator('.cal-organize .dropdown-trigger');
+    await org.click();
+    await t.page.locator('.cal-organize .dropdown-item[data-org-month]:not(.active), .cal-organize .dropdown-item:not(.active)').first().click(); await sleep(400);
+    const c = await org.evaluate(e => { const s = getComputedStyle(e); return [e.className, s.color, s.backgroundColor]; });
+    const lum = v => { const [r, g, b, a] = (v.match(/[\d.]+/g) || []).map(Number); return a === 0 ? null : (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    say(/is-filtered/.test(c[0]), 'a filter is on: ' + c[0]);
+    say(lum(c[2]) != null && Math.abs(lum(c[1]) - lum(c[2])) > 0.5, 'and Organize can be read: ' + c[1] + ' on ' + c[2]);
+  }]];
   const phone = [['stitle', async (t, say) => {
     await t.page.locator('#calStrip .cal-card-add').scrollIntoViewIfNeeded();
     await suggest(t, 'Half a', null);
@@ -192,7 +207,7 @@ async function suggest(t, title, caption) {
   }, { width: 390, height: 844, context: { hasTouch: true, isMobile: true } }]];
 
   // Three pages at a time: each part has its own page and its own server state.
-  const parts = [...caption, ...post, ...phone].filter(p => run(p[0]));
+  const parts = [...caption, ...post, ...still, ...phone].filter(p => run(p[0]));
   await Promise.all([0, 1, 2].map(async () => { while (parts.length) { const p = parts.shift(); await part(...p); } }));
   await browser.close(); server.close();
   console.log(failures.length ? '\n' + failures.length + ' failure(s)' : '\nclient-sheet-never-lost-browser: all passed');

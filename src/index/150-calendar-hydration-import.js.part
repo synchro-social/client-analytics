@@ -1823,6 +1823,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // recentSave now considered expired below.
                     }
                     const stillRecent = _calLocalRecentSaves.has(fp.id);
+                    // Everything this browser holds unsaved for the card: typed and
+                    // queued, a failed save awaiting its resend, a source repair.
+                    const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
+                    _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                     // Recent-save protection. Within CAL_CONFLICT_WINDOW_MS
                     // of a successful local upsert, prefer the local copy
                     // unconditionally — even if the server's updated_at is
@@ -1843,10 +1847,6 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // kept local.
                         if (_calV2Enabled()) {
                             const _rsf = _calRecentSaveFields.get(fp.id);
-                            // Everything this browser holds unsaved for the card: typed and
-                            // queued, a failed save awaiting its resend, a source repair.
-                            const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
-                            _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                             const reconciled = _calRecentSaveReconcile(lp, fp, _rsf, _held);
                             // Heal any stale Linear round-trip we just refused to
                             // adopt: re-assert the kept approval onto the Linear
@@ -1865,11 +1865,11 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         && previewRows.has(lp) && previewRows.get(lp) === JSON.stringify(lp)) return fp;
                     // Last-write-wins fallback: keep local if its updated_at
                     // is newer than — or equal to — the server's. On an exact
-                    // tie the two are almost always the same version (so the
-                    // choice is moot), but preferring local guarantees a
-                    // same-second local edit is never silently dropped for an
-                    // equally-stamped server row.
-                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return lp;
+                    // tie the two are almost always the same version. Where they
+                    // differ, this browser saved last and somebody else wrote just
+                    // before it: their fields come in, and what is still unsaved
+                    // here stays.
+                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return (lT === fT && _calV2Enabled() && _calRecentSaveReconcile(lp, fp, {}, _held)) || lp;
                     // Taking the server copy — but never silently drop edits
                     // the user has queued locally that haven't been written
                     // yet (e.g. a debounced field still waiting on its timer,
