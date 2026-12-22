@@ -24,12 +24,12 @@ function ok(condition, message) {
 const world = board => {
   const window = { __svAlfredBoard: !!board, __svBoardAt: () => board };
   const cards = {};
-  const api = new Function('window', '_kasperIsFinished', '_calKasperUrgentActive', '_trlSlug', '_trlCards',
+  const api = new Function('window', '_kasperIsFinished', '_calKasperUrgentActive', '_trlSlug', '_trlCards', '_kasperScrapping',
     [QUEUE.match(/const _KASPER_PARTS = .*;/)[0], QUEUE.match(/const _kasperBoardStatus = .*;/)[0],
       extractFunction(TRIALS, 'svTrialWaitsSince'), extractFunction(QUEUE, '_kasperSentAtMs'),
       extractFunction(QUEUE, '_kasperSortBySentAt'), extractFunction(SHARED, '_kasperPartitionItems')].join('\n')
     + '\nreturn { _kasperSortBySentAt, _kasperPartitionItems };')(
-    window, p => !!p.finished, p => !!p.urgent, slug => slug, cards);
+    window, p => !!p.finished, p => !!p.urgent, slug => slug, cards, new Set());
   return Object.assign(api, { cards, order: items => api._kasperSortBySentAt(items).map(it => it.post.id).join() });
 };
 

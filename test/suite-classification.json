@@ -142,6 +142,7 @@
     "trial-v2-due-skip-migration.js",
     "trial-route-logic.js",
     "trial-v2-logic.js",
+    "trial-answers-mirror.js",
     "trial-switch-staff-logic.js",
     "trial-polish-normal-start-logic.js",
     "trial-route-gate-source.js",
@@ -3126,6 +3127,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 8 part 2, the card (offline harness): Tweaks Needed on a Scheduled v2 card asks with Needs the client's OK again and sends the choice; nothing asked before Scheduled; the strip says Waiting for the client's OK on Version B; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-step8b-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-kasper-answers-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally on the shared review fixture, with trial-reels answered by its own rules (logic.mjs, v2.mjs); no hosted credentials and no live data. Kasper's answers on a trial card: Approve shows at once on a slow line, a double click answers one version, a lost answer is sent again with the same id and counts once, a reload in the middle of a save loses nothing, refused words stay with Try again, a replaced part is not approved, Undo, Scrap clip, Drop, and a trial that ended is an ordinary card; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-kasper-answers-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

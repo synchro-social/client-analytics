@@ -176,8 +176,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const lazy = self.__svLoad && self.__svLoad.lazy;
         if (!lazy || self.__svLoad.client) return;
         // The new review page (188/195) is not a tab: it loads only when its switch says yes, so nobody else
-        // downloads it.
-        for (const name of Object.keys(lazy)) if (name !== 'reviewstage') svArea(name).catch(() => {});
+        // downloads it. One who left answers on trial versions on their way gets it on any page: it sends them (194).
+        let kept = false;
+        try { kept = Object.keys(localStorage).some(k => k.startsWith('syncview_trial_answer_pending_v1:')); } catch (e) {}
+        for (const name of Object.keys(lazy)) if (name !== 'reviewstage' || kept) svArea(name).catch(() => {});
     }
     window.addEventListener('load', () => {
         const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
