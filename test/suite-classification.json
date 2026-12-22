@@ -297,6 +297,8 @@
     "client-entry-legacy-resume-lease.js",
     "client-entry-navigation-redaction.js",
     "client-entry-preflight.js",
+    "renamed-client-address.js",
+    "renamed-client-functions.js",
     "client-links-refresh.js",
     "client-phone-css-scope.js",
     "client-profile-edit.js",
@@ -3105,6 +3107,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally on the shared review fixture, no hosted credentials and no live data. Trial version card step 8 part 1: on the SMM board a v2 version's thumbnail and caption each have their own Approve (trial-reels answer with the part) beside Ask for a change, the video keeps its one Approve; Kasper's Redo only on the video row and keyed by the version on screen; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-step8a-parts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "renamed-client-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally with two made-up clients, no hosted credentials and no live data. OPEN_REPAIRS 850: a client whose name no longer spells their id opens on their own cards at every address (Calendar, Samples, card links, their own client link made before or after the rename), on the first visit and straight from the first read after it; Templates, Workload and Kasper's tab show today's name; what the page sends carries the id; nobody sees another client's cards.",
+      "reproduce": "node test/renamed-client-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

@@ -27,6 +27,7 @@ const context = {
   console,
   document: { get visibilityState() { return visible ? 'visible' : 'hidden'; } },
   _calRuntimeFlagClient: async () => ({ channel: () => channel }),
+  wlCanonicalClient: require('./helpers/client-names')().wlCanonicalClient,
   _tplSavedRead: () => null,
   _tplSavedWrite: () => {},
   _maybeRerenderTemplates: () => {},

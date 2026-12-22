@@ -294,7 +294,7 @@ const reviewLinkHeaders = extract('_syncviewEfHeaders');
 assert(reviewLinkHelper.includes('_syncviewStaffIdentityForHeaders()'));
 assert(reviewLinkHelper.includes('fetch(CLIENT_REVIEW_LINK_URL'));
 assert(reviewLinkHelper.includes("headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CLIENT_REVIEW_LINK_URL)"));
-assert(reviewLinkHelper.includes('body: JSON.stringify({ client: clientName })'));
+assert(reviewLinkHelper.includes('body: JSON.stringify({ client: calClientSlug(clientName) })'));
 assert(reviewLinkHelper.includes("q.set('t', json.token)"));
 assert(!/localStorage|sessionStorage/.test(reviewLinkHelper));
 assert(reviewLinkHeaders.includes("out['X-Syncview-Key'] = identity.key"));

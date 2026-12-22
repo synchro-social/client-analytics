@@ -54,7 +54,8 @@ const errorHelper = extract('_syncviewShareLinkErrorMessage');
 assert(helper.includes('_syncviewStaffIdentityForHeaders()'));
 assert(helper.includes('fetch(CLIENT_REVIEW_LINK_URL'));
 assert(helper.includes("headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CLIENT_REVIEW_LINK_URL)"));
-assert(helper.includes('body: JSON.stringify({ client: clientName })'));
+// By id: a renamed client's name spells something that is nobody's (OPEN_REPAIRS 850).
+assert(helper.includes('body: JSON.stringify({ client: calClientSlug(clientName) })'));
 assert(helper.includes("q.set('t', json.token)"));
 assert(!/localStorage|sessionStorage/.test(helper), 'copy-time token result must not be cached in browser storage');
 assert(!/console\./.test(helper), 'copy-time token result must not be logged');
@@ -129,6 +130,7 @@ assert(/\[functions\.client-review-link\]\s+verify_jwt = false/.test(supabaseCon
     CAL_SUPABASE_URL: 'https://supabase.invalid',
     _isClientLink: false,
     _syncviewStaffIdentityForHeaders: () => identity,
+    calClientSlug: name => name === 'Client One' ? 'clientoneid' : 'wrong',
     fetch: async (url, options) => {
       requests.push({ url, options });
       return { ok: true, status: 200, json: async () => ({ ok: true, client: 'clientone', token: 'issued token' }) };
@@ -145,7 +147,7 @@ assert(/\[functions\.client-review-link\]\s+verify_jwt = false/.test(supabaseCon
   assert.strictEqual(requests.length, 2, 'each copy action must fetch; no token cache/single-use bypass');
   for (const request of requests) {
     assert.strictEqual(request.url, context.CLIENT_REVIEW_LINK_URL);
-    assert.deepStrictEqual(JSON.parse(request.options.body), { client: 'Client One' });
+    assert.deepStrictEqual(JSON.parse(request.options.body), { client: 'clientoneid' });
     assert.strictEqual(request.options.headers['X-Syncview-Key'], 'staff-key');
     assert.strictEqual(request.options.headers['X-Syncview-Actor'], 'Staff One');
     assert.strictEqual(request.options.headers['X-Syncview-Role'], 'smm');
