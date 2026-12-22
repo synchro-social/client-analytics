@@ -167,7 +167,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.ok(/Default: Auphonic preset: "Studio Voice Beta \(keep music\)"/.test(card) && /"strong" now means the same Studio Voice Beta preset/.test(card), card);
     assert.ok(/3\.3 minutes, 48000 Hz, stereo, 16-bit WAV/.test(card));
     assert.ok(/Price: nothing extra/.test(card), card);
-    assert.ok(/Say go, or tell me what to change\./.test(card));
+    assert.ok(/Under \$5, so no go is needed/.test(card) && !/Say go/.test(card));
     assert.ok(/Team budget this month/.test(card));
     assert.strictEqual(h.calls.reserve.length, 0);
     assert.ok(!h.calls.fetch.some((c) => c.url.startsWith('https://auphonic.com') && (c.init?.method || 'GET') !== 'GET'), 'nothing is started at Auphonic for a price card (read-only lookups only)');
