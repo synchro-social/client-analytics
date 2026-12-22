@@ -204,8 +204,24 @@
                         if (rsGuess) de.classList.add('sv-rs-paint-guess');
                         // The page's "?" button, when this browser last saw it shown: the loading shape leaves room for it.
                         if (rsHelp) de.classList.add('sv-rs-paint-help');
-                        // A client link always opens on Review when opened fresh (_calResolveInitialView in 134 decides the same way).
+                        // A client link always opens on Review when opened fresh; a refresh keeps the tab they were on
+                        // (_calResolveInitialView in 134 decides the same way), so the loading shape is that tab's.
                         var rsTab = 'review';
+                        try {
+                            var rsNav = performance.getEntriesByType('navigation')[0];
+                            var rsSaved = JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}').view;
+                            if (rsNav && rsNav.type === 'reload' && q.get('tab') !== 'review' && ['organizer', 'month', 'week', 'trials'].indexOf(rsSaved) >= 0) rsTab = rsSaved;
+                        } catch (e) {}
+                        if (rsTab !== 'review') de.setAttribute('data-rs-tab', rsTab);
+                        // The tab strip as it was when this client's page was last left (260), so no name moves when it is drawn.
+                        try {
+                            var rsT = JSON.parse(localStorage.getItem('sv-rs-tabs-v1') || 'null');
+                            if (rsT && rsT.c === rsC && rsT.at === window.innerWidth && /^[\d.px ]+$/.test(rsT.cols)) {
+                                if (rsT.cols.split(' ').length === 5) de.classList.add('sv-rs-paint-trials');
+                                de.style.setProperty('--rs-tabs', rsT.cols);
+                                de.style.setProperty('--rs-badge', Number(rsT.badge) + 'px');
+                            }
+                        } catch (e) {}
                         if ((rsV === '' || rsV === 'calendar' || rsV === 'analytics') && rsTab === 'review') de.classList.add('sv-rs-paint-stage');
                         // The last page this browser drew for this client had nothing waiting (195 keeps the list): the
                         // loading shape is that page's, a short line and one card, not a video and buttons it will not have.

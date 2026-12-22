@@ -2791,13 +2791,25 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const de = document.documentElement;
         if (!on && de.classList.contains('sv-rs-paint')) {
             _syncviewRsVeilDrop(false);
-            de.classList.remove('sv-rs-paint', 'sv-rs-paint-stage', 'sv-rs-paint-help', 'sv-rs-paint-guess', 'sv-rs-paint-empty');
+            de.classList.remove('sv-rs-paint', 'sv-rs-paint-stage', 'sv-rs-paint-help', 'sv-rs-paint-guess', 'sv-rs-paint-empty', 'sv-rs-paint-trials');
+            de.removeAttribute('data-rs-tab');
             try { _syncviewApplyTheme(_syncviewStoredTheme(), false); } catch (e) {}
         } else if (on && svRsFlagsLoaded()) {
             // The guess came true: from here the saved theme counts like any remembered link's.
             de.classList.remove('sv-rs-paint-guess');
         }
     }
+    /* The tab strip's real widths, kept when the client leaves: the next loading shape (005) draws the same strip. */
+    window.addEventListener('sv-client-leaving', () => {
+        try {
+            const root = document.getElementById('svReviewStage')?.shadowRoot, strip = root && root.getElementById('rsTabs');
+            const tabs = strip ? [...strip.children].filter(t => t.offsetWidth) : [];
+            if (!_isClientLink || tabs.length < 4) return;
+            const badge = root.getElementById('rsBadge'), cols = tabs.map(t => Math.round(t.getBoundingClientRect().width * 10) / 10 + 'px').join(' ');
+            const gap = badge && badge.offsetWidth ? tabs[0].getBoundingClientRect().right - badge.getBoundingClientRect().left - parseFloat(getComputedStyle(tabs[0]).paddingRight) + 4 : 0;
+            localStorage.setItem('sv-rs-tabs-v1', JSON.stringify({ c: String(new URLSearchParams(location.search).get('c') || '').trim().toLowerCase(), at: window.innerWidth, cols, badge: Math.round(gap) }));
+        } catch (e) {}
+    });
     /* The review page's shape stays on top, as one layer outside #content, from the link check until that page has
        drawn under it, then fades out (180 ms). Without it the old calendar list showed for as long as the switch read
        took (1.5 to 3.7 s on the live site), with blank frames between each step. It goes at once when the switch
