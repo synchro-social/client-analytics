@@ -247,6 +247,16 @@ import { _prodRender } from './260-production-refresh-boot.js';
     const _trlProdStatus = status => _calMapNativeStatusStrict(PROD_STATUS_FROM_ARTIFACT[status] || status);
     // Does this version's part wait for the editor's (or designer's) fix?
     const _trlProdWaitsFix = (shape, v, part) => !!v && !TRL_PROD_DONE.includes(v.status) && !_trlInherits(shape, v, part) && _trlPartWord(v, part) === 'Tweaks Needed';
+    // Is there something to hand over: a version's own file (the card's version always has the card's thumbnail)?
+    const _trlProdFile = (shape, v, part) => (part === 'thumbnail' ? String(v.thumbnail_url || '').trim() || v.letter === _trlProdCardLetter(shape) : v.frame_url);
+    /* What a version's maker still has to say on its row: 'fix' where a change was asked; 'first' where the file came
+       after the sub-issue was handed over, so the status menu cannot say it any more; '' otherwise. */
+    function _trlProdDue(issue, shape, v, part) {
+        if (_trlProdWaitsFix(shape, v, part)) return 'fix';
+        const at = _trlProdStatus(issue.status);
+        return v && v.status !== 'dropped' && _trlPartWord(v, part) === 'In Progress' && !_trlInherits(shape, v, part) && _trlProdFile(shape, v, part)
+            && at !== 'In Progress' && TRL_PROD_WORDS.includes(at) && _trlProdMoves(shape) ? 'first' : '';
+    }
     // A row's own name: "B" is Version B's video link, "thumb-B" its thumbnail.
     function _trlProdSlot(slot) {
         const thumb = slot.startsWith('thumb-');
@@ -275,7 +285,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
        its change off again and is said in words. An answer that never arrives is not a refusal: the same change is sent
        again under the same request id (the function does it once), and the row says so meanwhile. */
     function _trlProdOp(c, slot, apply, body, landed) {
-        const op = { slot, apply, late: false }, { letter } = _trlProdSlot(slot);
+        const op = { slot, apply, late: false, second: false }, { letter } = _trlProdSlot(slot);
         const sent = { client: c.slug, post_id: c.pid, letter, request_id: _prodWriteRequestId('trial').replace(/:/g, '-') };
         c.ops.push(op);
         _prodRender();
@@ -286,6 +296,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             _trlProdTake(c, json, c.wrote = Date.now());
             // A link being typed on this row was opened before this page's own change, not before somebody else's.
             if (ed && ed.rev === rev) ed.rev = _trlProdRev(c.shape, slot);
+            return op;
         }).finally(() => {
             c.ops.splice(c.ops.indexOf(op), 1);
             _prodRender();
@@ -296,10 +307,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
         for (let i = 0; ; i++) {
             let no;
             try { return await _trlProdCall(body); } catch (err) { no = err; }
-            if (!no.transient && !i) throw no;
+            // Somebody else was first: no refusal when they did the very same.
+            const second = ['conflict', 'version_not_change_asked'].includes(no.code);
+            if (!no.transient && !i && !second) throw no;
             // No answer, or the repeat was refused: the card itself says whether the change is in.
             const now = await _trlProdCall({ action: 'read', client: c.slug, post_id: c.pid }).catch(() => null);
-            if (now && landed(now)) return now;
+            if (now && landed(now)) { op.second = second && !i; return now; }
             if (!no.transient) throw no;
             if (i === TRL_PROD_RETRY_MS.length) throw Object.assign(new Error('no_answer'), { code: now ? 'not_saved' : 'no_answer' });
             op.late = true;
@@ -417,11 +430,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const actHtml = (v, slot) => {
                 const none = '<span class="trl-prod-fix" aria-hidden="true"></span>';
                 if (c.ops.some(op => op.late && op.slot === slot)) return '<span class="trl-prod-fix trl-prod-note" role="status">Not saved yet, trying again</span>';
-                if (!_trlProdWaitsFix(shape, v, part)) return none;
+                const due = _trlProdDue(issue, shape, v, part);
                 // Who made the version makes its new cut (Sidney, 21 Dec 2026): the editor is not asked for the bot's.
-                if (v.made_by && v.made_by.bot) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
-                return readOnly ? none : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"'
-                    + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')">' + (h.graphics ? 'New thumbnail ready' : 'New cut ready') + '</button>';
+                if (due === 'fix' && v.made_by && v.made_by.bot) return '<span class="trl-prod-fix trl-prod-note">The trial bot is on it</span>';
+                return !due || readOnly ? none : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"'
+                    + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')">' + (due === 'first' ? 'Ready for review' : h.graphics ? 'New thumbnail ready' : 'New cut ready') + '</button>';
             };
             const rowHtml = (v, mainEdit) => {
                 const onCard = v === main, slot = (h.graphics ? 'thumb-' : '') + v.letter, name = 'Version ' + v.letter;
@@ -534,17 +547,20 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return false;
     }
 
-    /* Step 5b (Q-V, H7): "New cut ready" / "New thumbnail ready" on a version's row: trial-reels version_new_cut for that
-       version's part (an editor may call it, staffAllows), behind the same Production write gate as the row's Edit. */
+    /* Step 5b (Q-V, H7): "New cut ready" / "New thumbnail ready" on a version's row, "Ready for review" the first time:
+       trial-reels version_new_cut for that version's part (an editor may call it, staffAllows), behind the same Production
+       write gate as the row's Edit. */
     function svTrialProdNewCut(id, slot) {
         const issue = _prodIssue(id);
         if (!_trlProdMay(issue)) return false;
         const c = _trlProdOf(issue), shape = _trlProdShape(c), { letter, part } = _trlProdSlot(slot);
+        const due = _trlProdDue(issue, shape, _trlProdFind(shape, letter), part);
         // Pressed twice: the first press already said it.
-        if (!_trlProdWaitsFix(shape, _trlProdFind(shape, letter), part)) return false;
+        if (!due) return false;
         _trlProdOp(c, slot, s => _trlProdLay(s, slot, 'For SMM Approval'), () => ({ action: 'version_new_cut', part }),
-            s => !_trlProdWaitsFix(s, _trlProdFind(s, letter), part))
-            .then(() => _prodToast('Version ' + letter + (part === 'thumbnail' ? '\'s new thumbnail is ready' : '\'s new cut is ready') + ': it goes back to the SMM.'),
+            s => !['Tweaks Needed', 'In Progress'].includes(_trlPartWord(_trlProdFind(s, letter) || {}, part)))
+            .then(op => _prodToast('Version ' + letter + (op.second ? ' was already sent to the SMM.' : due === 'first' ? ' is ready: it goes to the SMM.'
+                : (part === 'thumbnail' ? '\'s new thumbnail is ready' : '\'s new cut is ready') + ': it goes back to the SMM.')),
                 err => _prodToast(_trlProdErr(err)));
         return false;
     }
@@ -607,9 +623,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const lay = v => _trlProdLay(shape, (thumb ? 'thumb-' : '') + v.letter, word);
         if (vs.length === 1) { if (TRL_PROD_WORDS.includes(word)) lay(vs[0]); return; }
         if (word !== 'For SMM Approval' || !_trlProdMoves(shape)) return;
-        const file = v => (thumb ? String(v.thumbnail_url || '').trim() || v.letter === _trlProdCardLetter(shape) : v.frame_url);
         const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !(v.made_by && v.made_by.bot));
-        vs.filter(v => _trlPartWord(v, part) === 'In Progress' && file(v)).concat(asked.length === 1 ? asked : []).forEach(lay);
+        vs.filter(v => _trlPartWord(v, part) === 'In Progress' && _trlProdFile(shape, v, part)).concat(asked.length === 1 ? asked : []).forEach(lay);
     }
     // The status menu's one line on a trial: what the menu moves. '' for any other work item.
     function svTrialProdMenuNote(targets) {
@@ -617,7 +632,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         if (!trials.length) return '';
         const sent = trials.map(issue => {
             const now = _trlProdRunning(issue), after = JSON.parse(JSON.stringify(now)), part = _trlProdPart(issue);
-            if (part) _trlProdHandOver(after, part, 'For SMM Approval');
+            if (part && _trlProdStatus(issue.status) !== 'For SMM Approval') _trlProdHandOver(after, part, 'For SMM Approval');
             return after.versions.filter((v, i) => part && _trlPartWord(v, part) !== _trlPartWord(now.versions[i], part) && !_trlInherits(now, v, part)).map(v => v.letter);
         });
         const letters = sent[0].length > 1 ? 'Versions ' + sent[0].slice(0, -1).join(', ') + ' and ' + sent[0].slice(-1) : 'Version ' + sent[0][0];

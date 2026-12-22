@@ -2487,7 +2487,7 @@
         .trl-prod-v .prod-asset-value { display: flex; align-items: center; gap: 8px; }
         /* The link or text gives way (ellipsis); the version's labels stay whole (Probe E10: a long "Not readable
            until…" pushed "on the card" under the state pill). */
-        .trl-prod-v .prod-asset-value > a, .trl-prod-v .prod-asset-value > span:not(.trl-lab):not(.trl-oncard):not(.sv-dropped-note):not(.prod-asset-skeleton) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .trl-prod-v .prod-asset-value > :is(a, span):not(:where(.trl-lab, .trl-oncard, .sv-dropped-note, .prod-asset-skeleton)) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .trl-prod-v .trl-lab { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         .trl-prod-v .trl-oncard { flex: none; font-size: 11px; font-weight: 600; color: var(--prod-strong); }
@@ -2531,6 +2531,7 @@
             .prod-asset-row.trl-prod-row { gap: 8px; }
             .trl-prod-row > .prod-assets-action.prod-asset-edit { padding: 0 4px; }
             .trl-prod-row > .prod-asset-value { grid-column: auto; grid-row: auto; white-space: nowrap; }
+            .trl-prod-row > .prod-asset-value > span:first-child { white-space: normal; } /* "Same as Version A" */
             .trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
             .trl-prod-row > .trl-prod-fix:empty { display: none; }
         }
