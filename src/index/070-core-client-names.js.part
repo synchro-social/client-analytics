@@ -77,6 +77,13 @@
         const id = wlNormalizeClient(name), book = wlNormalizeClient._book;
         return WL_CLIENT_CANONICAL.get(id) || (book && book.now.get(id)) || name;
     }
+    // The name on a small label: the first word, or "Dr." and the next one. A client renamed on purpose is a brand now, and
+    // a brand's first word is nobody's name, so theirs stays whole (owner, 2026-12-21).
+    function wlShortName(name) {
+        const full = String(name || '').trim(), words = full.split(/\s+/);
+        if (wlNormalizeClient(full) !== wlNormalizeClient(full, true)) return full;
+        return /\.$/.test(words[0]) && words[1] ? words[0] + ' ' + words[1] : words[0];
+    }
     /* A RENAMED CLIENT KEEPS THEIR ADDRESS (owner, 2026-12-21).
        A client's id is what their name spelled on the day they were created, and
        everything of theirs is saved under it for good. A client renamed on
@@ -195,5 +202,5 @@
 
 export {
   WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient,
-  wlLearnClientIds, wlMergeClientsFromSheet, wlNormalizeClient, wlRosterIsReady, wlRosterReady
+  wlLearnClientIds, wlMergeClientsFromSheet, wlNormalizeClient, wlRosterIsReady, wlRosterReady, wlShortName
 };

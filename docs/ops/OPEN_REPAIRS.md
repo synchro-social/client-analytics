@@ -38335,6 +38335,26 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - The server check is unchanged. No function, table or live setting changed. Undo: revert the merge.
 - Proof: section T6 of `docs/syncview-design/tests/lost-work-conflict-browser.js`.
 
+## 861. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+
+- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
+- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
+- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
+- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
+- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
+- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
+- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
+- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
+
+## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
+
+- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
+- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
+- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
+- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
+- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
+- No function, table or live setting changed. Undo: revert the merge.
+
 ## 846. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
 - Follows 841, for writing instead of marking. The Calendar already drew a note at the click and kept it until saved; SyncLinear and Samples did not. In SyncLinear the box locked until the server answered, a second comment typed meanwhile was lost, and any redraw took the cursor out of the box, because the focus helper compared a textarea by its (always empty) text content. Samples waited for its notes to load before it would send.

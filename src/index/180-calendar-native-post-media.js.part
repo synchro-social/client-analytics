@@ -4111,7 +4111,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     /* Phone client links: the few Month and Week thumbnails are fetched at once, so a Week opened from Month never shows empty grey squares while a lazy image waits for its turn. */
     function _calMiniThumbTag(info) {
-        const tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        let tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        // A client moves nothing here, so the browser does not drag a ghost of the picture either.
+        if (_isClientLink) tag = tag.replace(/<img /g, '<img draggable="false" ');
         return _calPhoneClient() ? tag.replace('loading="lazy"', 'loading="eager"') : tag;
     }
     function _calPhoneRunClass(run) { return run ? (run.head ? ' pocket-run-head' : ' pocket-run-rest') : ''; }

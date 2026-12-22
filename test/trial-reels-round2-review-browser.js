@@ -19,7 +19,7 @@
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, TOKEN, STAFF, open, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, TOKEN, STAFF, open, inS, waitNew, readAgain, sleep } = require('./fixtures/review-stage-fixture.js');
 
 let passed = 0;
 const failures = [];
@@ -828,7 +828,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       Object.assign(t.state.cards.find(c => c.id === 'rs1'), { video_status: 'Client Approval', status: 'Client Approval', updated_at: new Date().toISOString() });
       // The page hears it through the next read of the versions (the 30 s re-read; the broadcast is not mocked here).
       await sleep(31000);
-      await t.page.evaluate(() => _kasperLoadReview(true));
+      await readAgain(t.page, 'kasper');
       await sleep(3000);
       const said = await R(t, `return (r.textContent || '').replace(/\\s+/g, ' ');`);
       ok(/answered in another window/.test(said) && !/Approved, sent to the client, so it has left/.test(said),
