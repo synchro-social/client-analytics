@@ -1,7 +1,7 @@
 'use strict';
 /**
  * An SMM asks for a change on the Review page and opens another client before it is saved, or loses the internet
- * (OPEN_REPAIRS 856). Real browser, nothing reaches a live backend (the shared review-stage fixture).
+ * (OPEN_REPAIRS 863). Real browser, nothing reaches a live backend (the shared review-stage fixture).
  *
  *   1. Another client opened a moment after the press: nothing is written under that client, no card of the first one
  *      appears there, and back on the first client the card gets the note and its status, once.

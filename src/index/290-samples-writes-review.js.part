@@ -1613,7 +1613,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         let online = true;
         if (draftBody || linearComment) {
             _sxrKasperState.saving[key] = true;
-            if (navigator.onLine === false) _sxrKasperRepaint(pid);
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) _sxrKasperRepaint(pid);
             online = await _writeUiOnlineFirst(true).then(() => true, () => false);
         }
         /* NEVER OVERWRITE SOMEONE ELSE'S CHANGE (OPEN_REPAIRS 316). Samples saves carry no

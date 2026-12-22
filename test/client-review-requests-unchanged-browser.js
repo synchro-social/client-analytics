@@ -75,7 +75,7 @@
  *
  * No request leaves the machine; every backend answer is local.
  *
- * OPEN_REPAIRS 856 (2026-12-22): _calReviewRequestTweak, _sxrReviewRequestTweak and _writeUiGatewayPost were re-pinned.
+ * OPEN_REPAIRS 863 (2026-12-22): _calReviewRequestTweak, _sxrReviewRequestTweak and _writeUiGatewayPost were re-pinned.
  * Staff only: a change request waits for the internet, and is kept for its own client when another one was opened
  * before its card is saved. The client's requests above are unchanged.
  */
