@@ -4,7 +4,11 @@
    findings on PR 1675: a held Approve never lands on a newer state (including the
    two-device case), every entry has a hard maximum age that survives a reload,
    superseded / early-return paths leave nothing on "Sending...", and the toast is
-   taken down even when browser storage is unavailable. */
+   taken down even when browser storage is unavailable. Since 22 Dec 2026 also: a
+   change request whose part moved on reaches the team as a note, a held answer
+   shows as given when the posts load, a page that goes away sends what is left,
+   and a caption rewritten on the review page travels with its note and its approval
+   as one answer; further changes and comments sent in a hurry reach the team too. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -21,23 +25,67 @@ function memStorage() {
     return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } };
 }
 function sandbox(opts) {
-    const o = Object.assign({ storage: memStorage(), serverRow: null, fetchFails: false, flushError: '' }, opts || {});
-    const log = { mints: 0, toasts: [], hides: 0, notes: [], flushes: 0, fetches: 0, tweaks: 0 };
+    const o = Object.assign({ storage: memStorage(), serverRow: null, fetchFails: false, flushError: '', patchFails: '' }, opts || {});
+    const log = { mints: 0, toasts: [], hides: 0, notes: [], flushes: 0, fetches: 0, tweaks: 0, patches: [], comments: [], statuses: [],
+        reads: 0, found: 0, saves: [], bases: [], dropped: [], toTeam: [], resent: [], events: [] };
     const post = Object.assign({ id: 'p1', caption_status: 'Client Approval', video_status: 'Approved',
         graphic_status: 'Approved', status: 'Client Approval' }, o.post || {});
     const env = {
         _isClientLink: true,
-        calState: { client: 'c', posts: [post] },
+        calState: { client: 'c', posts: o.noPost ? [{ id: 'other' }] : [post] },
         calClientSlug: () => 'c',
         localStorage: o.storage,
         navigator: { onLine: true },
         showToast: (m) => log.toasts.push(m),
         hideToast: () => { log.hides++; },
         showNotify: (a, b) => log.notes.push(a + ' | ' + b),
-        _calReviewState: { saving: {}, errors: {}, drafts: {}, draftActionIds: {} },
+        _calReviewState: { saving: {}, errors: {}, drafts: {}, draftActionIds: {}, errorActionIds: {}, sendingNotes: {} },
         _calPendingEdits: {},
+        _calSaveInFlight: {},
+        _calNoteEditBase: (pid, field, value) => log.bases.push([pid, field, value]),
+        _calDropUnsent: (pid, field) => log.dropped.push(field),
+        _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
-        _calFlushCardSave: async () => { log.flushes++; if (o.flushError) post._saveError = o.flushError; else delete post._saveError; },
+        _svDraftRead: () => o.draft || null,
+        _calCurrentAuthor: () => 'Client',
+        _calCommentsFor: (p, c) => p[c + '_comments'] || [],
+        _calSetCommentsFor: (p, c, list) => { p[c + '_comments'] = list; },
+        _calMergeCommentLists: (a, b) => a.concat(b.filter(n => !a.some(x => x.id === n.id))),
+        _calMsgAudience: c => c.audience || 'client',
+        // The comments still on their way (190), as a test puts them there. `closed`: the tab that was sending it is gone.
+        _noteOutboxFor: (pid, filter) => (o.outbox || []).map(e => e.closed ? Object.assign({}, e, { state: 'failed', error: 'The page was closed before this was confirmed.' }) : e)
+            .filter(e => e.pid === pid && (!filter || filter(e))),
+        _noteOutboxGet: id => (o.outbox || []).find(e => e.id === id),
+        _noteOutboxSend: id => { log.resent.push(id); },
+        window: { dispatchEvent: e => { log.events.push(e.type); } },
+        _calStringifyComments: list => JSON.stringify(list),
+        _calNextTweakRound: (p, c) => (p && p[c + '_comments'] || []).length + 1,
+        _calLinearUrlFor: () => '',
+        _calClearStaleApprovals: (p, fields) => { fields.cleared = true; },
+        computeOverallStatus: () => 'overall',
+        _writeUiNativeId: (p, c) => p[c + '_deliverable_id'] || '',
+        _writeUiRecentAuthority: () => log.reads ? {} : null,
+        _writeUiRefreshAuthority: async () => { log.reads++; return {}; },
+        _prodResolveCardCrosswalk: async () => { log.found++; return new Set(); },
+        _writeUiNativeStatus: st => ({ Approved: 'approved', 'Tweaks Needed': 'tweak' })[st],
+        _writeUiTeam: c => c === 'graphic' ? 'graphics' : 'video',
+        _writeUiIntentId: (surface, op, parts) => [surface, op].concat(parts).join(':'),
+        _writeUiGatewayPost: async intent => { log.statuses.push(intent); return { ok: true }; },
+        _calPostLinearComment: async (url, body, author, meta) => {
+            log.comments.push({ body, id: meta.comment.id, round: meta.round, tweak: meta.isTweak });
+            if (o.commentFails) throw new TypeError(o.commentFails);
+        },
+        _calUpsertFetch: async (slug, payload) => {
+            log.patches.push(payload.post);
+            if (o.patchFails) throw new TypeError(o.patchFails);
+            return { ok: true, status: 200, json: async () => ({ ok: true, post: payload.post }) };
+        },
+        _calFlushCardSave: async (pid) => {
+            log.flushes++;
+            log.saves.push(Object.assign({}, env._calPendingEdits[pid]));
+            delete env._calPendingEdits[pid];
+            if (o.flushError) post._saveError = o.flushError; else delete post._saveError;
+        },
         _writeUiFailureSentence: e => String(e && e.message || e),
         _writeRefusalNewId: () => '0f8fad5b-d9cb-469f-a165-70867728950e',
         _writeRefusalStageAttempt: () => {},
@@ -52,12 +100,14 @@ function sandbox(opts) {
         setTimeout: () => 0, clearTimeout: () => {},
     };
     const names = Object.keys(env);
-    const api = new Function(...names, src + '\nreturn { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqResolve, _calCrqResend, _crqMine, _crqRun };')
+    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
         (...names.map(n => env[n]));
     return { api, env, log, post, o };
 }
 const approveData = { edits: { caption_status: 'Approved', status: 'Approved', client_caption_approved_at: 'x' },
     prev: { caption_status: 'Client Approval', status: 'Client Approval' }, serverStatus: { caption: 'Client Approval' } };
+const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+const DAY = 24 * 60 * 60 * 1000;
 
 (async () => {
     // 1. Two devices: approve held on A, change request made on B, A reconnects.
@@ -74,7 +124,7 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
     }
     // 1a. A save the 20 s timeout ended is a connection failure too: held and re-sent after the server row is read, never "refused"
     {
-        const s = sandbox({ serverRow: { caption_status: 'Approved' } });
+        const s = sandbox({ serverRow: { caption_status: 'Approved', client_caption_approved_at: 'x' } });
         s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         t(s.api._calCrqFailed('p1', 'caption', 'The server has not answered. Your change is kept; try again.') === true, 'timeout: the save the 20 s timeout ended is held, not refused');
         await s.api._calCrqResend();
@@ -109,11 +159,25 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
     }
     // 1e. The first send landed and only its answer was lost: no second write.
     {
+        const s = sandbox({ serverRow: { caption_status: 'Approved', client_caption_approved_at: 'x' } });
+        s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await s.api._calCrqResend();
+        t(s.log.flushes === 0 && !s.log.patches.length && s.api._crqMine().length === 0, 'already approved on the server: confirmed without a second write');
+    }
+    // 1e2. The page was closed between the status and the card: only the sign-off time is added.
+    {
         const s = sandbox({ serverRow: { caption_status: 'Approved' } });
         s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
         await s.api._calCrqResend();
-        t(s.log.flushes === 0 && s.api._crqMine().length === 0, 'already approved on the server: confirmed without a second write');
+        t(JSON.stringify(s.log.patches) === JSON.stringify([{ id: 'p1', client_caption_approved_at: 'x' }]) && !s.log.flushes && !s.api._crqMine().length,
+            'approved on the server without its sign-off time: that one field is added, nothing else is written');
+        const off = sandbox({ serverRow: { caption_status: 'Approved' }, patchFails: 'Failed to fetch' });
+        off.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        off.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await off.api._calCrqResend();
+        t(off.api._crqMine().length === 1, 'the connection drops on the sign-off time: the answer stays held');
     }
     // 1f. Still offline: the server read fails, the approve stays held.
     {
@@ -122,6 +186,29 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
         s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
         await s.api._calCrqResend();
         t(s.log.flushes === 0 && s.api._crqMine().length === 1, 'server unreachable: the approve stays held, nothing written');
+    }
+    // 1f2. The same status, but not what the person saw: a new round, or other words. Never approved unseen.
+    for (const [what, seen, row] of [
+        ['sent back for a second round', { caption_status_at: '2026-12-01T10:00:00Z' }, { caption_status_at: '2026-12-03T10:00:00+00:00' }],
+        ['a new caption', { caption: 'old words' }, { caption: 'new words' }]
+    ]) {
+        const s = sandbox({ post: seen, serverRow: Object.assign({ caption_status: 'Client Approval' }, row) });
+        s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await s.api._calCrqResend();
+        t(s.log.flushes === 0 && /changed while your approval was waiting/.test(s.log.notes.join()), 'approve held over ' + what + ': not sent, the client is told');
+    }
+    {
+        const s = sandbox({ post: { caption: 'same', caption_status_at: '2026-12-01T10:00:00Z' },
+            serverRow: { caption_status: 'Client Approval', caption: 'same', caption_status_at: '2026-12-01T10:00:00+00:00' } });
+        s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        s.o.draft = { text: 'their own new words', meta: {} };
+        await s.api._calCrqResend();
+        t(s.log.fetches === 0 && s.api._crqMine().length === 1, 'the client\'s own caption is still on its way: the approval waits for it');
+        s.o.draft = null;
+        await s.api._calCrqResend();
+        t(s.log.flushes === 1, 'the same time written another way is the same round: the approval goes');
     }
     // 1g. Key clash: a whole-post approve is replaced by a later per-part change request.
     {
@@ -138,17 +225,22 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
         const a = sandbox({ storage, serverRow: { caption_status: 'Client Approval' } });
         a.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         const all = JSON.parse(storage.getItem('sv-client-review-queue-v1'));
-        Object.values(all).forEach(e => { e.at = Date.now() - 31 * 60 * 1000; });
+        Object.values(all).forEach(e => { e.at = Date.now() - 6 * DAY; });
+        storage.setItem('sv-client-review-queue-v1', JSON.stringify(all));
+        const back = sandbox({ storage: Object.assign(memStorage(), { getItem: k => storage.getItem(k) }), serverRow: { caption_status: 'Client Approval' } });
+        await back.api._calCrqResend();
+        t(back.log.flushes === 1, 'six days later: the held approval still goes out by itself');
+        Object.values(all).forEach(e => { e.at = Date.now() - 8 * DAY; });
         storage.setItem('sv-client-review-queue-v1', JSON.stringify(all));
         const b = sandbox({ storage, serverRow: { caption_status: 'Client Approval' } });   // the reload
         await b.api._calCrqResend();
-        t(b.log.flushes === 0 && b.log.fetches === 0, 'max age: an entry older than 30 minutes is not re-sent after a reload');
+        t(b.log.flushes === 0 && b.log.fetches === 0, 'max age: an entry older than a week is not re-sent after a reload');
         t(b.api._crqMine().length === 0, 'max age: the expired entry is dropped');
         t(/was not saved/.test(b.log.notes.join()), 'max age: the client is told plainly it was not saved');
         const c = sandbox({ storage });
         c.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         const all2 = JSON.parse(storage.getItem('sv-client-review-queue-v1'));
-        Object.values(all2).forEach(e => { e.at = Date.now() - 31 * 60 * 1000; });
+        Object.values(all2).forEach(e => { e.at = Date.now() - 8 * DAY; });
         storage.setItem('sv-client-review-queue-v1', JSON.stringify(all2));
         t(c.api._calCrqFailed('p1', 'caption', 'Failed to fetch') === false, 'max age: a connection failure past the age is final, not held');
     }
@@ -161,13 +253,265 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
         t(s.log.hides >= 1, 'superseded: "Sending..." is taken down');
         t((c190.match(/_calCrqResolve\(pid, comp\)/g) || []).length >= 2, 'both superseded returns in the change-request handler resolve the queue');
     }
-    {
-        const s = sandbox({ tweakStarts: false });
-        s.api._calCrqBegin('request', 'p1', 'caption', { body: 'x', actionId: 'a1' });
+    // 3b. A held change request always reaches the team.
+    const held = async (opts, data) => {
+        const s = sandbox(Object.assign({ tweakStarts: true }, opts));
+        s.api._calCrqBegin('request', 'p1', 'caption', Object.assign({ body: ' please change ', actionId: 'a1' }, data));
         s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
         await s.api._calCrqResend();
-        t(s.log.tweaks === 1 && s.api._crqMine().length === 0, 'early return on replay: the entry is dropped, not replayed forever');
-        t(/changed while your change request was waiting/.test(s.log.notes.join()), 'early return on replay: the client is told');
+        return s;
+    };
+    const AT = '2026-12-01T10:00:00Z', words = s => s.log.patches.length === 1 && JSON.parse(s.log.patches[0].caption_tweaks);
+    for (const [what, row] of [['still waiting for the client', { caption_status: 'Client Approval', caption_status_at: AT }],
+        ['already at Tweaks Needed', { caption_status: 'Tweaks Needed', caption_status_at: '2026-12-02T10:00:00Z' }]]) {
+        const s = await held({ post: { caption_status_at: AT }, serverRow: row });
+        t(s.log.tweaks === 1 && !s.log.patches.length && s.env._calReviewState.draftActionIds['p1|caption'] === 'a1', 'part ' + what + ': the request is sent again as it was, under its own id');
+        t(s.post.caption_status === row.caption_status, 'part ' + what + ': the page starts from the status the server holds');
+    }
+    for (const [what, row] of [['moved on', { caption_status: 'Approved', caption_status_at: '2026-12-02T10:00:00Z' }],
+        ['back with the client for another round', { caption_status: 'Client Approval', caption_status_at: '2026-12-02T10:00:00Z' }]]) {
+        const s = await held({ post: { caption_status_at: AT }, serverRow: row });
+        const note = words(s)[0];
+        t(s.log.tweaks === 0 && note.id === 'a1' && note.body === 'please change' && note.is_tweak === true && note.audience === 'client' && note.role === 'client',
+            'part ' + what + ': the words go on the card as the client\'s note');
+        t(JSON.stringify(Object.keys(s.log.patches[0])) === '["id","caption_tweaks"]' && !s.log.statuses.length, 'part ' + what + ': nothing but the words is written, the status stays');
+        t(s.log.comments.length === 1 && s.log.comments[0].id === 'a1' && s.log.comments[0].tweak === true, 'part ' + what + ': the work item gets the same note');
+        t(!s.api._crqMine().length && /reached your team as a note/.test(s.log.notes.join()) && s.env._calReviewState.saving['p1|caption'] === false, 'part ' + what + ': the client is told, nothing is left waiting');
+    }
+    {
+        const s = await held({ post: { caption_status_at: AT }, serverRow: { caption_status: 'Approved', caption_tweaks: JSON.stringify([{ id: 'a1', body: 'please change' }]) } });
+        t(!s.api._crqMine().length && !s.log.notes.length, 'moved on, and the words had already arrived: settled without a message');
+        const off = await held({ serverRow: { caption_status: 'Approved' }, patchFails: 'Failed to fetch' });
+        t(off.api._crqMine().length === 1 && !off.log.notes.length, 'the connection drops on the note: the request stays held');
+        const down = await held({ fetchFails: true });
+        t(down.log.tweaks === 0 && down.api._crqMine().length === 1, 'server unreachable: the request stays held, nothing is sent blind');
+        const gone = await held({ serverRow: null });
+        t(!gone.api._crqMine().length && /no longer on your calendar.*please change/.test(gone.log.notes.join()), 'the post is gone: the client is told and gets the words back');
+        const off2 = await held({ noPost: true, serverRow: { status: 'Archived', caption_status: 'Client Approval' } });
+        t(!off2.api._crqMine().length && !off2.log.patches.length && /no longer on your calendar/.test(off2.log.notes.join()), 'the post was archived: nothing is written on it, the client is told');
+    }
+    // 3c. The team moves the part in the same second: the refused request's words still go on it.
+    {
+        const s = sandbox({ serverRow: { caption_status: 'For SMM Approval' } });
+        s.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
+        s.env._calReviewState.errors['p1|caption'] = 'forbidden (code: forbidden)';
+        s.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)');
+        await settle(); await settle();
+        t(words(s) && words(s)[0].id === 'a1' && s.env._calReviewState.errors['p1|caption'] === '', 'refused because the part moved on: the words are added as a note and the error goes');
+        const still = sandbox({ serverRow: { caption_status: 'Client Approval' } });
+        still.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
+        still.env._calReviewState.errors['p1|caption'] = 'forbidden (code: forbidden)';
+        still.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)');
+        await settle(); await settle();
+        t(!still.log.patches.length && still.env._calReviewState.errors['p1|caption'] !== '', 'refused while the part still waits: the error stays, with Try again');
+    }
+    // 3d. Two tabs: an approval in one replaces a change request the other still holds. The words are not lost.
+    {
+        const s = sandbox({ serverRow: { caption_status: 'Client Approval' } });
+        s.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
+        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        s.api._calCrqDone('p1', 'caption');
+        await s.api._calCrqResend();
+        t(words(s) && words(s)[0].id === 'a1' && !s.api._crqMine().length, 'a request replaced by an approval: its words still go to the team');
+    }
+    // 3e. The next visit: what waits shows as given before anything is sent, unless the part moved on.
+    {
+        const storage = memStorage();
+        const a = sandbox({ storage });
+        a.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        a.api._calCrqBegin('request', 'p1', 'video', { body: 'cut the start', actionId: 'v1' });
+        const b = sandbox({ storage, fetchFails: true });
+        b.api._calCrqAfterLoad();
+        const st = b.env._calReviewState;
+        t(b.post.caption_status === 'Approved' && st.saving['p1|caption'] === true, 'next visit: a waiting approval shows as approved, its buttons off');
+        t(st.saving['p1|video'] === true && st.sendingNotes['p1|video'].body === 'cut the start' && st.sendingNotes['p1|video'].id === 'v1', 'next visit: a waiting change request shows its words');
+        t(b.api._calCrqOwn('p1', 'video') && b.api._calCrqOwn('p1', 'caption') && !b.api._calCrqOwn('p1', 'graphic'), 'next visit: these parts count as answered from this browser');
+        await settle();
+        t(b.log.fetches >= 1, 'next visit: the sending starts by itself');
+        const c = sandbox({ storage, post: { caption_status: 'For SMM Approval' }, fetchFails: true });
+        c.api._calCrqAfterLoad();
+        t(c.post.caption_status === 'For SMM Approval', 'next visit: a part that moved on is not painted as approved');
+    }
+    // 3f. The page goes away in the middle of a press: the rest goes out at once, once, and with the press's own ids.
+    {
+        const linked = { video_status: 'Client Approval', video_deliverable_id: 'd1', updated_at: 'T1' };
+        const s = sandbox({ post: linked });
+        s.api._calCrqBegin('approve', 'p1', 'video', { edits: { video_status: 'Approved', client_video_approved_at: 'x' }, serverStatus: { video: 'Client Approval' } });
+        s.api._crqLeave(); s.api._crqLeave(); await settle();
+        t(s.log.statuses.length === 1 && s.log.statuses[0].requestId === 'calendar:status:p1:video:approved:T1' && s.log.statuses[0].nativeId === 'd1' && !s.log.patches.length,
+            'closing on an approval of a linked part: its status goes once, through the work item, under the press\'s own request id');
+        const cap = sandbox();
+        cap.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        cap.api._crqLeave(); await settle();
+        t(JSON.stringify(cap.log.patches) === JSON.stringify([{ id: 'p1', caption_status: 'Approved', status: 'overall', client_caption_approved_at: 'x' }]) && !cap.log.statuses.length,
+            'closing on an approval of a caption: one small card save with its sign-off time');
+        const req = sandbox({ post: linked });
+        req.api._calCrqBegin('request', 'p1', 'video', { body: 'cut the start', actionId: 'v1' });
+        req.api._crqLeave(); await settle();
+        t(req.log.statuses.length === 1 && req.log.statuses[0].status === 'tweak' && req.log.comments.length === 1 && req.log.patches.length === 1 && Object.keys(req.log.patches[0]).join() === 'id,video_tweaks',
+            'closing on a change request: the words go to the work item and the card, the status through the work item');
+        t(req.api._crqMine().length === 1, 'closing: the request stays in the browser until a visit has seen it on the server');
+        const keep = sandbox({ post: linked });
+        keep.api._calCrqBegin('request', 'p1', 'video', { body: 'Video A: shorter', actionId: 'v1', keepStatus: true });
+        keep.api._crqLeave(); await settle();
+        t(keep.log.comments.length === 1 && !keep.log.statuses.length, 'closing on a trial version\'s change: the words go, the status is kept');
+        const wait = sandbox({ post: linked });
+        wait.api._calCrqBegin('request', 'p1', 'video', { body: 'cut the start', actionId: 'v1' });
+        wait.api._calCrqFailed('p1', 'video', 'Failed to fetch');
+        wait.api._crqLeave(); await settle();
+        t(!wait.log.comments.length && !wait.log.patches.length, 'closing on an answer that is only held: nothing goes out unchecked');
+    }
+    // 3g. A caption rewritten on the review page: the new words, the note about them and the approval are one answer.
+    {
+        const OLD = 'old words', NEW = 'new words', note = { id: 'n1', body: 'Changed the caption to: ' + NEW, role: 'client' };
+        const waiting = { caption_status: 'Client Approval', caption: OLD };
+        // What 170 does at the press, then the approval that follows at once.
+        const press = o => {
+            const s = sandbox(Object.assign({ post: { caption: OLD } }, o));
+            s.post.caption = NEW;
+            s.post.caption_comments = [note];
+            s.api._calCrqEdit('p1', { was: OLD, note });
+            s.api._calCrqBegin('approve', 'p1', 'caption', JSON.parse(JSON.stringify(approveData)));
+            return s;
+        };
+        const whole = save => save && save.caption === NEW && save.caption_status === 'Approved' && JSON.parse(save.caption_tweaks || '[]').some(n => n.id === 'n1');
+        const notes = s => (s.post.caption_comments || []).filter(n => n.id === 'n1').length;
+        const drop = s => s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+
+        const held = press({ serverRow: waiting });
+        const entry = held.api._crqMine()[0];
+        t(entry.edits.caption === NEW && entry.note.id === 'n1' && entry.prev.caption === OLD && entry.seen.caption === OLD, 'rewritten caption: the words, the note and what the client saw are kept with the approval');
+        t(drop(held) === true && held.log.dropped.join() === 'caption,caption_tweaks', 'rewritten caption: a lost connection holds it here, and only here');
+        await held.api._calCrqResend();
+        t(held.log.saves.length === 1 && whole(held.log.saves[0]) && notes(held) === 1 && !held.api._crqMine().length, 'rewritten caption: words, note and approval go again in one save');
+        t(JSON.stringify(held.log.bases) === JSON.stringify([['p1', 'caption', OLD]]), 'rewritten caption: the save is compared with the caption the server holds');
+
+        const landed = press({ serverRow: { caption_status: 'Approved', client_caption_approved_at: 'x', caption: NEW } });
+        drop(landed);
+        await landed.api._calCrqResend();
+        t(!landed.log.flushes && !landed.log.patches.length && !landed.api._crqMine().length, 'rewritten caption: when only the answer was lost, nothing is sent twice');
+
+        const moved = press({ serverRow: { caption_status: 'Client Approval', caption: 'the team rewrote it' } });
+        drop(moved);
+        await moved.api._calCrqResend();
+        t(!moved.log.flushes && moved.log.toTeam.join() === NEW && moved.post.caption === 'the team rewrote it' && !notes(moved), 'rewritten caption: the team rewrote it too, so theirs stays and the client\'s words go as a note');
+
+        const approvedByOther = press({ serverRow: { caption_status: 'Approved', client_caption_approved_at: 'x', caption: OLD } });
+        drop(approvedByOther);
+        await approvedByOther.api._calCrqResend();
+        t(!approvedByOther.log.flushes && approvedByOther.log.toTeam.join() === NEW, 'rewritten caption: approved elsewhere with the old words, so the new ones go as a note');
+
+        const gone = press({ serverRow: null });
+        drop(gone);
+        await gone.api._calCrqResend();
+        t(!gone.log.toTeam.length && /You wrote: "new words"/.test(gone.log.notes.join()), 'rewritten caption: the post is gone, so the client gets the words back');
+
+        const refused = press();
+        t(refused.api._calCrqFailed('p1', 'caption', 'HTTP 403') === false && refused.post.caption === OLD && !notes(refused) && !refused.api._crqMine().length, 'rewritten caption: a refusal takes all of it back');
+
+        const late = press({ serverRow: waiting, flushError: 'HTTP 403' });
+        drop(late);
+        await late.api._calCrqResend();
+        t(late.post.caption === OLD && late.log.toTeam.join() === NEW && !late.env._calReviewState.errors['p1|caption'], 'rewritten caption: refused after a wait, the words go to the team as a note');
+
+        const close = press();
+        close.api._crqLeave(); await settle();
+        t(close.log.patches.length === 1 && whole(close.log.patches[0]) && close.log.patches[0].client_caption_approved_at === 'x', 'rewritten caption: closing the page sends all of it in one save');
+
+        const storage = memStorage();
+        press({ storage });
+        const next = sandbox({ storage, post: { caption: OLD }, fetchFails: true });
+        next.api._calCrqAfterLoad();
+        t(next.post.caption === NEW && notes(next) === 1 && next.post.caption_status === 'Approved', 'rewritten caption: the next visit shows it as given');
+
+        const again = press({ serverRow: waiting });
+        drop(again);
+        again.api._calCrqBegin('request', 'p1', 'caption', { body: 'shorter please', actionId: 'a1' });
+        const kept = again.api._crqMine().find(e => e.note);
+        t(kept && kept.keepStatus === true && kept.edits.caption === NEW && !('caption_status' in kept.edits), 'rewritten caption: a change request after it takes the approval back, not the words');
+
+        // A card that runs trial versions: the versions carry the approval, the words go without it.
+        const trial = sandbox({ post: { caption: OLD } });
+        trial.post.caption = NEW;
+        trial.env._calPendingEdits.p1 = { caption: NEW, caption_tweaks: JSON.stringify([note]) };
+        trial.api._calCrqEdit('p1', { was: OLD, note });
+        trial.api._calCrqSendEdit('p1'); await settle();
+        t(trial.log.saves.length === 1 && trial.log.saves[0].caption === NEW && !('caption_status' in trial.log.saves[0]) && !trial.api._crqMine().length, 'rewritten caption on a trial card: saved without an approval');
+    }
+    // 3g2. Changes asked one after another. Each keeps its own id, number and time however it gets there.
+    {
+        const words = [{ id: 'w1', body: 'and the logo too', created_at: new Date(Date.now() - 5000).toISOString() }];
+        const waiting = { id: 'p1', client: 'c', caption_status: 'Tweaks Needed', caption_tweaks: '[]' };
+        const s = sandbox({ serverRow: waiting, post: { caption_status: 'Tweaks Needed' } });
+        s.api._calCrqWords('p1', 'caption', words); await settle(); await settle();
+        const shown = s.post.caption_comments || [];
+        t(shown.length === 1 && shown[0].id === 'w1' && shown[0].is_tweak === true && shown[0].created_at === words[0].created_at, 'a further change: in the thread at once, with the time it was asked');
+        t(s.log.comments.length === 1 && s.log.comments[0].id === 'w1' && s.log.comments[0].tweak && !s.api._crqMine().length, 'a further change: sent once, under its own id, and off the queue');
+        t(!s.log.tweaks && !s.log.notes.length, 'a further change: the part is not moved a second time and the client is told nothing');
+
+        const behind = sandbox({ post: { caption_status: 'Tweaks Needed' }, commentFails: 'Failed to fetch' });
+        const first = behind.api._calCrqBegin('request', 'p1', 'caption', { body: 'first', actionId: 'a1' });
+        behind.api._calCrqWords('p1', 'caption', words, true); await settle();
+        const held = behind.api._crqMine().find(e => e.kind === 'words');
+        t(first.round === 1 && held && held.round === 2 && behind.log.comments[0].round === 2, 'a further change behind one still being sent is number two');
+        const shownFirst = sandbox({ post: { caption_status: 'Tweaks Needed', caption_comments: [{ id: 'a1', body: 'first', is_tweak: true }] } });
+        shownFirst.api._calCrqBegin('request', 'p1', 'caption', { body: 'first', actionId: 'a1' });
+        shownFirst.api._calCrqWords('p1', 'caption', words, true); await settle();
+        t(shownFirst.log.comments[0].round === 2, 'and still number two when the first is in the thread already');
+        t(held.actionId === 'w1' && !behind.api._crqRun.inflight.has('p1|caption|w1'), 'the page went away and the send failed: it stays for the next visit');
+        behind.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        behind.api._crqRun.replaying.add('p1|caption');
+        const again = behind.api._calCrqBegin('request', 'p1', 'caption', { body: 'first' });
+        t(again.round === 1 && again.at === first.at && again.actionId === 'a1', 'the first one sent again is still number one, asked at the same time');
+
+        const leaves = sandbox({ post: { caption_status: 'Tweaks Needed' } });
+        leaves.api._calCrqWords('p1', 'caption', words, true); await settle();
+        leaves.api._crqLeave(); await settle();
+        t(leaves.log.comments.length === 1 && !leaves.api._crqMine().length, 'the page goes away: a further change is sent once');
+        t(leaves.log.events.join() === 'sv-client-leaving', 'the page goes away: the review page is told, to hand over what still waits');
+        leaves.env.navigator.onLine = false;
+        leaves.api._crqLeave();
+        t(leaves.log.events.length === 2, 'and told without internet too');
+    }
+    // 3g3. Comments. One the connection cut off goes again by itself; one the server refused keeps its "Tap to retry".
+    {
+        const at = Date.now();
+        const s = sandbox({ outbox: [
+            { id: 'cut', pid: 'p1', comp: 'video', state: 'failed', error: 'Failed to fetch', at },
+            { id: 'shut', pid: 'p1', comp: 'video', state: 'sending', closed: true, at },
+            { id: 'refused', pid: 'p1', comp: 'video', state: 'failed', error: 'HTTP 403', at },
+            { id: 'old', pid: 'p1', comp: 'video', state: 'failed', error: 'Failed to fetch', at: at - 8 * DAY }
+        ] });
+        await s.api._calCrqResend();
+        t(s.log.resent.join() === 'cut,shut', 'comments: a refused one and one from last week wait for the person, the cut-off ones do not');
+        s.env.navigator.onLine = false;
+        await s.api._calCrqResend();
+        t(s.log.resent.length === 2, 'comments: nothing is tried without internet');
+
+        const leave = sandbox({ outbox: [
+            { id: 'n1', pid: 'p1', comp: 'video', state: 'sending', at },
+            { id: 'n2', pid: 'p1', comp: 'video', state: 'sending', is_tweak: true, at }
+        ], post: { video_comments: [{ id: 'n1', body: 'love it', author: 'Client', role: 'client' }, { id: 'n2', body: 'change it', is_tweak: true }] } });
+        leave.api._crqLeave(); leave.api._crqLeave(); await settle();
+        t(leave.log.comments.map(c => c.id).join() === 'n1' && leave.log.comments[0].tweak === false, 'the page goes away: a comment still on its way is sent once; one that moves the part waits for the next visit');
+    }
+    // 3h. What a press has to look up is read before the press.
+    {
+        const s = sandbox();
+        s.api._calCrqAfterLoad();
+        t(s.log.reads === 1 && !s.log.found, 'posts loaded: who may write is read once');
+        s.api._calCrqAfterLoad();
+        t(s.log.reads === 1, 'posts loaded again: not read again');
+        s.api._calCrqWarm('p1', 'video');
+        t(s.log.reads === 2 && s.log.found === 1, 'the change box opens: read again, and the work item behind the part is looked up');
+    }
+    // 3i. What the queue keeps is not announced as a failure.
+    {
+        const s = sandbox();
+        t(!s.api._calCrqKeeps(new TypeError('Failed to fetch')), 'nothing held: a failed save is announced as before');
+        s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        t(s.api._calCrqKeeps(new TypeError('Failed to fetch')) && !s.api._calCrqKeeps(new Error('HTTP 403')), 'held: a lost connection is not announced, a refusal is');
     }
     {
         const s = sandbox({ tweakStarts: true });
@@ -189,11 +533,16 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
         s.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         t(s.log.toasts[0] === 'Sending...', 'no storage: "Sending..." still shows');
         s.api._calCrqDone('p1', 'caption');
-        t(s.log.hides >= 1, 'no storage: "Sending..." is taken down on success');
+        t(s.log.toasts[1] === 'Approved' && !s.api._crqMine().length, 'no storage: "Sending..." gives way to "Approved" on success');
         const s2 = sandbox({ storage: broken });
         s2.api._calCrqBegin('approve', 'p1', 'caption', approveData);
         s2.api._calCrqFailed('p1', 'caption', 'HTTP 403');
         t(s2.log.hides >= 1, 'no storage: "Sending..." is taken down on failure');
+        const s3 = sandbox({ storage: broken, serverRow: { caption_status: 'Client Approval' } });
+        s3.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        t(s3.api._calCrqFailed('p1', 'caption', 'Failed to fetch') === true, 'no storage: a lost connection still holds the answer for this visit');
+        await s3.api._calCrqResend();
+        t(s3.log.flushes === 1 && !s3.api._crqMine().length, 'no storage: and it is sent once the connection is back');
     }
     // 5. A native approval committed, but its source card is awaiting repair.
     // Match the exact queued status and sign-off values; a sibling's success
@@ -222,7 +571,7 @@ const approveData = { edits: { caption_status: 'Approved', status: 'Approved', c
         });
         s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
         const all = JSON.parse(storage.getItem('sv-client-review-queue-v1'));
-        Object.values(all).forEach(e => { e.at = Date.now() - 31 * 60 * 1000; });
+        Object.values(all).forEach(e => { e.at = Date.now() - 8 * DAY; });
         storage.setItem('sv-client-review-queue-v1', JSON.stringify(all));
         await s.api._calCrqResend();
         t(s.log.notes[0].startsWith('Approval saved; card still syncing') && s.post.caption_status === 'Approved',

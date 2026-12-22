@@ -77,7 +77,7 @@ async function runEngine(browserType, origin) {
     Object.assign(t.state, { writeDelay: 3000, gatewayDelay: 3000 });
     await askChangeOnVideo(t);
     await sleep(700);
-    Object.assign(t.state, { writeFail: 50 });
+    Object.assign(t.state, { writeRefuse: 50 });
     await t.page.goto(url(origin), { waitUntil: 'domcontentloaded' });
     await waitNew(t);
     // The re-send runs, is refused, and ends: the error is on the part and nothing is still saving.

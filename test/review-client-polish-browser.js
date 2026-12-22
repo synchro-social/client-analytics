@@ -284,9 +284,15 @@ async function shots(browser, origin) {
       await inS(t.page, '#sendBtn').click(); await sleep(300);
       t.state.writeHang = false;
       await t.page.reload({ waitUntil: 'domcontentloaded' });
-      await waitNew(t); await sleep(1500);
-      const st = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', part: (r.querySelector('[data-pc][aria-pressed="true"]') || { dataset: {} }).dataset.pc || '' }));
-      expect(/Second, waiting its turn\./.test(st.val) && st.part === 'graphic', 'after a reload the waiting change is back in its box, on its part, unsent (' + JSON.stringify(st) + ')');
+      await waitNew(t);
+      // A pressed Request change is a sent one: the page hands both to its send-again queue as it goes, so the client
+      // finds an empty box instead of words they already sent.
+      const landed = () => { const list = notes(t.state.cards.find(c => c.id === 'rs1'), 'graphic_tweaks'); return ['First, still on its way.', 'Second, waiting its turn.'].map(w => list.filter(n => n.body === w && n.is_tweak).length); };
+      for (let i = 0; i < 150 && landed().some(n => !n); i++) await sleep(100);
+      await sleep(600);
+      expect(landed().join() === '1,1', 'after a reload both changes reach the team, each once (' + landed().join() + ')');
+      const st = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', shown: (r.getElementById('rsApp').textContent.match(/Second, waiting its turn\./g) || []).length }));
+      expect(!st.val && st.shown === 1, 'the box is empty and the conversation shows the change once (' + JSON.stringify(st) + ')');
       await t.ctx.close();
     }
 

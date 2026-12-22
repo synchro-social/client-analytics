@@ -22,7 +22,7 @@ import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
   _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose
 } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
+import { _calFlushCardSave, _calOpenStatusMenu, _calPageGoingAway, _calStatusSlug } from './170-calendar-links-status.js';
 import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
@@ -740,6 +740,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     function _calSuspendOnPagehide() {
         // Writers retain their existing pagehide guarantee and are flushed
         // before read/realtime ownership is revoked.
+        _calPageGoingAway(true);
         _calFlushAllPending();
         if (_isClientLink) return;
         const surface = document.getElementById('calView');
@@ -748,6 +749,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _calClearSuspendedLoadOwnership();
     }
     function _calResumeOnPageshow(event) {
+        _calPageGoingAway(false);
         if (_isClientLink) return;
         if (!event || event.persisted !== true) {
             _calRefreshOnReturn();
@@ -763,7 +765,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         loadCalendarPosts({ background: true, forceMeta: true, skipCache: true });
     }
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') _calFlushAllPending();
+        const hidden = document.visibilityState === 'hidden';
+        _calPageGoingAway(hidden);
+        if (hidden) _calFlushAllPending();
     });
     window.addEventListener('pagehide', _calFlushScroll);
     // A one-use drawing for an immediate reload of this same Sheet (030).

@@ -214,7 +214,14 @@ async function open(browser, origin, opt) {
       if (state.writeRefuse > 0) { state.writeRefuse--; return json({ ok: false, error: 'fixture_refused', message: 'The fixture refused this save.' }, 400); }
       const post = body.post || {};
       state.upserts.push(post);
-      const row = state.cards.find(c => c.id === post.id);
+      let row = state.cards.find(c => c.id === post.id);
+      // opt.creates: a post the calendar does not have is stored, and one sent with a base older than the stored row is
+      // refused when a field differs, both as calendar-upsert does.
+      if (opt.creates && row && body.comments_base_at && String(row.updated_at) > String(body.comments_base_at)
+          && ['name', 'caption', 'cta', 'scheduled_date', 'status', 'video_status', 'graphic_status', 'caption_status'].some(k => k in post && String(post[k] || '') !== String(row[k] || ''))) {
+        return json({ ok: false, conflict: true, id: post.id, error: 'Not saved: someone else updated this card (caption) after your screen last loaded it.' });
+      }
+      if (opt.creates && !row) state.cards.push(row = { client: SLUG });
       if (row) {
         const patch = { ...post };
         if (opt.mergeComments) for (const key of ['video_tweaks', 'graphic_tweaks', 'caption_tweaks', 'title_tweaks']) {
@@ -240,6 +247,7 @@ async function open(browser, origin, opt) {
       if (state.writeOffline) return route.abort('internetdisconnected');
       if (opt.nativeReceipts && state.writeDelay) await sleep(state.writeDelay);
       if (opt.nativeReceipts && state.writeFail > 0) { state.writeFail--; return json({ ok: false, error: 'fixture_unavailable', message: 'The fixture refused this save.' }, 503); }
+      if (opt.nativeReceipts && state.writeRefuse > 0) { state.writeRefuse--; return json({ ok: false, error: 'fixture_refused', message: 'The fixture refused this save.' }, 400); }
       let b = {}; try { b = JSON.parse(r.postData() || '{}'); } catch (e) {}
       if (state.gatewayDelay) await sleep(state.gatewayDelay);   // a slow status write (state.gatewayDelay ms, set at run time)
       state.gateway.push(r.postData() || '');
@@ -324,7 +332,8 @@ async function open(browser, origin, opt) {
       if (opt.postsDelay || state.postsDelay) await sleep(state.postsDelay || opt.postsDelay);
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
       const one = String(sp.get('id') || '').replace(/^eq\./, '');
-      return json(state.cards.filter(c => (!slug || c.client === slug) && (!one || c.id === one)));
+      const live = /status\.neq\.Archived/.test(String(sp.get('or') || ''));   // the calendar's own read leaves archived posts out
+      return json(state.cards.filter(c => (!slug || c.client === slug) && (!one || c.id === one) && !(live && c.status === 'Archived')));
     }
     if (opt.phone && p === '/rest/v1/deliverables') {
       const id = String(sp.get('id') || '').replace(/^eq\./, '');

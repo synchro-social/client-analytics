@@ -1247,14 +1247,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         let deferredLegacySourceOnly = false;
         let deferredLegacyOutboxIds = [];
         // The queue stores this request's action id before the first send
-        // (185), so a replay after a crash or reload reuses it.
-        if (_isClientLink) _calCrqBegin('request', pid, comp, keepStatus ? { body: rawDraft, keepStatus: true } : { body: rawDraft });
+        // (185), so a replay after a crash or reload reuses it, with the
+        // number and the time it had when the client asked.
+        const asked = _isClientLink ? _calCrqBegin('request', pid, comp, keepStatus ? { body: rawDraft, keepStatus: true } : { body: rawDraft }) : null;
+        const askedAt = new Date(asked ? asked.at : Date.now()).toISOString();
         // The note shows in the part's thread from the click, "Sending…". Its
         // id is learned under the target lock below (where the action identity
         // is minted or adopted), so the saved note then takes its place.
         _calReviewState.sendingNotes[key] = {
             id: String(_calReviewState.draftActionIds[key] || ''), body, role: _calCommentRole(),
-            author: _calCurrentAuthor(), created_at: new Date().toISOString(), is_tweak: true
+            author: _calCurrentAuthor(), created_at: askedAt, is_tweak: true
         };
         if (!keepStatus) svUsageDecision(initialPost[comp + '_status'], 'Tweaks Needed', comp, 'calendar', calState.view);
         _calReviewState.saving[key] = true;
@@ -1336,7 +1338,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
 
                 const _now = retryGate && inspection.item && inspection.item.queuedAt
                     ? new Date(Number(inspection.item.queuedAt)).toISOString()
-                    : new Date().toISOString();
+                    : askedAt;
                 const newComment = existing || {
                     id: commentId,
                     parent_id: null,
@@ -1344,7 +1346,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     role,
                     is_tweak: true,
                     audience,
-                    round: _calNextTweakRound(post, comp),
+                    round: asked ? asked.round : _calNextTweakRound(post, comp),
                     body,
                     created_at: _now,
                     updated_at: _now,
