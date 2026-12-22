@@ -567,7 +567,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // localStorage acknowledgement bits are recovery hints, never proof.
             // An attempted intent must be reconciled against the authenticated
             // atomic outbox receipt before any source edit is applied.
-            const receipt = await _writeUiReadRepairReceipt(group, intent, post);
+            const receipt = await _writeUiReadRepairReceipt(group, intent, post).catch(e => {
+                // This person may not ask (a role or team that changed since). Asking again gets the same answer, so
+                // the part's own status decides below, as for a press that has no receipt.
+                if (intent.operation === 'status' && e && e.code === 'operation_forbidden') return null;
+                throw e;
+            });
             if (receipt && receipt.outcome === 'committed_exact') {
                 await _writeUiAdoptRepairReceipt(group, intent, post, receipt);
                 continue;
