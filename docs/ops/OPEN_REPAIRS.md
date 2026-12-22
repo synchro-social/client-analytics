@@ -38436,3 +38436,12 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
 - `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
 - Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
+
+## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
+
+- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
+- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
+- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
+- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
+- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
+- No function, table or live setting changed. Undo: revert the merge.
