@@ -291,7 +291,7 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     const dd = deps();
     dd.frameio = async () => ({ ...FRAME, comments_truncated: true });
     const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
-    assert.ok(/more than 2 Frame\.io notes; only the first 2 are listed/.test(b.videos[0].frameio_problem), b.videos[0].frameio_problem);
+    assert.ok(/more than 3 Frame\.io notes; only the first 3 are listed/.test(b.videos[0].frameio_problem), b.videos[0].frameio_problem);
   }
 
   // studio_action: one tool, "review_notes" is its first action and answers what videoCards answers.
