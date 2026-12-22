@@ -59,6 +59,15 @@ function watch(page) {
       expect(tr.length && tr[0].at < ok - 500, 'head: and so are the trial cards');
       expect(c.length && c[0].at >= ok - 20 && c[0].at - ok < 400, 'head: the cards are asked as soon as the link has passed, not before (' + (c[0] && c[0].at - ok) + ' ms after)');
       expect(c.length === 1 && tr.length === 1 && f.length === 1, 'head: each is asked once (' + [c.length, tr.length, f.length].join() + ')');
+      // A refresh knows from the last visit that trials are on, so it does not wait for the switches to say so.
+      t.net.clear(); await t.page.reload({ waitUntil: 'domcontentloaded' }); await F.waitNew(t); await sleep(500);
+      const again = t.net.trials(), sw = t.net.flags();
+      expect(again.length === 1 && sw.length && again[0].at - sw[0].at < 60, 'head: on a refresh the trial cards are asked with the switches (' + (again[0] && sw[0] && again[0].at - sw[0].at) + ' ms after)');
+    }, { flagValues: { trial_reels_pages: { all: true } } });
+
+    await part('trialsoff', async t => {
+      await t.go(); await sleep(1200);
+      expect(t.net.flags().length && !t.net.trials().length, 'trialsoff: where Trial reels is off the function is never asked (' + t.net.trials().length + ')');
     });
 
     await part('refused', async t => {

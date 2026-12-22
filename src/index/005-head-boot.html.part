@@ -121,7 +121,7 @@
                         window.__svEarlyClientVerify = { body: cvBody, href: location.href, at: Date.now(), response: cvResp };
                         // What the page asks for next, asked now (owner, 21 Dec 2026: a client's page opens as fast as it can).
                         // The switches are public settings. The trial cards are asked with the link's own key, which that
-                        // function checks itself. The cards are asked the moment this check has passed, not a step later when the
+                        // function checks itself, and only where Trial reels is on. The cards are asked the moment this check has passed, not a step later when the
                         // page has started. 150 and 189 take these answers once, inside 15 s.
                         var cvCal = cvView === 'calendar';
                         if (cvView === 'analytics') { try { cvCal = localStorage.getItem('sv-analytics-shown') !== '1'; } catch (e) { cvCal = true; } }
@@ -135,9 +135,22 @@
                             };
                             var cvCardsStop = cvLimit();
                             var cvRest = { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' };
-                            var cvTrials = fetch(svBase + '/functions/v1/trial-reels', { method: 'POST', cache: 'no-store', signal: cvLimit().signal,
-                                headers: Object.assign({ 'Content-Type': 'application/json', 'X-Syncview-Client-Token': cvToken }, cvRest),
-                                body: JSON.stringify({ action: 'list', client: cvSlug, post_id: '' }) });
+                            // Only where Trial reels is on: by the switches this browser last read (188), else by the ones just asked.
+                            var cvTrialsOn = function (rows) {
+                                return (Array.isArray(rows) ? rows : []).some(function (x) {
+                                    var v = x && x.key === 'trial_reels_pages' && x.value;
+                                    return !!v && (v.all === true || (Array.isArray(v.clients) && v.clients.some(function (c) { return cvSlugOf(c) === cvSlug; })));
+                                });
+                            };
+                            var cvLast = null;
+                            try { cvLast = JSON.parse(localStorage.getItem('sv-rs-last-rows') || 'null'); } catch (e) {}
+                            var cvTrials = (cvLast && cvTrialsOn(cvLast.rows) ? Promise.resolve(cvLast.rows)
+                                : window.__svEarlyFlagReads.rs.response.then(function (r) { return r.ok ? r.clone().json() : null; })).then(function (rows) {
+                                if (!cvTrialsOn(rows)) throw new Error('trials');
+                                return fetch(svBase + '/functions/v1/trial-reels', { method: 'POST', cache: 'no-store', signal: cvLimit().signal,
+                                    headers: Object.assign({ 'Content-Type': 'application/json', 'X-Syncview-Client-Token': cvToken }, cvRest),
+                                    body: JSON.stringify({ action: 'list', client: cvSlug, post_id: '' }) });
+                            });
                             cvTrials.catch(function () {});
                             window.__svEarlyLinkTrials = { slug: cvSlug, at: Date.now(), response: cvTrials };
                             var cvPassed = cvResp.then(function (r) { return r.ok ? r.clone().json() : null; }).then(function (j) {
