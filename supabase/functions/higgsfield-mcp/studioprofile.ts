@@ -11,6 +11,7 @@ import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
 import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
+import { asLines } from "./lookauto.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -87,7 +88,7 @@ export async function liveLook(db: SupabaseClient, client: string): Promise<{ sl
   const prof = await readLiveProfile(where.folder);
   if (prof.error) return { error: `Could not read the saved look (${prof.error}).` };
   let settings: Record<string, unknown> | null = null;
-  if (prof.text !== undefined) { try { settings = JSON.parse(prof.text).settings || {}; } catch (_e) { return { error: "The saved look is not valid JSON." }; } }
+  if (prof.text !== undefined) { try { settings = asLines(JSON.parse(prof.text).settings); } catch (_e) { return { error: "The saved look is not valid JSON." }; } }
   return { slug: p.client_slug, name: p.client_name, settings };
 }
 

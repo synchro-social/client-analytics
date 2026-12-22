@@ -3,6 +3,7 @@ const assert = require('assert');
 const path = require('path');
 (async () => {
   const L = await import(path.join(__dirname, '../supabase/functions/higgsfield-mcp/lookauto.mjs'));
+  assert.deepStrictEqual(L.asLines({ captions: { draw: { size: 50 } }, 'captions draw font': 'x' }), { 'captions draw size': 50, 'captions draw font': 'x' });
   let state = null; let settings = { size: 50 }; const approved = new Set();
   const deps = {
     by: 'Fixture', profile: async () => ({ slug: 'fixture', name: 'Fixture', settings }),

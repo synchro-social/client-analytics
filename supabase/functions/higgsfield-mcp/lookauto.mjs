@@ -18,6 +18,20 @@ const same = (a, b) => (a === undefined ? b === undefined || b === null : a === 
 const empty = () => ({ entries: {}, applied: [], refused: {} });
 const fill = (s) => ({ ...empty(), ...(isObj(s) ? s : {}) });
 
+// The saved look's settings as one line per setting, also when a part was saved nested (as the studio reads it).
+export function asLines(settings) {
+  const nested = {}, lines = {};
+  const walk = (v, path) => {
+    if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, [...path, k]);
+    else if (path.length) nested[path.join(" ")] = v;
+  };
+  for (const [k, v] of Object.entries(isObj(settings) ? settings : {})) {
+    if (/[ .]/.test(k.trim())) lines[k] = v;
+    else walk({ [k]: v }, []);
+  }
+  return { ...nested, ...lines };
+}
+
 export function parseLooks(raw) {
   let v = raw;
   if (typeof v === "string") { try { v = JSON.parse(v); } catch (_e) { return []; } }
