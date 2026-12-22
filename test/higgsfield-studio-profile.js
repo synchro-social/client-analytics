@@ -152,7 +152,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.deepStrictEqual(p.pickPendingProfile([filed('2026-10-28T19:30:00.000Z', older), filed('2026-10-28T19:48:07.000Z', first)], '2026-10-28T19:00:00.000Z'), first, 'the newest pending save wins');
   assert.strictEqual(p.pickPendingProfile([{ text: 'not a profile' }, { text: 'VIDEO PROFILE\n- received: 2026-10-28T19:48:07.000Z\n```json\nnope\n```' }], ''), null, 'unreadable changes are ignored');
   assert.deepStrictEqual(p.mergeProfile(p.pickPendingProfile([filed('2026-10-28T19:48:07.000Z', first)], ''), { notes: 'b' }).fonts, { main: 'Roc Grotesk Bold' }, 'the second save keeps the first save fonts');
-  assert.ok(/if \(!c\.ok\) return null;/.test(ci) && /exactly this client/.test(ci), 'an unreadable history or a look-alike folder never selects a pending save');
+  assert.ok(/if \(!c\.ok\) return null;/.test(ci) && /await changeFileNames\(folder, ref\)/.test(ci) && /exactly this client[\s\S]{0,140}\?\.\[1\] === folder/.test(fs.readFileSync(path.join(__dirname, '../supabase/functions/higgsfield-mcp/clientinfo.ts'), 'utf8')), 'an unreadable history or a look-alike folder never selects a pending save');
   assert.ok(/const pending = await readPendingProfile\(where\.folder\);\s*if \(pending\) current = pending;/.test(ci), 'the save looks for pending saves');
   assert.ok(/async function readLiveProfile[\s\S]*?readPendingProfile\(folder\)[\s\S]*?profileJson\(pending\)/.test(ci), 'readers apply a pending save');
   assert.strictEqual((ci.match(/await readLiveProfile\(where\.folder\)/g) || []).length, 2, 'studio_profile and the saved look in client_brain both read through it');

@@ -49,7 +49,7 @@ import {
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
-  _calNativeBatchMatches, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
+  _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
   _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
@@ -99,9 +99,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         );
         const cards = new Map();
         const ordinals = new Map();
+        const titles = new Map(wanted.map(id => [id, []]));
         (Array.isArray(rows) ? rows : []).forEach(row => {
             const batchId = String(row && row.batch_id || '').trim();
             if (!batchId) return;
+            titles.get(batchId)?.push(String(row && row.title || '').trim());
             /* ORDINAL FIRST, BEFORE THE PARENT EXCLUSION -- the two measure
                different things and must not share a filter (Codex P2 on
                PR 1353). The count excludes a batch's own imported parent row
@@ -133,7 +135,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
            allocates 1 -- so the receipt must say `Video 1`, not an ellipsis
            (Codex P2 on PR 1353). */
         wanted.forEach(id => ordinals.set(id, ordinals.get(id) || 0));
-        return { counts, ordinals };
+        return { counts, ordinals, titles };
     }
     /* Which view is currently open for a given surface. The dialog re-checks
        this at every await, because the user can switch client or tab while a
@@ -690,7 +692,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (code === 'native_intake_recovery_pending') return 'An earlier post in this browser is still finishing its calendar card. Use the box at the top of this window to finish it or discard it.';
         if (code === 'native_intake_saved_committed') return 'The saved post already went through on the server, so your changes were not sent: they would have made a second batch. Use Send it as it was in the box above to finish it, then create your changes as a new post.';
         if (code === 'native_intake_saved_unverified') return 'Your changes were not sent: the server could not confirm whether the saved post already went through. Try again in a moment, or use the box above to send it as it was or discard it.';
-        if (code === 'batch_version_conflict' || code === 'write_conflict') return 'That batch changed while this window was open. Close this message and try again.';
+        if (code === 'batch_version_conflict' || code === 'write_conflict') return 'That batch changed while this window was open. Nothing was created. Close Create Post, open it again and try again.';
         if (/^invalid_intake_append_|^batch_not_(active|found)$/.test(code)) return 'That batch cannot take this post right now. Start a new batch instead.';
         if (code === 'legacy_parity_disabled' || code === 'team_is_linear_authoritative') return 'Native Create Post is still locked for this team. No post was created.';
         /* A PERMANENT refusal must never be dressed as a retryable one.
@@ -957,6 +959,56 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
     }
 
+    const CAL_NATIVE_RECHECK_TIMEOUT_MS = 10000;
+    /* THE BATCH MOVED AFTER THIS WINDOW READ IT (OPEN_REPAIRS 844). Every post
+       and every added thumbnail moves the clock of its batch, so a Create Post
+       window left open in a second tab was refused although nothing it cared
+       about had changed, and pressing Create again there could never work.
+
+       After such a refusal this reads the batch again, brings the open window
+       up to date, and says whether the same request may go once more by itself.
+       It may only when nothing but the clock moved AND no post was added that
+       could be the one being asked for: a name already in the batch, or any new
+       post when this request leaves a post unnamed, stops and tells the person.
+       Their second press is then a decision and not an accident. The gateway
+       still checks the new clock, so its own guard is exactly as strict.
+
+       The batch is read BEFORE its posts: a post landing between the two reads
+       is seen here and also refused by the gateway. null means the check could
+       not be made. */
+    async function _calNativeAppendRecheck(state, surface, latest, mode, names) {
+        const id = String(latest.id || '');
+        let fresh, posts;
+        try {
+            [fresh, posts] = await Promise.race([
+                (async () => {
+                    const batch = (await _calLatestNativeBatches(state.clientSlug, surface))
+                        .find(row => String(row && row.id || '') === id);
+                    return [batch, batch ? await _calFetchNativeBatchPostCounts([batch]) : null];
+                })(),
+                new Promise((resolve, reject) => setTimeout(reject, CAL_NATIVE_RECHECK_TIMEOUT_MS, new Error('batch recheck timed out'))),
+            ]);
+        } catch (error) { return null; }
+        if (_calNativePostState !== state || _nativePostViewSlug(surface) !== state.clientSlug) return null;
+        if (!fresh) return { retry: false, message: 'That batch is no longer open for new posts. Nothing was created. Choose another batch or start a new one.' };
+        const shape = batch => JSON.stringify([batch.client_slug, batch.team, batch.name, batch.status, batch.purpose, batch.linear_parent_ids]);
+        const sameShape = shape(fresh) === shape(latest);
+        const seenOrdinal = _calNativeBatchMaxOrdinal(state, id);
+        const newestOrdinal = posts.ordinals.get(id) || 0;
+        Object.assign(latest, fresh);
+        state.batchPostCounts = new Map(state.batchPostCounts || []).set(id, posts.counts.get(id) || 0);
+        state.batchMaxOrdinals = new Map(state.batchMaxOrdinals || []).set(id, newestOrdinal);
+        if (!_calNativeBatchCompatible(fresh, mode)) return { retry: false, message: 'That batch changed and can no longer take this post. Nothing was created. Choose another batch or start a new one.' };
+        if (!sameShape) return { retry: false, message: 'That batch was changed while this window was open. Nothing was created. Check the batch, then press Create post again.' };
+        const written = (posts.titles.get(id) || []).map(title => title.toLowerCase());
+        const taken = names.filter(Boolean).find(name =>
+            written.some(title => title.endsWith((CAL_NATIVE_TITLE_SEPARATOR + name).toLowerCase())));
+        if (taken) return { retry: false, message: 'A post named “' + taken + '” is already in this batch. Nothing was created. Press Create post again only if you want a second one.' };
+        const added = seenOrdinal == null || newestOrdinal > seenOrdinal;
+        if (added && names.some(name => !name)) return { retry: false, message: 'Another post was added to this batch while this window was open. Nothing was created. Press Create post again to add yours too.' };
+        return { retry: true, message: '' };
+    }
+
     async function _calCreateNativePost(state, selected, button, errorBox) {
         const surface = state.surface === 'sxr' ? 'sxr' : 'calendar';
         const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
@@ -1093,7 +1145,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // than silently resume the other shape. The COUNT is part of it for the
         // same reason -- resuming a saved 3-post job under a 12-post request
         // would silently create the wrong amount of work.
-        const signature = JSON.stringify({
+        const signatureNow = () => JSON.stringify({
             surface, choice, mode, post_count: postCount, client_slug: state.clientSlug,
             video_assignee_id: videoAssigneeId,
             ...(videoUnassigned ? { video_unassigned: true } : {}),
@@ -1104,10 +1156,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id
         });
-        let pending;
-        try {
-            await _linearIntakePrepareReplace(surface);
-            pending = await _linearIntakeWithLock(() => _linearIntakePending(signature, (requestId, sourceEditedAt) => {
+        const prepare = seed => _linearIntakeWithLock(() => _linearIntakePending(signatureNow(), (requestId, sourceEditedAt) => {
                 const payload = {
                     operation: 'intake_create', surface, client_slug: state.clientSlug,
                     request_id: requestId, source_edited_at: sourceEditedAt,
@@ -1124,7 +1173,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
-            }));
+            }, seed));
+        let pending;
+        try {
+            await _linearIntakePrepareReplace(surface);
+            pending = await prepare();
         } catch (error) {
             _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post', error);
             if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); }
@@ -1133,9 +1186,26 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         state.requestId = pending.payload.request_id;
         state.cardsReady = false;
+        let conflictMessage = '';
         try {
-            const result = await _resumeNativeIntakeJob(
-                surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
+            const reason = surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post';
+            let result;
+            try { result = await _resumeNativeIntakeJob(reason, pending); }
+            catch (error) {
+                if (choice !== 'latest' || Number(error && error.status) !== 409 || String(error && error.code || '') !== 'write_conflict') throw error;
+                const seed = { request_id: pending.payload.request_id, source_edited_at: pending.payload.source_edited_at };
+                // Refused for good at this clock: no background resume may
+                // send it again while the batch is being read.
+                await _linearIntakeWithLock(() => _linearIntakeRemoveIfCurrent(seed.request_id));
+                const again = await _calNativeAppendRecheck(state, surface, latest, mode, postNames);
+                if (again) state.refreshAfterCreate = true;
+                if (!again || !again.retry) { conflictMessage = again && again.message || ''; throw error; }
+                /* ONCE, and under the SAME request id and time: the gateway
+                   derives the ids of the new rows from that id, so even an
+                   answer this browser misread cannot become a second post. */
+                pending = await prepare(seed);
+                result = await _resumeNativeIntakeJob(reason, pending);
+            }
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
             _calNativeDraftClear(state);   // created: the names are no longer unsaved
             /* A new batch's description went with the posts. An existing batch's
@@ -1223,7 +1293,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (Number(error && error.status) >= 400 && Number(error && error.status) < 500 && !(saved && saved.result)) {
                 _linearIntakeRemoveIfCurrent(pending && pending.payload && pending.payload.request_id);
             }
-            if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); }
+            if (errorBox) { errorBox.hidden = false; errorBox.textContent = conflictMessage || _calNativePostErrorText(error); }
         }
     }
 

@@ -1,6 +1,6 @@
 'use strict';
 // client_brain's reply shape (brainview.mjs): the whole brain in full by
-// default when it fits, else the brief plus each fact's first paragraph; one
+// default when it fits, else only the longest facts cut to their first paragraph; one
 // fact in full on request; named left-outs instead of a bare "[cut here]";
 // side files (call-notes, editor-spec, history) only by topic.
 // Fictional client and text only; nothing touches the network.
@@ -44,18 +44,26 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(!out.includes('Not yet'), 'not-written facts are not sent');
   assert.ok(!out.includes('[cut here]') && !out.includes('Left out for length'), 'nothing left out when it fits');
 
-  // 1b. Default, over the budget: the brief in full plus each fact's first paragraph, "more" on longer facts.
+  // 1b. Default, over the budget: the longest facts are cut to their first paragraph, one by one, until the rest fits in full.
   const filler = [];
   for (let i = 0; i < 30; i++) filler.push({ file: 'audience', heading: `Filler ${i}`, id: `client.fixture.audience.filler-${i}`, body: `Filler ${i} opener.\n\n` + 'detail '.repeat(400).trim(), sure: '' });
   const over = brainView({ name: 'Fixture Client', brief, facts: [...facts, ...filler] });
-  assert.ok(over.length <= BRAIN_MAX_CHARS, `the first-paragraph shape stays within the budget (${over.length})`);
+  assert.ok(over.length <= BRAIN_MAX_CHARS, `the shortened shape stays within the budget (${over.length})`);
   assert.ok(over.startsWith('Fixture Client, from the Synchro Brain. The whole brain is too long for one answer'), 'says why it is shortened');
   assert.ok(over.includes('## Look\n- Calm, natural light.'), 'the brief is still in full');
-  assert.ok(over.includes('### Caption style (voice; fact id: client.fixture.voice.caption-style; more)\nShort lines, no emojis.'), 'Caption style shows its first paragraph and is marked more');
-  assert.ok(!over.includes('longer captions were tried'), 'the rest of a fact stays out');
+  for (const f of facts) assert.ok(over.includes(`fact id: ${f.id})\n${f.body}`), `${f.id} is short, so it stays in full`);
   assert.ok(over.includes('### Tone (voice; fact id: client.fixture.voice.tone)\nWarm and plain.'), 'a one-paragraph fact is whole, no "more"');
-  assert.ok(over.includes('Two words at a time:\n\n- white\n- bold') && !over.includes('yellow subtitles'), 'a paragraph ending in ":" brings its list along');
-  assert.ok(over.includes('fact id: client.fixture.audience.filler-29; more)\nFiller 29 opener.') && !over.includes('detail detail'), 'every filler shows only its opener');
+  assert.strictEqual(firstParagraph(facts.find((f) => /subtitle/.test(f.id)).body).text, 'Two words at a time:\n\n- white\n- bold', 'a paragraph ending in ":" brings its list along');
+  const cut = filler.filter((f) => over.includes(`fact id: ${f.id}; more)`)).length;
+  assert.ok(cut > 0 && cut < filler.length, `only as many as needed are shortened (${cut} of ${filler.length})`);
+  assert.ok(over.length > BRAIN_MAX_CHARS - 3000, 'the room is used: one more fact in full would not have fitted');
+  assert.ok(!over.includes('Left out for length'), 'nothing is left out');
+  // One character too long shortens one fact, the longest, and nothing else.
+  const edge = (n) => brainView({ name: 'F', brief, facts: [...facts, { file: 'editing', heading: 'Long', id: 'client.fixture.editing.long', body: 'Opener.\n\n' + 'y'.repeat(20000), sure: '' }, { file: 'editing', heading: 'Edge', id: 'client.fixture.editing.edge', body: 'Edge opener.\n\n' + 'x'.repeat(n), sure: '' }] });
+  let n = 30000;
+  while (!/too long for one answer/.test(edge(n))) n += 1;
+  assert.strictEqual((edge(n).match(/; more\)/g) || []).length, 1, 'one fact shortened at the edge');
+  assert.ok(edge(n).includes('client.fixture.editing.edge; more)') && edge(n).includes('y'.repeat(20000)), 'the longest one, the others stay whole');
   assert.ok(/call client_brain again with topic/.test(over), 'the shortened shape says how to ask for more');
 
   // 2. One fact in full, by id, id ending, heading or file name.
@@ -85,7 +93,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
   // 3. Too long: whole facts are left out, each named by file and id, with how to ask; never "[cut here]".
   const big = [];
-  for (let i = 0; i < 80; i++) big.push({ file: i < 40 ? 'editing' : 'audience', heading: `Topic ${i}`, id: `client.fixture.x.t${i}`, body: 'word '.repeat(300).trim() + '\n\nmore', sure: '' });
+  for (let i = 0; i < 80; i++) big.push({ file: i < 40 ? 'editing' : 'audience', heading: `Topic ${i}`, id: `client.fixture.x.t${i}`, body: 'word '.repeat(300).trim() + '\n\nmore of the same', sure: '' });
   const long = brainView({ name: 'F', brief, facts: big });
   assert.ok(long.length <= BRAIN_MAX_CHARS, `stays within the budget (${long.length})`);
   assert.ok(!long.includes('[cut here]'), 'no bare cut marker');
@@ -123,12 +131,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(brainView({ name: 'F', brief, focus, facts, topic: 'client.fixture.focus.current' }).includes('Detail: three videos'), 'a focus fact by id');
   assert.ok(/no written brief or facts/.test(brainView({ name: 'F', brief: '', facts: [] })) && !/no written brief or facts/.test(brainView({ name: 'F', brief: '', focus, facts: [] })), 'focus alone counts as a written brain');
 
-  // 4. history.md is read only on the topic "history" (side files); the overview read list is fixed.
+  // 4. history.md is read only on the topic "history", or with the other side files when a topic is nowhere else; the overview read list is fixed.
   const info = read('supabase/functions/higgsfield-mcp/clientinfo.ts');
   const code = (s) => s.replace(/\/\/.*$/gm, '');
   const brainPart = code(info.slice(info.indexOf('export async function clientBrain'), info.indexOf('export async function brainChange')));
   assert.ok(/Promise\.all\(\[read\("brief"\), read\("audience"\), read\("focus"\), read\("dreams"\), \.\.\.BRAIN_FILES\.map\(read\)\]\)/.test(brainPart), 'client_brain reads brief, audience, focus, dreams and the fixed list only');
-  assert.ok(/brainView\(\{ name: p\.client_name, brief, focus: focusFacts, facts, topic, dreams \}\)/.test(brainPart), 'focus facts are passed to brainView on their own');
+  assert.ok(/parts = \{ name: p\.client_name, brief, focus: focusFacts, facts, topic, dreams, pending: await pendingRead \}/.test(brainPart), 'focus facts are passed to brainView on their own');
   assert.ok(!/BRAIN_FILES = \[[^\]]*history/i.test(code(info)) && (code(info).match(/history/gi) || []).length === 1, 'clientinfo.ts names history only in the side-topic guard');
   assert.ok(!/history/i.test(code(read('supabase/functions/higgsfield-mcp/brainview.mjs')).replace(/"history"[^\n]*\n/g, '').replace(/call\[- \]notes\|editor\[- \]spec\|history/, '')), 'brainview.mjs names history only as a side file');
   assert.ok(!/contents\/clients\/\$\{where\.folder\}\/\$\{file\}/.test(brainPart.replace(/read = async \(file: string\) => \{[\s\S]*?\};/, '')), 'no other file read in client_brain');
@@ -142,11 +150,57 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/dreamt nothing/.test(brainView({ name: 'Fixture Client', brief, facts, topic: 'dreams' })), 'no dreams file says so');
   assert.ok(!/Dreamt by the brain/.test(brainView({ name: 'Fixture Client', brief, facts })), 'no dreams, no dreams heading');
 
+  // 5. A topic no heading holds: the paragraphs of the facts that do, each with its fact id.
+  const deep = [...facts, { file: 'identity', heading: 'Travel', id: 'client.fixture.identity.travel', body: 'Lives by the sea.\n\nTaught in Kyoto, Japan for a year.\n\nBack home since May.', sure: '' }];
+  const jp = brainView({ name: 'F', brief, facts: deep, topic: 'japan' });
+  assert.ok(/no heading matches/.test(jp) && jp.includes('### Travel (identity; fact id: client.fixture.identity.travel)\nTaught in Kyoto, Japan for a year.'), 'the paragraph and its fact id');
+  assert.ok(!jp.includes('Lives by the sea') && !jp.includes('Back home') && !view.foundNothing(jp, 'F', 'japan'), 'only that paragraph, and it counts as found');
+  assert.ok(brainView({ name: 'F', brief, facts: deep, topic: 'japan year' }).includes('Taught in Kyoto'), 'words apart in one paragraph match too');
+  assert.ok(view.foundNothing(brainView({ name: 'F', brief, facts: deep, topic: 'apan' }), 'F', 'apan'), 'never the middle of a word');
+  assert.ok(view.foundNothing(miss, 'F', 'zebra') && !view.foundNothing(out, 'Fixture Client', ''), 'a miss is known as one; the overview never is');
+  const old = brainView({ name: 'F', brief, facts, topic: 'japan', side: [{ file: 'call-notes', heading: 'Call', id: 'client.fixture.call-notes.c', body: 'She loved Japan.' }] });
+  assert.ok(/older notes and side files/.test(old) && old.includes('She loved Japan.'), 'then the side files, and it says so');
+  const crowd = Array.from({ length: 60 }, (_, i) => ({ file: 'voice', heading: `C${i}`, id: `client.fixture.voice.c${i}`, body: 'japan ' + 'word '.repeat(280), sure: '' }));
+  const crowded = brainView({ name: 'F', brief, facts: crowd, topic: 'japan' });
+  assert.ok(crowded.length < view.TEXT_HITS_MAX_CHARS + 500 && /\(\d+ more paragraphs hold these words/.test(crowded), 'bounded, and says how many are left');
+
+  const buried = brainView({ name: 'F', brief, facts: [{ file: 'voice', heading: 'Long line', id: 'client.fixture.voice.l', body: 'filler words '.repeat(300) + 'she taught in Japan once ' + 'and more '.repeat(300), sure: '' }], topic: 'japan' });
+  assert.ok(buried.includes('taught in Japan once') && buried.length < 2000, 'a long line is cut around the words asked for');
+  const apart = brainView({ name: 'F', brief, facts: [{ file: 'voice', heading: 'Long line', id: 'client.fixture.voice.l', body: 'filler words '.repeat(300) + 'Kyoto was a year in Japan ' + 'and more '.repeat(300), sure: '' }], topic: 'kyoto japan' });
+  assert.ok(apart.includes('Kyoto was a year in Japan'), 'also when the words stand apart');
+
+  // 6. Saves nobody filed yet.
+  const saved = (text, o = {}) => `# SyncView change for fixture\n\n- received: ${o.date || '2026-12-18'}T10:00:00.000Z\n- client slug: fixture\n- brain folder: ${o.folder || 'fixture'}\n- fact id: ${o.fact || '(none)'}\n- fact heading: x\n- sent by (as typed): Robin (team) via Claude connector\n- SyncView role: Claude connector\n\n## What they sent, word for word\n\n${text}\n`;
+  const { parsePendingSave } = view;
+  assert.deepStrictEqual(parsePendingSave(saved('Wants slower cuts.', { fact: 'client.fixture.editing.music' }), 'fixture'), { at: '2026-12-18T10:00:00.000Z', date: '2026-12-18', from: 'Robin (team)', factId: 'client.fixture.editing.music', text: 'Wants slower cuts.', withheld: false });
+  assert.strictEqual(parsePendingSave(saved('Wants slower cuts.', { folder: 'fixture-two' }), 'fixture'), null, "another client's save is never shown");
+  assert.strictEqual(parsePendingSave(saved('VIDEO PROFILE\nWrite this JSON'), 'fixture'), null, 'a video profile has its own reader');
+  const saves = [saved('Older save.', { date: '2026-12-16' }), saved('Wants slower cuts.', { fact: 'client.fixture.editing.music' }), saved('She pays $900 now.'), saved('password: hunter2')].map((x) => parsePendingSave(x, 'fixture'));
+  const w = brainView({ name: 'F', brief, facts, pending: { saves } });
+  assert.ok(w.includes('- The team added this on 2026-12-18, not filed yet (Robin (team); about client.fixture.editing.music): Wants slower cuts.'), 'shown with its date and who');
+  assert.ok(!w.includes('900') && !w.includes('hunter2') && (w.match(/not shown, because it mentions money or a password/g) || []).length === 2, 'money and passwords are never shown');
+  for (const t of ['the password is Abc123', 'pw: Abc123', 'passcode 4432', 'log in with joe@example.com and Abc123', 'contraseña: abc123', 'contrasen\u0303a abc123', 'la clave es abc', 'PIN 4432', 'her login: joe', 'credentials are in the doc', 'the token abc', 'the key is Abc123',
+    'their retainer went up', '4k a month', 'she owes us', 'paid 3000', 'pays late', 'the fee', 'our rate', 'budget is tight', '3000 per month', '4K a month', 'she makes 12K', 'around 4k', 'charges 4K', '$900']) {
+    const p = parsePendingSave(saved(t), 'fixture');
+    assert.ok(p.withheld && p.text === '' && !view.pendingBlock({ saves: [p] }).includes(t), `held back: ${t}`);
+  }
+  for (const t of ['Wants slower cuts.', 'Keyword CTA on hold until Friday.', 'Pinned comment stays; key words in burgundy.', 'She is passionate about Paris.', '20 videos, Mon/Wed/Fri at 10.', 'Both cameras 4K portrait.', 'Use the 4k raw clip, 3 a week.']) assert.strictEqual(parsePendingSave(saved(t), 'fixture').withheld, false, `shown: ${t}`);
+  assert.ok(w.indexOf('slower cuts') < w.indexOf('Older save') && w.indexOf('not filed yet') < w.indexOf('# Facts'), 'newest first, before the facts');
+  const sameDay = ['2026-12-18T08:00:00.000Z', '2026-12-18T21:00:00.000Z', '2026-12-18T12:00:00.000Z'].map((at) => ({ at, date: at.slice(0, 10), from: '', factId: '', text: at }));
+  assert.ok(/T21[\s\S]*T12[\s\S]*T08/.test(view.pendingBlock({ saves: sameDay })), 'same day saves go by their time, not their file name');
+  const aboutMusic = brainView({ name: 'F', brief, facts, topic: 'music', pending: { saves } });
+  assert.ok(aboutMusic.includes('slower cuts') && !aboutMusic.includes('Older save'), 'a topic brings the saves about its facts, no others');
+  assert.ok(brainView({ name: 'F', brief, facts, topic: 'slower', pending: { saves } }).includes('the team saved something about it'), 'a save alone can answer a topic');
+  assert.ok(brainView({ name: 'F', brief: '', facts: [], pending: { saves } }).includes('Older save.'), 'an empty brain still shows them');
+  assert.ok(/Could not check for new saves/.test(brainView({ name: 'F', brief, facts, pending: { failed: true } })), 'a failed read says so');
+  const lots = view.pendingBlock({ saves: Array.from({ length: 30 }, () => ({ date: '2026-12-18', from: 'R', factId: '', text: 'z '.repeat(900) })) });
+  assert.ok(lots.length < view.PENDING_MAX_CHARS + 100 && /And \d+ older saves not shown for length/.test(lots), 'bounded, and counts the rest');
+
   // The tool tells Claude how to ask for more, and passes the topic through.
   const idx = read('supabase/functions/higgsfield-mcp/index.ts');
   const def = idx.slice(idx.indexOf('name: "client_brain"'), idx.indexOf('name: "brain_change"'));
   assert.ok(/When you need more on a topic/.test(def) && /topic: \{ type: "string"/.test(def), 'description and schema offer topic');
-  assert.ok(/clientBrain\(db\(\), String\(args\.client \|\| ""\), String\(args\.topic \|\| ""\)(, askerFor\(member, args\.who\))?\)/.test(idx), 'topic is passed to clientBrain');
+  assert.ok(/clientBrain\(db\(\), String\(args\.client \|\| ""\), String\(args\.topic \|\| ""\)(, askerFor\(member, args\.who, args\.summary\))?\)/.test(idx), 'topic is passed to clientBrain');
 
   // Side files (call-notes, editor-spec, history): own answer by topic, outside the cut, named in the overview only when pointed at.
   const { sideTopic, sidePointers, sideFileNote, sideFileView, SIDE_FILES } = view;
@@ -170,6 +224,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(!sv.includes('Draft') && !sv.includes('<!--'), 'unwritten facts and markup stay out');
   const one = sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf, filter: 'pricing' });
   assert.ok(one.includes('Detail about pricing.') && !one.includes('Point two'), 'a heading word picks one fact');
+  assert.ok(sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf, filter: 'point two' }).includes('Point two, in full.'), 'words inside a fact are found too');
   assert.ok(/no fact in call-notes\.md matches "zzz"/.test(sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf, filter: 'zzz' })), 'a miss lists the headings');
   assert.ok(/no written facts yet/.test(sideFileView({ name: 'Fixture Client', file: 'history', facts: [], text: '' })), 'empty file says so');
   assert.ok(/raw prose/.test(sideFileView({ name: 'Fixture Client', file: 'history', facts: [], text: 'raw prose, no fact blocks' })), 'a file without fact blocks is sent as written');
@@ -190,5 +245,5 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const imports = [...read('supabase/functions/higgsfield-mcp/index.ts').matchAll(/^import\s*\{([^}]*)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean));
   assert.strictEqual(new Set(imports).size, imports.length, 'no duplicate import names in index.ts');
 
-  console.log('higgsfield-client-brain: whole brain when it fits, else first paragraphs, one fact in full, named left-outs, side files by topic, history.md only on topic history ✅');
+  console.log('higgsfield-client-brain: whole brain when it fits, else the longest facts shortened, one fact in full, topics found in the text, saves not filed yet, named left-outs, side files by topic, history.md only on topic history ✅');
 })().catch((e) => { console.error(e); process.exit(1); });
