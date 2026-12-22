@@ -364,9 +364,9 @@
         .cal-view[data-zoom="xs"] { --cal-card-w: 212px; --cal-thumb-h: 132px; --cal-month-w: 116px; --cal-week-h: 172px; }
         .cal-view[data-zoom="s"] { --cal-card-w: 268px; --cal-thumb-h: 178px; --cal-month-w: 116px;  --cal-week-h: 172px; }
         .cal-view[data-zoom="l"] { --cal-card-w: 420px; --cal-thumb-h: 340px; --cal-month-w: 184px; --cal-week-h: 320px; }
-        .cal-zoom { display: inline-flex; align-items: center; gap: 2px; background: var(--bg); border-radius: 99px; padding: 3px 6px; }
+        .cal-zoom { display: inline-flex; align-items: center; gap: 2px; background: var(--bg); border-radius: 7px; padding: 3px 6px; }
         .cal-zoom .cal-zoom-ico { width: 14px; height: 14px; color: var(--text-muted); margin: 0 3px; }
-        .cal-zoom button { width: 26px; height: 26px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
+        .cal-zoom button { width: 26px; height: 26px; border-radius: 6px; border: 0; background: transparent; cursor: pointer; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
         .cal-zoom button:hover:not(:disabled) { background: var(--white); color: var(--text-primary); }
         .cal-zoom button:disabled { opacity: 0.32; cursor: default; }
         .cal-zoom button svg { width: 13px; height: 13px; }
@@ -539,7 +539,7 @@
            and the page under it move 3px down when it appears (Mould, 2026-10-18). */
         .cal-view-toggle .cal-view-badge { margin-block: -2px; }
         .cal-month-filter { position: relative; display: inline-flex; align-items: center; }
-        .cal-month-filter .dropdown-trigger { padding: 8px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; color: var(--text-primary); background: var(--bg); box-shadow: none; }
+        .cal-month-filter .dropdown-trigger { padding: 8px 14px; border-radius: 7px; font-size: 0.78rem; font-weight: 700; color: var(--text-primary); background: var(--bg); box-shadow: none; }
         .cal-month-filter .dropdown-trigger:hover { box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_08); color: var(--text-primary); }
         .cal-month-filter .dropdown-trigger.is-filtered { background: var(--text-primary); color: var(--white); }
         .cal-month-filter .dropdown-trigger.is-filtered:hover { color: var(--white); }
@@ -619,7 +619,7 @@
            in the calendar toolbar that drops down the client's accounts, each
            opening in a new tab. Sourced from the Clients Info sheet. */
         .cal-client-links { position: relative; display: inline-flex; align-items: center; }
-        .cal-client-links .dropdown-trigger { padding: 8px 11px; border-radius: 20px; background: var(--bg); box-shadow: none; color: var(--text-primary); gap: 5px; }
+        .cal-client-links .dropdown-trigger { padding: 8px 11px; border-radius: 7px; background: var(--bg); box-shadow: none; color: var(--text-primary); gap: 5px; }
         .cal-client-links .dropdown-trigger:hover, .cal-client-links .dropdown-trigger.open { box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_08); color: var(--text-primary); }
         .cal-client-links .cal-client-links-ico { width: 15px; height: 15px; display: block; }
         .cal-client-links .dropdown-trigger .dd-arrow { opacity: 0.55; }

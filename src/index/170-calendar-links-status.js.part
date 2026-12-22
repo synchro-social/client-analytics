@@ -2337,7 +2337,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 // Already committed by an earlier attempt: card row only.
                 if (committedStatusKeys.has(component + '_status')) return null;
                 const companion = companionRepairsForWrite.find(row => row && row.operation === 'status' && row.component === component);
-                const reconciled = companion && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
+                const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                 if (reconciled) return { component, reconciled: true };
                 gatewayAttempted = true;
                 const approvedKey = 'client_' + component + '_approved_at';

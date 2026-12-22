@@ -90,7 +90,12 @@ check('early video viewer switch read uses the reader\'s own address',
   sameAddress(/fv: svEarlyRead\(([^\n]+)\)\n/, /const url = (CAL_SUPABASE_URL \+ '\/rest\/v1\/syncview_runtime_flags\?select=value&key=eq\.' \+ encodeURIComponent\(FRAME_VIEWER_FLAG_KEY\)[^\n]+);\n/,
     [['svBase', 'CAL_SUPABASE_URL'], ['svFvKey', 'FRAME_VIEWER_FLAG_KEY']]));
 check('early switch reads only start for a saved identity, after the gate check',
-  HEAD.indexOf("if (!authed) { de.classList.add('boot-gate'); return; }") < HEAD.indexOf('__svEarlyFlagReads'));
+  HEAD.split('svAskSwitches();').length === 3
+  && HEAD.indexOf("if (!authed) { de.classList.add('boot-gate'); return; }") < HEAD.lastIndexOf('svAskSwitches();'));
+check('and on a client link only when the link opens the calendar, after its check was sent',
+  /window\.__svEarlyClientVerify = \{[\s\S]+?if \(cvCal\) \{\s*svAskSwitches\(\);/.test(HEAD));
+check('a client link asks for its cards only once this visit\'s check has passed',
+  /var cvPassed = cvResp\.then\([\s\S]{0,400}?j\.ok === true && j\.valid === true && j\.active === true && j\.strict === true[\s\S]+?j\.slug === cvSlug[\s\S]+?var cvCards = cvPassed\.then\(function \(\) \{ return fetch\(cvUrl/.test(HEAD));
 check('the review switch reader takes the early request over: its answer when in, else it as the first try',
   /const early = _svEarlyFlagRead\('rs'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*const resp = await svFetchRetryOnce\(url, \{[^\n]+\}, undefined, early && early\.response\);/.test(APP));
 check('the video viewer switch reader takes the early request over: its answer when in, else the request itself, and it asks once itself when that request fails',

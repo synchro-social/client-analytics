@@ -21,6 +21,46 @@
                     document.head.appendChild(link);
                 } catch (e) {}
             };
+            var svBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+            var svKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+            var svAskSwitches = function () {
+                // Two more switch reads are SENT now instead of a second later: the
+                // review pages' switches (188) and the video viewer's (187). Every
+                // Calendar card is drawn from them, and both used to be asked only
+                // after key-verify had answered, so a refresh drew every card, then
+                // drew every card again when they arrived (2026-12-16: two freezes
+                // of about 1.7 s on a 164-card Sheet). Each is the reader's own
+                // request, same address and headers, not an extra one: the reader
+                // takes it over once (_svEarlyFlagRead), uses the answer with no
+                // wait when it is already in, waits for it when it is still on its
+                // way, and retries or gives up by its own rules when it fails.
+                // Public settings, as above; they grant nothing. Every later read
+                // is the reader's own, live as before.
+                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1'];
+                var svFvKey = 'frame_viewer_clients';
+                var svEarlyRead = function (url) {
+                    // Given up after 4 s, the readers' own limit for this read.
+                    var svStop = window.AbortController ? new AbortController() : null;
+                    if (svStop) setTimeout(function () { svStop.abort(); }, 4000);
+                    var read = { at: Date.now(), rows: null };
+                    read.response = fetch(url, {
+                        cache: 'no-store', signal: svStop ? svStop.signal : undefined,
+                        headers: { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' }
+                    });
+                    // rows: the answer once it is in and is a list. Read from a copy,
+                    // so a reader that waits for the response can still read it.
+                    read.response.then(function (r) {
+                        return r.ok ? r.clone().json() : null;
+                    }).then(function (rows) {
+                        if (Array.isArray(rows)) read.rows = rows;
+                    }, function () {});
+                    return read;
+                };
+                window.__svEarlyFlagReads = {
+                    rs: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + svRsKeys.join(',') + ')'),
+                    fv: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(svFvKey) + '&limit=1')
+                };
+            };
             if (q.has('c')) {
                 // A client query owns the document from its first frame, even
                 // when c is empty/malformed. The strict entry preflight later
@@ -79,6 +119,51 @@
                         });
                         cvResp.catch(function () {});
                         window.__svEarlyClientVerify = { body: cvBody, href: location.href, at: Date.now(), response: cvResp };
+                        // What the page asks for next, asked now (owner, 21 Dec 2026: a client's page opens as fast as it can).
+                        // The switches are public settings. The trial cards are asked with the link's own key, which that
+                        // function checks itself, and only where Trial reels is on. The cards are asked the moment this check has passed, not a step later when the
+                        // page has started. 150 and 189 take these answers once, inside 15 s.
+                        var cvCal = cvView === 'calendar';
+                        if (cvView === 'analytics') { try { cvCal = localStorage.getItem('sv-analytics-shown') !== '1'; } catch (e) { cvCal = true; } }
+                        if (cvCal) {
+                            svAskSwitches();
+                            // Given up after 15 s, the page then asks again itself.
+                            var cvLimit = function () {
+                                var stop = window.AbortController ? new AbortController() : { abort: function () {} };
+                                setTimeout(function () { stop.abort(); }, 15000);
+                                return stop;
+                            };
+                            var cvCardsStop = cvLimit();
+                            var cvRest = { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' };
+                            // Only where Trial reels is on: by the switches this browser last read (188), else by the ones just asked.
+                            var cvTrialsOn = function (rows) {
+                                return (Array.isArray(rows) ? rows : []).some(function (x) {
+                                    var v = x && x.key === 'trial_reels_pages' && x.value;
+                                    return !!v && (v.all === true || (Array.isArray(v.clients) && v.clients.some(function (c) { return cvSlugOf(c) === cvSlug; })));
+                                });
+                            };
+                            var cvLast = null;
+                            try { cvLast = JSON.parse(localStorage.getItem('sv-rs-last-rows') || 'null'); } catch (e) {}
+                            var cvTrials = (cvLast && cvTrialsOn(cvLast.rows) ? Promise.resolve(cvLast.rows)
+                                : window.__svEarlyFlagReads.rs.response.then(function (r) { return r.ok ? r.clone().json() : null; })).then(function (rows) {
+                                if (!cvTrialsOn(rows)) throw new Error('trials');
+                                return fetch(svBase + '/functions/v1/trial-reels', { method: 'POST', cache: 'no-store', signal: cvLimit().signal,
+                                    headers: Object.assign({ 'Content-Type': 'application/json', 'X-Syncview-Client-Token': cvToken }, cvRest),
+                                    body: JSON.stringify({ action: 'list', client: cvSlug, post_id: '' }) });
+                            });
+                            cvTrials.catch(function () {});
+                            window.__svEarlyLinkTrials = { slug: cvSlug, at: Date.now(), response: cvTrials };
+                            var cvPassed = cvResp.then(function (r) { return r.ok ? r.clone().json() : null; }).then(function (j) {
+                                // Judged as the page judges it (260 _syncviewPreflightClientEntry); a renamed client's cards wait for the page.
+                                if (!(j && j.ok === true && j.valid === true && j.active === true && j.strict === true && j.display_name
+                                    && j.protocol === 'syncview-client-entry-v1' && j.slug === cvSlug && j.view === cvView)) throw new Error('verify');
+                            });
+                            var cvUrl = svBase + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)&client=eq.' + encodeURIComponent(cvSlug)
+                                + '&order=id.asc,client.asc&limit=1000';
+                            var cvCards = cvPassed.then(function () { return fetch(cvUrl, { headers: cvRest, signal: cvCardsStop.signal }); });
+                            cvCards.catch(function () {});
+                            window.__svEarlyCalendar = { link: true, at: Date.now(), url: cvUrl, response: cvCards, stop: cvCardsStop };
+                        }
                     }
                 } catch (e) {}
                 // Session Lantern, 2026-10-18. A client link stays light, except where the new review page is
@@ -132,8 +217,24 @@
                         if (rsGuess) de.classList.add('sv-rs-paint-guess');
                         // The page's "?" button, when this browser last saw it shown: the loading shape leaves room for it.
                         if (rsHelp) de.classList.add('sv-rs-paint-help');
-                        // A client link always opens on Review when opened fresh (_calResolveInitialView in 134 decides the same way).
+                        // A client link always opens on Review when opened fresh; a refresh keeps the tab they were on
+                        // (_calResolveInitialView in 134 decides the same way), so the loading shape is that tab's.
                         var rsTab = 'review';
+                        try {
+                            var rsNav = performance.getEntriesByType('navigation')[0];
+                            var rsSaved = JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}').view;
+                            if (rsNav && rsNav.type === 'reload' && q.get('tab') !== 'review' && ['organizer', 'month', 'week', 'trials'].indexOf(rsSaved) >= 0) rsTab = rsSaved;
+                        } catch (e) {}
+                        if (rsTab !== 'review') de.setAttribute('data-rs-tab', rsTab);
+                        // The tab strip as it was when this client's page was last left (260), so no name moves when it is drawn.
+                        try {
+                            var rsT = JSON.parse(localStorage.getItem('sv-rs-tabs-v1') || 'null');
+                            if (rsT && rsT.c === rsC && rsT.at === window.innerWidth && /^[\d.px ]+$/.test(rsT.cols)) {
+                                if (rsT.cols.split(' ').length === 5) de.classList.add('sv-rs-paint-trials');
+                                de.style.setProperty('--rs-tabs', rsT.cols);
+                                de.style.setProperty('--rs-badge', Number(rsT.badge) + 'px');
+                            }
+                        } catch (e) {}
                         if ((rsV === '' || rsV === 'calendar' || rsV === 'analytics') && rsTab === 'review') de.classList.add('sv-rs-paint-stage');
                         // The last page this browser drew for this client had nothing waiting (195 keeps the list): the
                         // loading shape is that page's, a short line and one card, not a video and buttons it will not have.
@@ -210,8 +311,6 @@
             // Same URL and key as CAL_SUPABASE_URL / CAL_SUPABASE_ANON_KEY
             // (test/boot-entry-tax.js asserts they, and the flag keys, match).
             if (window.fetch) {
-                var svBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
-                var svKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
                 try {
                     var svId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
                     if (svId && svId.key && svId.member && svId.member.id) {
@@ -289,42 +388,7 @@
                         return { row: hit };
                     }, function () { return null; });
                 };
-                // Two more switch reads are SENT now instead of a second later: the
-                // review pages' switches (188) and the video viewer's (187). Every
-                // Calendar card is drawn from them, and both used to be asked only
-                // after key-verify had answered, so a refresh drew every card, then
-                // drew every card again when they arrived (2026-12-16: two freezes
-                // of about 1.7 s on a 164-card Sheet). Each is the reader's own
-                // request, same address and headers, not an extra one: the reader
-                // takes it over once (_svEarlyFlagRead), uses the answer with no
-                // wait when it is already in, waits for it when it is still on its
-                // way, and retries or gives up by its own rules when it fails.
-                // Public settings, as above; they grant nothing. Every later read
-                // is the reader's own, live as before.
-                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1'];
-                var svFvKey = 'frame_viewer_clients';
-                var svEarlyRead = function (url) {
-                    // Given up after 4 s, the readers' own limit for this read.
-                    var svStop = window.AbortController ? new AbortController() : null;
-                    if (svStop) setTimeout(function () { svStop.abort(); }, 4000);
-                    var read = { at: Date.now(), rows: null };
-                    read.response = fetch(url, {
-                        cache: 'no-store', signal: svStop ? svStop.signal : undefined,
-                        headers: { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' }
-                    });
-                    // rows: the answer once it is in and is a list. Read from a copy,
-                    // so a reader that waits for the response can still read it.
-                    read.response.then(function (r) {
-                        return r.ok ? r.clone().json() : null;
-                    }).then(function (rows) {
-                        if (Array.isArray(rows)) read.rows = rows;
-                    }, function () {});
-                    return read;
-                };
-                window.__svEarlyFlagReads = {
-                    rs: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + svRsKeys.join(',') + ')'),
-                    fv: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(svFvKey) + '&limit=1')
-                };
+                svAskSwitches();
             }
             // Authed staff: predict the landing tab (mirror of init()'s
             // router, conservative — when unsure, tag nothing and boot
