@@ -674,7 +674,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - **Edit** changes a version's link, and a new link sends that version back to the SMM too. The version on the card is edited with the Deliverable file's own Edit, which asks first when that video is approved.
     - Every press shows at once. When SyncView does not answer, the row says "Not saved yet, trying again" and the page keeps trying. When somebody else was first, it says so.
     - A link's availability is said only when something is wrong with it (Expired, Not found).
-  - **The status of a trial's sub-issue:** Properties says "Trial · 3 versions" with each version's status under it. The status menu moves only the sub-issue, and says so at the top. One move does more: **For SMM approval** also sends every version that is still In Progress, and the menu names them first. A trial with one version moves together with its sub-issue.
+  - **The status of a trial's sub-issue:** Properties says "Trial · 3 versions" with each version's status under it. When the sub-issue itself stands at a step no version is at (Todo, Rocio approval, Alfred review), a line above them says so: "Sub-issue · Rocio approval". The status menu moves only the sub-issue, and says so at the top. One move does more: **For SMM approval** also sends every version that is still In Progress, and the menu names them first. A trial with one version moves together with its sub-issue.
   - **In every list, and on a batch's sub-issues,** a trial's row says where each version is ("Trial A Kasper B Tweaks C SMM"). Once the card is Scheduled, Posted or on trial it says "Trial · 3 versions" and names only a version that was sent back.
 
 #### Comments ("Feedback & tweaks")

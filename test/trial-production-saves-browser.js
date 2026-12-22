@@ -256,6 +256,13 @@ const T0 = '2026-12-10T10:00:00.000Z';
   r = [await words(page)];
   await until(async () => /In Progress/.test(await words(page))); r.push(await words(page));
   ok(r[0] === 'A For SMM Approval, B For SMM Approval' && r[1] === 'A In Progress, B In Progress' && vid.status === 'in_progress', `a refused move puts the versions back (${r.join(' then ')})`);
+  // A step no version is at (Todo here; Rocio approval and Alfred review alike) is said, or the menu seems to do nothing.
+  delete S.behave['gw:status'];
+  r = [await side(page)];
+  await pick(page, 'Todo');
+  await until(async () => (await side(page)) !== r[0], 2000); r.push(await side(page));
+  await until(() => vid.status === 'todo'); await sleep(300); r.push(await side(page));
+  ok(r[0] === 'A · In Progress, B · In Progress' && r[1] === 'Sub-issue · Todo, ' + r[0] && r[2] === r[1], `where the sub-issue stands is said when no version is there (${r[1]})`);
   await page.close();
 
   // ---- 5. The bot, the live message, a Posted card, a phone.
