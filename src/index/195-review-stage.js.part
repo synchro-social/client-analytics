@@ -7,24 +7,26 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { wlShortName } from './070-core-client-names.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
-import { _calClientScrapOffered, _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
+import { _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
 import { svReactChipsHtml } from './197-note-reactions.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
-import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
+import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameWarm } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiStackWhere } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
-import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
+import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { _trvTook, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialClientCanReopen, svTrialClientChange, svTrialClientEdited, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
+import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
        of 2026-10-16: no part list on the left (the step bar shows each part's state), the date at the stage's top
@@ -42,9 +44,8 @@ import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialsTabShown,
                  Edit the caption   sent as a change request on the caption carrying the new text, so it goes to
                                     the SMM and is never approved by itself (there is no client caption save)
                  Change my mind     on an approved part, a note to the team on that part (a client link cannot
-                                    reopen an approved part; the team does). On a trial card's version the client
-                                    approved, while the video is at Client Approval or Tweaks Needed, it is "Ask for a
-                                    change" on that version (194, svTrialReviewCanReopen; Sidney, 2026-10-31)
+                                    reopen an approved part; the team does). On a trial card it is "Ask for a change",
+                                    on any part of it (_rsReopens; Sidney, 2026-10-31)
                  Finish reviewing   no save: every part already has its answer saved; it opens the next post
          SMM     Approve to Kasper / to client  _calReviewApprove(pid, comp, 'kasper' | 'client')
                  Ask for a change   _calReviewRequestTweak; a note: _calReviewComment (team only) or the same
@@ -912,6 +913,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .sdate .sdn::before{content:'·';opacity:.7}
 /* No date: the round (or the ping) leads, with no dot before it (Nightreel, 2026-10-30). */
 .sdate .sdn:first-child::before{content:none}
+.sdate .sdn[data-tip]{pointer-events:auto}
 .sdate .sdn.flag{color:var(--urgent)}
 .sdate .sdn.flag svg{width:12px;height:12px;opacity:1}
 .rs.in-kasper .sdate{max-width:34%;overflow:hidden}
@@ -1793,6 +1795,7 @@ ${RS_CORNERS}
         if (act === 'comment') return !!hadNote;
         // On Kasper's board an approved card can leave his list, so "gone" counts as landed there, as for a retry.
         if (!found) return R.mode === 'kasper' && act === 'approve';
+        if (R.mode === 'client' && svTrialClientSending(found.post, comp)) return false;   // reads as answered, still on its way
         const ps = _rsPartState(found.post, comp, R.mode, found.item);
         if (act === 'approve') return R.mode === 'kasper' ? !ps || ps.st !== 'wait' : !!ps && ps.st === 'ok';
         if (act === 'tweak') return !!ps && (ps.st === 'chg' || ps.st === 'tweak');
@@ -1965,6 +1968,15 @@ ${RS_CORNERS}
     /* ---------- the model: one shape for every person ---------- */
     function _rsPartState(post, comp, mode, item) {
         const s = _calNormStatus(post[comp + '_status'] || '');
+        // Trial only: the client sees it and may note on it, but never signs it off, whatever its status or versions still
+        // say (Sidney, 21 Dec 2026). Nothing here waits on them, so it is not on their list.
+        if (mode === 'client' && svTrialOffCalendar(post)) {
+            const was = _rsPartStateByStatus(post, comp, mode, item, s);
+            return was && was.st === 'wait' ? { st: 'ok' } : was;
+        }
+        // The one version of a trial card that waits on the client stands in for the card (194-review-trial-client).
+        const own = mode === 'client' ? svTrialClientState(post, comp) : undefined;
+        if (own !== undefined) return own;
         /* Trial version card, step 1b: a card trial-reels reads as rules 'v2' waits on a reviewer exactly when one of its
            versions' parts does, whatever the card's status says (it is only a placement value on v2), Scheduled and
            Posted included (plan 2.2: "B vanishes from the SMM tab"; a send-back after Scheduled reaches no queue). The
@@ -2071,8 +2083,11 @@ ${RS_CORNERS}
         // a change request still on its way (it shows from the click, as on the old page)
         if (mode !== 'kasper') {
             comps.forEach(comp => {
-                const n = _calReviewState.sendingNotes && _calReviewState.sendingNotes[post.id + '|' + comp];
-                if (n && _calReviewState.saving[post.id + '|' + comp] && !all.some(x => x.c.id && x.c.id === n.id)) all.push({ c: Object.assign({ role: _calCommentRole(), sending: true }, n), comp });
+                const key = post.id + '|' + comp, n = _calReviewState.sendingNotes && _calReviewState.sendingNotes[key];
+                if (!n || !(n.landed || _calReviewState.saving[key])) return;
+                // landed: the server has it, and the card's own copy follows (140). Then this one is done with.
+                if (!all.some(x => x.c.id && x.c.id === n.id)) all.push({ c: Object.assign({ role: _calCommentRole(), sending: !n.landed, canonical: true }, n), comp });
+                else if (n.landed) delete _calReviewState.sendingNotes[key];
             });
         }
         if (R.S && R.S.noteQ) {
@@ -2092,7 +2107,7 @@ ${RS_CORNERS}
                 // Round 7 (every signed-in staff member, Kasper too): a spinner in place of the word "Sending…".
                 spin: !!c.sending && mode !== 'client' && svBusyOn(),
                 rx: c.sending || c.deleted ? '' : svReactChipsHtml(item && item._sxr ? 'sxr' : 'calendar', post, c, true),
-                part: comp, time: c.sending ? (R.cp ? '' : 'Sending…') : _rsWhen(c.created_at), text: String(c.body || ''),
+                part: comp, time: c.sending ? (R.cp ? '' : 'Sending…') : _rsWhen(c.created_at), text: mode === 'client' ? svTrialClientWords(post, c) : String(c.body || ''),
                 change: !!c.is_tweak, done: !!c.done, aud: c.audience || '', sending: !!c.sending || !!(pending && pending.state === 'sending'), failed: !!(pending && pending.state === 'failed'), edit: c.is_tweak ? null : _rsEditOf(c.body),
                 canDelete: mode === 'client' && !c.sending && (c.canonical ? !!c.can_delete : c.role === 'client'), sx: !!(item && item._sxr),
                 frame: !!c.is_tweak && String(c.body || '').trim() === RS_FRAME_NOTE,
@@ -2173,6 +2188,9 @@ ${RS_CORNERS}
             if (!p || !p.id) return false;
             if (p.id === S.one) return true;   // opened by itself from Month, Week or Trials
             if (S.finished.has(p.id)) return false;
+            // A clip the client scrapped is off the list from the press on. On a phone it stays for the moment the next post
+            // slides in (_rsSwap), so the page never says it was taken back.
+            if (mode === 'client' && _calClientScrapped(p)) return p.id === S.curId && !!_rsSwapT;
             // The post on stage stays until the person moves on, even when it was answered elsewhere (another
             // tab, or the team) meanwhile: a background refresh never swaps it for another post (session Curtain Ten).
             if (p.id === S.curId) {
@@ -3108,8 +3126,8 @@ ${RS_CORNERS}
         if (rows[to]) rows[to].focus();
     }
     /* The client's Scrap clip (Sidney, 2026-12-21): top right of the card, on the date's row, so the card is no taller.
-       One press opens the confirm box (_calClientScrapAsk); the save is _calClientScrapClip, one row write that sets
-       the three parts to N/A and leaves a note for the team. Client page only, never on Kasper's, the SMM's or Alfred's. */
+       One press opens the confirm box; at the confirm the board moves on to the next post and the scrap goes out behind it
+       (197). Trial cards too, with all their versions. Client page only, never on Kasper's, the SMM's or Alfred's. */
     function _rsClientScrap(m) {
         if (R.mode !== 'client') return;
         const card = _rsQ('sdate') && _rsQ('sdate').closest('.card');
@@ -3120,14 +3138,13 @@ ${RS_CORNERS}
             b.type = 'button'; b.id = 'cScrapBtn'; b.className = 'btn-scrap cscrap';
             b.setAttribute('aria-label', 'Scrap this clip');
             b.innerHTML = RS_SCRAP_ICO + 'Scrap clip';
-            b.addEventListener('click', () => { const id = R.S && R.S.curId; if (!id || b.disabled) return;
-                // Saved: the card has left the list, so the board moves on to the next post.
-                window._calClientScrapAsk(id, ok => { if (!ok || !R.S || R.S.curId !== id) return; const cur = _rsModelById(id); if (cur) _rsMoveOn(cur); });
+            // Pressed while an answer on this post still saves: the scrap waits for it (197).
+            b.addEventListener('click', () => { const id = R.S && R.S.curId; if (!id) return;
+                _calClientScrapAsk(id, () => { const cur = R.S && R.S.curId === id ? _rsModelById(id) : null; if (cur) _rsMoveOn(cur); });
             });
             card.appendChild(b);
         }
-        b.hidden = !m || !!m.sample || !!m.trial || !!m.gone || !_calClientScrapOffered(m.post);
-        b.disabled = !!m && Object.keys(RS_PART).some(k => _rsSaving(m, k));
+        b.hidden = !m || !!m.sample || !!m.gone || !_calClientScrapOffered(m.post);
         if (card.classList.contains('cs-on') === b.hidden) { card.classList.toggle('cs-on', !b.hidden); _rsFitSoon(); }
     }
     function _rsSide(m) {
@@ -3145,9 +3162,13 @@ ${RS_CORNERS}
         }
         const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
+        // versions show: the video carries its own Trial marker there.
+        const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
         const date = R.S.one ? '' : m.date;   // the window's bar shows the day
-        _rsCalm(d, date ? RI.cal + _re(date) : '', m);
-        d.hidden = !date;
+        const tag = trial ? '<span class="sdn" data-tip="' + _re(trial[1]) + '">' + _re(trial[0]) + '</span>' : '';
+        _rsCalm(d, (date ? RI.cal + _re(date) : '') + tag, m);
+        d.hidden = !date && !tag;
         _rsClientScrap(m);
     }
     function _rsWriting(x) { return R.S.note.part === x.key; }
@@ -3500,8 +3521,7 @@ ${RS_CORNERS}
        the same words and action id (draftActionIds), which the tweak inspection takes for the same change, so pressing
        it never adds a copy. Not through the stage's own send: for a trial reel the draft already names its version
        ("Video A: ..."), and the stage would name it again, for whichever version is open now (Codex on PR 2598). A trial
-       part sent without moving its status (keepStatus) is sent the same way again: its delivery record kept the part's
-       status at the time, which is not Tweaks Needed then. */
+       part sent without moving its status (keepStatus) is sent the same way again, as its delivery record says (140). */
     function _rsAdoptRefused(m, k) {
         const key = m.id + '|' + k, words = String(_calReviewState.drafts[key] || '').trim();
         if (!words) return;
@@ -3509,7 +3529,7 @@ ${RS_CORNERS}
         let keepStatus = false;
         try {
             const g = actionId && (_linearOutboxRead().find(it => it && it.source_gate && String(it.source_gate.comment_id || '') === actionId) || {}).source_gate;
-            keepStatus = !!(g && String(g.intended_status || '').trim() && String(g.intended_status).trim().toLowerCase() !== 'tweaks needed');
+            keepStatus = _writeUiLegacyGateKeepsStatus(g);
         } catch (e) { keepStatus = false; }
         R.S.retry[key] = () => {
             _calReviewState.drafts[key] = words;
@@ -3565,7 +3585,7 @@ ${RS_CORNERS}
         const key = m.id + '|' + k, err = _rsError(m, k), editError = S.editErrors[key];
         if (err && !editError && R.mode === 'client' && !S.retry[key]) _rsAdoptRefused(m, k);
         const who = k === onStage ? '' : RS_PART[k] + ': ';
-        if (err) return '<div class="err" role="alert" data-err="' + k + '"><div>' + _re(who + 'Not saved. ' + (R.mode === 'client' ? _rsClientWords(err) : err) + (R.cp && S.cpBack[key] ? ' Your next words are back in the box.' : '')) + (!editError && S.retryText[key] ? '<details><summary>Your unsent words</summary><div class="tc-text">' + _re(S.retryText[key]) + '</div></details>' : '') + '</div>' + (!editError && S.retry[key] ? '<button class="retry" type="button" data-retry="' + k + '">Try again</button>' : '') + '</div>';
+        if (err) return '<div class="err" role="alert" data-err="' + k + '"><div>' + _re(who + 'Not saved. ' + (R.mode === 'client' ? _rsClientWords(err) : err) + (R.cp && S.cpBack[key] ? ' Your next words are back in the box.' : '')) + (!editError && S.retryText[key] ? '<details><summary>Your unsent words</summary><div class="tc-text">' + _re(R.mode === 'client' ? svTrialClientWords(m.post, { role: 'client', body: S.retryText[key] }) : S.retryText[key]) + '</div></details>' : '') + '</div>' + (!editError && S.retry[key] ? '<button class="retry" type="button" data-retry="' + k + '">Try again</button>' : '') + '</div>';
         // Offline, the wait is the client's own connection, as the toast below already says (OPEN_REPAIRS 614).
         if (S.slow[key] && _rsSaving(m, k)) return '<div class="err slow" role="status" data-slow="' + k + '">' + _re(who) + (typeof navigator !== 'undefined' && navigator.onLine === false
             ? 'Waiting for your connection to come back. Nothing is lost: it sends on its own.'
@@ -3697,8 +3717,9 @@ ${RS_CORNERS}
            today's approve on the video part, with a line saying why it is there. A version passed on or out for a change
            keeps saying so. */
         // The card's trial read is not in yet (at most a moment, 194): the video's answer waits, so it never answers the
-        // whole video of a trial card by mistake.
-        if (x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item)) return '<span class="dst trv-wait" role="status"><span class="rs-say">Loading</span>' + [110, 138, 190].map(w => '<i class="sk-b" aria-hidden="true" style="width:' + w + 'px"></i>').join('') + '</span>';   // grey buttons, never a loading word (Sidney, 21 Dec 2026)
+        // whole video of a trial card by mistake. Not the client's: their buttons are there from the first frame, and an
+        // answer given before the read reaches the version after it (194-review-trial-client).
+        if (R.mode !== 'client' && x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item)) return '<span class="dst trv-wait" role="status"><span class="rs-say">Checking the versions</span>' + [110, 138, 190].map(w => '<i class="sk-b" aria-hidden="true" style="width:' + w + 'px"></i>').join('') + '</span>';   // grey buttons, never a loading word (Sidney, 21 Dec 2026)
         const behind = x.key === 'video' && x.st === 'wait' && svTrialReviewAnswered(_rsCur(), R.mode) && svTrialReviewBehind(_rsCur(), R.mode);
         const trialWord = x.key === 'video' && !behind ? svTrialReviewApproveWord(_rsCur(), R.mode) : '';
         if (behind && !busy) return '<span class="dst ok trv-behind"><span class="ck">' + RI.check + '</span>' + (R.mode === 'client' ? 'You approved every version' : 'Every version is approved') + '</span>'
@@ -3784,6 +3805,9 @@ ${RS_CORNERS}
         // "Approved" over a version the client said "Not this one" to).
         else if ((x.st === 'chg' || x.st === 'ok') && x.key === 'video' && svTrialReviewChangeHtml(m, R.mode, x.st)) d = svTrialReviewChangeHtml(m, R.mode, x.st);
         else if (x.st === 'ok' && R.mode === 'smm') d = '<span class="dst ok"><span class="ck' + (x.route === 'client' ? ' tocl' : '') + '">' + (x.route === 'client' ? RI.skip : RI.check) + '</span>Approved to ' + (x.route === 'client' ? 'client' : 'Kasper') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
+        // A trial says "On trial" once it is out, as on Month. That one, and a Trial only card, the client never signed off:
+        // there is no OK of theirs to take back, and their words go in the conversation beside it.
+        else if (x.st === 'ok' && S.one && R.mode === 'client' && (svTrialKind(m.post) === 'only' || (out === 'Scheduled' && svTrialOut(m.post)))) d = '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (out === 'Scheduled' && svTrialOut(m.post) ? 'On trial' : out) + '</span>';
         // Opened from Month, Week or Trials a post can be past its approval: it says so, and a posted one cannot be taken back.
         else if (x.st === 'ok' && S.one && /^(Scheduled|Posted)$/.test(out)) d = '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + out + '</span>' + (out === 'Posted' ? '' : '<button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>');
         else if (x.st === 'ok') d = '<span class="dst ok"><span class="ck">' + (x.dec === 'aat' ? RI.aat : RI.check) + '</span>' + (x.dec === 'aat' ? 'Approved after tweaks' : 'Approved') + (x.when ? ' <span class="when">' + _re(_rsWhen(x.when)) + '</span>' : '') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
@@ -4465,6 +4489,10 @@ ${RS_CORNERS}
             next.disabled = kit.pending || !kit.text.trim();
         });
     }
+    // On a trial card "Change my mind" asks for a change, as its Ask for a change does (Sidney, 2026-10-31), not a note.
+    function _rsReopens(m, k, letter) {
+        return R.mode === 'client' && ((k === 'video' && svTrialReviewCanReopen(m, R.mode, letter)) || svTrialClientCanReopen(m.post, k));
+    }
     function _rsComposer(m) {
         const S = R.S, nt = S.note, k = nt.part, chg = !!k, n = chg ? _rsLname(k) : '', typed = !!nt.text.trim();
         if (nt.kit) return _rsKitComposer(m, nt.kit);
@@ -4475,7 +4503,7 @@ ${RS_CORNERS}
         const x = chg ? m.parts.find(p => p.key === k) : null;
         // An approved part on a client link cannot be reopened from the page: "Change my mind" is a note to the team.
         // A trial card's version the client approved is the exception: it reopens as a change (194).
-        const reopenNote = R.mode === 'client' && x && x.st === 'ok' && !(k === 'video' && svTrialReviewCanReopen(m, R.mode, nt.trialLetter));
+        const reopenNote = R.mode === 'client' && x && x.st === 'ok' && !_rsReopens(m, k, nt.trialLetter);
         const ph = paused ? 'Finish the edit first'
             : cpst && S.cpSent[m.id + '|' + k] ? 'Another change to the ' + n + '?'
             : chg ? (nt.aat ? 'What should the editor fix? It goes on to the client after.' : reopenNote ? 'What would you like changed on the ' + n + '?' : 'What should change on the ' + n + '?')
@@ -4545,7 +4573,7 @@ ${RS_CORNERS}
     }
     function _rsClientComposer(m, opts, ph, paused, typed, cpst) {
         const nt = R.S.note, k = nt.part, x = k ? m.parts.find(p => p.key === k) : null;
-        const reopenNote = x && x.st === 'ok' && !(k === 'video' && svTrialReviewCanReopen(m, R.mode, nt.trialLetter));
+        const reopenNote = x && x.st === 'ok' && !_rsReopens(m, k, nt.trialLetter);
         // S1: a Scheduled v2 trial card takes notes only from the client: the box sends comments, never a change.
         const notesOnly = svTrialReviewNotesOnly(m, R.mode);
         const keys = notesOnly ? [] : opts.map(q => q.key);
@@ -5241,6 +5269,9 @@ ${RS_CORNERS}
     function _rsSendChange(m, comp, text, o) {
         const opts = o || {};
         if (!opts.trial && !opts.quiet && _rsHeldForFreshList(m)) return '';
+        // The client's change on a trial card's one version goes on that version, and to the team under its name.
+        const named = R.mode === 'client' && !opts.trial ? svTrialClientChange(m.post, comp, text) : '';
+        if (named) return _rsSendChange(m, comp, named, Object.assign({}, opts, { trial: true, keepStatus: true }));
         // Version tabs (688): a change on the selected version's thumbnail or caption goes on that version, with its part,
         // the way V4's part picker sends it (the request still reaches the card's thumbnail or caption part).
         const vw = (comp === 'graphic' || comp === 'caption') && !opts.trial && m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
@@ -5403,6 +5434,7 @@ ${RS_CORNERS}
         // A trial card's change keeps the version it was asked on: it may leave after a look at another one.
         q.push(Object.assign({ id: 'cq' + Date.now() + '_' + q.length, body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' }, nc ? { nc: true } : {}));
         _rsCpQSave(m.id + '|' + k, q);
+        if (R.mode === 'client') svTrialClientTakeBack(m.post, k);
         if (!q.busy) _rsCpDrain(m, k);
         _rsPersistCur();
         _rsRender({ force: true });
@@ -5447,7 +5479,8 @@ ${RS_CORNERS}
         const step = () => {
             if (R.S !== S) return;
             const cur = _rsModelById(m.id) || m;
-            if (_rsSaving(cur, ck)) { setTimeout(step, 40); return; }
+            // Just opened: whether this is a trial card is known in a moment (2 s at most), and its change goes on a version.
+            if (_rsSaving(cur, ck) || (R.mode === 'client' && !sent && svTrialReviewPending(cur.post, cur.item))) { setTimeout(step, 40); return; }
             // A refused change still holds this part: sending again first tries that one again, then the rest follow.
             if (!sent && q.length && _rsError(cur, ck) && S.retry[m.id + '|' + ck] && !retried) {
                 retried = true;
@@ -5658,8 +5691,8 @@ ${RS_CORNERS}
             return;
         }
         // Change my mind on a trial card's version the client approved: that version reopens as a change, the same as
-        // "Ask for a change" on it (Sidney, 2026-10-31; 194 svTrialReviewCanReopen). It goes on below as a change.
-        const reopen = k === 'video' && R.mode === 'client' && svTrialReviewCanReopen(m, R.mode, trialLetter);
+        // "Ask for a change" on it (Sidney, 2026-10-31; _rsReopens). It goes on below as a change.
+        const reopen = _rsReopens(m, k, trialLetter);
         if (k && R.mode === 'client' && x && x.st === 'ok' && !reopen) {
             // Change my mind on an approved part (client link): a note to the team on that part. On a trial card it names
             // the version it was written on, as every trial note does (Nightreel, 2026-10-30: "w15 changed my mind" went
@@ -5752,9 +5785,13 @@ ${RS_CORNERS}
                 const t0 = Date.now(), pkey = m.id + '|' + k;
                 const approve = () => {
                     if (R.S !== S) return;
-                    // Step 1b: on a v2 trial card the caption is saved and the team is told; the caption part's status
-                    // moves through the route writer (step 4), not from this edit.
-                    if (svTrialRouted(m.post)) return;
+                    // On a trial card its version holds the caption's answer (194-review-trial-client): sent from there,
+                    // behind the page moving on.
+                    if (svTrialRouted(m.post)) {
+                        svTrialClientEdited(m.post, t, old); S.acted.add(pkey);
+                        _rsRender({ force: true }); _rsAdvance(m, k);
+                        return;
+                    }
                     if (_calReviewState.saving[pkey] && Date.now() - t0 < RS_PRE_MS) { setTimeout(approve, 40); return; }
                     const cur = _rsModelById(m.id);
                     const x = cur && cur.parts.find(p => p.key === k);
@@ -5808,11 +5845,13 @@ ${RS_CORNERS}
         R.S.step = m ? _rsFirstStep(m) : '';
         _rsRestoreDraft(m);
     }
-    // Leave a post answered elsewhere without saving anything: the next post in the list, or the recap.
+    // Leave a post without saving anything (answered elsewhere, or just scrapped): the one after it in the list, as Finish
+    // reviewing goes on, or the recap. Kasper's: the first one waiting (a card answered elsewhere sits last in his list).
     function _rsMoveOn(m) {
         if (R.S.one) { window.closeCalPreview(); return; }
-        const q = _rsQueue().filter(x => x.id !== m.id);
-        const nxt = q[0] || null;
+        const all = _rsQueue(), q = all.filter(x => x.id !== m.id);
+        const at = R.mode === 'kasper' ? 0 : Math.max(all.findIndex(x => x.id === m.id), 0);
+        const nxt = q[Math.min(at, q.length - 1)] || null;
         const go = () => { _rsStashDraft(); R.S.curId = nxt ? nxt.id : null; R.S.step = nxt ? _rsFirstStep(nxt) : ''; R.S.note = _rsBlankNote(); R.S.editing = ''; R.S.keepK = null; R.S.moved = null; _rsRestoreDraft(nxt); };
         if (nxt) _rsSwap(go); else { go(); _rsRender({ force: true }); }
     }
@@ -6292,7 +6331,7 @@ ${RS_CORNERS}
         }
         const x = _rsOneLock(m);
         if (x) _rsPut(_rsQ('oneLock'), '<span class="ic" aria-hidden="true">' + (x.st === 'chg' ? RI.back : RI.clock) + '</span><b>' + (x.st === 'chg' ? 'Changes in progress' : 'In production') + '</b><span>'
-            + (x.st === 'chg' ? 'The new ' + _rsLname(x.key) + ' shows here when it is ready.' : 'Your team is working on the ' + _rsLname(x.key) + '. You can review it here when it is ready.') + '</span>');
+            + (x.st === 'chg' ? 'The new ' + _rsLname(x.key) + ' shows here when it is ready.' : 'Your team is working on the ' + _rsLname(x.key) + '. ' + (svTrialKind(m.post) === 'only' ? 'It shows here when it is ready.' : 'You can review it here when it is ready.')) + '</span>');
     }
     // Opens the post `id` in the window, steps to another, or closes it (''). Answers whether anything changed.
     function _rsOneSync(id) {
@@ -6366,4 +6405,4 @@ ${RS_CORNERS}
         const again = () => { if (R.host && !R.host.hidden && R.mode === 'kasper' && R.kparts && (R.l2 || svRsKasperLayout2On())) _rsKasperDraw(R.kparts); };
         if (mq.addEventListener) mq.addEventListener('change', again); else if (mq.addListener) mq.addListener(again);
     } catch (e) {}
-    svAreaRegister('reviewstage', { trialsTab: svRsTrialsTab, cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });
+    svAreaRegister('reviewstage', { trialsTab: svRsTrialsTab, trialTook: _trvTook, trialResume: svTrialClientResume, cal: _rsCalDraw, calHide: _rsCalHide, kasper: _rsKasperDraw, kasperHide: _rsKasperHide });

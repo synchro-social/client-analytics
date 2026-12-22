@@ -377,6 +377,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   const legacyGateTargetIdentity = extract('_writeUiLegacyGateTargetIdentity');
   const legacyGateTargets = extract('_writeUiLegacyGateTargets');
   const legacySourceCommentReflected = extract('_writeUiLegacySourceCommentReflected');
+  const legacyGateKeepsStatus = extract('_writeUiLegacyGateKeepsStatus');
   const legacyGateStatusMatches = extract('_writeUiLegacyGateStatusMatches');
   const legacyGateReflected = extract('_writeUiLegacyGateReflected');
   const legacyGateSignature = extract('_writeUiLegacyGateSignature');
@@ -629,7 +630,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     Date, Number, Object, Array, Promise, setTimeout,
   };
   vm.createContext(gateContext);
-  vm.runInContext(legacyApprovalClears + '\n' + legacyApprovalClearsValid + '\n' + legacyGate, gateContext);
+  vm.runInContext(legacyApprovalClears + '\n' + legacyApprovalClearsValid + '\n' + legacyGateKeepsStatus + '\n' + legacyGate, gateContext);
   const gateItem = {
     id: 'deferred_calendar_comment-1_comment', kind: 'comment', queuedAt: Date.now(),
     payload: { issue: 'https://linear.invalid/GRA-1', body: 'Please revise', author: 'Client' },
@@ -722,6 +723,21 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   }];
   assert.strictEqual(await gateContext._writeUiLegacySourceGateState(gateItem, 1), 'committed',
     'the exact canonical source comment authorizes its queued notification');
+  // A trial reel's change sends its words and leaves the status alone: the server writes the card's from the versions, and
+  // often reads Tweaks Needed a moment later because of this very change. That is not a newer status.
+  for (const [gate, status, want, why] of [
+    [{ keeps_status: true, intended_status: 'Client Approval' }, 'Tweaks Needed', 'committed', 'the server moved the card after the change'],
+    [{ keeps_status: true, intended_status: 'Tweaks Needed' }, 'Client Approval', 'committed', 'a second change, on a part the team has just sent back'],
+    [{ intended_status: 'Client Approval' }, 'Tweaks Needed', 'committed', 'a record from before the mark'],
+    [{ intended_status: 'Tweaks Needed' }, 'Client Approval', 'superseded', 'a request that did set the status']
+  ]) {
+    gateContext._writeUiLegacySourceRows = async () => [{
+      id: 'post-1', graphic_status: status, graphic_linear_issue_id: 'https://linear.invalid/GRA-1',
+      graphic_comments: [{ id: 'comment-1', body: 'Please revise', author: 'Client', role: 'client', audience: 'client', is_tweak: true }]
+    }];
+    assert.strictEqual(await gateContext._writeUiLegacySourceGateState(
+      Object.assign({}, gateItem, { source_gate: Object.assign({}, gateItem.source_gate, { approval_clears: [] }, gate) }), 1), want, why);
+  }
   for (const field of ['author', 'role', 'audience', 'is_tweak']) {
     const missingField = {
       id: 'post-1', graphic_status: 'Tweaks Needed',
@@ -851,6 +867,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
         ? review
         : { drafts: {}, errors: {}, draftActionIds: {}, errorActionIds: {}, saving: {} },
       _writeUiPrincipalKey: () => 'client:fixture',
+      _calNormStatus: value => String(value || '').toLowerCase(),
       _calCommentsFor: row => row.graphic_comments || [],
       _calSetCommentsFor: (row, _comp, comments) => { row.graphic_comments = comments; },
       _calNextTweakRound: () => 1,
@@ -878,6 +895,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       legacyApprovalClears,
       legacyApprovalClearsValid,
       legacyApprovalClearsForReconcile,
+      legacyGateKeepsStatus,
       legacyReconcile
     ].join('\n'), reconcileContext);
     const reconcileItem = Object.assign({}, statusGateItem, {
@@ -1111,7 +1129,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   vm.createContext(committedContext);
   for (const name of [
     '_writeUiLegacyApprovalClears',
-    '_writeUiLegacyGateSignature',
+    '_writeUiLegacyGateSignature', '_writeUiLegacyGateKeepsStatus',
     '_writeUiLegacyDrainWithLock', '_writeUiLegacyRetireCommittedTweak',
     '_writeUiLegacyItemSignature', '_writeUiLegacyItemMatches',
     '_writeUiLegacyCommittedTweakRead', '_writeUiLegacyCommittedTweakWrite',
@@ -1506,6 +1524,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     legacyGateTargetIdentity,
     legacyGateTargets,
     legacySourceCommentReflected,
+    legacyGateKeepsStatus,
     legacyGateStatusMatches,
     legacyGateReflected,
     legacyGateSignature,
@@ -2281,6 +2300,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     legacyTweakKey,
     legacyGateTargetIdentity,
     legacySourceCommentReflected,
+    legacyGateKeepsStatus,
     legacyGateStatusMatches,
     legacyGateReflected,
     legacyGateSignature,
