@@ -58,6 +58,7 @@ import {
   _calOnFieldBlur, _calOnFieldInput, _calSaveChipHtml, _calStatusBarHtml, _calStatusShort, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calClientAsked, _calCommentRole, _calOpenCommentCount, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
+import { svDayLabel } from './193-calendar-marks.js';
 import { _calClientScrapMiniHtml } from './197-client-scrap.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
@@ -4099,7 +4100,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
             run.forEach((iso, i) => runs.set(iso, i === 0 ? { head: true, label } : { head: false }));
             run = [];
         };
-        isos.forEach(iso => { if (isEmpty(iso)) run.push(iso); else flush(); });
+        isos.forEach(iso => {
+            if (isEmpty(iso) && !svDayLabel(iso)) { run.push(iso); return; }
+            flush();
+            if (isEmpty(iso)) runs.set(iso, { head: true, label: dayLabel(iso), tag: svDayLabel(iso) });   // an empty day with a label is a line of its own
+        });
         flush();
         return runs;
     }
@@ -4111,7 +4116,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return _calPhoneClient() ? tag.replace('loading="lazy"', 'loading="eager"') : tag;
     }
     function _calPhoneRunClass(run) { return run ? (run.head ? ' pocket-run-head' : ' pocket-run-rest') : ''; }
-    function _calPhoneRunLabel(run) { return run && run.head ? `<span class="pocket-run-label">${_calEsc(run.label)}</span>` : ''; }
+    function _calPhoneRunLabel(run) { return run && run.head ? `<span class="pocket-run-label">${_calEsc(run.label)}${run.tag ? `<span class="sv-pm-lab">${_calEsc(run.tag)}</span>` : ''}</span>` : ''; }
     /* The client's thumbnail opens the in-app viewer (see svFrameThumbAttrs in 187); staff thumbnails are untouched. */
     function _calClientThumbDoor(thumbHtml, p) {
         // Collablock (170): a video the client may not see yet opens no player; the click opens the small preview.

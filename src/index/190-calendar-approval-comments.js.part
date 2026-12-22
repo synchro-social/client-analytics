@@ -2514,7 +2514,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         };
     }
     /* The client asked for a change from the notes and it is on its way: the post as every label should read it now, that
-       part in "Changes in progress", and not "Ready for your review" until the server answers. Drawing only. */
+       part in "Changes in progress", and not "Needs your OK" until the server answers. Drawing only. */
     function _calClientAsked(post) {
         if (!_isClientLink || !_noteOutboxLive.size || !post || svTrialRouted(post)) return post;
         const asked = _noteOutboxFor(post.id, e => e.is_tweak && !e.parent_id && _noteOutboxLive.has(e.id)

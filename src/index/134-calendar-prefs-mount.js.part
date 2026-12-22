@@ -892,6 +892,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
         _calRestoreClientCursors(name);
+        if (calState.view === 'month') _calMonthRevealToday();
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;
