@@ -4135,7 +4135,7 @@ ${RS_CORNERS}
         return m.parts.every(p => {
             return ['video', 'graphic', 'caption'].includes(p.key) && p.st === 'wait' && !p.kept
                 && (p.key === 'caption' || !!m.post[p.key + '_deliverable_id'])
-                && !R.S.acted.has(m.id + '|' + p.key) && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
+                && !_calReviewBlockReason(m.post, p.key, 'Client Approval');
         });
     }
     /* One press is enough while the list is being checked: it is kept, the button says Approving, and it goes through on
