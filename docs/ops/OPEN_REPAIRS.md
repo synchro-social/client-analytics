@@ -38399,6 +38399,12 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
+## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
+
+- When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
+- Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
+- Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
+
 ## 851. [2026-12-22 UTC, branch] A post opened from Month, Week or Trials is the Sheet's own card
 
 - Owner, 21 Dec 2026: Month is another way to see the Sheet, so the same things should work there, and a later change to the Sheet should reach Month by itself. What opened there was a read-only copy of its own: status labels, two links, the caption and three buttons.
