@@ -912,7 +912,7 @@ Double click the video to fill the screen. Double click again to return to the s
 
 **What it's for:** where Kasper reviews every part (video, thumbnail, caption, title) that is waiting at "Kasper Approval".
 
-- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board has its own address `/rocio` with no SyncView bar (the old `?board=rocio` address still opens it; a designer can request changes there) (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
+- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). On a trial card, once the switch `trial_alfred_review` names the client, his board lists each version that waits on him: he approves it (it goes to Kasper) or asks for a change, part by part. The SMM's Approve then says "Approve to Alfred", with "Send to Kasper anyway" beside it. Rocio's board has its own address `/rocio` with no SyncView bar (the old `?board=rocio` address still opens it; a designer can request changes there) (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
 
 **Sections:**
 - **Urgent** (shown only when something was pinged).

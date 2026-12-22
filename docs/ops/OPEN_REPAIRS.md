@@ -38769,6 +38769,16 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - Phones, client and team: a post's name takes two lines in the same card, and a day label shows on a day without posts. Tablets: the pictures in Month are larger and no word in Week is cut.
 - What a client can do is the same. Proof: `test/month-client-review-browser.js` (three widths, opened and refreshed), `test/calendar-marks-browser.js`. Page files only, no live setting.
 
+## 877. [2026-12-22 UTC, branch] Alfred's review board shows trial cards version by version (switch `trial_alfred_review`, off)
+
+- The function already routed a version from the SMM to Alfred to Kasper (step 16), but his board (`?board=alfred`) read a trial card as one card, so he could not answer one version.
+- Now his board lists each version and part that waits on him and answers in his name (`stage: 'alfred'`): Approve sends it to Kasper, a change goes back to the team. Undo as on Kasper's page. No Drop and no Scrap: those stay Kasper's. A card counts for him only while the function says `alfred: true` on it.
+- Kasper's page says "With the team: Alfred looks at Version B first" on a version that is with Alfred, instead of offering to answer it.
+- The SMM's review page says "Approve to Alfred" on a trial, with "Send to Kasper anyway" beside it. On the calendar, an SMM who picks Kasper Approval on a version, or on Set all, gets the same question as on a normal card (`_trlSmmSkipsAlfred` in 189). Cancel saves nothing. Admins are not asked.
+- With the switch off no page looks or acts differently, and a client never gets the word.
+- Proof: case 16 of `test/trial-kasper-answers-browser.js` (his board at computer and phone size, Kasper's page, the SMM both ways, the step off), `test/alfred-no-skip.js`, and "past Alfred" in `test/trial-press-kept-browser.js`.
+- Page files only (170, 189, 190, 194, 195, 330). No function, table or live setting. Undo: revert the merge, or turn the switch off.
+
 ## 881. [2026-12-22 UTC, branch] SyncLinear: every change shows at the click, none is lost, and the page no longer freezes
 
 Sidney, 21 Dec: what happens in a batch when we change the status, the assignee, a date, a link, the description, or many sub-issues at once? "Nothing should ever be lost", and it should be immediate. Everything below was measured on real rows with a fake server that answers as slowly as the real one.

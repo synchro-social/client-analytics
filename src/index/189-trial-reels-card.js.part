@@ -9,7 +9,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calMarkLocalStatus, _calV2Client } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
-  _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSaveLine, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
+  _calAlfredSkipAllowed, _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOfferKasperAnyway, _calOpenStatusMenu, _calRenderInlineCard, _calSaveLine, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
 import { _calWaitsOn } from './190-calendar-approval-comments.js';
@@ -940,6 +940,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const reviewIsV2 = typeof window !== 'undefined' ? window.svTrialReviewIsV2 : null;
         return reviewIsV2 ? !!reviewIsV2(post) : false;
     }
+    // Does this trial card go to Alfred between the SMM and Kasper? The function says so on the card (its switch
+    // trial_alfred_review). False on any other card, and while unread.
+    function svTrialAlfredOn(post) {
+        const e = post && post.id && _trlCards[_trlSlug(post.client || calState.client)], shape = e && e.cards && e.cards[post.id];
+        return !!(shape && shape.enabled && shape.rules === 'v2' && shape.alfred === true && !shape.winner_letter && !shape.trial_closed);
+    }
     /* Does a version of this staff card wait for this reviewer (`smm` or `kasper`), by the function's own `place`? False
        when the card is not a trial card, its versions are not read yet, or a winner is picked. */
     function svTrialWaitsWith(post, stage) {
@@ -957,13 +963,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        version does, the thumbnail and caption rows on their own part. comp is video, graphic or caption.
        true or false on a v2 card; null on any other card, or while unread (the caller keeps today's reading). */
     const _TRL_V2_PART = { video: 'video', graphic: 'thumbnail', caption: 'caption' };
-    const _TRL_V2_WORD = { smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval' };
+    const _TRL_V2_WORD = { smm: 'For SMM Approval', alfred: 'Alfred Review', kasper: 'Kasper Approval', client: 'Client Approval' };
     function svTrialV2Waits(post, comp, stage) {
         if (!post || !post.id || !_TRL_V2_PART[comp] || !_TRL_V2_WORD[stage] || !_trlStaffOn(post)) return null;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
         const shape = e && e.cards && e.cards[post.id];
         if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || !Array.isArray(shape.versions)) return null;
         if (shape.winner_letter) return false;
+        if (stage === 'alfred' && shape.alfred !== true) return null;   // his step is off for this client
         const part = _TRL_V2_PART[comp];
         return shape.versions.some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits[stage]
             && (comp === 'video' || (v.parts && v.parts[part] === _TRL_V2_WORD[stage])));
@@ -1436,7 +1443,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return v.place || (v.kasper_ok_at ? 'client' : v.smm_ok_at ? 'kasper' : 'smm');
     }
     const TRL_TONE_OF_WORD = { 'Approved': 'ok', 'Tweaks Needed': 'chg', 'Client Approval': 'client', 'Kasper Approval': 'kasper', 'Alfred Review': 'alfred', 'For SMM Approval': 'smm', 'In Progress': 'mute' };
-    const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
+    const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', alfred: 'with Alfred', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
     const _trlTabSay = v => v.client_pass_at ? 'client dropped' : { winner: 'won', lost: 'did not win', 'no clear winner': 'no clear winner' }[v.status] || TRL_TAB_SAY[_trlTabTone(v)];
     /* The versions as letters. On a trial card the one on show is filled and the line under each letter is the colour of
        that version's bars (_trlLineColour): in the Video row, or on a line of their own on the staff phone. A card on the
@@ -2463,11 +2470,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key, comp: 'trial', el: menu, triggerEl: btn, keyboard: event?.detail === 0 });
     }
+    /* An SMM who picks Kasper Approval while Alfred reviews this card's versions is asked first, as on any other card
+       (170 _calSmmSkipsAlfred, which leaves trial cards to this one: only the function knows if his step is on here). */
+    function _trlSmmSkipsAlfred(post, shape, status) {
+        if (status !== 'Kasper Approval' || !shape || shape.alfred !== true || shape.rules !== 'v2' || _calAlfredSkipAllowed(post)) return false;
+        const identity = _syncviewStaffIdentityForHeaders();
+        return String(identity && identity.role || '').trim().toLowerCase() === 'smm';
+    }
     async function svTrialSetAllPick(pid, status) {
         _calCloseStatusMenu();
         const post = _trlPost(pid);
         const shape = post && _trlShape(post);
         if (!shape || shape.rules !== 'v2' || !TRL_STATUS_WORDS.includes(status)) return null;
+        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialSetAllPick(pid, status)); return null; }
         const live = v => !['dropped', 'winner', 'lost', 'on trial', 'no clear winner'].includes(v.status);
         const json = await _trlOptimistic(pid, s => {
             // As the function does it: each version's own parts, never a review word on a version without a link.
@@ -2496,6 +2511,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Approval as soon as the version had a link). Only a video with no link cannot leave In Progress.
         const want = status === 'For SMM Approval' && part === 'video' && !v.frame_url ? 'In Progress' : status;
         if (want === _trlPartWord(v, part)) return;
+        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialPartPick(pid, letter, part, status)); return; }
         /* Step 8 (16.2): sending a part back on a Scheduled card asks whether the client must approve the fix again (off:
            the team's fix ends at Approved; on: the client sees Approve on that version only, once the team approved it). */
         if (want === 'Tweaks Needed' && shape.rules === 'v2' && _trlScheduledV2(post, shape) && !arguments[4]) {
@@ -4265,7 +4281,7 @@ export {
   TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  svTrialAlfredOn, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };
