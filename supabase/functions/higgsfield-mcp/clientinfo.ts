@@ -236,6 +236,17 @@ export async function changeFileNames(folder: string, ref: string): Promise<stri
 // (32 for one client in December 2026).
 const PENDING_FILES_MAX = 150;
 const changeTexts = new Map<string, string>();
+export async function changeText(name: string, ref: string): Promise<string> {
+  if (!changeTexts.has(name)) {
+    const r = await gh(`contents/inputs/syncview-changes/${name}?ref=${ref}`, true);
+    if (!r.ok) throw new Error(String(r.status));
+    const text = await r.text();
+    if (changeTexts.size > 500) changeTexts.clear();
+    changeTexts.set(name, text);
+    return text;
+  }
+  return changeTexts.get(name) as string;
+}
 async function pendingSaves(folder: string): Promise<{ saves: unknown[]; failed?: boolean }> {
   try {
     const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -245,15 +256,7 @@ async function pendingSaves(folder: string): Promise<{ saves: unknown[]; failed?
     if (!log.ok) return { saves: [], failed: true };
     const filed = await log.text();
     const open = names.filter((n) => !filed.includes(`inputs/syncview-changes/${n}`)).slice(-PENDING_FILES_MAX);
-    const saves = await Promise.all(open.map(async (n) => {
-      if (!changeTexts.has(n)) {
-        const r = await gh(`contents/inputs/syncview-changes/${n}?ref=${ref}`, true);
-        if (!r.ok) throw new Error(String(r.status));
-        if (changeTexts.size > 500) changeTexts.clear();
-        changeTexts.set(n, await r.text());
-      }
-      return parsePendingSave(changeTexts.get(n), folder);
-    }));
+    const saves = await Promise.all(open.map(async (n) => parsePendingSave(await changeText(n, ref), folder)));
     return { saves: saves.filter(Boolean) };
   } catch (_e) {
     return { saves: [], failed: true };

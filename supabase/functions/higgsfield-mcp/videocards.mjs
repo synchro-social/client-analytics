@@ -72,12 +72,25 @@ export function videoNumber(...names) {
   return null;
 }
 
+// SyncView numbers the videos of a batch itself and puts the team's own name behind that, so one video can carry two
+// numbers: "Video 4 — Video 14, A study" is the batch's 4th video and the filming plan's Video 14 ("Video 4 — 14 - A
+// study" too). This is the second number, or null when there is none or it is the same.
+const LEAD = /^\s*video\s*#?\s*(\d{1,3})\b\s*(?:[—–:|,-]\s*)*/i;
+export function namedNumber(...names) {
+  const name = names.map(clean).find((n) => LEAD.test(n));
+  if (!name) return null;
+  const m = name.replace(LEAD, "").match(/^(?:video\s*#?\s*(\d{1,3})\b|(\d{1,3})\s+[—–:|-]\s)/i);
+  const n = m ? Number(m[1] || m[2]) : null;
+  return n === videoNumber(name) ? null : n;
+}
+
 // "Video 7 — Hook test" -> "Hook test"; "Video 6 — Video 6 - Short 3" -> "Short 3"; "Video 7" -> "".
-const LEAD = /^\s*video\s*#?\s*\d{1,3}\b\s*(?:[—–:|-]\s*)*/i;
+// A different second number is part of the name: "Video 4 — Video 14, A study" -> "Video 14, A study".
 export function titleOf(...names) {
   for (const n of names) {
     let t = clean(n);
-    while (LEAD.test(t)) t = t.replace(LEAD, "").trim();
+    const num = videoNumber(t);
+    for (let m = t.match(LEAD); m && Number(m[1]) === num; m = t.match(LEAD)) t = t.replace(LEAD, "").trim();
     if (t) return t;
   }
   return "";
@@ -225,6 +238,8 @@ export function pickBatches(all, asked) {
   return { ask: hits.length ? hits : all };
 }
 
+const fullName = (v) => `"${clean((v.item && v.item.title) || (v.card && v.card.name))}"`;
+
 export async function videoCards(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   const found = await deps.findClient(clean(a.client));
@@ -268,14 +283,14 @@ export async function videoCards(deps, args) {
       cardProblem = "More than one Calendar card points at this work item, so none is used. Check the card in SyncLinear.";
     }
     const num = videoNumber(d.title, card && card.name);
-    videos.push({ item: d, card, cardProblem, batch: batchById.get(d.batch_id) || null, num });
+    videos.push({ item: d, card, cardProblem, batch: batchById.get(d.batch_id) || null, num, named: namedNumber(d.title, card && card.name) });
   }
   for (const c of cards) {
     // Only cards with no work item at all; a card pointing at a work item is never shown on its own.
     if (clean(c.video_deliverable_id) || /archived/i.test(clean(c.status))) continue;
     const num = videoNumber(c.name);
     if (num === null) continue;
-    videos.push({ item: null, card: c, cardProblem: "", batch: null, num });
+    videos.push({ item: null, card: c, cardProblem: "", batch: null, num, named: namedNumber(c.name) });
   }
 
   // post_id: the one video whose Calendar card has this id, whatever its batch name or number (batch names and video
@@ -294,17 +309,19 @@ export async function videoCards(deps, args) {
     return `Which batch? ${clean(a.batch) ? `"${clean(a.batch)}" matches ${picked.ask.length === 0 ? "none" : "more than one"}. ` : ""}${name}'s batches, newest first:\n${list || "- none"}`;
   }
   const inBatch = clean(a.batch) ? videos.filter((v) => picked.list.includes(v.batch)) : videos;
+  // A video answers to both its numbers (see namedNumber).
+  const answers = (v, n) => v.num === n || v.named === n;
   // Newest batch first; a card with no work item comes last.
   const rank = (v) => (v.batch ? allBatches.indexOf(v.batch) : allBatches.length);
   let chosen = [];
   const otherBatches = [];
   if (wanted.length) {
     // The newest batch that has any of the numbers; a number it lacks comes from the newest batch that has it.
-    const main = [...inBatch].filter((v) => wanted.includes(v.num)).sort((x, y) => rank(x) - rank(y))[0];
+    const main = [...inBatch].filter((v) => wanted.some((n) => answers(v, n))).sort((x, y) => rank(x) - rank(y))[0];
     // No batch asked for: do not silently pick when a number is in more than one batch,
     // or when the batch it would come from looks like a throwaway while a newer real one exists.
     if (!clean(a.batch) && main) {
-      const withNum = (n) => [...new Set(inBatch.filter((v) => v.num === n && v.batch).map((v) => v.batch))];
+      const withNum = (n) => [...new Set(inBatch.filter((v) => answers(v, n) && v.batch).map((v) => v.batch))];
       const several = wanted.filter((n) => withNum(n).length > 1);
       const looksTest = (b) => THROWAWAY.test(clean(b && b.name));
       const newerReal = main.batch && looksTest(main.batch) ? allBatches.filter((b) => allBatches.indexOf(b) < allBatches.indexOf(main.batch) && !looksTest(b)) : [];
@@ -315,12 +332,18 @@ export async function videoCards(deps, args) {
       }
     }
     for (const n of wanted) {
-      const hits = inBatch.filter((v) => v.num === n).sort((x, y) => rank(x) - rank(y));
+      const hits = inBatch.filter((v) => answers(v, n)).sort((x, y) => rank(x) - rank(y) || Number(y.num === n) - Number(x.num === n));
       if (!hits.length) continue;
       const pick = hits.find((v) => v.batch === main.batch) || hits[0];
-      chosen.push(pick);
+      if (!chosen.includes(pick)) chosen.push(pick);
+      // The same number can be one video's place in the batch and another video's own name: show both, never guess.
+      const twin = hits.find((v) => v.batch === pick.batch && (v.num === n) !== (pick.num === n));
+      if (twin) {
+        if (!chosen.includes(twin)) chosen.push(twin);
+        otherBatches.push(`Two videos answer to ${n} in ${batchLabel(pick.batch)}: ${[pick, twin].map(fullName).join(" and ")}. Both are shown; ask the person which one they mean before changing anything.`);
+      }
       if (pick.batch !== main.batch) otherBatches.push(`Video ${n} is not in ${batchLabel(main.batch)}; shown from ${batchLabel(pick.batch)}.`);
-      const rest = [...new Set(hits.filter((v) => v !== pick).map((v) => batchLabel(v.batch)))];
+      const rest = [...new Set(hits.filter((v) => v !== pick && v !== twin).map((v) => batchLabel(v.batch)))];
       if (rest.length) otherBatches.push(`Video ${n} is also in: ${rest.join("; ")} (pass batch to pick one).`);
     }
   } else {
@@ -331,10 +354,10 @@ export async function videoCards(deps, args) {
       chosen = chosen.slice(0, MAX_VIDEOS);
     }
   }
-  const missing = wanted.filter((n) => !chosen.some((v) => v.num === n));
+  const missing = wanted.filter((n) => !chosen.some((v) => answers(v, n)));
   if (!chosen.length) {
     const from = clean(a.batch) ? picked.list[0] : allBatches.find((b) => videos.some((v) => v.batch === b && v.num !== null));
-    const nums = wanted.length ? [...new Set(videos.filter((v) => v.batch === from && v.num !== null).map((v) => v.num))].sort((x, y) => x - y) : [];
+    const nums = wanted.length ? [...new Set(videos.filter((v) => v.batch === from && v.num !== null).flatMap((v) => (v.named === null ? [v.num] : [v.num, v.named])))].sort((x, y) => x - y) : [];
     const has = nums.length ? ` ${from ? batchLabel(from) : "The Calendar"} has video${nums.length > 1 ? "s" : ""} ${nums.join(", ")}.` : "";
     return `Could not find ${wanted.length ? `video${wanted.length > 1 ? "s" : ""} ${wanted.join(", ")}` : "any videos"} for ${name}${clean(a.batch) ? ` in ${batchLabel(picked.list[0])}` : ""}.${has} Check the numbers, or leave videos out to see the newest batch.`;
   }
@@ -374,6 +397,7 @@ export async function videoCards(deps, args) {
     const card = {
       batch: batchLabel(b),
       video: v.num,
+      ...(v.named === null ? {} : { named_video: v.named }),
       title: titleOf(d && d.title, c && c.name) || clean((d && d.title) || (c && c.name)),
       status: clean(c && c.video_status) || clean(c && c.status) || clean(d && d.status).replace(/_/g, " "),
       work_item_status: d ? clean(d.status).replace(/_/g, " ") : null,

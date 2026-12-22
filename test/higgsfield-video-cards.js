@@ -82,6 +82,19 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.strictEqual(v.videoNumber('', 'video#12'), 12);
   assert.strictEqual(v.titleOf('Video 6 — Video 6 - Short 3'), 'Short 3');
   assert.strictEqual(v.titleOf('Video 8'), '');
+  // SyncView's own number first, the team's own name behind it: both numbers count, and the title keeps the second.
+  assert.strictEqual(v.videoNumber('Video 4 — Video 14, A study'), 4);
+  assert.strictEqual(v.namedNumber('Video 4 — Video 14, A study'), 14);
+  assert.strictEqual(v.titleOf('Video 4 — Video 14, A study'), 'Video 14, A study');
+  assert.strictEqual(v.namedNumber('Video 10 — Video 11'), 11);
+  assert.strictEqual(v.titleOf('Video 10 — Video 11'), 'Video 11');
+  assert.strictEqual(v.namedNumber('Video 2 — 19 - Three lasers'), 19);
+  assert.strictEqual(v.namedNumber('Video 6 — Video 6 - 5 things'), null, 'the same number twice is one number');
+  assert.strictEqual(v.titleOf('Video 6 — Video 6 - 5 things'), '5 things');
+  assert.strictEqual(v.titleOf('Video 5 — Video 5, The test'), 'The test');
+  assert.strictEqual(v.namedNumber('Video 3 — 5 things to know'), null, 'a number in a sentence is not a video number');
+  assert.strictEqual(v.namedNumber('Video 1 — Trailer'), null);
+  assert.strictEqual(v.namedNumber('Video 7'), null);
   assert.strictEqual(v.clock(75.4), '1:15');
   assert.strictEqual(v.clock(3725), '1:02:05');
   assert.deepStrictEqual(v.parseVideos([12, 7, 8]), [7, 8, 12]);
@@ -121,6 +134,25 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     assert.ok(out.startsWith('Which batch?') && out.includes('looks like a test batch') && out.includes(REAL.name) && out.includes(THROW.name), out);
     out = await v.videoCards(dd, { client: 'Test Client', videos: [5], batch: 'Scratch' });
     assert.ok(out.startsWith('Test Client: 1 video card'), out);
+  }
+
+  // One batch numbered by SyncView (9, 10) while the team's names run one ahead (Video 10, Video 11).
+  {
+    const dd = deps({ noFrame: true });
+    dd.batches = async () => [NEW];
+    dd.deliverables = async () => [item('s9', 'b2', 'Video 9 — Video 10'), item('s10', 'b2', 'Video 10 — Video 11')];
+    dd.cards = async () => [];
+    const ids = (text) => parse(text).videos.map((x) => [x.video, x.named_video, x.title]);
+    out = await v.videoCards(dd, { client: 'Test', videos: [11] });
+    assert.deepStrictEqual(ids(out), [[10, 11, 'Video 11']], 'found by the name the team uses');
+    assert.ok(!/Not found|Two videos/.test(out), out);
+    out = await v.videoCards(dd, { client: 'Test', videos: [10] });
+    assert.deepStrictEqual(ids(out), [[10, 11, 'Video 11'], [9, 10, 'Video 10']], 'two videos answer to 10: both are shown');
+    assert.ok(parse(out).notes.some((n) => /^Two videos answer to 10 in /.test(n) && n.includes('"Video 10 — Video 11" and "Video 9 — Video 10"') && /ask the person which one/.test(n)), out);
+    out = await v.videoCards(dd, { client: 'Test', videos: [10, 11] });
+    assert.strictEqual(parse(out).videos.length, 2, 'a video asked for by both its numbers is listed once');
+    out = await v.videoCards(dd, { client: 'Test', videos: [40] });
+    assert.ok(out.includes('has videos 9, 10, 11.'), out);
   }
 
   // Video 7 with the batch given: no ask.
