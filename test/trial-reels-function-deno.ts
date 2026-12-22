@@ -58,6 +58,28 @@ function matches(row: Row, params: URLSearchParams): boolean {
 const moved = { id: "" };
 // The next N writes to this table are refused (a database error), set by a check below.
 const refuse: Record<string, number> = {};
+// What somebody else does between our read and our write: run once, just before the next write to this table.
+const meanwhile: { table: string; run: (() => void) | null } = { table: "", run: null };
+// The keys these tables hold unique: a second row with the same one is refused (23505), as live does.
+// From the checks of 21 December on, a new row has every column (as live's tables answer it) and a card's rules are decided by the
+// database's own function, trial_rules_decide, as its migration writes it.
+const live = { on: false };
+const COLUMNS: Record<string, Row> = {
+  trial_reel_cards: { winner_letter: null, rules: null, card_letter: null, trial_only: false, scheduled_at: null, trial_closed_at: null, swap_record: null, swap_count: 0, route_written: null, kasper_ping: null },
+  studio_trial_versions: { hook: null, thumbnail_url: null, caption: null, cta: null, parts: null, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null,
+    change_at: null, change_part: null, posted_at: null, trial_ends_at: null, revision: 0 },
+};
+function decideRules(b: Row): string | null {
+  const sw = tables.trial_reel_cards.find((r) => r.client === b.p_client && r.post_id === b.p_post_id);
+  if (!sw) return null;
+  if (sw.rules != null) return String(sw.rules);
+  const row = (id: string) => tables.studio_trial_versions.find((r) => r.id === id);
+  if (Object.entries((b.p_seen || {}) as Row).some(([id, at]) => !row(id) || row(id)!.updated_at !== at)) return null;
+  for (const [id, parts] of Object.entries((b.p_parts || {}) as Row)) Object.assign(row(id)!, { parts, updated_at: new Date().toISOString() });
+  Object.assign(sw, { rules: b.p_rules, card_letter: b.p_card_letter, updated_at: new Date().toISOString() });
+  return String(b.p_rules);
+}
+const UNIQUE: Record<string, string[][]> = { studio_trial_versions: [["id"], ["client", "batch", "video", "letter"]], trial_reel_cards: [["client", "post_id"]] };
 const W_on = () => tables.studio_trial_versions.some((r) => r.status === "on trial");
 const broadcasts: Row[] = [];
 // The placement pushes production-write received (step 4), how it answers them, and the receipts' id counter.
@@ -92,6 +114,7 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
       payload: { outbound: { dedup_key: "write-ui:status:deliverable:" + body.id + ":" + body.request_id } } });
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  if (live.on && t === "rpc/trial_rules_decide") return new Response(JSON.stringify(decideRules(await req.json())), { status: 200, headers: { "content-type": "application/json" } });
   const rows = tables[t];
   if (!rows) return new Response(JSON.stringify({ message: "no table " + t }), { status: 404 });
   const single = (req.headers.get("accept") || "").includes("vnd.pgrst.object");
@@ -102,6 +125,10 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
     const hit = asked.cap ? all.slice(Number(u.searchParams.get("offset")) || 0).slice(0, asked.cap) : all;
     return single ? (hit.length ? out(hit[0]) : out({ message: "none" }, 406)) : out(hit);
   }
+  if (req.method === "POST" || req.method === "PATCH") {
+    if (refuse[t] > 0) { refuse[t]--; return out({ code: "57014", message: "fixture refused this write" }, 503); }
+    if (meanwhile.run && meanwhile.table === t) { const run = meanwhile.run; meanwhile.run = null; run(); }
+  }
   if (req.method === "POST") {
     const body = await req.json();
     // studio_trial_versions.deliverable_id is a uuid column: Postgres refuses anything else (22P02), as live does.
@@ -109,12 +136,14 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
     if (t === "studio_trial_versions" && (Array.isArray(body) ? body : [body]).some((r: Row) => r.deliverable_id != null && !uuid.test(String(r.deliverable_id)))) {
       return out({ code: "22P02", message: "invalid input syntax for type uuid" }, 400);
     }
-    for (const r of Array.isArray(body) ? body : [body]) rows.push({ ...r });
-    return out(Array.isArray(body) ? body : [body], 201);
+    const list = (Array.isArray(body) ? body : [body]) as Row[];
+    const taken = (r: Row, i: number) => (UNIQUE[t] || []).some((cols) => [...rows, ...list.slice(0, i)].some((x) => cols.every((c) => x[c] != null && String(x[c]) === String(r[c]))));
+    if (list.some(taken)) return out({ code: "23505", message: "duplicate key value violates unique constraint" }, 409);
+    for (const r of list) rows.push({ ...(live.on ? COLUMNS[t] || {} : {}), ...r });
+    return out(list, 201);
   }
   if (req.method === "PATCH") {
     const body = await req.json();
-    if (refuse[t] > 0) { refuse[t]--; return out({ code: "57014", message: "fixture refused this write" }, 503); }
     // A row the studio touches between our read and our write (set by a check below).
     const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
     if (moved.id && id === moved.id) { const row = rows.find((r) => r.id === id); if (row) row.updated_at = "2026-10-27T23:59:59.000Z"; moved.id = ""; }
@@ -1245,7 +1274,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   for (const slug of slugs) {
     for (const [id, card] of Object.entries(cardsOf(everything.body, slug))) {
       const { body: alone } = await step({ action: "read", client: slug, post_id: id }, "admin");
-      const { ok: _ok, video_deliverable_id: _v, graphic_deliverable_id: _g, ...rest } = alone;
+      const { ok: _ok, ...rest } = alone;
       // The ping's age and a stalled swap are counted from now: the same words, not the same millisecond.
       if (JSON.stringify(Object.entries(rest).sort()) !== JSON.stringify(Object.entries(card).sort())) differ.push(id);
     }
@@ -1306,6 +1335,471 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   ok(Object.keys((only.body.clients || {}) as Row).join() === "otherclient", "list_many all: a client the page switch leaves out is not in the answer");
   ok((await step({ action: "list_many", clients: "all" }, "client-token")).status !== 200 && (await step({ action: "list_many", clients: "all" }, "client-none")).status !== 200,
     "list_many all: never for a client link, with or without its token");
+}
+
+/* 21 DECEMBER 2026 (Sidney: "make sure everything is thought about, tested, seen"): a press lands once, an answer names what it
+   was given on, two people at once, Trial only without the client, the Alfred step, Scrap. Cards of a client of its own. */
+{
+  const C = "pressclient", T0 = "2026-12-20T10:00:00.000Z";
+  const flag = (key: string, value: unknown) => {
+    tables.syncview_runtime_flags = tables.syncview_runtime_flags.filter((f) => f.key !== key);
+    if (value !== null) tables.syncview_runtime_flags.push({ key, value });
+  };
+  flag("trial_reels_pages", { all: true }); flag("trial_versions_v2", { all: true }); flag("trial_versions_v2_start", { all: true });
+  tables.clients.push({ slug: C, active: true });
+  tables.client_access.push({ slug: C, review_token: "press-review-token" });
+  tables.studio_trial_requests = [];
+  live.on = true;
+  const { valueKey } = await import("../supabase/functions/trial-reels/v2.mjs") as unknown as { valueKey: (part: string, value: string) => string };
+
+  type Who = "smm" | "admin" | "creative" | "client-token" | "client-none";
+  const ask = (id: string, body: Row, who: Who = "smm") => step({ client: C, post_id: id, ...body }, who);
+  const asClient = async (id: string, body: Row) => {
+    extraHeaders["x-syncview-client-token"] = "press-review-token";
+    try { return await ask(id, body, "client-token"); } finally { delete extraHeaders["x-syncview-client-token"]; }
+  };
+  // Requests on their way at the same moment, on a database that takes a moment to answer.
+  const together = async (...calls: [Row, Who][]) => {
+    const q = console.log; console.log = () => {}; latency.ms = 15;
+    try { return await Promise.all(calls.map(([body, who]) => call({ client: C, ...body }, who))); } finally { latency.ms = 0; console.log = q; }
+  };
+  // The work an answer leaves running (the placement) is done.
+  const calm = async () => { while (performance.now() - asked.last < 60) await new Promise((r) => setTimeout(r, 15)); };
+
+  const part = (o: Row = {}): Row => ({ smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
+  const AT: Record<string, () => Row> = { smm: () => part(), kasper: () => part({ smm_ok_at: T0 }), client: () => part({ smm_ok_at: T0, kasper_ok_at: T0 }),
+    done: () => part({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0 }) };
+  const post = (id: string, o: Row = {}) => tables.calendar_posts.push({ id, client: C, name: "Fictional card " + id, status: "For SMM Approval", video_status: "For SMM Approval",
+    graphic_status: "For SMM Approval", caption_status: "For SMM Approval", asset_url: "https://f.io/" + id + "-a", video_deliverable_id: null, graphic_deliverable_id: null,
+    thumbnail_url: "https://e.example/" + id + ".jpg", caption: "Card words", cta: null, scheduled_date: null, updated_at: T0, ...o });
+  /* A card on trial. Each version says where its video, thumbnail and caption wait: "smm kasper done". */
+  const trial = (id: string, versions: Record<string, string>, o: { sw?: Row; card?: Row } = {}) => {
+    post(id, o.card);
+    for (const [i, [letter, at]] of Object.entries(versions).entries()) {
+      const [video, thumbnail, caption] = at.split(" ");
+      tables.studio_trial_versions.push({ id: id + letter, client: C, batch: id, video: "card", letter, post_id: id, member: "fixture", hook: "Fictional hook " + letter, status: "waiting", revision: 0,
+        frame_url: "https://f.io/" + id + "-" + letter.toLowerCase(), thumbnail_url: letter === "A" ? null : "https://e.example/" + id + letter + ".jpg", caption: letter === "A" ? null : "Words " + letter, cta: null,
+        smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, change_part: null, posted_at: null, trial_ends_at: null,
+        parts: { video: AT[video](), thumbnail: AT[thumbnail](), caption: AT[caption]() }, created_at: T0, updated_at: "2026-12-20T10:00:0" + i + ".000Z" });
+    }
+    tables.trial_reel_cards.push({ client: C, post_id: id, enabled: true, winner_letter: null, rules: "v2", card_letter: "A", trial_only: false, scheduled_at: null, trial_closed_at: null, swap_record: null,
+      swap_count: 0, route_written: null, kasper_ping: null, updated_at: T0, ...o.sw });
+  };
+  const ver = (id: string, letter: string) => tables.studio_trial_versions.find((r) => r.client === C && r.post_id === id && r.letter === letter)!;
+  const partOf = (id: string, letter: string, p: string) => (ver(id, letter).parts as Record<string, Row>)[p];
+  const swOf = (id: string) => tables.trial_reel_cards.find((r) => r.client === C && r.post_id === id)!;
+  const cardOf = (id: string) => tables.calendar_posts.find((r) => r.id === id)!;
+  const lines = (id: string, action = "") => tables.calendar_post_events.filter((e) => e.post_id === id && (!action || e.action === action));
+  const word = (body: Row, letter: string, p: string) => ((((body.versions || []) as Row[]).find((x) => x.letter === letter) || {}).parts as Row || {})[p];
+  const letters = (id: string) => tables.studio_trial_versions.filter((r) => r.post_id === id).map((r) => r.letter).sort().join("");
+  // Everything a press may write, but the placement's own notes.
+  const snap = (id: string) => JSON.stringify([tables.studio_trial_versions.filter((r) => r.post_id === id), { ...swOf(id), route_written: null }, cardOf(id),
+    lines(id).filter((e) => e.action !== "trial_caption_follows").length]);
+  let presses = 0;
+  const newPress = () => "press-" + String(++presses).padStart(4, "0") + "-fixture";
+  const why = (r: { status: number; body: Row }) => r.status + " " + (r.body.error || (r.body.already ? "already" : "ok"));
+
+  /* 1. THE SAME PRESS TWICE. A slow line: the save landed, its answer was lost, the page sends it again. */
+  const twice = async (name: string, id: string, body: Row, who: Who = "smm", from: (id: string, body: Row, who: Who) => ReturnType<typeof ask> = ask) => {
+    const request_id = newPress();
+    const a = await from(id, { ...body, request_id }, who);
+    await calm();
+    const was = snap(id), said = tables.calendar_post_events.filter((e) => ((e.payload || {}) as Row).request_id === request_id);
+    const b = await from(id, { ...body, request_id }, who);
+    await calm();
+    ok(a.body.ok === true && !a.body.already && said.length > 0 && (who.startsWith("client") || said.every((e) => (e.payload as Row).by === "Fixture Switcher")),
+      name + ": lands, and its history line keeps the press and the person's name (" + why(a) + ", " + said.length + " lines)");
+    ok(b.status === 200 && b.body.ok === true && b.body.already === true && JSON.stringify(b.body.changed) === "[]" && snap(id) === was, name + ": sent again, it answers as done and writes nothing (" + why(b) + ")");
+    return a;
+  };
+  {
+    post("ra");
+    await twice("switch on", "ra", { action: "switch_set", enabled: true });
+    ok(letters("ra") === "A", "switch on twice: one Version A (" + letters("ra") + ")");
+    await twice("add a version", "ra", { action: "version_add", link: "https://f.io/ra-b" });
+    ok(letters("ra") === "AB", "add a version twice: one Version B, never a C (" + letters("ra") + ")");
+    await twice("paste a link", "ra", { action: "version_link_set", letter: "B", link: "https://f.io/ra-b2" });
+    await twice("a version's own thumbnail and caption", "ra", { action: "version_fields_set", letter: "B", thumbnail_url: "https://e.example/ra-b.jpg", caption: "Words B" });
+    await twice("pick a status", "ra", { action: "version_status_set", letter: "B", part: "video", status: "For SMM Approval" });
+    await twice("approve", "ra", { action: "answer", stage: "smm", kind: "approve", letter: "B", part: "video" });
+    await twice("ping Kasper", "ra", { action: "kasper_ping", by: "Calendar" });
+    await twice("ask for a change", "ra", { action: "answer", stage: "kasper", kind: "change", letter: "B", part: "video", note: "Shorter" }, "admin");
+    await twice("take the change back", "ra", { action: "change_withdraw", letter: "B", part: "video", note: "Shorter" }, "admin");
+    await ask("ra", { action: "answer", stage: "kasper", kind: "change", letter: "B", part: "video", note: "Louder" }, "admin");
+    await twice("new cut ready", "ra", { action: "version_new_cut", letter: "B", part: "video" });
+    const cutRev = Number(partOf("ra", "B", "video").rev);
+    ok(cutRev > 0 && ver("ra", "B").status === "waiting" && partOf("ra", "B", "video").change === null, "and it waits on the SMM again (" + ver("ra", "B").status + ", number " + cutRev + ")");
+    await twice("drop a version", "ra", { action: "version_drop", letter: "B" });
+    await twice("bring it back", "ra", { action: "version_restore", letter: "B" });
+    await twice("links from a Frame folder", "ra", { action: "versions_import", items: [{ letter: "C", link: "https://f.io/ra-c" }, { letter: "D", link: "https://f.io/ra-d" }] });
+    ok(letters("ra") === "ABCD", "links from a folder twice: C and D once each (" + letters("ra") + ")");
+    await twice("mark it Trial only", "ra", { action: "feed_set", trial_only: true });
+    await twice("and back to trial + feed", "ra", { action: "feed_set", trial_only: false });
+
+    trial("rb", { A: "done done done", B: "done done done" });
+    await twice("Schedule", "rb", { action: "schedule" });
+    await twice("Unschedule", "rb", { action: "unschedule" });
+    await ask("rb", { action: "schedule" });
+    await twice("Start trial", "rb", { action: "trial_start" });
+    await twice("begin a pick", "rb", { action: "swap_begin", direction: "pick", letter: "B", attempt_id: "rb-pick-0001" });
+    await twice("pick the winner", "rb", { action: "winner_set", attempt_id: "rb-pick-0001" });
+    ok(swOf("rb").swap_count === 1 && swOf("rb").winner_letter === "B", "the pick counts once (" + swOf("rb").swap_count + ")");
+    await twice("begin Clear winner", "rb", { action: "swap_begin", direction: "clear", attempt_id: "rb-clear-001" });
+    await twice("Clear winner", "rb", { action: "winner_undo", attempt_id: "rb-clear-001" });
+    ok(swOf("rb").swap_count === 2 && !swOf("rb").winner_letter && partOf("rb", "B", "video").rev === 1, "Clear counts once, and restarts each part once (" + swOf("rb").swap_count + ", " + partOf("rb", "B", "video").rev + ")");
+
+    trial("rc", { A: "done done done", B: "done done done" });
+    await ask("rc", { action: "trial_start" });
+    await twice("End the trial", "rc", { action: "trial_end" });
+
+    trial("rd", { A: "done done done", B: "done done done" });
+    await twice("begin to drop the card's version", "rd", { action: "swap_begin", direction: "drop", letter: "A", attempt_id: "rd-drop-0001" });
+    await twice("drop the card's version", "rd", { action: "swap_finish", attempt_id: "rd-drop-0001" });
+    await twice("begin to switch off with another version", "rd", { action: "swap_begin", direction: "off", letter: "B", attempt_id: "rd-off-00001" });
+    await twice("switch off with another version", "rd", { action: "switch_set", enabled: false, attempt_id: "rd-off-00001" });
+
+    trial("re", { A: "smm smm smm", B: "smm smm smm" });
+    await twice("scrap the clip", "re", { action: "card_scrap" });
+    trial("rf", { A: "client client client", B: "smm smm smm" });
+    await twice("the client approves", "rf", { action: "answer", kind: "approve", letter: "A", part: "video" }, "client-token", (id, body) => asClient(id, body));
+
+    // The page's own press ids only: anything else is refused before it writes, and a read never minds.
+    const was = snap("ra");
+    const bad = await ask("ra", { action: "version_add", link: "https://f.io/ra-e", request_id: "no spaces please" });
+    const read = await ask("ra", { action: "read", request_id: "no" });
+    ok(bad.status === 400 && bad.body.error === "request_id_invalid" && snap("ra") === was && read.body.ok === true, "a press id that is not one is refused and writes nothing; a read goes on (" + why(bad) + ", " + why(read) + ")");
+    // The history could not be written the first time: the version row itself still knows the press.
+    trial("rg", { A: "smm smm smm" });
+    refuse.calendar_post_events = 1;
+    const add = { action: "version_add", link: "https://f.io/rg-b", request_id: newPress() };
+    await ask("rg", add); refuse.calendar_post_events = 0;
+    const again = await ask("rg", add);
+    ok(letters("rg") === "AB" && again.body.already === true, "add a version whose history line was lost: sent again, still one Version B (" + letters("rg") + ", " + why(again) + ")");
+  }
+
+  /* 2. THE SAME PRESS TWICE AT THE SAME MOMENT: the second copy leaves before the first is done. */
+  {
+    const copies = async (name: string, id: string, body: Row, who: Who = "smm") => {
+      const sent: [Row, Who] = [{ post_id: id, ...body, request_id: newPress() }, who];
+      const [a, b] = await together(sent, sent);
+      await calm();
+      ok(a.body.ok === true && b.body.ok === true, name + ": two copies at the same moment both answer as done (" + why(a) + ", " + why(b) + ")");
+    };
+    trial("sa", { A: "smm smm smm" });
+    await copies("add a version", "sa", { action: "version_add", link: "https://f.io/sa-b" });
+    ok(letters("sa") === "AB" && lines("sa", "trial_version_add").length === 1, "one version came of it, and one history line (" + letters("sa") + ", " + lines("sa", "trial_version_add").length + ")");
+    await copies("approve", "sa", { action: "answer", stage: "smm", kind: "approve", letter: "A" });
+    ok(lines("sa", "trial_approve").length === 1, "one approve in the history (" + lines("sa", "trial_approve").length + ")");
+    await copies("ask for a change", "sa", { action: "answer", stage: "kasper", kind: "change", letter: "A", part: "video", note: "Shorter" }, "admin");
+    ok(partOf("sa", "A", "video").rev === 1 && lines("sa", "trial_change").length === 1, "one change, its number moved once (" + partOf("sa", "A", "video").rev + ")");
+    await copies("drop a version", "sa", { action: "version_drop", letter: "B" });
+    await copies("scrap the clip", "sa", { action: "card_scrap" });
+    ok(lines("sa", "trial_off").length === 1, "one scrap in the history");
+    post("sb");
+    await copies("switch on", "sb", { action: "switch_set", enabled: true });
+    ok(tables.trial_reel_cards.filter((r) => r.post_id === "sb").length === 1 && letters("sb") === "A", "one trial, one Version A (" + letters("sb") + ")");
+    trial("sc", { A: "done done done", B: "done done done" }, { sw: { scheduled_at: T0 } });
+    await copies("Start trial", "sc", { action: "trial_start" });
+    await copies("begin a pick", "sc", { action: "swap_begin", direction: "pick", letter: "A", attempt_id: "sc-pick-0001" });
+    await copies("pick the winner", "sc", { action: "winner_set", attempt_id: "sc-pick-0001" });
+    ok(swOf("sc").swap_count === 1 && lines("sc", "trial_winner_set").length === 2, "the pick is written once: one winner, one Not chosen (" + swOf("sc").swap_count + ", " + lines("sc", "trial_winner_set").length + ")");
+  }
+
+  /* 3. TWO PEOPLE AT ONCE. */
+  {
+    trial("ta", { A: "smm smm smm" });
+    const [a, b] = await together([{ post_id: "ta", action: "version_add", link: "https://f.io/ta-one" }, "smm"], [{ post_id: "ta", action: "version_add", link: "https://f.io/ta-two" }, "admin"]);
+    ok(a.body.ok === true && b.body.ok === true && letters("ta") === "ABC" && ["B", "C"].map((l) => ver("ta", l).frame_url).sort().join() === "https://f.io/ta-one,https://f.io/ta-two",
+      "two people add a version at the same moment: one is B, the other C, neither link is lost (" + why(a) + ", " + why(b) + ", " + letters("ta") + ")");
+
+    // While the SMM approves the video, somebody approves the caption of the same version.
+    trial("tb", { A: "smm smm smm", B: "smm smm smm" });
+    const other = (change: () => void) => { meanwhile.table = "studio_trial_versions"; meanwhile.run = () => { change(); ver("tb", "B").updated_at = "2026-12-21T09:00:0" + (presses++ % 10) + ".000Z"; }; };
+    other(() => Object.assign(partOf("tb", "B", "caption"), { smm_ok_at: T0 }));
+    const video = await ask("tb", { action: "answer", stage: "smm", kind: "approve", letter: "B", part: "video", expected: { B: { video: 0 } } });
+    ok(video.body.ok === true && !!partOf("tb", "B", "video").smm_ok_at && partOf("tb", "B", "caption").smm_ok_at === T0,
+      "one approves the video while another approves the caption: both stand (" + why(video) + ")");
+    // The same part: the later one saw something else, so it is refused and nothing of it is written.
+    other(() => Object.assign(partOf("tb", "B", "thumbnail"), { change: { by: "smm", note: "Brighter", at: T0, needs_client: true }, rev: 1 }));
+    const thumb = await ask("tb", { action: "answer", stage: "smm", kind: "approve", letter: "B", part: "thumbnail" });
+    ok(thumb.status === 409 && thumb.body.error === "conflict" && !!partOf("tb", "B", "thumbnail").change && !partOf("tb", "B", "thumbnail").smm_ok_at,
+      "one approves the thumbnail while another asks for a change on it: refused, and the change stands (" + why(thumb) + ")");
+    // A new link came in while the version was dropped by somebody else: the drop stands, the link is not lost in silence.
+    other(() => Object.assign(ver("tb", "B"), { status: "dropped" }));
+    const link = await ask("tb", { action: "version_link_set", letter: "B", link: "https://f.io/tb-late" });
+    ok(link.status >= 400 && ver("tb", "B").status === "dropped" && ver("tb", "B").frame_url === "https://f.io/tb-b", "a link pasted on a version somebody just dropped is refused, never half written (" + why(link) + ")");
+    meanwhile.run = null;
+  }
+
+  /* 4. AN ANSWER NAMES WHAT IT WAS GIVEN ON (`expected`): the review bot, the client's page and Kasper's tab answer what they
+     looked at, never what came in after. */
+  {
+    trial("ua", { A: "kasper kasper kasper", B: "kasper kasper kasper", C: "smm smm smm" });
+    partOf("ua", "B", "video").rev = 4;
+    const was = snap("ua");
+    const kasper = (letter: string, expected: unknown, more: Row = {}) => ask("ua", { action: "answer", stage: "kasper", kind: "approve", letter, part: "video", expected, ...more }, "admin");
+    const old = await kasper("B", { B: { video: 3 } });
+    const none = await kasper("B", { B: { caption: 0 } });
+    const gone = await kasper("B", { B: { video: 4 }, E: { video: 0 } });
+    const all = await ask("ua", { action: "answer", stage: "kasper", kind: "approve_all", expected: { A: { video: 0, thumbnail: 0, caption: 0 } } }, "admin");
+    const change = await ask("ua", { action: "answer", stage: "kasper", kind: "change", letter: "B", part: "video", note: "Shorter", expected: { B: { video: 3 } } }, "admin");
+    ok([old, none, gone, all, change].every((r) => r.status === 409 && r.body.error === "conflict") && snap("ua") === was,
+      "an answer given on an older cut, or that would also approve what the reader never saw, is refused and writes nothing (" + [old, none, gone, all, change].map(why).join(", ") + ")");
+    const wrong = [await kasper("B", "4"), await kasper("B", { B: { video: "4" } }), await kasper("B", { B: { sound: 1 } }), await kasper("B", [1])];
+    ok(wrong.every((r) => r.status === 400 && r.body.error === "expected_revision_invalid") && snap("ua") === was, "what is not a list of numbers is refused (" + wrong.map(why).join(", ") + ")");
+    const right = await kasper("B", { B: { video: 4 } });
+    ok(right.body.ok === true && !!partOf("ua", "B", "video").kasper_ok_at && !partOf("ua", "B", "caption").kasper_ok_at, "the numbers the reader saw: it lands, on that part only (" + why(right) + ")");
+    const every = await ask("ua", { action: "answer", stage: "kasper", kind: "approve_all", expected: { A: { video: 0, thumbnail: 0, caption: 0 }, B: { thumbnail: 0, caption: 0 } } }, "admin");
+    ok(every.body.ok === true && !!partOf("ua", "A", "caption").kasper_ok_at && !partOf("ua", "C", "video").kasper_ok_at, "Approve all with every number: all of them land, and nobody else's (" + why(every) + ")");
+    trial("ub", { A: "client client client" });
+    partOf("ub", "A", "video").rev = 2;
+    const cli = await asClient("ub", { action: "answer", kind: "approve", letter: "A", part: "video", expected: { A: { video: 1 } } });
+    const cliOk = await asClient("ub", { action: "answer", kind: "approve", letter: "A", part: "video", expected: { A: { video: 2 } } });
+    ok(cli.status === 409 && cli.body.error === "version_moved" && cliOk.body.ok === true && !!partOf("ub", "A", "video").client_ok_at && word(cliOk.body, "A", "video") === "Approved",
+      "the client's page reads an old cut as version_moved, and gets the whole card back when it lands (" + why(cli) + ", " + why(cliOk) + ")");
+    // A part name this function does not know is not "the whole version".
+    const typo = await ask("ua", { action: "answer", stage: "smm", kind: "approve", letter: "C", part: "captions" });
+    ok(typo.status === 400 && typo.body.error === "part_invalid" && !partOf("ua", "C", "video").smm_ok_at, "an answer on a part that does not exist approves nothing (" + why(typo) + ")");
+    trial("uc", { A: "smm smm smm" }, { sw: { rules: "v1" } });
+    const v1 = await ask("uc", { action: "answer", stage: "smm", kind: "approve", letter: "A", expected: { A: { video: 0 } } });
+    ok(v1.status === 400 && v1.body.error === "expected_revision_invalid", "a card on the old rules has no part numbers (" + why(v1) + ")");
+  }
+
+  /* 5. TRIAL ONLY SKIPS THE CLIENT (Sidney, 21 Dec 2026: "yes, skip the client"): SMM, Kasper, ready. */
+  {
+    trial("va", { A: "client client client", B: "kasper kasper kasper" });
+    const before = await ask("va", { action: "read" });
+    const on1 = await ask("va", { action: "feed_set", trial_only: true });
+    ok(word(before.body, "A", "video") === "Client Approval" && on1.body.ok === true && on1.body.trial_only === true && word(on1.body, "A", "video") === "Approved" && word(on1.body, "A", "caption") === "Approved",
+      "marked Trial only, Version A no longer waits on the client: it reads Approved at once, in the same answer (" + word(before.body, "A", "video") + " to " + word(on1.body, "A", "video") + ")");
+    ok(ver("va", "A").status === "approved" && partOf("va", "A", "video").client_needed === false, "and its row says so, so the calendar, SyncLinear and the messages agree (" + ver("va", "A").status + ")");
+    const cli = await asClient("va", { action: "read" });
+    ok((cli.body.versions as Row[]).every((x) => x.ready === false), "the client's page asks for nothing on it");
+    const kasperOk = await ask("va", { action: "answer", stage: "kasper", kind: "approve", letter: "B" }, "admin");
+    ok(word(kasperOk.body, "B", "video") === "Approved", "Kasper's approve makes a version ready (" + word(kasperOk.body, "B", "video") + ")");
+    const gate = await ask("va", { action: "schedule" });
+    ok(gate.body.ok === true, "and the trial can be scheduled without the client (" + why(gate) + ")");
+    await ask("va", { action: "unschedule" });
+    const off1 = await ask("va", { action: "feed_set", trial_only: false });
+    ok(word(off1.body, "A", "video") === "Client Approval" && ver("va", "A").status === "waiting" && word(off1.body, "B", "video") === "Approved", "back to trial + feed: the card's own version asks the client again, the others do not ("
+      + word(off1.body, "A", "video") + ", " + word(off1.body, "B", "video") + ")");
+    // Somebody answers on Version A at that moment, and a write the database refuses.
+    meanwhile.table = "studio_trial_versions"; meanwhile.run = () => { Object.assign(partOf("va", "A", "thumbnail"), { client_ok_at: T0 }); ver("va", "A").updated_at = "2026-12-21T10:00:00.000Z"; };
+    const busy = await ask("va", { action: "feed_set", trial_only: true });
+    ok(busy.body.ok === true && partOf("va", "A", "thumbnail").client_ok_at === T0 && partOf("va", "A", "video").client_needed === false, "marked Trial only while the client approves the thumbnail: both stand (" + why(busy) + ")");
+    refuse.studio_trial_versions = 1;
+    const failed = await ask("va", { action: "feed_set", trial_only: false });
+    refuse.studio_trial_versions = 0;
+    ok(failed.status === 500 && swOf("va").trial_only === true, "a version that could not be written leaves the card marked as it was (" + why(failed) + ")");
+  }
+
+  /* 6. ALFRED (Sidney, 21 Dec 2026): SMM, Alfred, Kasper, each version on its own, behind trial_alfred_review. Off until
+     SyncMate's half is live, and then the bot reads what waits through "waiting" and answers with the numbers it got. */
+  {
+    trial("wa", { A: "smm smm smm", B: "smm smm smm" });
+    const offAlfred = await ask("wa", { action: "waiting", stage: "alfred", client: "" }), offKasper = await ask("wa", { action: "waiting", stage: "kasper", client: "" });
+    ok([offAlfred, offKasper].every((r) => r.status === 200 && r.body.on === false && JSON.stringify([r.body.waiting, r.body.trial_cards]) === "[[],[]]"),
+      "waiting: off for Alfred and for Kasper until the switch is on, and nothing is listed (" + why(offAlfred) + ")");
+    await ask("wa", { action: "answer", stage: "smm", kind: "approve", letter: "A" });
+    const plainRead = await ask("wa", { action: "read" });
+    ok(word(plainRead.body, "A", "video") === "Kasper Approval" && !("alfred" in plainRead.body), "with the switch off, the SMM's approve goes to Kasper as before (" + word(plainRead.body, "A", "video") + ")");
+    flag("trial_alfred_review", { clients: [C] });
+    const smm = await ask("wa", { action: "answer", stage: "smm", kind: "approve", letter: "B" });
+    ok(smm.body.alfred === true && word(smm.body, "B", "video") === "Alfred Review" && word(smm.body, "A", "video") === "Kasper Approval",
+      "on: the SMM's approve sends the version to Alfred; what was with Kasper already stays there (" + word(smm.body, "B", "video") + ", " + word(smm.body, "A", "video") + ")");
+    const early = await ask("wa", { action: "answer", stage: "kasper", kind: "approve", letter: "B" }, "admin");
+    ok(early.status === 400 && ["stage_order", "nothing_waiting"].includes(String(early.body.error)), "Kasper cannot answer it before Alfred has (" + why(early) + ")");
+    const cli = await asClient("wa", { action: "read" });
+    ok(!/alfred/i.test(JSON.stringify(cli.body)) && word(cli.body, "B", "video") === "Kasper Approval", "a client link never reads Alfred's name: Kasper Approval (" + word(cli.body, "B", "video") + ")");
+    trial("wb", { A: "done done done", B: "kasper done done" }, { card: { status: "Kasper Approval" }, sw: { trial_only: true } });
+    trial("wc", { A: "kasper kasper kasper" }, { card: { status: "Archived" } });
+    trial("wd", { A: "kasper kasper kasper" }, { sw: { winner_letter: "A" } });
+    trial("we", { A: "kasper kasper kasper", B: "done done done" }, { sw: { swap_record: { state: "pending", attempt_id: "we-pick-0001", direction: "pick" } } });
+    trial("wf", { A: "kasper kasper kasper" }, { sw: { enabled: false } });
+    const w = await ask("", { action: "waiting", stage: "alfred", client: "" });
+    const mine = (r: { body: Row }) => ((r.body.waiting || []) as Row[]).filter((x) => x.client === C);
+    const row = mine(w).find((x) => x.post_id === "wa") || {};
+    ok(w.body.on === true && mine(w).length === 1 && row.letter === "B" && JSON.stringify(row.parts) === '["video","thumbnail","caption"]' && JSON.stringify(row.revs) === '{"video":0,"thumbnail":0,"caption":0}'
+      && row.frame_url === "https://f.io/wa-b" && row.thumbnail_url === "https://e.example/waB.jpg" && row.caption === "Words B" && row.hook === "Fictional hook B" && row.card === "Fictional card wa" && row.trial_only === false && !!row.since,
+      "waiting: one line for Version B, with its video, thumbnail, caption, hook, the waiting parts and their numbers (" + JSON.stringify(row).slice(0, 300) + ")");
+    const running = (w.body.trial_cards || []) as string[];
+    ok(["wa", "wb", "we"].every((id) => running.includes(id)) && !["wc", "wd", "wf", "uc"].some((id) => running.includes(id)),
+      "trial_cards: every running trial card, also one where nothing waits; not one that is archived, won, switched off or on the old rules (" + running.filter((x) => x.startsWith("w")).join() + ")");
+    const k = await ask("", { action: "waiting", stage: "kasper", client: "" });
+    ok(mine(k).some((x) => x.post_id === "wa" && x.letter === "A") && mine(k).some((x) => x.post_id === "wb" && x.letter === "B" && JSON.stringify(x.parts) === '["video"]' && x.trial_only === true) && !mine(k).some((x) => x.post_id === "we"),
+      "waiting for Kasper: his versions, only their waiting parts, never a card whose winner is being picked (" + mine(k).map((x) => String(x.post_id) + x.letter).join() + ")");
+    const refused = [await ask("", { action: "waiting", stage: "client", client: "" }), await step({ client: C, action: "waiting", stage: "alfred" }, "client-none")];
+    extraHeaders["x-syncview-client-token"] = "press-review-token";
+    refused.push(await step({ client: C, action: "waiting", stage: "alfred" }, "client-token"));
+    delete extraHeaders["x-syncview-client-token"];
+    ok(refused[0].status === 400 && refused[0].body.error === "stage_invalid" && refused.slice(1).every((r) => r.status === 401 || r.status === 403), "waiting: only Alfred's and Kasper's lists, only for staff (" + refused.map(why).join(", ") + ")");
+    // The bot's answer, as SyncMate's half sends it (higgsfield-mcp trialreview.mjs), with the numbers from the list.
+    const say = (stage: string, kind: string, letter: string, revs: Row, more: Row = {}) => ask("wa", { action: "answer", stage, kind, letter, expected: { [letter]: revs }, request_id: newPress(), ...more });
+    const seenOld = await say("alfred", "approve", "B", { video: 9, thumbnail: 0, caption: 0 });
+    const alfredOk = await say("alfred", "approve", "B", row.revs as Row);
+    ok(seenOld.status === 409 && seenOld.body.error === "conflict" && word(alfredOk.body, "B", "video") === "Kasper Approval" && word(alfredOk.body, "B", "caption") === "Kasper Approval",
+      "Alfred's approve sends the version on to Kasper, and one given on an older cut is refused (" + why(seenOld) + ", " + word(alfredOk.body, "B", "video") + ")");
+    const last = (lines("wa", "trial_approve").pop() || {}).payload as Row || {};
+    ok(last.stage === "alfred" && last.letter === "B" && !last.kasper_skipped, "the history says it was Alfred's answer, and not one that skipped Kasper (" + JSON.stringify(last) + ")");
+    await ask("wa", { action: "version_status_set", letter: "B", status: "For SMM Approval" });
+    await ask("wa", { action: "answer", stage: "smm", kind: "approve", letter: "B" });
+    const alfredNo = await say("alfred", "change", "B", { video: partOf("wa", "B", "video").rev }, { part: "video", note: "The hook is cut off" });
+    ok(word(alfredNo.body, "B", "video") === "Tweaks Needed" && word(alfredNo.body, "B", "caption") === "Alfred Review" && (partOf("wa", "B", "video").change as Row || {}).by === "alfred",
+      "Alfred's change goes on that part only, in his name (" + word(alfredNo.body, "B", "video") + ", " + word(alfredNo.body, "B", "caption") + ")");
+    const cut = await ask("wa", { action: "version_new_cut", letter: "B", part: "video" });
+    ok(word(cut.body, "B", "video") === "For SMM Approval" && word(cut.body, "A", "video") === "Kasper Approval", "a new cut goes back to the SMM; the other version stays where it was (" + word(cut.body, "B", "video") + ")");
+    const anyway = await ask("wa", { action: "answer", stage: "smm", kind: "approve", letter: "B", skip_alfred: true });
+    ok(["video", "thumbnail", "caption"].every((p) => word(anyway.body, "B", p) === "Kasper Approval"), "Send to Kasper anyway: past Alfred, also the parts that already waited on him (" + ["video", "thumbnail", "caption"].map((p) => word(anyway.body, "B", p)).join() + ")");
+    const picked = await ask("wa", { action: "version_status_set", letter: "B", status: "Alfred Review" });
+    ok(word(picked.body, "B", "video") === "Alfred Review", "Alfred Review can be picked on a version (" + why(picked) + ")");
+    flag("trial_alfred_review", null);
+    const offPick = await ask("wa", { action: "version_status_set", letter: "A", status: "Alfred Review" });
+    const offBack = await ask("wa", { action: "read" });
+    ok(offPick.status === 400 && offPick.body.error === "status_invalid" && word(offBack.body, "B", "video") === "Alfred Review", "off again: it cannot be picked, and what waits on Alfred keeps saying so (" + why(offPick) + ", " + word(offBack.body, "B", "video") + ")");
+  }
+
+  /* 7. SCRAP THE CLIP (Sidney, 21 Dec 2026: "go ahead"): the client's own link, or the team, all versions in one press. */
+  {
+    const NA = (id: string) => ["video_status", "graphic_status", "caption_status", "status"].every((k) => cardOf(id)[k] === "N/A");
+    trial("xa", { A: "client client client", B: "kasper kasper kasper" }, { card: { video_status: "Client Approval", graphic_status: "Client Approval", caption_status: "Approved", status: "Client Approval", client_caption_approved_at: T0 } });
+    tables.studio_trial_requests.push({ id: "req-xa", post_id: "xa", client: C, status: "queued" }, { id: "req-xa2", post_id: "xa", client: C, status: "working" });
+    const cli = await asClient("xa", { action: "card_scrap", request_id: newPress() });
+    await calm();
+    ok(cli.body.ok === true && cli.body.scrapped === true && cli.body.enabled === false && NA("xa") && cardOf("xa").client_caption_approved_at === "" && swOf("xa").enabled === false,
+      "the client scraps a trial card: every part reads N/A, old approvals go, the trial is off (" + why(cli) + ")");
+    ok(cardOf("xa").updated_at !== T0, "the card says it changed, so every open page draws it");
+    const said = lines("xa", "status_change").map((e) => (e.component || "card") + ":" + e.from_status + ">" + e.to_status + ":" + e.actor).sort();
+    ok(said.length === 4 && said.every((s) => s.endsWith(">N/A:client:" + C)) && lines("xa", "trial_off").some((e) => (e.payload as Row).scrapped === true), "its history says who did it, part by part (" + said.join(" ") + ")");
+    ok(tables.studio_trial_requests.map((r) => r.status).join() === "cancelled,working", "a trial the bot has not started on is taken off its list; one it is making is left to finish");
+    const after = await asClient("xa", { action: "read" });
+    ok(after.body.enabled === false && ver("xa", "B").status === "waiting", "the versions are kept as they were, on a card with no trial");
+    trial("xb", { A: "smm smm smm" });
+    const smm = await ask("xb", { action: "card_scrap" });
+    const none = await ask("xb", { action: "card_scrap" });
+    ok(smm.body.scrapped === true && NA("xb") && none.body.ok === true && none.body.scrapped === false && none.body.enabled === false, "the SMM can too; a card with no trial is the page's own to scrap (" + why(smm) + ", " + none.body.scrapped + ")");
+    const editor = await ask("ta", { action: "card_scrap" }, "creative");
+    ok(editor.status === 403 && swOf("ta").enabled === true, "an editor cannot (" + why(editor) + ")");
+    // Scheduled, running or won: never.
+    trial("xc", { A: "done done done", B: "done done done" }, { sw: { scheduled_at: T0 } });
+    trial("xd", { A: "done done done", B: "done done done" }, { card: { caption_status: "Scheduled" } });
+    trial("xe", { A: "done done done" }, { sw: { winner_letter: "A" } });
+    trial("xf", { A: "done done done", B: "done done done" });
+    ver("xf", "B").status = "on trial";
+    trial("xg", { A: "done done done", B: "done done done" }, { sw: { swap_record: { state: "pending", attempt_id: "xg-pick-0001", direction: "pick" } } });
+    const no: Awaited<ReturnType<typeof asClient>>[] = [];
+    for (const id of ["xc", "xd", "xe", "xf", "xg"]) no.push(await asClient(id, { action: "card_scrap" }));
+    ok(no.every((r) => r.status === 409) && no.slice(0, 4).every((r) => r.body.error === "card_scheduled") && no[4].body.error === "swap_in_progress" && ["xc", "xd", "xe", "xf", "xg"].every((id) => swOf(id).enabled === true && cardOf(id).video_status !== "N/A"),
+      "a clip that is scheduled, running, won or being picked is never scrapped (" + no.map(why).join(", ") + ")");
+    // The card could not be written, and a card somebody saves at the same moment.
+    trial("xh", { A: "smm smm smm" });
+    await calm();
+    refuse.calendar_posts = 1;
+    const failed = await asClient("xh", { action: "card_scrap" });
+    refuse.calendar_posts = 0;
+    ok(failed.status === 500 && swOf("xh").enabled === true && cardOf("xh").video_status === "For SMM Approval", "a card that cannot be written keeps its trial: never half scrapped (" + why(failed) + ")");
+    await calm();
+    meanwhile.table = "calendar_posts"; meanwhile.run = () => { Object.assign(cardOf("xh"), { caption: "New words", updated_at: "2026-12-21T11:00:00.000Z" }); };
+    const busy = await asClient("xh", { action: "card_scrap" });
+    ok(busy.body.scrapped === true && NA("xh") && cardOf("xh").caption === "New words", "somebody saves the caption at that moment: scrapped, and their words are kept (" + why(busy) + ")");
+    trial("xi", { A: "smm smm smm" });
+    await calm();
+    meanwhile.table = "calendar_posts"; meanwhile.run = () => { Object.assign(cardOf("xi"), { video_status: "Posted", updated_at: "2026-12-21T11:00:00.000Z" }); };
+    const posted = await asClient("xi", { action: "card_scrap" });
+    ok(posted.status === 409 && posted.body.error === "card_scheduled" && swOf("xi").enabled === true && cardOf("xi").video_status === "Posted", "somebody posts it at that moment: not scrapped, and the trial is back on (" + why(posted) + ")");
+  }
+
+  /* 8. THE CLIENT'S OWN WORDS, AND PARTS THE CARD DOES NOT USE. */
+  {
+    trial("ya", { A: "done done client", B: "smm smm smm" }, { card: { caption: "Our words" } });
+    partOf("ya", "A", "caption").approved_value = valueKey("caption", "Our words|");
+    cardOf("ya").caption = "Their words";     // the page stored what they typed
+    const plain = await asClient("ya", { action: "answer", kind: "approve", letter: "A", part: "caption" });
+    ok(plain.status >= 400 && !partOf("ya", "A", "caption").client_ok_at, "an approve alone cannot carry an edited caption (" + why(plain) + ")");
+    const wrong = await asClient("ya", { action: "answer", kind: "approve", letter: "A", part: "caption", edited_from: "Other words", edited_to: "Their words" });
+    const half = await asClient("ya", { action: "answer", kind: "approve", letter: "A", part: "caption", edited_to: "Their words" });
+    const asSmm = await ask("ya", { action: "answer", stage: "smm", kind: "approve", letter: "A", part: "caption", edited_from: "Our words", edited_to: "Their words" });
+    ok(wrong.status === 409 && wrong.body.error === "value_changed" && half.body.error === "edited_invalid" && asSmm.body.error === "edited_invalid" && !partOf("ya", "A", "caption").client_ok_at,
+      "words the team never sent, half of it, or anybody but the client: refused (" + [wrong, half, asSmm].map(why).join(", ") + ")");
+    const id = newPress();
+    const edited = await asClient("ya", { action: "answer", kind: "approve", letter: "A", part: "caption", edited_from: "Our words", edited_to: "Their words", expected: { A: { caption: 0 } }, request_id: id });
+    const said = (lines("ya", "trial_approve").pop() || {}).payload as Row || {};
+    ok(edited.body.ok === true && word(edited.body, "A", "caption") === "Approved" && partOf("ya", "A", "caption").rev === 1 && said.edited === true && said.part === "caption",
+      "the client edits the caption and approves it in one press: approved, and the history says it was edited (" + why(edited) + ", " + word(edited.body, "A", "caption") + ")");
+    const twiceEdited = await asClient("ya", { action: "answer", kind: "approve", letter: "A", part: "caption", edited_from: "Our words", edited_to: "Their words", request_id: id });
+    ok(twiceEdited.body.already === true && partOf("ya", "A", "caption").rev === 1, "sent again: already done");
+
+    // A card whose thumbnail is N/A: its trial never waits for one.
+    post("yb", { graphic_status: "N/A", video_status: "Kasper Approval" });
+    const on2 = await ask("yb", { action: "switch_set", enabled: true });
+    const yb = await ask("yb", { action: "read" });
+    ok(on2.body.ok === true && word(yb.body, "A", "thumbnail") === "Approved" && word(yb.body, "A", "video") === "Kasper Approval", "a card with its thumbnail at N/A goes on trial with that part done, not waiting on the SMM ("
+      + word(yb.body, "A", "thumbnail") + ")");
+    trial("yc", { A: "done done kasper", B: "done done kasper" }, { card: { caption_status: "N/A" } });
+    await ask("yc", { action: "read" }); await calm();
+    ok(cardOf("yc").caption_status === "N/A", "and a caption at N/A is never moved by the trial (" + cardOf("yc").caption_status + ")");
+  }
+
+  /* 9. SyncLinear asks for the card once a move of its work item has reached the versions (settle). */
+  {
+    const DID = "55555555-5555-4555-8555-555555555555";
+    trial("za", { A: "smm done done", B: "done done done" }, { card: { video_deliverable_id: DID, video_status: "Tweaks Needed" } });
+    Object.assign(partOf("za", "A", "video"), { change: { by: "smm", note: "Shorter", at: T0, needs_client: true }, rev: 1 }); ver("za", "A").status = "change asked";
+    tables.deliverables.push({ id: DID, status: "tweak", updated_at: T0, file_url: "https://f.io/za-a" });
+    await ask("za", { action: "read" }); await calm();     // seeds the placement
+    tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: DID, action: "status_change", from_status: "tweak", to_status: "smm_approval", actor: "Fixture Editor", payload: {} });
+    Object.assign(tables.deliverables.find((d) => d.id === DID)!, { status: "smm_approval", updated_at: "2026-12-21T10:00:00.000Z" });
+    const now1 = await ask("za", { action: "read", settle: true });
+    ok(word(now1.body, "A", "video") === "For SMM Approval", "the editor hands the new cut over: the read that waits for it already says so (" + word(now1.body, "A", "video") + ")");
+    ok(now1.body.video_deliverable_id === DID && "graphic_deliverable_id" in now1.body, "a staff answer names the card's work items");
+    const list = await step({ client: C, post_id: "", action: "list" }, "smm"), cliList = await (async () => { extraHeaders["x-syncview-client-token"] = "press-review-token"; try { return await step({ client: C, post_id: "", action: "list" }, "client-token"); } finally { delete extraHeaders["x-syncview-client-token"]; } })();
+    ok(((list.body.cards as Row).za as Row).video_deliverable_id === DID && !("video_deliverable_id" in ((cliList.body.cards as Row).za as Row)), "so does the list, and never to a client link");
+  }
+
+  /* 10. THE HISTORY SAYS WHOSE ANSWER IT WAS. Kasper works with an admin key, so the roster says it is him. */
+  {
+    trial("ka", { A: "kasper kasper kasper", B: "kasper kasper kasper" });
+    extraHeaders["x-syncview-actor"] = "Fixture Reviewer";     // the roster's Kasper (trial_reels_kasper_members)
+    await ask("ka", { action: "answer", stage: "kasper", kind: "approve", letter: "A" }, "admin");
+    const his = (lines("ka", "trial_approve").pop() || {}).payload as Row || {};
+    await ask("ka", { action: "version_status_set", letter: "B", part: "video", status: "Client Approval" }, "admin");
+    const pick = (lines("ka", "trial_status").pop() || {}).payload as Row || {};
+    extraHeaders["x-syncview-actor"] = "Fixture Owner";
+    await ask("ka", { action: "version_status_set", letter: "B", part: "caption", status: "Client Approval" }, "admin");
+    const owner = (lines("ka", "trial_status").pop() || {}).payload as Row || {};
+    delete extraHeaders["x-syncview-actor"];
+    ok(his.stage === "kasper" && his.by === "Fixture Reviewer" && !his.kasper_skipped && pick.by === "Fixture Reviewer" && !pick.kasper_skipped && owner.kasper_skipped === true && owner.by === "Fixture Owner",
+      "Kasper's own answers and picks never read as going past him; another admin's do, with their name (" + JSON.stringify([his, pick, owner]).slice(0, 400) + ")");
+  }
+
+  /* 11. The old rules: a client link is asked for nothing on the versions that are not the card's. */
+  {
+    flag("trial_clients_review", { clients: ["fixtureclient"] });
+    trial("la", { A: "client client client", B: "client client client" }, { sw: { rules: "v1" }, card: { video_status: "Client Approval" } });
+    for (const l of ["A", "B"]) Object.assign(ver("la", l), { parts: null, smm_ok_at: T0, kasper_ok_at: T0 });
+    const cli = await asClient("la", { action: "read" });
+    ok((cli.body.versions as Row[]).map((x) => x.letter + ":" + x.ready).join() === "A:true,B:false", "a card on the old rules: the client answers the card's own version, not Version B (" + (cli.body.versions as Row[]).map((x) => x.letter + ":" + x.ready).join() + ")");
+  }
+
+  /* 12. A pick or a Clear that stopped half way. */
+  {
+    trial("ma", { A: "done done done", B: "done done done" });
+    await ask("ma", { action: "trial_start" });
+    await ask("ma", { action: "swap_begin", direction: "pick", letter: "B", attempt_id: "ma-pick-0001" });
+    await ask("ma", { action: "winner_set", attempt_id: "ma-pick-0001" });
+    await ask("ma", { action: "swap_begin", direction: "clear", attempt_id: "ma-clear-001" });
+    const back = await ask("ma", { action: "swap_putback", attempt_id: "ma-clear-001" });
+    const clear2 = await ask("ma", { action: "swap_begin", direction: "clear", attempt_id: "ma-clear-002" });
+    ok(back.body.ok === true && clear2.body.ok === true && ((swOf("ma").swap_record as Row).before as Row).card_letter === "A", "Clear winner put back, then asked again: it runs, back to Version A (" + why(back) + ", " + why(clear2) + ")");
+    const reuse = await ask("ma", { action: "swap_begin", direction: "clear", attempt_id: "ma-clear-001" });
+    ok(reuse.status === 409, "an attempt that is over never starts again (" + why(reuse) + ")");
+    // The function stopped after it wrote the versions: Finish does the rest, and counts nothing twice.
+    const rec = swOf("ma").swap_record as Row;
+    Object.assign(swOf("ma"), { winner_letter: null, card_letter: "A", swap_count: 2, swap_record: { ...rec, steps_done: ["versions"] } });
+    for (const l of ["A", "B"]) Object.assign(ver("ma", l), { status: "waiting", parts: { video: part({ rev: 1 }), thumbnail: part({ rev: 1 }), caption: part({ rev: 1 }) } });
+    const finish = await ask("ma", { action: "winner_undo", attempt_id: "ma-clear-002" });
+    ok(finish.body.ok === true && (swOf("ma").swap_record as Row).state === "done" && swOf("ma").swap_count === 2 && partOf("ma", "A", "video").rev === 1, "Finish on a Clear whose versions were written: done, nothing written twice (" + why(finish) + ", " + swOf("ma").swap_count + ")");
+  }
+  await calm();
 }
 
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));

@@ -22,7 +22,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const CREATIVE = ['version_link_set', 'version_new_cut', 'version_add', 'versions_import', 'version_fields_set', 'kasper_ping'];
   // Steps 4 and 5 (plan): Start trial, Clear the winner, Schedule and Unschedule. Their names as the plan gives them.
   const LATER = ['trial_start', 'trial_clear', 'schedule', 'unschedule', 'winner_set', 'winner_undo'];
-  const all = [...new Set(answered.concat(READS, LATER))].sort();
+  // Answered outside the `action === "..."` chain, so named here: the review bot's list of what waits on Alfred or Kasper.
+  ok(L.WAITING_ACTION === 'waiting' && /action === WAITING_ACTION/.test(src), 'index.ts answers the waiting list');
+  ok(answered.includes('card_scrap'), 'index.ts answers card_scrap');
+  const all = [...new Set(answered.concat(READS, LATER, L.WAITING_ACTION))].sort();
 
   ok(answered.length >= 15, `the function answers ${answered.length} actions (read from index.ts)`);
   for (const action of all) {
@@ -49,6 +52,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // The function asks staffAllows before any staff write, so the matrix above is what a key meets.
   ok(/principal\.kind === "staff" && !staffAllows\(principal\.role, action\)\) throw new Refusal\(403, "role_not_allowed"\)/.test(src), 'index.ts refuses a staff key staffAllows does not allow (403 role_not_allowed)');
   ok(/staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(src), 'list_many asks staffAllows too');
+  ok(/staffAllows\(principal\.role, WAITING_ACTION\)/.test(src), 'the waiting list asks staffAllows too');
+  ok(L.CLIENT_ACTIONS.join() === 'list,read,answer,change_withdraw,card_scrap', 'a client link: read, answer, take back its own change, scrap the clip, and nothing else');
   const logic = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'), 'utf8');
   ok(/staffAllows[\s\S]{0,600}only guard/.test(logic) || /only guard[\s\S]{0,600}export function staffAllows/.test(logic), 'logic.mjs says staffAllows is the only guard (round 17 L3)');
 

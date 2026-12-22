@@ -50,9 +50,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(V.emptyPart().held === false && V.ownPartWord(row('C', { video: V.emptyPart(), thumbnail: V.emptyPart(), caption: V.emptyPart() }), 'video') === 'For SMM Approval', 'a part with no hold reads as before (existing rows unchanged)');
   }
   const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
-  ok(/insertVersion\(supabase, client, card, postId, "A", first, who, now, startPartsFor\(v2, true, card, first\)\)/.test(src), 'the switch\'s Version A starts at the card\'s statuses');
-  ok(/insertVersion\(supabase, client, card, postId, r\.letter, r\.link, principal, now, startPartsFor\(v2, /.test(src), 'version_add writes the starting parts');
-  ok(/const rows = inserts\.map\(\(x, i\) => \(\{\n\s+\.\.\.\(startPartsFor\(v2,/.test(src), 'versions_import writes the starting parts');
+  ok(/insertVersion\(supabase, client, card, postId, "A", first, who, now, say, \{ parts: startPartsFor\(v2, true, card, first, alfred\)/.test(src), 'the switch\'s Version A starts at the card\'s statuses');
+  ok(/const parts = startPartsFor\(v2 \|\| [^;]*, r\.link, on\.alfred\);[\s\S]{0,400}?insertVersion\([^;]*\{ parts/.test(src), 'version_add writes the starting parts');
+  ok(/const parts = startPartsFor\(v2 \|\| [^;]*, x\.link, on!\.alfred\);[\s\S]{0,300}?\.\.\.\(parts/.test(src), 'versions_import writes the starting parts');
   ok(/graphic_status,caption_status/.test(src), 'the card read carries its graphic and caption statuses');
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '189-trial-reels-card.js.part'), 'utf8');
   ok(/const want = status === 'For SMM Approval' && part === 'video' && !v\.frame_url \? 'In Progress' : status;/.test(page), 'the card\'s part menu sends In Progress as chosen');
