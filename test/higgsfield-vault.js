@@ -116,5 +116,20 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/async function runTool\([^\n]*passOf: \(\) => Promise<string \| null>/.test(runToolSrc), 'runTool takes passOf');
   assert.ok(/runTool\(name, rawArgs, member, advisorOk, passOf\)/.test(idx), 'callTool hands passOf to runTool');
   assert.ok(/vaultDeps\(passOf, args\.who\)/.test(runToolSrc), 'the vault deps are built inside runTool');
+
+  // The vault keeps files for every active client on the roster, also one without a filming plan.
+  const { findVaultClient } = await import(path.join(dir, 'clientinfo.ts'));
+  const tables = {
+    clients: [{ slug: 'noplanfixture', display_name: 'No Plan Fixture', active: true }, { slug: 'fixtureclient', display_name: 'Fixture Client', active: true }, { slug: 'goneclient', display_name: 'Gone Client', active: false }],
+    filming_plans: [{ client_slug: 'fixtureclient', client_name: 'Fixture Client', doc_id: 'd', plan_months: '' }],
+  };
+  const rosterDb = (broken) => ({ from: (t) => ({ select: () => ({
+    eq: async (k, v) => (broken ? { data: null, error: { message: 'down' } } : { data: tables[t].filter((r) => r[k] === v), error: null }),
+    order: async () => ({ data: tables[t], error: null }),
+  }) }) });
+  assert.deepStrictEqual(await findVaultClient(rosterDb(), 'no plan fixture'), { slug: 'noplanfixture', name: 'No Plan Fixture', choices: [] });
+  assert.strictEqual((await findVaultClient(rosterDb(), 'Fixture')).slug, 'fixtureclient', 'a short name still finds a client with a plan');
+  assert.strictEqual((await findVaultClient(rosterDb(), 'Gone Client')).slug, '', 'an inactive client is not matched');
+  assert.strictEqual((await findVaultClient(rosterDb(true), 'Fixture Client')).slug, 'fixtureclient', 'a failed roster read falls back to the plan list');
   console.log('higgsfield-vault: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

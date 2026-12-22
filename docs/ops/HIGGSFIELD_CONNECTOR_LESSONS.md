@@ -260,3 +260,11 @@ Rule to keep: a bot that asks a question needs something that notices the answer
 ## Looks that learn by themselves (2026-12-22)
 
 The video studio sends `look` with `frame_upload` (only the lines a video did differently). A line becomes the client's usual look only when the newest two approved videos share it; `look_learned` lists and undoes. Nothing is sent until the studio ships it.
+
+## The newest folder is not this month's folder (2026-12-22)
+
+`frame_upload` put a new client folder in the newest month folder that existed. Nobody had made December's, so December videos went into November, and the plan did not say why. Now the month comes from the date (Costa Rica time) or from the person; a missing month (or year) folder is shown in the plan and made on go; an older month's folder is still used for changes but the plan says it is older. The year was also fixed to 2026 and would have failed in January.
+
+Vault by client name: the name was looked up in the filming plan list only, so an active client without a filming plan was refused by name. Now the roster is asked first.
+
+Rule to keep: "newest that exists" is a guess about the date. Work out the date, then say when the folder for it is missing.

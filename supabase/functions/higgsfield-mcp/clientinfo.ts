@@ -48,6 +48,20 @@ export async function findClient(db: SupabaseClient, query: string): Promise<{ p
   return { choices: (hits.length ? hits : all).map((p) => p.client_name) };
 }
 
+// The Client Vault keeps files for every client on SyncView's roster, also the ones without a filming plan, which
+// findClient does not know. So: the full name on the roster first, then the usual loose match.
+export async function findVaultClient(db: SupabaseClient, query: string): Promise<{ slug: string; name: string; choices: string[] }> {
+  const q = norm(query);
+  if (q) {
+    const { data, error } = await db.from("clients").select("slug,display_name").eq("active", true);
+    if (error) console.error("vault roster read failed:", error.message);
+    const hit = (data || []).find((c) => norm(c.slug) === q || norm(c.display_name) === q);
+    if (hit) return { slug: hit.slug, name: hit.display_name || hit.slug, choices: [] };
+  }
+  const f = await findClient(db, query);
+  return { slug: f.plan?.client_slug || "", name: f.plan?.client_name || "", choices: f.choices || [] };
+}
+
 export async function listClients(db: SupabaseClient): Promise<string> {
   const all = await plans(db);
   return all.length ? "Clients:\n" + all.map((p) => `- ${p.client_name}${p.doc_id ? "" : " (no filming plan linked)"}`).join("\n") : "No clients found.";
