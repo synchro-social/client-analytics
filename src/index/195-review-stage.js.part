@@ -25,7 +25,7 @@ import { svTrialClientCanReopen, svTrialClientChange, svTrialClientEdited, svTri
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits } from './189-trial-reels-card.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
@@ -3805,6 +3805,9 @@ ${RS_CORNERS}
         // "Approved" over a version the client said "Not this one" to).
         else if ((x.st === 'chg' || x.st === 'ok') && x.key === 'video' && svTrialReviewChangeHtml(m, R.mode, x.st)) d = svTrialReviewChangeHtml(m, R.mode, x.st);
         else if (x.st === 'ok' && R.mode === 'smm') d = '<span class="dst ok"><span class="ck' + (x.route === 'client' ? ' tocl' : '') + '">' + (x.route === 'client' ? RI.skip : RI.check) + '</span>Approved to ' + (x.route === 'client' ? 'client' : 'Kasper') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
+        // A trial says "On trial" once it is out, as on Month. That one, and a Trial only card, the client never signed off:
+        // there is no OK of theirs to take back, and their words go in the conversation beside it.
+        else if (x.st === 'ok' && S.one && R.mode === 'client' && (svTrialKind(m.post) === 'only' || (out === 'Scheduled' && svTrialOut(m.post)))) d = '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (out === 'Scheduled' && svTrialOut(m.post) ? 'On trial' : out) + '</span>';
         // Opened from Month, Week or Trials a post can be past its approval: it says so, and a posted one cannot be taken back.
         else if (x.st === 'ok' && S.one && /^(Scheduled|Posted)$/.test(out)) d = '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + out + '</span>' + (out === 'Posted' ? '' : '<button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>');
         else if (x.st === 'ok') d = '<span class="dst ok"><span class="ck">' + (x.dec === 'aat' ? RI.aat : RI.check) + '</span>' + (x.dec === 'aat' ? 'Approved after tweaks' : 'Approved') + (x.when ? ' <span class="when">' + _re(_rsWhen(x.when)) + '</span>' : '') + '</span><button class="qlink o" type="button" data-again="' + x.key + '">Change my mind</button>';
@@ -6328,7 +6331,7 @@ ${RS_CORNERS}
         }
         const x = _rsOneLock(m);
         if (x) _rsPut(_rsQ('oneLock'), '<span class="ic" aria-hidden="true">' + (x.st === 'chg' ? RI.back : RI.clock) + '</span><b>' + (x.st === 'chg' ? 'Changes in progress' : 'In production') + '</b><span>'
-            + (x.st === 'chg' ? 'The new ' + _rsLname(x.key) + ' shows here when it is ready.' : 'Your team is working on the ' + _rsLname(x.key) + '. You can review it here when it is ready.') + '</span>');
+            + (x.st === 'chg' ? 'The new ' + _rsLname(x.key) + ' shows here when it is ready.' : 'Your team is working on the ' + _rsLname(x.key) + '. ' + (svTrialKind(m.post) === 'only' ? 'It shows here when it is ready.' : 'You can review it here when it is ready.')) + '</span>');
     }
     // Opens the post `id` in the window, steps to another, or closes it (''). Answers whether anything changed.
     function _rsOneSync(id) {

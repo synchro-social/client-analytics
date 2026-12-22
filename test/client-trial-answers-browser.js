@@ -15,7 +15,8 @@
  *   - only the caption waiting, another version behind it, version B on the card, a scheduled card sent back, a posted one,
  *     a picked winner, a trial that ended, a Trial only card;
  *   - the client's own words in the caption are their OK too, once, also over a bad line;
- *   - "Request a change" in the Notes box, the one place to speak on a Trial only card, moves the version too, once;
+ *   - "Request a change" in the Notes box moves the version too, once;
+ *   - one post opened from Month, Week or Trials answers the same way, and a Trial only card asks for nothing there;
  *   - a page closed right after the press: every answer lands without it, or on the next visit;
  *   - a card with no trial saves as before, also when the list of trials cannot be read.
  */
@@ -270,8 +271,9 @@ for (const kind of ['approve', 'change']) for (const k of ['video', 'graphic', '
   await C.page.goto(C.url('review'), { waitUntil: 'domcontentloaded' });
   await S(C).locator('[data-step="' + k + '"]').waitFor({ timeout: 20000 });
   await film(C, k);
-  if (kind === 'approve') await approve(C, k); else await change(C, k, 'Warmer, please.');
+  if (kind === 'approve') await approve(C, k); else await change(C, k, 'Warmer, please.', true);
   const early = !C.calls.some(b => b.action === 'answer');
+  if (kind === 'change') await done(C);
   const want = kind === 'approve' ? 'Approved' : 'Tweaks Needed';
   ok(early, 'pressed before the list was here');
   ok(await C.until(() => C.part('rs1', PART[k]) === want, 20000), 'the version has it (' + place(C, 'rs1') + ')');
@@ -459,8 +461,10 @@ parts['a comment is only a comment'] = async (ok, go) => {
 // The one place to speak on a card marked Trial only (it is not on the Review page). "Request a change" there is the
 // version's answer too, under the note's own id.
 const box = C => C.page.locator('.cal-comments-modal');
+// The box is the Sheet's: a press on Month, Week or Trials opens the review page for that one post instead (its parts are below).
+const openBox = C => C.page.evaluate(() => { if (calState.view !== 'organizer') editInOrganizerFromPreview('rs1'); openCalComments('rs1'); });
 const say = async (C, k, text, kind) => {
-  if (!await box(C).isVisible()) await C.page.evaluate(() => { openCalComments('rs1'); });
+  if (!await box(C).isVisible()) await openBox(C);
   await box(C).locator('[data-cm-toggle="comp"] [data-comp="' + k + '"]').click();
   await box(C).locator('[data-cm-toggle="tweak"] [data-tweak="' + (kind === 'comment' ? 0 : 1) + '"]').click();
   await box(C).locator('#calCommentComposer').fill(text);
@@ -481,7 +485,7 @@ for (const [name, x] of [['Trial only, with Kasper', { only: true, at: 'kasper' 
   ok(/Slower, please/.test(await heard(C)) && !/Version|not sent/i.test(await heard(C)), 'the client reads their own words, without the version\'s name');
   ok(KEYS.filter(q => q !== k).every(q => C.part('rs1', PART[q]) === before.split(' / ')[KEYS.indexOf(q)]), 'the other parts stay where they were');
   await C.go(x.only ? 'trials' : 'review');
-  if (x.only) { await C.page.evaluate(() => { openCalComments('rs1'); }); await C.until(async () => /Slower, please/.test(await heard(C))); ok(!/Version/.test(await heard(C)), 'after a reload too'); }
+  if (x.only) { await openBox(C); await C.until(async () => /Slower, please/.test(await heard(C))); ok(!/Version/.test(await heard(C)), 'after a reload too'); }
   else ok(await stepOf(C, k) === 'chg' && !/Version/.test(await all(C)), 'the Review page says change asked');
   clean(ok, C);
 };
@@ -502,7 +506,7 @@ for (const closed of [false, true]) parts['from the Notes box, ' + (closed ? 'cl
   if (closed) await C.shut();
   else ok(await C.until(async () => /not sent/i.test(await heard(C)), 30000) && /Bluer, please/.test(await heard(C)), 'the box says it was not sent, and keeps the words');
   C.hook = null;
-  await C.go('trials'); await C.page.evaluate(() => { openCalComments('rs1'); }); await sleep(900);
+  await C.go('trials'); await openBox(C); await sleep(900);
   ok(/Bluer, please/.test(await heard(C)) && !/Version/.test(await heard(C)), 'the next visit still has the words');
   const again = box(C).locator('button', { hasText: /retry/i }).first();
   if (await again.count()) await again.click();
@@ -539,6 +543,30 @@ for (const [name, x, k, kind] of [['already out on trial', { only: true, at: 'do
   ok(!/Version|not sent/i.test(await heard(C)), 'and the client reads them'); clean(ok, C);
 };
 
+// ---- one post, opened from Month, Week or Trials: the same page, for that post alone -------------------------------------------
+const one = async (C, x) => { await C.page.evaluate(() => { openCalPreview('rs1'); }); await C.until(() => words(C, '#oneBar')); await sleep(400); return x; };
+for (const view of ['month', 'week', 'trials']) for (const width of view === 'month' ? [1440, 390] : [1440]) parts['the window from ' + view + ', ' + width] = async (ok, go) => {
+  const C = await go({ view, width, trials: { rs1: { letters: 'ABC' } } });
+  await one(C);
+  ok(await steps(C) === 'video:wait graphic:wait caption:wait' && /Trial reel/.test(await words(C, '#sdate')) && !/Version/.test(await all(C)), 'the three steps, "Trial reel", no version names (' + await steps(C) + ')');
+  await approve(C, 'video'); await C.until(() => onStep(C, 'graphic')); await approve(C, 'caption'); await sleep(400); await change(C, 'graphic', 'Bluer, please.');
+  ok(await C.until(() => place(C, 'rs1') === 'Approved / Tweaks Needed / Approved'), 'each answer is on the version (' + place(C, 'rs1') + ')');
+  await C.until(idle(C)); await sleep(900);
+  ok(answers(C).length === 3 && col(C, 'rs1') === 'Approved / Tweaks Needed / Approved' && notes(C, 'rs1', 'graphic').join(' ; ') === 'Version A, thumbnail: Bluer, please.', 'once each, the card agrees, and the team has the words (' + notes(C, 'rs1', 'graphic').join(' ; ') + ')');
+  await C.page.keyboard.press('Escape'); await sleep(400); await one(C);
+  ok(await steps(C) === 'video:ok graphic:chg caption:ok' && !/Version/.test(await all(C)), 'opened again it still says so (' + await steps(C) + ')'); clean(ok, C);
+};
+for (const [name, x, said, not] of [['with Kasper', { at: 'kasper' }, /In production.*It shows here when it is ready/, /You can review it here/], ['ready', { at: 'done' }, /^Approved$/, /Change my mind/], ['out on trial', { at: 'done', onTrial: true }, /^On trial$/, /Change my mind/]]) parts['the window on a Trial only card, ' + name] = async (ok, go) => {
+  const C = await go({ view: 'trials', trials: { rs1: Object.assign({ letters: 'AB', only: true }, x) } });
+  const before = place(C, 'rs1');
+  await one(C);
+  const line = await words(C, x.at === 'kasper' ? '#oneLock' : '#drow');
+  ok(said.test(line) && !not.test(await words(C, '#oneLock, #drow')) && /Trial only/.test(await words(C, '#sdate')), 'it asks them for nothing (' + line + ')');
+  await S(C).locator('#ta').first().fill('A word from the client.'); await S(C).locator('#cmtBtn').click();
+  ok(await C.until(() => KEYS.some(k => notes(C, 'rs1', k).some(t => /A word from the client\.$/.test(t)))), 'their comment reaches the team'); await sleep(900);
+  ok(!answers(C).length && place(C, 'rs1') === before && /A word from the client/.test(await all(C)) && !/Version/.test(await all(C)), 'moves nothing, and stays in the conversation'); clean(ok, C);
+};
+
 // ---- a card with no trial ---------------------------------------------------------------------------------------------------
 for (const fails of [false, true]) parts['a plain card' + (fails ? ', the list of trials cannot be read' : ' beside a trial')] = async (ok, go) => {
   const C = await go({ view: '', trials: fails ? {} : { rs3: { letters: 'AB' } } });
@@ -551,7 +579,7 @@ for (const fails of [false, true]) parts['a plain card' + (fails ? ', the list o
 };
 
 // CLIENT_TRIALS_QUICK=1 takes one part of each kind, for an ordinary pull request; the night run and a careful change take all.
-const QUICK = /^(looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial)$/;
+const QUICK = /^(looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial|the window from month, 390|the window on a Trial only card, ready)$/;
 
 (async () => {
   const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;

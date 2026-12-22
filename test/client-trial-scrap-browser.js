@@ -23,13 +23,13 @@ const failures = []; let passed = 0;
 const NAME = 'Why the first second matters';
 const parts = {};
 
-// The board's own button, and the two ways in on Month, Week and Trials: the bin on hover, the card's box on a phone.
+// The board's own button, and the two ways in on Month, Week and Trials: the bin on hover, the post's own window on a phone.
 const press = {
   review: C => C.stage(r => r.querySelector('#cScrapBtn').click()),
   organizer: C => C.page.locator('.cal-card[data-pid="rs1"] .cal-card-scrap').click(),
   mini: async (C, id) => { const m = C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').first(); await m.scrollIntoViewIfNeeded(); await m.hover(); await m.locator('.cal-mini-scrap').click(); },
-  // The card's name opens its box (its picture opens the video).
-  box: async (C, id) => { await C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').locator('.cal-month-pill-meta, .cal-week-card-body').first().click(); await C.page.locator('.cal-preview-scrap').click(); },
+  // The card opens the review page for that one post, with the same button.
+  box: async (C, id) => { await C.page.locator('[data-preview-post="' + (id || 'rs1') + '"]').locator('.cal-month-pill-meta, .cal-week-card-body').first().click(); await C.until(() => C.stage(r => { const b = r.querySelector('#cScrapBtn'); return !!b && !b.hidden && !!b.getClientRects().length; })); await press.review(C); },
 };
 const yes = C => C.page.locator('#confirmYes').click();
 const shown = (C, id) => C.page.evaluate(x => !!document.querySelector('#calBody [data-preview-post="' + x + '"], #calBody .cal-card[data-pid="' + x + '"]'), id);

@@ -496,7 +496,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Each answer goes to that part of that version, so it stands on the team's side at once. Until then an OK or a change on a trial's thumbnail or caption was put back a second later.
   - A change reaches the team as "Version A: …" or "Version A, thumbnail: …". The client reads it without the name.
   - **Never lost:** an answer is sent again by itself after a lost connection, a reload or a closed tab, and lands once. If the team changed that part meanwhile, the client is shown the new one instead.
-- **Trial only:** never on the Review tab, never asks for an OK. The client finds it under **Trials** and can open it, comment, scrap it, or pick **Request a change** in its Notes, which moves the card to Tweaks Needed like any change.
+- **Trial only:** never on the Review tab, never asks for an OK. The client finds it under **Trials**. A click opens the review page for that one post, where they can watch it once it is ready, comment, or scrap it. **Open in Sheet** there leads to its Notes, where **Request a change** moves the card to Tweaks Needed like any change.
 - **The tag** on Sheet, Month, Week and Trials reads **Trial reel** or **Trial only**. Hover it, or tap it on a phone, for what it means. While the card waits for the client, a click opens it on Review.
 - **Where the client does review the other versions** (switch `trial_clients_review`, off), and on trial cards with the older rules, the video step shows "Video B of 5" with arrows:
   - **Approve** answers the version on screen; **Approve all** answers every open version.
