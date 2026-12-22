@@ -90,11 +90,13 @@ async function review(browser, origin, view) {
   expect(s.words === 'half a thought', at + 'and are still there on the way back');
   await t.page.locator(RS + '#ta').fill('');
 
-  await t.page.locator(RS + '[data-chg="video"]').click(); await t.page.keyboard.type('Shorter intro please');
+  // The box takes the words once it has the focus.
+  const ask = async () => { await t.page.locator(RS + '[data-chg="video"]').click(); await t.page.waitForFunction(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; return a && a.tagName === 'TEXTAREA' && a.id !== 'ta'; }); };
+  await ask(); await t.page.keyboard.type('Shorter intro please');
   await t.page.keyboard.press('Escape');
   s = await now(t);
   expect(s.open && s.id === 'w_all', at + 'Escape closes the change box first, the window stays');
-  await t.page.locator(RS + '[data-chg="video"]').click(); await t.page.keyboard.press('Control+A'); await t.page.keyboard.type('Shorter intro please'); await t.page.keyboard.press('Enter');
+  await ask(); await t.page.keyboard.press('Control+A'); await t.page.keyboard.type('Shorter intro please'); await t.page.keyboard.press('Enter');
   expect(await savedAs(t, 'w_all', 'video_status', 'Tweaks Needed') && /Shorter intro please/.test(saved(t, 'w_all').video_tweaks), at + 'Ask for a change sends the part back with the words');
   await sleep(500);
   await t.page.locator(RS + '#oneBar [data-tip="Close"], ' + RS + '#oneBar [aria-label^="Close"]').first().click();

@@ -119,7 +119,8 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
     await shot(t, 'trials-' + width + '-' + flags);
     await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
-    ok(await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
+    // The new page opens a post in the client's Review page for just that post (OPEN_REPAIRS 851), the old one in the Sheet's card.
+    ok(flags === 'on' ? await t.page.locator('#svReviewStage #oneBar .cal-preview-close').isVisible() : await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
     await t.page.evaluate(() => closeCalPreview());
     if (flags === 'on' && width === 1440) {
       // A return visit whose trial read is slow, then fails: the last answer stands from the first paint.
