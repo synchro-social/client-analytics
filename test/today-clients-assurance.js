@@ -90,6 +90,7 @@ process.on('exit', code => { if (!finished && code === 0) { console.log('FAIL  t
       const _caState = { historyOpen: false, history: null, selected: 'fixtureclient' };
       let _caGeneration = 1;
       const _caPaint = () => { env.paints++; };
+      const _svWait = label => '<span role="status" aria-label="' + label + '"></span>';
       const _caEditPost = (action, body) => { env.posts.push(action); return new Promise(resolve => env.answer.push(resolve)); };
       async ${lift('_caLoadHistory')}
       async ${lift('_caToggleHistory')}
@@ -101,7 +102,7 @@ process.on('exit', code => { if (!finished && code === 0) { console.log('FAIL  t
     ok(env.posts.length === 1 && api.html() === 'loaded', 'opening the history reads it');
     // a save clears the loaded copy, as _caEditSave and _caMgrPick do, then asks for it again
     api.state.history = null;
-    ok(/Loading the history/.test(api.html()), 'right after a save the panel shows it is loading');
+    ok(/aria-label="Loading the history"/.test(api.html()), 'right after a save the panel shows it is loading');
     const reloading = api.load(); await tick(); answer(); await reloading;
     ok(env.posts.length === 2 && api.html() === 'loaded', 'and the history is read again, so it does not stay on "Loading"');
     await api.load();

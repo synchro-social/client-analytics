@@ -161,6 +161,18 @@ const dayOf = (page, id) => page.evaluate(pid => String(calState.posts.find(p =>
     await quiet(page);
     expect(state.upserts.length > before && !/failed/i.test(await line.textContent()) && !await page.locator('#calPreviewOverlay.open').count(), 'Retry there sends it again, and the post did not open');
 
+    // Set all when the thumbnail is refused and the rest is saved: the thumbnail goes back at once, and is not shown as saved.
+    await page.route('**/functions/v1/production-write', r => /"id":"gra_s_undated"/.test(r.request().postData() || '')
+      ? r.fulfill({ status: 409, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"artifact_not_resolvable"}' }) : r.fallback());
+    await pick(page, tile('s_undated') + ' .cal-tile-all', 'For SMM Approval');
+    await page.waitForFunction(() => /deliverable link/.test(document.getElementById('confirmTitle')?.textContent || ''));
+    expect(await says(page, 's_undated') === 'SMM, Approved, SMM', 'Set all with one part refused: that part shows its old status again, next to the message (' + await says(page, 's_undated') + ')');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(3000);
+    await quiet(page);
+    expect(await says(page, 's_undated') === 'SMM, Approved, SMM', 'and it stays that way once the rest is saved');
+    await page.unroute('**/functions/v1/production-write');
+
     // Moving, on a window tall enough to have every day on screen.
     await page.setViewportSize({ width: 1440, height: 2000 });
     await sleep(300);

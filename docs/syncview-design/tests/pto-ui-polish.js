@@ -370,6 +370,40 @@ async function openStaffTimeOff(page, port) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+// While Time Off loads it shows its own cards in grey: no waiting words, and every card on the first screen where the
+// loaded one lands (Sidney: skeletons that match the real layout). `state` and `paint` name the page's own store and
+// painter; the overview is put back afterwards.
+async function assertLoadingShape(page, stateName, paintName, rootSelector, label) {
+  const shape = () => page.locator(rootSelector).evaluate(root => ({
+    text: root.innerText.trim(),
+    status: root.querySelector('[role="status"][aria-label^="Loading Time Off"]') !== null,
+    grey: root.querySelectorAll('.sv-skeleton').length,
+    wide: document.documentElement.scrollWidth > innerWidth,
+    cards: [...root.querySelectorAll('.pto-card, .pto-admin-card')].map(card => {
+      const rect = card.getBoundingClientRect();
+      return { left: Math.round(rect.left), top: Math.round(rect.top + scrollY), width: Math.round(rect.width), height: Math.round(rect.height) };
+    }),
+  }));
+  const loaded = await shape();
+  await page.evaluate(([stateName, paintName]) => {
+    const store = (0, eval)(stateName);
+    window.__ptoHeld = store.overview; store.overview = null; store.loading = true; store.error = ''; (0, eval)(paintName)();
+  }, [stateName, paintName]);
+  const loading = await shape();
+  if (process.env.PTO_SHAPE_SHOTS) await page.screenshot({ path: path.join(process.env.PTO_SHAPE_SHOTS, label.replace(/\W+/g, '-') + '-loading.png'), fullPage: true });
+  await page.evaluate(([stateName, paintName]) => {
+    const store = (0, eval)(stateName);
+    store.overview = window.__ptoHeld; store.loading = false; delete window.__ptoHeld; (0, eval)(paintName)();
+  }, [stateName, paintName]);
+  if (process.env.PTO_SHAPE_SHOTS) await page.screenshot({ path: path.join(process.env.PTO_SHAPE_SHOTS, label.replace(/\W+/g, '-') + '-loaded.png'), fullPage: true });
+  assert(!/loading|preparing/i.test(loading.text) && loading.status && loading.grey > 60 && !loading.wide, `${label} loads as grey shapes without a word on screen (${loading.text.slice(0, 60)})`);
+  if (process.env.PTO_SHAPE_SHOTS) console.log(label, JSON.stringify(loading.cards), JSON.stringify(loaded.cards));
+  assert(loading.cards.length === loaded.cards.length && loading.cards.every((card, i) => Math.abs(card.left - loaded.cards[i].left) <= 1 && Math.abs(card.width - loaded.cards[i].width) <= 1),
+    `${label} loads with the same cards in the same columns`);
+  if (rootSelector === '#ptoRoot') assert(Math.abs(loading.cards[0].top - loaded.cards[0].top) <= 1 && Math.abs(loading.cards[0].height - loaded.cards[0].height) <= 45,
+    `${label}: the balance card keeps its place and size (${loading.cards[0].height} and ${loaded.cards[0].height}px)`);
+}
+
 async function nativeControlAudit(page, rootSelector) {
   return page.locator(rootSelector).evaluate(root => {
     const visible = element => {
@@ -565,6 +599,7 @@ async function phoneExpandedChecks(browser, port) {
         }
         renders++;
       }
+      await assertLoadingShape(page, '_ptoState', '_ptoPaint', '#ptoRoot', 'phone Time Off ' + width + ' ' + theme);
       await check('overview');
       assert(await page.locator('.pto-phone-agenda-day .pto-cal-event').count() >= 5
         && [1, 2, 3, 4, 5].every(index => state.overview.absences.some(row => row.member_name === 'TEST calendar person ' + index)), 'Phone calendar fixture contains a crowded day');
@@ -649,6 +684,7 @@ async function runMain() {
     assert(!!firstCheck && (firstCheck.headers['x-syncview-key'] || (firstCheck.body && firstCheck.body.key)) === ADMIN_KEY,
       'saved synthetic staff identity is verified through the mocked key verifier');
 
+    await assertLoadingShape(page, '_ptoState', '_ptoPaint', '#ptoRoot', 'staff Time Off');
     const staffNative = await nativeControlAudit(page, '.pto-wrap');
     assert(staffNative.selects === 0 && staffNative.visibleDates === 0 && staffNative.badDateContract === 0
       && staffNative.rogueNumbers === 0 && staffNative.badSteppers === 0 && staffNative.spinnerRule,
@@ -933,6 +969,7 @@ async function runMain() {
       navTo('kasper', false);
     });
     await page.waitForSelector('#ptoAdminMemberBtn', { timeout: 15000 });
+    await assertLoadingShape(page, '_ptoAdminState', '_ptoRenderAdmin', '#kasperContent', 'Kasper Time Off');
     const adminNative = await nativeControlAudit(page, '.pto-admin');
     assert(adminNative.selects === 0 && adminNative.visibleDates === 0 && adminNative.badDateContract === 0
       && adminNative.rogueNumbers === 0 && adminNative.badSteppers === 0 && adminNative.spinnerRule,

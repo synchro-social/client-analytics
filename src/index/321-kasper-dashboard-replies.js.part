@@ -1260,7 +1260,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (!def || !el) return;
         if (_syncviewStaffCan(def.capability)) { def.render(); return; }
         const pending = typeof _kasperStaffCheckPending === 'function' && _kasperStaffCheckPending();
-        el.innerHTML = `<div class="kasper-empty">${pending ? 'Checking your sign-in…' : 'This page needs an SMM or Admin sign-in.'}</div>`;
+        el.innerHTML = pending ? _svLoadingSkeletonHtml('kasper', { label: 'Checking your sign-in' }) : '<div class="kasper-empty">This page needs an SMM or Admin sign-in.</div>';
         if (!pending) _syncviewOfferStaffSignIn(def.capability);
     }
 

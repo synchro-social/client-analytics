@@ -7,7 +7,8 @@
  * window adds: it opens on the post that was pressed and on the first part that waits for the client; approve, ask for a
  * change, a new caption and scrap save as they do in the Review tab; a part the team is still making shows no text or
  * picture; Escape closes what is on top first; the arrows keep unsent words with their post; the Review tab afterwards
- * no longer lists what was answered here; and on a phone nothing is cut off or covered.
+ * no longer lists what was answered here; and on a phone nothing is cut off or covered. Around the window: today is on
+ * screen when Month opens and after a refresh, the bars stay in view, and every tab uses the same words.
  *
  * Real browser, fully offline, the shared mocked backend (one fictional client).
  * Run: node test/month-client-review-browser.js
@@ -229,6 +230,41 @@ async function finishedOnly(browser, origin) {
   await t.ctx.close();
 }
 
+// The page around the window, on a computer and a tablet: Month shows today when it opens and after a refresh, the tabs, the
+// month's name and the arrows stay in view, the small cards' words fit, and the Sheet uses the same words.
+async function around(browser, origin, width) {
+  const t = await visit(browser, origin, 'month', { width, height: 900 });
+  const bars = () => t.page.evaluate(() => {
+    const box = q => { const r = document.querySelector(q).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+    return { y: Math.round(scrollY), tabs: box('#svReviewStage'), month: box('.cal-month-header'), days: box('.cal-month-heads'), today: box('.cal-month-cell.today .cal-month-num') };
+  });
+  const stacked = m => Math.abs(m.tabs.top) <= 1 && Math.abs(m.month.top - m.tabs.bottom) <= 1 && Math.abs(m.days.top - m.month.bottom) <= 1;
+  for (const how of ['opened', 'refreshed']) {
+    if (how === 'refreshed') {
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && document.querySelector('#calBody .cal-month-pill'));
+    }
+    await sleep(1200);
+    let m = await bars();
+    expect(m.today.top >= m.days.bottom && m.today.bottom <= 900, `${width}, ${how}: today is on screen, clear of the bars (${JSON.stringify(m)})`);
+    await t.page.evaluate(() => window.scrollTo(0, 9999));
+    await sleep(200);
+    m = await bars();
+    expect(m.y > 60 && stacked(m), `${width}, ${how}: scrolled down, the tabs, the month and the arrows are still there (${JSON.stringify(m)})`);
+  }
+  for (const view of ['month', 'week']) {
+    await t.page.evaluate(v => onCalViewChange(v), view);
+    await sleep(500);
+    const cut = await t.page.$$eval('#calBody .cal-tile .cal-status', els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent + ' ' + e.clientWidth));
+    expect(!cut.length, `${width}, ${view}: every post's word is whole (${cut.join(', ')})`);
+  }
+  await t.page.evaluate(() => onCalViewChange('organizer'));
+  const words = await t.page.waitForSelector('[data-comp-pill]').then(() => t.page.$$eval('[data-comp-pill]', els => [...new Set(els.map(e => e.textContent.replace(/^[^:]+: /, '')))]));
+  const known = ['Needs your OK', 'Changes in progress', 'In progress', 'On trial', 'Approved', 'Scheduled', 'Posted', 'N/A'];
+  expect(words.includes('Needs your OK') && words.every(w => known.includes(w)), `${width}: the Sheet uses the same words, none of the team's (${words.join(', ')})`);
+  await t.ctx.close();
+}
+
 async function onPhone(browser, origin) {
   const t = await visit(browser, origin, 'month', { width: 390, height: 844, context: { isMobile: true, hasTouch: true } });
   await t.page.evaluate(() => openCalPreview('w_all'));
@@ -257,6 +293,7 @@ async function onPhone(browser, origin) {
     await Promise.all([review(browser, origin, 'month'), review(browser, origin, 'week')]);
     await Promise.all([notTheirs(browser, origin), finishedOnly(browser, origin), onPhone(browser, origin)]);
     await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
+    await Promise.all([1440, 1024, 768].map(width => around(browser, origin, width)));
     await Promise.all(['closed', 'other tab', 'refreshed'].map(how => kept(browser, origin, how)));
   } finally {
     await browser.close();

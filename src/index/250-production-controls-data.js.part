@@ -3,7 +3,7 @@ import { svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.j
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _syncviewCreativeMe, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
 import { _calMapNativeStatusStrict } from './134-calendar-prefs-mount.js';
 import {
   PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BATCH_SELECT, PROD_BOARD_ORDER,
@@ -267,7 +267,7 @@ import {
                 const state = issue ? _prodAssigneeOptionsState(issue.id) : null;
                 const ready = !!state && state.status === 'ready';
                 const notice = !state || state.status === 'loading'
-                    ? 'Checking who can be assigned…'
+                    ? 'Checking who can be assigned'
                     : state.status === 'error'
                         ? state.error || 'Eligible assignees could not be loaded.'
                         : ready && !state.candidates.length
@@ -292,6 +292,7 @@ import {
                     hd: 'Assign to...',
                     search: true,
                     notice,
+                    noticeWait: !state || state.status === 'loading',
                     noticeRetry: !!state && state.status === 'error' && !!issue,
                     noticeRetryId: issue ? issue.id : '',
                     items: [unassigned].concat(candidates)
@@ -324,7 +325,9 @@ import {
         function _prodPickerHTML(kind, cur, ids) {
             const d = _prodPickerSpec(kind, ids);
             const search = d.search || d.custom;
-            const notice = d.notice
+            const notice = d.noticeWait
+                ? '<div class="prod-pop-empty" data-prod-picker-notice>' + _svWait(d.notice, ['62%', '48%', '56%']) + '</div>'
+                : d.notice
                 ? '<div class="prod-pop-empty" data-prod-picker-notice>' + _calEsc(d.notice)
                     + (d.noticeRetry
                         ? ' <button class="prod-label-retry" type="button" data-prod-picker-retry="'
