@@ -118,7 +118,7 @@ async function previewKeys(page, source, label) {
 
     console.log('--- toolbar order ---');
     const fresh = await toolbar(t);
-    expect(names(fresh) === 'Organize, NotifyClient, CardStatus', 'on the Sheet the order is Organize, Notify client, Status (' + names(fresh) + ')');
+    expect(names(fresh) === 'Organize, NotifyClient' && fresh[1].x > (await toolbarEnd(t)) - 200, 'on the Sheet Organize comes first, Notify client closes the row, and Status is inside Organize (' + names(fresh) + ')');
     const end = await toolbarEnd(t);
     for (const away of ['month', 'week']) {
       await t.page.locator('.cal-view-btn[data-cal-view="' + away + '"]').click();
@@ -422,6 +422,7 @@ async function previewKeys(page, source, label) {
     expect(await t.page.evaluate(() => location.pathname) === '/calendar/' + SLUG, 'a keyboard filter change removes the old card from the address');
     await jumpAndFilter(t.page, 'staff', 'pu1');
     await t.page.evaluate(() => _calReviewOpenInSheet('pu1'));
+    await t.page.locator('#calOrganizeBtn').click();
     await t.page.locator('#calCardStatusBtn').click();
     await t.page.locator('#calCardStatusMenu [data-status="Approved"]').click();
     expect(!await t.page.locator('#calStrip .cal-card').count(), 'the selected status also applies to a post opened from Review');

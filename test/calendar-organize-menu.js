@@ -78,13 +78,19 @@ ${grabFunc('_calLoadClientFilters')}
 ${grabFunc('_calSaveClientFilters')}
 ${grabFunc('_calStatusFilterLabel')}
 ${grabFunc('_calMonthLabel')}
+function _calStatusLabel(s){ return s; }
+let statusInside = false;   // Status is a page of this menu on the team's desktop Sheet (OPEN_REPAIRS 885)
+function _calCardStatusInOrganize(){ return statusInside; }
+function _calCardStatusLive(){ return statusInside && _calNormCardStatusFilter(calState.cardStatusFilter).picks.length > 0; }
+${grabFunc('_calCardStatusSummary')}
 ${grabFunc('_calOrganizeTriggerLabel')}
 ${grabFunc('_calOrganizeIsActive')}
 return {
   _store, _calOrganizerSort, _calDateSortKey, _calIsAutoSortOn,
   _calLoadClientFilters, _calSaveClientFilters,
   _calOrganizeTriggerLabel, _calOrganizeIsActive,
-  get calState(){ return calState; }
+  get calState(){ return calState; },
+  statusInside(on){ statusInside = on; }
 };`;
 const m = new Function(SANDBOX)();
 
@@ -247,6 +253,15 @@ ok(m._calOrganizeTriggerLabel() === 'By date · August 2026 · Scheduled',
 m.calState.sortMode = 'manual';
 ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled',
    'the ordering mode drops out of the summary when it is back to manual');
+m.calState.cardStatusFilter = { mode: 'hide', picks: ['Posted'] };
+ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled', 'a status filter with its own button is not repeated here');
+m.statusInside(true);
+ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled · Hide Posted', 'with Status inside this menu the button says what is hidden');
+m.calState.monthFilter = 'all'; m.calState.statusFilter = 'all';
+ok(m._calOrganizeIsActive() === true && m._calOrganizeTriggerLabel() === 'Hide Posted', 'and is highlighted for the status alone');
+m.calState.cardStatusFilter = { mode: 'show', picks: [] };
+ok(m._calOrganizeIsActive() === false && m._calOrganizeTriggerLabel() === 'Organize', 'until it is cleared');
+m.statusInside(false);
 
 // Structure: one pill in the toolbar, holding all three sections.
 ok(/\$\{_calOrganizeHtml\(\)\}/.test(INDEX) && !/_calMonthFilterHtml|_calStatusFilterHtml/.test(INDEX),

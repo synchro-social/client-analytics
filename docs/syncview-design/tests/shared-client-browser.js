@@ -505,7 +505,8 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
           await page.keyboard.press('Escape');
         } else expect(m.togLeftOfZoom, `${tag}: the view switch should sit left of zoom`);
         expect(m.togFirstInDom, `${tag}: the view switch is not the first focusable group in the toolbar DOM (tab order would jump)`);
-        if (width > 800) expect(m.zoomGap < 200, `${tag}: zoom should stay on the right (${m.zoomGap}px from the edge)`);
+        // On the Calendar, Notify client closes the row after the card size (Sidney, 22 Dec 2026, OPEN_REPAIRS 885).
+        if (width > 800) expect(m.zoomGap < (path === '/calendar' ? 240 : 200), `${tag}: zoom should stay on the right (${m.zoomGap}px from the edge)`);
         expect(m.page <= width, `${tag}: the page is ${m.page}px wide on a ${width}px screen`);
         await context.close();
       }

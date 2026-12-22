@@ -171,7 +171,8 @@ async function runSheetTools(browser, origin, rate, select) {
       const state = () => page.evaluate(() => [calState.selectMode, calState.selected.size,
         document.querySelectorAll('#calStrip .cal-card-select-overlay').length]);
       for (let i = 0; i < runs; i++) {
-        await measure('Start selecting', () => click('.cal-select-btn[data-select-action="archive"]'));
+        await click('.cal-toolbar .cal-kebab');
+        await measure('Start selecting', () => click('.cal-kebab-item[data-select-action="archive"]'));
         assert.deepEqual(await state(), [true, 0, n]);
         await measure('Select one', () => click('#calStrip .cal-card-select-overlay'));
         assert.deepEqual(await state(), [true, 1, n]);

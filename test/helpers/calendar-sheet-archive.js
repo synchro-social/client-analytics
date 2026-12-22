@@ -202,7 +202,8 @@ async function checkArchiveActions(browser, origin) {
     await page.locator('#confirmOverlay.active').waitFor();
   };
   const askTwo = async () => {
-    await click('.cal-select-btn[data-select-action=archive]');
+    await click('.cal-toolbar .cal-kebab');
+    await click('.cal-kebab-item[data-select-action=archive]');
     for (const id of ['c1', 'c2']) await click('.cal-card[data-pid=' + id + '] .cal-card-select-overlay');
     await click('#calSelectArchive');
     await page.locator('#confirmOverlay.active').waitFor();

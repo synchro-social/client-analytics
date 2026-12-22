@@ -1479,7 +1479,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // their data-select-action, not by index, so users see which mode is
         // active without a full shell re-render. The archive button opens the
         // combined color-tag + archive bar.
-        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach((btn) => {
+        document.querySelectorAll('.cal-toolbar [data-select-action]').forEach((btn) => {
             const a = btn.getAttribute('data-select-action') || 'archive';
             const active = calState.selectMode && (
                 a === 'archive'
@@ -1491,7 +1491,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!_calSyncSheetSelection()) { _calRenderBody({ preserveScroll: true }); return; }
         if (!calState.selectMode) {
             const old = previous === 'caption' ? 'caption' : 'archive';
-            document.querySelector('.cal-toolbar [data-select-action="' + old + '"]')?.focus({ preventScroll: true });
+            const button = document.querySelector('.cal-toolbar [data-select-action="' + old + '"]');
+            // Select waits inside More options, which is closed by now: its button takes the focus.
+            (button?.getClientRects().length ? button : document.querySelector('.cal-kebab'))?.focus({ preventScroll: true });
         } else if (event?.detail === 0) {
             document.querySelector('#calStrip .cal-card-select-overlay[tabindex="0"]')?.focus();
         }
@@ -1584,7 +1586,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 calState.selectAction = 'archive';
                 calState.selected = new Set();
                 calState.lastSel = null;
-                document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(btn => btn.classList.remove('active'));
+                document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(btn => btn.classList.remove('active'));
                 _calRenderBody({ preserveScroll: true });
                 try { _calCacheWrite(slug, calState.posts); } catch {}
                 // Bounded concurrency: a 30-card bulk archive used to fire 30
@@ -2362,7 +2364,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             calState.selectAction = 'archive';
             calState.selected = new Set();
             calState.lastSel = null;
-            document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(b => b.classList.remove('active'));
             _calRenderBody({ preserveScroll: true });
         }
         // Every card becomes a job; the engine runs CAL_CAPJOB_CONCURRENCY at

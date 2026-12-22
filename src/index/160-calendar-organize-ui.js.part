@@ -34,7 +34,7 @@ import {
 } from './134-calendar-prefs-mount.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import {
-  _calCacheWrite, _calIdentFromUrl, _calOrganizeHtml, _calOrganizeIsActive,
+  _calCacheWrite, _calIdentFromUrl, _calOrganizeHtml, _calOrganizeIsActive, _calOrganizeShowStatus,
   _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts
 } from './150-calendar-hydration-import.js';
 import {
@@ -121,7 +121,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
             const notify = event.target.closest('.notify-client-btn');
             if (notify) menus.more.close();
             const button = event.target.closest('.cal-kebab-item');
-            if (button && !button.classList.contains('cal-kebab-toggle') && !button.classList.contains('cal-kebab-import-toggle')) menus.more.close();
+            if (button && !button.classList.contains('cal-kebab-toggle')) menus.more.close();
             queueMicrotask(() => { if (menus.more.open && state.kebab) state.kebab.node.hidden = false; });
         }, true);
         const arrange = () => {
@@ -242,6 +242,13 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
+            // Picking statuses keeps the row under the pointer, as the Status button's own menu does.
+            if (existing.querySelector('#calOrganizeMenu.is-status') && _calKeepFilterRows(existing, node)) {
+                existing.querySelector('#calOrganizeBtn .cal-org-trigger-txt').textContent = _calOrganizeTriggerLabel();
+                existing.querySelector('#calCardStatusBtn span').textContent = node.querySelector('#calCardStatusBtn span').textContent;
+                return;
+            }
+            if (existing.querySelector('#calOrganizeMenu.is-status')) _calOrganizeShowStatus(node.querySelector('#calOrganizeMenu'), true);
             _calReplaceFilter(existing, node, _calSetOrganizeOpen);
         } else {
             // Same slot the shell builds it into: ahead of the client-links
@@ -276,6 +283,11 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // Not in the Calendar embedded inside Analytics: that surface has its own phone layout and keeps the toolbar it had.
         return !!calState.client && !_isClientLink && !calState.embedded && calState.view !== 'review' && calState.view !== 'smmreview';
     }
+    // On a desktop Sheet the filter lives inside the Organize menu (Sidney, 22 Dec 2026, OPEN_REPAIRS 885). Month, Week and
+    // Trials have no Organize menu, and the staff phone keeps both in its More sheet: there it stays its own button.
+    function _calCardStatusInOrganize() {
+        return _calCardStatusAvailable() && calState.view === 'organizer' && !_calStaffPhoneActive();
+    }
     function _calCardStatusLive() {
         return !_isClientLink && !calState.embedded && _calCardStatusFilterOn(calState.cardStatusFilter);
     }
@@ -301,29 +313,34 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (!_calCardStatusAvailable() || !_calCardStatusLive() || !_calStaffPhoneActive()) return '';
         return `<div class="cal-sf-strip" id="calCardStatusStrip" role="status"><span class="cal-sf-strip-txt">${_calEsc(_calCardStatusSentence())}</span><button type="button" class="cal-sf-clear" onclick="onCalCardStatusClear()">Clear</button></div>`;
     }
-    function _calCardStatusHtml() {
-        if (!_calCardStatusAvailable()) return '';
+    function _calCardStatusClearXHtml() {
+        return `<button type="button" class="cal-sf-x" id="calCardStatusClearX" onclick="onCalCardStatusClear()" aria-label="Clear status filter" data-tip="Clear status filter"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></button>`;
+    }
+    // Show only or Hide, the statuses and Clear: the same rows in the Status button's menu and in Organize.
+    function _calCardStatusPageHtml() {
         const f = _calNormCardStatusFilter(calState.cardStatusFilter);
-        const on = f.picks.length > 0;
-        const chev = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
-        const ico = `<svg class="cal-org-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h12L9.5 9v3.5L6.5 14V9z"/></svg>`;
         const mode = (val, label) => `<button type="button" class="cal-sf-mode${f.mode === val ? ' active' : ''}" role="radio" aria-checked="${f.mode === val ? 'true' : 'false'}" onclick="onCalCardStatusMode('${val}')">${label}</button>`;
         const rows = CAL_STATUSES.map(st => {
             const checked = f.picks.includes(st);
             return `<button type="button" class="dropdown-item cal-sf-row${checked ? ' active' : ''}" role="menuitemcheckbox" aria-checked="${checked ? 'true' : 'false'}" data-status="${_calEscAttr(st)}" onclick="onCalCardStatusToggle(this.dataset.status)"><span class="cal-sf-box" aria-hidden="true"></span><span class="cal-status cal-status-${_calStatusSlug(st)}">${_calEsc(_calStatusLabel(st))}</span></button>`;
         }).join('');
-        const x = on && !_calStaffPhoneActive()
-            ? `<button type="button" class="cal-sf-x" id="calCardStatusClearX" onclick="onCalCardStatusClear()" aria-label="Clear status filter" data-tip="Clear status filter"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></button>`
-            : '';
+        return `<div class="cal-sf-modes" role="radiogroup" aria-label="Filter mode">${mode('show', 'Show only')}${mode('hide', 'Hide')}</div>
+                <div class="cal-org-sec">Overall status</div>
+                <div role="group" aria-label="Statuses">${rows}</div>
+                ${f.picks.length ? '<div class="cal-org-sep" role="separator"></div><button type="button" class="dropdown-item cal-sf-menu-clear" role="menuitem" onclick="onCalCardStatusClear()">Clear status filter</button>' : ''}`;
+    }
+    function _calCardStatusHtml() {
+        if (!_calCardStatusAvailable() || _calCardStatusInOrganize()) return '';
+        const on = _calNormCardStatusFilter(calState.cardStatusFilter).picks.length > 0;
+        const chev = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
+        const ico = `<svg class="cal-org-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h12L9.5 9v3.5L6.5 14V9z"/></svg>`;
+        const x = on && !_calStaffPhoneActive() ? _calCardStatusClearXHtml() : '';
         return `<div class="cal-month-filter cal-status-filter${x ? ' has-x' : ''}" id="calCardStatusWrap">
             <button type="button" class="dropdown-trigger${on ? ' is-filtered' : ''}" id="calCardStatusBtn" onclick="_calToggleCardStatusMenu(event)" aria-label="Show or hide cards by their overall status" data-tip="Show or hide cards by their overall status" aria-haspopup="menu" aria-expanded="false">
                 ${ico}<span class="cal-org-trigger-txt">${_calEsc(_calCardStatusSummary())}</span>${chev}
             </button>
             <div class="dropdown-menu cal-sf-menu" id="calCardStatusMenu" role="menu" aria-label="Filter cards by status">
-                <div class="cal-sf-modes" role="radiogroup" aria-label="Filter mode">${mode('show', 'Show only')}${mode('hide', 'Hide')}</div>
-                <div class="cal-org-sec">Overall status</div>
-                <div role="group" aria-label="Statuses">${rows}</div>
-                ${on ? '<div class="cal-org-sep" role="separator"></div><button type="button" class="dropdown-item cal-sf-menu-clear" role="menuitem" onclick="onCalCardStatusClear()">Clear status filter</button>' : ''}
+                ${_calCardStatusPageHtml()}
             </div>${x}
         </div>`;
     }
@@ -384,6 +401,22 @@ import { svNotesStatusSync } from './198-notes-status.js';
     }
     /* Rebuild the pill in place, keeping the menu open: picking several
        statuses in a row shouldn't close the panel after each one. */
+    // Keep the focused row under the pointer through quick picks: only the
+    // ticks change. False when the menu itself changed (Clear came or went),
+    // so the caller uses the ordinary replacement and focus fallback.
+    function _calKeepFilterRows(existing, node) {
+        if (!matchMedia('(min-width: 1024px)').matches || !existing.querySelector('.dropdown-menu.open')
+            || existing.className !== node.className
+            || !existing.querySelector('.cal-sf-menu-clear') !== !node.querySelector('.cal-sf-menu-clear')) return false;
+        const rows = existing.querySelectorAll('[aria-checked]');
+        const next = node.querySelectorAll('[aria-checked]');
+        if (rows.length !== next.length) return false;
+        rows.forEach((row, i) => {
+            const value = next[i].getAttribute('aria-checked');
+            if (row.getAttribute('aria-checked') !== value) _calCheckFilterRow(row, value === 'true');
+        });
+        return true;
+    }
     function _calRefreshCardStatus() {
         const mid = document.querySelector('.cal-toolbar-mid');
         if (!mid) return;
@@ -396,20 +429,9 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
-            // Keep the focused row under the pointer through quick picks.
-            // If Clear disappears, use the ordinary focus fallback below.
-            if (matchMedia('(min-width: 1024px)').matches && existing.querySelector('.dropdown-menu.open')
-                && existing.className === node.className) {
-                const rows = existing.querySelectorAll('[aria-checked]');
-                const next = node.querySelectorAll('[aria-checked]');
-                if (rows.length === next.length) {
-                    rows.forEach((row, i) => {
-                        const value = next[i].getAttribute('aria-checked');
-                        if (row.getAttribute('aria-checked') !== value) _calCheckFilterRow(row, value === 'true');
-                    });
-                    existing.querySelector('.cal-org-trigger-txt').textContent = _calCardStatusSummary();
-                    return;
-                }
+            if (_calKeepFilterRows(existing, node)) {
+                existing.querySelector('.cal-org-trigger-txt').textContent = _calCardStatusSummary();
+                return;
             }
             _calReplaceFilter(existing, node, _calSetCardStatusOpen);
         } else {
@@ -440,7 +462,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
     }
     // The status strip is drawn with the cards in Sheet, Month and Week.
     function _calCardStatusAfterChange(unchanged, modeOnly) {
-        if (_calApplyFilterChoice(unchanged, modeOnly)) _calRefreshCardStatus();
+        if (_calApplyFilterChoice(unchanged, modeOnly)) (_calCardStatusInOrganize() ? _calRefreshOrganize : _calRefreshCardStatus)();
     }
     function onCalCardStatusMode(mode) {
         const f = _calNormCardStatusFilter(calState.cardStatusFilter);
@@ -461,7 +483,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         calState.cardStatusFilter = { mode: f.mode, picks: [] };
         _calCardStatusAfterChange();
         // The x goes away with the filter; keep keyboard focus on the pill.
-        if (fromX) { const btn = document.getElementById('calCardStatusBtn'); if (btn) btn.focus(); }
+        if (fromX) { document.getElementById(_calCardStatusInOrganize() ? 'calOrganizeBtn' : 'calCardStatusBtn')?.focus(); }
     }
 
     /* Lighter path for the Order switch: update the chrome in place so the
@@ -758,10 +780,22 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const leftHtml = embedded
             ? `<div class="cal-embed-title"><strong>${_calEsc(calState.client || '')}</strong><span>Content calendar</span></div>`
             : `<div class="cal-tabs" id="calTabs"></div>`;
+        // Staff picker shell: the view switch leads the mid row in the DOM too,
+        // so keyboard tab order matches what is on screen.
+        const pickerShell = !embedded && !_isClientLink;
+        const archiveActive = calState.selectMode && calState.selectAction !== 'caption' && calState.selectAction !== 'link';
+        // One quiet row on a desktop (OPEN_REPAIRS 885): Select is in More options and Notify client closes the row.
+        // The staff phone moves these controls into its More sheet and the embedded calendar keeps its toolbar.
+        const quietBar = pickerShell && !_calStaffPhoneActive();
+        const sheetOnly = calState.view === 'organizer' ? '' : ' style="display:none"';
+        const selectItemHtml = quietBar
+            ? `<button class="cal-kebab-item${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calCloseKebab();_calToggleSelectMode('archive',event)" data-tip="Pick several cards to color, mark posted or archive"${sheetOnly}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg>Select cards</button>`
+            : '';
         const kebabHtml = (calState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
                     <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" data-tip="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="calKebabMenu" hidden>
+                        ${selectItemHtml}
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" aria-label="Copy the client link for this calendar" data-tip="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div class="cal-kebab-sep" role="separator"></div>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenCaptionPromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.6l2 2L6 12l-2.6.6L4 10z"/></svg>Caption prompt</button>
@@ -777,11 +811,6 @@ import { svNotesStatusSync } from './198-notes-status.js';
                             <button type="button" class="cal-mode-help" data-sv-explain data-tip="Every card starts with a YouTube title. Turn this off to add titles one card at a time with + in the caption box. Title feedback and approval stay separate from the post’s status."><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="13" height="9" rx="2.5"/><path d="M6.6 6.2l3.1 1.8-3.1 1.8z" fill="currentColor" stroke="none"/></svg><span class="cal-kebab-label" id="calTitleReviewLabel">YouTube title review</span></button>
                             <button type="button" class="cal-mode-switch" role="switch" aria-labelledby="calTitleReviewLabel" aria-checked="${_calIsTitleReviewOn()}" onclick="_calToggleTitleReviewMode()"><span class="cal-kebab-switch${_calIsTitleReviewOn() ? ' is-on' : ''}" id="calTitleReviewSwitch"></span></button>
                         </div>
-                        <div class="cal-kebab-sep" role="separator"></div>
-                        <button class="cal-kebab-item cal-kebab-import-toggle" id="calImportToggle" type="button" onclick="_calToggleImportActions(event)" aria-expanded="false" aria-controls="calImportPanel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v8M4.5 6L8 9.5 11.5 6M2.5 11v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/></svg><span class="cal-kebab-label">Import</span><svg class="cal-kebab-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></button>
-                        <div class="cal-kebab-import-panel" id="calImportPanel">
-                            <button class="cal-kebab-item cal-kebab-subitem" type="button" onclick="_calCloseKebab();openCalImport()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v8M4.5 6L8 9.5 11.5 6M2.5 11v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/></svg>Import from Excel</button>
-                        </div>
                         <div data-staff-capability="restore-archived"${_syncviewStaffCan('restore-archived') ? '' : ' hidden'}>
                             <div class="cal-kebab-sep" role="separator"></div>
                             <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_arxOpen('cal')" aria-label="Archived cards. Restore one." data-tip="Archived cards. Restore one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1"/><path d="M3 6v6.2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.4 9h3.2"/></svg>Archived cards</button>
@@ -789,10 +818,9 @@ import { svNotesStatusSync } from './198-notes-status.js';
                     </div>
                 </div>`
             : '';
-        const archiveActive = calState.selectMode && calState.selectAction !== 'caption' && calState.selectAction !== 'link';
         // Keep both Sheet-only controls mounted across Review/Month/Week. A shell
         // first built in another view can then reveal them without a rebuild.
-        const selectBtnHtml = (calState.client && !_isClientLink)
+        const selectBtnHtml = (calState.client && !_isClientLink && !quietBar)
             ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" aria-label="Pick several cards to color, mark posted or archive" data-tip="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
@@ -803,9 +831,6 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // (Sidney, 22 Dec 2026, OPEN_REPAIRS 884). The SMM's queue ('smmreview') still draws when it is called by
         // name, which only the tests of the shared review page (195) do: no button, link or saved view opens it.
         const tabViews = _isClientLink ? ['review','organizer','month','week','trials'] : ['organizer','month','week','trials'];
-        // Staff picker shell: the view switch leads the mid row in the DOM too,
-        // so keyboard tab order matches what is on screen.
-        const pickerShell = !embedded && !_isClientLink;
         const toggleHtml = `<div class="cal-view-toggle">
                         ${tabViews.map(v => {
                             const n = v === 'review' ? _calApprovalBadgeCount('client') : 0;
@@ -819,7 +844,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 <div class="cal-toolbar-mid">
                     ${pickerShell ? toggleHtml : ''}
                     ${_calOrganizeHtml()}
-                    ${_notifyClientBtnHtml('calendar')}
+                    ${quietBar ? '' : _notifyClientBtnHtml('calendar')}
                     ${_calCardStatusHtml()}
                     ${_calClientLinksHtml()}
                     ${pickerShell ? '' : toggleHtml}
@@ -835,6 +860,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                     ${selectBtnHtml}
                     ${bulkCapBtnHtml}
                     ${kebabHtml}
+                    ${quietBar ? _notifyClientBtnHtml('calendar') : ''}
                 </div>
             </div>
             <div class="cal-body" id="calBody">${_calLoaderHtml()}</div>
@@ -1171,6 +1197,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (!view) return;
         const zoom = _calZoomShown();
         const range = CAL_FIT_THUMB[zoom];
+        if (!_calSheetFitGrows() || !range) _calSheetGrowClear(view);
         if (!_calSheetFitApplies() || !range || view.dataset.fitZoom !== zoom) {
             if (view.style.getPropertyValue('--cal-fit-thumb-h')) view.style.removeProperty('--cal-fit-thumb-h');
             if (_calSheetFitApplies() && range) view.dataset.fitZoom = zoom; else delete view.dataset.fitZoom;
@@ -1180,7 +1207,8 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const main = document.getElementById('mainWrap');
         if (!strip || !main) return;
         if (strip.querySelector('.cal-cap-wrap textarea:focus, .cal-cap-toggle.is-expanded')) return;
-        if (![...strip.querySelectorAll('.cal-card, .cal-sk-card')].some(c => c.offsetHeight > 0)) return;
+        if (![...strip.querySelectorAll('.cal-card, .cal-sk-card')].some(c => c.offsetHeight > 0)) { _calSheetGrowClear(view); return; }
+        if (_calSheetFitGrows()) { _calSheetGrowLayout(view, strip, main, zoom); return; }
         // How far the page runs past the window, from the top of the page to the end of the Sheet.
         const pageEnd = main.getBoundingClientRect().bottom + window.scrollY;
         const over = pageEnd - window.innerHeight;
@@ -1194,6 +1222,96 @@ import { svNotesStatusSync } from './198-notes-status.js';
             if (next >= range[0]) view.style.removeProperty('--cal-fit-thumb-h');
             else view.style.setProperty('--cal-fit-thumb-h', next + 'px');
         }
+    }
+    /* THE CARDS USE THE ROOM THAT IS LEFT (OPEN_REPAIRS 885; Sidney, 22 Dec 2026: "it's weird to have blank space").
+       The team's own desktop Sheet only: the client link keeps the fit above as it is. When the tallest card ends well
+       above the bottom of the window, the picture grows first (up to a full upright 9:16 picture), then the closed
+       captions show more lines, then the rows get a little air, and only what is still left is shared above and below
+       the cards. When all cards fit side by side they stand in the middle.
+       Worked out from the real cards, every one of them (020 skips the inside of cards off the screen, so those are
+       drawn for the measuring), and then kept: sliding sideways or editing never moves the cards. It is worked out
+       again when the window, the size, the client, the shown cards or what stands above them change, or when a card
+       no longer fits. Every step only adds what was measured as free, so a Sheet that fits never starts to scroll.
+       The grey cards that stand in while the posts load take the last answer for the same size and window, so the
+       real cards arrive where the grey ones stood. */
+    const CAL_GROW_ROWS = 12, CAL_GROW_KEY = 'sv_cal_grow';
+    let _calGrowLast = null;
+    function _calSheetGrowWaiting(view, zoom) {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(CAL_GROW_KEY)); } catch (e) {}
+        if (!saved || saved.at !== [zoom, window.innerWidth, window.innerHeight].join('|') || !Array.isArray(saved.fit)) return false;
+        ['--cal-fit-thumb-h', '--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop'].forEach((name, i) => {
+            if (Number.isFinite(saved.fit[i])) view.style.setProperty(name, saved.fit[i] + (i % 3 ? '' : 'px'));
+        });
+        view.toggleAttribute('data-fit-air', saved.fit[2] > 0);
+        return true;
+    }
+    function _calSheetFitGrows() { return _calSheetFitApplies() && !_isClientLink && !calState.embedded; }
+    function _calSheetGrowClear(view) {
+        _calGrowLast = null;
+        for (const name of ['--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop']) if (view.style.getPropertyValue(name)) view.style.removeProperty(name);
+        for (const name of ['data-fit-few', 'data-fit-air']) if (view.hasAttribute(name)) view.removeAttribute(name);
+    }
+    function _calSheetGrowLayout(view, strip, main, zoom) {
+        const cards = [...strip.querySelectorAll('.cal-card, .cal-sk-card')];
+        const drop = parseFloat(view.style.getPropertyValue('--cal-fit-drop')) || 0;
+        const pageEnd = () => Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);
+        const top = Math.round(strip.getBoundingClientRect().top + window.scrollY - drop);
+        const key = [calState.client, zoom, window.innerWidth, window.innerHeight, top, cards.map(c => c.dataset.pid || '').join()].join('|');
+        const last = _calGrowLast;
+        const waiting = !strip.querySelector('.cal-card');
+        if (waiting && _calSheetGrowWaiting(view, zoom)) { _calGrowLast = null; return; }
+        if (last && last.view === view && last.key === key && (pageEnd() <= window.innerHeight || pageEnd() === last.end)) return;
+
+        const set = (name, value) => view.style.setProperty(name, value);
+        const captions = strip.querySelectorAll('textarea.cal-fld-cap');
+        const range = CAL_FIT_THUMB[zoom];
+        const free = () => window.innerHeight - pageEnd();
+        const setAir = air => { set('--cal-fit-air', air); view.toggleAttribute('data-fit-air', air > 0); };
+        const setRows = rows => { set('--cal-cap-rows', rows); if (captions.length) _calRefreshCaptionsTogether(captions, true, true); };
+        const baseRows = zoom === 'xs' ? 3 : 5;
+        view.toggleAttribute('data-fit-measuring', true);   // on the view: a change to the strip itself would spoil its quick reuse (_calWatchSheet)
+        try {
+            set('--cal-fit-drop', '0px');
+            setAir(0);
+            setRows(baseRows);
+            // The picture: as before it gives up height when the cards do not fit, and now it also takes what is free.
+            const shot = strip.querySelector('.cal-card-thumb, .cal-skeleton-thumb');
+            const shotCss = shot ? getComputedStyle(shot) : null;
+            const wide = shot ? shot.clientWidth - (parseFloat(shotCss.paddingLeft) || 0) - (parseFloat(shotCss.paddingRight) || 0) : 0;
+            const most = Math.max(range[0], Math.round(wide * 16 / 9));
+            // Reserve a line for the selection actions on short windows: only the space missing, never from a field.
+            const tools = strip.parentElement?.querySelector(':scope[data-picking] > #calSelectBar');
+            const least = tools ? Math.max(CAL_FIT_THUMB.xs[1], range[1] - tools.offsetHeight) : range[1];
+            const cur = parseFloat(getComputedStyle(view).getPropertyValue('--cal-thumb-h')) || range[0];
+            set('--cal-fit-thumb-h', Math.max(least, Math.min(most, Math.floor(cur + free() - 1))) + 'px');
+            // The closed captions. Every card grows by at most the lines added, so the lines that fit are known.
+            let rows = baseRows;
+            const line = captions.length ? parseFloat(getComputedStyle(captions[0]).lineHeight) || 20 : 0;
+            for (let pass = 0; line && pass < 3 && rows < CAL_GROW_ROWS; pass++) {
+                const more = Math.min(CAL_GROW_ROWS - rows, Math.floor((free() - 1) / line));
+                if (more < 1) break;
+                setRows(rows += more);
+            }
+            // A little air between the rows. The tallest card grows no faster than a straight line, so a share of the
+            // full step can only end lower than that line.
+            const room = free();
+            if (room > 10) {
+                setAir(1);
+                const after = free();
+                if (after < 1) setAir(Math.floor((room - 1) / (room - after) * 100) / 100);
+                if (free() < 0) setAir(0);
+            }
+            const rest = free();
+            if (rest > 20) set('--cal-fit-drop', Math.floor(rest / 2) + 'px');
+            const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+            const across = cards.reduce((sum, c) => sum + c.offsetWidth + gap, -gap);
+            view.toggleAttribute('data-fit-few', across <= strip.clientWidth - 96);
+        } finally { view.removeAttribute('data-fit-measuring'); }
+        _calGrowLast = { view, key, end: pageEnd() };
+        if (waiting) return;
+        const fit = ['--cal-fit-thumb-h', '--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop'].map(name => parseFloat(view.style.getPropertyValue(name)));
+        try { localStorage.setItem(CAL_GROW_KEY, JSON.stringify({ at: [zoom, window.innerWidth, window.innerHeight].join('|'), fit })); } catch (e) {}
     }
     /* Watch the Calendar body (cards loading, a resize, a size change) and the window, and wire the wheel once.
        The body is watched only while the fit applies (the switch names this page, the Sheet, 768 px and up): with
@@ -1340,20 +1458,6 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const menu = document.getElementById('calKebabMenu');
         if (menu) menu.hidden = true;
         document.querySelector('.cal-kebab')?.setAttribute('aria-expanded', 'false');
-        _calSetImportActionsOpen(false);
-    }
-    function _calSetImportActionsOpen(open) {
-        const panel = document.getElementById('calImportPanel');
-        const btn = document.getElementById('calImportToggle');
-        if (!panel || !btn) return;
-        panel.classList.toggle('is-open', open);
-        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-    function _calToggleImportActions(e) {
-        if (e) e.stopPropagation();
-        const panel = document.getElementById('calImportPanel');
-        if (!panel) return;
-        _calSetImportActionsOpen(!panel.classList.contains('is-open'));
     }
     // The three Calendar toolbar menus all open from buttons. Tab leaves
     // the menu at that button, in either direction. Escape belongs to layers.
@@ -3332,7 +3436,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         }
         const add = strip.querySelector('.cal-card-add');
         if (add) _calHoldForSelection(add, active);
-        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(button => {
+        document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(button => {
             button.setAttribute('aria-pressed', String(button.classList.contains('active')));
         });
         return true;
@@ -3428,7 +3532,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
             if (on) b.setAttribute('aria-current', 'page');
             else b.removeAttribute('aria-current');
         });
-        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(selBtn => {
+        document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(selBtn => {
             selBtn.style.display = v === 'organizer' ? '' : 'none';
             const action = selBtn.getAttribute('data-select-action') || 'archive';
             const active = v === 'organizer' && calState.selectMode && (
@@ -5717,12 +5821,12 @@ import { svNotesStatusSync } from './198-notes-status.js';
         _calLinearClear, _calLinearCommit, _calLinearEdit, _calLinearKey, _calLinkConflictCancel,
         _calOnLinkBlur, _calOnLinkInput, _calOnLinkKey, _calOnMiniThumbError, _calOnReviewThumbError,
         _calOnThumbImgError, _calOpenLink, _calPhoneCloseMenu, _calPhoneOpenMenu, _calTabScrollBy,
-        _calToggleCardStatusMenu, _calToggleClientLinks, _calToggleFilesMenu, _calToggleImportActions,
-        _calToggleKebab, _calToggleMonthWarnPop, _calUpdateTabScroll, _thumbCompareClose,
-        _thumbCompareImgError, _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn,
-        _thumbRefreshMenuToggle, calZoom, notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode,
-        onCalCardStatusToggle, onCalClearFilters, onCalMonthFilterChange, onCalSortModeToggle,
-        onCalStatusFilterChange, onCalTabAddClick, onCalTabClick, onCalTabRemove, onCalViewChange
+        _calToggleCardStatusMenu, _calToggleClientLinks, _calToggleFilesMenu, _calToggleKebab,
+        _calToggleMonthWarnPop, _calUpdateTabScroll, _thumbCompareClose, _thumbCompareImgError,
+        _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn, _thumbRefreshMenuToggle, calZoom,
+        notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode, onCalCardStatusToggle, onCalClearFilters,
+        onCalMonthFilterChange, onCalSortModeToggle, onCalStatusFilterChange, onCalTabAddClick, onCalTabClick,
+        onCalTabRemove, onCalViewChange
     });
 export {
   _calClientScrapped,
@@ -5733,7 +5837,7 @@ export {
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
-  _calCardStatusLive, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
+  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,

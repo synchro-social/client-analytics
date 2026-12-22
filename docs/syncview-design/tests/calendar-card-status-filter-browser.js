@@ -114,6 +114,8 @@ async function run(browser, origin, label, viewport, phone) {
       if (phone && !(await page.locator('dialog.pocket-staff-cal-menu[open]').count())) {
         await page.locator('[data-staff-menu=more]').click();
       }
+      // On a computer's Sheet the filter is a page inside Organize (OPEN_REPAIRS 885).
+      if (!phone && !(await page.locator('#calOrganizeMenu.open').count())) await page.locator('#calOrganizeBtn').click();
       if (!(await page.locator('#calCardStatusMenu.open').count())) await page.locator('#calCardStatusBtn').click();
       await page.locator('#calCardStatusMenu.open').waitFor();
     };
@@ -121,9 +123,11 @@ async function run(browser, origin, label, viewport, phone) {
     const closeMore = async () => { if (phone) { await page.keyboard.press('Escape'); if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape'); } else if (await page.locator('#calCardStatusMenu.open').count()) await page.keyboard.press('Escape'); };
 
     // ── Off by default: no strip, pill is not solid, all six cards show.
-    ok(await page.locator('#calCardStatusBtn').count() === 1, label + ': the Status pill is missing from the Sheet');
+    ok(await page.locator('#calCardStatusBtn').count() === 1, label + ': the Status filter is missing from the Sheet');
+    const pill = page.locator(phone ? '#calCardStatusBtn' : '#calOrganizeBtn');
+    if (!phone) ok(!(await page.locator('#calCardStatusBtn').isVisible()), label + ': Status waits inside Organize');
     ok(await page.locator('#calCardStatusStrip').count() === 0, label + ': strip must not show while the filter is off');
-    ok(!(await page.locator('#calCardStatusBtn.is-filtered').count()), label + ': pill must not look on when off');
+    ok(!(await pill.evaluate(b => b.classList.contains('is-filtered'))), label + ': pill must not look on when off');
     eq(await shown('organizer'), 6, label + ': all cards show with no filter');
     await shot(page, label + '-1-off');
 
@@ -139,13 +143,13 @@ async function run(browser, origin, label, viewport, phone) {
     ok(await page.locator('#calCardStatusMenu.open').count() === 1, label + ': menu stays open while picking');
     await closeMore();
     if (!phone) eq(await firstCardTop(), topOff, label + ': cards do not move when the filter turns on');
-    ok(await page.locator('#calCardStatusBtn.is-filtered').count() === 1 || phone, label + ': pill must read as on');
+    ok(phone || await pill.evaluate(b => b.classList.contains('is-filtered')), label + ': pill must read as on');
     if (phone) {
       ok(await page.locator('#calCardStatusStrip').count() === 1, label + ': strip must show while on');
       ok(/Hiding Posted/.test(await page.locator('#calCardStatusStrip').innerText()), label + ': strip must say what is hidden');
     } else {
       ok(await page.locator('#calCardStatusStrip').count() === 0, label + ': desktop has no strip; the pill says it');
-      ok(/Hide Posted/.test(await page.locator('#calCardStatusBtn').innerText()), label + ': pill must say what is hidden');
+      ok(/Hide Posted/.test(await pill.innerText()), label + ': pill must say what is hidden');
       ok(await page.locator('#calCardStatusClearX').count() === 1, label + ': pill carries its clear (x)');
     }
     await shot(page, label + '-3-hide-posted');
@@ -174,7 +178,7 @@ async function run(browser, origin, label, viewport, phone) {
     eq(await shown('organizer'), 3, label + ': Show only Approved + Tweaks Needed');
     await closeMore();
     if (phone) ok(/Showing only Tweaks Needed, Approved/.test(await page.locator('#calCardStatusStrip').innerText()), label + ': strip names the picks');
-    else ok(/Only 2 statuses/.test(await page.locator('#calCardStatusBtn').innerText()), label + ': pill names the picks');
+    else ok(/Only 2 statuses/.test(await pill.innerText()), label + ': pill names the picks');
     await shot(page, label + '-5-show-only');
 
     // ── Remembered per client, and the other client is untouched.
@@ -219,7 +223,7 @@ async function run(browser, origin, label, viewport, phone) {
       ok(/Clear status filter/.test(await clear.getAttribute('data-tip') || ''), label + ': x has a tooltip');
       await clear.focus();
       await page.keyboard.press('Enter');
-      ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'calCardStatusBtn'), label + ': focus returns to the pill after the x');
+      ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'calOrganizeBtn'), label + ': focus returns to Organize after the x');
     }
     ok(await page.locator('#calCardStatusStrip').count() === 0, label + ': Clear removes the strip');
     ok(await page.locator('#calCardStatusClearX').count() === 0, label + ': Clear removes the x');

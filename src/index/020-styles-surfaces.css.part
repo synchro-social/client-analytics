@@ -424,25 +424,24 @@
                 max-height: min(460px, 70vh, 100dvh - 136px);
             }
         }
-        @media (min-width: 1120px) {
+        @media (min-width: 960px) {
             #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid { flex-wrap: nowrap; }
             #calView .is-picker-shell .cal-organize .dropdown-menu { left: auto; right: 0; }
         }
-        @media (min-width: 1120px) and (max-width: 1279px) {
+        @media (min-width: 960px) and (max-width: 1279px) {
             #calView .is-picker-shell .cal-view-btn { padding-inline: 10px; }
             #calView .is-picker-shell .dropdown-trigger.is-filtered .cal-org-ico { display: none; }
             #calView .is-picker-shell .dropdown-trigger.is-filtered { gap: 4px; }
             #calView .is-picker-shell .cal-toolbar-right { gap: 6px; }
         }
-        @media (min-width: 768px) and (max-width: 1119px) {
-            /* Put the four Sheet tools on one row below the views. */
+        @media (min-width: 768px) and (max-width: 959px) {
+            /* Put the Sheet tools on one row below the views. */
             #calView > .cal-toolbar.is-picker-shell:has(.cal-organize) {
-                display: grid; grid-template-columns: minmax(0, 1.15fr) max-content minmax(0, 1fr) max-content; gap: 8px;
+                display: grid; grid-template-columns: fit-content(60%) max-content minmax(0, 1fr) max-content; gap: 8px;
             }
             #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid:has(.cal-organize) { display: contents; }
             #calView .is-picker-shell:has(.cal-organize) .cal-view-toggle { grid-row: 1; grid-column: 1 / 4; }
             #calView .is-picker-shell:has(.cal-organize) .cal-toolbar-right { grid-row: 1; grid-column: 3 / -1; justify-self: end; }
-            #calView .is-picker-shell:has(.cal-organize) .cal-status-filter { grid-column: 3; }
             #calView .is-picker-shell:has(.cal-organize) .cal-zoom { grid-column: 4; }
             #calView .is-picker-shell .cal-month-filter .dropdown-trigger { width: 100%; }
             #calView .is-picker-shell .cal-month-filter .dropdown-menu { max-height: min(440px, 70vh, 100dvh - 180px); }
@@ -682,14 +681,6 @@
         .cal-kebab-item:hover { background: var(--bg); }
         .cal-kebab-sep { height: 1px; margin: 5px 8px; background: var(--border); }
         .cal-kebab-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex-shrink: 0; }
-        .cal-kebab-import-panel { display: none; padding: 0 0 2px; }
-        .cal-kebab-import-panel.is-open { display: block; }
-        .cal-kebab-import-toggle .cal-kebab-label { flex: 1 1 auto; }
-        .cal-kebab-import-toggle[aria-expanded="true"] .cal-kebab-chevron { transform: rotate(180deg); }
-        .cal-kebab-chevron { width: 13px; height: 13px; margin-left: auto; transition: transform 0.14s ease; }
-        .cal-kebab-subitem { padding-left: 33px; color: var(--text-secondary); font-size: 0.76rem; font-weight: 600; }
-        .cal-kebab-subitem:hover { color: var(--text-primary); }
-        .cal-kebab-subitem svg { width: 13px; height: 13px; opacity: 0.8; }
         .cal-kebab-item.cal-kebab-toggle { gap: 8px; padding-block: 0; cursor: default; }
         .cal-kebab-item .cal-kebab-label { flex: 1 1 auto; }
         .cal-kebab-toggle button { display: inline-flex; align-items: center; min-height: 34px; padding: 0;
@@ -1238,6 +1229,32 @@
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-chip { display: none; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-setall { height: 23px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-status { height: 17px; }
+            /* The cards use the room that is left (160 _calSheetGrowLayout, OPEN_REPAIRS 885): --cal-fit-air goes from 0
+               to 1 (up to 6px more between and in the rows, 6px on a status bar), --cal-fit-drop is the share of the last
+               free space above the cards, data-fit-few means every card fits side by side. The team's desktop only. */
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap :is(.cal-card-body, .cal-sk-body) { gap: calc(5px + 6px * var(--cal-fit-air, 0)); padding-top: calc(8px + 6px * var(--cal-fit-air, 0)); padding-bottom: calc(10px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap :is(.cal-card-body, .cal-sk-body) { gap: calc(4px + 6px * var(--cal-fit-air, 0)); padding-top: calc(7px + 6px * var(--cal-fit-air, 0)); padding-bottom: calc(8px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-air]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap :is(.cal-date-chip, .cal-link-pill-open, .cal-link-input, .cal-link-edit) { min-height: calc(31px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-air]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-cta { min-height: calc(33px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-substatus-trigger { padding-block: calc(5px + 3px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-setall { padding-block: calc(6px + 3px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-air][data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap :is(.cal-date-chip, .cal-link-pill-open, .cal-link-input, .cal-link-edit) { min-height: calc(24px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-air][data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-cta { min-height: calc(24px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-substatus-trigger { padding-block: calc(3px + 3px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-fld-setall { padding-block: calc(4px + 3px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-copy { height: calc(107px + 18px * (var(--cal-cap-rows, 5) - 5)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-field { height: calc(30px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-field.is-date { height: calc(29px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-setall { height: calc(27px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-status { height: calc(21px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-copy { height: calc(67px + 18px * (var(--cal-cap-rows, 3) - 3)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-field { height: calc(24px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-setall { height: calc(23px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-status { height: calc(17px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap { margin-top: var(--cal-fit-drop, 0px); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-few]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip { justify-content: center; padding-right: var(--cal-strip-bleed); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-few]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip::after { content: none; }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-measuring]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card { content-visibility: visible; }
         }
         .cal-card { position: relative; flex: 0 0 var(--cal-card-w, 420px); background: var(--white); border: 1px solid var(--border); border-radius: 14px; transition: box-shadow 0.12s, border-color 0.12s; overflow: hidden; display: flex; flex-direction: column; }
         .cal-card:hover { box-shadow: 0 4px 14px var(--sv-shadow-rgba-0-0-0-0_07); }
@@ -9241,10 +9258,8 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
     html.sv-staff-phone .sv-phone-more-native .cal-kebab-item,
     html.sv-staff-phone .sv-phone-more-native > button { display:flex; align-items:center; min-width:0; min-height:44px !important; border:0 !important; border-radius:12px !important; padding:10px 12px !important; background:transparent !important; color:var(--text-primary); font-family:inherit; font-size:13px !important; line-height:1.4; text-align:left; }
     html.sv-staff-phone .sv-phone-more-native .cal-kebab-divider,
-    html.sv-staff-phone .sv-phone-more-native .cal-kebab-toggle,
-    html.sv-staff-phone .sv-phone-more-native .cal-kebab-import-toggle { grid-column:1 / -1; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-toggle { grid-column:1 / -1; }
     html.sv-staff-phone .sv-phone-more-native .cal-kebab-sep { display:none; }
-    html.sv-staff-phone .sv-phone-more-native .cal-kebab-import-panel { grid-column:1 / -1; }
     html.sv-staff-phone .sv-phone-more-native button:not(.cal-zoom-btn) { min-height:44px; font-size:13px !important; gap:8px; }
     html.sv-staff-phone .sv-phone-more-group:last-child .sv-phone-more-grid { grid-template-columns:1fr; }
     html.sv-staff-phone .sv-phone-dismissable::before { content:none !important; display:none !important; }
@@ -10842,6 +10857,38 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
 #calView .cal-fld-substatus-wrap.is-locked .cal-fld-substatus-comp { opacity: 1; }
 #calView .cal-view-btn:not(.active):hover, #calView .cal-sf-mode:not(.active):hover { color: var(--text-primary); }
 #calView :is(.cal-toolbar, .cal-card) button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* One quiet row instead of a box holding boxes (Sidney, 22 Dec 2026, OPEN_REPAIRS 885): the staff Calendar's bar has
+   no frame, its tools show a surface only under the pointer or while they are on, and the small buttons in the cards
+   do the same. The bar keeps its height, so the sticky rows of Month and Week stay where they were. Desktop only:
+   client links, the staff phone, the embedded calendar and Samples keep their own look. */
+@media (min-width: 768px) {
+    #calView > .cal-toolbar.is-picker-shell { padding-inline: 0; border-width: 1px 0; border-color: transparent; border-radius: 0; background: var(--bg); column-gap: 4px; }
+    #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid { gap: 4px; }
+    #calView > .cal-toolbar.is-picker-shell .cal-toolbar-right { gap: 2px; }
+    #calView .is-picker-shell .cal-view-toggle { gap: 2px; padding: 0; background: transparent; }
+    #calView .is-picker-shell .cal-view-btn { min-height: 36px; padding-block: 0; }
+    #calView .is-picker-shell .cal-view-btn.active { background: var(--field-bg); box-shadow: none; }
+    html:not([data-theme="dark"]) #calView .is-picker-shell .cal-view-btn.active { background: var(--white); box-shadow: 0 0 0 1px var(--border); }
+    #calView .is-picker-shell :is(.cal-month-filter .dropdown-trigger:not(.is-filtered), .cal-client-links .dropdown-trigger, .cal-zoom, .cal-select-btn:not(.active), .cal-kebab) {
+        border-color: transparent; background: transparent; box-shadow: none; }
+    #calView .is-picker-shell :is(.cal-month-filter .dropdown-trigger:not(.is-filtered), .cal-client-links .dropdown-trigger, .cal-select-btn:not(.active), .cal-kebab):is(:hover, .open, [aria-expanded="true"]),
+    #calView .is-picker-shell .cal-zoom button:hover:not(:disabled) { background: var(--field-bg); }
+    #calView .is-picker-shell .cal-zoom { padding-inline: 2px; }
+    #calView .is-picker-shell .cal-toolbar-right > .notify-client-btn { margin-left: 8px; }
+    #calView .cal-kebab-item[data-select-action].active { background: var(--field-bg); }
+    html:not(.boot-client):not(.sv-staff-phone) #calView:not(.cal-embedded) .cal-card :is(.cal-cap-tools button, .cal-cap-tools .cal-cap-redo-open, .cal-cap-toggle):not(:hover, :focus-visible, [aria-expanded="true"]) { border-color: transparent; background: transparent; box-shadow: none; }
+    html:not(.boot-client):not(.sv-staff-phone) #calView:not(.cal-embedded) .cal-card .cal-fld-setall:not(:hover, :focus-visible, [aria-expanded="true"]) { border-color: transparent; }
+    html:not(.boot-client):not(.sv-staff-phone) #calView:not(.cal-embedded) .cal-card :is(.cal-linear-btn:not(:hover, :focus-visible, [aria-expanded="true"]), .cal-card-color-tag) { border-color: transparent; box-shadow: none; }
+}
+/* Status inside Organize: one row that opens its own page in the same menu. */
+#calView .cal-org-page, #calView .cal-org-menu.is-status > :not(.cal-org-page) { display: none; }
+#calView .cal-org-menu.is-status > .cal-org-page { display: block; }
+#calView .cal-org-status-row svg { flex: 0 0 auto; opacity: .6; }
+#calView .cal-org-back { justify-content: flex-start; gap: 9px; margin-bottom: 4px; color: var(--text-primary); font-weight: 700; }
+#calView .cal-org-page .cal-sf-row { justify-content: flex-start; gap: 10px; }
+#calView .cal-organize.has-x .dropdown-trigger { padding-right: 36px; }
+@media (min-width: 768px) { #calView .is-picker-shell .cal-organize .cal-org-menu { max-height: min(620px, 100dvh - 136px); } }
+@media (min-width: 768px) and (max-width: 959px) { #calView .is-picker-shell .cal-organize .cal-org-menu { max-height: min(620px, 100dvh - 180px); } }
 @media (max-width: 767px) {
     html.sv-staff-phone body #calView[data-pocket-staff-phone] :is(.pocket-staff-cal-heading button, .thumb-workspace,
         .cal-view-toggle, .cal-view-btn, .thumb-display, .thumb-display button, .thumb-review-dock button, .cal-select-btn,

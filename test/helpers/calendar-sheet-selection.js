@@ -14,7 +14,9 @@ module.exports = async function checkSelection(browser, origin) {
     page.on('request', r => {
       if (r.method() === 'POST' && /\/(calendar-upsert|calendar-reorder|caption-generate)$/.test(r.url())) writes.push(r.method());
     });
-    const pick = page.locator('.cal-select-btn[data-select-action="archive"]');
+    // Select is a row in More options (OPEN_REPAIRS 885); leaving gives focus back to the button that opens it.
+    const more = page.locator('.cal-toolbar .cal-kebab');
+    const pick = page.locator('.cal-kebab-item[data-select-action="archive"]');
     const caption = page.locator('.cal-select-btn[data-select-action="caption"]');
     const options = page.locator('#calStrip .cal-card-select-overlay');
     const selected = () => page.locator('#calStrip [role="checkbox"][aria-checked="true"]')
@@ -22,7 +24,9 @@ module.exports = async function checkSelection(browser, origin) {
     const focused = locator => locator.evaluate(el => el === document.activeElement);
     const key = value => page.keyboard.press(value);
     const control = await page.locator('#calStrip textarea.cal-fld-cap').first().elementHandle();
-    await pick.focus();
+    await more.focus();
+    await key('Enter');
+    assert(await focused(pick), 'Select is the first choice in More options');
     await key('Enter');
     assert(await control.evaluate(el => el.isConnected), 'start selection without replacing the caption');
     assert.equal(await pick.getAttribute('aria-pressed'), 'true');
@@ -52,12 +56,13 @@ module.exports = async function checkSelection(browser, origin) {
     });
     assert(visible, 'tick stays inside the card and the toolbar clears the posts');
     await key('Escape');
-    assert(await focused(pick));
+    assert(await focused(more));
     assert.equal(await options.count(), 0);
     assert(await control.evaluate(el => el.isConnected && !el.closest('[inert]')), 'leaving restores the same editable field');
 
     await caption.click();
     await options.first().click();
+    await more.click();
     await pick.click();
     assert.equal(await pick.getAttribute('aria-pressed'), 'true');
     assert.equal(await caption.getAttribute('aria-pressed'), 'false');
@@ -73,7 +78,7 @@ module.exports = async function checkSelection(browser, origin) {
     assert.equal(await options.nth(1).getAttribute('aria-label'), 'Revised post');
     assert.deepEqual(await selected(), ['c1', 'c2', 'c3'], 'a live edit keeps the selection on the correct cards');
     await page.locator('#calSelectBar .cal-select-cancel').click();
-    assert(await focused(pick));
+    assert(await focused(more));
     assert.equal(await page.locator('#calStrip [inert]').count(), 0);
     assert.equal(await page.locator('#calStrip .cal-card[draggable="true"]').count(), rows.length);
     assert.deepEqual(writes, [], 'choosing and leaving does not change stored cards');

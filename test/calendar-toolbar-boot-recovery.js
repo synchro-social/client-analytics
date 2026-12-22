@@ -60,10 +60,10 @@ function ok(condition, label) {
     'deferred no-client activation repaints the shell after assigning the client');
   ok(/if \(pins\.length\) _calOpenClientTab\(pins\[0\]\)/.test(pendingDeepLinkSource),
     'unresolved deep links use the same complete toolbar activation path');
-  ok(/const selectBtnHtml = \(calState\.client && !_isClientLink\)[\s\S]*data-select-action="archive"/.test(renderShellSource)
+  ok(/const selectItemHtml = quietBar[\s\S]*data-select-action="archive"/.test(renderShellSource)
       && /const bulkCapBtnHtml = \(calState\.client && !_isClientLink\)[\s\S]*data-select-action="caption"/.test(renderShellSource),
     'both Sheet actions stay mounted when a client shell starts in another view');
-  ok(/querySelectorAll\('\.cal-toolbar \.cal-select-btn'\)[\s\S]*selBtn\.style\.display = v === 'organizer'/.test(viewChangeSource),
+  ok(/querySelectorAll\('\.cal-toolbar \[data-select-action\]'\)[\s\S]*selBtn\.style\.display = v === 'organizer'/.test(viewChangeSource),
     'view changes reveal or hide both Sheet action buttons together');
 
   const essential = deferred();

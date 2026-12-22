@@ -112,6 +112,7 @@ async function checkFilters(page) {
   assert((await kept()).every(Boolean), 'a return to all content keeps the clean cards');
   assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c1');
   await page.keyboard.press('Escape');
+  await page.locator('#calOrganizeBtn').click();
   await page.locator('#calCardStatusBtn').click();
   for (const mode of ['Hide', 'Show only']) {
     const choice = await page.getByRole('radio', { name: mode, exact: true }).elementHandle();

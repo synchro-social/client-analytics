@@ -27,5 +27,8 @@ const css=stripBlockComments(read('docs/syncview-design/staff-phone-rules.css'),
 assert(css.startsWith('@media (max-width: 767px) {') && css.endsWith('}'),'phone cap missing');
 const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 assert(rules.length>10,'no phone rules');
+// A deleted line once left its selectors running into the next rule, which hid the switches of More (OPEN_REPAIRS 885).
+const bodiesOf=part=>rules.filter(([,selectors])=>selectors.split(',').some(selector=>selector.trim().endsWith(part))).map(([, ,body])=>body.replace(/\s/g,'')).join(';');
+assert(bodiesOf('.sv-phone-more-native .cal-kebab-toggle').includes('grid-column:1/-1')&&!bodiesOf('.cal-kebab-toggle').includes('display:none'),'the switches of More must keep a full row on the phone');
 for(const [,selectors] of rules)for(const selector of selectors.split(','))assert(selector.trim().startsWith('html.sv-staff-phone ' )||selector.trim().startsWith('html.sv-staff-phone.'),'unscoped phone selector '+selector);
 console.log('staff-phone-rules-source: artifact CSS/JS transplanted byte-identically; '+rules.length+' rules phone-capped and staff-scoped');
