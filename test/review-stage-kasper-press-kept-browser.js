@@ -174,6 +174,19 @@ const PRESSES = {
       await settled(t);
       expect(p.once(t), '13: ' + name + ': once');
     });
+    await run('14', 'All, then the card is sent to him again in the same visit', async t => {
+      await PRESSES['approve all'].go(t);
+      expect(await until(() => PRESSES['approve all'].landed(t), 20000), '14: all of it lands');
+      await settled(t);
+      await t.page.evaluate(() => navTo('calendar')); await sleep(500);
+      const at = new Date(Date.now() + 1000).toISOString();
+      PARTS.forEach(k => Object.assign(card(t), { [k + '_status']: 'Kasper Approval', [k + '_status_at']: at }));
+      Object.assign(card(t), { status: 'Kasper Approval', updated_at: at });
+      await t.page.evaluate(() => { navTo('kasper'); _kasperLoadReview({ force: true }); });
+      expect(await until(() => inS(t.page, '#approveTogether').first().isVisible().catch(() => false), 15000), '14: All is offered again');
+      await press(t, '#approveTogether');
+      expect(await until(() => PRESSES['approve all'].landed(t), 20000), '14: and it lands');
+    });
     await run('8', 'the part changed after he pressed', async t => {
       hold(t);
       await PRESSES.approve.go(t);

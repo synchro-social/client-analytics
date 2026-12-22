@@ -1316,6 +1316,7 @@ function extractFunction(name, bodyMarker = '{') {
       staffOperationAllowed: allowed,
       lower: value => String(value == null ? '' : value).trim().toLowerCase(),
       clean: value => String(value == null ? '' : value).trim(),
+      body: {},
     });
     vm.runInContext(
       'this.roleGuard = function (principal, operation, team, nextStatus, existing) {\n'
