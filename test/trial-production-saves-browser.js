@@ -63,11 +63,9 @@ const T0 = '2026-12-10T10:00:00.000Z';
     if (b.request_id && T.seen[b.request_id]) return [200, Object.assign({ ok: true, already: true }, shape())];
     const v = at(b.letter), p = b.action === 'version_new_cut' ? b.part : b.action === 'version_fields_set' ? 'thumbnail' : 'video';
     if (b.expected_revision && b.expected_revision.rev !== V.partRecord(v, p).rev) return [409, { ok: false, error: 'conflict' }];
-    let r = b.action === 'version_new_cut' ? V.newCutPatchV2(T.rows, b.letter, p, { cardLetter: 'A' })
+    const r = b.action === 'version_new_cut' ? V.newCutPatchV2(T.rows, b.letter, p, { cardLetter: 'A' })
       : b.action === 'version_link_set' ? V.linkPatchV2(T.rows, b.letter, b.link, { cardLetter: 'A' })
         : V.fieldsPatchV2(T.rows, { letter: b.letter, thumbnail_url: b.thumbnail_url, cardLetter: 'A', card: {}, mainLink: vid.file_url });
-    // The first hand-over of one version (a part still In Progress) is new in the function too.
-    if (r.error === 'version_not_change_asked' && V.partRecord(v, p).held) r = { patch: { parts: Object.assign({}, v.parts, { [p]: Object.assign(V.emptyPart(), { rev: 2 }) }) } };
     if (r.error) return [400, { ok: false, error: r.error }];
     Object.assign(v, r.patch || {}, { updated_at: new Date().toISOString() });
     if (b.request_id) T.seen[b.request_id] = true;
@@ -153,13 +151,9 @@ const T0 = '2026-12-10T10:00:00.000Z';
   // What the page asks of the browser for each action: a write has to outlive a closed tab. Whether it then does cannot
   // be seen here, where requests are answered inside the browser (OPEN_REPAIRS 853 has the measurement).
   await S.ctx.addInitScript(() => { const was = window.fetch; window.__kept = {}; window.fetch = (u, o) => { if (/\/trial-reels/.test(String(u))) window.__kept[JSON.parse(o.body).action] = !!o.keepalive; return was(u, o); }; });
-  // Close the tab, as a person does: true when the page asks first (and it is told to stay).
-  const leave = async (page) => {
-    let asked = false;
-    page.once('dialog', (d) => { asked = d.type() === 'beforeunload'; d.dismiss().catch(() => {}); });
-    await page.close({ runBeforeUnload: true }); await sleep(300);
-    return asked;
-  };
+  // Does the page ask first when its tab is closed? Asked with the browser's own event, not page.close(): Playwright stops
+  // answering a page's requests from the moment that is called, also when the page stays (1.56).
+  const leave = (page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
 
   // ---- 1. One press.
   start({ A: 'Kasper Approval', B: 'Tweaks Needed', C: 'For SMM Approval' }, 'tweak');
@@ -169,7 +163,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
   s = await see(page, 'B');
   ok(s.word === 'For SMM Approval' && !s.act && !(await said(page)), `a press shows at the click, before the answer (${s.word}, button "${s.act}")`);
   r = [await leave(page), await page.evaluate(() => svTrialProdBusy()), !!(await said(page))];
-  ok(r[0] && r[1] && !r[2] && !page.isClosed(), `closing the tab before the answer asks first, and it does not reload itself (${r[0]}, ${r[1]})`);
+  ok(r[0] && r[1] && !r[2], `closing the tab before the answer asks first, and it does not reload itself (${r[0]}, ${r[1]})`);
   await until(async () => /new cut is ready/.test(await said(page)));
   r = await page.evaluate(() => window.__kept);
   ok(r.version_new_cut === true && r.read === false && r.list_many === false, `a write is sent to outlive the page, a read is not (${JSON.stringify(r)})`);
