@@ -1744,6 +1744,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
             if (JSON.stringify(a[i].graphic_comments || []) !== JSON.stringify(b[i].graphic_comments || [])) return false;
             if (JSON.stringify(a[i].caption_comments || []) !== JSON.stringify(b[i].caption_comments || [])) return false;
             if (JSON.stringify(a[i].title_comments || []) !== JSON.stringify(b[i].title_comments || [])) return false;
+            if (JSON.stringify(a[i].note_reactions || []) !== JSON.stringify(b[i].note_reactions || [])) return false;
         }
         return true;
     }

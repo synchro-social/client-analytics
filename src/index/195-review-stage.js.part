@@ -8,6 +8,7 @@ import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
 import { _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
+import { svReactChipsHtml } from './197-note-reactions.js';
 import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
@@ -1316,6 +1317,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .cpm.me .cpm-h{padding-right:18px}
 .cpm-x{font-size:.86rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-primary)}
 .cpm.handled .cpm-x,.cpm.old .cpm-x{color:var(--text-secondary)}
+.sv-reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sv-react-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font:inherit;font-size:.74rem;font-weight:600;line-height:1}
+.sv-react-chip i{font-style:normal;font-size:.95rem}
 .cpm .diff{margin-top:2px}
 /* A caption keeps its line breaks when quoted in the conversation, as on the stage (OPEN_REPAIRS 614). */
 .cpm .diff .new,.cpm .diff .old{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -2077,6 +2081,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 id: String(c.id || ''), you: _rsIsMine(c, mode), who: who || (c.role === 'client' ? 'Client' : 'Team'), role: c.role || '', at: String(c.created_at || ''), parent: String(c.parent_id || ''),
                 // Round 7 (every signed-in staff member, Kasper too): a spinner in place of the word "Sending…".
                 spin: !!c.sending && mode !== 'client' && svBusyOn(),
+                rx: c.sending || c.deleted ? '' : svReactChipsHtml(item && item._sxr ? 'sxr' : 'calendar', post, c, true),
                 part: comp, time: c.sending ? (R.cp ? '' : 'Sending…') : _rsWhen(c.created_at), text: mode === 'client' ? svTrialClientWords(post, c) : String(c.body || ''),
                 change: !!c.is_tweak, done: !!c.done, aud: c.audience || '', sending: !!c.sending || !!(pending && pending.state === 'sending'), failed: !!(pending && pending.state === 'failed'), edit: c.is_tweak ? null : _rsEditOf(c.body),
                 canDelete: mode === 'client' && !c.sending && (c.canonical ? !!c.can_delete : c.role === 'client'), sx: !!(item && item._sxr),
@@ -4699,7 +4704,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // 2026-10-24); it keeps only "Done", a late spinner and its actions, on one quiet line.
         const contMeta = cont && (done || fresh || acts || t.sending) ? '<div class="cpm-h cpm-hc">' + done + fresh + (t.sending ? when : '') + acts + '</div>' : '';
         return '<div class="cpm' + (t.rep ? ' rep' : '') + (cont ? ' cont' : '') + (old ? ' old' : '') + (isChg ? ' chg' : '') + (isChg && (t.done || t.past) ? ' handled' : '') + (t.you ? ' me' : '') + (asking ? ' cp-asking' : '') + '"'
-            + (cpx || acts ? ' data-cp-note="' + _re(t.id) + '"' : '') + (cont ? ' data-tip="' + _re(_rsFullDate(t.at)) + '"' : '') + '>' + av + '<div class="cpm-b">' + cpx + head + contMeta + body + more
+            + (cpx || acts ? ' data-cp-note="' + _re(t.id) + '"' : '') + (cont ? ' data-tip="' + _re(_rsFullDate(t.at)) + '"' : '') + '>' + av + '<div class="cpm-b">' + cpx + head + contMeta + body + more + (t.rx || '')
             + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : '') + cpAsk + '</div></div>';
     }
     function _rsBubble(t, old) {
@@ -4721,7 +4726,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return '<div class="bub ' + (t.you ? 'you' : 'team') + (old ? ' old' : '') + (isChg ? ' is-chg' : '') + (isChg && (t.done || t.past) ? ' handled' : '') + (asking ? ' cp-asking' : '') + '"' + (cpx ? ' data-cp-note="' + _re(t.id) + '"' : '') + '>' + av + '<div class="bb">' + cpx + '<div class="bh"><b>' + (t.you ? 'You' : _re(t.who)) + role + '</b>' + tag + kind + when + '</div>' + (t.edit
             ? '<div class="bt' + (t.sending ? ' sending' : '') + '">' + (t.you ? 'You changed' : 'Changed') + ' the caption</div><div class="diff"><div class="new">' + _re(t.edit.now) + '</div>'
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
-            : '<div class="bt' + (t.sending ? ' sending' : '') + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>') + more + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : t.sending && !R.cp ? '<div role="status">' + (R.mode !== 'client' ? svBusyHtml('Sending…') : 'Sending…') + '</div>' : '') + (vis || done || del ? '<div class="bfoot">' + vis + done + del + '</div>' : '') + cpAsk + '</div></div>';
+            : '<div class="bt' + (t.sending ? ' sending' : '') + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>') + more + (t.rx || '') + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : t.sending && !R.cp ? '<div role="status">' + (R.mode !== 'client' ? svBusyHtml('Sending…') : 'Sending…') + '</div>' : '') + (vis || done || del ? '<div class="bfoot">' + vis + done + del + '</div>' : '') + cpAsk + '</div></div>';
     }
     /* Polish: replies sit under the message they answer (owner, 2026-10-24). Each thread is its root, then its replies
        in time order; threads are in the order of their roots. A reply whose root is not on this post stays where it is. */
