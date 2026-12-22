@@ -444,7 +444,8 @@ async function auxiliary(browser, origin, role, width) {
         return { clear: a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left,
           reserve: getComputedStyle(document.getElementById('svReviewStage')).getPropertyValue('--rs-toast').trim(), button: a.toJSON(), toast: b.toJSON() };
       });
-      assert.equal(geometry.reserve, '96px', 'toast space must exist before header chrome mounts');
+      // On his page the message shows above the stage, so the stage never shrinks for it and no button moves.
+      assert.equal(geometry.reserve, '0px', 'the stage must not make room for the message on his page');
       assert.ok(geometry.clear, 'approval toast covers Next post: ' + JSON.stringify(geometry));
     }
     await next.click();

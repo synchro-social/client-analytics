@@ -85,6 +85,7 @@ function _calKasperUrgentActive(){ return false; }   // OPEN_REPAIRS 316: no liv
 function _calPostPlatforms(){ return []; }   // test posts aren't YouTube → base 3 components
 function svTrialWaitsWith(){ return false; }   // no trial reels here: no version waits for Kasper behind the card
 function svTrialV2Waits(){ return null; }   // no v2 trial card here: today's reading (step 1b, plan 2.2)
+const _kasperScrapping = new Set();   // no scrap on its way
 `;
 
 const REAL = [

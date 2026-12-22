@@ -228,7 +228,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!slug || (svRsFlagsLoaded() && !svTrialReelsOn(slug))) return null;
         if (_isClientLink && svRsFlagsLoaded()) _trlTagEntry(slug);
         const held = _trlLists(slug).find(e => e.read || (e.cards && e.cards[post.id]));
-        if (!held) return true;
+        if (!held) return _trlAllSeen ? null : true;   // every client was read: one without a list has no trial cards
         const shape = held.cards[post.id];
         if (!shape || !shape.enabled) return null;
         if (shape.winner_letter || (shape.versions || []).some(v => v.status === 'winner' || v.status === 'on trial')) return false;
@@ -254,15 +254,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _trlWroteAt[pid] = Date.now();
         _trlLists(slug).forEach(e => { if (e.cards && e.cards[pid]) e.cards[pid] = Object.assign({}, e.cards[pid], { enabled: false }); });
         return json;
-    }
-    // A card the client's Review page just got back from trial-reels, put in this list as it is, so a tag or the Trials tab
-    // never says for a while longer that it waits for them (a list read asked for before this keeps out of its way).
-    function svTrialTakeCard(slug, pid, json) {
-        const e = _trlTagCards[slug];
-        if (!e || !e.read) return;
-        _trlWroteAt[pid] = Date.now();
-        e.cards[pid] = Object.assign({}, e.cards[pid], json);
-        _trlKindsNote(slug, e.cards);
     }
     /* THE CLIENT'S WORDS ON A TRIAL CARD. They see one version, the one on the card, and never its letter. The team's pages
        file a change by it, so the page puts it in front of the note ("Version A, thumbnail: ...") and takes it off again
@@ -667,7 +658,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the page opens (005): whichever list is wanted first takes it. */
     const TRL_ALL_READ = { action: 'list_many', clients: 'all' };
     let _trlAll = null;   // { began, at (0 while it runs), lists: promise of { slug: { cards } }, placed: every list in its place, queued: the queue took it }
-    let _trlAllFailedAt = 0;
+    let _trlAllFailedAt = 0, _trlAllSeen = false;   // seen: every client was read once
     function _trlAllNow() {
         if (_trlAll && (!_trlAll.at || Date.now() - _trlAll.at < TRL_LIST_TTL_MS)) return _trlAll;
         const early = _trlTakeEarlyList();
@@ -686,7 +677,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const all = _trlAll = { began: early ? early.at : Date.now(), at: 0, lists: null };
         // An early request that was refused or lost is asked again, with the usual retries.
         all.lists = (early ? early.response.then(resp => _trlAnswer(resp, TRL_ALL_READ)).catch(ask) : ask()).then(
-            json => { all.at = Date.now(); return json.clients || {}; },
+            json => { all.at = Date.now(); _trlAllSeen = true; return json.clients || {}; },
             err => { if (_trlAll === all) _trlAll = null; _trlAllFailedAt = Date.now(); throw err; });
         // Each list is put in place once, as the read lands; a client held from before that is not in the answer has none left.
         all.placed = all.lists.then(lists => Promise.all([...new Set(Object.keys(lists).concat(Object.keys(_trlCards)))].map(slug => {
@@ -838,7 +829,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !post.id || !_TRL_V2_PART[comp] || !_TRL_V2_WORD[stage] || !_trlStaffOn(post)) return null;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
         const shape = e && e.cards && e.cards[post.id];
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions)) return null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || !Array.isArray(shape.versions)) return null;
         if (shape.winner_letter) return false;
         const part = _TRL_V2_PART[comp];
         return shape.versions.some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits[stage]
@@ -856,7 +847,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !post.id || !_trlStaffOn(post)) return null;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
         const shape = e && e.cards && e.cards[post.id];
-        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions) || shape.winner_letter) return null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions) || shape.winner_letter || shape.trial_closed) return null;
         const kp = shape.kasper_ping && typeof shape.kasper_ping === 'object' ? shape.kasper_ping : null;
         const letters = kp && Array.isArray(kp.waits) ? kp.waits.map(String)
             : shape.versions.filter(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits.kasper).map(v => String(v.letter));
@@ -912,6 +903,48 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             (slugs || []).forEach(slug => { const e = _trlCards[slug]; if (e) out[slug] = { at: e.at, cards: Object.assign({}, e.cards) }; });
             return out;
         });
+    }
+    /* A card another page part just got from trial-reels (the review page's own answer), put in the staff list as it is.
+       Without it the list still said the version waited on Kasper until its next read, so a trial card he had finished
+       stayed in his list and in the count for ten seconds and more: the broadcast below only follows calState.posts, which
+       his tab does not fill. A write of this list still in flight on the card keeps its newer answer. */
+    function svTrialTakeCard(slug, pid, json) {
+        if (_isClientLink) {   // the client link's own list (svTrialClientList), which its tags and the Trials tab read
+            const own = _trlTagCards[slug];
+            if (!own || !own.read) return;
+            _trlWroteAt[pid] = Date.now();
+            own.cards[pid] = Object.assign({}, own.cards[pid], json);
+            _trlKindsNote(slug, own.cards);
+            return;
+        }
+        const e = _trlCards[slug];
+        if (!e || !pid || !json || (_trlPending[pid] || []).length) return;
+        _trlWroteAt[pid] = Date.now();
+        const was = JSON.stringify(e.cards[pid] || null);
+        if (json.enabled === false) delete e.cards[pid];
+        else if (Array.isArray(json.versions)) {
+            const card = Object.assign({}, e.cards[pid] || {}, { enabled: true, winner_letter: json.winner_letter || null }, json);
+            ['ok', 'changed', 'already', 'video_deliverable_id', 'graphic_deliverable_id'].forEach(k => delete card[k]);
+            e.cards[pid] = card;
+        }
+        if (JSON.stringify(e.cards[pid] || null) === was) return;
+        _trlRepaintField(pid);
+        _trlNotesChanged(pid);
+    }
+    /* THE VERSIONS A SAVED LIST WAS SHOWING. Kasper's tab opens on the list this browser kept (305, 321). A trial card is
+       kept there with its versions, so it opens with them, as every other card opens whole, and not on "Checking the
+       versions" until the fresh read is in; 0 = read, and not a trial card on the part by part rules. They count only
+       while the client is unread (194), and an answer pressed on them is safe: trial-reels takes it only for the cut, the
+       thumbnail and the words that were on screen. */
+    const _trlSaved = {};   // client slug + '|' + post id -> shape or 0
+    function svTrialSaved(slug, pid) { return _trlSaved[slug + '|' + pid]; }
+    function svTrialToSave(post) {
+        const slug = _trlSlug(post.client), e = _trlCards[slug], shape = e && e.cards[post.id];
+        if (shape) return shape.rules === 'v2' ? shape : undefined;
+        return e && e.at ? 0 : svTrialSaved(slug, post.id);
+    }
+    function svTrialFromSave(post, shape) {
+        if (shape === 0 || (shape && Array.isArray(shape.versions))) _trlSaved[_trlSlug(post.client) + '|' + post.id] = shape;
     }
     /* The card reads its versions again by itself (owner, 2026-10-28: "I approved one of them, but in the SMM's
        calendar I don't see that it's approved"). A client's answer on the review link writes only the versions, which
@@ -2473,12 +2506,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return vs.find(v => v.letter !== letter && v.status !== 'dropped' && !v.client_pass_at && !['winner', 'lost'].includes(v.status) && v.frame_url) || null;
     }
     function svTrialDropCard(pid, letter) {
-        const post = _trlPost(pid), shape = post && _trlShape(post);
+        const post = _trlPost(pid);
+        return _trlDropCardAsk(post && _trlShape(post), letter, () => _trlDropCardNow(pid, letter));
+    }
+    /* The same Drop from Kasper's tab (194), which has the card and its own way to save it: both are lent here for as long
+       as the swap takes, since the calendar may not hold the card, or an older copy of it. `card` is that page's read of
+       the versions; `started` runs once the person has said yes. Answers the card as trial-reels left it, or null. */
+    const _trlLent = {};   // post id -> { post, save(edits) -> true or false }
+    function svTrialDropLentCard(post, card, letter, save, started) {
+        return _trlDropCardAsk(card, letter, async () => {
+            _trlLent[post.id] = { post, save };
+            started();
+            try { return await _trlDropCardNow(post.id, letter); } finally { delete _trlLent[post.id]; }
+        });
+    }
+    function _trlDropCardAsk(shape, letter, go) {
         const next = _trlNextCard(shape, letter);
         if (!next) { showNotify('Version ' + letter + ' was not dropped', 'No other version can be the card yet: give another version a link, or ask the client again.'); return null; }
         return new Promise(res => showConfirm('Drop Version ' + letter + '?',
             'Dropping Version ' + letter + ' makes Version ' + next.letter + ' the primary version (the one on the card).',
-            () => res(_trlDropCardNow(pid, letter)), 'Drop Version ' + letter));
+            () => res(go()), 'Drop Version ' + letter));
     }
     async function _trlSwapRun(pid, key, begin, finish, what) {
         const post = _trlPost(pid);
@@ -2500,7 +2547,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     async function _trlDropCardNow(pid, letter) {
         const json = await _trlSwapRun(pid, 'dropcard', { direction: 'drop', letter }, { action: 'swap_finish' }, 'Drop Version ' + letter);
-        if (json) { _trlTabPick[pid] = json.card_letter || ''; showToast('Version ' + letter + ' dropped; Version ' + (json.card_letter || '') + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
+        if (json) { _trlTabPick[pid] = json.card_letter || ''; showToast('Version ' + letter + ' dropped; Version ' + (json.card_letter || '') + ' is on the card'); if (!_trlLent[pid]) try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
         return json;
     }
     /* The one-time settle (2.2): a card the old Drop moved, whose Version A row is empty. Run once by an SMM or admin page:
@@ -2716,7 +2763,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     // ---- actions -----------------------------------------------------------------------------------------------
-    function _trlPost(pid) { return (calState.posts || []).find(p => p.id === pid) || null; }
+    function _trlPost(pid) { return (_trlLent[pid] && _trlLent[pid].post) || (calState.posts || []).find(p => p.id === pid) || null; }
     async function _trlRun(pid, key, body, what) {
         const post = _trlPost(pid);
         if (!post || _trlBusy.has(pid + '|' + key)) return null;
@@ -2820,6 +2867,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function _trlSetCardLink(post, link, since) {
         const deliverableId = String(post.video_deliverable_id || '').trim();
         if (!deliverableId) {
+            if (_trlLent[post.id]) {
+                if (!await _trlLent[post.id].save({ asset_url: link })) throw Object.assign(new Error('The card could not be saved'), { code: 'card_save_failed' });
+                return '';
+            }
             if (!_calPendingEdits[post.id]) _calPendingEdits[post.id] = {};
             _calPendingEdits[post.id].asset_url = link;
             post.asset_url = link;
@@ -3327,6 +3378,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (next !== String(post[k] || '')) edits[k] = next;
         }
         if (!Object.keys(edits).length) return true;
+        if (_trlLent[post.id]) return _trlLent[post.id].save(edits);
         if (!_calPendingEdits[post.id]) _calPendingEdits[post.id] = {};
         Object.assign(_calPendingEdits[post.id], edits);
         Object.assign(post, edits);
@@ -4043,5 +4095,6 @@ export {
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
+  svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };
