@@ -143,7 +143,7 @@
       "callers": [
         "_writeUiReportFailure"
       ],
-      "note": "The gateway transport the client approve and request-changes buttons use. Not modified (test/client-review-requests-unchanged-browser.js); its callers record refusals through _writeUiReportFailure / _writeUiRecordFailure."
+      "note": "The gateway transport the client approve and request-changes buttons use. On a client link it is sent with keepalive, so a closed tab does not cut it off; the request itself is pinned by test/client-review-requests-unchanged-browser.js. Its callers record refusals through _writeUiReportFailure / _writeUiRecordFailure."
     },
     "125-title-name-rule.js.part|_renamePropPoke|CAL_SUPABASE_URL|POST": {
       "status": "background",
