@@ -1099,7 +1099,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 @media (min-width:861px) and (max-width:1023px){
   .rs.in-kasper .dec:not(:has(>[data-tdrop])):has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
 }
-/* A version of a trial has Drop as a fifth control: when they wrap, Redo, Drop and Frame are one line, Request and
+/* A version (194) has Drop as a fifth control: when they wrap, Redo, Drop and Frame are one line, Request and
    Approve the next. */
 @media (min-width:861px) and (max-width:1160px){.rs.in-kasper .dec:has(>[data-tdrop]){max-width:360px}}
 @media (max-width:860px){.rs.in-kasper .dec:has(>[data-tdrop]) :is(.b-redo,.b-frame,.b-ask){padding-inline:6px}}
@@ -3783,7 +3783,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (p.st === 'chg') return { dc: ' is-chg', d: tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + what + '</span>' + (p.note ? '<span class="dq" data-tip="' + _re(p.note) + '">' + _re(p.note) + '</span>' : '') + rest };
         if (p.st === 'team') return { dc: '', d: tabs + '<span class="dst">With the team: the SMM looks at ' + what + ' first</span>' };
         const u = R.S.undo, undo = R.l2 && u && u.letter === p.of ? _rsL2UndoHtml(m, x) : '';
-        return { dc: ' is-ok', d: tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (p.part === 'video' && !p.whole ? word + "'s video" : what) + ' approved</span>' + (undo || ask('qlink o', 'Change my mind')) };
+        return { dc: ' is-ok', d: tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (p.part === 'video' && !p.whole ? word + "'s video" : what) + ' approved</span>' + rest + (undo || ask('qlink o', 'Change my mind')) };
     }
     // The active part's row: `d` is its buttons or its status (null: the change box takes its place), `dc` the status colour.
     function _rsActiveD(m, x) {

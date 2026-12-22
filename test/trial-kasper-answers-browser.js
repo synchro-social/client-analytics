@@ -14,6 +14,12 @@
  *   7. Scrap clip: the card leaves at the second press and the next one opens; one card_scrap, one note, parts at N/A.
  *   8. Drop at 390: Undo in time sends nothing; without it the version is dropped once.
  *   9. A trial that ended is an ordinary card: no versions, no version to answer.
+ *  10. A press that was kept but not sent before the page closed is compared with the card as it is now: an approval of
+ *      a thumbnail that was swapped, and a Drop of a version that was approved since, are not sent, and he is told.
+ *  11. Undo after the client approved too leaves the client's OK alone, and he is told.
+ *  12. The page is closed right after Scrap clip: it is finished on the next visit, with one note, reached the server or not.
+ *  13. Words whose card is not at hand are tried less and less often, with nothing written meanwhile.
+ *  14. A browser that stores nothing: leaving with an answer or a scrap on its way asks first.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('node:path');
@@ -286,6 +292,109 @@ const T0 = '2026-12-20T10:00:00.000Z';
       const t = await kasper([version('A', KASPER(), KASPER(), KASPER()), version('B', DONE(), DONE(), DONE())], { sw: { closed: true } }), s = await look(t.page);
       ok(!s.on && !s.buttons.some(b => /Version [A-G]/.test(b)) && s.buttons.some(b => /^Approve/.test(b)), 'a trial that ended is an ordinary card (' + s.buttons.filter(b => /^Approve|Version/.test(b)).join(', ') + ')');
       await done(t, 'ended');
+    }
+
+    /* ---- 10 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      T.drop = 99;
+      await press(page, '[data-trk-ok]'); await until(page, s => s.on === 'B', 3000); await sleep(800);
+      await press(page, '[data-trk-ok]'); await sleep(300);
+      ok((await look(page)).kept === 2, 'both answers are kept while the line is down');
+      // B's press never went out, and a minute has passed before he is back.
+      await page.goto(origin + '/version.json');
+      await page.evaluate(() => Object.keys(localStorage).filter(k => /trial_answer_pending/.test(k)).forEach(k => { const j = JSON.parse(localStorage[k]); j.at -= 60000; localStorage[k] = JSON.stringify(j); }));
+      T.drop = 0; T.calls.length = 0;
+      T.rows[1].thumbnail_url = 'https://e.example/fixture-answers-B-new.jpg';
+      await t.go();
+      const told = await until(page, s => /Version B/.test(s.toast) && /changed since/.test(s.toast), 20000);
+      ok(!told.late, 'an approval kept for a thumbnail that was swapped since: he is told (' + told.toast + ')');
+      await until(page, s => s.kept === 0, 20000);
+      ok(!T.of('answer').some(b => b.letter === 'B') && V.ownPartWord(T.rows[1], 'thumbnail') === 'Kasper Approval', 'and it is not sent');
+      ok(T.words('A') === 'Client Approval, Client Approval, Client Approval', 'the one that still stands is (' + T.words('A') + ')');
+      await done(t, 'kept approval');
+    }
+    {
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 390 }), { page, T } = t;
+      T.drop = 99;
+      await press(page, /^(Version )?B$/); await until(page, s => s.on === 'B', 2000); await sleep(800);
+      await press(page, '[data-tdrop]');
+      for (let i = 0; i < 100 && !T.of('version_drop').length; i++) await sleep(100);
+      await page.goto('about:blank');
+      T.drop = 0; T.calls.length = 0;
+      T.rows[1].parts = { video: DONE(), thumbnail: DONE(), caption: DONE() };
+      await t.go();
+      const told = await until(page, s => /Version B/.test(s.toast) && /changed since/.test(s.toast), 20000);
+      ok(!told.late && !T.of('version_drop').length && T.words('B') === 'Approved, Approved, Approved', 'a kept Drop of a version that was approved since is not sent, and he is told (' + told.toast + ')');
+      await done(t, 'kept drop');
+    }
+
+    /* ---- 11 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      await press(page, '[data-trk-ok]');
+      for (let i = 0; i < 30 && !T.done.size; i++) await sleep(50);
+      await until(page, s => /Undo/.test(s.toast), 2000); await sleep(300);
+      PARTS.forEach(p => { T.rows[0].parts[p] = Object.assign({}, T.rows[0].parts[p], { client_ok_at: new Date().toISOString() }); });
+      const was = T.words('A');
+      await toast(page, /Undo/);
+      const told = await until(page, s => /Version A/.test(s.toast) && !/Undo/.test(s.toast), 12000);
+      await until(page, s => s.kept === 0, 12000);
+      ok(was === 'Approved, Approved, Approved' && T.words('A') === was && !told.late, 'Undo after the client approved too leaves the client\u2019s OK, and he is told (' + T.words('A') + '; ' + told.toast + ')');
+      await done(t, 'late undo');
+    }
+
+    /* ---- 12 ---- */
+    for (const reached of [true, false]) {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t, how = reached ? 'the trial was closed, the note not written' : 'nothing had arrived';
+      await openReviewMenu(page, 'card');
+      if (reached) T.delay = 4000; else T.drop = 99;
+      await press(page, '#scrapBtn'); await sleep(500); await press(page, '#scrapBtn'); await sleep(400);
+      ok(!notes(t).length, 'Scrap, then the page closed at once: ' + how);
+      await page.goto('about:blank');
+      T.delay = 0; T.drop = 0;
+      await t.go();
+      for (let i = 0; i < 200 && !notes(t).length; i++) await sleep(100);
+      await sleep(1200);
+      const c = t.state.cards.find(x => x.id === 'rs1'), kept = await page.evaluate(() => Object.keys(localStorage).filter(k => /scrap_pending/.test(k)).length);
+      ok(!T.sw.on && [c.video_status, c.graphic_status, c.caption_status].every(s => s === 'N/A') && kept === 0, 'the next visit finishes it: parts at N/A (' + [c.video_status, c.graphic_status, c.caption_status] + '), nothing kept');
+      ok(notes(t).filter(n => /Kasper scrapped this clip/.test(n)).length === 1, 'and the team reads it once (' + notes(t).length + ')');
+      ok(!(await look(page)).on, 'the card is not in his list');
+      await done(t, 'scrap cut off');
+    }
+
+    /* ---- 13 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      // The page says it does not hold the card, as on a list that is still the saved one.
+      await page.evaluate(() => {
+        window.__tries = []; window.__writes = 0;
+        window._kasperTrialNote = async () => { window.__tries.push(Date.now()); return false; };
+        const put = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) { if (/trial_answer_pending/.test(k) && window.__tries.length) window.__writes++; return put.call(this, k, v); };
+      });
+      await change(t, 'Words for a card that is away');
+      await sleep(12000);
+      const seen = await page.evaluate(() => ({ gaps: window.__tries.slice(1).map((x, i) => x - window.__tries[i]), writes: window.__writes }));
+      ok(seen.gaps.length >= 2 && seen.gaps.length <= 4 && seen.gaps.every((g, i) => !i || g > seen.gaps[i - 1] * 1.5), 'words whose card is away are tried less and less often (' + seen.gaps.join(', ') + ' ms)');
+      ok(seen.writes <= 1, 'and nothing is written meanwhile (' + seen.writes + ')');
+      ok((await look(page)).kept === 1, 'they stay kept');
+      await done(t, 'away');
+    }
+
+    /* ---- 14 ---- */
+    for (const what of ['answer', 'scrap']) {
+      const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
+      await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+      T.delay = 2500;
+      const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+      if (what === 'answer') await press(page, '[data-trk-ok]');
+      else { await openReviewMenu(page, 'card'); await press(page, '#scrapBtn'); await sleep(500); await press(page, '#scrapBtn'); }
+      await sleep(300);
+      ok(await asks(), 'a browser that stores nothing: leaving with ' + (what === 'answer' ? 'an answer' : 'a scrap') + ' on its way asks first');
+      await sleep(5500);
+      ok(!(await asks()), 'and not once it is saved');
+      await done(t, 'no storage, ' + what);
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }

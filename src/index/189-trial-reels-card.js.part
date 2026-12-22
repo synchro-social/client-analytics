@@ -1583,7 +1583,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _trlPartPosted = (post, v, word) => word === 'Approved' && !!post && String(post.video_status || '') === 'Posted'
         && !['dropped', 'lost', 'winner', 'on trial'].includes(v.status);
     function _trlV2CardOn(post, shape) {
-        return !!post && !_isClientLink && _trlTabsOn(post, shape) && shape.rules === 'v2' && svTrialRouted(post);
+        return !!post && !_isClientLink && _trlTabsOn(post, shape) && shape.rules === 'v2'
+            && (svTrialRouted(post) || (!!shape.trial_closed && !shape.winner_letter));   // an ended trial still says so on its card
     }
     // A part's word as the card shows it: its own word, under a lifecycle word too (an On-trial version stays editable).
     function _trlPartWord(v, part) {

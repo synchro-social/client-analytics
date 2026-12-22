@@ -126,7 +126,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         _kasperState.oldList = false;
     }
     // A full draw of the fresh list is on screen (330 old board, 195 Review Session).
-    function _kasperFreshDrawn() { _kasperState.freshUnpainted = false; }
+    function _kasperFreshDrawn() {
+        _kasperState.freshUnpainted = false;
+        if (_kasperState.onFresh) _kasperState.onFresh();   // 330: a scrap the last page was closed on
+    }
     function _kasperPersistCache() {
         try {
             const build = (slim, noHistory) => JSON.stringify({
@@ -332,6 +335,41 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     }
     // The clips he has just scrapped: off his list from the press on, while the save runs behind it (330 _kasperScrapClip).
     const _kasperScrapping = new Set();
+    /* Each of them is also kept in this browser until it is saved, so a scrap cut off by a closed window is finished with
+       the next fresh list (330 _kasperScrapResume). One item per clip: { pid, slug, noteId, at, owner, gone }. */
+    const KASPER_SCRAP_KEY = 'syncview_kasper_scrap_pending_v1:';
+    const _kasperScrapKept = new Map();
+    function _kasperScrapKeep(entry) {
+        _kasperScrapKept.set(entry.pid, entry);
+        const put = () => { try { localStorage.setItem(KASPER_SCRAP_KEY + entry.pid, JSON.stringify(entry)); return true; } catch (e) { return false; } };
+        entry.kept = put();
+        if (!entry.kept) { _writeUiFreeRebuildableStorage(); entry.kept = put(); }
+    }
+    function _kasperScrapEnd(pid) {
+        _kasperScrapKept.delete(pid);
+        try { localStorage.removeItem(KASPER_SCRAP_KEY + pid); } catch (e) {}
+    }
+    // This person's, left by a page that has gone: it said so on its way out, or it is a minute old (a phone may just stop it).
+    function _kasperScrapLeft() {
+        const left = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k || !k.startsWith(KASPER_SCRAP_KEY)) continue;
+                const e = JSON.parse(localStorage.getItem(k) || 'null');
+                if (e && e.pid && !_kasperScrapKept.has(e.pid) && e.owner === _writeUiPrincipalKey() && (e.gone || Date.now() - e.at > 60000)) left.push(e);
+            }
+        } catch (e) {}
+        return left;
+    }
+    window.addEventListener('pagehide', () => _kasperScrapKept.forEach(e => _kasperScrapKeep(Object.assign(e, { gone: true }))));
+    window.addEventListener('pageshow', e => { if (e.persisted) _kasperScrapKept.forEach(x => _kasperScrapKeep(Object.assign(x, { gone: false }))); });
+    // Not stored (a full browser, or storage is off): only this page has it, so leaving asks first.
+    window.addEventListener('beforeunload', e => {
+        if (![..._kasperScrapKept.values()].some(x => !x.kept)) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
     function _kasperPartitionItems(items) {
         // Bucket on whether Kasper has FINISHED the card (handed it to the SMM),
         // sourced from the global kasper_finished_at stamp (local flag fallback),
@@ -924,5 +962,5 @@ export {
   _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
-  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
+  _kasperScrapEnd, _kasperScrapKeep, _kasperScrapLeft, _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
 };

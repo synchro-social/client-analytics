@@ -6,7 +6,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
   _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -43,7 +43,7 @@ import {
   KASPER_FRESH_COLUMNS, _kasperLocalFlagLive, _kasperSamplesEnabled, _kasperUrgentSupersedes, _kasperAdoptServerFields, _kasperIsFinished,
   _kasperLoadSMMMap, _kasperPaintReview, _kasperPartitionItems, _kasperPatchSnapshot,
   _kasperPersistCache, _kasperPersistPost, _kasperSamplePartition, _kasperSetSaveAlert, _kasperSamplesMerged,
-  _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
+  _kasperScrapEnd, _kasperScrapKeep, _kasperScrapLeft, _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
 } from './305-core-kasper-shared.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
@@ -2131,7 +2131,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         }
     }
     async function _kasperScrapClip(pid, opts) {
-        const { noteId, slug } = opts || {};
+        const { noteId, slug, pressedAt } = opts || {};
         const listed = _kasperState.items.find(x => x.post.id === pid);
         const item = listed || (slug ? await _kasperReadOne(slug, pid).catch(() => null) : null);
         if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }
@@ -2146,6 +2146,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
         const trial = svTrialScrapOffer(item.post);
         if (trial === false) return false;   // scheduled, out on trial or decided since the button was drawn
         _kasperScrapping.add(pid);
+        const scrapNote = noteId || _calMintCommentId();
+        _kasperScrapKeep({ pid, slug: item.slug, noteId: scrapNote, at: pressedAt || Date.now(), owner: _writeUiPrincipalKey() });
         // What he answered on its versions before this goes first (194).
         if (trial && window.svTrialAnswersFlush) await window.svTrialAnswersFlush(item.slug, pid);
         _kasperInvalidateInFlightLoad();
@@ -2160,8 +2162,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             kasper_approved_after_tweaks: item.post.kasper_approved_after_tweaks,
             kasper_closed_at:           item.post.kasper_closed_at,
         }, comps.reduce((o, c) => { o[c + '_status'] = item.post[c + '_status']; return o; }, {}), _kasperCommentSnapshot(item.post));
-        const list = _calCommentsFor(item.post, noteComp), noted = list.some(c => c.id === noteId);
-        const note = _kasperNewNote(item, noteComp, noteId || _calMintCommentId(), KASPER_SCRAP_NOTE, false, new Date().toISOString());
+        const list = _calCommentsFor(item.post, noteComp), noted = list.some(c => c.id === scrapNote);
+        const note = _kasperNewNote(item, noteComp, scrapNote, KASPER_SCRAP_NOTE, false, new Date().toISOString());
         if (!noted) _calSetCommentsFor(item.post, noteComp, list.concat(note));
         comps.forEach(c => { item.post[c + '_status'] = 'N/A'; _calClearApprovedAfterTweaks(item.post, c); });
         item.post.status = computeOverallStatus(item.post);
@@ -2200,12 +2202,35 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialScrap, svTrialScrapOffer, svT
             _kasperRemoveItem(pid);
         } else item.post.kasper_closed_at = prev.kasper_closed_at;
         _kasperScrapping.delete(pid);
+        _kasperScrapEnd(pid);
         if (scrapped) return true;
         _kasperPersistCache();
         _kasperPaintReview();
-        showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why + (listed ? 'It is back in your list.' : ''), { duration: 12000 });
+        _kasperScrapNot(item, why + (listed ? 'It is back in your list.' : ''));
         return false;
     }
+    const _kasperScrapNot = (item, why) => showToast('\u201c' + (String(item.post.name || '').trim() || 'This card') + '\u201d was not scrapped. ' + why, { duration: 12000 });
+    /* A scrap the page was closed on, taken up once his fresh list is on screen: the same note id, so it is never there
+       twice. One older than an hour is not done behind his back; he is told. One that had landed gets the note it misses. */
+    let _kasperScrapResuming = 0;   // when it last looked, or Infinity while it is at it
+    async function _kasperScrapResume() {
+        if (Date.now() - _kasperScrapResuming < 20000 || (typeof window !== 'undefined' && window.__svAlfredBoard)) return;
+        _kasperScrapResuming = Infinity;
+        try {
+            for (const left of _kasperScrapLeft()) {
+                const item = await _kasperReadOne(left.slug, left.pid);   // as the server has it now
+                const open = item && _calComponentsFor(item.post).some(c => c !== 'title' && item.post[c + '_status'] !== 'N/A');
+                const noted = item && ['video', 'graphic', 'caption'].some(c => _calCommentsFor(item.post, c).some(n => n.id === left.noteId));
+                if (!item || (!open && noted)) _kasperScrapEnd(left.pid);
+                else if (open && svTrialScrapOffer(item.post) === false) { _kasperScrapEnd(left.pid); _kasperScrapNot(item, 'Its trial is scheduled or running now.'); }
+                else if (open && Date.now() - left.at > 3600000) { _kasperScrapEnd(left.pid); _kasperScrapNot(item, 'The page was closed before it was saved.'); }
+                else await _kasperScrapClip(left.pid, { noteId: left.noteId, slug: left.slug, pressedAt: left.at });
+            }
+        } catch (e) {   // no line: with the next list
+            try { console.warn('[SyncView] scrap', e); } catch (_e) {}
+        } finally { _kasperScrapResuming = Date.now(); }
+    }
+    _kasperState.onFresh = _kasperScrapResume;
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
