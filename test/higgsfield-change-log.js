@@ -20,6 +20,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   for (const bad of ['Gone', 'Nobody', 'Zo', 'Editors']) assert.ok(/not on SyncView's active team list/.test(team(bad).error), bad);
   assert.ok(/first name first/.test(team('').error) && /first name first/.test(team(undefined).error));
   for (const own of ['Sidney', 'KASPER', 'kasper x']) assert.ok(/personal SyncMate link/.test(team(own).error), own);
+  for (const no of ['Sidney', 'Nobody']) assert.ok(/Do not run this change through another SyncMate connection/.test(team(no).error), no);
   assert.ok(/Bots/.test(team('Helper Bot').error)); assert.strictEqual(team('Helper Bot', { bots: true }).id, '5');
   assert.strictEqual(m.matchPerson({ member: 'Kasper', teamLink: false, typed: 'Zoe', members }).name, 'Kasper', 'a personal link names itself, whatever is typed');
   assert.ok(/Bots/.test(m.matchPerson({ member: 'Helper Bot', teamLink: false, members }).error));
