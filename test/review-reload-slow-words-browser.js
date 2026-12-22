@@ -59,12 +59,16 @@ async function runEngine(browserType, origin) {
         await t.page.goto(url(origin), { waitUntil: 'domcontentloaded' });
         await waitNew(t);
       }
+      // The words can land before the status since OPEN_REPAIRS 862 (they go out as the page closes), so both are waited for,
+      // and the page's own end of saving, all inside the same 40 s.
+      const t0 = Date.now(), left = () => Math.max(1000, 40000 - (Date.now() - t0));
       const landed = await until(async () => notesOn(t).length > 0, 40000);
+      await until(async () => card(t).video_status === 'Tweaks Needed', left());
       const st = await pageState(t);
       expect(card(t).video_status === 'Tweaks Needed', n + ': the change is on the server (' + card(t).video_status + ')');
       expect(landed >= 0, n + ': the client\'s words reach the server (' + (landed >= 0 ? landed + ' ms' : 'not after 40 s') + '; page ' + JSON.stringify(st) + ', ' + t.state.gateway.length + ' status writes, ' + t.state.upserts.length + ' card writes)');
       expect(notesOn(t).length <= 1, n + ': once, not twice (' + notesOn(t).length + ')');
-      await until(async () => { const s = await pageState(t); return !s.saving && !s.inflight; }, 10000);
+      await until(async () => { const s = await pageState(t); return !s.saving && !s.inflight; }, left());
       const st2 = await pageState(t);
       expect(!st2.saving && !st2.inflight, n + ': the page is no longer saving (' + JSON.stringify(st2) + ')');
       expect(pageErrors(t).length === 0, n + ': no page errors (' + pageErrors(t).join(' | ') + ')');

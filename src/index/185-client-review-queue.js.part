@@ -320,6 +320,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Hand-off 2b: the server already holds the outcome (a "superseded" or
        "already saved" branch that explains itself inline). Nothing to re-send
        and nothing more to announce. */
+    /* Before a change that was already on its way is called done: its words have to be on the card, not only its status.
+       A dropped line throws, so the entry is held and tried again. */
+    async function _calCrqWordsLanded(pid, comp) {
+        const entry = _crqActive() ? _crqGet(pid, comp) : null, post = entry && _crqPost(entry);
+        if (!post || entry.kind !== 'request') return;
+        const row = await _crqReadServerRow(entry), on = entry.on || comp;
+        if (!row || _crqRowNotes(row, on).some(c => c && c.id === entry.actionId)) return;
+        if (!await _crqPostWords(entry, post)) throw new Error('Your change was not saved');
+    }
     function _calCrqResolve(pid, comp) {
         if (!_crqActive()) return;
         _crqDrop(pid, comp);
@@ -615,6 +624,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calReviewState.errors[key] = '';
         _crqSave(_crqGet(pid, 'caption'), post).then(failed => { _calReviewState.errors[key] = failed; });
     }
+    function _crqRowNotes(row, comp) {
+        try { const list = JSON.parse(row[comp + '_tweaks'] || '[]'); return Array.isArray(list) ? list : []; } catch (e) { return []; }
+    }
     async function _crqResendRequest(entry, post) {
         const comp = entry.on || entry.comp, key = entry.pid + '|' + comp, sending = entry.pid + '|' + entry.comp;
         let row, noted = true;
@@ -623,13 +635,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             row = await _crqReadServerRow(entry);
             if (!row) { _crqDrop(entry.pid, entry.comp); _crqSaving(entry, false); _crqTellGone(entry); return 'gone'; }
             // This page's copy can be older than the row: the part's state and its notes come from the server.
-            let notes = [];
-            try { notes = JSON.parse(row[comp + '_tweaks'] || '[]'); } catch (e) { notes = []; }
-            _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), Array.isArray(notes) ? notes : []));
+            const notes = _crqRowNotes(row, comp);
+            _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), notes));
             const status = _crqNorm(row[comp + '_status']);
             if (entry.kind === 'words' || !(status === 'tweaks needed' || (status === 'client approval' && _crqUnmoved(entry, row)))) {
                 // Nothing to tell when an earlier try got through, nor for one more change on a part still being answered.
-                const quiet = (Array.isArray(notes) ? notes : []).some(c => c && c.id === entry.actionId)
+                const quiet = notes.some(c => c && c.id === entry.actionId)
                     || (entry.kind === 'words' && ['client approval', 'tweaks needed'].includes(status));
                 noted = await _crqPostWords(entry, post);
                 _crqDrop(entry.pid, entry.comp);
@@ -771,5 +782,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 export {
   _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
-  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords
+  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded
 };

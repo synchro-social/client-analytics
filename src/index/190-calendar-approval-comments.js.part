@@ -50,7 +50,7 @@ import {
   _calRecordKasperSeenOnPost, _calReviewComponentActive, _calReviewMode, _calReviewState,
   _calShowApprovedAfterTweaks, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _calCrqWordsLanded } from './185-client-review-queue.js';
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments, _prodSendWaitingComment } from './230-production-create-comments.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
 import { _prodOpenRowId } from './220-production-attribution-views.js';
@@ -1471,6 +1471,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                    OPEN_REPAIRS 429. A linked part now always pushes its status to the
                    gateway, which either moves the work item or refuses out loud. */
                 if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _calNoLinearPush.add(pid + '|' + comp);
+                // A read of the card can have put a new row in its place meanwhile. The save takes the notes from the row on
+                // the page, so the client's or manager's words go onto that one too.
+                const live = calState.posts.find(p => p.id === pid);
+                if (live && !_calCommentsFor(live, comp).some(c => c && c.id === newComment.id)) {
+                    _calSetCommentsFor(live, comp, _calMergeCommentLists(_calCommentsFor(live, comp), [newComment]));
+                }
                 await _calFlushCardSave(pid);
                 return {
                     state: 'saved',
@@ -1554,6 +1560,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     (outcome.item && outcome.item.source_only_superseded === true)
                     || (committedDeliveryOutcome
                         && committedDeliveryOutcome.state === 'source_only_superseded');
+                // The status got through on an earlier try. Its card save can have been given up for a newer one, and the
+                // client's words with it: they go now, before the queue lets go of them.
+                if (_isClientLink) await _calCrqWordsLanded(pid, comp);
                 _calReviewState.drafts[key] = '';
                 _calReviewState.errors[key] = '';
                 delete _calReviewState.draftActionIds[key];
