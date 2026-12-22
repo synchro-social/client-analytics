@@ -148,3 +148,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });
+// The card note is signed by the edit bot with the creative key, never the review bot's sender.
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'supabase/functions/higgsfield-mcp/index.ts'), 'utf8');
+  const fn = src.slice(src.indexOf('async function editBotComment('), src.indexOf('function editBotDeps('));
+  require('assert').ok(/ROLE_KEY_CREATIVE/.test(fn) && /EDITOR_BOT_ID/.test(fn) && !/review_bot_actor/.test(fn), 'edit bot signs its own note');
+  require('assert').ok(/await editBotComment\(\{\s*operation: "comment"/.test(src) && /audience: "internal"/.test(src), 'the note goes through it, team-only');
+}
