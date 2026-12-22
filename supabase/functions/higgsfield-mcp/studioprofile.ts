@@ -10,7 +10,7 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -120,8 +120,12 @@ export async function studioProfile(db: SupabaseClient, clientArg: string): Prom
 
 export async function studioProfileSave(db: SupabaseClient, client: string, profile: unknown, replace: boolean, member: string): Promise<string> {
   if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
+  // Over a size limit, only that field is left out (never with replace, where leaving it out would delete it).
+  const trimmed = replace ? null : trimOversize(profile);
+  if (trimmed) profile = trimmed.profile;
   const problems = profileProblems(profile);
   if (problems.length) return `Fix these before saving:\n${problems.map((x) => `- ${x}`).join("\n")}`;
+  const left = trimmed ? `NOT SAVED, too long (shorten and save these again): ${trimmed.skipped.join("; ")}. The other fields were saved.\n\n` : "";
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const p = found.plan;
@@ -129,7 +133,16 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   if (where.error) return where.error;
   // A profile file needs a real folder; an unmatched change would be refused by the brain.
   if (!where.folder) return `Could not save: ${p.client_name} has no folder in the Synchro Brain yet. Ask the account owner to set the client up first.`;
+  // Someone else may save the same look while this one is being put together: look again just before filing,
+  // and if a newer save is there, merge once more on top of it.
+  let seen = "";
   let current: unknown = {};
+  let olderDoc: unknown = null;
+  let hint = "";
+  let split!: { ok: boolean; message?: string; main: Record<string, unknown>; older: Record<string, unknown> | null; line: string };
+  for (let attempt = 0; attempt < 2; attempt++) {
+  current = {};
+  olderDoc = null;
   if (!replace) {
     const prof = await readProfile(where.folder);
     if (prof.error) return `Could not read ${p.client_name}'s current video profile (${prof.error}), so nothing was saved. Try again in a minute.`;
@@ -139,10 +152,10 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
     // A save filed moments ago is not in the file yet: start from it.
     const pending = await readPendingProfile(where.folder);
     if (pending) current = pending;
+    seen = pending ? profileJson(pending) : "";
   }
   // Over the size limit: the oldest notes move to a second file instead of the save being refused.
   // The older file is read every save so its pointer in the profile is never lost.
-  let olderDoc: unknown = null;
   const oldFile = await readProfile(where.folder, OLDER_FILE);
   if (oldFile.error) return `Could not read ${p.client_name}'s older notes (${oldFile.error}), so nothing was saved. Try again in a minute.`;
   if (oldFile.text !== undefined) {
@@ -153,13 +166,17 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   // Rule fields an earlier save moved to the older file are put back first, so a change to one merges like any other field.
   const expected = Number((current as { older_notes?: { count?: number } } | null)?.older_notes?.count) || 0;
   const hydrated = replace ? current : hydrateMovedRules(current, olderDoc);
-  const hint = replace ? "" : similarFieldHint(hydrated, profile);
+  hint = replace ? "" : similarFieldHint(hydrated, profile);
   const stamped = stampProfile(mergeProfile(hydrated, profile), member, new Date().toISOString());
   // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
   const have = Array.isArray((olderDoc as { entries?: unknown[] } | null)?.entries) ? (olderDoc as { entries: unknown[] }).entries.length : 0;
   if (!replace && expected > have) return `Could not save yet: ${p.client_name}'s older notes from the last save are still being filed in the Synchro Brain. Wait a minute and save again; nothing was changed.`;
-  const split = splitProfileForCap(stamped, olderDoc) as { ok: boolean; message?: string; main: Record<string, unknown>; older: Record<string, unknown> | null; line: string };
+  split = splitProfileForCap(stamped, olderDoc) as typeof split;
   if (!split.ok) return String(split.message);
+  if (replace) break;
+  const latest = await readPendingProfile(where.folder);
+  if (!latest || profileJson(latest) === seen) break;
+  }
   const main = split.main;
   const json = profileJson(main);
   const filing = { slug: p.client_slug, from: `${member} via Claude connector`, role: "Claude connector", folders: where.folders, gh: (path: string, init: RequestInit) => gh(path, false, init), branch: Deno.env.get("BRAIN_BRANCH") || "main" };
@@ -199,5 +216,5 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   const moved = (split.line ? `${split.line}\n\n` : "") + (hint ? `${hint}\n\n` : "");
   const todo = profileChecklist(main);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
-  return `${moved}Saved and read back: it matches. ${p.client_name}'s video profile waits for the next Brain filing run (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
+  return `${left}${moved}Saved and read back: it matches. ${p.client_name}'s video profile waits for the next Brain filing run (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
 }
