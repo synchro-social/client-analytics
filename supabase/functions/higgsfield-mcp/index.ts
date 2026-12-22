@@ -26,9 +26,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { CATALOG } from "./catalog.ts";
 import { DOCS_URL, parseDocs } from "./catalogparse.mjs";
 import { imageSize } from "./imagesize.mjs";
-import { QUESTION_TOOL, offerKey } from "./questions.mjs";
+import { QUESTION_TOOL, automatedReader, offerKey } from "./questions.mjs";
 import { callerNote } from "./checkins.mjs";
 import { planRouteAnswer } from "./planroute.mjs";
+import { matchPerson } from "./changelog.mjs";
 import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, withSaveOwed, SAVE_OWED_HOURS, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
@@ -214,7 +215,7 @@ const INSTRUCTIONS = [
   "Before doing something, say in one line what it will do; after, say what it did. In the first message of a chat, say a short hello and 3 to 5 things you can do right now, taken only from SyncMate's own tools (videos and images, client brains, filming plans, SyncView cards, Frame.io, the studio). Never list or offer powers from other connectors the person happens to have (GitHub, code, n8n, Meta Ads, Slack, Supabase, email and the like): describe only what SyncMate itself does. You CAN work on SyncView cards for anyone on the team (see below). Never offer to change how SyncView itself is built, any code or repository, n8n workflows, ads or Slack: if a teammate asks for that, say kindly that it is Sidney's job and offer what you can do instead. If the request is unclear, ask one short question, never a list. After each result suggest one or two useful next steps, and end with an open door such as \"Ask me anything about this\". When something breaks, say so plainly, what it means for them and what to do next.",
   "Start with start_here. Before any task, call guide with that task's topic and follow it: it is the team's current playbook and wins over these notes and anything you remember.",
   "Whenever a client is named, call client_brain before answering, without being asked. For any question about the company, a teammate (for example \"who is Sidney\"), who does what, who films where or how to do something, call client_brain with topic \"handbook\" (the index; any client value works, and then topic \"handbook:<page>\" for a page) before answering; never search local or downloaded files, and never answer from memory. Lines like owner, status, source and updated in the brain are bookkeeping, not facts about people. When someone states something new and lasting about a client, save it with brain_change and confirm in one line; never for notes about one video.",
-  "SyncView cards, through studio_action: work_items finds videos and thumbnails (a client's, or everything on one person's plate) and card_edit changes who they are assigned to, status, due date, name, brief, labels and links. It is open to the whole team: show the preview in plain words, save when the person says yes, and offer the undo. review_notes gives the tweaks and a download link, frame_plan and frame_upload put finished videos on Frame.io. Not possible here: writing comments on cards, creating, archiving or restoring them (that is done in SyncView). For any studio_action you are unsure of, call it with action \"help\" and args { about: \"<action>\" }.",
+  "SyncView cards, through studio_action: work_items finds videos and thumbnails (a client's, or everything on one person's plate) and card_edit changes who they are assigned to, status, due date, name, brief, labels and links. It is open to the whole team: show the preview in plain words, save when the person says yes, and offer the undo. calendar_read and the calendar_ actions read and change a client's Calendar the same way; change_history shows who changed what and undoes it later. review_notes gives the tweaks and a download link, frame_plan and frame_upload put finished videos on Frame.io. Not possible here: writing comments on cards, creating, archiving or restoring them (that is done in SyncView). For any studio_action you are unsure of, call it with action \"help\" and args { about: \"<action>\" }.",
   PLAN_NOTE,
   "Work out what they want (ask one short question if unclear), pick a model from the shortlist and say why in one sentence.",
   "Call model_details before the first create with a model, write a rich prompt for them (subject, action, setting, camera, lighting, mood) and show it.",
@@ -350,7 +351,7 @@ const TOOLS = [
   },
   {
     name: "client_brain",
-    description: "What the Synchro Brain has written about a client: the editor brief, then each written fact (what their content is focused on right now, who they are, voice, editing, relationship, audience) with its heading and fact id, all in full when the whole brain fits in one answer. The current focus always comes first and in full. When the rest does not fit, the brief stays in full and each fact shows its first paragraph; facts marked \"more\" have more detail. Call this automatically, without being asked, whenever a client is named in the conversation, before answering anything about them (for example \"what does X want\"). When you need more on a topic (a fact marked \"more\", or one listed under \"Left out for length\"), call it again with topic set to that fact id, a heading word (for example \"Caption style\" or \"music\") or a file name (focus, identity, voice, editing, relationship, audience, brief) to get those facts in full. Three side files are never in the overview and open only by topic: \"call-notes\" (full write ups of calls), \"editor-spec\" (exact editing values) and \"history\" (older notes); add a heading word after a colon (for example \"call-notes: approval flow\") for one fact. When the overview ends with a line naming a side file, call again with that topic when you need the detail. A section headed \"Dreamt by the brain\" is the brain's own read of the client, not facts: when you use a line from it, say it was dreamt by the brain, and if asked why, give the facts it names (topic \"dreams\" returns it alone). The overview may end with one open question about the client that this person can answer: do not ask it straight away; finish the person's task, then ask that one question in one plain sentence at the end, and if they answer, save it with brain_change passing its question_id. Never ask Sidney client questions. Read only apart from noting which question was offered. Also reads the team handbook: when the question is about how the company works (how to do something, who does what, who films where, the weekly rhythm) rather than one client, call it with handbook set to \"start\" for the index, then again with the page name; no client needed.",
+    description: "What the Synchro Brain has written about a client: the editor brief, then each written fact (what their content is focused on right now, who they are, voice, editing, relationship, audience) with its heading and fact id, all in full when the whole brain fits in one answer. The current focus always comes first and in full. When the rest does not fit, only the longest facts are shortened to their first paragraph and marked \"more\". Call this automatically, without being asked, whenever a client is named in the conversation, before answering anything about them (for example \"what does X want\"). When you need more on a topic (a fact marked \"more\", or one listed under \"Left out for length\"), call it again with topic set to that fact id, a heading word (for example \"Caption style\" or \"music\") or a file name (focus, identity, voice, editing, relationship, audience, brief) to get those facts in full. When no heading matches, it searches inside the text, older notes and call notes included, so one plain word (a place, a person, a product) works too. Saves headed \"Added by the team, not filed yet\" are the team's own words that nobody has checked yet: say so when you use one. Three side files are never in the overview and open only by topic: \"call-notes\" (full write ups of calls), \"editor-spec\" (exact editing values) and \"history\" (older notes); add a heading word after a colon (for example \"call-notes: approval flow\") for one fact. When the overview ends with a line naming a side file, call again with that topic when you need the detail. A section headed \"Dreamt by the brain\" is the brain's own read of the client, not facts: when you use a line from it, say it was dreamt by the brain, and if asked why, give the facts it names (topic \"dreams\" returns it alone). The overview may end with one open question about the client that this person can answer: do not ask it straight away; finish the person's task, then ask that one question in one plain sentence at the end, and if they answer, save it with brain_change passing its question_id. Never ask Sidney client questions. Read only apart from noting which question was offered. Also reads the team handbook: when the question is about how the company works (how to do something, who does what, who films where, the weekly rhythm) rather than one client, call it with handbook set to \"start\" for the index, then again with the page name; no client needed.",
     inputSchema: {
       type: "object", required: [], additionalProperties: false,
       properties: {
@@ -1395,7 +1396,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
 
   if (name === "start_here") {
     const list = GO_TO.map((g) => `- ${g.task}: ${g.picks.map((id) => `${BY_ID.get(id)?.name} [${id}]`).join(" or ")}`).join("\n");
-    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, n8n, ads, Slack, Supabase): changing code is Sidney's job.\n\nSyncView cards: I can find any video or thumbnail (studio_action work_items: by client, batch, number, status, or everything assigned to one person) and change who it is assigned to, its status, due date, name, brief, labels and links (card_edit: shows a preview first, and every save can be undone). Frame.io: upload finished videos (frame_plan, frame_upload) and get a download link for the latest edit (review_notes).\n\nBefore you make, edit or show ANY video, including tutorials, onboarding and internal training videos: 1) read guide video-studio, 2) install the studio with studio_latest, 3) show every review in a Watch Room (guide watch-room). Never edit a video with plain ffmpeg or your own scripts.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
+    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, n8n, ads, Slack, Supabase): changing code is Sidney's job.\n\nSyncView cards: I can find any video or thumbnail (studio_action work_items: by client, batch, number, status, or everything assigned to one person) and change who it is assigned to, its status, due date, name, brief, labels and links (card_edit: shows a preview first, and every save can be undone), read and change a client's Calendar the same way, and show who changed what (change_history). Frame.io: upload finished videos (frame_plan, frame_upload) and get a download link for the latest edit (review_notes).\n\nBefore you make, edit or show ANY video, including tutorials, onboarding and internal training videos: 1) read guide video-studio, 2) install the studio with studio_latest, 3) show every review in a Watch Room (guide watch-room). Never edit a video with plain ffmpeg or your own scripts.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
   }
 
   if (name === "guide") {
@@ -1573,7 +1574,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   const handbookTopic = /^\s*handbook(?::\s*([^\s].*))?\s*$/i.exec(String(args.topic || ""));
   if (name === "client_brain" && (String(args.handbook || "").trim() || handbookTopic)) return await handbookRead(String(args.handbook || (handbookTopic && handbookTopic[1]) || "start"));
   if (name === "client_brain") {
-    const brainText = await clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who));
+    const brainText = await clientBrain(db(), String(args.client || ""), String(args.topic || ""), askerFor(member, args.who, args.summary));
     if (/^Which client\?/.test(brainText)) return brainText;
     return withSavedLook(brainText, await savedProfileText(db(), String(args.client || "")));
   }
@@ -1608,7 +1609,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1815,8 +1816,8 @@ function trialDeps(author: string, member = "", teamLink = false) {
     // the same call SyncView's button makes, under the member's own name (as calendar_trial_only does).
     newCut: async (q: { client: string; post_id: string; letter: string; by_bot: boolean }) => {
       if (!roleKey || !supabaseUrl || teamLink) return { ok: false, error: "no SyncView key here" };
-      // The same gates as every other card write from here (calendar_trial_only).
-      if (!(await calendarEditDeps(member || author, teamLink).allowed())) return { ok: false, error: "calendar editing is off for this member" };
+      // Personal filming plan links only, and the calendar edit switch.
+      if ((await pipelineGate(fpSetting, { member: member || author, teamLink })) !== null || !(await calendarEditOn())) return { ok: false, error: "calendar editing is off for this member" };
       // The card's own client slug (the log's client text may be spelled differently).
       const { data: cardRow, error: cardErr } = await db().from("calendar_posts").select("client").eq("id", q.post_id).limit(1);
       if (cardErr || !cardRow || !cardRow[0]) return { ok: false, error: "card not found" };
@@ -2229,12 +2230,18 @@ async function calendarWriter(member: string, teamLink: boolean, smmKey: string)
   return writerIdentity({ member, teamLink, setting, smmKey, adminKey: String(Deno.env.get("ROLE_KEY_ADMIN") || "").trim() });
 }
 
-function calendarEditDeps(member: string, teamLink: boolean) {
+function calendarEditDeps(member: string, teamLink: boolean, typed: unknown, teamOk: () => Promise<boolean>) {
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
   const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  const log = changeLogDeps(member, typed);
+  // Whose name SyncView shows: the person's own team list name on the shared link, else the link's own name (only if that
+  // is somehow blank, the review bot's roster name).
+  const saveAs = async () => teamLink ? String((await log.person()).name || "") : String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
   return {
-    allowed: async () => !!roleKey && !teamLink && (await pipelineGate(fpSetting, { member, teamLink })) === null && (await calendarEditOn()),
+    log,
+    saveAs,
+    allowed: async () => !!roleKey && (await calendarEditOn()) && (await teamOk()),
     findClient: (q: string) => findClient(db(), q),
     card: async (slug: string, id: string) => {
       const { data, error } = await db().from("calendar_posts").select("id,client,name,status,video_status,caption_status,scheduled_date,caption,caption_alt,updated_at").eq("client", slug).eq("id", id).maybeSingle();
@@ -2242,8 +2249,7 @@ function calendarEditDeps(member: string, teamLink: boolean) {
       return data;
     },
     write: async (body: JsonMap) => {
-      // The member's own name; only if it is somehow blank, the review bot's roster name (and the answer says which).
-      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      const actor = await saveAs();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
       const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/calendar-card-write", {
@@ -2253,7 +2259,6 @@ function calendarEditDeps(member: string, teamLink: boolean) {
       });
       return { status: r.status, json: await r.json().catch(() => ({})), actor };
     },
-    record: async (row: JsonMap) => { await writeActivity({ member_name: member, who: null, tool: "calendar_edit", client: row.client, summary: String(row.summary || "").slice(0, 3000), ok: row.ok === true, error: row.ok === true ? null : "not all saved" }); },
   };
 }
 
@@ -2261,15 +2266,15 @@ function calendarEditDeps(member: string, teamLink: boolean) {
 // calendar-placeholder-write with the SMM role key, under the asking member's own name, same gate and off switch as the
 // card edits above. The writer's own switches (calendar_placeholders_staff, calendar_marks in syncview_runtime_flags)
 // are read here too, so a switched-off writer is refused clearly before anything is previewed as savable.
-function calendarMarksDeps(member: string, teamLink: boolean) {
-  const base = calendarEditDeps(member, teamLink);
+function calendarMarksDeps(member: string, teamLink: boolean, typed: unknown, teamOk: () => Promise<boolean>) {
+  const base = calendarEditDeps(member, teamLink, typed, teamOk);
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
   const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
   return {
     allowed: base.allowed,
     findClient: base.findClient,
-    record: base.record,
+    log: base.log,
     switchOn: async (which: string) => {
       const { data } = await db().from("syncview_runtime_flags").select("value").eq("key", which === "marks" ? "calendar_marks" : "calendar_placeholders_staff").maybeSingle();
       const v = data && data.value && typeof data.value === "object" ? data.value as JsonMap : null;
@@ -2286,7 +2291,7 @@ function calendarMarksDeps(member: string, teamLink: boolean) {
       return data ? String(data.label || "") : "";
     },
     write: async (body: JsonMap) => {
-      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      const actor = await base.saveAs();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
       const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/calendar-placeholder-write", {
@@ -2302,8 +2307,8 @@ function calendarMarksDeps(member: string, teamLink: boolean) {
 // studio_action "calendar_trial_only" (calendartrial.mjs): saved ONLY through the trial-reels function (action feed_set,
 // the same call SyncView's Trial menu makes) with the SMM role key, under the asking member's own name. Same gate and off
 // switch as the card edits above. trial-reels itself still decides who may change trial settings (its staff list).
-function calendarTrialDeps(member: string, teamLink: boolean) {
-  const base = calendarEditDeps(member, teamLink);
+function calendarTrialDeps(member: string, teamLink: boolean, typed: unknown, teamOk: () => Promise<boolean>) {
+  const base = calendarEditDeps(member, teamLink, typed, teamOk);
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
   const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
@@ -2311,14 +2316,14 @@ function calendarTrialDeps(member: string, teamLink: boolean) {
     allowed: base.allowed,
     findClient: base.findClient,
     card: base.card,
-    record: base.record,
+    log: base.log,
     trial: async (slug: string, id: string) => {
       const { data, error } = await db().from("trial_reel_cards").select("enabled,trial_only").eq("client", slug).eq("post_id", id).maybeSingle();
       if (error) throw new Error(`Could not read the card's trial state: ${error.message}`);
       return data;
     },
     write: async (body: JsonMap) => {
-      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      const actor = await base.saveAs();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
       const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
@@ -2576,7 +2581,7 @@ function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<bo
     labels: (slug: string, id: string) => call({ action: "labels_read", surface: "production", id, client_slug: slug }),
     post: (body: JsonMap) => call(body),
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
-    record: async (row: JsonMap) => { await writeActivity({ member_name: member, who: typeof who === "string" ? who.slice(0, 40) : null, tool: "card_edit", client: row.client, summary: String(row.summary || "").slice(0, 3000), ok: row.ok === true, error: row.ok === true ? null : "not all saved" }); },
+    log: changeLogDeps(member, who, true),
   };
 }
 
@@ -2654,16 +2659,66 @@ async function fpSetting(key: string): Promise<unknown> {
   return data ? data.value : null;
 }
 
+// The change log behind card_edit and every calendar change (changelog.mjs, table syncmate_changes): who asked, matched
+// to SyncView's active team list, what changed, and the undo. Written before the save; no row, no save.
+function changeLogDeps(member: string, typed: unknown, bots = false) {
+  let asked: Promise<{ name?: string; id?: string | null; error?: string }> | null = null;
+  return {
+    person: (): Promise<{ name?: string; id?: string | null; error?: string }> => asked ||= (async (): Promise<{ name?: string; id?: string | null; error?: string }> => {
+      const { data, error } = await db().from("team_members").select("id,name,active").eq("active", true).limit(500);
+      if (error) return { error: "SyncView's team list could not be read, so I can't log who made this change." };
+      return matchPerson({ member, teamLink: isTeamLink(member), typed, members: data || [], bots });
+    })(),
+    recent: async (since: string) => {
+      const { data, error } = await db().from("syncmate_changes").select("person").gte("created_at", since).limit(1000);
+      if (error) throw new Error(error.message);
+      return data || [];
+    },
+    begin: async (row: JsonMap) => {
+      const { data, error } = await db().from("syncmate_changes").insert({ ...row, link_name: member }).select("id").single();
+      if (error) throw new Error(error.message);
+      return String(data.id);
+    },
+    finish: async (id: string, patch: JsonMap) => {
+      const { error } = await db().from("syncmate_changes").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", id);
+      if (error) throw new Error(error.message);
+    },
+  };
+}
+
+// studio_action "change_history": read only, open to the whole team.
+function changeHistoryDeps(teamOk: () => Promise<boolean>) {
+  const cols = "id,created_at,link_name,person,action,client,state,lines,results,undo";
+  return {
+    allowed: teamOk,
+    findClient: (q: string) => findClient(db(), q),
+    one: async (id: string) => {
+      const { data, error } = await db().from("syncmate_changes").select(cols).eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the change log: ${error.message}`);
+      return data;
+    },
+    list: async ({ client, since }: { client: string; since: string }) => {
+      let q = db().from("syncmate_changes").select(cols).gte("created_at", since);
+      if (client) q = q.eq("client", client);
+      const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
+      if (error) throw new Error(`Could not read the change log: ${error.message}`);
+      return data || [];
+    },
+  };
+}
+
 // Who client_brain may ask an open question, and the offer log behind the
 // one-a-week limit: hf_activity rows with tool "question_offered", the
 // question id in summary (questions.mjs).
-function askerFor(member: string, who: unknown): Asker {
+function askerFor(member: string, who: unknown, summary: unknown): Asker {
   const teamLink = isTeamLink(member);
   const name = teamLink ? cleanWho(who) : "";
   return {
     member,
     who: name,
     teamLink,
+    automated: automatedReader({ member, teamLink, summary }),
+    recordMiss: (row: JsonMap) => background(logActivity(writeActivity, row)),
     offeredSince: async (since: string) => {
       let q = db().from("hf_activity").select("summary").eq("tool", QUESTION_TOOL).eq("member_name", member).gte("created_at", since);
       q = teamLink ? q.eq("who", offerKey(name)) : q.is("who", null);

@@ -108,6 +108,8 @@ check('YouTube + engaged → title included', _calComponentsFor(yt({ title_statu
 check('YouTube + not engaged → base 3',     _calComponentsFor(yt({ title_status: '' })),               ['video','graphic','caption']);
 check('non-YouTube + title_status set → base 3 (title excluded)', _calComponentsFor(ig({ title_status: 'Kasper Approval' })), ['video','graphic','caption']);
 // Since 17 Dec 2026 a card with no platform counts as YouTube for the title (Sidney: YouTube ticked by default).
+// Since 21 Dec 2026 a title staff wrote on a card for other platforms is reviewed like any other.
+check('non-YouTube with title text → title too', _calComponentsFor(ig({ title_status: 'Kasper Approval', youtube_title: 'How to rest' })), ['video','graphic','caption','title']);
 check('no platform → title too',             _calComponentsFor({ title_status: 'Kasper Approval' }),     ['video','graphic','caption','title']);
 
 console.log('\n— Migration: seed title_status, never from the legacy overall status —');

@@ -4021,9 +4021,11 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         return _calTitleCardEligible(post) && (_calIsTitleReviewOn() || _calTitleEngaged(post));
     }
     /* A card can carry a YouTube title when YouTube is one of its platforms, or when no platform is set yet (Sidney,
-       17 Dec 2026: with no platforms picked, YouTube counts as picked by default). */
+       17 Dec 2026: with no platforms picked, YouTube counts as picked by default). A card marked for other platforms
+       only carries one once staff wrote it one (21 Dec 2026); a leftover status with no text still counts for nothing. */
     function _calTitleCardEligible(post) {
-        return _calIsYouTubeCard(post) || _calPostPlatforms(post).length === 0;
+        return _calIsYouTubeCard(post) || _calPostPlatforms(post).length === 0
+            || !!String(post.youtube_title || '').trim();
     }
     /* The YouTube title being reviewed. Since 17 Dec 2026 it is its own field (calendar_posts.youtube_title) and the
        card's name stays the post's name. A row read before that column existed has no key at all, and then the name is

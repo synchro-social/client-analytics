@@ -8,7 +8,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
-  _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown, _calTitleCardEligible
+  _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown
 } from './120-calendar-flags-write-repair.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -296,15 +296,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _calAltCapDraftPlat = new Map(); // pid -> platform picked for an alt tab whose text hasn't been saved yet
     /* The YouTube title on ONE card (owner, 21 Dec 2026). With the client's "YouTube title review" switch off, a card has
        no title tab until staff add it from the caption box's + menu; the x beside the tab takes it away again. With the
-       switch on every eligible card starts with the tab, as before. An added tab with no text lives in this session only,
+       switch on every card for YouTube, or with no platforms, starts with the tab, as before. The + offers it on every
+       card, whatever platforms are marked, and adding it changes no platform. An added tab with no text lives in this session only,
        like an added caption; text keeps it for all staff, and a review status shows it to the client too. */
     const _calYtTitleAdded = new Set();    // pids whose title tab was added or opened in this session
+    // The cards the client's switch gives a tab without asking; there the tab has no x.
+    function _calYtTabByDefault(p) {
+        const on = _calPostPlatforms(p);
+        return _calIsTitleReviewOn() && (!on.length || on.includes('youtube'));
+    }
     function _calYtTabShown(p) {
-        if (!_calHasYtField(p) || !_calTitleCardEligible(p)) return false;
+        if (!_calHasYtField(p)) return false;
         return _calTitlePillShown(p) || (!_isClientLink && (!!String(p.youtube_title || '').trim() || _calYtTitleAdded.has(p.id)));
     }
     function _calYtTitleCanAdd(p) {
-        return !_isClientLink && !!p && !_calIsBlankId(p.id) && _calHasYtField(p) && _calTitleCardEligible(p) && !_calYtTabShown(p);
+        return !_isClientLink && !!p && !_calIsBlankId(p.id) && _calHasYtField(p) && !_calYtTabShown(p);
     }
     function _calAltCapLabel(post) {
         const key = String((post && post.caption_alt_platform) || '').trim().toLowerCase();
@@ -380,7 +386,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     const lab = _calEscAttr(_calStatusLabel(ts));
                     sq = `<button type="button" class="cal-title-status-sq cal-yt-tab-sq cal-fld-status-${_calStatusSlug(ts)}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" data-tip="YouTube title: ${lab}" aria-label="YouTube title status: ${lab}"></button>`;
                     if (_calShowKasperUrgent(p, 'title')) sq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
-                    if (canEdit && !_calIsTitleReviewOn()) sq += `<button type="button" class="cal-cap-tab-x cal-yt-tab-x" aria-label="Remove the YouTube title" data-tip="Remove the YouTube title" onclick="_calYtTitleRemove(event,'${pid}')">${xIco}</button>`;
+                    if (canEdit && !_calYtTabByDefault(p)) sq += `<button type="button" class="cal-cap-tab-x cal-yt-tab-x" aria-label="Remove the YouTube title" data-tip="Remove the YouTube title" onclick="_calYtTitleRemove(event,'${pid}')">${xIco}</button>`;
                 }
                 ytTab = `<button type="button" class="cal-cap-tab cal-yt-tab${active === 'yt' ? ' is-active' : ''}" ${selected('yt')} onclick="_calCapTabSwitch('${pid}','yt')">${ytIco}YouTube title</button>${sq}`;
             }
@@ -870,7 +876,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
         const current = _calPostPlatforms(post);
-        const _titleCould = _calTitleCardEligible(post);
+        const _titleTab = _calYtTabShown(post), _titleDefault = _calYtTabByDefault(post);
         const i = current.indexOf(key);
         if (i >= 0) current.splice(i, 1); else current.push(key);
         const csv = current.join(',');
@@ -898,8 +904,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // status pill should show — that's structural (a pill added/removed),
         // which the in-place strip tweak above can't do, so redraw the card.
         // Also redraw when we just cleared a stranded title (its pill must go),
-        // and when the title tab or the + that offers it comes or goes.
-        if (_titleStranded || (key === 'youtube' && _calIsTitleReviewOn()) || _titleCould !== _calTitleCardEligible(post)) {
+        // and when the title tab or its x comes or goes.
+        if (_titleStranded || (key === 'youtube' && _calIsTitleReviewOn()) || _titleTab !== _calYtTabShown(post) || _titleDefault !== _calYtTabByDefault(post)) {
             try { _calRenderBody({ preserveScroll: true }); } catch {}
         }
         if (_titleStranded) { try { showToast('Title review ended — YouTube removed from this card.'); } catch {} }

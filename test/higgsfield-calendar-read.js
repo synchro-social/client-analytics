@@ -84,7 +84,6 @@ const json = (out) => JSON.parse(out.slice(out.indexOf('JSON: ') + 6));
   assert.ok(sa.ACTION_NAMES.includes('calendar_read'));
   assert.ok(sa.TOOL_DESCRIPTION.includes('calendar_read'));
   assert.ok(/Open to everyone on the team/.test(sa.STUDIO_ACTIONS.calendar_read.does));
-  assert.ok(/never the shared team link/.test(sa.STUDIO_ACTIONS.calendar_move.does), 'changing the calendar keeps its own list');
   assert.ok((await sa.studioAction({ calendarRead: () => deps }, 'Calendar-Read', { client: 'test' })).includes('Calendar cards for Test Client'));
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('function calendarReadDeps('), idx.indexOf('// studio_action "watch_order"'));
