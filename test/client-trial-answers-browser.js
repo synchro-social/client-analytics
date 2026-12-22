@@ -265,14 +265,16 @@ parts['a change refused for a reason this page does not know'] = async (ok, go) 
   ok(await C.until(() => answers(C).length > 0 && C.page.evaluate(() => !/"rs1"/.test(localStorage.getItem('syncview_trv_pending_v1') || '')), 6000), 'it is not sent again and again');
   ok(notes(C, 'rs1', 'graphic').some(t => /Shorter, please/.test(t)), 'and the team has the words'); clean(ok, C);
 };
+// The list of trials waits for the press itself (and a moment more), so a slow computer changes nothing.
+const listAfter = pressed => async b => { while (b.action === 'list' && !pressed()) await sleep(50); return b.action === 'list' ? { wait: 700 } : null; };
 for (const kind of ['approve', 'change']) for (const k of ['video', 'graphic', 'caption']) parts['a press before the list of trials was read, ' + kind + ' ' + k] = async (ok, go) => {
   const C = await go({ view: '', trials: { rs1: { letters: 'AB' } } });
-  C.hook = b => (b.action === 'list' && C.calls.filter(x => x.action === 'list').length < 3 ? { wait: 3500 } : null);
+  let pressed = false; C.hook = listAfter(() => pressed);
   await C.page.goto(C.url('review'), { waitUntil: 'domcontentloaded' });
   await S(C).locator('[data-step="' + k + '"]').waitFor({ timeout: 20000 });
   await film(C, k);
   if (kind === 'approve') await approve(C, k); else await change(C, k, 'Warmer, please.', true);
-  const early = !C.calls.some(b => b.action === 'answer');
+  const early = !answers(C).length; pressed = true;
   if (kind === 'change') await done(C);
   const want = kind === 'approve' ? 'Approved' : 'Tweaks Needed';
   ok(early, 'pressed before the list was here');
@@ -290,8 +292,7 @@ for (const kind of ['approve', 'change']) for (const k of ['video', 'graphic', '
 // The first answer to land moves the version on; the ones pressed before it are not newer work for that.
 parts['three presses before the list of trials was read'] = async (ok, go) => {
   const C = await go({ view: '', trials: { rs1: { letters: 'AB' } } });
-  let pressed = false;
-  C.hook = b => (b.action === 'list' && !pressed ? { wait: 5000 } : null);
+  let pressed = false; C.hook = listAfter(() => pressed);
   await C.page.goto(C.url('review'), { waitUntil: 'domcontentloaded' });
   await S(C).locator('[data-step="caption"]').waitFor({ timeout: 20000 });
   await approve(C, 'caption'); await change(C, 'graphic', 'Warmer, please.'); await approve(C, 'video');
