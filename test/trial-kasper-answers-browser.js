@@ -574,6 +574,18 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(open && !await menu(), "Escape closes the menu beside the SMM's Approve");
       await done(t, 'Escape');
     }
+    /* ---- 19: the edit bot's board (/video_review): a trial card is answered by the card's own file, before the SMM, never by its versions ---- */
+    for (const rows of [[fresh('A')], [fresh('A'), waiting('B')]]) {
+      const what = 'the video board, ' + rows.length + ' version' + (rows.length > 1 ? 's' : '');
+      const t = await kasper(rows, { board: 'video', sw: {}, alone: true, card: { video_status: 'Video Review', graphic_status: 'In Progress', caption_status: 'In Progress', status: 'In Progress' } }), { page, T } = t;
+      const s = await look(page), text = await inStage(page, r => r.textContent.replace(/\s+/g, ' '));
+      ok(s.buttons.some(b => /^Approve to SMM/.test(b)) && s.buttons.some(b => /^(Ask for a|Request) change/.test(b)) && !/With the team|in another window/.test(text), what + ': the video waits for an answer (' + s.buttons.join(', ') + ')');
+      await press(page, /^Approve to SMM/);
+      const card = () => t.state.cards.find(c => c.id === 'rs1');
+      for (let i = 0; i < 60 && card().video_status !== 'For SMM Approval'; i++) await sleep(100);
+      ok(card().video_status === 'For SMM Approval' && !T.calls.length, what + ': Approve sends the card to the SMM and answers no version (' + card().video_status + ', ' + T.calls.length + ')');
+      await done(t, what);
+    }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }
   console.log('\ntrial-kasper-answers-browser: ' + passed + ' checks passed');
