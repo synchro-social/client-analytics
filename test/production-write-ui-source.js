@@ -140,7 +140,8 @@ const authorityReads = (async () => {
   ok(await read(both('syncview')) === 'syncview' && await read(failed()) === 'syncview' && await read(failed(503)) === 'syncview' && await read(failed(429)) === 'syncview',
     'no internet, a server error or too many requests: the last answer stands');
   ok(await read(both('linear')) === 'linear' && await read(failed()) === 'linear', 'also when that answer was no');
-  ok(await read(both('syncview')) === 'syncview' && await read(failed(403)) === null, 'a refused read closes');
+  ok(await read(both('syncview')) === 'syncview' && await read(failed(403)) === null
+    && await read(both('syncview')) === 'syncview' && await read(new SyntaxError('Unexpected token')) === null, 'a refused read closes, and so does an answer that is not JSON');
   ok(await read(both('syncview')) === 'syncview' && await read([]) === null && await read(both('syncview')) === 'syncview' && await read(both('other')) === null, 'and so does an answer without a usable value');
 })();
 ok(context._prodCanWrite(video, 'status') === false && context._prodCanWrite(graphics, 'status') === true,

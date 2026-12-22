@@ -704,7 +704,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Renaming:** click the title of a sub-issue to rename it. The "Video 1 — " part is fixed, and only the name after the dash changes. Enter saves the new name and Escape cancels.
 - **Description:** click the text, or press **Edit**, to write in it. Select words and a small bar appears with heading, bold, italic, list and link, the same bar as in Create Post. **Markdown** at the top switches to the plain text.
   - **It saves by itself when you leave it** (since 22 Dec 2026): a click elsewhere, Escape, the next sub-issue or the browser's Back. **Save** at the bottom and Ctrl/Cmd + Enter save too. **Cancel** throws your edit away. If a picture is still uploading, the text is saved with the picture once it is in.
-  - It is kept as a draft instead when someone else changed the description while you were writing. A line says so, with **Use theirs** to take their text.
+  - It is kept as a draft instead when someone else changed the description while you were writing. A line says so each time you open it, until you decide: **Use theirs** takes their text, **Save** replaces their text with yours. Leaving never replaces it.
   - The parent's description is the post's own text. Each sub-issue has its own brief.
   - Only admins and SMMs can edit descriptions.
 - **Images in descriptions:** paste an image, or drop it where it should go in the text. Images show as images while you write. Switch: `description_image_upload_enabled`, on for everyone.
