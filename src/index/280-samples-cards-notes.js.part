@@ -473,7 +473,7 @@ import {
                 }
                 if ('video_status' in edits && !suppressVideo) {
                     const companion = companionRepairsForWrite.find(row => row && row.operation === 'status' && row.component === 'video');
-                    const reconciled = companion && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
+                    const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                     if (!reconciled) {
                         const gatewayAttemptedBefore = gatewayAttempted;
                         gatewayAttempted = true;
@@ -501,7 +501,7 @@ import {
                 }
                 if ('graphic_status' in edits && !suppressGraphic) {
                     const companion = companionRepairsForWrite.find(row => row && row.operation === 'status' && row.component === 'graphic');
-                    const reconciled = companion && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
+                    const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                     if (!reconciled) {
                         const gatewayAttemptedBefore = gatewayAttempted;
                         gatewayAttempted = true;

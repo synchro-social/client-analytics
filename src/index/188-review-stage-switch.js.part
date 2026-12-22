@@ -198,6 +198,17 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             analytics: okObj(a) && a.hidden === false,
         };
     }
+    /* A client link whose switches cannot be read (a dropped line, a busy server) keeps the page this browser had last
+       time, at most a week old, instead of falling back to the old review page for the whole visit. With nothing
+       remembered it falls back as before, and the next read that answers decides again. */
+    const RS_LAST_ROWS_KEY = 'sv-rs-last-rows';
+    function _rsLastRowsFlags() {
+        if (!_isClientLink) return null;
+        try {
+            const last = JSON.parse(localStorage.getItem(RS_LAST_ROWS_KEY) || 'null');
+            return last && Array.isArray(last.rows) && Date.now() - last.at < 7 * 86400000 ? _rsParse(last.rows) : null;
+        } catch (e) { return null; }
+    }
     async function _rsFetch() {
         if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -217,6 +228,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             }
             if (!Array.isArray(rows)) throw new Error('shape');
             const next = _rsParse(rows);
+            if (_isClientLink) { try { localStorage.setItem(RS_LAST_ROWS_KEY, JSON.stringify({ at: Date.now(), rows })); } catch (e) {} }
             /* The open page always draws again once the switches are in (session Permafive, 2026-10-29). The five staff
                switches made permanent here were { "all": true } since 27/28 Oct, which made this redraw happen on every
                read; it stays unconditional so a page painted before the server said who is signed in still catches up. */
@@ -230,13 +242,16 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             svSheetFitSync();
             try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
         } catch (e) {
-            _rsFlags = _rsFlagsOff();
+            const last = _rsLastRowsFlags();
+            _rsFlags = last || _rsFlagsOff();
             _rsFlagFailed = true;
             _rsAnalyticsSync();
             svPhonePolishSync();
             svSheetFitSync();
             _rsFlagPromise = null;
-            console.warn('[Review page] switch unreadable; the old page stays', e && e.message);
+            console.warn('[Review page] switch unreadable; ' + (last ? 'the last answer is used' : 'the old page stays'), e && e.message);
+            // The cards can be in already, with the loader on the Review tab: the last answer draws like a live one.
+            if (last) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (err) {} }
         } finally {
             if (timer) clearTimeout(timer);
             // The Review tab showed a loader while the answer was on its way (below): draw it again now, whatever the

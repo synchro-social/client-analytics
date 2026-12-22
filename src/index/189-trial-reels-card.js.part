@@ -467,8 +467,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const e = _trlTagCards[slug] || (_trlTagCards[slug] = { at: 0, began: 0, cards: {}, promise: null, failed: 0 });
         if (!fresh && e.promise) return e.promise;
         if (!fresh && e.read && Date.now() - e.at < TRL_LIST_TTL_MS) return Promise.resolve(e);
-        const began = Date.now();
-        const read = e.promise = _trlRead({ action: 'list', client: slug, post_id: '' })
+        const body = { action: 'list', client: slug, post_id: '' }, early = _trlEarly(slug, fresh), began = early ? early.at : Date.now();
+        // One that was refused or lost is asked again as usual.
+        const read = e.promise = (early ? early.response.then(resp => _trlAnswer(resp, body)).catch(() => _trlRead(body)) : _trlRead(body))
             .then(json => {
                 if (began < e.began) return e;   // one that began later is in already
                 const cards = Object.assign({}, json && json.cards);
@@ -654,6 +655,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
     }
     const svTrialRead = body => _trlRead(body);
+    // A client link's first list: the <head> asked for it as the page opened (005 __svEarlyLinkTrials). Used once.
+    function _trlEarly(slug, fresh) {
+        const early = window.__svEarlyLinkTrials;
+        window.__svEarlyLinkTrials = null;
+        return !fresh && early && early.slug === slug && Date.now() - early.at < 15000 ? early : null;
+    }
     function _trlSignedIn() {
         /* The staff list needs a verified staff key: without one the function answers 401 and the page logs an error.
            Not read, so no versions, as with Trial reels off; the next draw after sign-in reads it (OPEN_REPAIRS 630). */

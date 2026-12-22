@@ -205,10 +205,22 @@ async function previewKeys(page, source, label) {
     await t.page.getByRole('button', { name: 'Next month', exact: true }).click();
     await t.page.getByRole('button', { name: 'Previous month', exact: true }).click();
     expect(await isOpen() === 'false,false', 'it stays folded through a change of month');
+    // Templates asks for the onboarding lists; their answer lands after the Calendar is back (OPEN_REPAIRS 872).
+    let lateLists = 0, freeLists;
+    const listsFree = new Promise(done => { freeLists = done; });
+    const lists = u => /\/(ai-|legacy-)?onboarding-list$/.test(u.pathname);
+    await t.page.route(lists, async r => {
+      await listsFree; lateLists += 1;
+      await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ submissions: [{ slug: 'fixture-late' }] }) });
+    });
     await t.page.evaluate(() => navTo('templates'));
-    await t.page.getByRole('button', { name: 'All templates' }).waitFor(); // drawn, so it cannot land on top of the Calendar
+    await t.page.getByRole('button', { name: 'All templates' }).waitFor();
     await t.page.evaluate(() => navTo('calendar'));
     await settled(t, 'month');
+    freeLists();
+    await t.page.waitForTimeout(400);
+    expect(lateLists > 0 && await t.page.locator('#calView').count() === 1 && await t.page.locator('.tpl-view').count() === 0, 'a list Templates asked for never draws Templates over the Calendar');
+    await t.page.unroute(lists);
     expect(await isOpen() === 'false,false' && await t.page.evaluate(() => localStorage.getItem('syncview_cal_tray')) === 'closed', 'and after leaving the Calendar, and this browser remembers it');
     await fold.click();
     expect(await isOpen() === 'true,true', 'a click opens it again');

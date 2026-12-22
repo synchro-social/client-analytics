@@ -316,8 +316,9 @@ parts['three presses while the line is down from the start'] = async (ok, go) =>
   let down = true; C.state.writeOffline = true;
   C.hook = () => (down ? { drop: true } : null);
   await C.go('review');
-  // A save that fails says so in a box, as on any other card.
-  for (const k of ['caption', 'graphic', 'video']) { await approve(C, k); await sleep(700); if (await C.box()) await C.page.locator('#confirmYes').click(); }
+  // A save that fails says so in a box, as on any other card. (The page moves on 0.45 s after a press, and takes no press on
+  // a part that came up less than 0.35 s ago: nobody has seen it yet.)
+  for (const k of ['caption', 'graphic', 'video']) { await approve(C, k); await sleep(1000); if (await C.box()) await C.page.locator('#confirmYes').click(); }
   await sleep(800);
   ok(await steps(C) === 'video:ok graphic:ok caption:ok' && place(C, 'rs1') === 'Client Approval / Client Approval / Client Approval', 'all three read approved, and nothing has left yet');
   down = false; C.state.writeOffline = false;
