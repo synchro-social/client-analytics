@@ -5867,6 +5867,381 @@ export const CATALOG: CatalogModel[] = [
   }
  },
  {
+  "id": "meta/muse-image-2.0/edit",
+  "name": "Muse Image 2.0 — Edit image",
+  "category": "text-to-image",
+  "notes": [
+   "Provide 1–10 images in `image_urls`. Describe what to change and what to preserve."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "image_urls"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 600000,
+     "minLength": 1
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 10,
+     "minItems": 1
+    },
+    "resolution": {
+     "enum": [
+      "1k",
+      "2k"
+     ],
+     "type": "string",
+     "default": "2k"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "1:1",
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "3:2",
+      "2:3",
+      "4:5",
+      "5:4",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "9:16"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "meta/muse-image-2.0/text-to-image",
+  "name": "Muse Image 2.0 — Text to image",
+  "category": "text-to-image",
+  "notes": [
+   "Describe the subject, lighting and composition. For a landscape image, set `aspect_ratio` to `16:9`."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 600000,
+     "minLength": 1
+    },
+    "resolution": {
+     "enum": [
+      "1k",
+      "2k"
+     ],
+     "type": "string",
+     "default": "2k"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "1:1",
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "3:2",
+      "2:3",
+      "4:5",
+      "5:4",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "9:16"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "meta/muse-video-2.0/edit",
+  "name": "Muse Video 2.0 — Edit video",
+  "category": "text-to-image",
+  "notes": [
+   "Supply the source clip in `video_url`. You can also provide up to 20 reference images.",
+   "Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 32000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 20
+    },
+    "resolution": {
+     "enum": [
+      "720p"
+     ],
+     "type": "string",
+     "default": "720p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "1:1",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "16:9"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "meta/muse-video-2.0/extend",
+  "name": "Muse Video 2.0 — Extend video",
+  "category": "text-to-image",
+  "notes": [
+   "Supply the clip to continue in `video_url`. The result contains only the new footage. The source clip determines the output aspect ratio.",
+   "Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_url"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 32000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "video_url": {
+     "type": "string",
+     "format": "uri"
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 5
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 20
+    },
+    "resolution": {
+     "enum": [
+      "720p"
+     ],
+     "type": "string",
+     "default": "720p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 5
+    },
+    "aspect_ratio": {
+     "enum": [
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "1:1",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "16:9"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "meta/muse-video-2.0/reference-to-video",
+  "name": "Muse Video 2.0 — Reference to video",
+  "category": "reference-to-video",
+  "notes": [
+   "Include at least one image, video or audio file. You can mix up to 20 images, 5 videos and 5 audio files. Use `@Image1`, `@Video1` or `@Audio1` to refer to the first file of each type.",
+   "Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds."
+  ],
+  "schema": {
+   "not": {
+    "properties": {
+     "audio_urls": {
+      "maxItems": 0
+     },
+     "image_urls": {
+      "maxItems": 0
+     },
+     "video_urls": {
+      "maxItems": 0
+     }
+    }
+   },
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 32000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 5
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "maxItems": 20
+    },
+    "resolution": {
+     "enum": [
+      "720p"
+     ],
+     "type": "string",
+     "default": "720p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri"
+     },
+     "default": [],
+     "maxItems": 5
+    },
+    "aspect_ratio": {
+     "enum": [
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "1:1",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "16:9"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "meta/muse-video-2.0/text-to-video",
+  "name": "Muse Video 2.0 — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Describe the scene, motion and camera movement. To guide the result with media, use Reference to video."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 32000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 10,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "resolution": {
+     "enum": [
+      "720p"
+     ],
+     "type": "string",
+     "default": "720p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "1:1",
+      "21:9"
+     ],
+     "type": "string",
+     "default": "16:9"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
   "id": "minimax/h3/image-to-video",
   "name": "MiniMax H3 — Image to video",
   "category": "image-to-video",

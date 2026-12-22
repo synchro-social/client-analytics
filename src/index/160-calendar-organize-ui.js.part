@@ -40,7 +40,7 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
@@ -3392,6 +3392,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
             const tools = button.closest('.cal-toolbar');
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
+        if (_isClientLink && v !== calState.view) window.svRsTabHistory?.(v);   // browser Back goes back a tab (195)
         calState.view = v;
         if (!calState.embedded) svUsageOpen('calendar', v);
         // The review→Sheet focus override only applies while you're on the
@@ -5491,7 +5492,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 titleSq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
             }
         }
-        return `${titleSq}<div class="cal-title-name-wrap"><input class="cal-fld-name" type="text" data-pid="${pid}" data-fld="name" value="${_calEsc(p.name)}" placeholder="Untitled post" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${nameRo ? ' readonly' : ''}><span class="cal-title-fade" aria-hidden="true"></span></div>${_isClientLink ? svTrialClientTagHtml(p, false) : _calNameSyncSlotHtml(pid)}${_svSaveIndHtml(pid, null, p && p._saveError && !p._writeUiRetrySourceAt ? (typeof p._saveError === 'string' ? p._saveError : 'Save failed') : '')}`;
+        return `${titleSq}<div class="cal-title-name-wrap"><input class="cal-fld-name" type="text" data-pid="${pid}" data-fld="name" value="${_calEsc(p.name)}" placeholder="Untitled post" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${nameRo ? ' readonly' : ''}><span class="cal-title-fade" aria-hidden="true"></span></div>${_isClientLink ? svTrialClientTagHtml(p, false) : _calNameSyncSlotHtml(pid)}${_svSaveIndHtml(pid, null, p && p._saveError && !p._writeUiRetrySourceAt && !_calClientUnsent(p.id)?.network ? (typeof p._saveError === 'string' ? p._saveError : 'Save failed') : '')}`;
     }
     function _calLinearEdit(pid, comp) {
         if (_isClientLink) return;   // Linear linking is internal/SMM-only (never shown to clients)

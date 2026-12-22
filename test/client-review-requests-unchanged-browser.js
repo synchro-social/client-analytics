@@ -77,6 +77,12 @@
  * OPEN_REPAIRS 843 (2026-12-21): only the _calReviewRequestTweak hash was re-pinned. It gained one call to the staff
  * usage log, which returns at once on a client link; the recorded client requests above are unchanged.
  *
+ * OPEN_REPAIRS 862 (2026-12-22): the _calReviewRequestTweak and _writeUiGatewayPost hashes were re-pinned. A change
+ * request takes its round and time from the send queue's entry, so one that is sent again keeps its own, asks
+ * _calSaveFailure whether its save failed, and puts its words on the row that is on the page when it saves. On a client link the gateway request goes out with keepalive (it survives a
+ * closed tab) and uses an authority read of the last minutes. The requests above were compared with main's recording
+ * before the pins moved: unchanged.
+ *
  * No request leaves the machine; every backend answer is local.
  *
  * OPEN_REPAIRS 863 (2026-12-22): _calReviewRequestTweak, _sxrReviewRequestTweak and _writeUiGatewayPost were re-pinned.

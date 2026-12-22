@@ -66,6 +66,23 @@ const saved = (t, id) => t.state.cards.find(c => c.id === id);
 // value: the word a status must be, or what the notes must contain (they are saved a moment after the status).
 async function savedAs(t, id, key, value) { for (let i = 0; i < 60; i++) { const v = saved(t, id)[key]; if (value instanceof RegExp ? value.test(v) : v === value) return true; await sleep(100); } return false; }
 
+// An answer given in the window while its message is still on its way: closing the window or the page must not lose it.
+async function kept(browser, origin, how) {
+  const t = await visit(browser, origin, 'month'), at = 'kept, ' + how + ': ', words = 'Not before Friday, please.';
+  await press(t, 'w_all');
+  t.state.writeDelay = 2000;
+  await t.page.locator(RS + '#ta').fill(words);
+  await F.openCmt(t.page); await t.page.locator(RS + '#cmtBtn').click(); await sleep(100);
+  await t.page.locator(RS + '[data-ok="video"]').first().click(); await sleep(120);
+  if (how === 'closed') await t.page.keyboard.press('Escape');
+  else if (how === 'other tab') await t.page.evaluate(() => { closeCalPreview(); onCalViewChange('sheet'); });
+  else await t.page.reload({ waitUntil: 'domcontentloaded' });
+  const both = await savedAs(t, 'w_all', 'video_status', 'Approved') && await savedAs(t, 'w_all', 'video_tweaks', /Not before Friday/);
+  expect(both, at + 'the message and the approve both arrive (' + saved(t, 'w_all').video_status + ')');
+  expect(!t.errors.length, at + 'no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
 async function review(browser, origin, view) {
   const t = await visit(browser, origin, view), at = view + ': ';
   let s = await press(t, 'w_half');
@@ -240,6 +257,7 @@ async function onPhone(browser, origin) {
     await Promise.all([review(browser, origin, 'month'), review(browser, origin, 'week')]);
     await Promise.all([notTheirs(browser, origin), finishedOnly(browser, origin), onPhone(browser, origin)]);
     await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
+    await Promise.all(['closed', 'other tab', 'refreshed'].map(how => kept(browser, origin, how)));
   } finally {
     await browser.close();
     server.close();

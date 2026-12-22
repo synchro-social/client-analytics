@@ -12,8 +12,10 @@
  *   2. next load: the change is either on the server, or the part still says it was not sent, with the words and Try
  *      again, and Try again lands it exactly once;
  *   3. a team member's internal change request kept in the same browser's delivery record is never offered to the
- *      client (only the client link's own requests are put back).
- * On main, both fail in both engines.
+ *      client (only the client link's own requests are put back);
+ *   4. a server that is only down for a while (503) is not a refusal: the page keeps the change, says nothing was lost,
+ *      and lands it by itself, once, when the server answers again.
+ * On main, 1 and 2 failed in both engines.
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -51,12 +53,12 @@ async function changeReloadRefused(t, origin) {
   await inS(t.page, '[data-pc="video"]').click();
   await inS(t.page, '#sendBtn').click();
   await sleep(700);
-  Object.assign(t.state, { writeFail: 50 });
+  Object.assign(t.state, { writeRefuse: 50 });
   await t.page.goto(url(origin), { waitUntil: 'domcontentloaded' });
   await waitNew(t);
   return until(async () => { const s = await pageState(t); return s.err && !s.saving && !s.inflight; }, 40000);
 }
-const lineBack = t => Object.assign(t.state, { writeFail: 0, writeDelay: 0, gatewayDelay: 0 });
+const lineBack = t => Object.assign(t.state, { writeRefuse: 0, writeFail: 0, writeDelay: 0, gatewayDelay: 0 });
 async function pressRetry(t) {
   const b = inS(t.page, '[data-retry="video"]').first();
   if (!(await b.count())) return false;
@@ -128,6 +130,30 @@ async function runEngine(browserType, origin) {
     const shown3 = await t.page.evaluate(words => { const r = document.getElementById('svReviewStage').shadowRoot; const html = (r.getElementById('rsApp') || r).textContent || ''; const ta = r.getElementById('ta');
       return { teamWords: html.includes(words) || !!(ta && ta.value.includes(words)), err: !!r.querySelector('[data-err="video"]'), retry: !!r.querySelector('[data-retry="video"]') }; }, TEAM);
     expect(!shown3.teamWords && !shown3.retry, '3: the team\'s internal words are not offered to the client, and no Try again for them (' + JSON.stringify(shown3) + ')');
+    await t.ctx.close();
+
+    // 4. The server is down for a while: held and sent again by itself, on the next load too.
+    console.log('--- 4. a server that is down for a while ---');
+    t = await openClientReview(browser, origin);
+    t.state.writeFail = 50;
+    await inS(t.page, '#ta').fill(WORDS);
+    await inS(t.page, '[data-pc="video"]').click();
+    await inS(t.page, '#sendBtn').click();
+    await sleep(1500);
+    await t.page.goto(url(origin), { waitUntil: 'domcontentloaded' });
+    await waitNew(t);
+    const kept = () => t.page.evaluate(words => { const r = document.getElementById('svReviewStage').shadowRoot, text = r.getElementById('rsApp').textContent;
+      return { shown: text.includes(words), lost: /not saved|not sent|did not save/i.test(text), slow: /Nothing is lost/.test(text) }; }, WORDS);
+    let held = null;
+    await until(async () => { held = await kept(); return held.shown && held.slow; }, 10000);
+    expect(held.shown && held.slow && !held.lost, '4: the change stays in the conversation and the page says nothing is lost (' + JSON.stringify(held) + ')');
+    expect(copies(t) === 0, '4: (control) nothing of it is on the server yet');
+    lineBack(t);
+    const alone = await until(async () => copies(t) >= 1 && card(t).video_status === 'Tweaks Needed', 30000);
+    await sleep(3000);
+    expect(alone >= 0 && copies(t) === 1, '4: once the server answers it lands by itself, once (' + alone + ' ms, ' + copies(t) + ')');
+    held = await kept();
+    expect(held.shown && !held.slow && !held.lost, '4: and the page is calm again (' + JSON.stringify(held) + ')');
     await t.ctx.close();
   } finally {
     await browser.close();

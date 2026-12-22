@@ -27,14 +27,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
        EVERY storage access sits in try/catch: storage can be blocked, full or
        throwing, and the page must work exactly as before when it is. A client
-       link stores nothing here (its own existing note draft is separate).
+       link keeps one field here, the caption of a card, which is the one field
+       a client edits on it (its unsent notes have their own store, in 195).
        Nothing is ever sent from a draft by this helper: a restore only puts the
-       text back in front of the person. */
+       text back in front of the person (on a client link 170's
+       _calClientResumeCaptions sends it, when nobody changed it since). */
     const SV_DRAFT_PREFIX = 'sv_draft_v1:';
     const SV_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
     const SV_DRAFT_MAX_CHARS = 100000;
     const SV_DRAFT_MAX_ENTRIES = 60;
-    function _svDraftActive() { return !_isClientLink; }
+    function _svDraftActive(surface, field) { return !_isClientLink || (surface === 'cal' && field === 'caption'); }
     function _svDraftKey(surface, client, card, field) {
         return SV_DRAFT_PREFIX + [surface, client, card, field].map(x => encodeURIComponent(String(x == null ? '' : x))).join('|');
     }
@@ -60,7 +62,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Returns true when the text is held (or there is nothing to hold). Empty
        text clears the draft: a person who deleted everything has nothing unsaved. */
     function _svDraftSave(surface, client, card, field, text, meta) {
-        if (!_svDraftActive()) return false;
+        if (!_svDraftActive(surface, field)) return false;
         const st = _svDraftStore();
         if (!st) return false;
         text = String(text == null ? '' : text);
@@ -75,7 +77,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) { return false; }
     }
     function _svDraftRead(surface, client, card, field) {
-        if (!_svDraftActive()) return null;
+        if (!_svDraftActive(surface, field)) return null;
         const st = _svDraftStore();
         if (!st) return null;
         try {
@@ -104,7 +106,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // Separate requests from two tabs can survive for the same card. Look
     // only at keys for this field family. _svDraftRead still checks expiry.
     function _svDraftFields(surface, client, card, prefix) {
-        if (!_svDraftActive()) return [];
+        if (!_svDraftActive(surface, prefix)) return [];
         const match = _svDraftKey(surface, client, card, prefix);
         try {
             return Object.keys(_svDraftStore()).filter(k => k.startsWith(match))

@@ -116,6 +116,7 @@ const REAL = [
   grabFunc('_calReviewComment'),
   grabFunc('_calReviewAddOutboxComment'),
   grabFunc('_calReviewRequestTweak'),
+  grabFunc('_calSaveFailure'),
 ].join('\n\n');
 
 const mod = new Function(HARNESS + '\n' + REAL +

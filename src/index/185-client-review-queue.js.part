@@ -1,12 +1,24 @@
 import { hideToast, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { _writeRefusalNewId, _writeRefusalStageAttempt, _writeUiFailureSentence } from './120-calendar-flags-write-repair.js';
-import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
+import {
+  _calClearStaleApprovals, _calUpsertFetch, _prodResolveCardCrosswalk, _writeRefusalNewId, _writeRefusalStageAttempt,
+  _writeUiFailureSentence, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiNativeStatus,
+  _writeUiRecentAuthority, _writeUiRefreshAuthority, _writeUiTeam, computeOverallStatus
+} from './120-calendar-flags-write-repair.js';
+import {
+  _calCommentsFor, _calLinearUrlFor, _calMsgAudience, _calNextTweakRound, _calPendingEdits, _calSaveInFlight,
+  _calSetCommentsFor, calClientSlug, calState
+} from './130-calendar-model-cache.js';
+import { _svDraftRead } from './131-core-html.js';
+import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave } from './170-calendar-links-status.js';
+import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
-import { _calMintCommentId, _calReviewRequestTweak } from './190-calendar-approval-comments.js';
+import {
+  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
+  _noteOutboxGet, _noteOutboxSend
+} from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* Client review send queue: a client's Approve or Request changes is
        never lost.
@@ -18,20 +30,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
        Every client-link Approve / Request changes is now written to this
        browser's storage BEFORE it is sent, and removed only when the server
-       confirms it. While it waits the person sees "Sending...", then
-       "Approved" / "Changes sent". A failure caused by the connection is held
-       and re-sent (when the browser comes back online, when the tab is shown
-       again, on a backoff timer, and after a reload). A failure the server
-       itself refused is not retried: the change is put back and a clear
-       message says what was saved. An entry older than
-       CLIENT_REVIEW_QUEUE_MAX_AGE_MS (counted from the click, across reloads)
-       is dropped and the client is told whether an exact approval was saved.
+       confirms it. A failure caused by the connection is held and re-sent
+       (when the browser comes back online, when the tab is shown again, on a
+       backoff timer, and as soon as the posts load on the next visit, where
+       the part already shows the answer). A failure the server itself refused
+       is not retried: the change is put back and a clear message says what was
+       saved. An entry older than CLIENT_REVIEW_QUEUE_MAX_AGE_MS (counted from
+       the click, across reloads) is dropped and the client is told whether an
+       exact approval was saved.
 
-       A held Approve never lands on a newer state: the entry records the
-       server status at click time, and before any re-send the row is read
-       back from the SERVER (not the local copy); the approve is re-sent only
-       if that status is unchanged. So a change request made meanwhile, on
-       this device or another one, always wins over the held approve.
+       A held answer never lands on a newer state. The entry records the part
+       as the person saw it (its status, since when, and for an approval what
+       it shows), and before any re-send the row is read back from the SERVER
+       (not the local copy). An approve is re-sent only if all of that is
+       unchanged, so a change request made meanwhile, on this device or another
+       one, always wins over it. A change request whose part has moved on still
+       reaches the team: its words go on the part as a note, and the status
+       stays as the team left it.
+
+       The page can also go away with an answer half sent (it is two to four
+       requests in a row). What is left then goes out at once, each request
+       allowed to finish without the page (_crqLeave).
 
        Re-sends go through the same save funnel as the click, so they are as
        safe to repeat as the click is: an approve re-sends the same field
@@ -42,9 +61,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        are guarded by _isClientLink). Staff saves are unchanged. */
     const CLIENT_REVIEW_QUEUE_KEY = 'sv-client-review-queue-v1';
     const CLIENT_REVIEW_QUEUE_RETRY_MS = [3000, 6000, 12000, 24000, 45000, 60000];
-    const CLIENT_REVIEW_QUEUE_MAX_AGE_MS = 30 * 60 * 1000;
-    const _crqRun = { timer: null, attempt: 0, busy: false, toast: false,
-        inflight: new Set(), replaying: new Set() };
+    const CLIENT_REVIEW_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    // An answer kept before 22 Dec 2026 does not say what the person saw, so it is held as long as it was then.
+    const CLIENT_REVIEW_QUEUE_UNSEEN_AGE_MS = 30 * 60 * 1000;
+    // What each part shows besides its status: an approval is for this and for nothing newer.
+    const CLIENT_REVIEW_QUEUE_SHOWS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption'], title: ['youtube_title'] };
+    // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
+    // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
+    // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
+    const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map() };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -53,13 +79,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { return calClientSlug(calState.client); } catch (e) { return ''; }
     }
     function _crqRead() {
+        if (_crqRun.memory) return _crqRun.memory;
         try {
             const all = JSON.parse(localStorage.getItem(CLIENT_REVIEW_QUEUE_KEY) || '{}');
             return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
         } catch (e) { return {}; }
     }
     function _crqWrite(all) {
-        try { localStorage.setItem(CLIENT_REVIEW_QUEUE_KEY, JSON.stringify(all)); } catch (e) {}
+        try { localStorage.setItem(CLIENT_REVIEW_QUEUE_KEY, JSON.stringify(all)); _crqRun.memory = null; } catch (e) { _crqRun.memory = all; }
     }
     function _crqKey(pid, comp) { return _crqSlug() + '|' + pid + '|' + comp; }
     function _crqGet(pid, comp) { return _crqRead()[_crqKey(pid, comp)] || null; }
@@ -74,19 +101,36 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _crqWrite(all);
         _crqRun.inflight.delete(pid + '|' + comp);
     }
+    // Another answer replaced this one before it went out (two tabs). What the client wrote is kept beside it: the words of
+    // a change request go as a note, and a rewritten caption goes without its approval.
+    function _crqKeepWords(entry) {
+        if (entry.kind === 'request') _crqPut(Object.assign({}, entry, { kind: 'words', comp: entry.comp + '|' + entry.actionId, on: entry.comp }));
+        else if (entry.note) _crqPut(Object.assign({}, entry, { keepStatus: true, edits: { caption: entry.edits.caption }, comp: 'caption|' + entry.note.id, on: 'caption' }));
+    }
     function _crqMine() {
         const slug = _crqSlug();
         const all = _crqRead();
         return Object.keys(all).filter(k => k.indexOf(slug + '|') === 0).map(k => all[k]);
     }
-    function _crqCompsOf(comp) { return comp === 'all' ? ['video', 'graphic', 'caption'] : [comp]; }
-    function _crqExpired(entry) { return !entry || !(Date.now() - Number(entry.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS); }
+    function _crqComps(entry) {
+        const on = entry.on || entry.comp;
+        return on === 'all' ? ['video', 'graphic', 'caption'] : [on];
+    }
+    function _crqExpired(entry) {
+        return !entry || !(Date.now() - Number(entry.at || 0)
+            < (entry.seen || entry.kind === 'words' ? CLIENT_REVIEW_QUEUE_MAX_AGE_MS : CLIENT_REVIEW_QUEUE_UNSEEN_AGE_MS));
+    }
+    function _crqPost(entry) { return (calState.posts || []).find(p => p.id === entry.pid); }
+    function _crqSaving(entry, on) {
+        _crqComps(entry).concat(entry.comp).forEach(c => { _calReviewState.saving[entry.pid + '|' + c] = on; });
+    }
 
-    /* A failure the connection caused (worth re-sending), as opposed to one
-       the server refused (not worth re-sending). */
+    /* A failure the connection caused, or a server that is down for the moment
+       (worth re-sending), as opposed to one the server refused (not worth
+       re-sending). */
     function _crqIsConnectionFailure(text) {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
-        return /failed to fetch|networkerror|network error|load failed|internet|err_|timed? ?out|aborted|offline|server has not answered|\b50[234]\b/i
+        return /failed to fetch|networkerror|network error|load failed|internet|err_|timed? ?out|aborted|offline|server has not answered|\b(?:408|429|50[234]|546)\b|\(code: (?!repair_)\w+_unavailable\)/i
             .test(String(text || ''));
     }
 
@@ -95,8 +139,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { showToast(text, { duration: done ? 3200 : 600000 }); } catch (e) {}
     }
     function _crqSending() {
-        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-        _crqSay(offline ? 'Sending... waiting for your connection to come back' : 'Sending...', false);
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            _crqSay('Waiting for your connection to come back. Nothing is lost: it sends on its own.', false);
+        } else if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSay('Sending...', false);
+        // The review page shows a send on the part itself: only our own offline line comes down.
+        else if (_crqRun.toast) { _crqRun.toast = false; try { hideToast(); } catch (e) {} }
     }
     /* Take our own "Sending..." down once nothing is left to send. Works even
        when browser storage is unavailable and no entry was ever written. */
@@ -110,16 +157,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _crqRun.toast = false;
         try { hideToast(); showNotify(title, msg); } catch (e) {}
     }
-    function _crqWhat(entry) { return entry && entry.kind === 'request' ? 'change request' : 'approval'; }
+    function _crqWhat(entry) { return entry && entry.kind !== 'approve' ? 'change request' : entry && entry.note ? 'caption' : 'approval'; }
+    function _crqWords(entry) {
+        const words = String(entry.body || (entry.note && entry.edits.caption) || '').trim();
+        return words && ' You wrote: "' + words + '"';
+    }
     function _crqApprovalSourcePending(entry) {
         if (!entry || entry.kind !== 'approve' || !entry.edits) return false;
-        const post = (calState.posts || []).find(p => p.id === entry.pid);
+        const post = _crqPost(entry);
         const pending = post && post._writeUiRetryEdits;
         if (!post || !post._writeUiRetrySourceAt || !pending) return false;
         // A whole-post approve counts only if every component, including its
         // sign-off stamp, is in this exact source repair. A committed sibling
         // cannot certify a component whose native write was refused.
-        const comps = _crqCompsOf(entry.comp);
+        const comps = _crqComps(entry);
         if (!comps.length || !comps.every(c => ['video', 'graphic', 'caption'].includes(c)
             && entry.edits[c + '_status'] === 'Approved'
             && !!entry.edits['client_' + c + '_approved_at'])) return false;
@@ -135,12 +186,63 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _crqTellExpired(entry) {
         if (_crqApprovalSourcePending(entry)) { _crqTellSavedSyncing(); return; }
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
-            'We could not reach SyncView for 30 minutes after you sent it, so nothing was saved. Please check your internet connection and do it again.');
+            'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
     function _crqTellChanged(entry) {
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
+    function _crqTellGone(entry) {
+        _crqTell('This post is no longer on your calendar',
+            'Your team took it off while your ' + _crqWhat(entry) + ' was waiting, so it was not sent.' + _crqWords(entry));
+    }
+    function _crqTellNoted() {
+        _crqTell('Your change request reached your team as a note',
+            'The post had already moved on when it arrived, so only your words were added to it. Your team can see them.');
+    }
+
+    /* The part as the person saw it when they pressed. The time of its status is left out for a part this page has moved
+       itself: its copy still holds the time from before that. */
+    function _crqSeen(pid, comp, was, prev) {
+        const seen = {}, post = Object.assign({}, (calState.posts || []).find(p => p.id === pid), prev);
+        _crqComps({ comp }).forEach(c => {
+            seen[c + '_status'] = c in was ? was[c] : post[c + '_status'];
+            if (!_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
+            CLIENT_REVIEW_QUEUE_SHOWS[c].forEach(k => { seen[k] = post[k]; });
+        });
+        return seen;
+    }
+    // True while the part still shows what the person answered, whatever its status is by now.
+    const _crqShowsSame = (entry, row) => Object.keys(entry.seen || {}).every(k => /_status(_at)?$/.test(k)
+        || _crqText(entry.seen[k]) === _crqText(row[k]) || (k === 'caption' && _crqHasEdit(entry, row)));
+    const _crqText = v => String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim();
+    // True while `row` still is what the person saw, or already holds the caption they wrote.
+    function _crqUnmoved(entry, row) {
+        const seen = entry.seen || {}, was = entry.serverStatus || {};
+        return Object.keys(was).every(c => _crqNorm(was[c]) === _crqNorm(row[c + '_status']))
+            && Object.keys(seen).every(k => /_status_at$/.test(k) ? (Date.parse(seen[k]) || 0) === (Date.parse(row[k]) || 0)
+                : /_status$/.test(k) ? _crqNorm(seen[k]) === _crqNorm(row[k])
+                    : _crqText(seen[k]) === _crqText(row[k]) || (k === 'caption' && _crqHasEdit(entry, row)));
+    }
+    /* A CAPTION THE CLIENT REWROTE ON THE REVIEW PAGE (170, _calClientReviewCaptionEdit) travels with its approval as one
+       answer: `edits.caption` is the new wording and `note` the plain note that tells the team. All of it is stored, or
+       none of it is, and the review page gives the words back. */
+    function _crqHasEdit(entry, row) { return !!entry.note && _crqText(entry.edits.caption) === _crqText(row.caption); }
+    function _crqShowNote(entry, post) {
+        if (entry.note) _calSetCommentsFor(post, 'caption', _calMergeCommentLists(_calCommentsFor(post, 'caption'), [entry.note]));
+    }
+    function _crqEditFields(entry) {
+        return entry.note ? { caption: entry.edits.caption, caption_tweaks: _calStringifyComments([entry.note]) } : {};
+    }
+    function _crqTakeBackEdit(entry) {
+        const post = entry.note && _crqPost(entry);
+        if (!post) return;
+        if (_crqHasEdit(entry, post)) post.caption = entry.prev.caption;
+        _calSetCommentsFor(post, 'caption', _calCommentsFor(post, 'caption').filter(c => c.id !== entry.note.id));
+        ['_saveError', '_calFailedIntent', '_calFailedIntentLabel'].forEach(k => { delete post[k]; });
+    }
+    // Staged by 170, picked up by the approval that follows at once.
+    function _calCrqEdit(pid, edit) { if (_crqActive()) _crqRun.edits.set(pid, edit); }
 
     /* Hand-off 1: the click. Records the action before anything is sent.
        A newer action on the same part replaces a held approve for it. */
@@ -149,29 +251,41 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const key = pid + '|' + comp;
         const prior = _crqGet(pid, comp);
         const replay = _crqRun.replaying.has(key);
+        data = Object.assign({}, data || {});
         if (kind === 'request') {
             _crqMine().filter(e => e.pid === pid && e.kind === 'approve'
-                && (e.comp === 'all' || e.comp === comp)).forEach(e => _crqDrop(e.pid, e.comp));
-        }
-        if (kind === 'request') {
+                && (e.comp === 'all' || e.comp === comp)).forEach(e => { _crqKeepWords(e); _crqDrop(e.pid, e.comp); });
             // The request's action id exists BEFORE the first send and is kept
             // with the entry, exactly as a retry of a failed request already
             // carries one into the handler: the handler adopts it under its
             // target lock, and a replay after a crash reuses it.
-            data = Object.assign({}, data || {});
             data.actionId = String(data.actionId || _calReviewState.draftActionIds[key] || _calMintCommentId());
             _calReviewState.draftActionIds[key] = data.actionId;
+            data.round = replay && prior ? prior.round : _calNextTweakRound((calState.posts || []).find(p => p.id === pid), comp);
+        } else if (prior) _crqKeepWords(prior);
+        const edit = kind === 'approve' && comp === 'caption' && _crqRun.edits.get(pid);
+        if (edit) {
+            _crqRun.edits.delete(pid);
+            const post = (calState.posts || []).find(p => p.id === pid) || {};
+            Object.assign(data, { note: edit.note, edits: Object.assign({ caption: post.caption }, data.edits),
+                prev: Object.assign({ caption: edit.was }, data.prev) });
         }
         // The click's diagnostic attempt id (OPEN_REPAIRS 278): a replay keeps
         // it, a new click mints one. Staged for the card so a failure of this
         // send, or of a later automatic re-send, lands on ONE record.
         const diag = String(replay && prior && prior.diag || _writeRefusalNewId());
         _writeRefusalStageAttempt(pid, diag);
-        _crqPut(Object.assign({ kind, pid, comp,
-            at: replay && prior && prior.at || Date.now(), diag }, data || {}));
+        const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
+            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
+        _crqPut(entry);
         _crqRun.inflight.add(key);
+        _crqRun.left.delete(diag);
+        // An approval with the caption in it is read against the team's caption first (170 _calClientCaptionRead).
+        if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
+        _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
         if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
+        return entry;
     }
 
     /* True while this part's action waits in the queue for a re-send (the
@@ -179,6 +293,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _calCrqHeld(pid, comp) {
         if (!_crqActive()) return false;
         return !!_crqGet(pid, comp) && !_crqRun.inflight.has(pid + '|' + comp);
+    }
+    // 170 has read the card's caption as the server holds it: what the client answered may go now, also from a closing page.
+    function _calCrqChecked(pid, checked) { _crqRun.checking[checked ? 'delete' : 'add'](pid); }
+    // True for a part answered from this browser: its save landing is not news from another window or the team.
+    function _calCrqOwn(pid, comp) { return _crqRun.own.has(pid + '|' + comp); }
+    // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
+    function _calCrqKeeps(error) {
+        return _crqActive() && _crqIsConnectionFailure(_writeUiFailureSentence(error)) && _crqMine().some(e => !_crqExpired(e));
     }
 
     // This part's own action while it is on its way or held for a re-send; null when there is none (or it is too old).
@@ -204,6 +326,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Hand-off 2b: the server already holds the outcome (a "superseded" or
        "already saved" branch that explains itself inline). Nothing to re-send
        and nothing more to announce. */
+    /* Before a change that was already on its way is called done: its words have to be on the card, not only its status.
+       A dropped line throws, so the entry is held and tried again. */
+    async function _calCrqWordsLanded(pid, comp) {
+        const entry = _crqActive() ? _crqGet(pid, comp) : null, post = entry && _crqPost(entry);
+        if (!post || entry.kind !== 'request') return;
+        const row = await _crqReadServerRow(entry), on = entry.on || comp;
+        if (!row || _crqRowNotes(row, on).some(c => c && c.id === entry.actionId)) return;
+        if (!await _crqPostWords(entry, post)) throw new Error('Your change was not saved');
+    }
     function _calCrqResolve(pid, comp) {
         if (!_crqActive()) return;
         _crqDrop(pid, comp);
@@ -221,23 +352,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _crqRun.inflight.delete(pid + '|' + comp);
         if (!entry) { _crqQuiet(); return false; }
         const key = pid + '|' + comp;
+        // The queue holds this caption or gives it back: the card's own resend (170) leaves it alone.
+        if (entry.note) ['caption', 'caption_tweaks'].forEach(k => _calDropUnsent(pid, k));
         if (_crqIsConnectionFailure(errorText) && !_crqExpired(entry)) {
             if (entry.kind === 'request') {
                 entry.actionId = String(_calReviewState.draftActionIds[key] || entry.actionId || '');
                 _crqPut(entry);
             }
             _calReviewState.errors[key] = '';
-            _calReviewState.saving[key] = true;
+            _crqSaving(entry, true);
             if (entry.kind === 'approve') _crqApplyApproved(entry);
             _crqSending();
             _crqSchedule();
             return true;
         }
         _crqDrop(pid, comp);
+        if (entry.kind === 'request') _crqRefusedRequest(entry);
+        _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
-        // The review page's polish says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && svRsClientPolishOn(calState.client)) _crqQuiet();
+        // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
+        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
             // The window from Month shows another post by now: the message says which one it is about.
@@ -266,17 +401,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Keep a held approve on screen as approved (the save funnel rolled the
        fields back when the send failed). */
     function _crqApplyApproved(entry) {
-        const post = (calState.posts || []).find(p => p.id === entry.pid);
+        const post = _crqPost(entry);
         if (!post || !entry.edits) return;
         Object.assign(post, entry.edits);
+        _crqShowNote(entry, post);
         delete post._saveError;
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
     }
     /* Put a dropped approve back to what the server holds, on screen. */
     function _crqUnapply(entry, serverRow) {
-        const post = (calState.posts || []).find(p => p.id === entry.pid);
+        const post = _crqPost(entry);
+        _crqTakeBackEdit(entry);
         if (post) Object.assign(post, entry.prev || {}, serverRow || {});
-        _calReviewState.saving[entry.pid + '|' + entry.comp] = false;
+        _crqSaving(entry, false);
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
     }
 
@@ -290,7 +427,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* The row as the SERVER holds it now (never the local copy). Throws on a
        network failure; resolves null when the row is gone. */
     async function _crqReadServerRow(entry) {
-        const cols = _crqCompsOf(entry.comp).map(c => c + '_status').join(',');
+        const cols = ['status'].concat(..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
+            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c]].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))).join(',');
         const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + cols
             + '&client=eq.' + encodeURIComponent(_crqSlug()) + '&id=eq.' + encodeURIComponent(entry.pid) + '&limit=2';
         const response = await fetch(url, { cache: 'no-store', headers: {
@@ -301,10 +439,80 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     const _crqNorm = v => String(v == null ? '' : v).trim().toLowerCase();
 
+    /* One small card save: only these fields, and nothing else of this page's copy of the card. */
+    async function _crqPatch(pid, fields) {
+        const slug = _crqSlug();
+        const resp = await _calUpsertFetch(slug, { client: slug, post: Object.assign({ id: pid }, fields), comments_base_at: '' }, 'ui');
+        const json = resp.ok ? await resp.json() : null;
+        if (!json || !json.ok) throw new Error(json && json.error || 'HTTP ' + resp.status);
+    }
+    /* The words of a change request as the note they are. It keeps the request's own id, so words that already arrived are
+       not added twice. */
+    function _crqNote(entry, post) {
+        const comp = entry.on || entry.comp, at = new Date(Number(entry.at) || Date.now()).toISOString();
+        return post && _calCommentsFor(post, comp).find(c => c && c.id === entry.actionId) || {
+            id: entry.actionId, parent_id: null, author: _calCurrentAuthor(), role: 'client', is_tweak: true, audience: 'client',
+            round: entry.round || _calNextTweakRound(post, comp), body: String(entry.body || '').trim(),
+            created_at: at, updated_at: at, done: false, done_at: '', done_by: '' };
+    }
+    function _crqAddNote(post, comp, note) {
+        if (post) _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), [note]));
+    }
+    /* One note on a part, its status left alone. The card is its home; a linked part's work item gets it too. Both know a
+       note by its id. Resolves true once the card has it, and rejects while the connection is down. */
+    async function _crqPostNote(post, comp, note) {
+        const root = note.parent_id && _calCommentsFor(post, comp).find(c => c && c.id === note.parent_id) || note;
+        const [item, card] = await Promise.allSettled([
+            _calPostLinearComment(_calLinearUrlFor(post, comp), note.body, note.author,
+                { post, component: comp, comment: note, parentId: note.parent_id, audience: _calMsgAudience(root),
+                    isTweak: !!note.is_tweak, round: Number.isInteger(root.round) ? root.round : null }),
+            _crqPatch(post.id, { [comp + '_tweaks']: _calStringifyComments([note]) })
+        ]);
+        const lost = [card, item].find(r => r.status === 'rejected' && _crqIsConnectionFailure(_writeUiFailureSentence(r.reason)));
+        if (lost) throw lost.reason;
+        if (card.status !== 'fulfilled') return false;
+        _crqAddNote((calState.posts || []).find(p => p.id === post.id), comp, note);
+        return true;
+    }
+    const _crqPostWords = (entry, post) => _crqPostNote(post, entry.on || entry.comp, _crqNote(entry, post));
+
+    /* Changes the review page still held back (195 sends them one at a time) when it went away, or found again on the next
+       visit. Each is one more note on its part, under an id of its own: sent at once when the page is leaving. */
+    function _calCrqWords(pid, comp, items, leaving) {
+        if (!_crqActive()) return;
+        const first = _crqGet(pid, comp);
+        const ahead = post => first && first.kind === 'request' && !_calCommentsFor(post, comp).some(c => c && c.id === first.actionId) ? 1 : 0;
+        items.forEach(item => {
+            const entry = { kind: 'words', pid, comp: comp + '|' + item.id, on: comp, actionId: item.id, body: item.body,
+                at: Date.parse(item.created_at) || Date.now(), diag: _writeRefusalNewId() };
+            const post = _crqPost(entry), key = pid + '|' + entry.comp;
+            // A change still on its way comes first, in the thread already or not.
+            if (post) entry.round = _calNextTweakRound(post, comp) + ahead(post);
+            _crqPut(entry);
+            if (!post) return;
+            _crqAddNote(post, comp, _crqNote(entry, post));
+            if (!leaving) return;
+            _crqRun.inflight.add(key);
+            _crqPostWords(entry, post).then(saved => { if (saved) _crqDrop(pid, entry.comp); }).catch(() => {})
+                .finally(() => { _crqRun.inflight.delete(key); });
+        });
+        if (!leaving) _calCrqResend();
+    }
+
+    /* A comment whose send was cut off (a closed page, no connection, a server down for a moment) goes again on its own,
+       under its own id. One the server refused keeps its "Tap to retry" (190). */
+    const _crqHeldNotes = pid => _noteOutboxFor(pid, e => Date.now() - Number(e.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS)
+        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
+    function _crqResendNotes() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => { _noteOutboxSend(e.id); }));
+    }
+
     /* Re-send everything this client link still owes. One at a time. */
     async function _calCrqResend() {
         if (!_crqActive() || _crqRun.busy) return;
         if (_crqRun.timer) { clearTimeout(_crqRun.timer); _crqRun.timer = null; }
+        _crqResendNotes();
         const entries = _crqMine();
         if (!entries.length) { _crqQuiet(); return; }
         _crqRun.busy = true;
@@ -316,25 +524,39 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     const approvalSaved = _crqApprovalSourcePending(entry);
                     _crqDrop(entry.pid, entry.comp);
                     if (entry.kind === 'approve' && !approvalSaved) _crqUnapply(entry, null);
-                    else _calReviewState.saving[entry.pid + '|' + entry.comp] = false;
+                    else _crqSaving(entry, false);
                     _crqTellExpired(entry);
                     continue;
                 }
-                const post = (calState.posts || []).find(p => p.id === entry.pid);
-                if (!post) { again = true; continue; }   // not loaded yet
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) { again = true; continue; }
-                if (entry.kind === 'approve') { if (await _crqResendApprove(entry, post) === 'wait') again = true; }
-                else _crqResendRequest(entry, post);
+                const post = _crqPost(entry);
+                const key = entry.pid + '|' + entry.comp;
+                _crqRun.checking.add(key);
+                const sent = !post ? await _crqGone(entry)
+                    : entry.kind === 'approve' ? await _crqResendApprove(entry, post) : await _crqResendRequest(entry, post);
+                _crqRun.checking.delete(key);
+                if (sent === 'wait') again = true;
             }
         } finally {
             _crqRun.busy = false;
         }
         if (again) { _crqSending(); _crqSchedule(); }
     }
+    /* A post this page does not have: not loaded yet, or taken off the calendar while the answer waited. */
+    async function _crqGone(entry) {
+        if (!(calState.posts || []).length) return 'wait';
+        let row;
+        try { row = await _crqReadServerRow(entry); } catch (e) { return 'wait'; }
+        if (row && _crqNorm(row.status) !== 'archived') return 'wait';
+        _crqDrop(entry.pid, entry.comp);
+        _crqTellGone(entry);
+        return 'gone';
+    }
     // Set by the review stage (194-review-trial-client): a held approve of a trial card's part is its version's answer.
     // It resolves 'done', 'wait' or 'changed', or false for any other card. Until that code is here, such an entry waits.
-    let _crqTrial = null;
-    function calCrqSetTrial(fn) { _crqTrial = typeof fn === 'function' ? fn : null; }
+    let _crqTrial = null, _crqTrialEdited = null;
+    // `edited` is told when a caption the client rewrote is on the card.
+    function calCrqSetTrial(fn, edited) { _crqTrial = typeof fn === 'function' ? fn : null; _crqTrialEdited = edited || null; }
     // The Sheet, Month and Week do not load the review stage by themselves on a client link.
     async function _crqTrialCode() {
         try { await svRsFlagsReady(); if (svTrialReelsOn(_crqSlug())) return await svArea('reviewstage'); } catch (e) {}
@@ -342,89 +564,259 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
-        const comps = _crqCompsOf(entry.comp);
+        const comps = _crqComps(entry);
+        // The client's own new caption goes first: the approval is for those words.
+        const own = !entry.note && comps.includes('caption') && _svDraftRead('cal', _crqSlug(), entry.pid, 'caption');
+        if (own && own.meta.conflict) {
+            // Their own wording and the team's both wait on the Sheet for a choice: nobody can say which one was approved.
+            _crqDrop(entry.pid, entry.comp);
+            _crqUnapply(entry, null);
+            _crqTell('Your approval was not saved', 'Your team changed this caption while you were writing. Please pick a version on the Sheet, then approve it.');
+            return 'changed';
+        }
+        if (_calSaveInFlight[entry.pid] || (own && !own.meta.aside)) return 'wait';
+        const target = entry.edits || {};
         let row;
         _crqRun.inflight.add(key);
-        if (!_crqTrial) await _crqTrialCode();
-        const trial = _crqTrial ? await _crqTrial(entry) : entry.trial ? 'wait' : false;
-        if (trial) { if (trial === 'wait') _crqRun.inflight.delete(key); return trial; }
-        try { row = await _crqReadServerRow(entry); }
-        catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
-        const target = entry.edits || {};
-        if (row && comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm(target[c + '_status']))) {
-            // Already on the server (the first send landed; only its answer was lost).
-            _calCrqDone(entry.pid, entry.comp);
-            _calReviewState.saving[key] = false;
-            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-            return 'done';
+        _crqRun.left.delete(entry.diag);
+        // A rewritten caption is the card's own save; its version is told once the words are there (_crqEdited).
+        if (!entry.note) {
+            if (!_crqTrial) await _crqTrialCode();
+            const trial = _crqTrial ? await _crqTrial(entry) : entry.trial ? 'wait' : false;
+            if (trial) { if (trial === 'wait') _crqRun.inflight.delete(key); return trial; }
         }
-        const was = entry.serverStatus || {};
-        const unchanged = !!row && comps.every(c => (c in was) && _crqNorm(row[c + '_status']) === _crqNorm(was[c]));
-        if (!unchanged) {
+        try {
+            row = await _crqReadServerRow(entry);
+            if (row && (entry.keepStatus || comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm(target[c + '_status'])))
+                && (!entry.note || _crqHasEdit(entry, row))) {
+                // Already on the server: its answer was lost, or the page was closed on it. Then only the sign-off time can be
+                // missing, or still be the one of an earlier round.
+                const stamps = !_crqShowsSame(entry, row) ? [] : comps.map(c => 'client_' + c + '_approved_at')
+                    .filter(k => target[k] && row[k] !== target[k] && !(Date.parse(row[k]) >= Date.parse(target[k])));
+                if (stamps.length) {
+                    await _crqPatch(entry.pid, Object.fromEntries(stamps.map(k => [k, target[k]])))
+                        .catch(e => { if (_crqIsConnectionFailure(_writeUiFailureSentence(e))) throw e; });
+                }
+                _calCrqDone(entry.pid, entry.comp);
+                _crqSaving(entry, false);
+                _crqEdited(entry, post);
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+                return 'done';
+            }
+        } catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
+        if (!row || !comps.every(c => c in (entry.serverStatus || {})) || !_crqUnmoved(entry, row)) {
             // Someone (on this device or another) moved the post on while the
             // approval waited. The newer state wins; say so.
             _crqDrop(entry.pid, entry.comp);
             _crqUnapply(entry, row);
-            _crqTellChanged(entry);
+            if (!entry.note) _crqTellChanged(entry);
+            else if (row) _calClientCaptionToTeam(entry.pid, entry.edits.caption);
+            else _crqTellGone(entry);
             return 'changed';
         }
+        _crqRun.checking.delete(key);
         _crqSending();
         if (entry.diag) _writeRefusalStageAttempt(entry.pid, entry.diag);
+        if (entry.note) _calNoteEditBase(entry.pid, 'caption', row.caption);
         Object.assign(post, target);
-        _calPendingEdits[entry.pid] = Object.assign(_calPendingEdits[entry.pid] || {}, target);
+        _crqShowNote(entry, post);
+        _calPendingEdits[entry.pid] = Object.assign(_calPendingEdits[entry.pid] || {}, target, _crqEditFields(entry));
+        const failed = await _crqSave(entry, post);
+        // Nobody may be looking at the caption editor any more: a rewritten caption still reaches the team.
+        if (failed && entry.note) _calClientCaptionToTeam(entry.pid, entry.edits.caption);
+        else if (failed) _calReviewState.errors[key] = failed;
+        return failed ? 'failed' : 'done';
+    }
+    // The card's own save with this answer in it. Resolves to the reason when it was refused for good.
+    async function _crqSave(entry, post) {
         try { await _calFlushCardSave(entry.pid); }
         catch (e) { post._saveError = _writeUiFailureSentence(e); }
-        _calReviewState.saving[key] = false;
-        const current = (calState.posts || []).find(p => p.id === entry.pid) || post;
-        if (current._saveError) {
-            if (!_calCrqFailed(entry.pid, entry.comp, current._saveError)) {
-                if (entry.prev) Object.assign(current, entry.prev);
-                _calReviewState.errors[key] = current._saveError;
-                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-            }
-            return 'failed';
-        }
-        _calCrqDone(entry.pid, entry.comp);
+        _crqSaving(entry, false);
+        const current = _crqPost(entry) || post, error = _calSaveFailure(current);
+        if (!error) { _calCrqDone(entry.pid, entry.comp); _crqEdited(entry, current); }
+        else if (_calCrqFailed(entry.pid, entry.comp, error)) return '';
+        else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-        return 'done';
+        return error || '';
     }
-    function _crqResendRequest(entry, post) {
-        const key = entry.pid + '|' + entry.comp;
+    /* A rewritten caption on a card that runs trial versions: the versions carry the client's answer, so it goes without
+       one. The review page's own watch reads how it ended, and once the words are on the card its version gets the OK
+       (194), also when that is only on a later visit. */
+    async function _crqEdited(entry, post) {
+        if (!entry.note) return;
+        if (!_crqTrialEdited) await _crqTrialCode();
+        if (_crqTrialEdited) _crqTrialEdited(post, entry.edits.caption, (entry.prev || {}).caption);
+    }
+    function _calCrqSendEdit(pid) {
+        const post = (calState.posts || []).find(p => p.id === pid), key = pid + '|caption';
+        if (!post || !_crqRun.edits.has(pid)) return;
+        _calCrqBegin('approve', pid, 'caption', { keepStatus: true, serverStatus: { caption: post.caption_status } });
+        _calReviewState.saving[key] = true;
+        _calReviewState.errors[key] = '';
+        _crqSave(_crqGet(pid, 'caption'), post).then(failed => { _calReviewState.errors[key] = failed; });
+    }
+    function _crqRowNotes(row, comp) {
+        try { const list = JSON.parse(row[comp + '_tweaks'] || '[]'); return Array.isArray(list) ? list : []; } catch (e) { return []; }
+    }
+    async function _crqResendRequest(entry, post) {
+        const comp = entry.on || entry.comp, key = entry.pid + '|' + comp, sending = entry.pid + '|' + entry.comp;
+        let row, noted = true;
+        _crqRun.inflight.add(sending);
+        try {
+            row = await _crqReadServerRow(entry);
+            if (!row) { _crqDrop(entry.pid, entry.comp); _crqSaving(entry, false); _crqTellGone(entry); return 'gone'; }
+            // This page's copy can be older than the row: the part's state and its notes come from the server.
+            const notes = _crqRowNotes(row, comp);
+            _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), notes));
+            const status = _crqNorm(row[comp + '_status']);
+            if (entry.kind === 'words' || !(status === 'tweaks needed' || (status === 'client approval' && _crqUnmoved(entry, row)))) {
+                // Nothing to tell when an earlier try got through, nor for one more change on a part still being answered.
+                const quiet = notes.some(c => c && c.id === entry.actionId)
+                    || (entry.kind === 'words' && ['client approval', 'tweaks needed'].includes(status));
+                noted = await _crqPostWords(entry, post);
+                _crqDrop(entry.pid, entry.comp);
+                if (entry.kind !== 'words') {
+                    Object.assign(post, { [comp + '_status']: row[comp + '_status'], [comp + '_status_at']: row[comp + '_status_at'] });
+                    _calReviewState.saving[key] = false;
+                }
+                if (!noted) _crqTell('Your change request was not saved', 'The post had already moved on. Please tell your team directly.' + _crqWords(entry));
+                else if (!quiet) _crqTellNoted();
+                else _crqQuiet();
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+                return 'noted';
+            }
+            Object.assign(post, { [comp + '_status']: row[comp + '_status'], [comp + '_status_at']: row[comp + '_status_at'] });
+        } catch (e) { return 'wait'; }   // still offline: keep holding
+        finally { _crqRun.inflight.delete(sending); }
         _calReviewState.saving[key] = false;
         _calReviewState.drafts[key] = entry.body;
         if (entry.actionId) _calReviewState.draftActionIds[key] = entry.actionId;
         _crqSending();
         // Its own completion calls _calCrqDone / _calCrqFailed / _calCrqResolve.
+        _crqRun.checking.delete(sending);
         _crqRun.replaying.add(key);
-        try { _calReviewRequestTweak(entry.pid, entry.comp, entry.keepStatus ? { keepStatus: true } : undefined); }
+        try { _calReviewRequestTweak(entry.pid, comp, entry.keepStatus ? { keepStatus: true } : undefined); }
         finally { _crqRun.replaying.delete(key); }
-        // The handler returns early, without starting, when the part is no
-        // longer waiting on the client. Nothing was sent: say so, keep nothing.
-        if (!_calReviewState.saving[key] && _crqGet(entry.pid, entry.comp)) {
-            _crqDrop(entry.pid, entry.comp);
-            _crqTellChanged(entry);
-            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-        }
+        // The handler did not start: keep the entry for the next pass.
+        return _calReviewState.saving[key] || !_crqGet(entry.pid, comp) ? 'sent' : 'wait';
+    }
+    /* A change request the server refused. The team can move a part in the very second its request arrives, and a client
+       may not change it then: the words go on it as a note all the same. A part that still waits keeps "Try again". */
+    async function _crqRefusedRequest(entry) {
+        const key = entry.pid + '|' + entry.comp;
+        try {
+            const row = await _crqReadServerRow(entry), post = _crqPost(entry);
+            const status = _crqNorm(row && row[entry.comp + '_status']);
+            if (!row || !post || status === 'client approval' || status === 'tweaks needed') return;
+            if (!await _crqPostWords(entry, post)) return;
+            Object.assign(post, { [entry.comp + '_status']: row[entry.comp + '_status'], [entry.comp + '_status_at']: row[entry.comp + '_status_at'] });
+            _calReviewState.drafts[key] = _calReviewState.errors[key] = '';
+            delete _calReviewState.draftActionIds[key];
+            delete _calReviewState.errorActionIds[key];
+            _crqTellNoted();
+            _calRenderBody({ preserveScroll: true });
+        } catch (e) {}
     }
 
-    /* Resume after a reload: wait until the page knows its client, then
-       re-send (entries whose post has not loaded yet wait for the next pass). */
-    function _crqResumeWhenLoaded(tries) {
-        if (!_crqActive() || tries >= 90) return;
-        if (!_crqSlug() || !((typeof calState !== 'undefined' && calState.posts) || []).length) {
-            setTimeout(() => _crqResumeWhenLoaded(tries + 1), 1000); return;
-        }
-        if (_crqMine().length) _calCrqResend();
+    /* What a press has to look up before it can go: who may write, and for a change request the work item behind the part.
+       Read when the posts load and when the change box opens, so the press itself leaves at once. */
+    function _calCrqWarm(pid, comp) {
+        if (!_crqActive()) return;
+        if (comp || !_writeUiRecentAuthority()) _writeUiRefreshAuthority();
+        const post = comp && (calState.posts || []).find(p => p.id === pid);
+        if (post) _prodResolveCardCrosswalk('calendar', post, [comp]).catch(() => {});
+    }
+    /* The posts were just read (150 calls this before it paints them): an answer that still waits shows as given, its
+       buttons off, and goes out now. */
+    function _calCrqAfterLoad() {
+        if (!_crqActive()) return;
+        _calCrqWarm();
+        const mine = _crqMine();
+        mine.forEach(entry => {
+            const key = entry.pid + '|' + entry.comp, post = _crqPost(entry);
+            if (entry.kind === 'words') { if (post) _crqAddNote(post, entry.on, _crqNote(entry, post)); return; }
+            _crqComps(entry).forEach(c => _crqRun.own.add(entry.pid + '|' + c));
+            if (!post || entry.trial || _crqExpired(entry) || _crqRun.inflight.has(key)) return;   // a trial card's part reads its version (194)
+            if (entry.kind === 'approve') {
+                if (!_crqUnmoved(entry, post)) return;
+                Object.assign(post, entry.edits);
+                _crqShowNote(entry, post);
+            } else {
+                _calReviewState.sendingNotes[key] = { id: entry.actionId, body: String(entry.body || '').trim(), role: 'client',
+                    author: _calCurrentAuthor(), created_at: new Date(Number(entry.at) || Date.now()).toISOString(), is_tweak: true };
+            }
+            _crqSaving(entry, true);
+        });
+        _calCrqResend();
         // A change on a trial card's version is kept by the review stage itself (194-review-trial-versions).
         let kept = ''; try { kept = localStorage.getItem('syncview_trv_pending_v1') || ''; } catch (e) {}
         if (kept) _crqTrialCode().then(api => { if (api && api.trialResume) api.trialResume(); });
     }
 
+    /* The page is going away with an answer half sent. What is left of it goes out at once, with the same request ids, so
+       the server takes a repeat of anything already on its way as the same request. A linked part's status only ever goes
+       through its work item, as always; the sign-off time that comes after it is added on the next visit.
+       Only what the person has just pressed, or what has been read against the server since: an answer still being checked
+       (`checking`) could land on something the team has moved on, so it stays here and is checked on the next visit. */
+    function _crqLeave() {
+        if (!_crqActive()) return;
+        // The review page (195) hands over the changes still waiting their turn. It loads after 260, whose own pagehide
+        // step takes the client off the page, so it cannot listen for pagehide itself.
+        window.dispatchEvent(new Event('sv-client-leaving'));
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        _crqMine().forEach(entry => {
+            const post = _crqPost(entry);
+            const key = entry.pid + '|' + entry.comp;
+            // A trial card's answer is its version's: 194 sends it as the page closes.
+            if (!post || entry.trial || entry.kind === 'words' || !_crqRun.inflight.has(key) || _crqRun.left.has(entry.diag)) return;
+            if (_crqRun.checking.has(key) || (entry.kind === 'approve' && _crqComps(entry).includes('caption') && _crqRun.checking.has(entry.pid))) return;
+            _crqRun.left.add(entry.diag);
+            const sends = [], status = entry.kind === 'approve' ? 'Approved' : 'Tweaks Needed';
+            if (entry.kind === 'request') sends.push(_crqPostWords(entry, post));
+            if (entry.keepStatus) { if (entry.note) sends.push(_crqPatch(entry.pid, _crqEditFields(entry))); }
+            else {
+                _crqComps(entry).forEach(c => {
+                    const nativeId = _writeUiNativeId(post, c), native = _writeUiNativeStatus(status), at = post.updated_at;
+                    if (nativeId) {
+                        sends.push(_writeUiGatewayPost({ surface: 'calendar', operation: 'status', team: _writeUiTeam(c), issue: _calLinearUrlFor(post, c),
+                            nativeId, status: native, sourceEditedAt: at, requestId: _writeUiIntentId('calendar', 'status', [post.id, c, native, at]) }));
+                        return;
+                    }
+                    const next = Object.assign({}, post, { [c + '_status']: status }), stamp = 'client_' + c + '_approved_at';
+                    const fields = { [c + '_status']: status, status: computeOverallStatus(next) };
+                    if (entry.kind === 'approve') Object.assign(fields, { [stamp]: (entry.edits || {})[stamp] || '' }, _crqEditFields(entry));
+                    else _calClearStaleApprovals(next, fields);
+                    sends.push(_crqPatch(entry.pid, fields));
+                });
+            }
+            sends.forEach(p => p.catch(() => {}));
+        });
+        // A plain comment still on its way. One that asks for a change moves the part too, so it waits for the next visit.
+        (calState.posts || []).forEach(post => _noteOutboxFor(post.id, e => !e.is_tweak && e.comp && !_crqRun.left.has(e.id))
+            .filter(e => e.state === 'sending').forEach(e => {
+                const note = _calCommentsFor(post, e.comp).find(c => c && c.id === e.id);
+                if (!note) return;
+                _crqRun.left.add(e.id);
+                _crqPostNote(post, e.comp, note).catch(() => {});
+            }));
+    }
+
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         window.addEventListener('online', () => { _crqRun.attempt = 0; _calCrqResend(); });
+        window.addEventListener('pagehide', _crqLeave);
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && _crqMine().length) _calCrqResend();
+            if (document.visibilityState === 'hidden') _crqLeave();
+            else _calCrqResend();
         });
-        setTimeout(() => _crqResumeWhenLoaded(0), 1500);
+        // A comment's send ended (190): one the connection cut off goes again with the rest of the queue.
+        window.addEventListener('sv-note-outbox', e => {
+            if (!_crqActive()) return;
+            if (_crqHeldNotes(e.detail.pid).length) _crqSchedule();
+            else if (!_crqMine().length) _crqRun.attempt = 0;
+        });
     }
-export { _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _crqIsConnectionFailure, _crqTellChanged, calCrqSetTrial };
+export {
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
+  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
+  calCrqSetTrial
+};

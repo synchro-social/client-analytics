@@ -28,6 +28,7 @@ import { computeSampleOverallStatus, sxrClientSlug, sxrState } from './270-sampl
 import { _sxrCommentsFor, _sxrMsgAudience, _sxrStringifyComments } from './280-samples-cards-notes.js';
 import { _sxrKasperRenderQueue } from './290-samples-writes-review.js';
 import { _kasperPaintReview } from './305-core-kasper-shared.js';
+import { _calCrqKeeps } from './185-client-review-queue.js';
 import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calRuntimeFlagSlug(member) {
         if (typeof member !== 'string') return null;
@@ -619,6 +620,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     async function _writeUiReadAuthorityOnce() {
         const resp = await fetch(WRITE_UI_AUTHORITY_URL, {
             cache: 'no-store',
+            // The press waits for this read, so one that is never answered must end.
+            signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
         });
         if (!resp.ok) throw new Error('authority_http_' + resp.status);
@@ -823,6 +826,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,kind,active&slug=eq.' + encodeURIComponent(slug) + '&limit=2';
             const response = await fetch(url, {
                 cache: 'no-store',
+                signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
             if (!response.ok) throw new Error('client_scope_http_' + response.status);
@@ -2826,6 +2830,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         // user had already closed by the time anyone asked.
         _writeUiQueueDiagnostic(surface, 'ui_write_failure',
             Object.assign({ kind: operation }, error && error.diagIds || {}, context || {}), error);
+        // A client's answer the review queue keeps and sends again by itself (185) is not a failure to announce.
+        if (_isClientLink && typeof _calCrqKeeps === 'function' && _calCrqKeeps(error)) return;
         /* MAKE THE RELOAD ADVICE TRUE (OPEN_REPAIRS 13, 2026-08-22).
            These two refusals mean the browser named a row the server does not
            have -- the card is being rendered from a display cache whose backing
@@ -3324,6 +3330,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         } catch (e) {}
         return error;
     }
+    const WRITE_UI_ANSWER_MS = 45 * 1000;
     /* The internet dropped as a note went out: wait for it here, with the note still "saving", instead of failing it.
        Resolves true once the browser is online again, false when it was online all along (the failure was something
        else) or after half an hour. The next try sends the same request id, so the note can never be made twice.
@@ -3368,7 +3375,10 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             requireResumeOwner();
             const requestId = String(intent.requestId || _writeUiIntentId(intent.surface, intent.operation, [Date.now()]));
             const sourceEditedAt = _writeUiSourceTime(intent.sourceEditedAt);
-            let authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            // Kasper's presses take the answer the page already has too (330 keeps it recent), a third of a second sooner.
+            // A client's press leaves at once instead of after that read (0.3 to 1.7 s, up to twice per press), so it can
+            // finish even when the page is closed on it. 185 reads the flag when the posts load, 195 at each reach for a button.
+            let authority = (_isClientLink || intent.recentAuthority) && _writeUiRecentAuthority() || await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             while (!authority && intent.waitOnline && await _writeUiConnectionBack(intent.waitOnline)) authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             requireResumeOwner();
             if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
@@ -3414,7 +3424,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                     if (resumeOwner && typeof intent.onLegacyResumeTransportStart === 'function') {
                         intent.onLegacyResumeTransportStart();
                     }
-                    const resp = await fetch(WRITE_UI_PRODUCTION_WRITE_URL, {
+                    const init = {
                         method: 'POST', cache: 'no-store',
                         headers: _syncviewEfHeaders({
                             apikey: CAL_SUPABASE_ANON_KEY,
@@ -3424,19 +3434,23 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                             'X-Syncview-Source': intent.surface
                         }, WRITE_UI_PRODUCTION_WRITE_URL),
                         body: payloadBody
-                    });
+                    };
+                    if (!_isClientLink && typeof _calSaveSignal === 'function') init.signal = _calSaveSignal(WRITE_UI_ANSWER_MS);   // the client's fetch has a limit of its own
+                    const resp = await (_isClientLink ? _calClientKeepaliveFetch(WRITE_UI_PRODUCTION_WRITE_URL, init) : fetch(WRITE_UI_PRODUCTION_WRITE_URL, init));
                     const json = await resp.json().catch(() => ({}));
                     if (resp.ok && json && json.ok === true && json.native_committed === true) {
                         await runHook('afterCommit', json);
                         return json;
                     }
-                    lastError = _writeUiGatewayError(resp.status, json && json.error || 'write_failed');
+                    lastError = _writeUiGatewayError(resp.status, json && json.error || ([429, 502, 503, 504, 546].includes(resp.status) ? 'service_unavailable' : 'write_failed'));
                     // Ambiguous transport/server retries reuse the byte-identical
                     // payload. Never change authority lane under one request ID.
                     if (resp.status >= 500 && attempt === 0) { ambiguousSeen = true; continue; }
                     if (resp.status >= 400 && resp.status < 500 && !ambiguousSeen) lastError.precommitSafe = true;
                     throw lastError;
-                } catch (e) {
+                } catch (error) {
+                    // Never answered: a lost connection like any other, and the card's lock is free again.
+                    const e = error && error.name === 'TimeoutError' ? Object.assign(new Error(CAL_SAVE_NO_ANSWER_MESSAGE), { name: 'AbortError', network: true }) : error;
                     lastError = e;
                     if (e && e.noTransportRetry) throw e;
                     if (attempt === 0 && (!e.status || e.status >= 500)) { ambiguousSeen = true; continue; }
@@ -3647,20 +3661,36 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        changed. */
     const CAL_SAVE_TIMEOUT_MS = 20000;
     const CAL_SAVE_NO_ANSWER_MESSAGE = 'The server has not answered. Your change is kept; try again.';
-    function _calSaveSignal() {
+    function _calSaveSignal(ms = CAL_SAVE_TIMEOUT_MS) {
         try {
-            if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(CAL_SAVE_TIMEOUT_MS);
+            if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
             if (typeof AbortController === 'function') {
                 const ctl = new AbortController();
-                setTimeout(() => { try { ctl.abort(); } catch (e) {} }, CAL_SAVE_TIMEOUT_MS);
+                setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms);
                 return ctl.signal;
             }
         } catch (e) {}
         return undefined;
     }
+    /* A client who types or presses and closes the page at once: with `keepalive` the browser finishes a save that is
+       already on its way after the page is gone. It allows about 64 KB of these at a time and refuses one over that, so a
+       larger save goes the ordinary way. Client links only: a staff save first reads its switch, which a closed page
+       cannot finish anyway. */
+    const CAL_KEEPALIVE_MAX = 48 * 1024;
+    let _calKeepaliveOut = 0;
+    async function _calClientKeepaliveFetch(url, init) {
+        const size = new Blob([init.body || '']).size;
+        // One the server never answers ends like any lost connection, so the answer is sent again.
+        init = Object.assign({ signal: _calSaveSignal() }, init);
+        if (_calKeepaliveOut + size > CAL_KEEPALIVE_MAX) return fetch(url, init);
+        _calKeepaliveOut += size;
+        try { return await fetch(url, Object.assign({ keepalive: true }, init)); }
+        finally { _calKeepaliveOut -= size; }
+    }
     async function _calSaveFetch(url, init) {
         try {
-            return await fetch(url, Object.assign({}, init, { signal: _calSaveSignal() }));
+            init = Object.assign({}, init, { signal: _calSaveSignal() });
+            return await (_isClientLink ? _calClientKeepaliveFetch(url, init) : fetch(url, init));
         } catch (error) {
             // The timer fired. Say so in words, and mark it a network failure like any other.
             if (error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
@@ -3854,6 +3884,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + columns.join(',') + '&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(postId) + '&limit=2';
             const response = await fetch(url, {
                 cache: 'no-store',
+                signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
             if (!response.ok) return null;
@@ -4211,7 +4242,7 @@ export {
   _calCapJobPollTimer, _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
   _calCaptionPromptsInFlight, _calCaptionPromptsLoaded, _calClearStaleApprovals, _calComponentsFor,
   _calIsTitleReviewOn, _calIsYouTubeCard, _calLoadCommentsField, _calNormStatus,
-  _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _calSaveSignal, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
+  _calCardWriteOn, _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _calSaveSignal, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
   _calRuntimeFlagClient, _calRuntimeFlagClients, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _calSetCapJobBatch, _calSetCapJobPollBusy,
   _calSetCapJobPollTimer, _calSetCapJobTicker, _calSetCapJobsRestored, _calSetCaptionPrompts,
   _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown, _calTitleCardEligible, _calHasYtField, _calYtTitleOf,
@@ -4222,7 +4253,7 @@ export {
   _prodMarkLegacyReadIncomplete, _prodResolveCardCrosswalk, _prodRootAudienceClientRows,
   _prodStripEphemeralCanonicalPosts, _prodCarryEphemeralCanonicalState, 
   _settingsWriteHeaders, _syncviewClientWriteToken, _syncviewEfHeaders,
-  _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
+  _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalIsNetworkFailure, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiAuthorityPromise, _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
   _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem, _writeUiConnectionBack, _writeUiOnlineFirst,
@@ -4233,7 +4264,7 @@ export {
   _writeUiLegacyResumeOwnerCurrent, _writeUiLegacyResumeOwnerKey, _writeUiLegacyRetainFrom,
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiMarkRepairCommitted, _writeUiMergeCommittedBatch, _writeUiCommentRound, _writeUiNativeId, _writeUiNativeStatus,
-  _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiReviewEvent,
+  _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecentAuthority, _writeUiRecordFailure, _writeUiReviewEvent,
   _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
   _writeUiRepairJournalRead, _writeUiReportFailure, _writeUiRerouteUseGateway,
   _writeUiWithRepairFlight,

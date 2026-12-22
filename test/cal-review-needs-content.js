@@ -150,6 +150,7 @@ const EXEMPT = {
   _calFlushCardSave: 'the transport -- it sends edits the writers above already staged and gated, and its own status line is the repair path',
   _calReviewRequestTweak: "writes 'Tweaks Needed', a rejection: the content being absent is frequently the reason for it",
   _calSendMine: "re-sends a value the person already chose after a two-people notice; statuses go back through _calStatusPick, which holds the gate",
+  _calTextDraftWrite: "keeps unsaved text in this browser and only reads the caption's status, to know later whether the post went out since",
 };
 /* THE ROSTER MUST NOT BE EMPTY. An empty set makes the assertion below pass
    without examining anything -- the exact could-not-fail shape this repository
@@ -412,7 +413,7 @@ const ALL_EXEMPT = {
   _calReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _sxrReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _kasperRequestTweakComp: "writes Tweaks Needed, a rejection",
-  _kasperScrapClip: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
+  _kasperScrapRun: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
   _sxrKasperRequestTweakComp: "writes Tweaks Needed, a rejection",
   // Trial reels (OPEN_REPAIRS 587): the last version's answer settles a card holding a change to Tweaks Needed.
   _rsTrialToTweaks: "writes Tweaks Needed, a rejection",

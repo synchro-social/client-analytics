@@ -2085,6 +2085,16 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const partAll = await ask("p7j", { action: "version_status_set", all: true, part: "video", status: "Kasper Approval" });
     ok(partAll.status === 400 && partAll.body.error === "part_invalid" && partOf("p7j", "B", "video").smm_ok_at !== null, "Set all names no part: a press with both is refused, never guessed at");
 
+    // Everybody approved Version A's thumbnail and caption, and Version B shows them: dropping A asks nobody again.
+    trial("p7q", { A: "done done done", B: "done done done" }, { card: on("Approved, Approved, Approved") });
+    Object.assign(ver("p7q", "B"), { thumbnail_url: null, caption: null, cta: null });
+    ver("p7q", "B").parts = { video: (ver("p7q", "B").parts as Row).video };
+    await look("p7q");
+    await ask("p7q", { action: "swap_begin", direction: "drop", letter: "A", attempt_id: "p7q-drop-0001" });
+    const afterA = rowOf(await ask("p7q", { action: "swap_finish", attempt_id: "p7q-drop-0001" }), "B"); await calm();
+    const afterWords = Object.values(afterA.part_words as Row).join(", ");
+    ok(afterWords === "Approved, Approved, Approved", "Version A dropped: Version B keeps the approvals of the thumbnail and caption it shows (" + afterWords + ")");
+
     // A scrapped clip goes on trial: it starts again, and so does its card.
     post("p7k", on("N/A, N/A, N/A"));
     await ask("p7k", { action: "switch_set", enabled: true }); await calm();

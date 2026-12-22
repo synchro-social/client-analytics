@@ -7,6 +7,8 @@
  *   counts as approved by the client (one save, the one the Approve button makes) and the stage moves on.
  * - A refused save: stays on the caption step, nothing approved, the edited words are back in the edit box, and the
  *   existing "did not save" words show. Sending again then works.
+ * - A server that is down for a moment: the new caption, its note and its approval stay on screen and go again on their
+ *   own, once, together (22 Dec 2026).
  * - A double click approves once.
  * - The last step of the last post ends the way Approve does (Finish reviewing is ready).
  * - Phone (390) and desktop (1440).
@@ -70,7 +72,7 @@ const approvals = (t, n0) => t.state.upserts.slice(n0).filter(u => u.id === 'rs1
       const t = await openReview(browser, origin, {});
       await openEditor(t);
       await inS(t.page, '#capTa').fill(NEW_CAPTION);
-      t.state.writeFail = 1;
+      t.state.writeRefuse = 1;
       const n0 = t.state.upserts.length;
       await inS(t.page, '#capSave').click();
       // Wait for the refused save to come back (the not-saved words), not a fixed time: under three parallel CI
@@ -88,6 +90,27 @@ const approvals = (t, n0) => t.state.upserts.slice(n0).filter(u => u.id === 'rs1
       await sleep(800);
       expect(took >= 0 && approvals(t, n0).length === 1, 'sending again saves, approves once and moves on (' + approvals(t, n0).length + ')');
       expect(!t.errors.length, 'refused: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    console.log('--- a server that is down for a moment: sent again on its own ---');
+    {
+      const t = await openReview(browser, origin, {});
+      await openEditor(t);
+      await inS(t.page, '#capTa').fill(NEW_CAPTION);
+      t.state.writeFail = 1;
+      const n0 = t.state.upserts.length;
+      await inS(t.page, '#capSave').click();
+      await until(async () => (await stepNow(t)) !== 'caption', 6000);
+      expect(!t.state.upserts.slice(n0).length && /ok/.test(await capState(t)), 'down: nothing stored yet, and the caption still shows as approved (' + (await capState(t)) + ')');
+      const took = await until(async () => approvals(t, n0).length > 0, 12000);
+      await sleep(800);
+      const sent = approvals(t, n0);
+      expect(took >= 0 && sent.length === 1 && sent[0].caption === NEW_CAPTION && notes(sent[0], 'caption_tweaks').some(n => /^Changed the caption to:/.test(n.body)),
+        'down: the caption, its note and its approval go again in one save (' + sent.length + ')');
+      const said = await R(t.page, (r) => (r.getElementById('flash') || {}).textContent || '');
+      expect(/ok/.test(await capState(t)) && !/did not save/.test(said), 'down: still approved, and no error shows (' + said + ')');
+      expect(!t.errors.length, 'down: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
 

@@ -83,9 +83,11 @@ function open(search, o) {
     const _writeUiRecordFailure = () => {}, _kasperCutRows = (rows, names) => ({ rows, names, queue: [], unknown: false }), _kedRestIn = async () => [], wlNormalizeClient = name => String(name).toLowerCase().replace(' ', '-');
     const _svReadWithRetry = async read => { try { return await read(); } catch (e) { if (e.name === 'AbortError') throw e; return read(); } };
     ${between(APP, 'const TRL_ALL_READ', 'let _trlAll ')}
+    const _calSaveSignal = () => undefined;
+    ${between(APP, 'const TRL_READS', '// A trial write on its way')}
     let _trlAll = null, _trlAllFailedAt = 0;
     ${between(APP, 'const _trlEntry = ', ';')};
-    ${['_syncviewEfHeaders', 'svTrialCall', '_trlAnswer', '_trlRead', '_trlSignedIn', '_trlDue', '_trlLoad', '_trlLoadMany', '_trlAllNow', '_trlTakeEarlyList', '_trlAskAll', 'svTrialPrimeAll',
+    ${['_syncviewEfHeaders', '_trlRead', '_trlSignedIn', '_trlDue', '_trlLoad', '_trlLoadMany', '_trlAllNow', '_trlTakeEarlyList', '_trlAskAll', 'svTrialPrimeAll',
       '_calTakeEarlyAllPage', '_calSupabaseFetchAllRows', '_kasperReadClients', '_kasperClientNames', '_kasperFetchAllRelevantPosts'].map(fn).join('\n')}
     this.load = () => _kasperFetchAllRelevantPosts(() => { _kasperPaints.push(1); });
     this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn, __listComes: o.listComes, __trialWait: o.trialWait || 4000, __again: [] }));

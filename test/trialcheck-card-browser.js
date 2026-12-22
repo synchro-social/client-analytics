@@ -42,6 +42,9 @@ const winnerSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.ve
 const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.versions.forEach((v) => { v.status = 'on trial'; }); E.M.sw.scheduled_at = new Date().toISOString();
   Object.assign(E.card, { video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled', status: 'Scheduled' }); };
 
+// A press is sent again by itself (1, 3 and 5 seconds later) before the page says that it did not land.
+const told = async (page) => { await page.waitForSelector('#confirmOverlay.active', { timeout: 20000 }).catch(() => {}); await sleep(200); };
+
 (async () => {
   let probe;
   try { probe = await staffEnv({ engine: ENGINE }); } catch (e) {
@@ -184,10 +187,10 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       await dismiss(page);
       E.M.refuse = null;
       let cut = true;
-      await E.S.ctx.route('**/functions/v1/trial-reels', (route) => { let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} return cut && b.action === 'schedule' ? route.abort('internetdisconnected') : route.fallback(); });
-      await menu(page); await menuPick(page, 'Schedule'); await sleep(700); await dismiss(page); await sleep(2500);
+      await E.S.ctx.route('**/functions/v1/trial-reels', (route) => { let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} return cut && b.action === 'schedule' ? route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: false, error: 'write_failed' }) }) : route.fallback(); });
+      await menu(page); await menuPick(page, 'Schedule'); await sleep(700); await dismiss(page); await told(page);
       s = await seen(page);
-      ok(s.modal && /connection/i.test(s.modal.text) && !/Failed to fetch|Load failed|NetworkError/.test(s.modal.text), `${label} 14: a lost connection is said in plain words (${s.modal && s.modal.text})`);
+      ok(s.modal && /may not have saved/.test(s.modal.text) && !/write_failed|500/.test(s.modal.text), `${label} 14: a server that keeps failing is said in plain words (${s.modal && s.modal.text})`);
       await dismiss(page); await sleep(400);
       await sleep(900);
       cut = false;
@@ -221,7 +224,7 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       let fail = true;
       await E.S.ctx.route('**/functions/v1/production-write{,?*}', (route) => { let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} return fail && b.operation === 'attachment' ? route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: false, error: 'native_write_failed' }) }) : route.fallback(); });
       await vis(page, C + ' .trl-setall').filter({ hasText: 'Pick the winner' }).click(); await sleep(500);
-      await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Version B$/ }).last().click(); await sleep(700); await dismiss(page); await sleep(3500);
+      await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Version B$/ }).last().click(); await sleep(700); await dismiss(page); await told(page);
       const s = await seen(page);
       ok(s.modal && !/native_write_failed|\(/.test(s.modal.text) && /Finish/.test(s.modal.text), `${label} 13: the half-done pick is said without a code (${s.modal && s.modal.text})`);
       await dismiss(page);

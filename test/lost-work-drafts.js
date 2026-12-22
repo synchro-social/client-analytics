@@ -112,7 +112,11 @@ function load(opts) {
 }
 {
   const { api, store } = load({ client: true });
-  ok(api._svDraftSave('cal', 'c', 'p', 'caption', 'x') === false && store._m.size === 0 && api._svDraftRead('cal', 'c', 'p', 'caption') === null, 'a client link stores and reads nothing');
+  // Since 22 Dec 2026 a client link keeps the one field a client edits on a card, so a caption survives a closed tab.
+  ok(api._svDraftSave('cal', 'c', 'p', 'caption', 'x') === true && api._svDraftRead('cal', 'c', 'p', 'caption').text === 'x', 'a client link keeps the caption of a card');
+  api._svDraftClear('cal', 'c', 'p', 'caption');
+  ok(['name', 'cta', 'caption_alt', 'youtube_title', 'note'].every(f => api._svDraftSave('cal', 'c', 'p', f, 'x') === false && api._svDraftRead('cal', 'c', 'p', f) === null)
+    && ['prod', 'sxr'].every(s => api._svDraftSave(s, 'c', 'p', 'caption', 'x') === false) && store._m.size === 0, 'and stores and reads nothing else');
 }
 {
   const { api } = load();
@@ -128,12 +132,13 @@ const prodD = stripComments(frag('240-production-description.js.part'));
 const post = stripComments(frag('180-calendar-native-post-media.js.part'));
 ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt', 'youtube_title'\]/.test(cal)
   && cal.split('_calRememberText(el, pid, fld, val);').length === 3
-  && /_calTextDraftWrite\(pid, field, value\);/.test(cal) && /_calTextDraftWrite\(pid, 'caption', val\);/.test(cal)
+  && /_calTextDraftWrite\(pid, field, value\);/.test(cal)
   && /for \(const field of CAL_TEXT_FIELDS\) \{\s*if \(!\(field in edits\)\) continue;\s*if \(field === 'caption_alt'\) \{/.test(cal)
   && /const d = _svDraftRead\('cal', _saveSlug, realId, field\);\s*if \(d\?\.meta\.platform && d\.meta\.platform !== edits\.caption_alt_platform\) continue;\s*\}\s*_svDraftClearIf\('cal', _saveSlug, realId, field, edits\[field\]\)/.test(cal),
   'Sheet captions, title and call to action are held through input and blur until a matching save lands');
 ok(/const draft = _calTextDraftView\(p, field\)/.test(cal)
-  && /meta\.base != null && _svDraftNorm\(d\.meta\.base\) !== _svDraftNorm\(p\[field\]\)/.test(cal)
+  && /meta\.base != null && !_calDraftKnows\(d\.meta, p\[field\]\)/.test(cal)
+  && /function _calDraftKnows\(meta, stored\) \{\s*return \[meta\.base, meta\.sent\]\.some\(v => v != null && _svDraftNorm\(v\) === _svDraftNorm\(stored\)\);/.test(cal)
   && /d\.meta\.owner && d\.meta\.owner !== _writeUiPrincipalKey\(\)/.test(cal),
   'restoring respects the staff identity and checks each original value before putting it back in the box');
 // Since the note outbox (2026-10-15) a note being sent lives in the outbox, not

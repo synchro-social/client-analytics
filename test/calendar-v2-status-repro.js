@@ -603,10 +603,10 @@ console.log('============================================================');
 // Approval @23:21:55; the 90s recent-save guard kept the stale local copy and
 // would re-save it over Kasper. The reconcile must now ADOPT Kasper's value,
 // while still keeping local for a stale Linear round-trip (a revert to base, or
-// an echo of what we wrote) and never touching an older-or-equal server row.
+// an echo of what we wrote) and never touching an older server row.
 const eResults = [];
-function eCase(label, lp, fp, rsf, expect) {
-  const out = _calRecentSaveReconcile(lp, fp, rsf);
+function eCase(label, lp, fp, rsf, expect, unsaved) {
+  const out = _calRecentSaveReconcile(lp, fp, rsf, unsaved);
   let ok;
   if (expect === null) ok = (out === null);
   else ok = !!out && CAL_COMPONENTS.every(c => out[c + '_status'] === expect[c]) && out.status === computeOverallStatus(out);
@@ -675,7 +675,19 @@ eCase('genuine tweak (video Client Approval → Tweaks Needed WITH a new comment
 eCase('caption regress (Approved → Kasper Approval) is ADOPTED — caption has no Linear to round-trip',
   LP_AP, Object.assign({}, LP_AP, { caption_status: 'Kasper Approval', updated_at: newer }), RSF_AP,
   { video: 'Approved', graphic: 'Approved', caption: 'Kasper Approval' });
-// 12) the pure predicate is video/graphic-only and respects the comment fingerprint.
+// 12) THE SAME STAMP is the one the server gave our own save, so the row holds that save and what the team wrote just
+//     before it. A caption approval used to hide their change until the card changed again (22 Dec 2026).
+const RSF_CAP = { fields: ['caption_status', 'status'],
+  wrote: { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Approved' },
+  base:  { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Client Approval' } };
+const LP_CAP = Object.assign({}, LP_CA, { caption_status: 'Approved' });
+eCase('same stamp: the team took the video back just before our caption approval → ADOPTED',
+  LP_CAP, Object.assign({}, LP_CAP, { video_status: 'In Progress', status: 'In Progress' }), RSF_CAP,
+  { video: 'In Progress', graphic: 'Client Approval', caption: 'Approved' });
+eCase('same stamp, same row → no-op', LP_CAP, Object.assign({}, LP_CAP), RSF_CAP, null);
+eCase('same stamp, a field still unsaved here → kept',
+  Object.assign({}, LP_CAP, { caption: 'typed here' }), Object.assign({}, LP_CAP, { caption: 'theirs' }), RSF_CAP, null, { caption: true });
+// 13) the pure predicate is video/graphic-only and respects the comment fingerprint.
 (() => {
   const rsf = RSF_AP;
   const fpReg = Object.assign({}, LP_AP, { video_status: 'Kasper Approval', updated_at: newer });
@@ -684,6 +696,8 @@ eCase('caption regress (Approved → Kasper Approval) is ADOPTED — caption has
     ['caption never stale',                      _calIsStaleLinearRegress(LP_AP, Object.assign({}, LP_AP, { caption_status: 'Kasper Approval' }), 'caption', rsf) === false],
     ['echo of our write is not stale',           _calIsStaleLinearRegress(LP_AP, Object.assign({}, LP_AP, { video_status: 'Approved' }), 'video', rsf) === false],
     ['forward (Approved→Posted) not stale',      _calIsStaleLinearRegress(LP_AP, Object.assign({}, LP_AP, { video_status: 'Posted' }), 'video', rsf) === false],
+    ['a part our save did not touch not stale',  _calIsStaleLinearRegress(LP_AP, fpReg, 'video', Object.assign({ fields: ['caption_status'] }, rsf)) === false],
+    ['a part our save did touch is stale',       _calIsStaleLinearRegress(LP_AP, fpReg, 'video', Object.assign({ fields: ['video_status'] }, rsf)) === true],
   ];
   checks.forEach(([label, ok]) => { console.log(`  ${ok ? '✅' : '❌'} predicate: ${label}`); eResults.push(!!ok); });
 })();

@@ -143,7 +143,7 @@
       "callers": [
         "_writeUiReportFailure"
       ],
-      "note": "The gateway transport the client approve and request-changes buttons use. Not modified (test/client-review-requests-unchanged-browser.js); its callers record refusals through _writeUiReportFailure / _writeUiRecordFailure."
+      "note": "The gateway transport the client approve and request-changes buttons use. On a client link it is sent with keepalive, so a closed tab does not cut it off; the request itself is pinned by test/client-review-requests-unchanged-browser.js. Its callers record refusals through _writeUiReportFailure / _writeUiRecordFailure."
     },
     "125-title-name-rule.js.part|_renamePropPoke|CAL_SUPABASE_URL|POST": {
       "status": "background",
@@ -571,23 +571,16 @@
       ],
       "note": "Make trial reels button (trial-request function, action create): one studio_trial_requests row. A refusal is recorded as trial_request_create on the calendar surface."
     },
-    "189-trial-reels-card.js.part|svTrialCall|TRIAL_REELS_EF_URL|POST": {
+    "189-trial-reels-card.js.part|_trlFetch|url|POST": {
       "status": "reports",
       "within": [
-        "_trlAnswer"
+        "_trlLogRefusal"
       ],
-      "note": "Trial reels (trial-reels function): the switch, a version link (from the card or from Production's Assets), a drop, the trial, the winner and its Undo. A refused write is recorded as trial_reels_<action> on the calendar or production surface; list and read are reads."
+      "note": "Every trial write of the page: trial-reels (the switch, a version link from the card or from Production's Assets, a drop, the trial, the winner and its Undo) and the card's one link through today's Production attach (production-write attachment, recorded as trial_reels_card_link). One press is sent again until it has an answer; one that is refused, or never answered, is recorded once as trial_reels_<action> on the calendar or production surface. list and read are reads."
     },
     "189-trial-reels-card.js.part|svTrialImportList|TRL_FRAME_VIEW_URL|POST": {
       "status": "read",
       "note": "Trial reels Import from Frame: asks the frameio-view function for the videos in a Frame folder (part list). A POST only to carry the link; it reads from Frame.io and saves nothing. The import itself goes through svTrialCall (versions_import)."
-    },
-    "189-trial-reels-card.js.part|_trlSetCardLink|TRL_PROD_WRITE_URL|POST": {
-      "status": "reports",
-      "within": [
-        "_trlSetCardLink"
-      ],
-      "note": "Trial reels: the card's one link through today's Production attach (production-write attachment, unchanged). Recorded as trial_reels_card_link."
     },
     "299-instagram-upload.js.part|_svAcctPost|SV_ACCT_URL|POST": {
       "status": "reports",

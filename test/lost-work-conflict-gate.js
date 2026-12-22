@@ -8,7 +8,7 @@
  *     which triggers bump after the person's own write);
  *   - the fresh read is narrow, time-limited, and a failed or slow read lets the
  *     save go ahead (the permissive choice);
- *   - it never runs for a client link or a new card;
+ *   - it never runs for a new card, and on a client link (since 22 Dec 2026) only for a caption typed on the Sheet;
  *   - the Calendar still sends no comments_base_at, and nothing server-side moved.
  */
 const fs = require('fs');
@@ -29,14 +29,19 @@ ok(gate.length > 500, 'gate found');
 ok(/_calNormForCompare\(theirs\) === _calNormForCompare\(mine\) \|\| _calNormForCompare\(theirs\) === _calNormForCompare\(base\)\) return;/.test(gate), 'no notice when the server value equals mine or equals what the person was looking at');
 ok(!/updated_at/.test(gate), 'the gate never compares updated_at');
 ok(/const fresh = real\.length \? await _calFreshFields/.test(gate) && /if \(fresh\) \{/.test(gate), 'a missing fresh read holds nothing (save proceeds)');
-const read = (src.match(/async function _calFreshFields\([\s\S]*?\n    \}\n/) || [''])[0];
-ok(/select=' \+ \['id'\]\.concat\(fields\)/.test(read) && /&limit=1/.test(read), 'the read asks for the edited field(s) of one row only');
+const read = (src.match(/async function _calFreshRow\([\s\S]*?\n    \}\n/) || [''])[0];
+const fields = (src.match(/async function _calFreshFields\([\s\S]*?\n    \}\n/) || [''])[0];
+ok(/_calFreshRow\(slug, pid, \['id'\]\.concat\(fields\)\.join\(','\)\)/.test(fields) && /return read && read\.row;/.test(fields)
+  && /select=' \+ select/.test(read) && /&limit=1/.test(read), 'the read asks for the edited field(s) of one row only');
 ok(/catch \(e\) \{ return null; \}/.test(read) && /if \(!resp\.ok\) return null;/.test(read), 'a failed read returns nothing instead of blocking');
 ok(/CAL_CONFLICT_READ_TIMEOUT_MS = 2500/.test(src) && /ctl\.abort\(\)/.test(read), 'a slow read is cut off after 2.5 seconds');
-ok(/if \(!isBlank && !_isClientLink && calState\.posts\.some\(p => p\.id === realId\)\) \{[\s\S]*?_calConflictGate\(realId, _saveSlug, edits\)/.test(src), 'only for staff, on an existing card');
+ok(/if \(!isBlank && \(!_isClientLink \|\| \('caption' in edits && !clientAnswer && !_calPageGoing\)\) && calState\.posts\.some\(p => p\.id === realId\)\) \{[\s\S]*?_calConflictGate\(realId, _saveSlug, edits\)/.test(src),
+  'only on an existing card: for staff always, on a client link for a caption typed on the Sheet');
 ok(/if \(hadKeys && !Object\.keys\(edits\)\.length\) return;/.test(src), 'when every field was held or unchanged nothing is sent');
 ok(/_calBaseAfterSave\(realId, edits, saved\);/.test(src), 'a landed save moves the base forward (continued typing stays unflagged)');
-ok(/const _baseAtToSend = _calV2Enabled\(\) \? '' : /.test(src), 'the Calendar still sends no comments_base_at (the server guard is untouched)');
+ok(/const _baseAtToSend = _isClientLink && _calFailedNewCards\.has\(realId\) \? CAL_NEW_ROW_ONLY\s*: _calV2Enabled\(\) \? '' : /.test(src)
+  && /const CAL_NEW_ROW_ONLY = new Date\(0\)\.toISOString\(\);/.test(src),
+  'the Calendar still sends no comments_base_at, but for a client\'s new post going again, which may only create the row');
 ok(/data-conflict-mine/.test(src) && /data-conflict-theirs/.test(src) && /data-conflict-restore/.test(src), 'Keep mine, Use theirs and Put mine back are all offered');
 ok(/_calKeepMineNext/.test(src) && /< 60000/.test(gate), 'Keep mine skips the check once, for a short time');
 // Frozen writers and server code are not part of this change.

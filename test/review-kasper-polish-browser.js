@@ -161,7 +161,7 @@ async function shots(browser, origin) {
       await t.ctx.close();
     }
 
-    console.log('--- 2b. A reload while the first change still saves: the second comes back into the box ---');
+    console.log('--- 2b. A reload while the first change still saves: both still go ---');
     {
       const t = await openKasper(browser, origin, {});
       t.state.gatewayDelay = 8000;   // the first change's save hangs
@@ -170,19 +170,19 @@ async function shots(browser, origin) {
       await inS(t.page, '#ta').first().press('Enter'); await sleep(200);
       await inS(t.page, '#ta').first().fill('And end on the logo.');
       await inS(t.page, '#ta').first().press('Enter'); await sleep(300);
-      const kept = await t.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('syncview_rs_chgq_v1:kasper:')).map(k => k + '=' + localStorage.getItem(k)).join(' | '));
-      expect(/And end on the logo\./.test(kept) && !/Cut the pause/.test(kept), 'the waiting change is kept in this browser, under his own key (' + kept.slice(0, 160) + ')');
+      const kept = await t.page.evaluate(() => Object.keys(localStorage).filter(k => /^syncview_(rs_chgq_v1:kasper|kasper_press_v1):/.test(k)).map(k => localStorage.getItem(k)).join(' | '));
+      expect(/And end on the logo\./.test(kept) && /Cut the pause/.test(kept), 'both changes are kept in this browser (' + kept.slice(0, 160) + ')');
       t.state.gatewayDelay = 900;
       await t.page.reload({ waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
       await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
       await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; return !!(r && r.querySelectorAll('#l2g .pn').length); }, null, { timeout: 30000 });
+      const sent = () => notes(t.state.cards[0], 'video_tweaks').filter(n => n.is_tweak && n.role === 'kasper').map(n => n.body);
+      for (let i = 0; i < 100 && sent().length < 2; i++) await sleep(150);
       await sleep(1500);
-      const box = await R(t.page, (r) => Array.from(r.querySelectorAll('#ta')).map(x => x.value).join(' | '));
-      const sent = notes(t.state.cards[0], 'video_tweaks').some(n => n.body === 'And end on the logo.');
-      expect(/And end on the logo\./.test(box) || sent, 'after the reload the second change is back in the box, unsent, or was sent (box: ' + box + ', sent: ' + sent + ')');
-      const left = await t.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('syncview_rs_chgq_v1:kasper:')).length);
-      expect(left === 0, 'and it is no longer waiting in storage (it cannot go twice)');
+      expect(sent().join(' | ') === 'Cut the pause after the hook. | And end on the logo.', 'after the reload both changes go by themselves, in order, once each (' + sent().join(' | ') + ')');
+      const left = await t.page.evaluate(() => Object.keys(localStorage).filter(k => /^syncview_(rs_chgq_v1:kasper|kasper_press_v1):/.test(k)).length);
+      expect(left === 0, 'and nothing is still waiting in storage (it cannot go twice)');
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

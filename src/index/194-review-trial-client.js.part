@@ -187,7 +187,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (r && r.transient) return 'wait';
         _ctcSettle(slug, pid, comp, t, r);
         return r === 'done' ? 'done' : 'changed';
-    });
+    }, svTrialClientEdited);
 
     /* ASK FOR A CHANGE, or take an OK back. The version gets it here; the words go to the team as on any card, and come
        back from this with the version's name in front, which is how the team's pages file them. '' on any other card. */
@@ -238,6 +238,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        it goes when the line comes back. */
     async function svTrialClientResume() {
         await svRsFlagsReady();
+        await _trvLoad(_trvSlug(calState.client));   // this runs as the posts load: the list says which versions moved since
         _trvPending().filter(j => !j.inFlight && !j.retryT && _trvMine(j)).forEach(_trvResend);
     }
 
@@ -249,4 +250,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     window.addEventListener('pagehide', _ctcLeaving, true);
     // A phone may never say more than this before it stops the page.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _ctcLeaving(); });
-export { svTrialClientCanReopen, svTrialClientChange, svTrialClientDropped, svTrialClientEdited, svTrialClientOwn, svTrialClientPlace, svTrialClientResume, svTrialClientSending, svTrialClientTakeBack, svTrialClientState };
+export { svTrialClientCanReopen, svTrialClientChange, svTrialClientDropped, svTrialClientOwn, svTrialClientPlace, svTrialClientResume, svTrialClientSending, svTrialClientTakeBack, svTrialClientState };

@@ -1,0 +1,236 @@
+'use strict';
+/*
+ * NOTHING KASPER PRESSES IS LOST (owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the cards").
+ * Every press on his review page is written down in the browser before it is sent (306) and goes again by itself until the
+ * server has it: after a refresh, with no internet, and when the next card is already open. Real browser, offline, the
+ * shared review-stage backend. It takes the place of the two "sent again after a reload" suites of 7 Dec, which allowed one
+ * second try and only for Approve and "Tweaks are on Frame".
+ *  1. The server never got it and the page reloads: approve, Approve all, a change, Tweaks are on Frame, two messages, Close
+ *     and Scrap are each sent again by themselves and land exactly once.
+ *  2. The server got it and answers after the reload: nothing is saved a second time.
+ *  3. The second page is reloaded too, before anything was answered: the third page still lands it, once.
+ *  4. He presses Approve again himself right after the reload: one save, not two.
+ *  5. He leaves the board while his approval waits: it still lands.
+ *  6. Approve all and straight on to the next card: all three parts land.
+ *  7. No internet for a few seconds: Approve all lands by itself and the page never says it was not saved.
+ *  8. The part changed after he pressed: nothing is approved, and the page says so.
+ *  9. Words not sent yet are still in their card's box after a reload; a second message can be typed right after the first.
+ * 10. Approve, Undo and a change request at once, then two reloads: the change lands once and nothing says it was refused.
+ * 12. His computer's clock is minutes behind or ahead of the server's: every kind of press still lands, once.
+ * 11. The row under the video is drawn again while he types (the Undo message comes and goes): every letter stays.
+ */
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { CLIENT, STAFF, open, inS, sleep } = require('./fixtures/review-stage-fixture.js');
+const failures = [];
+function expect(v, m) { if (!v) { failures.push(m); console.error('FAIL  ' + m); } else console.log('  ok  ' + m); }
+const ONLY = process.env.PRESS_CASE ? new RegExp('^(' + process.env.PRESS_CASE + ')$') : null;
+const KASPER = { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 1440 };
+const card = (t, id = 'rs1') => t.state.cards.find(c => c.id === id);
+const PARTS = ['video', 'graphic', 'caption'];
+const words = c => PARTS.map(k => c[k + '_status']).join(', ');
+const notes = (t, id) => PARTS.flatMap(k => { const c = card(t, id), raw = c[k + '_tweaks'] || c[k + '_comments'] || '[]'; return typeof raw === 'string' ? JSON.parse(raw) : raw; });
+const times = (t, body) => notes(t).filter(n => n.body === body).length;
+const bodies = t => t.state.gateway.map(b => { try { return JSON.parse(b); } catch (e) { return {}; } });
+// What the server carried out: one per request id. A resend carries the same id and is answered from the first.
+const statuses = t => { const seen = new Set(); return bodies(t).filter(b => b.operation === 'status' && !b.reconcile_only && !seen.has(b.request_id) && seen.add(b.request_id)); };
+async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(100); } return false; }
+const press = (t, sel) => inS(t.page, sel).first().click();
+const settled = t => until(() => t.page.evaluate(() => !window.svReviewSaveBusy()).catch(() => false), 20000);
+async function goKasper(t, origin) {
+  await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+  await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+  await t.page.waitForFunction(() => { const r = (document.getElementById('svReviewStage') || {}).shadowRoot; return !!(r && r.querySelector('#l2bar button')) && !_kasperState.loading && !_kasperState.freshUnpainted; }, null, { timeout: 30000 });
+}
+// The old page's requests that the server was holding never arrive.
+function release(t) { t.state.gatewayHang = false; t.state.writeHang = false; const h = t.state.hung || []; t.state.hung = []; h.forEach(f => f()); }
+
+const type = async (t, text) => { await t.page.keyboard.type(text); await t.page.keyboard.press('Enter'); };
+const menu = async (t, id) => { await press(t, '[data-rpop="card"]'); await press(t, '#' + id); };
+const PRESSES = {
+  approve: { go: t => press(t, '[data-ok="video"]'), landed: t => card(t).video_status === 'Client Approval', once: t => statuses(t).length === 1 },
+  'approve all': { go: t => press(t, '#approveTogether'), landed: t => PARTS.every(k => card(t)[k + '_status'] === 'Client Approval'), once: t => statuses(t).length === 2 },
+  'a change': { go: async t => { await press(t, '[data-chg="video"]'); await type(t, 'Cut the pause'); }, landed: t => card(t).video_status === 'Tweaks Needed' && times(t, 'Cut the pause') > 0, once: t => times(t, 'Cut the pause') === 1 },
+  'Tweaks are on Frame': { go: t => press(t, '[data-frame="video"]'), landed: t => card(t).video_status === 'Tweaks Needed', once: t => notes(t).filter(n => /frame/i.test(n.body)).length === 1 },
+  'two messages': { go: async t => { await press(t, '#ta'); await type(t, 'First message'); await type(t, 'Second message'); }, landed: t => times(t, 'First message') > 0 && times(t, 'Second message') > 0, once: t => times(t, 'First message') === 1 && times(t, 'Second message') === 1 },
+  close: { go: t => menu(t, 'closeBtn'), landed: t => !!card(t).kasper_closed_at, once: t => card(t).video_status === 'Kasper Approval' },
+  scrap: { go: async t => { await menu(t, 'scrapBtn'); await sleep(400); if (!(await inS(t.page, '#scrapBtn').first().isVisible().catch(() => false))) await press(t, '[data-rpop="card"]'); await press(t, '#scrapBtn'); }, landed: t => PARTS.every(k => card(t)[k + '_status'] === 'N/A'), once: t => notes(t).filter(n => /scrapped/i.test(n.body)).length === 1 },
+};
+
+(async () => {
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch();
+  const run = async (n, title, fn, opt) => {
+    if (ONLY && !ONLY.test(n)) return;
+    console.log('--- ' + n + '. ' + title + ' ---');
+    const t = await open(browser, origin, Object.assign({}, KASPER, opt));
+    try { await goKasper(t, origin); await fn(t); }
+    catch (e) { expect(false, n + ': ' + title + ' threw ' + String(e && e.message || e).split('\n')[0]); }
+    finally { release(t); await t.ctx.close(); }
+  };
+  const hold = t => { t.state.gatewayHang = true; t.state.writeHang = true; };
+  try {
+    for (const [name, p] of Object.entries(PRESSES)) await run('1', name + ', cut off by a reload', async t => {
+      hold(t);
+      await p.go(t);
+      await sleep(40);
+      await t.page.goto('about:blank');
+      release(t);
+      expect(!p.landed(t), '1: ' + name + ': the server has nothing yet');
+      await goKasper(t, origin);
+      expect(await until(() => p.landed(t), 20000), '1: ' + name + ' was sent again by itself and landed (' + words(card(t)) + ')');
+      await settled(t);
+      expect(p.once(t), '1: ' + name + ' landed exactly once');
+    });
+
+    await run('2', 'the server got it and answers after the reload', async t => {
+      t.state.gatewayDelay = 2500;
+      await PRESSES.approve.go(t);
+      await sleep(600);
+      await goKasper(t, origin);
+      await until(() => PRESSES.approve.landed(t), 15000);
+      await sleep(4000);
+      await settled(t);
+      expect(PRESSES.approve.landed(t) && statuses(t).length === 1, '2: saved once (' + statuses(t).length + ')');
+    });
+
+    await run('3', 'the second page is reloaded too', async t => {
+      hold(t);
+      await PRESSES['approve all'].go(t);
+      await sleep(40);
+      await goKasper(t, origin);
+      await sleep(1000);
+      await t.page.goto('about:blank');
+      release(t);
+      await goKasper(t, origin);
+      expect(await until(() => PRESSES['approve all'].landed(t), 20000), '3: the third page lands it (' + words(card(t)) + ')');
+      await settled(t);
+      expect(PRESSES['approve all'].once(t), '3: once (' + statuses(t).length + ' status saves)');
+    });
+
+    await run('4', 'he presses Approve again himself right after the reload', async t => {
+      hold(t);
+      await PRESSES.approve.go(t);
+      await sleep(40);
+      await t.page.goto('about:blank');
+      release(t);
+      t.state.gatewayDelay = 1500;
+      await goKasper(t, origin);
+      await inS(t.page, '[data-ok="video"]').first().click({ timeout: 1500, force: true }).catch(() => {});   // already answered on screen is fine too
+      await until(() => PRESSES.approve.landed(t), 15000);
+      await settled(t);
+      expect(PRESSES.approve.landed(t) && statuses(t).length === 1, '4: one save (' + statuses(t).length + ')');
+    });
+
+    await run('5', 'he leaves the board while his approval waits', async t => {
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
+      await PRESSES.approve.go(t);
+      await sleep(300);
+      await t.page.evaluate(() => navTo('calendar'));
+      await sleep(500);
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
+      expect(await until(() => PRESSES.approve.landed(t), 20000), '5: it still lands (' + words(card(t)) + ')');
+    });
+
+    await run('6', 'Approve all and straight on to the next card', async t => {
+      t.state.gatewayDelay = 1200;
+      await PRESSES['approve all'].go(t);
+      await sleep(150);
+      const next = await inS(t.page, '#qlList [data-id]:not([data-id="rs1"])').first().getAttribute('data-id');
+      await press(t, '#qlList [data-id="' + next + '"]');
+      expect(await until(() => PRESSES['approve all'].landed(t), 20000), '6: every part landed (' + words(card(t)) + ')');
+      await settled(t);
+      expect(PRESSES['approve all'].once(t) && card(t, next).video_status !== 'Client Approval', '6: once, and the next card is untouched');
+    });
+
+    await run('7', 'no internet for a few seconds', async t => {
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
+      await PRESSES['approve all'].go(t);
+      await sleep(3000);
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
+      expect(await until(() => PRESSES['approve all'].landed(t), 20000), '7: it lands by itself (' + words(card(t)) + ')');
+      await settled(t);
+      const said = await t.page.evaluate(() => document.body.innerText + ' ' + document.getElementById('svReviewStage').shadowRoot.textContent);
+      expect(!/not saved|may not be saved/i.test(said.replace(/[\s\S]*<\/style>/, '')), '7: nothing says it was not saved');
+    });
+
+    for (const [name, p] of Object.entries({ 'approve all': PRESSES['approve all'], 'a change': PRESSES['a change'], 'two messages': PRESSES['two messages'] })) await run('13', name + ', somebody else signs in while it waits', async t => {
+      const signIn = id => t.page.evaluate(id => { const now = _syncviewStaffIdentityLoad(); _syncviewStaffIdentityMem = Object.assign({}, now, { member: Object.assign({}, now.member, { id }) }); }, id);
+      const me = await t.page.evaluate(() => _syncviewStaffIdentityLoad().member.id), before = JSON.stringify(card(t));
+      t.state.writeOffline = true; await t.ctx.setOffline(true);
+      await p.go(t);
+      await sleep(1500);
+      await signIn('00000000-0000-4000-8000-0000000000ff');
+      t.state.writeOffline = false; await t.ctx.setOffline(false);
+      await settled(t); await sleep(1500);
+      expect(JSON.stringify(card(t)) === before && !statuses(t).length, '13: ' + name + ': nothing goes under the other name');
+      const said = await t.page.evaluate(() => document.body.innerText + ' ' + document.getElementById('svReviewStage').shadowRoot.textContent);
+      expect(!/not saved|may not be saved/i.test(said.replace(/[\s\S]*<\/style>/, '')), '13: ' + name + ': and nothing is said to them');
+      await signIn(me);
+      await goKasper(t, origin);
+      expect(await until(() => p.landed(t), 20000), '13: ' + name + ': it lands once he is back');
+      await settled(t);
+      expect(p.once(t), '13: ' + name + ': once');
+    });
+    await run('8', 'the part changed after he pressed', async t => {
+      hold(t);
+      await PRESSES.approve.go(t);
+      await sleep(40);
+      await t.page.goto('about:blank');
+      release(t);
+      Object.assign(card(t), { asset_url: 'https://f.io/anothercut', video_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      await goKasper(t, origin);
+      expect(await until(() => t.page.evaluate(() => /changed after you pressed/.test(document.body.innerText)), 8000), '8: the page says it changed');
+      await settled(t);
+      expect(card(t).video_status === 'Kasper Approval' && !statuses(t).length, '8: the cut he never saw is not approved');
+    });
+
+    await run('9', 'words in the box', async t => {
+      await press(t, '[data-chg="video"]');
+      await t.page.keyboard.type('Half a thought');
+      await goKasper(t, origin);
+      expect(await inS(t.page, '#ta').inputValue() === 'Half a thought', '9: the words are back in the box after a reload');
+      expect(!notes(t).some(n => n.body === 'Half a thought'), '9: and nothing was sent');
+    });
+
+    await run('10', 'Undo and a change at once, then two reloads', async t => {
+      t.state.gatewayDelay = 700;
+      await PRESSES.approve.go(t);
+      await press(t, '[data-undo="video"]');
+      await PRESSES['a change'].go(t);
+      await sleep(300);
+      await goKasper(t, origin);
+      await sleep(500);
+      await goKasper(t, origin);
+      expect(await until(() => PRESSES['a change'].landed(t), 20000), '10: the change landed (' + words(card(t)) + ')');
+      await settled(t);
+      expect(PRESSES['a change'].once(t), '10: once');
+      expect(!(await t.page.evaluate(() => /changed after you pressed|did not go through/i.test(document.body.innerText))), '10: and nothing says it was refused');
+    });
+
+    for (const off of [-5, 5]) for (const [name, p] of Object.entries(PRESSES)) await run('12', name + ', his clock ' + (off < 0 ? 'behind' : 'ahead'), async t => {
+      await t.page.addInitScript(ms => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + ms); } static now() { return D.now() + ms; } }; }, off * 60000);
+      PARTS.forEach(k => { card(t)[k + '_status_at'] = new Date(Date.now() - 60000).toISOString(); });
+      Object.values(t.state.nativeRows).forEach(r => { r.status_at = r.updated_at = new Date(Date.now() - 60000).toISOString(); });
+      await goKasper(t, origin);
+      await p.go(t);
+      expect(await until(() => p.landed(t), 12000), '12: ' + name + ' lands (' + words(card(t)) + ')');
+      await settled(t);
+      expect(p.once(t), '12: once');
+    });
+
+    await run('11', 'typing while the row is drawn again', async t => {
+      const said = 'The first three seconds are slow, please start on the second sentence and keep the rest as it is';
+      await PRESSES.approve.go(t);
+      await sleep(150);
+      if (!(await inS(t.page, '[data-chg="graphic"]').count())) { await press(t, '[data-rpop="parts"]'); await press(t, '#rsPop-parts [data-pick="graphic"]'); }
+      await press(t, '[data-chg="graphic"]');
+      await t.page.keyboard.type(said, { delay: 90 });   // longer than the Undo message stays
+      expect(await inS(t.page, '#ta').inputValue() === said, '11: every letter is in the box');
+    });
+  } finally { await browser.close(); server.close(); }
+  if (failures.length) { console.error('\n' + failures.length + ' failure(s)'); process.exit(1); }
+  console.log('\nall passed');
+})().catch(e => { console.error(e); process.exit(1); });

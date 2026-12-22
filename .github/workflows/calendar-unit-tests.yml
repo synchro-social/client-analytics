@@ -543,6 +543,7 @@ jobs:
           Expanded staff Calendar phone states in both themes|node docs/syncview-design/tests/staff-calendar-expanded-browser.js
           Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
           Client link Sheet loading skeleton has the client Sheet's shape (desktop and phone)|node test/client-sheet-skeleton-shape-browser.js
+          Client link Sheet: a caption or a suggested post is never lost (refresh, offline, closed tab, busy server, the team on the same card)|node test/client-sheet-never-lost-browser.js
           A second status pick while the first is still saving reaches production-write (mocked)|node docs/syncview-design/tests/cal-status-pick-during-save-browser.js
           Samples keeps the caret in the same box across a hide and return|node docs/syncview-design/tests/sxr-focus-return-browser.js
           Creatives open on their own work in Workload and SyncLinear|node docs/syncview-design/tests/smart-defaults-browser.js
@@ -621,8 +622,7 @@ jobs:
           One tip per hover: no browser tooltip next to a styled one, on Production, a batch page and the Calendar|node test/no-double-tooltip-browser.js
           [night] Trial versions (V3): each version's own thumbnail and caption behind trial_versions_v2, and the winner's copied onto the card with Undo|node test/trial-version-fields-browser.js
           Kasper's review page: a change note from an earlier round reads grey, last round, instead of staying orange|node test/review-stage-last-round-note-browser.js
-          [night] Kasper's review page: an Approve cut off by a reload is sent again once, and the part does not come back waiting|node test/review-stage-replay-approve-after-reload-browser.js
-          [night] Kasper's review page: a Tweaks are on Frame press cut off by a reload is sent again once|node test/review-stage-replay-frame-after-reload-browser.js
+          Kasper's review page: nothing pressed is lost (every press cut off by a reload, no internet, the next card at once) and nothing is saved twice|node test/review-stage-kasper-press-kept-browser.js
           The one Trial menu: the switch, the Trial reels button, the strip's menu and Set all behave as one menu, fully offline|node test/trial-one-menu-browser.js
           Trial versions on the card (688 part 2): Version A/B/C tabs on the picture in the Quiet look behind trial_versions_v2, the picked version's row, picture and caption shown read only, nothing written; desktop and phone|node test/trial-version-card-tabs-browser.js
           Trial version card (step 1b, the route gate): on a v2 trial card a client's change-request root and the approve after a client's caption edit write no status (the words still save); a v1 card as today|node test/trial-route-gate-browser.js
@@ -660,6 +660,7 @@ jobs:
           Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
           Trial version card (step 4): Production mirrors the Calendar per version|node test/trial-step4-production-browser.js
           Trial version card (step 5): pick the winner, each step reported, then winner_set|node test/trial-step5-card-browser.js
+          Trials, Dec 2026: a press is kept until it lands (lost answer, offline, server down), and the winner steps can be finished|node test/trial-press-kept-browser.js
           Trial version card (step 5 part 2): the Video row's Versions menu|node test/trial-step5-menu-browser.js
           Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
           Trial version card (step 5b): the editor's and designer's side in Production|node test/trial-step5b-editor-browser.js
@@ -769,6 +770,7 @@ jobs:
           Kasper board, urgent cards arrive with a draft open|node test/kasper-board-browser.js
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           The manager's Review tab asks once (no second pop-up, open change requests marked done with Undo, Notes panel opens at the newest message)|node test/review-stage-one-question-browser.js
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js

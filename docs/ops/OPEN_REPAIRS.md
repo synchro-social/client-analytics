@@ -38324,6 +38324,24 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 
 - Follows 839. On a client's Month and Week a small bin shows when the mouse is over a card, and the box a card opens has Scrap clip at the bottom, so it works on phones too. Both use 839's question, note and save, and the card leaves Month and Week once it is scrapped. Same limits as 839: not on Scheduled, Posted or trial-version cards.
 
+## 862. [2026-12-22 UTC, branch] What a client answers, types or suggests is never lost
+
+- Owner, 21 Dec 2026: the client's Review tab, Sheet and Month have to answer as fast as they can, and nothing a client does may ever be lost. Tried on the test client's link in a real browser: no internet, a busy server, a lost answer, a refresh or a closed tab in the same second as the press, two open tabs, and the team saving the same card at the same moment.
+- **Review tab.** An approval or a change that was half sent when the tab closed now goes out as the page closes (`keepalive`), with the same request ids, so a repeat counts once. What is left goes at the next visit, for up to 7 days (it was 30 minutes). A rewritten caption, its note and its approval are one save instead of three. Comments and further changes sent in a hurry are kept too. An approval is stored in about 1.5 s instead of 2.5 s: the check of who may write and the lookup of the work item run while the client is still looking.
+- **Sheet.** A caption being typed and a post from "Suggest a post" stay in the browser until they are stored (`175-client-new-posts.js.part` is new). A caption the team changed meanwhile is never written over: the card shows both.
+- **Found on the way, all on the live site before this:** after a change on one part the other parts had no message box. One more thing about the video could land on the caption. "Finish reviewing" dropped words that were typed and not sent. An approval that was saved read as "Not saved" when an older one on the same card had been refused. A click right after the page moved on could answer the next part. Back left the page instead of closing the open window.
+- **Shared with staff.** After a save the server and the page hold the same time stamp, and the page then kept its own copy for up to 90 s, so what somebody else had saved a second earlier stayed hidden. The same stamp now counts as "not older" (`_calRecentSaveReconcile`), and unsaved work here still stays.
+- Known limits: a card's overall status, written by a client whose page had not yet seen the team's change of another part, can lag until the next save of that card. In a private window nothing outlives closing the window. A caption typed on the Sheet in the second before the tab closes goes out without a last look at the team's version, as it always did: otherwise it might never arrive.
+- **What may go from a closing page** (independent review of #166): only a press just made, or an answer checked against the server since (`_crqRun.checking`). A held answer whose check was cut off stays in the browser. An answer kept by the page before this one does not say what was seen, so it keeps its old limit of 30 minutes. An answer given to an older video, picture or caption is never put on the newer one.
+- **Found by the browser guards on #166:** two changes on one part, the line dead, then a refresh. The first one's status landed and its words did not: a fresh read had put a new row on the page between the press and the save, and the save takes the notes from the row on the page. `_calReviewRequestTweak` now puts the words on that row too (also for the manager's own requests), and a change whose status landed on an earlier try is only called done once its words are on the card (`_calCrqWordsLanded`). Playwright 1.56 (GitHub) shows a test the requests a closing page sends, 1.63 (the cloud container) does not: a green run there says nothing about them.
+- **Found while joining #164:** the client's page ignores an Approve in the first 350 ms after it moves to the next part by itself, so a double click never answers a part nobody saw. It also ignored one on a part the client had just picked themselves. Picking a part now ends that wait (`_rsSetStep`; the `picked` case).
+- **Trial cards (#164).** The queue here and the trial answers work as one: a kept answer goes to its version, never to the card. A caption the client rewrites on such a card gives its version the OK once the words are on the card, on a later visit too (`_crqEdited`).
+- **Found while joining #153:** its rule that a card missing from the list was archived by somebody else also dropped a post the client had suggested on an earlier visit, which the server never got. Such a post still goes as new (170 `_calLostItsCard`; the `sdown` case).
+- **Back with a post open from Month, Week or Trials** (the client's review page for one post, 851) left the tab under it, and the window stayed over the next one. It closes the post now (134 `_calCloseForHistory`; `test/review-stage-curtain-ten-browser.js`).
+- Proof: `test/review-client-never-lost-browser.js` and `test/client-sheet-never-lost-browser.js` (both fail on the code before), `test/client-review-queue-behavior.js`. The requests an online client sends are the same as before (`test/client-review-requests-unchanged-browser.js`). No function, table or live setting changed. Undo: revert the merge.
+
+
+
 ## 841. [2026-12-21 UTC, branch] Mark done, Reopen and Delete on a note are done the moment they are clicked
 
 - Owner, 21 Dec 2026: a click on Mark done sometimes did nothing, or showed about ten seconds later, or had to be repeated, under a tooltip that said the notes were still loading. Entries 325, 404, 414, 431, 637, 755 to 757, 762 and 792 each closed one such moment but kept the design that causes them: the note buttons were switched off until the card's thread had been read and while one action saved, "shown as done" lived on the card object that every background refresh replaces, and a save gave up after about 2.4 seconds. Samples and SyncLinear showed nothing until the server answered.
@@ -38586,6 +38604,76 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - The second review found three faults in that window, fixed before release: a trial card with one version waiting read "In production" beside its Approve button when another version was in tweaks; a thumbnail the client may not see yet was the video's still picture; and an approval the server refused after the client had gone on to the next post was told nowhere. The message now names the post.
 - The small card behind that window changes as the client presses, not when the save is back (190 `_calReviewStageDraw`; guard: the Month half of `label` in `test/client-notes-no-video-part-browser.js`). `test/review-layout-guard-browser.js` measures the window on every part and now opens the older card view ("About this post") from the Sheet, where a client still has it.
 - Guard for the client's half: `test/month-client-review-browser.js`.
+- No function, table or live setting changed. Undo: revert the merge.
+
+## 868. [2026-12-22 UTC, branch] Trials on the calendar card: a press is kept until it lands, and the winner steps can always be finished
+
+Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished; "everything should be robust". The page half that follows 849 and 864: page files (189, a few lines in 170) and one rule in the `trial-reels` function; no table, migration or live switch.
+
+- **A press is kept.** Every trial write on the staff card has an id of its own, which the function answers once. When the answer is lost, the server fails or the browser is offline, the page sends the same press again (after 1, 3, 5 and 10 seconds, a minute at most; ten minutes while offline, and at once when the connection is back). Until now one lost answer said "did not save" about a change that often had saved.
+- **The words are true.** A press that never got an answer "may not have saved"; only a refusal "did not save". A write is finished by the browser when the tab closes, and the page counts a trial write as unsaved work.
+- **Review pages are as they were:** they keep and send an answer again themselves (194), so an answer is sent once from here.
+- **Finish goes by what stopped.** A Drop or a tidy up that stopped was finished as a pick of the winner. A pick whose last step failed now offers Finish at once.
+- **Shown at the click:** End without a winner, Set all twice in a row, and a version's words when Version A is dropped.
+- **Another client opened meanwhile:** a press still on its way finishes on its own client's card. It could be written as an empty card of the client on screen.
+- **A trial changed elsewhere** (switched on, ended, moved) shows in the Sheet, Month, Week and Trials without a reload, and after the connection comes back.
+- **One live version:** a pick on the card's own pill is carried to the version at once, not at the next reading of the card.
+- **The Trial only tag** could hardly be read in the light theme (one pale ink for both themes); it has a dark ink there now.
+- **Version A dropped (function):** a version without a thumbnail or caption of its own shows Version A's. When A was dropped, the version that took the card kept showing them but read In Progress for both, so work everybody had approved had to be approved again and a Scheduled card could not start its trial. It now takes A's answers with them, unless the card's picture or words were changed since. Found by a walk of two people pressing at random on a copy of the calendar with the real function behind it.
+- **Alfred Review** is offered on a version only when the function says that step is on (`trial_alfred_review`, off).
+- Tests changed on purpose: `trialcheck-card-browser` and `trialcheck2-card-browser` cut the connection for one try and expected the refusal at once; they now let the function fail for good. `trial-reels-timing-browser` answers its refusal with the code that the function has for it. `trial-reels-action-matrix-browser` expected one 500 to lose a Drop; it now holds that the same press lands.
+- Seen and left, the whole Calendar's, not trials': for 90 seconds after your own status press, a change by somebody else back to the value from before it is taken for an old echo and not shown to you (`_calRecentSaveReconcile`, 130; written for Linear). A refresh shows it.
+- Proof: `test/trial-press-kept-browser.js`; `test/trial-refusal-words.js` holds that every refusal of the function has a sentence. The dropped version: `test/trial-v2-logic.js` and `test/trial-reels-function-deno.ts`. Undo: revert the merge.
+
+## 866. [2026-12-22 UTC, branch] Kasper's review: nothing pressed is lost, and All is one press
+
+Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the cards, with approving or requesting change". Page files only. No function, table, migration or live switch changes.
+
+**What was lost, each seen in a real browser**
+- **All was three saves in a row.** Opening the next card, a reload, or one card save that failed for a moment left the thumbnail and the caption waiting, and nothing said so.
+- **A reload within half a second of a press.** A change request and a message were gone. A Close did not happen. An Approve or "Tweaks are on Frame" came back after 12 seconds, one time only, and not if he had left the board.
+- **An Approve pressed while the list was still being checked** was forgotten by a reload.
+- **No internet for a moment**: "Not saved", and he had to press again.
+- A change request whose card had left the list by then never got its note onto the Calendar card.
+- A closed card stayed hidden when a new version was sent to him later. (138 cards are closed today and none of them comes back by this rule.)
+- Words typed and not sent were out of sight after a reload. After a message the cursor left the box, so a second message typed right away went nowhere.
+
+**What it does now**
+- **Every press is written down in this browser first** (new part `306-core-kasper-presses`), with what was on screen for that part, and crossed off when the server has it. It is sent until something gets through: at 1, 3, 8, 15, 30 and then every 60 seconds, and at once when the connection is back. A server that answers with an error is tried for a minute, then the page says "Not saved" as before. A real refusal is said at once.
+- **After a reload** the presses left by a page that is gone are judged on the fresh cards: already there, crossed off; the part is as he saw it, sent; the part changed, not sent, and the page says so. A page that is still open in another window keeps its own (a browser lock tells). They are kept for 7 days.
+- **All is one press**: every waiting part in one card save, one message, one Undo.
+- A second try carries the same request id and the same note id, so nothing is saved twice.
+- The save lane reads the "is saving allowed" answer the page already has when it is recent, a third of a second sooner. A staff save that gets no answer for 45 seconds is given up and sent again (the slowest real one in 24 hours took 10.4 seconds).
+- **A reading of the list that never ends** is given up after a minute and started again. About once in 200 runs on GitHub it never came back.
+- When the live connection comes back after a break, the list is read again.
+- Two changes on one card before a reload go one after the other; words a refused press carried come back into the box.
+- A caption the team edits in the second he approves it is not approved unread: he is told, and answers the new one.
+- Scrap clip is kept the same way (858 kept it in a store of its own; there is one now).
+- **A change request whose note arrived while the part stayed at Kasper Approval.** The database stamps a status with its own clock. When the browser's clock was behind that, or an Undo was still on its way, the page took the part's present status for a newer decision than the one just made. Samples had the rule for this since F140 (only a status that was sent before is looked up); this side has it now, and saves one read.
+- Right after an Undo: a change request survives a reload, and All is offered again.
+- Several requests refused at once all keep their words in the message, not only the last one's.
+- The box keeps the cursor when the row under the video is drawn again while he types (the Undo message coming or going).
+- Messages, Close, Finish and Scrap are kept on trial cards too; the answers on a version have their own store (858).
+- No words while the first cards are read: grey shapes, in the list and in the middle.
+- Six small reads a press waits for had no time limit, so an answer that never came held the card's saves. They end after 20 seconds.
+- When somebody else signs in on the page while a press waits for the connection, nothing more of it is sent under their name and nothing is said to them. It stays for the one who pressed, and is judged again on their next list.
+- A Scrap that a page from before this change left (858's own store) is taken over once.
+
+- Left as it was: samples keep their own way of saving. Trial versions have theirs (858).
+- Proof: `test/kasper-press-memory.js` (the rules, with a made-up clock and store) and `test/review-stage-kasper-press-kept-browser.js` (every press cut off by a reload, a second reload, no internet, the next card at once, a part changed meanwhile, Undo and a change at once, a clock 5 minutes behind or ahead, typing while the row is drawn again). On the code before, the second fails for All, a change and unsent words. It takes the place of the two suites of 7 Dec that allowed one second try, only for Approve and "Tweaks are on Frame". Undo: revert the merge.
+
+## 869. [2026-12-22 UTC, branch] Samples: the older saving fault of 851, and the link box
+
+- 851 closed this on the Calendar and left Samples open. Same three cases here, each seen in a browser on the code before. A teammate archives a sample while its box is open on screen: the next letter saved it as a new sample, back in the list with no name. Samples left and opened again while words were still being saved: they were saved over the whole sample, blank but for them. A link box closed (and logged an error) when the person went to another window to copy the link.
+- Now `_sxrFlushCardSave` (280) never makes a new sample out of a real one that is not in the list. If the list, as the server has it, lacks the sample, nothing is saved and the page says "This sample is no longer in Samples."; while that list is still being read (first load, failed load, or the browser's saved copy on screen, `sxrState.fromCache`) the words wait and are saved after it (`_sxrParkEditsForClient`, 270). `_sxrOnLinkBlur` leaves the box open while it is still the focused one, like the Calendar's.
+- Proof: T4, T5 and T6 of `test/calendar-samples-save-honesty-browser.js`. No function, table or live setting changed. Undo: revert the merge.
+
+## 870. [2026-12-22 UTC, branch] Phones: no page writes the word "Loading" any more
+
+- Issue #169. On phones Today, Analytics, Calendar, Samples, SyncLinear's card and Workload wrote "Loading your day..." and the like above their grey shapes (a `::before` text in 020, and a line of its own in Workload's agenda, 080). Gone: only the shapes show, as on a computer. A screen reader still hears it: every one of those shapes has its label.
+- Guard: `test/loading-family.js` fails on a style that writes the word again. The phone checks that asked for the words (`qa/staff-phone-final-pass.js`, `qa/client-phone/phone-visual-guards.js`) now ask that none shows and that the shapes have their label.
+- Issue #168 (Templates drawn over the Calendar) needed nothing more. The two reads it names already ask which page is open (`_maybeRerenderTemplates`, 050); the one that did not was the list of onboarding answers, fixed with 851 (060).
+- Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
 
 ## 871. [2026-12-22 UTC, branch] The small card of Month and Week does what the Sheet's card does

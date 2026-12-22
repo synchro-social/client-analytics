@@ -17,11 +17,11 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calNameSyncAfterSave } from './125-title-name-rule.js';
 import {
-  CAL_CONFLICT_WINDOW_MS, CAL_PLATFORM_BY_KEY, CAL_SAVE_DEBOUNCE_MS, _calAltCapDraftPlat, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor, _calSetCommentsFor,
+  CAL_CONFLICT_WINDOW_MS, CAL_PLATFORM_BY_KEY, CAL_SAVE_DEBOUNCE_MS, _calAltCapDraftPlat, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor,
   _calCompLinked, _calFailedNewCards, _calIsAutoSortOn, _calIsCollabOn, _calLocalRecentSaves,
   _calMigratePostShape, _calNoLinearPush, _calNormMonthFilter, _calPendingEdits,
   _calPillDisplayStatus, _calPlatformsStripHtml, _calRecentSaveFields, _calSaveInFlight,
-  _calSaveTimers, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState
+  _calSaveTimers, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
@@ -41,21 +41,22 @@ import {
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, onCalMonthFilterChange
 } from './160-calendar-organize-ui.js';
+import { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
 import {
-  COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calWireDragOnCard,
+  COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqDone, _calCrqFailed } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import {
-  _calCommentsBtnHtml, _calMergePostComments, _calShowUrgent, _calSmmWarnOverlayHtml,
+  _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
   _calStringifyComments, _calUpdateCardStatusDisplay, _kasperCompReviewable
 } from './190-calendar-approval-comments.js';
 import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
@@ -177,6 +178,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const pid = _calEscAttr(p.id);
         return p._saveError && p._writeUiRetrySourceAt
             ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Status saved. The card is still updating and will retry. Click to retry now.">Saved, syncing</button>`
+            : p._saveError && _calClientUnsent(p.id)?.network
+            ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Your ${_calClientOwnNew.has(p.id) ? 'post' : 'caption'} is kept in this browser and saves by itself as soon as it can. Click to try now.">Waiting to save</button>`
             : p._saveError
             ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
             : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`;
@@ -186,19 +189,22 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Offer a restored value only in its own input. Share, review and
         // unrelated saves must still see the actual stored card.
         let text = p, restored = '';
-        if (!_isClientLink && !isBlank) {
-            for (const field of CAL_TEXT_FIELDS) {
+        // On a client link that is the caption, while the client may still edit it: words for a caption the team has
+        // taken back go to the team as a note instead (_calClientResumeCaptions).
+        if (!isBlank && (!_isClientLink || _calClientMayEditText(p.id, 'caption'))) {
+            for (const field of CAL_TEXT_FIELDS.filter(_calKeepsText)) {
                 const draft = _calTextDraftView(p, field);
                 if (!draft) continue;
                 if (text === p) text = Object.assign({}, p);
                 text[field] = draft.text;
                 if (field === 'caption_alt' && draft.meta?.platform) text.caption_alt_platform = draft.meta.platform;
-                if (draft.held) continue;
+                // A client's caption goes by itself once the fresh list is in: nothing to read or press.
+                if (draft.held || (_isClientLink && !_calClientCaptionAsks(p, draft))) continue;
                 const label = CAL_CONFLICT_LABEL[field].toLowerCase();
                 restored += _svDraftNoteHtml(`data-draft-field="${field}" aria-label="Discard restored ${label}" onpointerdown="this.focus({preventScroll:true})" onclick="_calTextDraftDiscard('${pid}','${field}')"`, 'in ' + label);
             }
         }
-        const conflict = _calConflictHtml(pid);
+        const conflict = !_isClientLink || _calClientMayEditText(p.id, 'caption') ? _calConflictHtml(pid) : '';
         // Client-link view locks existing posts, but blank cards the client
         // just added stay editable so they can fill them in. `ro` still
         // governs the MEDIA surface (video / thumbnail / Linear / status /
@@ -1046,8 +1052,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 post._saveError = _writeUiFailureSentence(e);
             }).then(() => {
                 const current = calState.posts.find(p => p.id === pid) || post;
-                if (!current._saveError) { _calCrqDone(pid, 'all'); return; }
-                if (_calCrqFailed(pid, 'all', current._saveError)) return;
+                const failed = _calSaveFailure(current);
+                if (!failed) { _calCrqDone(pid, 'all'); return; }
+                if (_calCrqFailed(pid, 'all', failed)) return;
                 _calRenderBody({ preserveScroll: true });
             });
             _calRenderBody({ preserveScroll: true });
@@ -1651,12 +1658,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else discard.closest('[data-sv-draft-note]')?.remove();
         }, { capture: true, once: true });
     }, true);
+    // Saved from here, but not on the list. A post the client suggested on an earlier visit is not missing: the server never
+    // got it (175), so it still goes as new.
+    const _calLostItsCard = pid => !_calIsBlankId(pid) && !_calNewPostUnmade(pid) && !calState.posts.some(p => p.id === pid);
     /* Archived by somebody else while its box is still on screen here (a refresh leaves the card in use alone), or by this
        person while its words were being saved. Only a blank card may become a new one: saved as new, the archived post
        came back with no name, date, video or picture (OPEN_REPAIRS 851). A post is gone only when its client's list, as
        the server has it, lacks it: not while that list is being read, could not be read, or is an earlier visit's copy. */
     function _calCardGone(pid, slug = calClientSlug(calState.client)) {
-        if (_calIsBlankId(pid) || calState.posts.some(p => p.id === pid)) return false;
+        if (!_calLostItsCard(pid)) return false;
         if (calState.loading || calState.error || calState.fromCache || calClientSlug(calState.client) !== slug) return false;
         showToast('This post is no longer on the calendar.');
         setTimeout(() => _calRenderBody({ preserveScroll: true }), 0);
@@ -1672,6 +1682,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
+        _calNewPostKeep(pid, fld, val);
         // Optimistically mirror the edit into local state (parity with the SXR
         // twin _sxrOnFieldInput). Without this, the in-flight save's echo-adopt
         // queued-edit guard (merged[k] = calState.posts[i2][k]) restores a STALE
@@ -1687,7 +1698,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // A client cannot rename an existing post. A pause during the very
         // first title must not turn a partial word into an immutable name.
         // Keep it in the normal pending queue for blur, Enter and page exit.
-        if (_isClientLink && fld === 'name' && _calIsBlankId(pid) && _calDesktopEditing() && document.activeElement === el) return;
+        if (_isClientLink && fld === 'name' && _calIsBlankId(pid) && document.activeElement === el) return;
         _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
     }
     function _calOnFieldBlur(el) {
@@ -1702,6 +1713,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
+        _calNewPostKeep(pid, fld, val);
         // Same optimistic state mirror as _calOnFieldInput (SXR parity).
         const post = calState.posts.find(p => p.id === pid);
         if (post) {
@@ -1712,40 +1724,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calFlushCardSave(pid);
     }
 
-    /* A client's caption edit on the new review page (195, owner 2026-10-17): the caption itself changes through the
-       same card save as an edit on the Sheet, also when Collaborative mode is off (that switch guards the Sheet's
-       fields, not this one edit the review page offers). Caption only: a client link still never renames a card. */
-    function _calClientReviewCaptionEdit(pid, val) {
-        if (!_isClientLink) return Promise.resolve(false);
-        const post = calState.posts.find(p => p.id === pid);
-        if (!post) return Promise.resolve(false);
-        const before = post.caption;
-        _calNoteEditBase(pid, 'caption', post.caption);
-        _calTextDraftWrite(pid, 'caption', val);
-        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-        _calPendingEdits[pid].caption = val;
-        post.caption = val;
+    /* A client's caption edit on the review page (195, owner 2026-10-17): the caption itself changes, also when
+       Collaborative mode is off (that switch guards the Sheet's fields, not this one edit the review page offers), and
+       `words`, a plain note on the caption, tells the team. Caption only: a client link still never renames a card.
+       Nothing is sent here. Both wait for the card's next save, which the review page starts right after: the client's
+       approval. So the new caption, the note and the answer are stored together or not at all (185 holds all three). */
+    function _calClientReviewCaptionEdit(pid, val, words) {
+        const post = _isClientLink && calState.posts.find(p => p.id === pid);
+        if (!post) return false;
+        const was = post.caption, now = new Date().toISOString();
+        const note = { id: _calMintCommentId(), parent_id: null, author: _calCurrentAuthor(), role: 'client', is_tweak: false,
+            audience: 'client', body: words, created_at: now, updated_at: now, done: false, done_at: '', done_by: '' };
+        _calNoteEditBase(pid, 'caption', was);
         if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; }
-        // Resolves true only when the caption is stored (the caller tells the team only then).
-        // A save already running on this card leaves the caption queued behind it: flush once more for it.
-        const queued = () => !!(_calPendingEdits[pid] && 'caption' in _calPendingEdits[pid]);
-        return Promise.resolve(_calFlushCardSave(pid))
-            .then(() => (queued() ? _calFlushCardSave(pid) : null))
-            .then(() => {
-                const cur = calState.posts.find(p => p.id === pid);
-                // "Not saved yet: ..." is an older intent's chip put back after a save that worked (as in _calReviewCommentSend).
-                const err = cur && cur._saveError && !/^Not saved yet: /.test(String(cur._saveError));
-                const ok = !!cur && !err && !queued() && cur.caption === val;
-                if (!ok) undo();
-                return ok;
-            }, () => { undo(); return false; });
-        // A caption that did not save goes back on screen to the stored one, and leaves no queued edit, so the client
-        // sees the truth and a second try really sends (review of #2171, Lighthouse). The draft keeps their text.
-        function undo() {
-            const cur = calState.posts.find(p => p.id === pid);
-            if (cur && cur.caption === val) cur.caption = before;
-            if (_calPendingEdits[pid] && _calPendingEdits[pid].caption === val) delete _calPendingEdits[pid].caption;
-        }
+        _calSetCommentsFor(post, 'caption', _calCommentsFor(post, 'caption').concat(note));
+        const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+        bucket.caption = post.caption = val;
+        bucket.caption_tweaks = _calStringifyComments(_calCommentsFor(post, 'caption'));
+        _calCrqEdit(pid, { was, note });
+        return true;
     }
     window._calClientReviewCaptionEdit = _calClientReviewCaptionEdit;
 
@@ -2002,7 +1999,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     /* A save on its way, or an edit waiting its turn, holds back the update self-reload (350): a hidden tab that reloads
        itself on a publish would otherwise cut it off (live, 27 Nov: each reload_mid_save report came with a new build). */
     window.svCalSaveBusy = () => {
-        try { return _calInflightCount > 0 || Object.keys(_calPendingEdits).length > 0 || Object.keys(_calSaveInFlight).some(k => _calSaveInFlight[k]); } catch (e) { return false; }
+        try { return _calInflightCount > 0 || Object.keys(_calPendingEdits).length > 0 || Object.keys(_calSaveInFlight).some(k => _calSaveInFlight[k]) || svTrialSaving(); } catch (e) { return false; }
     };
     function _calInflightNote(delta, card) {
         _calInflightCount = Math.max(0, _calInflightCount + delta);
@@ -2110,7 +2107,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
-        if (_calSaveInFlight[pid]) return _calAwaitCardSave(pid);
+        if (_calSaveInFlight[pid]) {
+            if (_isClientLink && _calPageGoing) _calClientLastWords(pid);
+            return _calAwaitCardSave(pid);
+        }
         const priorStatusForWrite = Object.assign({}, edits._calPriorStatus || {});
         delete edits._calPriorStatus;
         const retryPost = calState.posts.find(p => p.id === pid);
@@ -2196,7 +2196,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (isBlank && !hasContent) return;
 
         if (isBlank) {
-            realId = _calMintId();
+            realId = _isClientLink ? _calNewPostId(pid) : _calMintId();
             _calPromoteBlankCard(pid, realId);
             if (_isClientLink) _calClientOwnNew.add(realId);
             // Edits made during this save land under the new real id, so the
@@ -2205,10 +2205,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         /* Another writer may have changed a field this person is now saving. Read
            those fields fresh and, if so, hold them for a choice instead of
-           overwriting. Never for a client link, a brand-new card or a card that
-           is being created in this save. Fields it holds leave `edits`; when
-           nothing is left to save there is nothing to send. */
-        if (!isBlank && !_isClientLink && calState.posts.some(p => p.id === realId)) {
+           overwriting. Never for a brand-new card or a card that is being
+           created in this save. On a client link that is a caption typed on the
+           Sheet, and not once the page is going away: the answer would come too
+           late to save. Fields it holds leave `edits`; when nothing is left to
+           save there is nothing to send. */
+        const clientAnswer = _isClientLink && !isBlank && (edits.caption_status === 'Approved' || ('caption' in edits && 'caption_tweaks' in edits));
+        if (!isBlank && (!_isClientLink || ('caption' in edits && !clientAnswer && !_calPageGoing)) && calState.posts.some(p => p.id === realId)) {
             if (_calDesktopEditing() && CAL_TEXT_FIELDS.some(field => field in edits)) {
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
@@ -2216,7 +2219,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
         }
-        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || !calState.posts.some(p => p.id === realId))) {
+        if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
             if (_calCardGone(realId, _saveSlug)) return;
             /* The view moved to another client during that read, or the calendar
                was left and opened again and this client's list is still being
@@ -2234,10 +2237,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             _calParkEditsForClient(_saveSlug, realId);
             return;
         }
+        _calNoteTextSent(realId, edits);
+        if (_isClientLink) _calNewPostSaved(realId, edits, false);
         let post;
         const idx = calState.posts.findIndex(p => p.id === realId);
         const prevSnapshot = idx >= 0 ? Object.assign({}, calState.posts[idx]) : null;
-        const wasNewRow    = idx < 0;
+        // One whose first save failed has no row either: it goes whole again, its place and statuses with it.
+        const wasNewRow    = idx < 0 || _calFailedNewCards.has(realId);
         if (idx < 0) {
             const blank = { id: realId, order_index: calState.posts.reduce((m, p) => Math.max(m, Number(p.order_index || 0)), 0) + 1, name: '', scheduled_date: '', status: 'In Progress', asset_url: '', thumbnail_url: '', caption: '', cta: '', tweaks: '', comments: [] };
             post = Object.assign({}, blank, edits);
@@ -2303,6 +2309,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         };
         try {
             checkpointCommittedSource();
+            if (clientAnswer) await _calClientCaptionRead(_saveSlug, post, edits);
             // Comments now live in per-component columns: video_tweaks,
             // graphic_tweaks, caption_tweaks. We also keep writing the
             // legacy `tweaks` column (mirroring video comments) for the
@@ -2522,7 +2529,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // edit within ~1s. Send no base → the scalar-conflict check is
             // skipped; the comment 3-way merge still unions correctly (baseAt
             // empty keeps both sides' comments).
-            const _baseAtToSend = _calV2Enabled() ? '' : String(post._baseAt || '');
+            // A client's new post going again: that base makes the server refuse it when it has the post after all, so
+            // nothing your team did to it since is written over. Then only the missing words go (175).
+            const _baseAtToSend = _isClientLink && _calFailedNewCards.has(realId) ? CAL_NEW_ROW_ONLY
+                : _calV2Enabled() ? '' : String(post._baseAt || '');
             // Mark this as a local write so the realtime ECHO of it (arriving a
             // second or two later) doesn't flicker the strip or race a delete.
             _calSetLastLocalWriteAt(Date.now());
@@ -2539,6 +2549,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const json = await resp.json();
             if (!json.ok) throw new Error(json.error || 'save failed');
             _calForgetUnsent(realId, pid, edits);
+            if (_isClientLink) { _calClientResendTry = 0; _calNewPostSaved(realId, edits, true); }
             // A staff rename is now recorded by the database; nudge the drain
             // so the linked sub-issues follow at once. Fire-and-forget: it can
             // never delay or fail this save.
@@ -2660,6 +2671,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                Linear is gone. */
             _calCacheWriteIfCurrent(_saveSlug, { clearRepairIds: [realId] });
             _calSetCardStatus(realId, 'saved');
+            if (['video_status', 'graphic_status', 'caption_status', 'status'].some(k => k in edits)) svTrialCardSaved(_saveSlug, realId);
             // An earlier change that failed and is still unsent keeps its Retry chip.
             if (_okPost && _okPost._saveError) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
             // The database stamped a new round on any status this save changed; the echo never says so.
@@ -2736,8 +2748,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 _writeUiQueueDiagnostic('calendar', 'ui_write_failure',
                     { kind: 'status_committed_source_failed', card: realId, client_slug: _saveSlug }, e);
             }
+            const saveError = _writeUiFailureSentence(e, 'save failed');
+            // The line was down or the server busy: on a client link what they wrote goes again by itself.
+            const goesAgain = CAL_NETWORK_FAILURE_RE.test(String(saveError))
+                || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             if (gatewayCommitted && !wasNewRow) _calSetCardStatus(realId, 'syncing');
-            else _calSetCardStatus(realId, 'error', e.message || 'save failed');
+            else _calSetCardStatus(realId, goesAgain && _calClientOwnNew.has(realId) ? 'waiting' : 'error', e.message || 'save failed');
             // Roll back structural fields the upsert failed to persist.
             // Text fields (caption / name / cta / tweak comments / asset
             // urls) keep their optimistic value so the user's typing isn't
@@ -2754,7 +2770,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const iErr = calState.posts.findIndex(p => p.id === realId);
             if (wasNewRow) {
                 _calFailedNewCards.add(realId);
-                if (iErr >= 0) calState.posts[iErr]._saveError = _writeUiFailureSentence(e, 'save failed');
+                if (iErr >= 0) calState.posts[iErr]._saveError = saveError;
+                if (_isClientLink) _calNoteUnsent(realId, edits, goesAgain);
             } else if (prevSnapshot && iErr >= 0) {
                 const cur = calState.posts[iErr];
                 if (!gatewayCommitted) {
@@ -2782,8 +2799,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 // updated_at must also revert so the next background
                 // merge doesn't see a phantom "we wrote newer" stamp.
                 cur.updated_at = prevSnapshot.updated_at || cur.updated_at;
-                cur._saveError = _writeUiFailureSentence(e, 'save failed');
-                _calNoteUnsent(realId, edits, CAL_NETWORK_FAILURE_RE.test(String(cur._saveError || '')));
+                cur._saveError = saveError;
+                _calNoteUnsent(realId, edits, goesAgain);
                 if (gatewayCommitted) {
                     cur._writeUiRetryEdits = Object.assign({}, edits);
                     cur._writeUiRetrySourceAt = writeUiSourceAt;
@@ -2792,7 +2809,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     _calCacheWriteIfCurrent(_saveSlug);
                 }
             }
-            try { _calRenderBody({ preserveScroll: true }); } catch {}
+            if (_calClientUnsent(realId)?.network) _calClientResendLater();
+            if (_isClientLink) _calRepaintWhenFree();
+            else try { _calRenderBody({ preserveScroll: true }); } catch {}
             /* A date that did not save is put back above. Only the Sheet card
                ('organizer') carries the "Save failed" chip, so in Month and Week (where a
                post is rescheduled by dragging) the person is told here; a
@@ -2830,6 +2849,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        _saveError flag on success or re-stamps it on another failure. */
     function _calRetrySave(pid) {
         if (!pid) return;
+        // A client's caption: those words go again, never this tab's whole copy of the card. A post they suggest: what is kept of it.
+        const unsent = _calClientUnsent(pid);
+        if (unsent && _calClientOwnNew.has(pid)) { _calNewPostsResume(pid); return; }
+        if (unsent) {
+            _calClientSendCaption(pid, unsent.vals.caption, _svDraftRead('cal', calClientSlug(calState.client), pid, 'caption')?.meta.base);
+            return;
+        }
         const post = calState.posts.find(p => p.id === pid);
         if (_calHealLandedRepair(post)) return;
         /* A change the card rolled back (status, date, order, links) was kept as
@@ -2876,6 +2902,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        edit stayed unsaved until the person noticed and clicked. A save the
        server answered and refused is left for the person, as before. Staff
        pages only: a client link's answers have their own resend (185). */
+    const CAL_CLIENT_GOES_AGAIN_RE = /^HTTP (?:408|429|5\d\d)$|^Not saved: someone else updated this card|briefly unavailable/;
+    const CAL_NEW_ROW_ONLY = new Date(0).toISOString();
     const CAL_NETWORK_FAILURE_RE = /failed to fetch|networkerror|network request failed|load failed|network connection was lost|internet connection|server has not answered|timed out|checking whether saving is on (failed|took too long)/i;
     /* The fields AND VALUES each card's failed saves were carrying, so the
        automatic resend sends THOSE and nothing else. A bare Retry re-sends this
@@ -2937,11 +2965,87 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         return n;
     }
     try { window.addEventListener('online', () => { setTimeout(_calRetryNetworkFailedSaves, 800); }); } catch (e) {}
+    /* A CLIENT'S CAPTION THAT IS NOT SAVED YET. The connection dropped, the server was busy, or the tab closed on the last
+       words: the text is in this browser (131) and goes by itself. When: after every fresh load, when the connection comes
+       back, and on a slowing timer while one waits. It never writes over something newer. A caption the team changed since
+       gets the same notice as two people on one card (_calTextDraftView, _calConflictGate), a post Scheduled or Posted since
+       keeps the words in the box until the client leaves it, and a caption the team has taken back gets them as a note. */
+    const CAL_CLIENT_RESEND_MS = [3000, 6000, 12000, 24000, 45000, 60000];
+    const CAL_CLIENT_DRAFT_REST_MS = 4000;
+    let _calClientResendTimer = null, _calClientResendTry = 0;
+    // What a client wrote on this card and could not save on this page, { vals, network }: a caption, or all of a post they suggest.
+    function _calClientUnsent(pid) {
+        const rec = _isClientLink ? _calUnsentKeys[pid] : null;
+        return rec && ('caption' in rec.vals || _calClientOwnNew.has(pid)) ? rec : null;
+    }
+    // Words typed before the post was Scheduled or Posted are not put on it without the client.
+    function _calClientCaptionAsks(p, draft) {
+        const out = s => ['Scheduled', 'Posted'].includes(_calNormStatus(s));
+        return !calState.fromCache && out(p.caption_status) && !out(draft.meta?.st);
+    }
+    function _calClientResendLater() {
+        if (_calClientResendTimer) return;
+        const wait = CAL_CLIENT_RESEND_MS[Math.min(_calClientResendTry++, CAL_CLIENT_RESEND_MS.length - 1)];
+        _calClientResendTimer = setTimeout(() => {
+            _calClientResendTimer = null;
+            if (navigator.onLine === false) _calClientResendLater();
+            else _calClientResumeCaptions();
+        }, wait);
+    }
+    /* `base` is the wording these words were written over, so a change by the team is noticed before they go. It is never
+       read from the card on screen, which may already show the client's own unsent words. */
+    function _calClientSendCaption(pid, text, base) {
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post) return;
+        if (base != null && !(_calEditBase[pid] && 'caption' in _calEditBase[pid])) {
+            (_calEditBase[pid] || (_calEditBase[pid] = {})).caption = base;
+        }
+        const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+        if (!('caption' in bucket)) bucket.caption = text;   // newer typing wins
+        post.caption = bucket.caption;
+        _calFlushCardSave(pid);
+    }
+    function _calClientResumeCaptions() {
+        if (!_isClientLink || calState.fromCache || calState.postsClient !== calState.client) return;
+        const slug = calClientSlug(calState.client);
+        let going = _calNewPostsResume();
+        for (const p of calState.posts.slice()) {
+            if (_calClientOwnNew.has(p.id) || _calSaveInFlight[p.id] || (_calPendingEdits[p.id] && 'caption' in _calPendingEdits[p.id])) continue;
+            const draft = _svDraftRead('cal', slug, p.id, 'caption');
+            const failed = _calClientUnsent(p.id);
+            if (failed) {
+                if (failed.network) { going = true; _calClientSendCaption(p.id, failed.vals.caption, draft?.meta.base); }
+                continue;
+            }
+            if (!draft || draft.meta.owner !== _writeUiPrincipalKey()) continue;
+            // Another tab of this browser may still be typing it.
+            if (Date.now() - draft.at < CAL_CLIENT_DRAFT_REST_MS) { _calClientResendLater(); continue; }
+            if (_svDraftNorm(draft.text) === _svDraftNorm(p.caption)) { _svDraftClear('cal', slug, p.id, 'caption'); continue; }
+            if (!_calClientMayEditText(p.id, 'caption')) {
+                _svDraftClear('cal', slug, p.id, 'caption');
+                _calClientCaptionToTeam(p.id, draft.text);
+                continue;
+            }
+            // Theirs is newer, or the post went out: the card asks (_calTextDraftView).
+            if (draft.meta.aside || draft.meta.conflict || _calClientCaptionAsks(p, draft) || !_calDraftKnows(draft.meta, p.caption)) continue;
+            going = true;
+            _calClientSendCaption(p.id, draft.text, p.caption ?? '');
+        }
+        if (!going && !_calClientResendTimer) _calClientResendTry = 0;
+    }
+    /* A client's caption that can no longer be saved (the part moved on meanwhile) goes to the team as an ordinary note on
+       it, and the client is told. The note keeps itself until it is sent. */
+    function _calClientCaptionToTeam(pid, text) {
+        _calReviewState.drafts[pid + '|caption'] = 'My edit to this caption did not save in time. This is what I wrote:\n\n' + text;
+        window._calReviewComment(pid, 'caption');
+        showToast('That caption has moved on, so your words went to your team as a note.', { duration: 9000 });
+    }
+    try { window.addEventListener('online', () => { _calClientResendTry = 0; setTimeout(_calClientResumeCaptions, 800); }); } catch (e) {}
     /* Sheet text that outlives the tab (OPEN_REPAIRS 314, item 3).
        Keep the draft until that text is saved. If the original field changed
        while the tab was closed, show the same choice as for a live conflict. */
     function _calRememberText(el, pid, field, value) {
-        if (_isClientLink || _calIsBlankId(pid) || !CAL_TEXT_FIELDS.includes(field)) return;
+        if (_calIsBlankId(pid) || !_calKeepsText(field)) return;
         // The Review stage calls the blur handler with a plain object. Keep
         // its existing caption path separate from the new Sheet inputs.
         if (field !== 'caption' && !el.nodeType) return;
@@ -2956,10 +3060,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calTextDraftWrite(pid, field, value);
     }
     function _calTextDraftWrite(pid, field, val, edits = _calPendingEdits[pid]) {
-        if (_isClientLink || _calIsBlankId(pid)) return;
+        if (_calIsBlankId(pid) || !_calKeepsText(field) || _calClientOwnNew.has(pid)) return;   // a post the client suggests: 175
         const base = _calEditBase[pid]?.[field];
         const slug = calClientSlug(calState.client);
         const meta = { base: base ?? null, owner: _writeUiPrincipalKey() };
+        if (_calTextSent[pid]?.[field] !== undefined) meta.sent = _calTextSent[pid][field];
+        if (_isClientLink) meta.st = calState.posts.find(p => p.id === pid)?.caption_status || '';
         if (field === 'caption_alt') {
             meta.basePlatform = _calEditBase[pid]?.caption_alt_platform || '';
             meta.platform = edits?.caption_alt_platform || '';
@@ -2969,6 +3075,20 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             return;
         }
         _svDraftSave('cal', slug, pid, field, val, meta);
+    }
+    /* The words a save is sending now, kept with the draft. If the page closes before the answer comes, the next visit
+       knows the stored text as this person's own earlier words, not as somebody else's change. */
+    const _calTextSent = Object.create(null);   // card id -> { field: text }
+    function _calNoteTextSent(pid, edits) {
+        const slug = calClientSlug(calState.client);
+        CAL_TEXT_FIELDS.filter(f => f in edits && _calKeepsText(f)).forEach(f => {
+            (_calTextSent[pid] || (_calTextSent[pid] = {}))[f] = edits[f];
+            const d = _svDraftRead('cal', slug, pid, f);
+            if (d) _svDraftSave('cal', slug, pid, f, d.text, Object.assign({}, d.meta, { sent: edits[f] }));
+        });
+    }
+    function _calDraftKnows(meta, stored) {
+        return [meta.base, meta.sent].some(v => v != null && _svDraftNorm(v) === _svDraftNorm(stored));
     }
     function _calTextDraftView(p, field) {
         if (!p || !p.id) return null;
@@ -2996,7 +3116,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         if (live) return null;
         if (d.meta.aside || d.meta.conflict || (alt && platform !== d.meta.basePlatform)
-            || (d.meta.base != null && _svDraftNorm(d.meta.base) !== _svDraftNorm(p[field]))) {
+            || (d.meta.base != null && !_calDraftKnows(d.meta, p[field]))) {
             const rec = _calConflicts[p.id] || (_calConflicts[p.id] = { fields: {} });
             if (!rec.fields[field]) rec.fields[field] = {
                 mine: d.text, theirs: p[field], platform: d.meta.platform, otherPlatform: platform, resolved: d.meta.aside ? 'theirs' : '', derived: true,
@@ -3006,7 +3126,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         return d;
     }
     function _calTextDraftDiscard(pid, field) {
-        if (_isClientLink || !CAL_TEXT_FIELDS.includes(field)) return;
+        if (!_calKeepsText(field)) return;
         _svDraftClear('cal', calClientSlug(calState.client), pid, field);
         const post = calState.posts.find(p => p.id === pid);
         if (_calEditBase[pid]) delete _calEditBase[pid][field];
@@ -3042,6 +3162,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        landing inside the same read-to-write gap (milliseconds), and a server
        that rewrites a value into something other than a trimmed copy of it. */
     const CAL_TEXT_FIELDS = ['caption', 'name', 'cta', 'caption_alt', 'youtube_title'];
+    // The text this browser keeps until it is saved: every field for staff, on a client link the caption, the one field a
+    // client edits on an existing card.
+    function _calKeepsText(field) { return CAL_TEXT_FIELDS.includes(field) && (!_isClientLink || field === 'caption'); }
     const CAL_CONFLICT_FIELDS = [...CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'];
     const CAL_CONFLICT_READ_TIMEOUT_MS = 2500;
     const CAL_CONFLICT_LABEL = { caption: 'Caption', name: 'Title', youtube_title: 'YouTube title', cta: 'Call to action', caption_alt: 'Alternate caption', video_status: 'Video status', graphic_status: 'Thumbnail status', caption_status: 'Caption status', title_status: 'Title status' };
@@ -3058,7 +3181,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calContinueHeldText(el, pid, field, value) {
         const rec = _calConflicts[pid];
         const choice = rec?.fields[field];
-        if (!choice || _isClientLink || !CAL_TEXT_FIELDS.includes(field)) return false;
+        if (!choice || !_calKeepsText(field)) return false;
         const messages = el.closest?.('.cal-card')?.querySelector('.cal-recovery');
         if (choice.resolved) {
             // A new edit replaces the old set-aside copy in the draft store.
@@ -3072,13 +3195,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (field === 'caption_alt') choice.platform = el.dataset.altPlatform;
         choice.derived = false;
         const preview = messages?.querySelector('[data-conflict-text="' + field + '"]');
-        if (preview) preview.textContent = _calConflictShort(value);
+        if (preview) preview.textContent = _calConflictShort(value, choice.theirs);
         _svDraftSave('cal', calClientSlug(calState.client), pid, field, value, { conflict: true, owner: _writeUiPrincipalKey(), platform: choice.platform });
         return true;
     }
     function _calNormForCompare(v) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
     function _calNoteEditBase(pid, field, shown) {
-        if (_isClientLink || CAL_CONFLICT_FIELDS.indexOf(field) < 0) return;
+        if (_isClientLink ? field !== 'caption' : CAL_CONFLICT_FIELDS.indexOf(field) < 0) return;
         // As with text, an explicit new choice replaces that field's
         // set-aside copy. Other fields and unanswered conflicts stay put.
         const prior = _calConflicts[pid];
@@ -3114,19 +3237,65 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         });
         if (!Object.keys(m).length) delete _calEditBase[pid];
     }
-    async function _calFreshFields(slug, pid, fields) {
+    // The page is being closed or reloaded (134). A caption typed on the Sheet then goes out at once, and a check already
+    // under way ends, which lets its save go too. An approval that was still being checked stays in the browser instead
+    // (185). A page that is only hidden goes on working, so everything there is checked as usual.
+    const _calFreshReads = new Set();
+    let _calPageGoing = false;
+    function _calPageGoingAway(going) {
+        _calPageGoing = going;
+        if (going && _isClientLink) _calFreshReads.forEach(ctl => { try { ctl.abort(); } catch (e) {} });
+    }
+    /* The page closes while an earlier save of this card is still on its way. What the client wrote since goes right behind
+       it instead of after its answer; the copy in this browser stays, so the next visit checks that it arrived. */
+    const _calLastWords = Object.create(null);
+    function _calClientLastWords(pid) {
+        const edits = _calPendingEdits[pid], post = calState.posts.find(p => p.id === pid);
+        if (!edits || !post || 'caption_tweaks' in edits) return;   // a caption edited on the Review tab leaves by 185
+        const words = Object.fromEntries(['caption', 'cta'].filter(f => f in edits).map(f => [f, edits[f]]));
+        const text = JSON.stringify(words);
+        if (text === '{}' || text === _calLastWords[pid]) return;
+        _calLastWords[pid] = text;
+        // A post the server may not have yet goes whole: then either of the two makes it, with everything on it.
+        const row = _calNewPostUnmade(pid)
+            ? Object.fromEntries(Object.entries(post).filter(([k, v]) => k.charAt(0) !== '_' && typeof v !== 'object')) : { id: pid };
+        const slug = calClientSlug(calState.client);
+        _calUpsertFetchPinned(slug, { client: slug, post: Object.assign(row, words), comments_base_at: '' }, 'ui', '').catch(() => {});
+    }
+    // The stored row, whatever its status: { row } (null when there is none), or null when the server did not say.
+    async function _calFreshRow(slug, pid, select) {
         if (typeof CAL_SUPABASE_URL !== 'string' || !CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return null;
         const ctl = new AbortController();
+        _calFreshReads.add(ctl);
         const timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, CAL_CONFLICT_READ_TIMEOUT_MS);
         try {
-            const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + ['id'].concat(fields).join(',')
+            const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + select
                 + '&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(pid) + '&limit=1';
             const resp = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, signal: ctl.signal });
             if (!resp.ok) return null;
             const rows = await resp.json();
-            return Array.isArray(rows) ? (rows.find(r => r && r.id === pid) || null) : null;
+            return Array.isArray(rows) ? { row: rows.find(r => r && r.id === pid) || null } : null;
         } catch (e) { return null; }
-        finally { clearTimeout(timer); }
+        finally { clearTimeout(timer); _calFreshReads.delete(ctl); }
+    }
+    async function _calFreshFields(slug, pid, fields) {
+        const read = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','));
+        return read && read.row;
+    }
+    /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
+       and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
+       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. */
+    async function _calClientCaptionRead(slug, post, edits) {
+        const base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
+        _calCrqChecked(post.id, false);
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption'), fresh = read && read.row;
+        if (!read) throw new Error('The server has not answered yet.');
+        _calCrqChecked(post.id, true);
+        if (base) delete base.caption;
+        if (!fresh || known.includes(_calNormForCompare(fresh.caption))) return;
+        (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
+        delete edits.caption;
+        throw new Error('Your team changed this caption a moment ago. Please read it again, then approve it.');
     }
     // The fresh read can take longer than the next keystroke. Take only
     // this text and its label out of the queue. Statuses and unrelated
@@ -3234,24 +3403,30 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         if (!Object.keys(bases).length) delete _calEditBase[pid];
     }
-    function _calConflictShort(value) {
-        const t = String(value ?? '').replace(/\s+/g, ' ').trim();
-        return t.length > 90 ? t.slice(0, 90) + '...' : (t || '(empty)');
+    // A long text is shown from just before the first word the other one has differently.
+    function _calConflictShort(value, other) {
+        const flat = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+        const t = flat(value), o = flat(other);
+        if (t.length <= 90) return t || '(empty)';
+        let same = 0;
+        while (same < o.length && t[same] === o[same]) same++;
+        const from = same > 60 ? t.lastIndexOf(' ', same - 20) + 1 : 0;
+        return (from ? '...' : '') + t.slice(from, from + 90) + (t.length > from + 90 ? '...' : '');
     }
     function _calConflictHtml(pid) {
         const rec = _calConflicts[pid];
         if (!rec) return '';
         const fields = Object.keys(rec.fields);
         if (!fields.length) return '';
-        const q = v => '&ldquo;' + _calEsc(_calConflictShort(v)) + '&rdquo;';
+        const q = (v, other) => '&ldquo;' + _calEsc(_calConflictShort(v, other)) + '&rdquo;';
         const platform = (f, key) => f === 'caption_alt' && CAL_PLATFORM_BY_KEY[key]?.label ? _calEsc(CAL_PLATFORM_BY_KEY[key].label) + ' ' : '';
-        const mine = f => platform(f, rec.fields[f].platform) + '&ldquo;<span data-conflict-text="' + f + '">' + _calEsc(_calConflictShort(rec.fields[f].mine)) + '</span>&rdquo;';
+        const mine = f => platform(f, rec.fields[f].platform) + '&ldquo;<span data-conflict-text="' + f + '">' + _calEsc(_calConflictShort(rec.fields[f].mine, rec.fields[f].theirs)) + '</span>&rdquo;';
         const open = fields.filter(f => !rec.fields[f].resolved);
         const aside = fields.filter(f => rec.fields[f].resolved === 'theirs');
         let html = '';
         if (open.length) {
             html += `<div class="cal-conflict" role="alert" data-cal-conflict="${pid}">
-                <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
+                <div class="cal-conflict-text">${_isClientLink ? 'Your team' : 'Someone else'} changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(rec.fields[f].theirs, rec.fields[f].mine)}, yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
                     <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs',this)">Use theirs</button>
@@ -3373,6 +3548,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         Object.keys(edits).forEach(k => { delete it.edits[k]; });
         if (!Object.keys(it.edits).length) { delete post._calFailedIntent; delete post._calFailedIntentLabel; }
         else post._calFailedIntentLabel = _calIntentLabel(it.edits);
+    }
+    /* Why the save that just ended failed, or ''. "Not saved yet: ..." is an older change that still waits on the card,
+       put back by a save that worked: the answer that save carried is stored. */
+    function _calSaveFailure(post) {
+        const error = post && post._saveError;
+        return error && !/^Not saved yet: /.test(String(error)) ? error : '';
     }
     function _calRestoreFailedIntentChip(post) {
         if (post && post._calFailedIntent && Object.keys(post._calFailedIntent.edits || {}).length) {
@@ -3505,8 +3686,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             tag.classList.remove('is-saved', 'is-error', 'is-syncing');
             if (state === 'error') {
                 tag.hidden = false; tag.textContent = msg || 'Save failed'; tag.classList.add('is-error');
-            } else if (state === 'syncing') {
-                tag.hidden = false; tag.textContent = 'Saved, syncing'; tag.classList.add('is-syncing');
+            } else if (state === 'syncing' || state === 'waiting') {
+                tag.hidden = false; tag.textContent = state === 'syncing' ? 'Saved, syncing' : 'Waiting to save'; tag.classList.add('is-syncing');
             } else {
                 tag.hidden = true; tag.textContent = '';
             }
@@ -3570,8 +3751,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             for (let i = 0; i < el.children.length; i++) walk(el.children[i]);
         };
         walk(blank);
-        const clientSuggestion = _isClientLink && _calDesktopEditing();
-        if (clientSuggestion) {
+        if (_isClientLink) {
             const title = blank.querySelector('.cal-fld-name');
             if (title) title.readOnly = true;
         }
@@ -3584,7 +3764,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             grip.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg>`;
             blank.insertBefore(grip, blank.firstChild);
         }
-        if (!clientSuggestion && !blank.querySelector('.cal-card-del')) {
+        if (!_isClientLink && !blank.querySelector('.cal-card-del')) {
             const del = document.createElement('button');
             del.className = 'cal-card-del'; del.type = 'button'; del.ariaLabel = del.dataset.tip = 'Archive';
             del.addEventListener('click', () => archiveCalPost(newId));
@@ -3721,6 +3901,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (caption) caption.focus();
             else input.blur();
         }
+    }
+    // Repaint now, or once nobody is writing on the Sheet: a suggested post that is not saved yet is only on the page.
+    function _calRepaintWhenFree() {
+        try {
+            if (!_calIsCalBusy()) _calRenderBody({ preserveScroll: true });
+            else if (!_calRenderBody({ preserveScroll: true, patchOnly: true })) {
+                _calSetPendingBackgroundRender(true);
+                _calSchedulePendingRender();
+            }
+        } catch (e) {}
     }
     function _calInsertLocalBlankCard() {
         // Client "Suggest a post" remains the existing calendar-only draft.
@@ -4665,6 +4855,8 @@ export {
   _calNativePostCountMax, _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState,
   _calNativeReceiptHtml, _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calOnCaptionInput,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
+  CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
+  _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,

@@ -16,8 +16,8 @@ const shared = between('const WRITE_UI_PRODUCTION_WRITE_URL', 'function _calUpse
 assert(shared.includes("'/functions/v1/production-write'"));
 assert(shared.includes('const authority = await _writeUiRefreshAuthority()'), 'every gateway intent must live-read authority before its first attempt');
 assert(shared.includes("throw _writeUiGatewayError(409, 'legacy_resume_lease_revoked')")
-  && shared.indexOf('requireResumeOwner();', shared.indexOf('const authority = await _writeUiRefreshAuthority()'))
-    < shared.indexOf('const resp = await fetch(WRITE_UI_PRODUCTION_WRITE_URL')
+  && shared.indexOf('requireResumeOwner();', shared.indexOf('await _writeUiRefreshAuthority() || _writeUiRecentAuthority();'))
+    < shared.indexOf('const resp = await (_isClientLink ? _calClientKeepaliveFetch(WRITE_UI_PRODUCTION_WRITE_URL, init) : fetch(WRITE_UI_PRODUCTION_WRITE_URL, init))')
   && shared.includes('onLegacyResumeTransportStart'),
 'legacy queue gateway retries must recheck the exact owner after internal awaits and at the real POST boundary');
 assert(shared.includes("throw _writeUiGatewayError(503, 'authority_unavailable')"), 'authority lookup must fail closed');

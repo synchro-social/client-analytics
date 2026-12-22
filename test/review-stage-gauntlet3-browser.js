@@ -142,7 +142,7 @@ async function regressions(browser, origin, role, width) {
   if (role === 'client') await runCase(browser, origin, role, width, 'refused caption keeps editable words', async t => {
     await step(t, 'caption'); await inS(t.page, '#editBtn').click();
     const text = 'Refused caption 日本語 👩🏽‍💻';
-    await inS(t.page, '#capTa').fill(text); t.state.writeFail = 20;
+    await inS(t.page, '#capTa').fill(text); t.state.writeRefuse = 20;
     await inS(t.page, '#capSave').click();
     await until(async () => /did not save/.test(await inS(t.page, '#rsApp').textContent()), 'missing caption refusal');
     assert.ok(await inS(t.page, '[data-err="caption"]').isVisible(), 'caption failure must be visible');
@@ -213,7 +213,7 @@ async function regressions(browser, origin, role, width) {
   });
   if (role === 'client') await runCase(browser, origin, role, width, 'refused caption edit does not outlive the approval that follows', async t => {
     await step(t, 'caption'); await inS(t.page, '#editBtn').click();
-    await inS(t.page, '#capTa').fill('An edit the server refuses'); t.state.writeFail = 1;
+    await inS(t.page, '#capTa').fill('An edit the server refuses'); t.state.writeRefuse = 1;
     await inS(t.page, '#capSave').click();
     await until(async () => /did not save/.test(await inS(t.page, '#rsApp').textContent()), 'missing caption refusal');
     await inS(t.page, '#capCancel').click();
@@ -225,11 +225,11 @@ async function regressions(browser, origin, role, width) {
   });
   if (role === 'client') await runCase(browser, origin, role, width, 'refused approval after a refused caption edit shows its own failure and Try again', async t => {
     await step(t, 'caption'); await inS(t.page, '#editBtn').click();
-    await inS(t.page, '#capTa').fill('An edit the server refuses'); t.state.writeFail = 20;
+    await inS(t.page, '#capTa').fill('An edit the server refuses'); t.state.writeRefuse = 20;
     await inS(t.page, '#capSave').click();
     await until(async () => /did not save/.test(await inS(t.page, '#rsApp').textContent()), 'missing caption refusal');
     await inS(t.page, '#capCancel').click();
-    t.state.writeFail = 0; t.state.refusal = { code: 'operation_forbidden', status: 403 };
+    t.state.writeRefuse = 0; t.state.refusal = { code: 'operation_forbidden', status: 403 };
     await inS(t.page, '[data-ok="caption"]').click();
     await until(async () => await inS(t.page, '[data-retry="caption"]').count() > 0, 'a refused approval offered no Try again');
     assert.doesNotMatch(await inS(t.page, '[data-err="caption"]').textContent(), /words are kept in the editor/, 'the approval failure was hidden behind the edit failure');
@@ -256,7 +256,8 @@ async function regressions(browser, origin, role, width) {
     assert.equal(await inS(t.page, '#capTa').inputValue(), before, 'Cancel kept the thrown away words');
   }, 'smm');
   await runCase(browser, origin, role, width, 'refused plain note is visible and recoverable', async t => {
-    t.state.writeFail = 20;
+    // Kasper's page goes on trying for a minute when the server fails (press-kept-browser); a refusal is said at once.
+    if (role === 'client') t.state.writeFail = 20; else t.state.writeRefuse = 20;
     await inS(t.page, '#ta').fill('Plain note words');
     if (role === 'client') await openCmt(t.page);
     await inS(t.page, role === 'client' ? '#cmtBtn' : '#noteBtn').click();
@@ -371,11 +372,11 @@ async function exercise(t, role, action, condition) {
   if (kind === 'approve') assert.equal(row[part + '_status'], role === 'client' ? 'Approved' : 'Client Approval');
   else if (kind === 'caption-edit') { assert.equal(row.caption, text);
     // Since #2229 a sent caption edit is the client's answer for the caption step: it approves the caption, once. The
-    // approval is its own request after the caption lands, so a slow network needs time to deliver it. When the answer
-    // to the caption save itself was lost (drop-after) the page cannot know the save succeeded, so it approves
-    // nothing: the caption is stored, the part keeps waiting, and the client presses Approve.
-    if (role === 'client' && condition !== 'drop-after') await until(() => t.state.cards[0].caption_status === 'Approved', 'caption edit did not answer the caption step', 20000);
-    assert.equal(row.caption_status, role === 'client' && condition !== 'drop-after' ? 'Approved' : 'Client Approval', 'caption edit answered the caption step wrongly'); }
+    // caption, its note and the approval are one save, which the page sends again by itself when its answer was lost
+    // (drop-after), so that ends the same way: approved, with the note there once.
+    if (role === 'client') await until(() => t.state.cards[0].caption_status === 'Approved', 'caption edit did not answer the caption step', 20000);
+    assert.equal(row.caption_status, role === 'client' ? 'Approved' : 'Client Approval', 'caption edit answered the caption step wrongly');
+    if (role === 'client') assert.equal(JSON.parse(row.caption_tweaks || '[]').filter(n => n.body.includes(text)).length, 1, 'the note of a caption edit must land once'); }
   else {
     const notes = JSON.parse(row[part + '_tweaks'] || '[]');
     const matching = notes.filter(n => n.body === (kind === 'frame' ? 'Tweaks are on Frame.' : kind === 'title-edit' ? 'Please use this title:\n\n' + text : text));

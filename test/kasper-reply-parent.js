@@ -93,7 +93,7 @@ const kasper = (id, parent) => note(id, { parent_id: parent, author: 'Kasper', a
       'his conversation is built from the card\'s own comment lists (_rsThread -> _rsComments -> _calCommentsFor)');
     ok(/const root = _rsRootOf\(t, new Map\(cur\.thread\.filter\(x => x\.id\)\.map\(x => \[x\.id, x\]\)\)\);/.test(src) && /S\.note\.re = \{ id: root\.id \|\| t\.id, who: _rsFirst\(t\), part: root\.part \|\| t\.part \|\| '' \};/.test(src),
       'the parent is a message of that conversation, and the reply goes on its root\'s part (the same list)');
-    ok(/window\._kasperAddCommentComp\(m\.id, comp, parent\)/.test(src), 'and it goes through his own card save with that parent');
+    ok(/press = press \|\| window\._kasperKeepNote\(it, comp, text, \{ parent \}\);/.test(src) && /window\._kasperAddCommentComp\(m\.id, comp, '', press\)/.test(src), 'and it goes through his own card save with that parent');
   }
 
   if (failures.length) { console.error('\nkasper-reply-parent: ' + failures.length + ' failure(s)'); process.exit(1); }

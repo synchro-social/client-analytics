@@ -161,6 +161,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   let transportCalls = [];
   let transportStep = 0;
   const gatewayContext = {
+    _isClientLink: false,
     WRITE_UI_PRODUCTION_WRITE_URL: 'https://gateway.invalid', CAL_SUPABASE_ANON_KEY: 'anon',
     _writeUiIntentId: () => 'stable-request', _writeUiSourceTime: value => value,
     _writeUiRefreshAuthority: async () => ({ video: 'linear', graphics: 'linear' }),
@@ -251,7 +252,9 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     assert(src.indexOf(gw) < src.indexOf('const latest = '), fn + ': the list it joins is read after the gateway answered');
     assert(!/\barr\.push\(msg\)/.test(src), fn + ': never pushed onto the copy taken before the send');
   }
-  assert(extract('_kasperPersistPostWrite').indexOf('await _calPushStatusToLinear') < extract('_kasperPersistPostWrite').indexOf('await _calUpsertFetch'));
+  const kasperWrite = extract('_kasperPersistPostWrite');
+  assert(/const push = [\s\S]*?_calPushStatusToLinear\(/.test(kasperWrite) && /const saveCard = [\s\S]*?_calUpsertFetch\(/.test(kasperWrite));
+  assert(kasperWrite.indexOf('_kasperSend(push') > 0 && kasperWrite.indexOf('_kasperSend(push') < kasperWrite.indexOf('await saveCard()'));
   assert(extract('_sxrKasperApplyAndPersist').indexOf('await _sxrPushStatusToLinear') < extract('_sxrKasperApplyAndPersist').indexOf('await _sxrKasperPersist'));
   for (const fixture of [
     {
@@ -271,7 +274,9 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       noLinear: "if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _calNoLinearPush.add(pid + '|' + comp)",
       state: '_calReviewState',
       render: '_calRenderBody({ preserveScroll: true })',
-      sourceError: "_calReviewState.errors[key] = current._saveError || 'Save failed';",
+      // The Calendar asks one rule whether the save that just ended failed (_calSaveFailure, 170): an older refused
+      // change still marked on the card is not this save's failure.
+      sourceError: '_calReviewState.errors[key] = failed;',
       approvals: ['client_video_approved_at', 'client_graphic_approved_at',
         'client_caption_approved_at', 'client_title_approved_at', 'kasper_approved_at']
     },
@@ -434,7 +439,8 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       "'Change request sent — the team has been notified'",
       supersededApplyAt
     );
-    assert(postFlushSupersededAt > handler.lastIndexOf('if (current._saveError)', postFlushSupersededAt)
+    const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);';
+    assert(handler.includes(saveFailed) && postFlushSupersededAt > handler.lastIndexOf(saveFailed, postFlushSupersededAt)
       && explicitSupersededAt > postFlushSupersededAt
       && supersededApplyAt > explicitSupersededAt
       && cardRemovalAt > supersededApplyAt
@@ -1326,7 +1332,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     'confirmation storage failure keeps the active source gate fail-closed');
 
   for (const [surface, handler] of [['calendar', calReview], ['sxr', sxrReview]]) {
-    const sourceError = handler.indexOf('if (current._saveError)');
+    const sourceError = handler.indexOf(surface === 'sxr' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);');
     const resolvedRollback = handler.indexOf(`_writeUiRollbackRequestTweak('${surface}'`, sourceError);
     const sourceDraft = handler.indexOf(
       `${surface === 'sxr' ? '_sxrReviewState' : '_calReviewState'}.drafts[key] = rawDraft`,
@@ -4131,7 +4137,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   catch (error) { corruptBlocked = error.status === 507 && error.code === 'repair_storage_unknown'; }
   assert(corruptBlocked, 'corrupt repair debt is surfaced as unknown and never overwritten as zero');
   assert(extract('_writeUiGatewayPost').includes("await runHook('beforeAttempt', payloadBody)")
-    && extract('_writeUiGatewayPost').indexOf("await runHook('beforeAttempt', payloadBody)") < extract('_writeUiGatewayPost').indexOf('await fetch('),
+    && extract('_writeUiGatewayPost').indexOf("await runHook('beforeAttempt', payloadBody)") < extract('_writeUiGatewayPost').indexOf('(WRITE_UI_PRODUCTION_WRITE_URL,'),
   'the cross-tab-locked exact envelope is read back before gateway network IO');
 
   rejectRepairWrite = false; repairStorage.clear();
