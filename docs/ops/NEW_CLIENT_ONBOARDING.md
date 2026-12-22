@@ -255,7 +255,7 @@ PR #850 merged signed-in Admin/SMM copy actions that call the already-live v2 ex
 
 ## 🔑 The slug rule (read this once)
 
-Almost everything keys off a **slug** derived from `client_name` by `wlNormalizeClient()` (`index.html:8014`). The rule:
+Almost everything keys off a **slug** derived from `client_name` by `wlNormalizeClient()` (`index.html:8014`), as the name was spelled **on the day the client was created**. It does not follow a later rename (see [Renaming a client](#renaming-a-client)). The rule:
 
 > **lowercase → strip accents → drop a leading "Dr." → collapse "and"/"&" to `&` → remove all spaces & punctuation.**
 
@@ -268,6 +268,17 @@ Almost everything keys off a **slug** derived from `client_name` by `wlNormalize
 | QA Fixture | `qafixture` |
 
 There is **one** slug convention everywhere (calendar, samples, caption prompts, Supabase `client` column, localStorage caches). Keep the **display name spelling consistent** across every tab/tool—drift between punctuation, spacing, or `and`/`&` variants is the main source of “why isn't this client showing up” bugs. Examples above are fictional.
+
+### Renaming a client
+
+For a client who is called something else from now on, such as a person who becomes a brand. Their slug stays: everything of theirs is saved under it. SyncView shows the new name everywhere and keeps opening the same calendar, Samples and links (since 22 Dec 2026, OPEN_REPAIRS 850).
+
+1. Change the name and only the name, spelled the same in all three places: `clients.display_name`, `client_profiles.display_name`, and `client_name` on their `filming_plans` row. **Leave every slug alone.**
+2. Check that their social media manager is still set, because that is matched by name.
+3. Rename the Drive folder and doc, the Slack channels, and the title lines of their Brain files. The Brain **folder** keeps its name.
+4. Open their calendar and a review link you sent before. Both must show their posts. Older links keep working. After a second rename, a link copied in between needs a new copy.
+
+Two names SyncView cannot tell apart, so never use them: the exact name of another client, and a name that spells another client's slug.
 
 ### A second brand for an existing client
 

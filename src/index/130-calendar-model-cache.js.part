@@ -981,6 +981,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const calState = {
         view: 'organizer',
         client: null,
+        slug: '',            // the address that client was opened at (134 _calFollowClientId)
         posts: [],
         postsClient: null,   // the client whose posts were last read from the server (150 loadCalendarPosts)
         loading: false,

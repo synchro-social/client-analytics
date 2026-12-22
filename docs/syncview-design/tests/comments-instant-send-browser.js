@@ -187,13 +187,17 @@ const openSamples = async (S, page, notes) => {
   await page.waitForFunction(() => typeof navTo === 'function' && typeof sxrState !== 'undefined');
   await page.evaluate(() => { _syncviewStaffIdentityVerified = true; navTo('sample-reviews'); });
   await page.waitForSelector('#sxrView');
-  await page.evaluate(([slug, notes]) => {
+  const card = { id: 'sr_t1', client: SLUG, name: 'Sample one', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress',
+    asset_url: 'https://example.invalid/v.mp4', thumbnail_url: '', video_deliverable_id: 'del_smp_1', graphic_deliverable_id: '', video_tweaks: JSON.stringify(notes), updated_at: '2026-10-01T09:00:00.000Z' };
+  // The backend holds the card too: the page may read it again at any moment.
+  await S.ctx.route('**/rest/v1/sample_reviews**', r => r.request().method() === 'GET'
+    ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify([card]) }).catch(() => {}) : r.fallback());
+  await page.evaluate(([slug, card, notes]) => {
     _sxrAbortActiveLoad();
     const client = WL_CLIENT_NAMES.find(n => sxrClientSlug(n) === slug) || slug;
-    Object.assign(sxrState, { loading: false, error: '', client, view: 'organizer', posts: [{ id: 'sr_t1', client: slug, name: 'Sample one', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress',
-      asset_url: 'https://example.invalid/v.mp4', thumbnail_url: '', video_deliverable_id: 'del_smp_1', graphic_deliverable_id: '', comments: notes, video_comments: notes, graphic_comments: [], video_tweaks: JSON.stringify(notes), updated_at: '2026-10-01T09:00:00.000Z' }] });
+    Object.assign(sxrState, { loading: false, error: '', client, view: 'organizer', posts: [Object.assign({}, card, { comments: notes, video_comments: notes, graphic_comments: [] })] });
     _sxrRenderShell(); _sxrRenderBody();
-  }, [SLUG, notes]);
+  }, [SLUG, card, notes]);
 };
 const F = async () => {
   const { S, net, page } = await world([row('n1', 'Sample note', { deliverable_id: 'del_smp_1' })]);

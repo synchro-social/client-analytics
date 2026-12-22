@@ -213,5 +213,37 @@ checkTrue('loadSxrCards no-visible-change branch repaints status live',
 checkTrue('loadSxrCards still refreshes the note dots in both shortcut branches',
   (loadSrc.match(/_sxrRefreshCommentsBtn/g) || []).length >= 2);
 
-if (failures) { console.error(`\n${failures} check(s) failed.`); process.exit(1); }
-console.log('\nAll samples realtime status-propagation checks passed.');
+// ─────────────────────────────────────────────────────────────────────────────
+// Opened twice in a row (the page opens Samples by itself, then a click opens it again), or left, while the live
+// library is still loading. Two connections counted as a reconnection, which read every card again.
+const openLive = () => new Function(`
+  const SXR_RT_CHANNEL_PREFIX = 'sxr-', SXR_TABLE = 'sample_reviews', sxrState = { client: 'one' }, channels = [];
+  let _sxrV2Channel = null, _sxrV2SubSlug = null, _sxrV2RtTimer = null, _sxrV2RtPending = false, _sxrV2SubscribedOnce = false, _sxrV2Epoch = 0;
+  let _sxrV2ClientObj = { removeChannel: ch => { ch.removed = true; } }, reads = 0, libraryHere = null;
+  const library = new Promise(done => { libraryHere = done; });
+  const _sxrReady = () => true, sxrClientSlug = name => name, _sxrAbortActiveLoad = () => {}, _sxrV2Client = () => library;
+  const _sxrV2OnRealtimeChange = () => { reads++; };
+  async ${grabFunc('_sxrV2EnsureSubscribed')}
+  ${grabFunc('_sxrV2Teardown')}
+  return {
+    open: () => _sxrV2EnsureSubscribed('one'), leave: _sxrV2Teardown, channels, reads: () => reads,
+    libraryArrives: () => libraryHere({ channel: () => { const ch = { on: () => ch, subscribe: say => { ch.say = say; channels.push(ch); return ch; } }; return ch; } }),
+  };`)();
+process.exitCode = 1;   // a wait that never ends is a failure too
+(async () => {
+  console.log('\n— 9. One live connection, however often Samples is opened —');
+  let live = openLive();
+  const twice = [live.open(), live.open()]; live.libraryArrives(); await Promise.all(twice);
+  live.channels.forEach(ch => ch.say('SUBSCRIBED'));
+  check('opened twice while the library loads: one connection', live.channels.length, 1);
+  check('opened twice while the library loads: the cards are not read again', live.reads(), 0);
+  live.channels[0].say('SUBSCRIBED');
+  check('a real reconnection still reads the cards once', live.reads(), 1);
+  live = openLive();
+  const left = live.open(); live.leave(); live.libraryArrives(); await left;
+  check('left while the library loads: no connection stays behind', live.channels.length, 0);
+
+  if (failures) { console.error(`\n${failures} check(s) failed.`); process.exit(1); }
+  console.log('\nAll samples realtime status-propagation checks passed.');
+  process.exitCode = 0;
+})().catch(e => { console.error(e); process.exit(1); });

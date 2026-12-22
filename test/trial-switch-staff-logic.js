@@ -41,14 +41,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(/"trial_reels_switch_staff"/.test(body) && /V2\.switchStaffAllows\(/.test(body) && /x-syncview-actor/.test(body) && /team_members/.test(body) && /Refusal\(403, "switch_not_allowed"\)/.test(body),
     'assertSwitchStaff reads trial_reels_switch_staff, resolves the roster member from the actor and refuses switch_not_allowed');
   ok(/flagError\) throw new Refusal\(503/.test(body), 'an unreadable flag refuses (fails closed)');
-  const block = src.slice(src.indexOf('if (action === "switch_set") {'));
-  const first = block.split('\n').slice(1).find((l) => l.trim());
+  const firstOf = (action) => (src.slice(src.indexOf('if (action === "' + action + '") {')).split('\n').slice(1).find((l) => l.trim()) || '').trim();
+  const checks = /^await \(switchStaffP \|\| assertSwitchStaff\(supabase, req, principal\)\);$/;
   // The check is started beside the page's other reads (one round trip, not three) and awaited here, first, before anything is
   // written; a caller that arrives without that early start (it never does for switch_set) runs it right here instead.
-  ok(/await \(switchStaffP \|\| assertSwitchStaff\(supabase, req, principal\)\);/.test(first || ''), 'switch_set checks the list first, before anything is written (' + (first || '').trim() + ')');
-  ok(/const switchStaffP = action === "switch_set" \? begun\(principalP\.then\(\(who\) => assertSwitchStaff\(supabase, req, who\)\)\) : null;/.test(src), 'the early start is for switch_set only, with the key holder the request was verified as');
+  ok(checks.test(firstOf('switch_set')), 'switch_set checks the list first, before anything is written (' + firstOf('switch_set') + ')');
+  ok(checks.test(firstOf('feed_set')), 'feed_set (Trial only) checks the same list first (' + firstOf('feed_set') + ')');
+  ok(/const switchStaffP = action === "switch_set" \|\| action === "feed_set" \? begun\(principalP\.then\(\(who\) => assertSwitchStaff\(supabase, req, who\)\)\) : null;/.test(src), 'the early start is for switch_set and feed_set only, with the key holder the request was verified as');
   // switch_set, and feed_set (Trial only marker, 7 Dec 2026, the same people who may switch the trial on): no other action is gated.
-  ok((src.match(/assertSwitchStaff\(supabase, req, /g) || []).length === 3 && (src.match(/await assertSwitchStaff\(/g) || []).length === 1 && /if \(action === "feed_set"\) \{\s*await assertSwitchStaff/.test(src), 'no other action is gated: a trial card that is on keeps working for everyone');
+  ok((src.match(/assertSwitchStaff\(supabase, req, /g) || []).length === 3 && (src.match(/switchStaffP/g) || []).length === 3, 'no other action is gated: a trial card that is on keeps working for everyone');
   console.log(`\ntrial-switch-staff-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

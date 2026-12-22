@@ -18,7 +18,7 @@ import { COMPONENT_PART, counted, lifecycleOf, ownPartWord, routeStatusFor, TWEA
 
 /** Production's native status slugs and the Calendar's words (production_native_calendar_status_map). */
 export const CAL_TO_SLUG = Object.freeze({ "In Progress": "in_progress", "Tweaks Needed": "tweak", "For SMM Approval": "smm_approval",
-  "Kasper Approval": "kasper_approval", "Client Approval": "client_approval", "Approved": "approved", "Scheduled": "scheduled", "Posted": "posted" });
+  "Alfred Review": "alfred_review", "Kasper Approval": "kasper_approval", "Client Approval": "client_approval", "Approved": "approved", "Scheduled": "scheduled", "Posted": "posted" });
 export function slugToCal(slug) {
   const s = clean(slug, 40).toLowerCase();
   if (s === "backlog" || s === "todo") return "In Progress";
@@ -144,8 +144,11 @@ export function computedFor(versions, sw, component, current) {
  * (Unschedule, Clear winner): a caption a person already marked Posted is left alone.
  */
 const CAPTION_RANK = { "Scheduled": 1, "Posted": 2 };
+// A part a person marked N/A is not part of this post: nothing here ever moves it.
+export const NOT_USED = "N/A";
 export function captionFollows(video, current) {
   const v = clean(video, 40), c = clean(current, 40);
+  if (c === NOT_USED) return null;
   if (CAPTION_RANK[v]) return (CAPTION_RANK[c] || 0) < CAPTION_RANK[v] ? v : null;
   if (!v) return null;
   return c === "Scheduled" ? v : null;
@@ -161,7 +164,7 @@ export function captionFollows(video, current) {
  */
 export function captionPlacement(computed, current, { takeBack } = {}) {
   const w = clean(computed, 40), c = clean(current, 40);
-  if (!w || w === "Scheduled" || w === "Posted") return null;
+  if (!w || w === "Scheduled" || w === "Posted" || c === NOT_USED) return null;
   if ((c === "Scheduled" || c === "Posted") && !takeBack) return null;
   return w === c ? null : w;
 }

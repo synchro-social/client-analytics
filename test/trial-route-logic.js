@@ -97,6 +97,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.captionFollows('Approved', 'Posted'), null, 'caption: a Posted caption is left alone on Clear');
   eq(R.captionFollows(null, 'Scheduled'), null, 'caption: no video value, no opinion');
   eq(R.captionFollows('Scheduled', null), 'Scheduled', 'caption: no status yet follows too');
+  eq([R.captionFollows('Scheduled', 'N/A'), R.captionFollows('Posted', 'N/A'), R.captionPlacement('Approved', 'N/A', { takeBack: true })], [null, null, null], 'caption: a caption marked N/A stays N/A');
+  eq([R.CAL_TO_SLUG['Alfred Review'], R.slugToCal('alfred_review')], ['alfred_review', 'Alfred Review'], 'Alfred Review is a place for the work item too');
   eq(R.nextRouteWritten({ rv: 4, video: { judged_id: 1 } }, 'graphic', { judged_id: 2, yield: null, blocked: null }),
     { rv: 5, video: { judged_id: 1 }, graphic: { judged_id: 2, yield: null, blocked: null } }, 'route_written: one component replaced, rv bumped');
 
