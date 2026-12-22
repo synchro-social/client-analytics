@@ -238,6 +238,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        it goes when the line comes back. */
     async function svTrialClientResume() {
         await svRsFlagsReady();
+        await _trvLoad(_trvSlug(calState.client));   // this runs as the posts load: the list says which versions moved since
         _trvPending().filter(j => !j.inFlight && !j.retryT && _trvMine(j)).forEach(_trvResend);
     }
 

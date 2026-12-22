@@ -212,7 +212,7 @@ async function clientJourney(t, origin, label, profile) {
   // Since OPEN_REPAIRS 862 a caption the line dropped is held in the browser and goes by itself: nothing to press or type again.
   check((await inS(t.page, '#rsApp').textContent()).includes('A caption draft kept across a reload.') || await inS(t.page, '#capTa').inputValue().catch(() => '') === 'A caption draft kept across a reload.',
     label + ': a caption the line dropped stays on the page');
-  await shot(t, label.replaceAll('/', '-') + '-offline-caption', '#tcard');
+  await shot(t, label.replaceAll('/', '-') + '-offline-caption', '#drow');
   await sent(t, () => reconnect(t), u => u.caption === 'A caption draft kept across a reload.', label + ': the caption goes by itself once the line is back');
   await step(t, 'video');
   await tap(inS(t.page, '[data-chg="video"]'));
