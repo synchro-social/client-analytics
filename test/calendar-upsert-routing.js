@@ -33,9 +33,11 @@ function ok(cond, msg) {
    (185-client-review-queue.js.part), a client's words sent again after a closed
    tab or a dropped line: only the fields named, never this page's whole copy. And 14
    (OPEN_REPAIRS 860) -- a client's scrap still on its way when they close the page
-   goes out from _cscLeave (197), the same row save sent without waiting. */
+   goes out from _cscLeave (197), the same row save sent without waiting. And 15
+   (OPEN_REPAIRS 868) -- a trial's press that finishes after another client was
+   opened saves its card for that card's own client (_trlSaveCard, 189). */
 const frontendCalls = (INDEX.match(/_calUpsertFetch\(/g) || []).length;
-ok(frontendCalls === 15, 'expected _calUpsertFetch definition plus fourteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the Kasper self-conflict retry, the archived-card restore, a scrap sent as the page closes, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, got ' + frontendCalls);
+ok(frontendCalls === 16, 'expected _calUpsertFetch definition plus fifteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the Kasper self-conflict retry, the archived-card restore, a scrap sent as the page closes, the card save of a trial after a change of client, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, got ' + frontendCalls);
 ok(!/fetch\(CALENDAR_UPSERT_URL/.test(INDEX), 'frontend must not fetch CALENDAR_UPSERT_URL directly');
 ok(/CALENDAR_UPSERT_N8N_URL/.test(INDEX), 'frontend n8n fallback URL constant missing');
 ok(/CALENDAR_UPSERT_EF_URL/.test(INDEX), 'frontend EF URL constant missing');

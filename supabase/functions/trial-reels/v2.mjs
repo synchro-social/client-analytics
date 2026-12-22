@@ -1227,22 +1227,32 @@ export function fileCardFieldsPatch(versions, cardLetter, card) {
   return Object.keys(patch).length ? patch : null;
 }
 
+const KEPT = [["thumbnail", ["thumbnail_url"]], ["caption", ["caption", "cta"]]];
 /*
  * Version A is dropped and other versions show its thumbnail or caption. Where the card holds the same value they follow
  * the card's version from now on (`followed`) and nothing changes on screen. Where it does not (the new card version has
  * its own), A's value and the answers it has so far become the version's own: it goes on showing what it showed, and the
- * part can still be answered. `card` is the card as it is after the drop. Answers changes for applyChanges.
+ * part can still be answered. The new card version takes A's answers for what it showed of A. `card` is the card as it is after the drop. Answers changes for applyChanges.
  */
 export function keepDroppedPatches(versions, letter, { card, cardLetter }) {
   const a = (versions || []).find((v) => v.letter === "A");
   if (letter !== "A" || !a) return [];
   const out = [];
+  const shown = (fields) => fields.every((f) => clean(a[f], 20000) === clean(card && card[f], 20000));
+  // The new card version showed A's thumbnail or caption, and the card still holds it: A's answers come with it. Without them
+  // a thumbnail everyone had approved would read In Progress, and a Scheduled card could not start its trial.
+  const next = versions.find((v) => v.letter === cardLetter);
+  if (next && live(next) && next.letter !== "A") {
+    const parts = explicitParts(next), took = KEPT.filter(([part, fields]) => inherits(next, part, "A") && shown(fields));
+    for (const [part] of took) parts[part] = Object.assign({}, partRecord(a, part), { rev: (Number(parts[part].rev) || 0) + 1 });
+    if (took.length) out.push({ id: next.id, letter: next.letter, from: next.status, patch: { parts } });
+  }
   for (const v of versions) {
     if (!live(v) || v.letter === "A" || v.letter === cardLetter) continue;
     const patch = {};
-    for (const [part, fields] of [["thumbnail", ["thumbnail_url"]], ["caption", ["caption", "cta"]]]) {
+    for (const [part, fields] of KEPT) {
       if (!inherits(v, part, cardLetter)) continue;
-      if (!fields.some((f) => own(a, f)) || fields.every((f) => clean(a[f], 20000) === clean(card && card[f], 20000))) continue;
+      if (!fields.some((f) => own(a, f)) || shown(fields)) continue;
       for (const f of fields) if (own(a, f)) patch[f] = a[f];
       const parts = patch.parts || explicitParts(v);
       patch.parts = Object.assign({}, parts, { [part]: Object.assign({}, partRecord(a, part), { rev: (Number(parts[part] && parts[part].rev) || 0) + 1 }) });

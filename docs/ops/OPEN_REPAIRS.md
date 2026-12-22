@@ -38605,3 +38605,22 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - The small card behind that window changes as the client presses, not when the save is back (190 `_calReviewStageDraw`; guard: the Month half of `label` in `test/client-notes-no-video-part-browser.js`). `test/review-layout-guard-browser.js` measures the window on every part and now opens the older card view ("About this post") from the Sheet, where a client still has it.
 - Guard for the client's half: `test/month-client-review-browser.js`.
 - No function, table or live setting changed. Undo: revert the merge.
+
+## 868. [2026-12-22 UTC, branch] Trials on the calendar card: a press is kept until it lands, and the winner steps can always be finished
+
+Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished; "everything should be robust". The page half that follows 849 and 864: page files (189, a few lines in 170) and one rule in the `trial-reels` function; no table, migration or live switch.
+
+- **A press is kept.** Every trial write on the staff card has an id of its own, which the function answers once. When the answer is lost, the server fails or the browser is offline, the page sends the same press again (after 1, 3, 5 and 10 seconds, a minute at most; ten minutes while offline, and at once when the connection is back). Until now one lost answer said "did not save" about a change that often had saved.
+- **The words are true.** A press that never got an answer "may not have saved"; only a refusal "did not save". A write is finished by the browser when the tab closes, and the page counts a trial write as unsaved work.
+- **Review pages are as they were:** they keep and send an answer again themselves (194), so an answer is sent once from here.
+- **Finish goes by what stopped.** A Drop or a tidy up that stopped was finished as a pick of the winner. A pick whose last step failed now offers Finish at once.
+- **Shown at the click:** End without a winner, Set all twice in a row, and a version's words when Version A is dropped.
+- **Another client opened meanwhile:** a press still on its way finishes on its own client's card. It could be written as an empty card of the client on screen.
+- **A trial changed elsewhere** (switched on, ended, moved) shows in the Sheet, Month, Week and Trials without a reload, and after the connection comes back.
+- **One live version:** a pick on the card's own pill is carried to the version at once, not at the next reading of the card.
+- **The Trial only tag** could hardly be read in the light theme (one pale ink for both themes); it has a dark ink there now.
+- **Version A dropped (function):** a version without a thumbnail or caption of its own shows Version A's. When A was dropped, the version that took the card kept showing them but read In Progress for both, so work everybody had approved had to be approved again and a Scheduled card could not start its trial. It now takes A's answers with them, unless the card's picture or words were changed since. Found by a walk of two people pressing at random on a copy of the calendar with the real function behind it.
+- **Alfred Review** is offered on a version only when the function says that step is on (`trial_alfred_review`, off).
+- Tests changed on purpose: `trialcheck-card-browser` and `trialcheck2-card-browser` cut the connection for one try and expected the refusal at once; they now let the function fail for good. `trial-reels-timing-browser` answers its refusal with the code that the function has for it. `trial-reels-action-matrix-browser` expected one 500 to lose a Drop; it now holds that the same press lands.
+- Seen and left, the whole Calendar's, not trials': for 90 seconds after your own status press, a change by somebody else back to the value from before it is taken for an old echo and not shown to you (`_calRecentSaveReconcile`, 130; written for Linear). A refresh shows it.
+- Proof: `test/trial-press-kept-browser.js`; `test/trial-refusal-words.js` holds that every refusal of the function has a sentence. The dropped version: `test/trial-v2-logic.js` and `test/trial-reels-function-deno.ts`. Undo: revert the merge.

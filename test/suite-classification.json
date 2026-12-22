@@ -146,6 +146,7 @@
     "trial-switch-staff-logic.js",
     "trial-polish-normal-start-logic.js",
     "trial-route-gate-source.js",
+    "trial-refusal-words.js",
     "trial-reels-role-matrix.js",
     "trial-version-status-logic.js",
     "trial-version-fields-logic.js",
@@ -3271,6 +3272,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck2 audit of 20 Nov on the review pages of a v2 trial card: the client's unsent change words come back on the version they were written for and are sent to it; the version's name stands inside the change box on the SMM's Review tab, Kasper's Review Session and the client link; the SMM's change box keeps its send button inside the box on a phone; at 1440 and 390 pixel width.",
       "reproduce": "node test/trialcheck2-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-press-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. One press on a trial is kept until it lands: a lost answer, offline and back, a server that keeps failing, Set all twice, End at once, Finish after a pick or a drop that stopped, a double click on the winner.",
+      "reproduce": "node test/trial-press-kept-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
