@@ -6,15 +6,22 @@
 // rows. It is level-triggered and converges: a transient wrong column is acceptable (every decision that matters reads
 // the version rows); a lost person's move is not, and the compare-and-set of production-write prevents that.
 //
-// route_written (trial_reel_cards, one JSON per card): {rv, video: {judged_id, yield, blocked}, graphic: {...}}.
+// route_written (trial_reel_cards, one JSON per card): {rv, video: {judged_id, yield, blocked}, graphic: {...}, caption: {last, yield}}.
 //   judged_id  the newest deliverable_events receipt id this card has judged (per item, ids follow the moves)
-//   yield      the computed value (before any mapping) when a person's move was judged; while the computed value still
-//              equals it, nothing is pushed over the person's move
+//   yield      what the versions said when a person's move was judged (after what the move did to them, `carried`); while
+//              they still say it, nothing is pushed over the person's move
 //   blocked    {code, candidate_url_hash} after a push refused artifact_not_resolvable; skipped while the hash is unchanged
+//   last       a part with no work item (the caption, or a card made without one): the word the card's own column had at
+//              the last look. Another word there since is somebody's move (judgeWord)
 // Every write to it is conditional on rv (index.ts), the first on route_written being null.
+//
+// WHOSE WORD COUNTS (21 Dec 2026, the map of a trial's life, rules 14 to 17). The versions say where a part stands. A person
+// who moves the card's part by hand is never overruled by it: their word stands until a version changes, and where it
+// is about a version (`carried`), it reaches that version. Nothing here takes a card out of Posted, or out of a
+// Scheduled somebody set by hand (`mayLeave`).
 
-import { STATUS, live, clean } from "./logic.mjs";
-import { COMPONENT_PART, counted, lifecycleOf, ownPartWord, routeStatusFor, TWEAKS } from "./v2.mjs";
+import { STATUS, clean } from "./logic.mjs";
+import { ALFRED, botFixes, COMPONENT_PART, counted, inherits, lifecycleOf, ownPartWord, partRecord, routeStatusFor, TWEAKS } from "./v2.mjs";
 
 /** Production's native status slugs and the Calendar's words (production_native_calendar_status_map). */
 export const CAL_TO_SLUG = Object.freeze({ "In Progress": "in_progress", "Tweaks Needed": "tweak", "For SMM Approval": "smm_approval",
@@ -25,8 +32,12 @@ export function slugToCal(slug) {
   return Object.keys(CAL_TO_SLUG).find((k) => CAL_TO_SLUG[k] === s) || null;
 }
 
-/** The components a card can have a work item for, and which deliverable id names it. */
-export const COMPONENTS = Object.freeze([["video", "video_deliverable_id"], ["graphic", "graphic_deliverable_id"]]);
+/** The card's parts, and the column that names its work item. The caption never has one, and some cards have none at all. */
+export const COMPONENTS = Object.freeze([["video", "video_deliverable_id"], ["graphic", "graphic_deliverable_id"], ["caption", ""]]);
+// A part a person marked N/A is not part of this post: nothing here ever moves it.
+export const NOT_USED = "N/A";
+/** A word of the card as the versions know it, or null (Rocio Approval: a version has no word for her look). */
+const known = (word) => (CAL_TO_SLUG[clean(word, 40)] ? clean(word, 40) : null);
 
 /*
  * Ordinary (21.1): a closed trial, or one that can never start (fewer than two counted versions and none on trial), is an
@@ -78,9 +89,16 @@ export function requestIdFor(postId, component, nonce) {
   return (REQUEST_PREFIX + pid + ":" + component + ":" + n).slice(0, 200);
 }
 
+/** What is kept for a part with no work item: { last, yield }, or null before the first look at it (judgeWord). */
+export function wordState(rw, component) {
+  return knows(rw, component) && typeof rw[component].last === "string" ? { last: rw[component].last, yield: rw[component].yield || null } : null;
+}
+
 /** The newest receipt id among the given ones (0 when none), the seed of judged_id (2.2 item 6). */
 export const newestId = (events) => (events || []).reduce((m, e) => Math.max(m, Number(e && e.id) || 0), 0);
 
+/** Has this card been looked at before for this component? One whose work item came later has not. */
+export const knows = (rw, component) => !!(rw && typeof rw === "object" && rw[component] && typeof rw[component] === "object");
 /** One component's stored state, normalised. */
 export function compState(rw, component) {
   const c = rw && typeof rw === "object" && rw[component] && typeof rw[component] === "object" ? rw[component] : {};
@@ -96,77 +114,120 @@ export function seedComp({ events, W, computed }) {
   return { judged_id: newestId(events), yield: computed && W && W !== computed ? computed : null, blocked: null };
 }
 
+/** The client's own press on their link: production-write writes their role on the receipt. */
+const byClient = (event) => clean(event && event.payload && event.payload.role, 20).toLowerCase() === "client";
+
 /*
  * Judge (2.2 item 2 (c)): the receipts newer than judged_id, in id order. Ours are only advanced over. A person's move
- * sets yield to the computed value (before any mapping), or null when the move landed on the computed value (the person
- * agrees with the trial); the exactly-one test uses the batch's first from_status and the yield its newest to_status
- * (round 18 L5). Answers { judged_id, yield, person: {from, to, id} | null, changed }.
+ * sets yield to the computed value, or null when the move landed on the computed value (the person agrees with the
+ * trial). `person` spans the batch: its first from_status, its newest to_status, who moved it last, and the client's own
+ * answer in it, which may have moves of the team after it. Answers { judged_id, yield, person | null, changed }.
  */
 export function judge(state, events, computed) {
   const fresh = (events || []).filter((e) => (Number(e.id) || 0) > state.judged_id).sort((a, b) => Number(a.id) - Number(b.id));
   const judged_id = fresh.length ? newestId(fresh) : state.judged_id;
   const people = fresh.filter((e) => !isOurs(e));
   if (!people.length) return { judged_id, yield: state.yield, person: null, changed: judged_id !== state.judged_id };
-  const first = people[0], last = people[people.length - 1];
+  const last = people[people.length - 1], answer = people.filter(byClient).pop();
   const to = slugToCal(last.to_status);
   const y = to && computed && to === computed ? null : computed;
-  return { judged_id, yield: y, person: { from: slugToCal(first.from_status), to, id: Number(last.id) || 0, first_id: Number(first.id) || 0 },
-    changed: judged_id !== state.judged_id || y !== state.yield };
+  return { judged_id, yield: y, person: { from: slugToCal(people[0].from_status), to, id: Number(last.id) || 0, actor: clean(last.actor, 80) || null,
+    client: answer ? slugToCal(answer.to_status) : null }, changed: judged_id !== state.judged_id || y !== state.yield };
 }
 
 /*
- * The exactly-one mapping (2.2, "What a person's move of the whole sub-issue does"): a move of the sub-issue out of
- * Tweaks Needed to In Progress or For SMM Approval (not to Approved or Scheduled, round 9 L5) fixes a version only when
- * exactly one counted version has that part waiting for a fix. Never after Schedule (yield keeps the move instead).
- * Answers that version's letter and part, or null.
+ * The same for a part with no work item, from the word in the card's own column (W). `mem` is what route_written keeps for it
+ * ({ last, yield }), `line` the newest history line about that part. The same word as at the last look: nothing happened.
+ * This function's own write says so in its line. Anything else is a person's move. The very first look at a part has
+ * nothing to compare with, so what changed last counts: the column (columnAt), or a version (versionsAt).
+ * Answers { person | null, mem }, mem being what to keep.
  */
-export function exactlyOne(person, versions, component, { scheduled } = {}) {
-  if (!person || scheduled) return null;
-  if (person.from !== TWEAKS || !["In Progress", "For SMM Approval"].includes(person.to)) return null;
+export const FOLLOWS = "trial_caption_follows";
+export function judgeWord(mem, W, computed, { line, columnAt, versionsAt } = {}) {
+  const before = mem && typeof mem === "object" ? mem : null, last = clean(W, 40);
+  if (before && clean(before.last, 40) === last) return { person: null, mem: { last, yield: before.yield || null } };
+  const said = line && clean(line.to_status, 40) === last ? line : null;
+  if ((said && said.action === FOLLOWS) || (!before && !(columnAt > versionsAt))) return { person: null, mem: { last, yield: null } };
+  const to = known(last), from = known(before ? before.last : said && said.from_status);
+  return { person: { from, to, actor: (said && clean(said.actor, 80)) || null, client: said && said.role === "client" ? to : null },
+    mem: { last, yield: computed && computed !== to ? computed : null } };
+}
+/* A card's save answers before its history line is written. Until that line is there nobody can say who moved the part, so
+   the look waits for it, never longer than this. */
+const LINE_LATE_MS = 15000, CLOCKS_MS = 5000;
+export function lineComing(line, W, columnAt, nowMs) {
+  const there = !!line && clean(line.to_status, 40) === clean(W, 40) && Date.parse(line.ts || "") >= columnAt - CLOCKS_MS;
+  return !there && nowMs - columnAt < LINE_LATE_MS;
+}
+
+/*
+ * WHAT A PERSON'S MOVE DOES TO THE VERSIONS (map rules 14 to 16). Answers the versions it reaches, [{ letter, part, how, word, by }], `how`
+ * being "cut" (its new cut or its first one is ready), "client_ok" or "word" (it takes that word); [] when the move only
+ * stands. A version is reached through its own part, never through one it borrows.
+ *   - The client answered the ordinary way (a page from before, or a step that saves the card's column): the card's own
+ *     version takes that answer while that part waits on them. On a card with one version, a later word of the team wins.
+ *   - One version left: the card is that version, so the word goes to it.
+ *   - Several versions: only "For SMM Approval" says something about them. It hands over every version still being made
+ *     that has its file, and the one being fixed; with two being fixed nobody can tell which one is meant, so none is
+ *     touched. A version the trial bot is fixing is the bot's to hand over.
+ * Scheduled, on trial or won (`placed`): the team's moves of the card say nothing about the versions any more.
+ */
+const VERSION_WORDS = ["In Progress", "For SMM Approval", ALFRED, "Kasper Approval", "Client Approval", TWEAKS, "Approved"];
+const WITH_MAKERS = [null, "In Progress", TWEAKS]; // null: Rocio's look, before the SMM's
+export function carried(move, versions, component, { one, placed, cardLetter, alfred, current } = {}) {
   const part = COMPONENT_PART[component];
-  if (!part || part === "caption") return null;
-  const waiting = (versions || []).filter((v) => counted(v) && live(v) && ![STATUS.winner, STATUS.lost].includes(v.status) && ownPartWord(v, part) === TWEAKS);
-  return waiting.length === 1 ? { letter: waiting[0].letter, part } : null;
+  if (!move || !part) return [];
+  const open = (versions || []).filter((v) => counted(v) && !lifecycleOf(v) && !inherits(v, part, cardLetter));
+  const word = (v) => ownPartWord(v, part, current && current[v.letter] ? current[v.letter][part] : undefined);
+  const reach = (v, how, to, by = "smm") => [{ letter: v.letter, part, how, word: to, by }];
+  const mine = open.find((v) => v.letter === cardLetter);
+  const overruled = one && move.to !== move.client && VERSION_WORDS.includes(move.to);
+  if (move.client && !overruled && mine && word(mine) === "Client Approval") {
+    if (move.client === "Approved") return reach(mine, "client_ok", "Approved", "client");
+    if (move.client === TWEAKS && !placed) return reach(mine, "word", TWEAKS, "client");
+  }
+  if (placed) return [];
+  if (one) {
+    const v = open[0];
+    if (!v || !VERSION_WORDS.includes(move.to) || (move.to === ALFRED && !alfred) || word(v) === move.to) return [];
+    const ready = move.to === "For SMM Approval" && part !== "caption" && (word(v) === TWEAKS || partRecord(v, part).held);
+    return reach(v, ready ? "cut" : "word", move.to);
+  }
+  if (part === "caption" || move.to !== "For SMM Approval") return [];
+  const hasFile = (v) => (part === "video" ? !!clean(v.frame_url, 2048) : v.letter === cardLetter || !!clean(v.thumbnail_url, 2048));
+  const first = open.filter((v) => partRecord(v, part).held && word(v) === "In Progress" && hasFile(v));
+  const fixes = WITH_MAKERS.includes(move.from) ? open.filter((v) => word(v) === TWEAKS && !botFixes(v, part)) : [];
+  return [...first, ...(fixes.length === 1 ? fixes : [])].flatMap((v) => reach(v, "cut", "For SMM Approval"));
+}
+
+/*
+ * May the card's part leave the word it has? Posted is out in the world: only Clear winner takes a card back from it, on all its
+ * parts. A Scheduled somebody set by hand stands; one this function set itself (`ours`) goes when the trial is
+ * unscheduled, and Clear and Unschedule take any back. `own` names the step that asks (reconcileCard).
+ */
+const TAKES_BACK = ["clear", "unschedule"];
+export function mayLeave(W, to, { own, ours } = {}) {
+  if (W === "Posted") return own === "clear";
+  return W !== "Scheduled" || to === "Posted" || TAKES_BACK.includes(own) || !!ours;
+}
+/** A step that places the card itself asks no yield; Unschedule only takes back what reads Scheduled. */
+export const forced = (own, W) => !!own && (own !== "unschedule" || W === "Scheduled");
+
+/*
+ * The card's one status, as the page reads it off its three parts (computeOverallStatus): the least advanced; a part marked
+ * N/A does not count, a blank one is In Progress. Null when a part has a word this does not know: then it is left alone.
+ */
+const OVERALL = [TWEAKS, "In Progress", "Rocio Approval", "For SMM Approval", ALFRED, "Kasper Approval", "Client Approval", "Approved", "Scheduled", "Posted"];
+export function overallStatus(card) {
+  const words = COMPONENTS.map(([c]) => clean(card && card[c + "_status"], 40) || "In Progress").filter((w) => w !== NOT_USED);
+  if (!words.length) return NOT_USED;
+  return words.every((w) => OVERALL.includes(w)) ? OVERALL[Math.min(...words.map((w) => OVERALL.indexOf(w)))] : null;
 }
 
 /** The placement value of one component, from the version rows and the switch row (v2.mjs routeStatusFor). */
 export function computedFor(versions, sw, component, current) {
   return routeStatusFor(versions, { component, winner_letter: sw && sw.winner_letter, scheduled_at: sw && sw.scheduled_at,
     card_letter: (sw && sw.card_letter) || "A", current });
-}
-
-/*
- * The caption follows the video (Sidney, 23 Nov 2026, from the SMM's first day on trial cards). The card's caption is a
- * text field on the card, not a work item, so the placement push above never moved it: a card went Scheduled then Posted
- * on its video and thumbnail while the caption stayed Approved. `video` is the video's placement value (computedFor),
- * `current` the caption's status now. Answers the status to write, or null for no change. It only moves up to
- * Scheduled or Posted, never down from Posted, and takes back a Scheduled it set itself when the card goes unscheduled
- * (Unschedule, Clear winner): a caption a person already marked Posted is left alone.
- */
-const CAPTION_RANK = { "Scheduled": 1, "Posted": 2 };
-// A part a person marked N/A is not part of this post: nothing here ever moves it.
-export const NOT_USED = "N/A";
-export function captionFollows(video, current) {
-  const v = clean(video, 40), c = clean(current, 40);
-  if (c === NOT_USED) return null;
-  if (CAPTION_RANK[v]) return (CAPTION_RANK[c] || 0) < CAPTION_RANK[v] ? v : null;
-  if (!v) return null;
-  return c === "Scheduled" ? v : null;
-}
-
-/*
- * The caption's placement on a trial card that is not scheduled, on trial or won (Dec 2026): the card's caption has no work
- * item, so only Scheduled and Posted ever reached it, and a card whose versions were all approved still read In Progress
- * on the client's page. It takes the least-advanced caption word over the counted versions, as the video and thumbnail
- * placements do. `computed` is computedFor(..., "caption"); answers the status to write, or null for no change. Only a
- * word of the approval ladder is written (never Scheduled or Posted: captionFollows owns those) and a caption already
- * Scheduled or Posted is left alone.
- */
-export function captionPlacement(computed, current, { takeBack } = {}) {
-  const w = clean(computed, 40), c = clean(current, 40);
-  if (!w || w === "Scheduled" || w === "Posted" || c === NOT_USED) return null;
-  if ((c === "Scheduled" || c === "Posted") && !takeBack) return null;
-  return w === c ? null : w;
 }
 
 /* A short, stable hash of the gate's candidate URL (the deliverable's file_url, else the card's thumbnail), FNV-1a. */
@@ -180,7 +241,7 @@ export function urlHash(url) {
 /*
  * Push or not (2.2 item 2 (e)): the column differs from the computed value, the component is not blocked on an unchanged
  * candidate URL, and either nothing is yielded or the computed value moved away from what was yielded. A forced push
- * (Put back, Start trial over a person's move; step 5) clears yield first and ignores it.
+ * (a step that places the card itself, `forced`) ignores what was yielded.
  */
 export function shouldPush({ W, computed, state, candidateHash, force }) {
   if (!computed || !W || W === computed) return false;

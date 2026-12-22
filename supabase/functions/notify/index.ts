@@ -21,6 +21,7 @@ import { postSlackDirectPreview } from "./slack-api.ts";
 import { postSlackDirectUrgentPreview, postSlackUrgentMessage } from "./slack-api.ts";
 import { formatNotification, formatUrgent, isNotifyVariant, NOTIFY_VARIANTS, type NotifyInput, type NotifyVariant, type SlackMessage } from "./format.ts";
 import { urgentWebsiteText } from "./urgent-link.ts";
+import { botWanted, maybeBotMade } from "../_shared/trial-maker.mjs";
 
 type Claim = { intent_id: string; attempt: number; destination_channel_id: string; text: string; client_msg_id: string; allow_mentions: boolean };
 type JsonMap = Record<string, unknown>;
@@ -162,19 +163,26 @@ function requestIdOf(event: JsonMap): string {
   return clean(out.dedup_key || p.dedup_key || p.request_id).replace(/^write-ui:status:deliverable:[^:]+:/, "");
 }
 // Which versions a pushed status is about: a part with a change open (Tweaks), or a part with a link and no SMM OK yet.
-function trialVersionLine(kind: string, part: string, versions: JsonMap[]): string {
+// A video change on a version the trial bot made is the bot's to fix, not the editor's (`botMade`, see trialBotMade).
+function trialVersionLine(kind: string, part: string, versions: JsonMap[], botMade = false): string {
   const want = kind === "status_tweak" ? "tweak" : "smm";
   const live = versions.filter(v => !["dropped", "lost", "winner"].includes(clean(v.status)) && !v.client_pass_at);
   const hit = live.filter(v => {
     const parts = v.parts && typeof v.parts === "object" ? v.parts as JsonMap : null;
     const rec = parts && parts[part] && typeof parts[part] === "object" ? parts[part] as JsonMap : null;
     if (!rec) return want === "tweak" ? clean(v.status) === "change asked" : !v.smm_ok_at && !!clean(v.frame_url);
-    if (want === "tweak") return !!rec.change;
-    return !rec.change && !rec.smm_ok_at && (part !== "video" || !!clean(v.frame_url));
+    if (want === "tweak") return !!rec.change && !(botMade && part === "video" && maybeBotMade(v));
+    return !rec.change && !rec.held && !rec.smm_ok_at && (part !== "video" || !!clean(v.frame_url));
   }).map(v => clean(v.letter)).filter(Boolean).sort();
   if (!hit.length) return "";
   const names = hit.length === 1 ? "Version " + hit[0] : "Versions " + hit.slice(0, -1).join(", ") + " and " + hit[hit.length - 1];
   return names + (want === "tweak" ? (hit.length === 1 ? " needs tweaks" : " need tweaks") : (hit.length === 1 ? " is ready for SMM approval" : " are ready for SMM approval"));
+}
+// Whether the trial bot works for this client and made versions on this card: then it also makes the changes asked on them.
+async function trialBotMade(supabase: Db, client: string, postId: string, versions: JsonMap[]): Promise<boolean> {
+  if (!versions.some(maybeBotMade) || !botWanted(client, Deno.env.get("CLAUDE_TRIAL_BOT_CLIENTS") || "")) return false;
+  const asked = await supabase.from("studio_trial_requests").select("id").eq("post_id", postId).limit(1);
+  return !asked.error && Array.isArray(asked.data) && asked.data.length > 0;
 }
 async function trialRoutePlan(supabase: Db, claims: Claim[]): Promise<TrialPlan> {
   const plan: TrialPlan = { skip: new Map(), lines: new Map(), ids: new Set() };
@@ -212,9 +220,11 @@ async function trialRoutePlan(supabase: Db, claims: Claim[]): Promise<TrialPlan>
       if (plan.skip.has(id)) continue;
       const d = del.get(clean(r.deliverable_id));
       if (!d || !clean(d.card_id)) continue;
-      const vs = await supabase.from("studio_trial_versions").select("letter,status,frame_url,smm_ok_at,client_pass_at,parts").eq("post_id", clean(d.card_id)).ilike("client", clean(d.client_slug).replace(/[\\%_]/g, "\\$&"));
+      const vs = await supabase.from("studio_trial_versions").select("letter,status,frame_url,smm_ok_at,client_pass_at,parts,video,hook,hook_type").eq("post_id", clean(d.card_id)).ilike("client", clean(d.client_slug).replace(/[\\%_]/g, "\\$&"));
       if (vs.error || !Array.isArray(vs.data)) continue;
-      const line = trialVersionLine(clean(r.kind), clean(d.kind) === "graphic" ? "thumbnail" : "video", vs.data as JsonMap[]);
+      const part = clean(d.kind) === "graphic" ? "thumbnail" : "video", rows = vs.data as JsonMap[];
+      const botMade = clean(r.kind) === "status_tweak" && part === "video" && await trialBotMade(supabase, clean(d.client_slug), clean(d.card_id), rows);
+      const line = trialVersionLine(clean(r.kind), part, rows, botMade);
       if (line) plan.lines.set(id, line);
     }
   } catch { return { skip: new Map(), lines: new Map(), ids: new Set() }; }

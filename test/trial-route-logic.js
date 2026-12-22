@@ -53,13 +53,62 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq([j2.judged_id, j2.yield, j2.person.from, j2.person.to], [7, 'Tweaks Needed', 'Tweaks Needed', 'For SMM Approval'], 'judge: a person\'s moves yield the computed value; the batch\'s first from, its newest to (round 18 L5)');
   eq(R.judge(st, [ev(8, 'in_progress', 'scheduled')], 'Scheduled').yield, null, 'judge: a move onto the computed value yields nothing (the person agrees; round 18 M6)');
 
-  // Exactly one (2.2)
-  const p = { from: 'Tweaks Needed', to: 'In Progress' };
-  eq(R.exactlyOne(p, [v('A'), v('C', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], 'video'), { letter: 'C', part: 'video' }, 'exactly one: the one version waiting for a video fix');
-  eq(R.exactlyOne(p, [v('B', { parts: { video: tw(), thumbnail: okP(), caption: okP() } }), v('C', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], 'video'), null, 'exactly one: two waiting, no version changes');
-  eq(R.exactlyOne({ from: 'Tweaks Needed', to: 'Approved' }, [v('C', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], 'video'), null, 'exactly one: never a move to Approved or Scheduled (round 9 L5)');
-  eq(R.exactlyOne(p, [v('C', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], 'video', { scheduled: true }), null, 'exactly one: never after Schedule');
-  eq(R.exactlyOne(p, [v('A'), v('C', { thumbnail_url: 'https://e/x.jpg', parts: { video: okP(), thumbnail: tw(), caption: okP() } })], 'graphic'), { letter: 'C', part: 'thumbnail' }, 'exactly one: the thumbnail sub-issue maps the thumbnail part');
+  // What a person's move does to the versions (map rules 14 to 16)
+  const held = () => Object.assign(V.emptyPart(), { held: true });
+  const smm = () => V.emptyPart(), client = () => Object.assign(V.emptyPart(), { smm_ok_at: 't', kasper_ok_at: 't' });
+  const vid = (l, video, o) => v(l, Object.assign({ thumbnail_url: 'https://e/' + l + '.jpg', caption: 'Words ' + l, parts: { video, thumbnail: okP(), caption: okP() } }, o || {}));
+  const c0 = { one: false, placed: false, cardLetter: 'A', alfred: false };
+  const says = (list) => list.map((m) => [m.letter, m.part, m.how, m.word, m.by].join(' '));
+  const move = (from, to, by) => ({ from, to, client: by === 'client' ? to : null });
+  const many = (m, versions, comp, o) => says(R.carried(m, versions, comp || 'video', Object.assign({}, c0, o || {})));
+  const handOver = move('Tweaks Needed', 'For SMM Approval');
+  eq(many(handOver, [vid('A', okP()), vid('C', tw())]), ['C video cut For SMM Approval smm'], 'hand-over: the one version being fixed has its new cut');
+  eq(many(handOver, [vid('B', tw()), vid('C', tw())]), [], 'hand-over: with two being fixed nobody can tell which one, so none moves');
+  eq(many(move('In Progress', 'For SMM Approval'), [vid('A', held()), vid('B', held()), vid('C', held(), { frame_url: null })]), ['A video cut For SMM Approval smm', 'B video cut For SMM Approval smm'],
+    'hand-over: every version still being made that has its file goes to the SMM, the one without a link does not');
+  eq(many(move(null, 'For SMM Approval'), [vid('A', okP()), vid('B', tw())]), ['B video cut For SMM Approval smm'], 'hand-over: from Rocio\'s look too');
+  eq(many(move('Kasper Approval', 'For SMM Approval'), [vid('A', okP()), vid('B', tw())]), [], 'a move back from Kasper is no new cut');
+  eq(many(move('Tweaks Needed', 'In Progress'), [vid('A', okP()), vid('C', tw())]), [], 'an editor who starts on the change (In Progress) has not made it yet');
+  eq(many(move('Tweaks Needed', 'Approved'), [vid('A', okP()), vid('C', tw())]), [], 'several versions: Approved on the card says nothing about one of them');
+  eq(many(handOver, [vid('A', okP()), vid('C', tw())], 'video', { placed: true }), [], 'scheduled, on trial or won: the card no longer speaks for the versions');
+  eq(many(handOver, [vid('A', okP()), vid('C', tw(), { bot_made: true, bot_on: true })]), [], 'a version the trial bot is fixing is the bot\'s to hand over');
+  eq(many(handOver, [v('A'), v('C', { thumbnail_url: 'https://e/x.jpg', parts: { video: okP(), thumbnail: tw(), caption: okP() } })], 'graphic'), ['C thumbnail cut For SMM Approval smm'], 'the thumbnail work item speaks for the thumbnail');
+  eq(many(move('Client Approval', 'Approved', 'client'), [vid('A', client()), vid('B', client())]), ['A video client_ok Approved client'], 'the client\'s ordinary OK is for the card\'s own version');
+  eq(many(move('Client Approval', 'Approved', 'client'), [v('A', { parts: { video: okP(), thumbnail: okP(), caption: client() } }), vid('B', okP())], 'caption'), ['A caption client_ok Approved client'], 'also on the caption, which has no work item (21 Dec 2026: it was put back within seconds)');
+  eq(many(move('Client Approval', 'Tweaks Needed', 'client'), [vid('A', client()), vid('B', okP())]), ['A video word Tweaks Needed client'], 'and so is the change they ask for');
+  eq(many(move('Client Approval', 'Approved', 'client'), [vid('A', smm()), vid('B', okP())]), [], 'the client cannot approve what does not wait on them');
+  const one1 = { one: true };
+  eq(many(move('For SMM Approval', 'Kasper Approval'), [vid('A', smm())], 'video', one1), ['A video word Kasper Approval smm'], 'one version left: the card is that version, so it takes the word');
+  eq(many(move('Tweaks Needed', 'For SMM Approval'), [vid('A', tw())], 'video', one1), ['A video cut For SMM Approval smm'], 'one version left: For SMM Approval after a change is its new cut');
+  eq(many(move('Approved', 'Scheduled'), [vid('A', okP())], 'video', one1), [], 'one version left: Scheduled and Posted are the card\'s, not the version\'s');
+  eq(many(move('For SMM Approval', 'Alfred Review'), [vid('A', smm())], 'video', one1), [], 'Alfred\'s word reaches no version while his step is off');
+  eq(many(move('For SMM Approval', 'Alfred Review'), [vid('A', smm())], 'video', { one: true, alfred: true }), ['A video word Alfred Review smm'], 'and does once it is on');
+  eq(many(move('For SMM Approval', 'Approved'), [vid('A', okP())], 'video', one1), [], 'a word it already has changes nothing');
+
+  // A part with no work item (21 Dec 2026): judged from the card's own column and its history line
+  const line = (action, to, o) => Object.assign({ id: 5, action, to_status: to, from_status: 'For SMM Approval', actor: 'Someone', role: 'smm', ts: '2026-12-21T10:00:00.000Z' }, o || {});
+  const mem = (last, y) => ({ last, yield: y || null });
+  eq(R.judgeWord(mem('Approved'), 'Approved', 'In Progress', {}), { person: null, mem: mem('Approved') }, 'word: the same as at the last look, nobody moved it');
+  eq(R.judgeWord(mem('Approved', 'In Progress'), 'Approved', 'In Progress', {}).mem.yield, 'In Progress', 'word: a person\'s move goes on standing');
+  eq(R.judgeWord(mem('Approved'), 'Tweaks Needed', 'Tweaks Needed', { line: line(R.FOLLOWS, 'Tweaks Needed') }).person, null, 'word: our own write is nobody\'s move');
+  const pw = R.judgeWord(mem('Client Approval'), 'Approved', 'Client Approval', { line: line('status_change', 'Approved', { role: 'client' }) });
+  eq([pw.person.from, pw.person.to, pw.person.client, pw.mem.yield], ['Client Approval', 'Approved', 'Approved', 'Client Approval'], 'word: the client\'s own answer is told apart, and stands');
+  eq(R.judgeWord(mem('Approved'), 'Kasper Approval', 'Kasper Approval', { line: line('status_change', 'Kasper Approval') }).mem.yield, null, 'word: a move onto what the versions say yields nothing');
+  eq([!!R.judgeWord(null, 'Approved', 'In Progress', { columnAt: 20, versionsAt: 10 }).person, !!R.judgeWord(null, 'Approved', 'In Progress', { columnAt: 10, versionsAt: 20 }).person], [true, false],
+    'word: at the very first look what changed last counts, the column or a version');
+  const at0 = Date.parse('2026-12-21T10:00:00.000Z');
+  eq([R.lineComing(null, 'Approved', at0, at0 + 1000), R.lineComing(null, 'Approved', at0, at0 + 60000), R.lineComing(line('status_change', 'Approved'), 'Approved', at0 + 300, at0 + 1000)], [true, false, false],
+    'word: a save\'s history line comes after its answer, so a fresh word waits for it, but not for ever');
+
+  // What the card may leave, and its one status
+  eq(['', 'pick', 'clear', 'unschedule'].map((own) => R.mayLeave('Posted', 'Approved', { own })), [false, false, true, false], 'leave: only Clear winner takes a card back from Posted');
+  eq([R.mayLeave('Scheduled', 'Approved', {}), R.mayLeave('Scheduled', 'Approved', { ours: true }), R.mayLeave('Scheduled', 'Posted', {}), R.mayLeave('Scheduled', 'Approved', { own: 'unschedule' })], [false, true, true, true],
+    'leave: a Scheduled set by hand stands; our own goes, and Unschedule takes back any');
+  eq([R.forced('', 'Scheduled'), R.forced('unschedule', 'Scheduled'), R.forced('unschedule', 'Approved'), R.forced('pick', 'Approved')], [false, true, false, true], 'forced: a step that places the card itself');
+  const cardOf = (video, graphic, caption) => ({ video_status: video, graphic_status: graphic, caption_status: caption });
+  eq([R.overallStatus(cardOf('Approved', 'Approved', 'Approved')), R.overallStatus(cardOf('Approved', 'Tweaks Needed', 'In Progress')), R.overallStatus(cardOf('Approved', 'N/A', 'Client Approval')), R.overallStatus(cardOf('Approved', 'Approved', '')),
+    R.overallStatus(cardOf('N/A', 'N/A', 'N/A')), R.overallStatus(cardOf('Approved', 'Something else', 'Approved'))], ['Approved', 'Tweaks Needed', 'Client Approval', 'In Progress', 'N/A', null],
+    'overall: the least advanced part; N/A does not count, blank is In Progress, an unknown word is left alone');
 
   // Push or not (2.2 item 2 (e), item 5)
   const s0 = { judged_id: 1, yield: null, blocked: null };
@@ -75,29 +124,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.computedFor([v('A'), v('B', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], { card_letter: 'A' }, 'video'), 'Tweaks Needed', 'computed: Tweaks Needed on any counted version wins');
   eq(R.computedFor([v('A'), v('B')], { scheduled_at: 't' }, 'video'), 'Scheduled', 'computed: Scheduled once scheduled');
   eq(R.computedFor([v('A'), v('B')], { winner_letter: 'B' }, 'video'), 'Posted', 'computed: Posted with a winner');
-  // The caption follows the video (23 Nov 2026): it has no work item, so it is moved from the video's placement value
-  eq(R.captionFollows('Scheduled', 'Approved'), 'Scheduled', 'caption: follows the video to Scheduled');
-  eq(R.captionFollows('Posted', 'Approved'), 'Posted', 'caption: follows the video to Posted');
-  eq(R.captionFollows('Posted', 'Scheduled'), 'Posted', 'caption: Scheduled goes on to Posted');
-  eq(R.captionFollows('Posted', 'In Progress'), 'Posted', 'caption: even from In Progress');
-  eq(R.captionFollows('Posted', 'Posted'), null, 'caption: already Posted, nothing to write');
-  eq(R.captionPlacement('Approved', 'In Progress'), 'Approved', 'caption placement: all versions approved moves an In Progress caption');
-  eq(R.captionPlacement('Approved', 'Approved'), null, 'caption placement: already there');
-  eq(R.captionPlacement('Tweaks Needed', 'Approved'), 'Tweaks Needed', 'caption placement: a change asked moves it too');
-  eq(R.captionPlacement('Scheduled', 'Approved'), null, 'caption placement: Scheduled is captionFollows');
-  eq(R.captionPlacement('Approved', 'Scheduled'), null, 'caption placement: never takes back a Scheduled');
-  eq(R.captionPlacement('Approved', 'Scheduled', { takeBack: true }), 'Approved', 'caption placement: a plain one-version card takes back a leftover Scheduled');
-  eq(R.captionPlacement('Approved', 'Posted', { takeBack: true }), 'Approved', 'caption placement: and a leftover Posted');
-  eq(R.captionPlacement('Scheduled', 'Posted', { takeBack: true }), null, 'caption placement: never to Scheduled even with takeBack');
-  eq(R.captionPlacement(null, 'In Progress'), null, 'caption placement: nothing computed');
-  eq(R.captionFollows('Scheduled', 'Posted'), null, 'caption: never taken back from Posted');
-  eq(R.captionFollows('Scheduled', 'Scheduled'), null, 'caption: already Scheduled, nothing to write');
-  eq(R.captionFollows('Approved', 'Scheduled'), 'Approved', 'caption: a Scheduled the trial set is taken back when the card is unscheduled');
-  eq(R.captionFollows('Approved', 'Approved'), null, 'caption: unscheduled and unmoved, nothing to write');
-  eq(R.captionFollows('Approved', 'Posted'), null, 'caption: a Posted caption is left alone on Clear');
-  eq(R.captionFollows(null, 'Scheduled'), null, 'caption: no video value, no opinion');
-  eq(R.captionFollows('Scheduled', null), 'Scheduled', 'caption: no status yet follows too');
-  eq([R.captionFollows('Scheduled', 'N/A'), R.captionFollows('Posted', 'N/A'), R.captionPlacement('Approved', 'N/A', { takeBack: true })], [null, null, null], 'caption: a caption marked N/A stays N/A');
+  const fixing = (l) => vid(l, tw(), { bot_made: true, bot_on: true });
+  eq(R.computedFor([vid('A', okP()), fixing('B')], { card_letter: 'A' }, 'video'), 'Approved', 'computed: a version the trial bot is fixing asks nothing of the team');
+  eq(R.computedFor([fixing('B')], { card_letter: 'B' }, 'video'), 'In Progress', 'computed: with only such versions left the card is In Progress');
+  eq(R.computedFor([vid('A', okP()), vid('B', tw(), { bot_made: true, bot_on: false })], { card_letter: 'A' }, 'video'), 'Tweaks Needed', 'computed: where the bot does not work, its versions are the team\'s to fix');
   eq([R.CAL_TO_SLUG['Alfred Review'], R.slugToCal('alfred_review')], ['alfred_review', 'Alfred Review'], 'Alfred Review is a place for the work item too');
   eq(R.nextRouteWritten({ rv: 4, video: { judged_id: 1 } }, 'graphic', { judged_id: 2, yield: null, blocked: null }),
     { rv: 5, video: { judged_id: 1 }, graphic: { judged_id: 2, yield: null, blocked: null } }, 'route_written: one component replaced, rv bumped');
