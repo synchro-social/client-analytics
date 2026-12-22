@@ -11,12 +11,13 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { stripBlockComments } = require('./helpers/strip-comments');
 
 const dir = path.join(__dirname, '..', 'src', 'index');
 
-// Selectors outside every @media, with the line they start on. Comments go first; line numbers stay.
+// The selectors outside every @media.
 function wideSelectors(css) {
-    const text = css.replace(/\/\*[\s\S]*?\*\//g, c => c.replace(/[^\n]/g, ' '));
+    const text = stripBlockComments(css);
     const out = [], blocks = [];
     let start = 0;
     for (let i = 0; i < text.length; i++) {
@@ -24,9 +25,7 @@ function wideSelectors(css) {
         if (ch === '{') {
             const head = text.slice(start, i).trim();
             blocks.push(head);
-            if (!blocks.some(b => /^@media/.test(b)) && head && head[0] !== '@') {
-                out.push({ head, line: text.slice(0, i - (text.slice(start, i).trimStart().length) + 1).split('\n').length });
-            }
+            if (!blocks.some(b => /^@media/.test(b)) && head && head[0] !== '@') out.push(head);
             start = i + 1;
         } else if (ch === '}') { blocks.pop(); start = i + 1; }
         else if (ch === ';') start = i + 1;
@@ -40,14 +39,14 @@ assert.strictEqual(pageWide('html.a, body:has(:is(#x.open, #y))'), true, 'also a
 for (const fine of ['body.cal-page:has(#x)', 'body:not(.prod-page):has(#x)', 'body:has(> #x)', '.main:has(> #content > #msgPage)']) {
     assert.strictEqual(pageWide(fine), false, fine + ' is fine');
 }
-assert.deepStrictEqual(wideSelectors('/* a */\n@media (max-width: 5px) { body:has(#x) { a: b } }\nbody:has(#y) { a: b; }').map(s => s.head), ['body:has(#y)']);
+assert.deepStrictEqual(wideSelectors('/* a */\n@media (max-width: 5px) { body:has(#x) { a: b } }\nbody:has(#y) { a: b; }'), ['body:has(#y)']);
 
 const found = [];
 let read = 0;
 for (const name of fs.readdirSync(dir).filter(n => /\.css\.part$/.test(n))) {
     read += 1;
-    for (const { head, line } of wideSelectors(fs.readFileSync(path.join(dir, name), 'utf8'))) {
-        if (pageWide(head)) found.push(name + ':' + line + '  ' + head.replace(/\s+/g, ' ').slice(0, 160));
+    for (const head of wideSelectors(fs.readFileSync(path.join(dir, name), 'utf8'))) {
+        if (pageWide(head)) found.push(name + '  ' + head.replace(/\s+/g, ' ').slice(0, 160));
     }
 }
 assert(read >= 2, 'the style fragments were read');

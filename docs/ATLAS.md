@@ -661,6 +661,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Delete:** "Deleting is not available here, for anyone". Archive the post on the content calendar instead.
   - **Move to project / another team:** not allowed. An issue's client and team come from where it was created.
 - **Refresh:** a refresh button and a freshness note keep the data current. If live updates fall behind, the note says "Live updates are behind. Refresh to catch up."
+- **Your changes show at once and are not lost** (since 22 Dec 2026): status, assignee, due date, name, links and descriptions, one issue or many. The save runs behind the click. Without internet, or when the server does not answer, the note at the top says "1 change not saved yet, trying again" with **Try now**, and it goes on by itself, also after a refresh. If somebody else changed the same field first, theirs stays and a message says so. A link or a description that was not taken goes back into its editor, with the reason.
+- **Back** goes one step at a time: from a sub-issue to its batch, from the batch to the list, on the same row.
 
 #### Parents, sub-issues and the "no creating here" rule
 

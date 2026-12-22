@@ -38752,3 +38752,30 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - The graphics board keeps "This thumbnail only / Change graphic kit" as it was. A note typed with "KIT CHANGE:" at the start is still stopped on both boards, because the bots act on those words.
 - Page only: no function, table or setting. Undo: revert the merge.
 - Proof: `test/review-stage-kit-browser.js` (graphics board unchanged, no choice on any part of the main board, a lasting wish sent once, word for word).
+
+## 881. [2026-12-22 UTC, branch] SyncLinear: every change shows at the click, none is lost, and the page no longer freezes
+
+Sidney, 21 Dec: what happens in a batch when we change the status, the assignee, a date, a link, the description, or many sub-issues at once? "Nothing should ever be lost", and it should be immediate. Everything below was measured on real rows with a fake server that answers as slowly as the real one.
+
+What was wrong:
+- **Many at once lost work.** Assigning eight sub-issues right after opening the menu saved one of the eight, and the message said "Assignee updated". The menu read the names again for every issue, and each read withdrew the one before it.
+- A second pick on an issue that was still saving was refused. Two changes to one issue ran into each other's time stamp, and the second was put back: 10 of the 21 refusals the team met in three weeks were their own change of 1 to 3 seconds earlier.
+- A refresh, a closed tab or one dropped request lost the change. Links kept their editor shut for 2.4 seconds, descriptions as well.
+- Every change drew the whole page again from text (thousands of rows): 0.4 to 1.4 seconds frozen for each status, link, comment and for every change of a teammate.
+- Two style rules on `body:has(...)` made the browser look through the whole page after every small change (28 ms for each menu, tick and typed letter).
+
+What it does now:
+- **The save line** (`src/index/235`): a change is written down first, in the page and in this browser, and the page is drawn from it. The save runs behind it, four issues at a time and one per card, in the order made. It is sent again by itself with the same request id and edit time, so a save whose answer was lost is never made twice. After a refresh, or in another open page, the line goes on where it stopped.
+- **Somebody else's change is never overwritten.** If the field holds a value that is neither what the person saw nor their own, theirs stays and the person is told. If another field moved, the change is sent again on the new copy. For that `production-write` now names in a conflict what it holds (the link, the text of a batch); an older page ignores it.
+- The line belongs to who is signed in. Another person on the same browser neither sees nor sends it; it waits for its owner, seven days at most.
+- **The page is changed in place** (`src/index/257`): the new page is compared with the one on screen and only what differs is touched, so a press, a caret, a scrolled list and a hover stay.
+- Renaming, the links and the descriptions use the same line. A refused text goes back into its editor in the view it was typed in, with the reason.
+- Back goes one step at a time (sub-issue, batch, list, on the same row). The keys S, A, D and the right click menu work on the row under the mouse in a batch as in the list.
+- Live updates read only the issues they name. Before, every robot heartbeat made every open page read everything, about 75 times a day.
+
+Measured in a container, the version live on 22 Dec against this one: pick a status 504 to 49 ms; pick a person 417 to 31; names in the assignee menu 1,144 to 28; save raw footage 2,912 to 28; the Frame folder 2,377 to 25; the deliverable file 2,706 to 24; a description 2,396 to 26; eight dates saved after 12.5 to 2.1 seconds. A letter in the search box 28 to 3 ms.
+
+- Guards: `test/prod-save-line.js` (the line against a server that drops, hangs, answers late or was changed by somebody else, with refreshes and two pages), `test/prod-page-paint-browser.js` (120 random changes end on the same page as a fresh one), `test/css-page-wide-has.js`. The tests that pinned the old one-shot saves were rewritten for the line.
+- `production-write` deploys on merge; no migration, no table, no setting.
+- Undo: revert the merge. A page from before ignores the two new entries in the browser's storage (`syncview_prod_save_outbox_v1:`, `syncview_prod_save_receipts_v1`).
+- Not in here: the description editor and the looks of the batch page. Sidney sees pictures first.
