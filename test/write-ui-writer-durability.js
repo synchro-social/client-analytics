@@ -252,7 +252,9 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     assert(src.indexOf(gw) < src.indexOf('const latest = '), fn + ': the list it joins is read after the gateway answered');
     assert(!/\barr\.push\(msg\)/.test(src), fn + ': never pushed onto the copy taken before the send');
   }
-  assert(extract('_kasperPersistPostWrite').indexOf('await _calPushStatusToLinear') < extract('_kasperPersistPostWrite').indexOf('await _calUpsertFetch'));
+  const kasperWrite = extract('_kasperPersistPostWrite');
+  assert(/const push = [\s\S]*?_calPushStatusToLinear\(/.test(kasperWrite) && /const saveCard = [\s\S]*?_calUpsertFetch\(/.test(kasperWrite));
+  assert(kasperWrite.indexOf('_kasperSend(push') > 0 && kasperWrite.indexOf('_kasperSend(push') < kasperWrite.indexOf('await saveCard()'));
   assert(extract('_sxrKasperApplyAndPersist').indexOf('await _sxrPushStatusToLinear') < extract('_sxrKasperApplyAndPersist').indexOf('await _sxrKasperPersist'));
   for (const fixture of [
     {

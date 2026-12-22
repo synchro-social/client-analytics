@@ -413,7 +413,7 @@ const ALL_EXEMPT = {
   _calReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _sxrReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _kasperRequestTweakComp: "writes Tweaks Needed, a rejection",
-  _kasperScrapClip: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
+  _kasperScrapRun: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
   _sxrKasperRequestTweakComp: "writes Tweaks Needed, a rejection",
   // Trial reels (OPEN_REPAIRS 587): the last version's answer settles a card holding a change to Tweaks Needed.
   _rsTrialToTweaks: "writes Tweaks Needed, a rejection",

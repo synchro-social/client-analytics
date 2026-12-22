@@ -317,9 +317,9 @@
             --sv-bg-ffedd5: #ffedd5;
             --sv-bg-fff: #fff;
             --sv-knob: #fff;   /* a switch knob: light in both themes (approved trial reels card pictures) */
-            /* Trial reels colours (kept exactly as they were drawn; named so the hard-coded colour check passes). Same in both themes. */
+            /* Trial reels colours (kept exactly as they were drawn; named so the hard-coded colour check passes). Same in both themes, but for the Trial only ink. */
             --trl-white: #fff; --trl-hover-shadow: 0 8px 24px rgba(0,0,0,.22); --trl-tag-shadow: 0 1px 2px rgba(0,0,0,.25);
-            --trl-only-bg: rgba(148,163,184,.18); --trl-only-ink: #cbd5e1;
+            --trl-only-bg: rgba(148,163,184,.18); --trl-only-ink: #475569;   /* readable on the light card; the dark theme has its own below */
             --sv-bg-fff5e6: #fff5e6;
             --sv-bg-fff7ea: #fff7ea;
             --sv-bg-fff7ed: #fff7ed;
@@ -721,6 +721,7 @@
             --sv-shadow-rgba-99-102-241-0_22: rgba(99,102,241,0.22);
         }
         html[data-theme="dark"] {
+            --trl-only-ink: #cbd5e1;
             --sv-bg-000: #070809;
             --sv-bg-059669: #0f5643;
             --sv-bg-064e3b: #0f332c;

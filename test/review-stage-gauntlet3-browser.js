@@ -256,7 +256,8 @@ async function regressions(browser, origin, role, width) {
     assert.equal(await inS(t.page, '#capTa').inputValue(), before, 'Cancel kept the thrown away words');
   }, 'smm');
   await runCase(browser, origin, role, width, 'refused plain note is visible and recoverable', async t => {
-    t.state.writeFail = 20;
+    // Kasper's page goes on trying for a minute when the server fails (press-kept-browser); a refusal is said at once.
+    if (role === 'client') t.state.writeFail = 20; else t.state.writeRefuse = 20;
     await inS(t.page, '#ta').fill('Plain note words');
     if (role === 'client') await openCmt(t.page);
     await inS(t.page, role === 'client' ? '#cmtBtn' : '#noteBtn').click();

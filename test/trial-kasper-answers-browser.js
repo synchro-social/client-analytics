@@ -356,7 +356,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await t.go();
       for (let i = 0; i < 200 && !notes(t).length; i++) await sleep(100);
       await sleep(1200);
-      const c = t.state.cards.find(x => x.id === 'rs1'), kept = await page.evaluate(() => Object.keys(localStorage).filter(k => /scrap_pending/.test(k)).length);
+      const c = t.state.cards.find(x => x.id === 'rs1'), kept = await page.evaluate(() => Object.keys(localStorage).filter(k => /kasper_press_v1/.test(k)).length);
       ok(!T.sw.on && [c.video_status, c.graphic_status, c.caption_status].every(s => s === 'N/A') && kept === 0, 'the next visit finishes it: parts at N/A (' + [c.video_status, c.graphic_status, c.caption_status] + '), nothing kept');
       ok(notes(t).filter(n => /Kasper scrapped this clip/.test(n)).length === 1, 'and the team reads it once (' + notes(t).length + ')');
       ok(!(await look(page)).on, 'the card is not in his list');

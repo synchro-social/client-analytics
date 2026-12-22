@@ -3415,7 +3415,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        nothing, and the "Your approval was not saved" box never closed on Escape at all (client gauntlet 2). Here the key
        closes whatever sits on top, the confirm or notice first, unless a field already used it. */
     document.addEventListener('keydown', (e) => {
-        if (!_isClientLink || e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+        if (typeof _isClientLink === 'undefined' || !_isClientLink || e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
         // The private page has no staff layers. Only the open preview owns
         // these keys, and a message or confirmation above it still comes first.
         if (calState.previewId && !document.querySelector('#confirmOverlay.active, #calCommentsOverlay.open')) {

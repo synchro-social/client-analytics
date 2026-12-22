@@ -56,7 +56,7 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
@@ -1995,7 +1995,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     /* A save on its way, or an edit waiting its turn, holds back the update self-reload (350): a hidden tab that reloads
        itself on a publish would otherwise cut it off (live, 27 Nov: each reload_mid_save report came with a new build). */
     window.svCalSaveBusy = () => {
-        try { return _calInflightCount > 0 || Object.keys(_calPendingEdits).length > 0 || Object.keys(_calSaveInFlight).some(k => _calSaveInFlight[k]); } catch (e) { return false; }
+        try { return _calInflightCount > 0 || Object.keys(_calPendingEdits).length > 0 || Object.keys(_calSaveInFlight).some(k => _calSaveInFlight[k]) || svTrialSaving(); } catch (e) { return false; }
     };
     function _calInflightNote(delta, card) {
         _calInflightCount = Math.max(0, _calInflightCount + delta);
@@ -2667,6 +2667,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                Linear is gone. */
             _calCacheWriteIfCurrent(_saveSlug, { clearRepairIds: [realId] });
             _calSetCardStatus(realId, 'saved');
+            if (['video_status', 'graphic_status', 'caption_status', 'status'].some(k => k in edits)) svTrialCardSaved(_saveSlug, realId);
             // An earlier change that failed and is still unsent keeps its Retry chip.
             if (_okPost && _okPost._saveError) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
             // The database stamped a new round on any status this save changed; the echo never says so.

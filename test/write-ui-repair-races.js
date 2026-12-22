@@ -421,10 +421,9 @@ async function calendarKasperInvocationIsolationCase() {
       invocations.push(clone(repairContext));
       resolvers.push(resolve);
     }),
-    Promise, Array, window: {}   // the save line counter (_kasperSavesOpen) is declared in the sandbox below
+    Promise, Array, window: {}, _writeUiPrincipalKey: () => 'staff:1:admin', _kasperBusyStart: () => () => {}   // the count of open saves (306) is not what this is about
   };
   vm.createContext(ctx);
-  vm.runInContext('let _kasperSavesOpen = 0;', ctx);
   vm.runInContext(extract('_kasperPersistPost'), ctx);
   const first = ctx._kasperPersistPost(item, { precommitted: true, refs: [firstRef] });
   const second = ctx._kasperPersistPost(item, { precommitted: true, refs: [secondRef] });
