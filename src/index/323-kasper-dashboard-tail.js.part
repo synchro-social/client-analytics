@@ -30,7 +30,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         // flag synchronously (before its first await), so the loading/loaded guards
         // below dedupe it — we never double-fetch the tab that's showing. Each loader
         // calls _kasperRefreshTabCounts() when it lands.
-        const review = _kasperState.loading ? _kasperReviewInFlight : _kasperLoadReview(true);   // feeds review + replies
+        const review = _kasperState.loading ? _kasperReviewInFlight : _kasperLoadReview();   // feeds review + replies
         // On the review tab the other counts are background work: start them
         // once the queue has painted so they don't contend with its calendar
         // reads (speed map 2026-09-23 §5). Other tabs keep the eager start.
@@ -114,9 +114,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         }
         if (_kasperRepliesPaintRetry) { clearTimeout(_kasperRepliesPaintRetry); _kasperRepliesPaintRetry = null; }
         _kasperUpdateReplyCount();
-        // Landing straight on Replies (persisted tab) with nothing loaded yet —
-        // kick a fetch; it re-renders this tab when done.
-        if (!_kasperState.lastLoaded && !_kasperState.loading) _kasperLoadReview(true);
+        // Every card is needed here (a reply can sit on any of them), and the board reads only its own while the inbox is
+        // there: kick a fetch, it re-renders this tab when done.
+        if (!_kasperState.repliesRead && !_kasperState.loading) _kasperLoadReview();
         // Newest conversation first: an inbox reads top-down, most-recent at the
         // top. Rank by the newest message's created_at (not updated_at) so that
         // resolving/editing an old thread doesn't bump a stale card to the top.
@@ -124,7 +124,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const list = (_kasperState.replies || []).slice().sort((a, b) =>
             String(_calLatestMsgCreatedAt(b.post) || '').localeCompare(String(_calLatestMsgCreatedAt(a.post) || '')));
         if (!list.length) {
-            const loadingNote = _kasperState.loading && !_kasperState.lastLoaded
+            const loadingNote = _kasperState.loading && !_kasperState.repliesRead
                 ? _svLoadingSkeletonHtml('kasper', { label: 'Checking for messages' })
                 : `<div class="kasper-empty">
                     <div class="kasper-empty-icon"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg></div>

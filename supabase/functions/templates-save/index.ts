@@ -11,6 +11,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import {
   authorizeBrowserWrite,
+  BrowserWriteAuthError,
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
@@ -51,7 +52,9 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({})) as Record<string, unknown>;
     const clientName = clean(body.clientName);
-    const clientSlug = normalizeBrowserWriteClient(clientName);
+    // The page sends the client's id beside the name: after a rename the name
+    // alone spells another one.
+    const clientSlug = normalizeBrowserWriteClient(body.clientSlug || clientName);
     if (!clientName || !clientSlug) return json({ ok: false, error: "clientName required" }, 400);
 
     const patch = patchObject(body.patch);
@@ -61,6 +64,20 @@ Deno.serve(async (req) => {
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
     const actor = await authorizeBrowserWrite(db, req, clientSlug, "templates-save");
+    // A client's link proves the id, not the name sent beside it, and that name
+    // is saved in the row. It has to spell the id or be the name the client has
+    // today, or their row could show up as another client's.
+    if (actor.kind !== "staff" && normalizeBrowserWriteClient(clientName) !== clientSlug) {
+      const { data: client, error: clientError } = await db
+        .from("clients")
+        .select("display_name")
+        .eq("slug", clientSlug)
+        .maybeSingle();
+      if (clientError) throw new BrowserWriteAuthError(503, "authorization_unavailable");
+      if (!client || clean(client.display_name) !== clientName) {
+        throw new BrowserWriteAuthError(401, "invalid_client_token");
+      }
+    }
     const { data: existing, error: readError } = await db
       .from("templates")
       .select("data")
