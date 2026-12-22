@@ -2095,7 +2095,7 @@ ${RS_CORNERS}
             // Before the review page's own read is in, the core list (189) answers: Kasper's queue read it before it built,
             // so a v2 card his queue listed is drawn by its parts from the first frame, never by its status alone.
             let w2 = svTrialV2PartWaits(post, comp, mode);
-            if (w2 === null) w2 = svTrialV2Waits(post, comp, mode);
+            if (w2 === null && !(mode === 'kasper' && window.__svPartBoard)) w2 = svTrialV2Waits(post, comp, mode);
             if (w2 === true) return { st: 'wait' };
             if (w2 === false) {
                 /* Kasper keeps all three parts of a trial card on stage, and its versions say what each part is. The card's
@@ -3973,7 +3973,7 @@ ${RS_CORNERS}
         // The card's trial read is not in yet (at most a moment, 194): the video's answer waits, so it never answers the
         // whole video of a trial card by mistake. Not the client's: their buttons are there from the first frame, and an
         // answer given before the read reaches the version after it (194-review-trial-client).
-        if (R.mode !== 'client' && x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item)) return '<span class="dst trv-wait" role="status"><span class="rs-say">Checking the versions</span>' + [110, 138, 190].map(w => '<i class="sk-b" aria-hidden="true" style="width:' + w + 'px"></i>').join('') + '</span>';   // grey buttons, never a loading word (Sidney, 21 Dec 2026)
+        if (R.mode !== 'client' && x.key === 'video' && !busy && x.st === 'wait' && _rsCur() && svTrialReviewPending(_rsCur().post, _rsCur().item, R.mode)) return '<span class="dst trv-wait" role="status"><span class="rs-say">Checking the versions</span>' + [110, 138, 190].map(w => '<i class="sk-b" aria-hidden="true" style="width:' + w + 'px"></i>').join('') + '</span>';   // grey buttons, never a loading word (Sidney, 21 Dec 2026)
         const behind = x.key === 'video' && x.st === 'wait' && svTrialReviewAnswered(_rsCur(), R.mode) && svTrialReviewBehind(_rsCur(), R.mode);
         const trialWord = x.key === 'video' && !behind ? svTrialReviewApproveWord(_rsCur(), R.mode) : '';
         if (behind && !busy) return '<span class="dst ok trv-behind"><span class="ck">' + RI.check + '</span>' + (R.mode === 'client' ? 'You approved every version' : 'Every version is approved') + '</span>'
@@ -4309,7 +4309,7 @@ ${RS_CORNERS}
     function _rsBarCols(m) {
         const S = R.S, held = _kasperState.held.get(m.id), trial = svTrialReviewIsPartByPart(m), out = {}, last = m.parts[m.parts.length - 1].key;
         const col = (k, html) => { out[k] = '<div class="rv-col" data-pd="' + k + '" role="group" aria-label="' + RS_PART[k] + '"><div class="rv-in">' + html + '</div></div>'; };
-        if (!m.trial && svTrialReviewPending(m.post, m.item)) {
+        if (!m.trial && svTrialReviewPending(m.post, m.item, R.mode)) {
             m.parts.forEach((x, i) => col(x.key, (i ? '' : '<span class="rs-say" role="status">Checking the versions</span>') + '<i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i>'));
             return out;
         }
@@ -4374,7 +4374,7 @@ ${RS_CORNERS}
     function _rsBatchReady(m, drawing) {
         if (!R.l2 || R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || window.__svAlfredBoard
                 || !m.item || R.S.batchNotice?.id === m.id || _kasperState.error || (!drawing && _rsBatchUnchecked())
-                || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)
+                || svTrialReviewPending(m.post, m.item, R.mode) || svTrialReviewFieldsOn(m)
                 || R.S.note.part || R.S.note.text.trim() || R.S.editing || R.S.redoArm || R.S.scrapArm || _rsHasItemDraft(m)
                 || m.parts.length < 2 || m.parts.length > 3) return false;
         // All is every part still waiting: a part approved or sent back before it keeps its own answer.
@@ -4681,7 +4681,7 @@ ${RS_CORNERS}
     };
     function _rsKitKind(m, k) {
         if (R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || R.S.note.aat || !m.item?.slug
-                || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)) return '';
+                || svTrialReviewPending(m.post, m.item, R.mode) || svTrialReviewFieldsOn(m)) return '';
         return RS_KITS[k] && k === window.__svPartBoard ? k : '';
     }
     function _rsStaffDraftKey(m, k, kind) {
@@ -4707,7 +4707,7 @@ ${RS_CORNERS}
         return '';
     }
     function _rsItemDraft(m, k, aat) {
-        if (R.mode !== 'kasper' || !m || m.trial || m.sample || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)) return '';
+        if (R.mode !== 'kasper' || !m || m.trial || m.sample || svTrialReviewPending(m.post, m.item, R.mode) || svTrialReviewFieldsOn(m)) return '';
         return _rsStaffDraftKey(m, k, aat ? 'after' : 'item');
     }
     function _rsHasItemDraft(m) {
@@ -5397,7 +5397,7 @@ ${RS_CORNERS}
             const message = gap === 'incomplete'
                 ? '<h3 role="alert">Couldn’t load every card</h3><p>Some cards may still need your review.</p><button type="button" class="b-ask b-edr" data-qretry>Try again</button>'
                 : gap ? '<h3 class="rc-sk" role="status"><span class="rs-say">Checking for cards</span><i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i></h3>'
-                : '<div class="ei">' + RI.check + '</div><h3>All caught up.</h3><p>Nothing is waiting for your review. New cards show up here as soon as an SMM sends them.</p>';
+                : '<div class="ei">' + RI.check + '</div><h3>All caught up.</h3><p>Nothing is waiting for your review. ' + (window.__svPartBoard ? 'New ' + (window.__svPartBoard === 'video' ? 'videos' : 'thumbnails') + ' show up here as soon as the bot finishes them.' : 'New cards show up here as soon as an SMM sends them.') + '</p>';
             r.innerHTML = '<div class="rc-card">' + message
                 + (ed.length ? '<div class="recent"><div class="recent-h"><span>With the editors</span></div>' + ed.map(m => '<button class="rc" type="button" data-id="' + _re(m.id) + '" style="cursor:pointer;width:100%;text-align:left"><span class="sw"><span class="slot' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</span></span><span class="rx"><span class="rt">' + (m.client ? '<span class="ck">' + _re(m.client) + '</span><span class="ct"> · ' + _re(m.title) + '</span>' : _re(m.title)) + '</span>' + (m.since ? '<span class="rw wt">' + _re(m.since) + '</span>' : '') + '</span></button>').join('') + '</div>' : '') + '</div>';
             const retry = r.querySelector('[data-qretry]');

@@ -38909,6 +38909,13 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Unchanged on purpose: the phone keeps **Write captions** as its own row in More, and the embedded calendar and Samples keep their toolbar.
 - Guards: `test/calendar-quiet-bar-browser.js`, `test/helpers/calendar-sheet-selection.js`, `test/caption-generate-browser.js` (picks cards and presses the button), `test/calendar-kebab-import-menu.js`.
 
+## 893. [2026-12-22 UTC, branch] A trial card on the video board had no Approve button
+
+- Found live on the test client, minutes after 889: the bot's video on a card that is a trial opened on `/video_review` with "With the team: the SMM looks at Version A first" and "Approved in another window", and nothing to press. The board read the trial versions, which wait on nobody before the SMM has looked.
+- Fix: on a one-part board a card is answered by its own file and status, never by its versions (194 `_trvPartBoard`, 195, 330 `_kasperOnTrial`). Kasper's page, Alfred's board, the SMM's Review tab and the client page are unchanged. trial-reels already takes the card's move to For SMM Approval to the version (`carried`).
+- The empty board said "as soon as an SMM sends them"; on the bot boards it now says the bot.
+- Guard: `test/trial-kasper-answers-browser.js` part 19. No active client's bot video was a trial when this was found.
+
 ## 894. [2026-12-22 UTC, branch] Download on a card: the full-size video, the thumbnail and the caption in one press
 
 - Asked by the owner on 22 Dec, with the spot circled on the Sheet's card (under Archive): download the video in the format Frame.io's menu calls "Proxy, MP4 H264 1080x1920", download the thumbnail, copy the caption; two files, never a zip.
