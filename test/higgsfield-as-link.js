@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
   const m = await import(pathToFileURL(path.join(__dirname, '..', 'supabase/functions/higgsfield-mcp/aslink.mjs')).href);
   assert.ok(m.wantsLink('studio_profile', { as_link: true }));
   assert.ok(m.wantsLink('studio_action', { action: 'review_notes', args: { as_link: true } }));
+  assert.ok(m.wantsLink('studio_action', { action: 'Review-notes', args: '{"as_link": true}' }));
   assert.ok(!m.wantsLink('studio_action', { action: 'work_items', args: { as_link: true } }));
   assert.ok(!m.wantsLink('client_brain', { as_link: true }));
   let stored;
