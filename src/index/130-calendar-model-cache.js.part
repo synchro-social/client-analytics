@@ -726,9 +726,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Reveal the row and retire it if the user scrolls it away.
             const strip = opener.closest('#calStrip');
             const row = picker.getBoundingClientRect();
-            const bounds = strip.getBoundingClientRect();
-            if (row.right > bounds.right) strip.scrollLeft += row.right - bounds.right + 8;
-            else if (row.left < bounds.left) strip.scrollLeft -= bounds.left - row.left + 8;
+            const bounds = strip?.getBoundingClientRect();
+            if (row.right > bounds?.right) strip.scrollLeft += row.right - bounds.right + 8;
+            else if (row.left < bounds?.left) strip.scrollLeft -= bounds.left - row.left + 8;
             picker.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
             if (typeof IntersectionObserver === 'function') {
                 _calColorWatch = new IntersectionObserver((entries, observer) => {

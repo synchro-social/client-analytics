@@ -130,14 +130,15 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
     });
 
     await section('5', async () => {
-      console.log('--- 5. Month and Week thumbnails open the viewer ---');
+      console.log('--- 5. Month and Week thumbnails open the post in the Review page ---');
       const t = await openClient(browser, origin, { flags: 'on', finished: true });
       await waitNew(t); await sleep(600);
       // one post with no video, dated on the same days Month and Week show
       const novid = t.state.cards.find(c => c.id === 'rf3'); novid.asset_url = ''; novid.updated_at = new Date().toISOString();
       await t.page.evaluate(() => loadCalendarPosts({ background: true, quiet: true })); await sleep(1500);
-      const viewerOpen = () => t.page.evaluate(() => !!document.querySelector('#calNotesStage .fv-player') && document.getElementById('calCommentsOverlay').classList.contains('open'));
-      const previewOpen = () => t.page.evaluate(() => { const o = document.getElementById('calPreviewOverlay'); return !!o && /open|active|show/.test(o.className) ; });
+      // Since 22 Dec 2026 (OPEN_REPAIRS 851) a client's post opens their Review page for just that post, whatever it holds.
+      const opened = name => t.page.evaluate(n => { const r = document.getElementById('svReviewStage').shadowRoot, h = r.querySelector('.sd-t h2'); return r.getElementById('rsApp').classList.contains('one') && !!h && h.textContent.includes(n); }, name);
+      const others = () => t.page.evaluate(() => [...document.querySelectorAll('#calPreviewOverlay.open, #calCommentsOverlay.open')].length);
       for (const tab of ['month', 'week']) {
         await t.page.evaluate(x => { onCalViewChange(x); }, tab);
         await t.page.evaluate(() => { calState.monthCursor = '2026-10-01'; calState.weekCursor = '2026-10-12'; _calRenderBody(); });
@@ -145,31 +146,33 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
         const sel = tab === 'month' ? '.cal-month-pill' : '.cal-week-card';
         const thumbOf = name => t.page.locator(sel, { hasText: name }).first().locator(tab === 'month' ? '.cal-month-pill-thumb' : '.cal-week-card-thumb');
         await thumbOf('Behind the scenes').click(); await sleep(1800);
-        expect(await viewerOpen(), tab + ': the thumbnail opens the viewer with the player');
-        expect(!await previewOpen(), tab + ': and not the small preview behind it');
+        expect(await opened('Behind the scenes') && await inS(t.page, '#stage .fv-player, #stage video').count() + await t.page.locator('#svReviewStage .fv-player').count() > 0, tab + ': the thumbnail opens that post with the player');
+        expect(!await others(), tab + ': and no other window behind it');
         await t.page.keyboard.press('Escape'); await sleep(900);
-        expect(!await viewerOpen(), tab + ': Escape closes it');
+        expect(!await opened('Behind the scenes'), tab + ': Escape closes it');
         await t.page.locator(sel, { hasText: 'Behind the scenes' }).first().focus();
         await t.page.keyboard.press('Enter'); await sleep(1800);
-        expect(await viewerOpen() && !await previewOpen(), tab + ': Enter on the post (no pointer) opens the viewer too');
+        expect(await opened('Behind the scenes') && !await others(), tab + ': Enter on the post (no pointer) opens it too');
         await t.page.keyboard.press('Escape'); await sleep(900);
         const before = t.errors.length;
         await thumbOf('Monday reset').click(); await sleep(1200);
-        expect(!await viewerOpen() && !await previewOpen(), tab + ': a post with no video opens nothing');
+        expect(await opened('Monday reset') && !await others(), tab + ': a post with no video opens as well, to read and comment');
         expect(t.errors.length === before, tab + ': and raises no error');
+        await t.page.keyboard.press('Escape'); await sleep(600);
       }
       expect(!t.errors.length, '5: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     });
 
     await section('5b', async () => {
-      console.log('--- 5b. Month and Week thumbnails with the viewer switched off behave as before ---');
+      console.log('--- 5b. Month and Week thumbnails with the viewer switched off open the same page ---');
       const t = await openClient(browser, origin, { flags: 'on', frame: 'off', finished: true });
       await waitNew(t); await sleep(600);
       const novid = t.state.cards.find(c => c.id === 'rf3'); novid.asset_url = ''; novid.updated_at = new Date().toISOString();
       await t.page.evaluate(() => loadCalendarPosts({ background: true, quiet: true })); await sleep(1500);
-      const viewerOpen = () => t.page.evaluate(() => !!document.querySelector('#calNotesStage .fv-player') && document.getElementById('calCommentsOverlay').classList.contains('open'));
-      const previewOpen = () => t.page.evaluate(() => { const o = document.getElementById('calPreviewOverlay'); return !!o && /open|active|show/.test(o.className); });
+      // Since 22 Dec 2026 (OPEN_REPAIRS 851) a client's post opens their Review page for just that post, whatever it holds.
+      const opened = name => t.page.evaluate(n => { const r = document.getElementById('svReviewStage').shadowRoot, h = r.querySelector('.sd-t h2'); return r.getElementById('rsApp').classList.contains('one') && !!h && h.textContent.includes(n); }, name);
+      const others = () => t.page.evaluate(() => [...document.querySelectorAll('#calPreviewOverlay.open, #calCommentsOverlay.open')].length);
       for (const tab of ['month', 'week']) {
         await t.page.evaluate(x => { onCalViewChange(x); }, tab);
         await t.page.evaluate(() => { calState.monthCursor = '2026-10-01'; calState.weekCursor = '2026-10-12'; _calRenderBody(); });
@@ -178,8 +181,7 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
         const thumbOf = name => t.page.locator(sel, { hasText: name }).first().locator(tab === 'month' ? '.cal-month-pill-thumb' : '.cal-week-card-thumb');
         for (const name of ['Behind the scenes', 'Monday reset']) {
           await thumbOf(name).click(); await sleep(1200);
-          expect(await previewOpen() && !await viewerOpen(), '5b: ' + tab + ': with the viewer off the thumbnail of "' + name + '" opens the small preview, as before');
-          await t.page.evaluate(() => { try { closeCalPreview(); } catch (e) {} const o = document.getElementById('calPreviewOverlay'); if (o) o.className = o.className.replace(/\b(open|active|show)\b/g, '').trim(); });
+          expect(await opened(name) && !await others(), '5b: ' + tab + ': with the viewer off the thumbnail of "' + name + '" opens the same page');
           await t.page.keyboard.press('Escape'); await sleep(500);
         }
       }

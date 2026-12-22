@@ -56,7 +56,7 @@ import {
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calOnFieldBlur, _calOnFieldInput
 } from './170-calendar-links-status.js';
-import { _calClientAsked, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn } from './190-calendar-approval-comments.js';
+import { _calClientAsked, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
 import { _calClientScrapMiniHtml } from './197-client-scrap.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
@@ -1622,7 +1622,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // can't resurrect this row. Rolled back on failure below.
             _calArchivedAdd(slug, refs);
             calState.posts = calState.posts.filter(p => p.id !== id);
-            _calRenderBody({ preserveScroll: true });
+            if (calState.previewId === id) closeCalPreview();   // the window it was open in goes with it
+            else _calRenderBody({ preserveScroll: true });
             try { _calCacheWrite(slug, calState.posts); } catch {}
             try {
                 // `target` was captured above, before the filter just removed
