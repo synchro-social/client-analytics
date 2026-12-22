@@ -3,7 +3,7 @@ import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
-import { showConfirm, showNotify } from './040-shared-briefs.js';
+import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import {
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES,
@@ -1635,11 +1635,21 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else discard.closest('[data-sv-draft-note]')?.remove();
         }, { capture: true, once: true });
     }, true);
+    /* Archived by somebody else while its box is still on screen here (a refresh leaves the card in use alone), or by this
+       person while its words were being saved. Only a blank card may become a new one: saved as new, the archived post
+       came back with no name, date, video or picture (OPEN_REPAIRS 851). */
+    function _calCardGone(pid) {
+        if (_calIsBlankId(pid) || calState.posts.some(p => p.id === pid)) return false;
+        showToast('This post is no longer on the calendar.');
+        setTimeout(() => _calRenderBody({ preserveScroll: true }), 0);
+        return true;
+    }
     function _calOnFieldInput(el) {
         if (_calClientFieldEditBlocked(el)) return;
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (_calSeenText.has(el)) _calSeenText.set(el, val);
+        if (_calCardGone(pid)) return;
         if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
@@ -2168,6 +2178,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 return;
             }
         }
+        if (!isBlank && _calCardGone(realId)) return;
         let post;
         const idx = calState.posts.findIndex(p => p.id === realId);
         const prevSnapshot = idx >= 0 ? Object.assign({}, calState.posts[idx]) : null;

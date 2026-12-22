@@ -278,6 +278,23 @@ async function edit(t, box) {
     const saved = b.state.upserts.length;
     await elsewhere(b, 'w_done', { status: 'Archived' });
     expect(!await up(WINDOW) && /no longer on the calendar/.test(await page.locator('.sv-toast').textContent()) && b.state.upserts.length === saved, 'archived by a teammate: the window closes, says why and saves nothing');
+    // The Sheet leaves a card in use on screen. What is typed in it then must not be saved as a brand-new card over the archived one.
+    const row = id => JSON.stringify(a.state.cards.find(p => p.id === id)), left = id => a.page.locator(onSheet(id)).count(), caret = id => a.page.locator(onSheet(id) + ' .cal-fld-cap').click();
+    await caret('w_done');
+    await elsewhere(a, 'w_done', { status: 'Archived' });
+    const kept = row('w_done'), stays = await left('w_done');
+    await a.page.keyboard.type('x');
+    await sleep(1200);
+    expect(stays === 1 && row('w_done') === kept && !await left('w_done') && /no longer on the calendar/.test(await a.page.locator('.sv-toast').textContent()), 'archived by a teammate with its caption open on the Sheet: typing in it says so and leaves the archived post as it was');
+    await caret('w_undated');
+    await a.ctx.route('**/rest/v1/calendar_posts?*id=eq.w_undated*', async route => { await sleep(1500); await route.fallback(); });   // a slow line: the save is still reading when the person archives
+    await a.page.keyboard.type('x');
+    await a.page.locator(onSheet('w_undated')).getByRole('button', { name: 'Archive' }).click();
+    await a.page.locator('#confirmYes').click();
+    await a.page.waitForFunction(() => !svCalSaveBusy());
+    await sleep(300);
+    const archived = a.state.cards.find(p => p.id === 'w_undated');
+    expect(archived.status === 'Archived' && archived.name && archived.asset_url && !await left('w_undated'), 'archived here while its words are still being saved: the archived post keeps its name and video');
     const c = await visit(browser, origin, { stage: 'client', collab: false }, 'month');
     await c.page.locator('#calBody [data-preview-post="w_done"] .cal-month-pill-name').click();
     const day = await c.page.locator(WINDOW + ' .cal-preview-day').textContent();
