@@ -38399,6 +38399,17 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Known limits: after a second rename, a link copied under the name in between is refused, so copy a new one. Filming Plans shows the name saved with the plan until that row is changed. Analytics finds a client's numbers by the name saved with each day, so the days before a rename stay under the old name. How to rename a client: `NEW_CLIENT_ONBOARDING.md`, "Renaming a client".
 - Proof, with made-up clients only: `test/renamed-client-address.js` (3,000 histories, over 100,000 names, none opens somebody else), `test/renamed-client-functions.js` (the three functions) and `test/renamed-client-browser.js` (every screen, address and link in a real browser). The browser test shows an empty calendar on the code before this change.
 
+## 856. [2026-12-22 UTC, branch] The video window shows the status, so a card is reviewed where its video plays
+
+- Owner, 21 Dec 2026: SMMs look at a video in the window opened from the play button or Notes, but had to close it to change the status. Asked for: the video's status there, with the Sheet's saving line round the window; no Approve button, "just the status so SMM can choose freely where it should go to"; the thumbnail left out; fewer words.
+- Staff see the Sheet's own status bar under the video, for the part picked in "About the…". It is one function now, for the card and the window (`_calStatusBarHtml`, 170; `svTrialNotesBarHtml`, 189, for the version picked on a trial card), so the menu, the save and the refusals cannot differ. Where the bar stands and the line round the window are `198-notes-status.js.part`; it decides no status. The Review tab, Kasper's "Watch here" and Messages open the same window and show the same bar. A client link never has it.
+- A trial version's status now runs the saving line as well, on the card and round the window. Before, its save showed nothing.
+- The window's arrows follow the view behind it. From Month and Week there were none.
+- Fewer words, client links included: the labels "About this post", "Thumbnail" and "Caption" are gone, and the line under the note box shows only when the client will see the note. A small lock says team only. "Show more" no longer lies over the caption's third line. For staff the small picture opens the thumbnail full size, and "Open in Frame.io" is an icon. On a phone with the browser's bars showing, the writing box no longer ends below the screen.
+- Known limits, both as before: a phone turned on its side redraws the calendar and closes the window. On Kasper's page the list behind the window keeps the old status until it refreshes. Samples keeps its own bar.
+- No function, table or live setting changed. Undo: revert the merge.
+- Checks: `test/notes-status-browser.js`, `test/trial-notes-status-browser.js`, and the Month and Week part of `test/calendar-notes-prev-next-browser.js`.
+
 ## 854. [2026-12-22 UTC, branch] Samples opened twice in a row makes one live connection
 
 - When the page opened Samples by itself and a click opened it again while the live library was still loading, two live connections were made. The second one's "connected" counted as a reconnection, so every card was read again, and the first connection was never closed. Leaving Samples in that moment left a connection behind on the next page. No wrong data and nothing lost: one needless read. The Calendar already guards this with a counter; Samples now does the same.
@@ -38426,6 +38437,19 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Page only: no function, table or live setting changed, and every action calls what it called before. A card on the old rules keeps its versions list. Undo: revert the merge.
 - Proof: `test/trial-one-menu-browser.js` (the dropdown, its lines, the same height with trials on and off), `test/trial-request-button-browser.js` (Make), `test/trial-kasper-ping-browser.js` (P9: the letter follows when Kasper answered meanwhile), and the other trial suites, which now press the new controls.
 
+## 859. [2026-12-22 UTC, branch] Month and Week: a calmer page around the cards
+Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. This entry is the page around the cards. The cards themselves, the window a card opens in and the client's own rules ship separately.
+
+- The header stands together on the left: Today, the two arrows, then the month or week. A month or week with nothing in it says so there. The gap where the Sheet's zoom stands is gone.
+- Month names the weekdays once, in a row that stays in view, and draws only the weeks that hold a day of the month (four to six, `_calMonthDays` in 132). It always drew six.
+- Unscheduled is one row that scrolls sideways and folds behind its own line. The browser remembers open or folded (`syncview_cal_tray`). Until someone chooses it is open, and folded on a phone.
+- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window, never both at once. The dates above, and the day a refresh or an arrow starts from, follow the days as they move; they waited until the wheel had stopped. A refresh that lands meanwhile waits until the days rest. Every day keeps room for its label, so a label that arrives late moves nothing.
+- On a phone a day's label stands above its posts and "+" is a small square inside the day.
+- For the team, Month opens at today after a refresh too, also when an earlier week turns out taller than its loading shape or the posts are slow; it opened at the first of the month. A client's Month still does, until the client's part ships.
+- On a phone, the team's and the client's, a placeholder is a row as tall as a post; it was two to four times taller. On a client's phone a day that held only a placeholder drew its date at the top of the page, over the date buttons, and said "Nothing scheduled" beside the placeholder. A month with nothing in it said so twice.
+- The loading shapes (133 and 160) have the loaded page's header, weekday names, weeks and sizes, and no longer show the word "Loading" on a phone.
+- Known limit, as before: on a phone, days without posts fold into one line, so a label on such a day is not seen there. No function, table or live setting changed. Undo: revert the merge.
+- Proof: `polish-calendar-browser.js`, `calendar-month-week-skeleton-shape-browser.js` (a four week month joined the five and six week ones), `calendar-marks-browser.js`, `calendar-placeholders-browser.js`, `staff-calendar-expanded-browser.js`.
 
 ## 851. [2026-12-22 UTC, branch] A post opened from Month, Week or Trials is the Sheet's own card
 

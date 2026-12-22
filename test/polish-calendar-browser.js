@@ -5,6 +5,9 @@
  *  - The toolbar keeps its order after a trip to another view: Organize, Notify client, Status. It used to come back
  *    as Notify client, Status, Organize, moving the Notify client button 130px.
  *  - Month opens with today's week on screen, also with a full strip of unscheduled cards above the grid.
+ *  - Unscheduled is one row that scrolls sideways and folds, and stays open or folded as it was left. The weekday
+ *    names stay under the header. A month with no post says so. The Week wheel rests on whole days, scrolls the page
+ *    while a day has posts lower down, never both at once, and the dates above keep up with it (22 Dec 2026).
  *  - The view that was open (Week, Month) is the view that opens after a reload of /calendar/<client>.
  *  - A post opened from Month or Week (the preview; since 22 Dec 2026 a window with the Sheet's own card) shows the
  *    whole thumbnail, short links instead of raw addresses and no dashes for empty fields. Its button says "Open in Sheet".
@@ -28,7 +31,7 @@ function fixtureCards() {
     video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', caption: '', cta: '', thumbnail_url: '', asset_url: '',
     video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
   }, extra || {});
-  // Twelve cards with no date: two rows of the unscheduled strip above Month, as on the audited calendar.
+  // Twelve cards with no date, as on the audited calendar: more than fit side by side above Month.
   const cards = Array.from({ length: 12 }, (_, i) => base('pu' + i, i + 1));
   cards[0] = base('pu0', 1, { name: 'Links only', thumbnail_url: THUMB, asset_url: VIDEO });
   cards[1] = base('pu1', 2, { name: 'Everything filled', thumbnail_url: THUMB, asset_url: VIDEO, caption: 'A fixture caption.', cta: 'Follow for more.' });
@@ -50,6 +53,8 @@ const settled = (t, view) => t.page.waitForFunction(v => typeof calState === 'ob
 const toolbar = t => t.page.evaluate(() => ['calOrganizeBtn', 'calNotifyClientBtn', 'calCardStatusBtn'].map(id => document.getElementById(id))
   .filter(el => el && el.getClientRects().length).map(el => ({ id: el.id, x: Math.round(el.getBoundingClientRect().left) })).sort((a, b) => a.x - b.x));
 const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
+const toolbarEnd = t => t.page.evaluate(() => Math.round(Math.max(...Array.from(document.querySelectorAll('.cal-toolbar :is(button, .cal-zoom)'))
+  .filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => el.getBoundingClientRect().right))));
 
 async function content(page, choice) {
   await page.locator('#calOrganizeBtn').click();
@@ -114,9 +119,11 @@ async function previewKeys(page, source, label) {
     console.log('--- toolbar order ---');
     const fresh = await toolbar(t);
     expect(names(fresh) === 'Organize, NotifyClient, CardStatus', 'on the Sheet the order is Organize, Notify client, Status (' + names(fresh) + ')');
+    const end = await toolbarEnd(t);
     for (const away of ['month', 'week']) {
       await t.page.locator('.cal-view-btn[data-cal-view="' + away + '"]').click();
       await settled(t, away);
+      expect(await toolbarEnd(t) === end, 'on ' + away + ' the buttons end where the card size control does on the Sheet, with no hole (' + await toolbarEnd(t) + ' and ' + end + ')');
       await t.page.locator('.cal-view-btn[data-cal-view="organizer"]').click();
       await settled(t, 'organizer');
       await sleep(200);
@@ -134,9 +141,12 @@ async function previewKeys(page, source, label) {
     const month = await t.page.evaluate(() => {
       const cell = document.querySelector('#calBody .cal-month-cell.today').getBoundingClientRect();
       const strip = document.querySelector('.cal-unscheduled-top');
-      return { top: Math.round(cell.top), bottom: Math.round(cell.bottom), vh: window.innerHeight, strip: strip ? Math.round(strip.getBoundingClientRect().height) : 0, pills: document.querySelectorAll('.cal-unscheduled-list .cal-month-pill').length };
+      const list = document.querySelector('.cal-unscheduled-list'), pills = Array.from(document.querySelectorAll('.cal-unscheduled-list .cal-month-pill'));
+      return { top: Math.round(cell.top), bottom: Math.round(cell.bottom), vh: window.innerHeight, strip: strip ? Math.round(strip.getBoundingClientRect().height) : 0, pills: pills.length,
+        oneRow: new Set(pills.map(p => p.offsetTop)).size === 1 && list.scrollWidth > list.clientWidth };
     });
     expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
+    expect(month.oneRow, 'they are one row that scrolls sideways');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
 
     const controlsReachable = () => t.page.evaluate(() => {
@@ -150,6 +160,11 @@ async function previewKeys(page, source, label) {
     expect(await controlsReachable(), 'opening on today leaves the Sheet and date buttons in reach');
     await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     expect(await controlsReachable(), 'the same controls stay in reach at the end of Month');
+    expect(await t.page.evaluate(() => {
+      const day = document.querySelector('.cal-month-head').getBoundingClientRect();
+      return document.elementFromPoint(day.x + 12, day.y + day.height / 2)?.matches('.cal-month-head')
+        && Math.abs(day.top - document.querySelector('.cal-month-header').getBoundingClientRect().bottom) <= 1;
+    }), 'and the weekday names stay right under them');
     const periodKeys = async view => {
       const label = t.page.locator('#calBody .cal-month-label');
       const start = await label.innerText();
@@ -175,6 +190,28 @@ async function previewKeys(page, source, label) {
     }, null, { timeout: 3000 });
     expect(await t.page.evaluate(() => document.activeElement.matches('.cal-today-btn')),
       'Today reveals the date even below a long strip and retains focus');
+    await t.page.getByRole('button', { name: 'Next month', exact: true }).click({ clickCount: 2 });
+    expect(/^[A-Z][a-z]+ \d{4} Nothing scheduled this month$/.test(await t.page.locator('.cal-month-label').innerText()), 'a month with no post says so beside its name');
+    await t.page.locator('.cal-today-btn').click();
+    expect(!await t.page.locator('.cal-month-none').count(), 'and one with a post does not');
+
+    console.log('--- Unscheduled folds and stays as it was left ---');
+    const fold = t.page.locator('.cal-unscheduled .cal-notyet-tog'), cards = t.page.locator('.cal-unscheduled-list .cal-month-pill');
+    const isOpen = async () => [await fold.getAttribute('aria-expanded') === 'true', await cards.first().isVisible()].join();
+    expect(await isOpen() === 'true,true', 'it is open until somebody folds it');
+    expect(await t.page.getByRole('button', { name: 'Unscheduled 12 Drag a card onto a day', exact: true }).count() === 1, 'a screen reader hears its name, the number and the hint apart');
+    await fold.press('Enter');
+    expect(await isOpen() === 'false,false' && await fold.evaluate(el => el === document.activeElement), 'Enter on its line folds it and keeps the focus there');
+    await t.page.getByRole('button', { name: 'Next month', exact: true }).click();
+    await t.page.getByRole('button', { name: 'Previous month', exact: true }).click();
+    expect(await isOpen() === 'false,false', 'it stays folded through a change of month');
+    await t.page.evaluate(() => navTo('templates'));
+    await t.page.getByRole('button', { name: 'All templates' }).waitFor(); // drawn, so it cannot land on top of the Calendar
+    await t.page.evaluate(() => navTo('calendar'));
+    await settled(t, 'month');
+    expect(await isOpen() === 'false,false' && await t.page.evaluate(() => localStorage.getItem('syncview_cal_tray')) === 'closed', 'and after leaving the Calendar, and this browser remembers it');
+    await fold.click();
+    expect(await isOpen() === 'true,true', 'a click opens it again');
 
     console.log('--- Week wheel, focus and a quick return to Sheet ---');
     await t.page.locator('[data-cal-view="week"]').click();
@@ -212,6 +249,66 @@ async function previewKeys(page, source, label) {
     }, { home, step: flick }, { timeout: 5000 });
     expect(await t.page.evaluate(day => calState.weekCursor !== day, home),
       'the last part of a quick wheel gesture reaches the next set of days');
+    // A real wheel over the days. Each gesture ends after the page has been quiet for a moment.
+    const strip = async () => { await sleep(700); return t.page.evaluate(home => {
+      const grid = document.querySelector('.cal-week-grid'), step = (grid.parentElement.clientWidth + 8) / 7;
+      return { days: Math.round((Date.parse(calState.weekCursor) - Date.parse(home)) / 86400000), rest: Math.abs(-new DOMMatrix(getComputedStyle(grid).transform).e / step - 7), y: Math.round(window.scrollY), end: document.scrollingElement.scrollHeight - innerHeight };
+    }, home); };
+    await t.page.locator('.cal-today-btn').click();
+    await t.page.evaluate(() => window.scrollTo(0, 0));
+    const box = await t.page.locator('.cal-week-viewport').boundingBox();
+    const overDays = () => t.page.mouse.move(box.x + box.width / 2, box.y + 120);
+    await overDays();
+    await t.page.mouse.wheel(0, flick * 1.4 / .7);
+    const whole = await strip();
+    expect(whole.days === 2 && whole.rest < .01, 'the wheel goes on to a whole day, the way it was going (' + whole.days + ' days, ' + whole.rest + ' off)');
+    await t.page.locator('.cal-today-btn').click();
+    // Six more posts today, so the day ends below the window.
+    await t.page.evaluate(() => {
+      const post = calState.posts.find(p => p.id === 'day0');
+      for (let i = 0; i < 6; i++) calState.posts.push({ ...post, id: 'tall' + i });
+      _calRenderBody();
+    });
+    await overDays();
+    await t.page.mouse.wheel(0, 5000);
+    const down = await strip();
+    expect(down.days === 0 && down.y > 200 && down.y >= down.end - 1, 'with posts below the window the wheel scrolls the page, not the days (' + down.y + ' of ' + down.end + ')');
+    // Every later notch of a real mouse wheel is part of the same scroll of the page, and cannot be stopped.
+    await t.page.evaluate(() => document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: false })));
+    expect((await strip()).days === 0, 'and the rest of that scroll does not move the days either');
+    await t.page.mouse.wheel(0, flick / .7);
+    const after = await strip();
+    expect(after.days === 1 && after.y === down.y, 'at the end of the page it moves the days again (' + after.days + ')');
+    await t.page.mouse.wheel(0, -5000);
+    const up = await strip();
+    expect(up.days === 1 && up.y === 0, 'and up brings the page back first (' + up.y + ')');
+    await t.page.mouse.wheel(flick / .7, 0);
+    expect((await strip()).days === 2, 'a sideways wheel always moves the days');
+    await t.page.evaluate(() => { calState.posts = calState.posts.filter(p => !/^tall/.test(p.id)); });
+    await t.page.locator('.cal-today-btn').click();
+    // A steady wheel never lets the days rest, and they are only drawn again at rest. A refresh that lands half way waits for that.
+    const steady = await t.page.evaluate(async step => {
+      const now = () => {
+        const left = document.querySelector('.cal-week-viewport').getBoundingClientRect().left, off = c => Math.abs(c.getBoundingClientRect().left - left);
+        const day = [...document.querySelectorAll('.cal-week-col')].reduce((a, b) => off(b) < off(a) ? b : a).dataset.iso;
+        return [day, calState.weekCursor, parseInt(document.querySelector('.cal-month-label').textContent, 10) === +day.slice(8)];
+      };
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaX: step / .7, bubbles: true, cancelable: true }));
+        await new Promise(r => setTimeout(r, 150));
+        seen.push(now());
+      }
+      const place = () => getComputedStyle(document.querySelector('.cal-week-grid')).transform, before = place();
+      calState.posts.find(p => p.id === 'day0').name = 'Renamed meanwhile';
+      _calRenderBody({ preserveScroll: true });
+      return { seen, kept: place() === before };
+    }, flick);
+    const days = steady.seen.map(([day, cursor, dates]) => day === cursor && dates ? (Date.parse(day) - Date.parse(home)) / 86400000 : day + ' under ' + cursor);
+    expect(days[3] > 0 && days.every((d, i) => !i || d >= days[i - 1]), 'the dates above keep up with a steady wheel (' + days.join(', ') + ')');
+    const rested = await strip();
+    expect(steady.kept && rested.days === 4 && rested.rest < .01 && /Renamed meanwhile/.test(await t.page.locator('.cal-week-grid [data-preview-post="day0"]').innerText()),
+      'a refresh meanwhile neither moves nor stops them, and shows once they rest (' + rested.days + ')');
     await t.page.locator('.cal-today-btn').click();
     await t.page.evaluate(() => {
       document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 550, bubbles: true, cancelable: true }));
@@ -296,6 +393,7 @@ async function previewKeys(page, source, label) {
       await sleep(500);
       const after = await t.page.evaluate(() => ({ view: calState.view, client: calState.client, active: (document.querySelector('.cal-view-btn.active') || { dataset: {} }).dataset.calView }));
       expect(after.client === CLIENT && after.view === view && after.active === view, 'opening that address again on ' + view + ' shows ' + view + ' (' + after.view + ')');
+      if (view === 'month') expect(await t.page.evaluate(() => { const r = document.querySelector('.cal-month-cell.today').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'and opens on today again');
     }
     // A link to one CARD still opens the Sheet, where the card is.
     await t.page.evaluate(() => navTo('templates'));

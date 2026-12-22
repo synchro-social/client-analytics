@@ -1,0 +1,159 @@
+import { calState } from './130-calendar-model-cache.js';
+import { _calCloseStatusMenu, _calOpenStatusMenu, _calSaveChipHtml, _calStatusBarHtml, _calStatusConflictHtml } from './170-calendar-links-status.js';
+import { svTrialNotesBarHtml } from './189-trial-reels-card.js';
+import { _calComposeComp, _calComposeCompOf, _calNotesStageSync, _calOpenCommentsPid } from './190-calendar-approval-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* THE STATUS IN THE VIDEO WINDOW (Sidney, 21 Dec 2026: "I would like to be able to change the status of the video",
+       "the same animation when it's set", "just the status so SMM can choose freely where it should go to").
+
+       The video window is the Notes view (190). The play button, Notes, the Review tab's preview, Kasper's "Watch here"
+       and Messages all open it. Staff see the status of the part picked in "About the…" there, the video first:
+
+       - IT IS THE SHEET'S OWN BAR (_calStatusBarHtml, 170), or the version's on a trial card (189). Same menu, same save,
+         same refusals. Nothing in this file decides or keeps a status.
+       - ONE ROW THAT STAYS. The player and the notes are drawn again all the time, so the row is moved and changed in
+         place, never rebuilt: its open menu and the keyboard's place survive a refresh.
+       - THE SHEET'S SAVING LINE runs round the window, for a status only. A note saves its card as well, and must not
+         set it off.
+
+       A client link never has the row. */
+    let _svnRow = null;               // one for the whole page
+    let _svnFrame = null;             // what the line runs round now, and for which card
+    let _svnFramePid = '';
+    let _svnFailed = false;
+    const _svnSaving = new Set();     // cards with a status on its way
+    const _svnPhone = window.matchMedia('(max-width: 767px)');
+    const _svnPost = () => (!_isClientLink && _calOpenCommentsPid && calState.posts.find(p => p.id === _calOpenCommentsPid)) || null;
+
+    /* Where the row stands, as [parent, the node after it]: under the video beside "Open in Frame.io", or under a
+       carousel's picture; on a phone, where that link is a small button on the video, on a line of its own; in the trial
+       card's bar of versions when that is under the video; at the top of the note box when there is nothing to look at. */
+    function _svnPlace() {
+        const shell = document.getElementById('calNotesShell'), stage = document.getElementById('calNotesStage');
+        const versions = shell?.querySelector('.trl-notes-bar');
+        if (versions) return [versions, null];
+        if (shell?.hasAttribute('data-video')) {
+            if (_svnPhone.matches) return [shell, stage.nextSibling];
+            const link = stage.querySelector('.fv-stage-foot > .fv-open-link'), picture = stage.querySelector('.sv-car-frame');
+            if (link) return [link.parentNode, link];
+            if (picture) return [stage, picture.nextSibling];
+        }
+        const box = shell?.querySelector('.cal-cm-composer-wrap');
+        return box ? [box, box.firstChild] : null;
+    }
+    /* Makes `now` read like `next` and keeps every node that is still the same kind of node in the same place. What the
+       menu (170) and the hint (345) write on the button themselves is left alone. */
+    const SVN_THEIRS = new Set(['aria-expanded', 'aria-describedby', 'aria-description']);
+    function _svnPatch(now, next) {
+        const a = [...now.childNodes], b = [...next.childNodes];
+        a.slice(b.length).forEach(node => node.remove());
+        b.forEach((to, i) => {
+            const node = a[i];
+            if (!node) { now.append(to); return; }
+            if (node.nodeName !== to.nodeName) { node.replaceWith(to); return; }
+            if (node.nodeType !== 1) { if (node.data !== to.data) node.data = to.data; return; }
+            for (const { name } of [...node.attributes]) if (!SVN_THEIRS.has(name) && !to.hasAttribute(name)) node.removeAttribute(name);
+            for (const { name, value } of [...to.attributes]) if (!SVN_THEIRS.has(name) && node.getAttribute(name) !== value) node.setAttribute(name, value);
+            _svnPatch(node, to);
+        });
+    }
+    function _svnFocus() {
+        const button = _svnRow?.querySelector('.cal-fld-substatus-trigger');
+        (button && !button.disabled ? button : document.querySelector('#calCommentsModal .cal-comments-close'))?.focus({ preventScroll: true });
+    }
+    /* The row and the line follow the card in the window, the part picked and the place. Called wherever one of them can
+       have changed; it does nothing while the window is closed. `active` is what had the focus before a redraw that took
+       the row off the page for a moment. */
+    function svNotesStatusSync(active) {
+        const post = _svnPost(), place = post && _svnPlace();
+        _svnLineSync(post);
+        const opener = _calOpenStatusMenu?.triggerEl;
+        const ours = !!opener && !!_svnRow?.contains(opener);
+        if (!place) {
+            if (ours) _calCloseStatusMenu();
+            _svnRow?.remove();
+            return;
+        }
+        if (!_svnRow) {
+            _svnRow = document.createElement('div');
+            _svnRow.className = 'cal-notes-status';
+            _svnRow.setAttribute('role', 'group');
+            _svnRow.setAttribute('aria-label', 'Status');
+            // Retry, and a choice that was asked, take their own button away: the keyboard goes on from the status.
+            _svnRow.addEventListener('click', e => {
+                const at = document.activeElement;
+                if (!e.target.closest('.cal-fld-substatus-trigger') && (at === document.body || _svnRow.contains(at))) _svnFocus();
+            });
+        }
+        const held = _svnRow.contains(document.activeElement) ? document.activeElement : _svnRow.contains(active) ? active : null;
+        const opens = ours ? opener.getAttribute('onclick') : '';
+        const part = _calComposeCompOf(post, _calComposeComp);
+        const next = document.createElement('template');
+        next.innerHTML = (svTrialNotesBarHtml(post, part) || _calStatusBarHtml(post, part)) + _calSaveChipHtml(post) + _calStatusConflictHtml(post.id);
+        _svnPatch(_svnRow, next.content);
+        const [parent, before] = place;
+        if (_svnRow !== before && (_svnRow.parentNode !== parent || _svnRow.nextSibling !== before)) parent.insertBefore(_svnRow, before);
+        if (before?.matches?.('.fv-open-link')) before.dataset.tip = before.textContent.trim();   // only its icon shows there
+        // The menu speaks for one part of one card. It goes when its button now stands for another, or for none.
+        if (ours && (!_svnRow.contains(opener) || opener.disabled || opener.getAttribute('onclick') !== opens)) _calCloseStatusMenu();
+        if (held && !_svnRow.contains(document.activeElement) && document.activeElement === document.body) {
+            if (_svnRow.contains(held)) held.focus({ preventScroll: true });
+            else _svnFocus();
+        }
+    }
+
+    // The window's edge: the shell, or the notes alone when nothing stands beside or above them. With a video on a phone
+    // the window itself scrolls, so there it is the screen the window fills.
+    function _svnFrameOf() {
+        const shell = document.getElementById('calNotesShell');
+        if (shell?.hasAttribute('data-video')) return _svnPhone.matches ? document.getElementById('calCommentsOverlay') : shell;
+        return shell?.querySelector('.trl-notes-bar') ? shell : document.getElementById('calCommentsModal');
+    }
+    function _svnLineSync(post) {
+        const frame = post ? _svnFrameOf() : null, pid = post ? post.id : '';
+        if (frame !== _svnFrame || pid !== _svnFramePid) {
+            if (_svnFrame) {
+                clearTimeout(_svnFrame._svSavedTimer);
+                _svnFrame._svSavedTimer = null;
+                _svnFrame.classList.remove('cal-save-frame', 'is-saving', 'is-saved', 'is-error');
+            }
+            _svnFrame = frame;
+            frame?.classList.add('cal-save-frame');
+            _svnFramePid = pid;
+            _svnFailed = false;
+        }
+        if (!frame) return;
+        // "Saved, syncing" is not a failure. A version's own failed save says so through svNotesLine only, so the red is
+        // taken off here only where the card put it.
+        const failed = !!post._saveError && !post._writeUiRetrySourceAt;
+        if (failed) _svnSaving.delete(pid);
+        frame.classList.toggle('is-saving', _svnSaving.has(pid));
+        if (failed !== _svnFailed) frame.classList.toggle('is-error', failed);
+        _svnFailed = failed;
+    }
+    /* What a card's save says (_calSetCardStatus, 170). Answers with the window's edge when the line has to show it too.
+       `edits` is what the save carries: without a status in it nothing runs. A save that says nothing about what it
+       carries was asked for (Retry, a version's status), so it counts. "over" closes a save that ended without a word,
+       because every field was held for a choice or the view went to another client. */
+    function svNotesLine(pid, state, edits) {
+        const frame = pid && pid === _svnFramePid ? _svnFrame : null;
+        const running = _svnSaving.has(pid);
+        if (state === 'saving') {
+            if (!running && edits && !Object.keys(edits).some(k => /(^|_)status$/.test(k))) {
+                frame?.classList.remove('is-error');
+                return null;
+            }
+            _svnSaving.add(pid);
+            return frame;
+        }
+        _svnSaving.delete(pid);
+        if (state === 'over') frame?.classList.remove('is-saving');
+        return state === 'error' || running && state !== 'over' ? frame : null;
+    }
+
+    // A phone turned on its side: the row, the versions' switch and the line change places.
+    _svnPhone.addEventListener?.('change', () => {
+        const post = _svnPost();
+        if (post) _calNotesStageSync(post);
+    });
+export { svNotesLine, svNotesStatusSync };

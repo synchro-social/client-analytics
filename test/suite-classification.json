@@ -3496,6 +3496,22 @@
       "ci": "representative"
     },
     {
+      "file": "notes-status-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the status in the video window: the Sheet's own bar for the part picked in the note box, its menu and its save, the saving line round the window (computer and phone), a refused save, the row that survives a redraw, and no row on a client link.",
+      "reproduce": "node test/notes-status-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-notes-status-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the status in the video window on a trial card: it is the picked version's, it is saved on that version, the saving line runs and ends, a refused pick is put back, and a version on a Drive link keeps the versions and the status in one window.",
+      "reproduce": "node test/trial-notes-status-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "yt-title-add-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
