@@ -1248,10 +1248,15 @@ ${RS_CORNERS}
 .rv-bar .dwrap,.rv-bar .dec{justify-content:center}
 .rv-bar .dec{position:relative;width:100%;gap:8px}
 .rv-bar button:disabled{cursor:default}
-.rv-bar .b-frame:disabled{background:none;border-color:transparent;box-shadow:none}
-.rv-bar .b-frame:disabled:not(.busy),.rv-bar .rv-pop:has(>:disabled){opacity:.45}
+.rv-bar .rv-pop:has(>:disabled){opacity:.45}
 .rv-more>.rv-toggle svg{width:14px;height:14px;color:var(--text-secondary)}
 .rv-more .rv-menu{width:324px}
+.rv-frame .rv-menu{width:300px}
+.rv-frame .rv-label{white-space:normal;line-height:1.4;font-weight:500;padding-bottom:10px}
+.rv-frame .rv-label b{display:block;margin-bottom:3px;color:var(--text-primary);font-size:.88rem;font-weight:700}
+.rv-bar .rv-frame>button.rv-toggle{color:var(--text-primary)}
+.rv-bar .rv-frame>.rv-toggle svg{color:var(--warn-solid-bg)}
+.rv-row .rv-line button.yes:not(.armed){background:var(--rv-chg);color:var(--rv-chg-fg);border-color:transparent;font-weight:750}
 .rv-set+.rv-set{margin-top:4px;padding-top:6px;border-top:1px solid var(--border)}
 .rv-set .rv-label{white-space:normal;line-height:1.36;font-weight:500}
 .rv-set .rv-label b{display:block;color:var(--text-primary);font-size:.84rem;font-weight:700}
@@ -1324,15 +1329,15 @@ ${RS_CORNERS}
 }
 @container (max-width:815px){
   .rv-bar .apw svg{display:none}
-  .rv-bar .b-frame .lw{display:none}
-  .rv-bar .b-frame .sw{display:inline}
+  .rv-bar .rv-frame .lw{display:none}
+  .rv-bar .rv-frame .sw{display:inline}
   .rv-bar .apgrp .apc{padding:0 6px;font-size:.78rem}
 }
 @container (max-width:735px){
   .rv-bar .dec{gap:3px}
   .rv-bar .apgrp .apc{padding:0 5px;font-size:.76rem}
   .rv-bar .apw{font-size:.76rem;padding:0 4px 0 7px}
-  .rv-row.rv-bar button:is(.rv-toggle,.b-frame){padding:0 6px;font-size:.76rem;gap:4px}
+  .rv-row.rv-bar button.rv-toggle{padding:0 6px;font-size:.76rem;gap:4px}
 }
 @container (max-width:755px){
   .rv-row,.rv-row .dec{gap:4px}
@@ -4157,6 +4162,7 @@ ${RS_CORNERS}
             if (b.getAttribute('aria-expanded') === 'true') _rsDismissPop(true);
             else _rsShowPop(b);
         }));
+        root.querySelectorAll('[data-rpop-close]').forEach(b => b.addEventListener('click', () => _rsDismissPop(true)));
         root.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => _rsReviewPick(b.dataset.pick, true)));
     }
     function _rsReviewParts(m, x) {
@@ -4212,8 +4218,11 @@ ${RS_CORNERS}
         const more = redo || after ? (redo ? '<div class="rv-set" role="group" aria-label="Redo"><span class="rv-label"><b>Redo</b>Send back for a fresh take.</span><div class="rv-line">' + redo + '</div></div>' : '')
             + (after ? '<div class="rv-set" role="group" aria-label="Approve after tweaks"><span class="rv-label"><b>Approve after tweaks</b>Skip my next review after the fix.</span><div class="rv-line">' + after + '</div></div>' : '') : '';
         const frOn = !!(video && video.st === 'save' && S.pressed[m.id + '|video'] === 'frame'), frCan = !!(video && video.can);
-        const frame = !video ? '' : '<button class="b-frame' + (frOn ? ' busy' : '') + '" type="button" data-frame="video"' + (frOn ? ' aria-busy="true" disabled' : frCan ? '' : ' disabled')
-            + ' data-tip="Your notes on the video are in Frame.io: sends the change without typing" aria-label="Tweaks are on Frame' + (trial ? ': ' + vl : '') + '">' + (frOn ? RS_SPIN : RI.frame) + '<span class="lw">Frame tweaks</span><span class="sw" aria-hidden="true">Frame</span></button>';
+        // Frame tweaks asks first (Sidney, 22 Dec 2026): it sends the video back with no box to write in.
+        const frFace = (frOn ? RS_SPIN : RI.frame) + '<span class="lw">Frame tweaks</span><span class="sw" aria-hidden="true">Frame</span>';
+        const frame = !video ? '' : _rsReviewPop('frame', 'Tweaks are on Frame' + (trial ? ': ' + vl : ''), frFace,
+            '<span class="rv-label"><b>Send ' + (trial ? _re(vl) : 'the video') + ' back for changes?</b>The editor is told your notes are in Frame.io, and the video moves to Tweaks Needed.</span><div class="rv-line">'
+            + '<button type="button" role="menuitem" class="b-chg yes" data-frame="video">Yes, send it</button><button type="button" role="menuitem" data-rpop-close="1">Cancel</button></div>', frOn || !frCan);
         const asks = ps.filter(p => p.ask), attr = p => (p.again ? ' data-again="' : ' data-chg="') + p.k + '"';
         const ask = m.parts.length === 1 && asks.length ? '<button class="b-ask" type="button"' + attr(asks[0]) + ' data-tip="You write what to change on the ' + _rsLname(asks[0].k) + '">' + RI.back + 'Request change</button>'
             : '<div class="apgrp chgrp" role="group" aria-label="Request change"><span class="apw">' + RI.back + '<span class="lw">Request change</span><span class="sw" aria-hidden="true">Change</span></span>' + ps.map(p => {
@@ -4464,6 +4473,7 @@ ${RS_CORNERS}
             _rsMenuKeys(b, show);
         });
         el.querySelectorAll('[data-frame]').forEach(b => b.addEventListener('click', () => {
+            if (R.l2) _rsDismissPop(false);
             _rsCountPress('frame', b.dataset.frame);
             _rsSendChange(cur(), b.dataset.frame, RS_FRAME_NOTE, { where: 'stage' });
         }));
