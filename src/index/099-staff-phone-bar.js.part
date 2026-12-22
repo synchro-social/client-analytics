@@ -847,12 +847,14 @@
             const title = post?.name || 'Content card';
             if (m.detailHead.querySelector('strong').textContent !== title) m.detailHead.querySelector('strong').textContent = title;
         }
-        const review = root.querySelector('[data-cal-view=smmreview]');
-        const count = Number(review?.querySelector('.cal-view-badge')?.textContent || 0);
-        const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error;
-        if (m.dock.hidden !== !dockVisible) m.dock.hidden = !dockVisible;
-        const text = count ? count + ' ready for you' : 'Review content';
-        if (m.dock.querySelector('strong').textContent !== text) m.dock.querySelector('strong').textContent = text;
+        if (m.dock) {
+            const review = root.querySelector('[data-cal-view=smmreview]');
+            const count = Number(review?.querySelector('.cal-view-badge')?.textContent || 0);
+            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error;
+            if (m.dock.hidden !== !dockVisible) m.dock.hidden = !dockVisible;
+            const text = count ? count + ' ready for you' : 'Review content';
+            if (m.dock.querySelector('strong').textContent !== text) m.dock.querySelector('strong').textContent = text;
+        }
         if (m.calendarButton) {
             const on = ['month','week','trials'].includes(state.view);
             m.calendarButton.classList.toggle('active',on);
@@ -894,14 +896,18 @@
             const detailHead = document.createElement('div'); detailHead.className = 'thumb-detail-head'; detailHead.hidden = true;
             detailHead.innerHTML = '<button type="button" aria-label="Back to collection">' + icon('back') + '</button><strong></strong><button type="button" aria-label="More card options">' + icon('list') + '</button>';
             heading.after(detailHead);
-            const dock = document.createElement('div'); dock.className = 'thumb-review-dock';
-            dock.innerHTML = '<div><strong></strong><small>' + (type === 'samples' ? 'Video & graphic' : 'Video, graphic & caption') + '</small></div><button type="button">Review ' + (type === 'samples' ? 'samples' : 'posts') + '</button>';
-            root.append(dock);
+            // The Review bar at the bottom belongs to Samples. The Calendar has no Review tab for the team (OPEN_REPAIRS 884).
+            let dock = null;
+            if (type === 'samples') {
+                dock = document.createElement('div'); dock.className = 'thumb-review-dock';
+                dock.innerHTML = '<div><strong></strong><small>Video & graphic</small></div><button type="button">Review samples</button>';
+                dock.querySelector('button').onclick = () => root.querySelector('[data-cal-view=smmreview]')?.click();
+                root.append(dock);
+            }
             const m = { root,state,type,repaint,syncCardUrl,workspace,detailHead,dock,calendarButton:null };
             mounts.set(root,m);
             detailHead.firstElementChild.onclick = () => back(m);
             detailHead.lastElementChild.onclick = () => root.querySelector('.cal-card .sv-phone-card-more')?.click();
-            dock.querySelector('button').onclick = () => root.querySelector('[data-cal-view=smmreview]')?.click();
             const toggle = root.querySelector('.cal-view-toggle');
             if (type === 'calendar') {
                 const b = document.createElement('button'); b.type = 'button'; b.className = 'cal-view-btn thumb-calendar-view';

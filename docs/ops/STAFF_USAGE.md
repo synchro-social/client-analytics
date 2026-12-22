@@ -11,7 +11,7 @@ Asked for by the owner on 21 Dec 2026, to see which pages and tabs nobody uses a
 
 Every row has the time, the person (the name they signed in as; the server checks that their role key fits it) and `device` (`phone`, `computer`).
 
-- Calendar tabs: `organizer` is the Sheet, `smmreview` is the SMM's Review tab, then `month`, `week` and `trials`. Kasper's page records its sections; the two side boards read `alfred board` and `rocio board`.
+- Calendar tabs: `organizer` is the Sheet, `smmreview` is the SMM's Review tab (removed 22 Dec 2026, OPEN_REPAIRS 884, so no new rows), then `month`, `week` and `trials`. Kasper's page records its sections; the two side boards read `alfred board` and `rocio board`.
 - `load_ms` runs from the click (or, for `first_load`, from opening the address) until no loading skeleton is on screen. It is empty when the person left first, when it took over a minute, or when the time would not be fair (the browser tab was hidden, or the person was still signing in). A long run of empty times on one page is worth a look too. Times come in steps of about 100 ms, and a page that shows words instead of a skeleton while it loads reads as loaded too early.
 - One row per part: a pick that moves three parts at once is three rows. A decision row means the button was pressed, not that the save landed; `deliverable_events` is the record of what was saved.
 

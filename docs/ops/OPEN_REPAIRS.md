@@ -38778,3 +38778,12 @@ A second fault in the same bundle: a staff page that asks "did my change land?" 
 - With the switch off no page looks or acts differently, and a client never gets the word.
 - Proof: case 16 of `test/trial-kasper-answers-browser.js` (his board at computer and phone size, Kasper's page, the SMM both ways, the step off), `test/alfred-no-skip.js`, and "past Alfred" in `test/trial-press-kept-browser.js`.
 - Page files only (170, 189, 190, 194, 195, 330). No function, table or live setting. Undo: revert the merge, or turn the switch off.
+
+## 884. [2026-12-22 UTC, branch] The team's Calendar has no Review tab any more
+
+- Sidney, 22 Dec 2026: "we can remove the review sheet, I think no one uses that. For the social media manager." The staff usage log for 21 and 22 Dec agrees: 2 account managers opened the tab, 7 times in all, and none approved or sent back anything there.
+- Staff now see Sheet, Month, Week (and Trials). A browser that remembers Review opens on the Sheet. On a phone the "Review posts" bar at the bottom is gone too, and the cards run down to the edge.
+- Everything it did is elsewhere: every status, a trial's versions and "Send to Kasper anyway" are on the Sheet, Month, Week and in the video window. The number of posts waiting for the SMM went with the tab; the Status filter (For SMM Approval) and Today still list them.
+- Not touched: the client link's Review, Kasper's, Alfred's and Rocío's boards, and the Samples page with its own Review.
+- Left on purpose: the page behind the tab (`smmreview`) is the shared review page (194, 195) in the SMM's role. Its code stays, reachable only by name, because about 30 tests of the shared page run through it. Taking it out is a clean-up of its own.
+- Proof: `test/review-stage-staff-layout-browser.js` (no button, remembered view lands on the Sheet), `docs/syncview-design/tests/phone-collection-bottom-gap-browser.js` (phone). Page files only. Undo: revert the merge.

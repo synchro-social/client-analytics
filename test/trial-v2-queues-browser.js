@@ -162,8 +162,8 @@ const TITLE = cards('smm')[0].name;
         if (c.approve) ok(a.approve, `${width} v2 ${c.name}: an Approve is on screen for the waiting part`);
         if (c.notesOnly) ok(!a.ask && !a.pass, `${width} v2 ${c.name}: no Ask for a change and no "Not this one" (ask ${a.ask}, pass ${a.pass})`);
         if (c.opens) ok(a.opens === c.opens, `${width} v2 ${c.name}: the board opens on the version that waits, Version ${c.opens} (${a.opens || 'none'})`);
-        if (c.mode !== 'kasper') ok(c.v2 ? a.badge === '1' : a.badge === '', `${width} v2 ${c.name}: the Review badge on screen agrees with the list ("${a.badge}")`);
-        if (c.mode !== 'kasper') ok(c.v2 ? a.calBadge === '1' : a.calBadge === '', `${width} v2 ${c.name}: the Calendar's own badge agrees too, shown or not ("${a.calBadge}")`);
+        if (c.mode === 'client') ok(c.v2 ? a.badge === '1' : a.badge === '', `${width} v2 ${c.name}: the Review badge on screen agrees with the list ("${a.badge}")`);
+        if (c.mode === 'client') ok(c.v2 ? a.calBadge === '1' : a.calBadge === '', `${width} v2 ${c.name}: the Calendar's own badge agrees too, shown or not ("${a.calBadge}")`);
         ok(!a.wide && !a.errors.length, `${width} v2 ${c.name}: no sideways scroll, no page errors ${a.errors.slice(0, 2).join(' | ')}`);
         if (c.v1 === null) continue;
         const b = await run({ mode: c.mode, cardStatus: c.cardStatus, versions: c.versions.map((v) => Object.assign({}, v, { parts: null,

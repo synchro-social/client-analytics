@@ -1,10 +1,13 @@
 'use strict';
 /*
- * THE STAFF CALENDAR'S REVIEW TAB UNDER THE STAFF BAR (owner feedback 2026-10-17, session Curtain Four).
+ * THE STAFF CALENDAR'S BAR (owner feedback 2026-10-17, session Curtain Four), AND NO REVIEW TAB FOR THE TEAM
+ * (Sidney, 22 Dec 2026, OPEN_REPAIRS 884): no button, no remembered view and no button on a phone opens it; the
+ * client link keeps its own Review (review-stage-client-layout-browser.js). The team's old Review page still draws
+ * when called by name, and its layout stays checked here.
  * Real browser, fully offline, the same mocked backend as review-stage-browser.js (fictional client, cards and staff).
  *
  * An SMM viewing a client whose review_stage_client_pages switch is on, at 1440x900 and 1920x1080, light and dark:
- *   - the Review | Sheet | Month | Week toggle has the same bounding box, size and button order on all four tabs
+ *   - the Sheet | Month | Week toggle has the same bounding box, size and button order on every view
  *     (it is the Calendar's own bar on every tab; Review no longer draws a second one on the right);
  *   - the Review tab has no second "<client> Content calendar" heading and no second toggle: the new page draws no
  *     header of its own on the staff side, and the client's name shows as often as it does on Sheet;
@@ -101,7 +104,7 @@ function look(page, client) {
             const name = label + ' ' + v;
             expect(!!L.toggle, name + ': the toggle shows in the Calendar\'s own bar');
             expect(L.toggles === 1, name + ': one view toggle on the page (' + L.toggles + ')');
-            expect(L.order.join('|') === 'Review|Sheet|Month|Week', name + ': the toggle reads Review | Sheet | Month | Week (' + L.order.join('|') + ')');
+            expect(L.order.join('|') === 'Sheet|Month|Week', name + ': the toggle reads Sheet | Month | Week (' + L.order.join('|') + ')');
             expect(L.scrollW <= L.clientW, name + ': no sideways scroll (' + L.scrollW + ' > ' + L.clientW + ')');
             if (flags === 'on' && v === 'smmreview') {
               expect(L.newPage && !L.oldList, name + ': the new review page shows, the old list does not');
@@ -138,6 +141,18 @@ function look(page, client) {
           await t.ctx.close();
         }
       }
+    }
+    // A browser that last had Review open (or a client's Review) lands on the Sheet; Month is still remembered.
+    for (const [saved, want] of [['smmreview', 'organizer'], ['review', 'organizer'], ['month', 'month']]) {
+      const t = await openStaff(browser, origin, { flags: 'on', width: 1440, height: 900 });
+      const got = await t.page.evaluate((v) => {
+        localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ view: v, client: calState.client }));
+        navTo('today'); navTo('calendar');
+        const on = document.querySelector('#calView .cal-view-btn.active');
+        return { view: calState.view, on: on ? on.dataset.calView : '' };
+      }, saved);
+      expect(got.view === want && got.on === want, 'remembered view "' + saved + '" opens ' + want + ' (' + got.view + ', button ' + got.on + ')');
+      await t.ctx.close();
     }
   } finally {
     await browser.close();

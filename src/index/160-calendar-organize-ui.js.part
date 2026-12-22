@@ -798,17 +798,17 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
             ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" aria-label="Write captions for several cards" data-tip="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
-        const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week', trials: 'Trials' };
-        // The client link gets the client approval queue ('review'); the SMM
-        // gets the parallel SMM-approval queue ('smmreview'). Both run on the
-        // same review machinery — only the target status differs.
-        const tabViews = _isClientLink ? ['review','organizer','month','week','trials'] : ['smmreview','organizer','month','week','trials'];
+        const viewLabels = { review: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week', trials: 'Trials' };
+        // Review is the client link's tab only. The team approves from the Sheet, Month, Week or the video window
+        // (Sidney, 22 Dec 2026, OPEN_REPAIRS 884). The SMM's queue ('smmreview') still draws when it is called by
+        // name, which only the tests of the shared review page (195) do: no button, link or saved view opens it.
+        const tabViews = _isClientLink ? ['review','organizer','month','week','trials'] : ['organizer','month','week','trials'];
         // Staff picker shell: the view switch leads the mid row in the DOM too,
         // so keyboard tab order matches what is on screen.
         const pickerShell = !embedded && !_isClientLink;
         const toggleHtml = `<div class="cal-view-toggle">
                         ${tabViews.map(v => {
-                            const n = (v === 'review' || v === 'smmreview') ? _calApprovalBadgeCount(v === 'smmreview' ? 'smm' : 'client') : 0;
+                            const n = v === 'review' ? _calApprovalBadgeCount('client') : 0;
                             const badge = n > 0 ? `<span class="cal-view-badge">${n}</span>` : '';
                             return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}"${calState.view === v ? ' aria-current="page"' : ''}${v === 'trials' && !svTrialsTabShown() ? ' hidden' : ''} onclick="onCalViewChange('${v}',this)">${viewLabels[v]}${badge}</button>`;
                         }).join('')}

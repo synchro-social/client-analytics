@@ -179,8 +179,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calUpdateReviewBadge() {
         document.querySelectorAll('.cal-view-btn').forEach(btn => {
             const v = btn.dataset.calView;
-            if (v !== 'review' && v !== 'smmreview') return;
-            const count = _calApprovalBadgeCount(v === 'smmreview' ? 'smm' : 'client');
+            if (v !== 'review') return;
+            const count = _calApprovalBadgeCount('client');
             let badge = btn.querySelector('.cal-view-badge');
             if (count > 0) {
                 if (!badge) { badge = document.createElement('span'); badge.className = 'cal-view-badge'; btn.appendChild(badge); }

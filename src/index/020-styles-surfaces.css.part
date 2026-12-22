@@ -9761,6 +9761,7 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
    card styles and every desktop selector retain their existing behavior. */
 @media (max-width:767px) {
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] { padding-bottom:88px; }
+ html.sv-staff-phone body #calView[data-thumb-collection] { padding-bottom:16px; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] [hidden] { display:none !important; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] > [class$="-heading"] { position:sticky;top:0;z-index:25;display:grid;grid-template-columns:1fr auto 44px;gap:8px;background:var(--bg);padding:12px 0 8px; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-workspace { grid-column:1/-1;display:flex;width:100%;height:auto!important;justify-content:flex-start!important;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--text-secondary);font:inherit;font-size:13px;text-align:left; }
