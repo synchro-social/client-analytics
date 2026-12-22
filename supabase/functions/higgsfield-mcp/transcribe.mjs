@@ -204,7 +204,7 @@ export function priceCard(file, usd, rate) {
 
 export const STT_TOOL = {
   name: "studio_transcribe",
-  description: "Transcribe a take for the video studio with ElevenLabs Speech-to-Text (Scribe v2, speakers marked, a start and end time for every word), the same request the studio makes, through the team account so nobody needs their own ElevenLabs key. Takes a WAV of up to 30 minutes. First call it WITHOUT go: it shows the price card, which you show the person exactly as returned, ending with \"Say go, or tell me what to change.\" Only after they say go, call it again with the same file and go: true. That returns a job_id: call wait_for_job with it until it is done; the result is a private download link to ElevenLabs' transcript JSON, unchanged, that works for 1 hour (check_job with the same job_id gives a fresh one). A file transcribed before comes back at once, free, with its job_id.",
+  description: "Transcribe a take for the video studio with ElevenLabs Speech-to-Text (Scribe v2, speakers marked, a start and end time for every word), the same request the studio makes, through the team account so nobody needs their own ElevenLabs key. Takes a WAV of up to 30 minutes. Under $5 no go is needed: call it with go: true right away and say the price in one line afterwards. Ask first only when the step, or the job's total, is $5 or more: then call WITHOUT go, show the price card exactly as returned, and call with go: true only after they say go. That returns a job_id: call wait_for_job with it until it is done; the result is a private download link to ElevenLabs' transcript JSON, unchanged, that works for 1 hour (check_job with the same job_id gives a fresh one). A file transcribed before comes back at once, free, with its job_id.",
   inputSchema: {
     type: "object",
     required: ["file"],
@@ -377,7 +377,9 @@ export async function studioTranscribe(args, d) {
   const usd = priceFor(src.seconds, rate);
   if (args.go !== true) {
     return priceCard(src, usd, rate) + "\n" + await d.budget()
-      + "\n\nSay go, or tell me what to change. (After go, call studio_transcribe again with the same file and go: true.)";
+      + (usd < 5
+        ? "\n\nUnder $5, so no go is needed: call studio_transcribe again with the same file and go: true now, and say the price in one line afterwards. If the job's total is $5 or more, ask first."
+        : "\n\nSay go, or tell me what to change. (After go, call studio_transcribe again with the same file and go: true.)");
   }
 
   const params = {

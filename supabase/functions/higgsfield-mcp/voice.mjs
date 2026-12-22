@@ -291,7 +291,7 @@ export function priceCard(strength, file, usd, rate, extra, preset, isDefault, a
 
 export const VOICE_TOOL = {
   name: "voice_cleanup",
-  description: "Clean up a recorded voice with Auphonic. With no strength and no options it uses Auphonic's own Studio Voice Beta preset (keep music), the same as Auphonic's website: this is the default, use it unless the person asks for something else. Takes a WAV of up to 5 minutes and about 200 MB. For more control pass options (any Auphonic setting: noise amount, hum, leveler, loudness target, compressor, cutters), alone or on top of a strength. strength: leave it out; studio, gentle and strong all mean that same preset now (team rule). For noise removal only, give options instead. First call it WITHOUT go: it only shows the price card, which you show the person exactly as returned, ending with \"Say go, or tell me what to change.\" Only after they say go, call it again with the same file and strength and go: true. That returns a job_id: call wait_for_job with it until it is done; the result is a private WAV download link that works for 1 hour (check_job with the same job_id gives a fresh one).",
+  description: "Clean up a recorded voice with Auphonic. With no strength and no options it uses Auphonic's own Studio Voice Beta preset (keep music), the same as Auphonic's website: this is the default, use it unless the person asks for something else. Takes a WAV of up to 5 minutes and about 200 MB. For more control pass options (any Auphonic setting: noise amount, hum, leveler, loudness target, compressor, cutters), alone or on top of a strength. strength: leave it out; studio, gentle and strong all mean that same preset now (team rule). For noise removal only, give options instead. Under $5 no go is needed: call it with go: true right away and say the price in one line afterwards. Ask first only when the step, or the job's total, is $5 or more: then call WITHOUT go, show the price card exactly as returned, and call with go: true only after they say go. That returns a job_id: call wait_for_job with it until it is done; the result is a private WAV download link that works for 1 hour (check_job with the same job_id gives a fresh one).",
   inputSchema: {
     type: "object",
     required: [],
@@ -474,7 +474,9 @@ export async function voiceCleanup(args, d) {
 
   if (args.go !== true) {
     return priceCard(strength, wav, usd, rate, extra, preset, usedDefault, asked) + "\n" + await d.budget() + await creditsLine(d, key)
-      + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, strength and options and go: true.)";
+      + (usd < 5
+        ? "\n\nUnder $5, so no go is needed: call voice_cleanup again with the same file, strength and options and go: true now, and say the price in one line afterwards. If the job's total is $5 or more, ask first."
+        : "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, strength and options and go: true.)");
   }
   const params = { file: link, strength: label || strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}), seconds: Math.round(wav.seconds * 10) / 10, sample_rate: wav.sampleRate };
   const rsv = await d.reserve({
