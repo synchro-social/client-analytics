@@ -256,3 +256,7 @@ Rule to keep: never sort change files by name to find the newest, and never show
 ## 2026-12-22 · An answer on Frame.io reached nobody
 - **The edit bot asked "what should I change?" on Frame.io, but Frame.io tells SyncView nothing when someone answers**, so the bot only saw it at its next 6 hour check. The database timer `edit-bot-answer-sweep` now calls `edit-bot-wake` every 10 minutes, only while a video it asked about still waits at Tweaks Needed, and wakes the bot once per answer (`answerSweep` in `edit-bot-wake/logic.mjs`).
 Rule to keep: a bot that asks a question needs something that notices the answer.
+
+## Looks that learn by themselves (2026-12-22)
+
+The video studio sends `look` with `frame_upload` (only the lines a video did differently). A line becomes the client's usual look only when the newest two approved videos share it; `look_learned` lists and undoes. Nothing is sent until the studio ships it.

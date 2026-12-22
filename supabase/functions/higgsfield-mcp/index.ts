@@ -55,7 +55,8 @@ import { pendingRecapNote } from "./recap.mjs";
 import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
-import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
+import { liveLook, saveLook, savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
+import { learnLooks } from "./lookauto.mjs";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
 import { GEMINI_ROW_MODEL } from "./watchvideo.mjs";
@@ -1587,6 +1588,8 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "import_file") return await importFile(String(args.link || "").trim());
   if (name === "voice_cleanup") return await voiceCleanup(args, voiceDeps(author));
 
+  // Approvals land after the upload, so a look can become due between two reads. Never blocks the read.
+  if (name === "studio_profile") await learnLooks(lookDeps(author), String(args.client || "").replace(/\s+older notes\s*$/i, "")).catch(() => {});
   if (name === "studio_profile") return await withClientCard(db(), String(args.client || "").replace(/\s+older notes\s*$/i, ""), await studioProfile(db(), String(args.client || "")));
   if (name === "studio_profile_save") return await studioProfileSave(db(), String(args.client || ""), args.profile, args.replace === true, author);
   if (name === "studio_transcribe") return await studioTranscribe(args, transcribeDeps(author));
@@ -1611,7 +1614,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps(), looks: () => lookDeps(author) }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1769,6 +1772,40 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
 // Storage report (storagereport.mjs): read only. The Monday note goes to the owner's own Slack DM, only from the
 // scheduled call, which carries the same key as the daily vault check.
 const STORAGE_NOTE_TO = "U0ACW93FS30";
+// lookauto.mjs: what was delivered and learned, one private JSON file per client in graphic-kits.
+function lookDeps(author: string) {
+  const box = () => db().storage.from("graphic-kits");
+  const path = (slug: string) => `look-learned/${slug}.json`;
+  const approvedStates = new Set(["client_approval", "approved", "scheduled", "posted"]);
+  const ok = (v: unknown) => approvedStates.has(String(v || "").toLowerCase().replace(/\s+/g, "_"));
+  return {
+    by: author,
+    profile: (client: string) => liveLook(db(), client),
+    load: async (slug: string) => {
+      const { data, error } = await box().download(path(slug));
+      if (data) return JSON.parse(await data.text());
+      // Only "no such file" starts fresh; any other failure must not overwrite what is there.
+      const { data: list, error: listErr } = await box().list("look-learned", { search: `${slug}.json` });
+      if (listErr || (list || []).some((f: { name: string }) => f.name === `${slug}.json`)) throw new Error(`Could not read the learned looks: ${error?.message || "no answer"}`);
+      return null;
+    },
+    save: async (slug: string, state: unknown) => {
+      const { error } = await box().upload(path(slug), new TextEncoder().encode(JSON.stringify(state)), { contentType: "application/json", upsert: true });
+      if (error) throw new Error(`Could not keep the learned looks: ${error.message}`);
+    },
+    approved: async (slug: string, ids: string[]) => {
+      const out = new Set<string>();
+      const cards = await db().from("calendar_posts").select("id,video_status").eq("client", slug).in("id", ids);
+      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids.filter((i) => /^[0-9a-f-]{36}$/i.test(i)));
+      for (const r of cards.data || []) if (ok(r.video_status)) out.add(String(r.id));
+      for (const r of work.data || []) if (ok(r.status)) out.add(String(r.id));
+      return out;
+    },
+    file: async (client: string, settings: Record<string, unknown>, who: string) =>
+      await saveLook(db(), client, settings, who),
+  };
+}
+
 function storageDeps() {
   return {
     data: async () => {

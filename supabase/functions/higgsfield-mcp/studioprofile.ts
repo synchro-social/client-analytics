@@ -11,6 +11,7 @@ import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
 import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
+import { asLines } from "./lookauto.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -74,6 +75,26 @@ export async function savedProfileText(db: SupabaseClient, client: string): Prom
   } catch (_e) {
     return "";
   }
+}
+
+// The saved look's single settings, for lookauto.mjs. settings is null when the client has no saved look.
+export async function liveLook(db: SupabaseClient, client: string): Promise<{ slug: string; name: string; settings: Record<string, unknown> | null } | { error: string }> {
+  if (!brainConfigured()) return { error: "The Synchro Brain is not connected." };
+  const found = await findClient(db, client);
+  if (!found.plan) return { error: `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}` };
+  const p = found.plan;
+  const where = await brainFolder(p.client_slug, p.client_name);
+  if (where.error || !where.folder) return { error: where.error || `${p.client_name} has no folder in the Synchro Brain yet.` };
+  const prof = await readLiveProfile(where.folder);
+  if (prof.error) return { error: `Could not read the saved look (${prof.error}).` };
+  let settings: Record<string, unknown> | null = null;
+  if (prof.text !== undefined) { try { settings = asLines(JSON.parse(prof.text).settings); } catch (_e) { return { error: "The saved look is not valid JSON." }; } }
+  return { slug: p.client_slug, name: p.client_name, settings };
+}
+
+// An automatic look change (lookauto.mjs): the same save as studio_profile_save. True when read back.
+export async function saveLook(db: SupabaseClient, client: string, settings: Record<string, unknown>, who: string): Promise<boolean> {
+  return (await studioProfileSave(db, client, { settings }, false, who)).includes("Saved and read back");
 }
 
 export async function studioProfile(db: SupabaseClient, clientArg: string): Promise<string> {
