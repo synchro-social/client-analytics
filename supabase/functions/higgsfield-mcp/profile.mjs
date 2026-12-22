@@ -96,7 +96,7 @@ export function profileProblems(p) {
   const walk = (v, path, depth) => {
     if (depth > DEPTH_MAX) { out.push(`${path} is nested too deep.`); return; }
     if (typeof v === "string") {
-      if (v.length > TEXT_MAX) out.push(`${path} is longer than ${TEXT_MAX} characters.`);
+      if (v.length > TEXT_MAX) out.push(`${path} is longer than ${TEXT_MAX} characters (${v.length - TEXT_MAX} over).`);
       const money = MONEY.exec(v);
       if (money) {
         const w = money[0].trim().slice(0, 40);
@@ -107,7 +107,7 @@ export function profileProblems(p) {
       }
       if (SECRET.test(v)) out.push(`${path} looks like a password or key; leave it out.`);
     } else if (Array.isArray(v)) {
-      if (v.length > LIST_MAX) out.push(`${path} has more than ${LIST_MAX} items.`);
+      if (v.length > LIST_MAX) out.push(`${path} has more than ${LIST_MAX} items (${v.length - LIST_MAX} over).`);
       v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
     } else if (isObj(v)) {
       for (const [k, x] of Object.entries(v)) {
@@ -140,6 +140,36 @@ export function profileProblems(p) {
   }
   walk(p, "profile", 0);
   return [...new Set(out)];
+}
+
+// Too long must not lose the rest of a save: take out only what is over a size limit and say what. A list, or a
+// hook look (saved whole), goes out entirely, so a partial one never replaces the saved one. null when nothing
+// is too long or nothing would be left.
+export function trimOversize(p) {
+  if (!isObj(p)) return null;
+  const skipped = [];
+  const over = (v, path) => {
+    if (typeof v === "string" && v.length > TEXT_MAX) return `${path} is ${v.length - TEXT_MAX} characters over the limit of ${TEXT_MAX}`;
+    if (Array.isArray(v) && v.length > LIST_MAX) return `${path} has ${v.length - LIST_MAX} items more than the limit of ${LIST_MAX}`;
+    if (Array.isArray(v)) return v.map((x, i) => over(x, `${path}[${i}]`)).find(Boolean) || "";
+    return "";
+  };
+  const inside = (v, path) => over(v, path) || (isObj(v) ? Object.entries(v).map(([k, x]) => inside(x, `${path}.${k}`)).find(Boolean) || "" : "");
+  const walk = (obj, prefix) => {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${k}` : k;
+      const why = !prefix && LOOK_OBJECT.test(k) ? inside(v, path) : over(v, path);
+      if (why) { skipped.push(why); continue; }
+      if (isObj(v) && !(!prefix && LOOK_OBJECT.test(k))) {
+        const kept = walk(v, path);
+        if (Object.keys(kept).length || !Object.keys(v).length) out[k] = kept;
+      } else out[k] = v;
+    }
+    return out;
+  };
+  const profile = walk(p, "");
+  return skipped.length && Object.keys(profile).length ? { profile, skipped } : null;
 }
 
 // Merge a change into the current profile. Objects merge key by key (so a
