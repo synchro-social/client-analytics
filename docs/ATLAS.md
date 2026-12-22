@@ -537,6 +537,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A part a version shares ("Same as Version A") is answered on Version A, and on the card's own version once A is dropped.
   - **Drop** (Kasper) also shows on the phone and the narrower desktop layout, with a few seconds to undo it.
   - The count reads "2 of 3 versions reviewed". **Finish reviewing** opens once every version is answered.
+  - **Approve after tweaks** is not offered on a version: one he sent back always comes to him again.
   - A trial that ended without a winner is an ordinary card again for staff.
 - Kasper's click-to-check polish is on for every signed-in staff member wherever his Review Session is on.
 - Samples appear in Kasper's list with a **Sample** tag and a **Watch the video** link instead of the player.
