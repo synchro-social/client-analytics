@@ -134,10 +134,10 @@ const TITLE = cards('smm')[0].name;
       t = await board({ mode: 'kasper', cardStatus: 'Kasper Approval', versions: vk, width });
       const shared = width >= 1360;
       if (shared) {
-        // Wide cards now show one part's controls. Check each part, even inside its closed menu.
+        // Every part's controls are on a wide card. Check each, even inside its closed menu.
         for (const key of ['graphic', 'caption']) {
           await pickReviewPart(t.page, key);
-          ok(!(await inS(t.page, '[data-redo]').count()), label + ': no Redo for the trial ' + key);
+          ok(!(await inS(t.page, '[data-redo="' + key + '"]').count()), label + ': no Redo for the trial ' + key);
         }
         await pickReviewPart(t.page, 'video');
         await openReviewMenu(t.page, 'more');

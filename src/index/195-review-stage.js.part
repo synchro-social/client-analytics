@@ -1272,7 +1272,7 @@ ${RS_CORNERS}
 .rv-acts{flex:1 1 auto}
 .rv-row.rv-cols button:is(.rv-toggle,.b-frame,.b-chg,.b-ok,.b-undo){display:inline-flex;align-items:center;justify-content:center;flex:none;height:38px;margin:0;padding:0 11px;gap:6px;border-radius:7px;font-size:.84rem;font-weight:700;letter-spacing:-.012em;line-height:1.3;white-space:nowrap}
 .rv-cols button:disabled{cursor:default}
-.rv-cols .rv-acts>button:disabled:not(.busy),.rv-cols .b-all:disabled,.rv-cols .rv-pop:has(>:disabled){opacity:.45}
+.rv-cols .rv-acts>button:disabled:not(.busy),.rv-cols .b-all:disabled:not(.busy),.rv-cols .rv-pop:has(>:disabled){opacity:.45}
 .rv-cols button.busy:disabled{cursor:progress}
 .rv-cols .spin{width:16px;height:16px;flex:none}
 .rv-row.rv-cols .b-chg,.rv-row .rv-line button.yes{background:var(--rv-chg);color:var(--rv-chg-fg);border-color:transparent;font-weight:750}
@@ -1280,6 +1280,9 @@ ${RS_CORNERS}
 .rv-cols .b-chg:not(:disabled):hover{filter:brightness(.94)}
 .rv-row.rv-cols button.b-ok:disabled{background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);box-shadow:none}
 .rv-row.rv-cols button.b-all,.rv-row.rv-cols button.b-all:disabled{background:none;color:var(--ok-solid-deep-bg);box-shadow:inset 0 0 0 1.5px var(--ok-solid-deep-bg)}
+.rv-cols .b-all.busy{position:relative}
+.rv-cols .b-all.busy>span:not(.spin){visibility:hidden}
+.rv-cols .b-all.busy>.spin{position:absolute;left:calc(50% - 8px)}
 .rv-row.rv-cols button.b-all:not(:disabled):hover{background:color-mix(in srgb,var(--ok-solid-bg) 12%,transparent);filter:none}
 .rv-row.rv-cols .b-undo{background:none;color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border)}
 .rv-row.rv-cols .rv-acts .b-undo{min-width:94px}
@@ -1293,6 +1296,7 @@ ${RS_CORNERS}
 .rv-cols .off.chg{width:94px}
 .rv-row.rv-cols .rv-st.two{min-width:193px}
 .rv-st{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:94px;height:38px;font-size:.84rem;font-weight:700;letter-spacing:-.012em;white-space:nowrap;color:var(--text-secondary)}
+.rv-st.long{height:auto;white-space:normal;text-align:center;font-size:.8rem;font-weight:600;line-height:1.3}
 .rv-st.is-ok svg{color:var(--ok-ink)}
 .rv-st.is-chg svg{color:var(--warn-solid-bg)}
 .rv-cols .rv-menu{width:276px}
@@ -1350,7 +1354,8 @@ ${RS_CORNERS}
   .rv-sep{margin:0}
 }
 @container (min-width:197px) and (max-width:272px){
-  .rv-cols :is(.rv-acts>.b-chg,.rv-acts>.b-ok,.b-undo):not(.busy) svg{display:none}
+  .rv-cols :is(.rv-acts>.b-chg,.rv-acts>.b-ok,.b-undo):not(.busy) svg,.rv-st:not(.two) :is(svg,.cp-ck){display:none}
+  .rv-st.is-ok{color:var(--ok-ink)}
 }
 @container (max-width:196px){
   .rv-in,.rv-acts{gap:3px}
@@ -4265,8 +4270,9 @@ ${RS_CORNERS}
         }
         const ps = m.parts.map(x => _rsBarPart(m, x, held)), left = ps.filter(p => p.can), u = S.undo, batch = !!(u && u.keys && u.keys.length > 1);
         const going = !!held || ps.some(p => p.st === 'save'), vl = trial ? svTrialReviewWord(m) + svTrialReviewLetter(m, R.mode) : '';
+        const allHeld = !!held && held.comps.length > 1;   // All was pressed and waits for the fresh list: All spins, not each part
         ps.forEach(p => {
-            const n = _rsLname(p.k), whose = p.of ? p.of + "'s " + n : 'the ' + n, how = p.st === 'save' ? S.pressed[m.id + '|' + p.k] || 'ok' : '';
+            const n = _rsLname(p.k), whose = p.of ? p.of + "'s " + n : 'the ' + n, how = p.st === 'save' && !allHeld ? S.pressed[m.id + '|' + p.k] || 'ok' : '';
             const undo = !batch && (!u || !u.letter || u.letter === (p.of || '').slice(-1)) ? _rsL2UndoHtml(m, p.x) : '';
             let html;
             if (p.st === 'wait' || p.st === 'save' || p.st === 'ok' || p.st === 'chg' || p.st === 'tweak') {
@@ -4277,10 +4283,10 @@ ${RS_CORNERS}
                 const frame = p.k !== 'video' ? '' : _rsReviewPop('frame', 'Tweaks are on Frame' + (trial ? ': ' + vl : ''), (how === 'frame' ? RS_SPIN : RI.frame) + '<span class="lw">Frame tweaks</span>',
                     '<span class="rv-label"><b>Send ' + (trial ? _re(vl) : 'the video') + ' back for changes?</b>The editor is told your notes are in Frame.io, and the video moves to Tweaks Needed.</span><div class="rv-line">'
                     + '<button type="button" role="menuitem" class="b-chg yes" data-frame="video">Yes, send it</button><button type="button" role="menuitem" data-rpop-close="1">Cancel</button></div>', !!busy);
-                const chg = undo || (off && !p.ask ? (p.st === 'ok' ? '<span class="off chg" aria-hidden="true"></span>' : '') : '<button type="button" class="b-chg' + (sent ? ' busy' : '') + '" ' + (p.ask ? (p.again ? 'data-again="' : 'data-chg="') + p.k + '"' : 'disabled') + ' aria-label="' + _re('Request a change to ' + whose)
+                const chg = undo || (off && !p.ask ? (p.st === 'ok' ? '<span class="off chg" aria-hidden="true"></span>' : '') : '<button type="button" class="b-chg' + (sent ? ' busy' : '') + '" ' + (p.ask ? (p.again ? 'data-again="' : 'data-chg="') + p.k + '"' : (sent ? 'aria-busy="true" ' : '') + 'disabled') + ' aria-label="' + _re('Request a change to ' + whose)
                     + '" data-tip="' + _re(p.again ? 'You approved it: this takes the approval back' : p.shared ? 'Same as ' + p.of + ': the change goes there' : 'You write what to change on the ' + n) + '">' + (sent ? RS_SPIN : RI.back) + '<span>Change</span></button>');
                 const yes = how && !sent && how !== 'frame';
-                const ok = off ? _rsBarState(m, p, p.st !== 'ok') : '<button class="b-ok' + (yes ? ' busy' : '') + '" type="button" ' + (p.can ? (trial ? 'data-okp="' : 'data-ok="') + p.k + '"' : 'disabled') + ' aria-label="' + _re('Approve ' + (p.of ? whose : n)) + '"'
+                const ok = off ? _rsBarState(m, p, p.st !== 'ok') : '<button class="b-ok' + (yes ? ' busy' : '') + '" type="button" ' + (p.can ? (trial ? 'data-okp="' : 'data-ok="') + p.k + '"' : (yes ? 'aria-busy="true" ' : '') + 'disabled') + ' aria-label="' + _re((yes ? 'Approving ' : 'Approve ') + (p.of ? whose : n)) + '"'
                     + (p.shared ? ' data-tip="' + _re('Same as ' + p.of + ': answers it there too') + '"' : '') + '>' + (yes ? RS_SPIN : RI.check) + '<span>Approve' + (trial ? ' ' + _re(p.of.slice(-1)) : '') + '</span></button>';
                 html = (off ? '<span class="off" aria-hidden="true"></span>' + (frame ? '<span class="off fr" aria-hidden="true">' + RI.frame + '<span class="lw">Frame tweaks</span></span>' : '') : more + frame) + chg + ok;
             } else html = _rsBarState(m, p);
@@ -4291,7 +4297,7 @@ ${RS_CORNERS}
                 const all = trial ? 'data-ok="video" aria-label="Approve all of ' + _re(vl) + '"'
                     : 'id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(m)) + '" data-stamp="' + _re(String(m.post.updated_at || '')) + '" aria-label="Approve all ' + left.length + ' parts"';
                 if (done) html += '<i class="rv-sep"></i>' + done;
-                else if ((left.length || going) && (trial || _rsBatchCan(m))) html += '<i class="rv-sep"></i><button class="b-ok b-all" type="button" ' + (ready ? all : 'disabled aria-label="Approve all"') + '><span class="lw">Approve all</span><span class="sw" aria-hidden="true">All</span></button>';
+                else if ((left.length || going) && (trial || _rsBatchCan(m))) html += '<i class="rv-sep"></i><button class="b-ok b-all' + (allHeld ? ' busy' : '') + '" type="button" ' + (ready ? all : (allHeld ? 'aria-busy="true" ' : '') + 'disabled aria-label="' + (allHeld ? 'Approving all' : 'Approve all') + '"') + '>' + (allHeld ? RS_SPIN : '') + '<span class="lw">Approve all</span><span class="sw" aria-hidden="true">All</span></button>';
             }
             col(p.k, html);
         });
@@ -4301,8 +4307,8 @@ ${RS_CORNERS}
     function _rsBarState(m, p, wide) {
         const st = p.st === 'tweak' ? 'chg' : p.st || 'team', ok = R.S.cpOk[m.id + '|' + p.k], fresh = st === 'ok' && ok && Date.now() - ok < RS_CP_CHECK_MS;
         const mark = st === 'ok' ? (p.x.dec === 'aat' ? RI.aat : RI.check) : st === 'chg' ? (p.x.frame ? RI.frame : RI.back) : st === 'write' ? RI.pen : '';
-        const says = { ok: p.x.dec === 'aat' ? 'After tweaks' : 'Approved', chg: p.x.frame ? 'Tweaks on Frame' : 'Change asked', write: 'Writing', team: 'With the team' }[st] || 'With the team';
-        return '<span class="rv-st' + (wide ? ' two' : '') + ' is-' + st + '" role="status" aria-label="' + _re(RS_PART[p.k] + ': ' + says) + '">' + (fresh ? '<span class="cp-ck" style="--cpd:-' + (Date.now() - ok) + 'ms">' + mark + '</span>' : mark) + '<span>' + says + '</span></span>';
+        const says = { ok: p.x.dec === 'aat' ? 'After tweaks' : 'Approved', chg: p.x.frame ? 'Tweaks on Frame' : 'Change asked', write: 'Writing', team: 'With the team' + (p.of && p.st === 'team' ? ': the SMM looks at ' + p.of + ' first' : '') }[st] || 'With the team';
+        return '<span class="rv-st' + (wide ? ' two' : '') + ' is-' + st + (says.length > 20 ? ' long' : '') + '" role="status" aria-label="' + _re(RS_PART[p.k] + ': ' + says) + '">' + (fresh ? '<span class="cp-ck" style="--cpd:-' + (Date.now() - ok) + 'ms">' + mark + '</span>' : mark) + '<span>' + says + '</span></span>';
     }
     // A shortcut for untouched, ordinary cards on this board only: one press, one entry and one save for all the parts
     // (330 _kasperApproveComp), never an automatic Finish. What the card showed when the button was drawn:
