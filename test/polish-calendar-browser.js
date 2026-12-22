@@ -205,7 +205,7 @@ async function previewKeys(page, source, label) {
     await t.page.getByRole('button', { name: 'Next month', exact: true }).click();
     await t.page.getByRole('button', { name: 'Previous month', exact: true }).click();
     expect(await isOpen() === 'false,false', 'it stays folded through a change of month');
-    // Templates asks for the onboarding lists; their answer lands after the Calendar is back (OPEN_REPAIRS 866).
+    // Templates asks for the onboarding lists; their answer lands after the Calendar is back (OPEN_REPAIRS 872).
     let lateLists = 0, freeLists;
     const listsFree = new Promise(done => { freeLists = done; });
     const lists = u => /\/(ai-|legacy-)?onboarding-list$/.test(u.pathname);

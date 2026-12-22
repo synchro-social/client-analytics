@@ -76,7 +76,7 @@ const strays = t => t.page.evaluate(() => (calState.posts || []).filter(p => p.i
     }
     {
       // The computer's clock runs behind: the part's present status looked newer than the press, so the note arrived and
-      // the status never did, with nothing said (OPEN_REPAIRS 866).
+      // the status never did, with nothing said (OPEN_REPAIRS 872).
       const t = await smmReview(browser, origin);
       for (const k in t.state.nativeRows) t.state.nativeRows[k].status_at = t.state.nativeRows[k].updated_at = new Date(Date.now() - 60000).toISOString();
       await t.page.evaluate(() => {

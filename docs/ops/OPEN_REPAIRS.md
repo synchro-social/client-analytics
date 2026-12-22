@@ -38342,7 +38342,7 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 
 
 
-## 866. [2026-12-22 UTC, branch] A client's page asks for everything at once, and never waits between posts
+## 872. [2026-12-22 UTC, branch] A client's page asks for everything at once, and never waits between posts
 
 - Owner, 21 Dec 2026: loading, a refresh and every button on the client's Review, Sheet, Month and Week as fast as they can be. Measured on the test client's link against the live server.
 - **Opening.** The head (005) now asks for the switches and the trial cards beside the link check, and for the cards the moment the check has passed, instead of one after another once the page has started. The page takes each answer once (15 s) and asks again itself when there is none. A refused, renamed or different client's link gets nothing early: the answer is judged exactly as the page judges it. A refresh to a pressable Approve went from about 1.05 s to 0.85 to 1.0 s on a fast line; the gain is larger on a slow one.
