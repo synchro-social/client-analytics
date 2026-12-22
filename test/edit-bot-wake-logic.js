@@ -21,6 +21,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(!L.anotherVersion(sw(), [ver('A', true), ver('B', true)]) && !L.anotherVersion(sw(), [ver('A'), ver('B')]), 'a change on the card\'s own video wakes it, and so does a hand move with nothing asked');
   ok(!L.anotherVersion(null, null) && !L.anotherVersion(sw({ enabled: false }), [ver('B', true)]) && !L.anotherVersion(sw({ rules: 'v1' }), [ver('B', true)]) && !L.anotherVersion(sw({ trial_closed_at: 't' }), [ver('B', true)])
     && !L.anotherVersion(sw(), [ver('B', true, 'dropped')]), 'no trial running, the old rules, or a dropped version: as before');
+  const move = (id) => ({ payload: { request_id: id } });
+  ok(L.byTrial(move('trial-route:p1:video:x')) && L.byTrial({ payload: { outbound: { dedup_key: 'write-ui:status:deliverable:d1:trial-route:p1:video:x' } } }), 'the trial\'s own move of the work item is known by its request id');
+  ok(!L.byTrial(move('calendar:p1:trial-route:x')) && !L.byTrial(move('')) && !L.byTrial(null), 'a person\'s move, or no history line: it wakes');
   ok(L.outcome(200) === 'sent' && L.outcome(429) === 'daily_cap' && L.outcome(500) === 'status_500', 'call outcomes');
   // The answer sweep: one wake per answer to the bot's question.
   const NOW = Date.parse('2026-12-22T12:00:00Z'), at = (m) => new Date(NOW - m * 60000).toISOString();

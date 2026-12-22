@@ -9,7 +9,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { frameLink } from "../higgsfield-mcp/editbot.mjs";
 import { lookup, tokenSource } from "../frameio-view/logic.mjs";
-import { anotherVersion, answerSweep, clean, clientWanted, FN, outcome, stillBot, wakeText } from "./logic.mjs";
+import { anotherVersion, answerSweep, byTrial, clean, clientWanted, FN, outcome, stillBot, wakeText } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -48,11 +48,12 @@ async function wakeCard(supabase: Db, id: string, reason: string): Promise<{ sta
   const postId = clean(del!.card_id, 120), tweaks = reason === "tweaks" || reason === "answer";
   if (reason === "tweaks" && postId) {
     // A look-up that fails wakes the bot as before.
-    const [{ data: sw }, { data: versions }] = await Promise.all([
+    const [{ data: sw }, { data: versions }, { data: moves }] = await Promise.all([
       supabase.from("trial_reel_cards").select("enabled,rules,card_letter,trial_closed_at").eq("client", slug).eq("post_id", postId).maybeSingle(),
       supabase.from("studio_trial_versions").select("letter,status,parts").eq("post_id", postId),
+      supabase.from("deliverable_events").select("payload").eq("deliverable_id", id).eq("action", "status_change").order("id", { ascending: false }).limit(1),
     ]);
-    if (anotherVersion(sw, versions)) { log({ event: "skipped", reason: "another_version", id, post_id: postId }); return { skipped: "another_version" }; }
+    if (anotherVersion(sw, versions) && byTrial(moves && moves[0])) { log({ event: "skipped", reason: "another_version", id, post_id: postId }); return { skipped: "another_version" }; }
   }
   const [{ data: card }, { data: cl }] = await Promise.all([
     postId ? supabase.from("calendar_posts").select("name").eq("id", postId).maybeSingle() : Promise.resolve({ data: null }),

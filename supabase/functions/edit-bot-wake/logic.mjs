@@ -25,12 +25,19 @@ export function stillBot(d) {
 
 // On a trial card the work item also goes to Tweaks Needed for a change on Version B to E, and this bot only edits the card's
 // own video: that change is for whoever made the version (Sidney, 21 Dec 2026). So it stays asleep while the only video
-// changes asked are on other versions. A hand move with no change asked anywhere still wakes it.
+// changes asked are on other versions. A hand move wakes it, whatever is asked elsewhere (byTrial).
 export function anotherVersion(sw, versions) {
   if (!sw || sw.enabled !== true || sw.rules !== "v2" || sw.trial_closed_at) return false;
   const own = clean(sw.card_letter, 1) || "A";
   const asked = (versions || []).filter((v) => !["dropped", "lost", "winner"].includes(clean(v.status, 20)) && v.parts && v.parts.video && v.parts.video.change).map((v) => clean(v.letter, 1));
   return asked.length > 0 && !asked.includes(own);
+}
+
+// Was the work item's last move the trial's own (trial-reels names its writes trial-route:, route.mjs isOurs), not a person's?
+export function byTrial(event) {
+  const p = event && event.payload && typeof event.payload === "object" ? event.payload : {};
+  const out = p.outbound && typeof p.outbound === "object" ? p.outbound : {};
+  return /^(write-ui:status:deliverable:[^:]+:)?trial-route:/.test(clean(out.dedup_key || p.dedup_key || p.request_id, 400));
 }
 
 // tweaks: the card's own video moved to Tweaks Needed (owner, 17 Dec 2026). The bot opens its saved project pack
