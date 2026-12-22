@@ -161,6 +161,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   let transportCalls = [];
   let transportStep = 0;
   const gatewayContext = {
+    _isClientLink: false,
     WRITE_UI_PRODUCTION_WRITE_URL: 'https://gateway.invalid', CAL_SUPABASE_ANON_KEY: 'anon',
     _writeUiIntentId: () => 'stable-request', _writeUiSourceTime: value => value,
     _writeUiRefreshAuthority: async () => ({ video: 'linear', graphics: 'linear' }),
@@ -4111,7 +4112,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   catch (error) { corruptBlocked = error.status === 507 && error.code === 'repair_storage_unknown'; }
   assert(corruptBlocked, 'corrupt repair debt is surfaced as unknown and never overwritten as zero');
   assert(extract('_writeUiGatewayPost').includes("await runHook('beforeAttempt', payloadBody)")
-    && extract('_writeUiGatewayPost').indexOf("await runHook('beforeAttempt', payloadBody)") < extract('_writeUiGatewayPost').indexOf('await fetch('),
+    && extract('_writeUiGatewayPost').indexOf("await runHook('beforeAttempt', payloadBody)") < extract('_writeUiGatewayPost').indexOf('(WRITE_UI_PRODUCTION_WRITE_URL,'),
   'the cross-tab-locked exact envelope is read back before gateway network IO');
 
   rejectRepairWrite = false; repairStorage.clear();

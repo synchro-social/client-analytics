@@ -3388,7 +3388,21 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             R.S.step = k; R.S.menu = '';
             if (byItself) R.S.movedAt = Date.now();
             if (R.S.editing && R.S.editing !== k) R.S.editing = '';
+            _rsLeaveChange(k);
         });
+    }
+    /* A client goes to another part with the change box open under this one, as it stays after a change is sent. An empty
+       box closes. Words in it go on in the conversation's box, still about their part. Left open, it took that box away
+       on every other part, and an approval there no longer moved the page on. */
+    function _rsLeaveChange(k) {
+        const S = R.S, part = S.note.part;
+        if (R.mode !== 'client' || S.note.where !== 'stage' || !part || part === k) return;
+        S.note.where = 'chat';
+        if (!String(S.note.text || '').trim()) {
+            delete S.cpSent[S.curId + '|' + part];
+            S.note = Object.assign(_rsBlankNote(), { vis: S.note.vis });
+        }
+        _rsPersistCur();
     }
     function _rsDesktopReview() {
         return (R.mode === 'client' || R.mode === 'kasper') && window.matchMedia && window.matchMedia('(min-width:1024px)').matches;
@@ -4481,7 +4495,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled data-tip="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
         const sendLabel = nt.aat ? 'Approve after tweaks' : reopenNote ? 'Send to your team' : R.l2 ? 'Send request' : 'Ask for change';
-        const opts = active ? m.parts.filter(q => q.st !== 'chg' && q.st !== 'tweak' && !(R.mode === 'client' && q.st === 'ok')) : [];
+        // A client may have one more thing to say about a part they asked a change on. Without that part in the list, the
+        // words went to another one: to the only part left at once, with no question asked.
+        const more = q => R.mode === 'client' && q.st === 'chg' && !m.trial;
+        const opts = active ? m.parts.filter(q => more(q) || (q.st !== 'chg' && q.st !== 'tweak' && !(R.mode === 'client' && q.st === 'ok'))) : [];
         const foot = chg
             ? '<div class="cmp-foot">' + (seg || (_rsTouchNewline() ? '' : '<span class="esc">Enter sends</span>')) + '<div class="btns"><button class="btn-quiet" type="button" id="cmpCancel">Cancel</button><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + '>' + (nt.aat ? RI.aat : RI.back) + sendLabel + '</button></div></div>'
             : (opts.length ? '<div class="sugg"><div class="sgl"><span>Is this a change?</span><button class="justnote" type="button" id="noteBtn">Just a note ' + RI.send + '</button></div><div class="sgp">' + opts.map(q => '<button class="sg" type="button" data-sg="' + q.key + '">' + _rsDot(q.key) + RS_PART[q.key] + (q.st === 'ok' ? '<span class="sga">, approved</span>' : '') + '</button>').join('') + '</div></div>' : '')
@@ -5803,11 +5820,29 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const go = () => { _rsStashDraft(); R.S.curId = nxt ? nxt.id : null; R.S.step = nxt ? _rsFirstStep(nxt) : ''; R.S.note = _rsBlankNote(); R.S.editing = ''; R.S.keepK = null; R.S.moved = null; _rsRestoreDraft(nxt); };
         if (nxt) _rsSwap(go); else { go(); _rsRender({ force: true }); }
     }
+    /* A client finishes a post with words still in the box: they read as sent, and the post would leave the list with them.
+       So the page asks, and "Send and finish" waits for a change to be saved, like every answer. */
+    function _rsFinishAsks(m) {
+        const S = R.S, words = String(S.note.text || '').trim();
+        if (R.mode !== 'client' || !words) return false;
+        const here = () => R.S === S && S.curId === m.id;
+        const done = () => {
+            if (!here() || String(S.note.text || '').trim()) return;   // it did not go: the words are back in the box
+            const cur = _rsModelById(m.id) || m, keys = Object.keys(RS_PART);
+            if (keys.some(k => _rsSaving(cur, k) || (S.chgQ[m.id + '|' + k] || []).length)) setTimeout(done, 120);
+            else if (!keys.some(k => _rsError(cur, k))) _rsFinish();
+        };
+        showConfirm('You wrote something and did not send it', '“' + words + '”\n\nSend it to your team before you finish?',
+            () => { if (here()) { _rsSendNote(!S.note.part); done(); } }, 'Send and finish', '', '',
+            { label: 'Finish without it', run: () => { if (here()) { S.note = _rsBlankNote(); _rsPersistCur(); _rsFinish(); } } });
+        return true;
+    }
     function _rsFinish() {
         const m = _rsCur();
         if (!m || _rsWaiting(m).length) return;
         if (R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k))) return;
         if (_rsHeldForFreshList(m)) return;
+        if (_rsFinishAsks(m)) return;
         const q = _rsQueue(), i = q.findIndex(x => x.id === m.id);
         let msg;
         if (R.mode === 'kasper') {

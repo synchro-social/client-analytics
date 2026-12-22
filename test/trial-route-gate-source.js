@@ -94,8 +94,8 @@ const rs = fs.readFileSync(path.join(DIR, '195-review-stage.js.part'), 'utf8');
 const send = stripNonCode(extractFunction(rs, '_rsSendChange') || '');
 ok(/opts\.aat\s*&&\s*svTrialRouted\(m\.post\)\)\)\s*window\._kasperRequestTweakComp\([^)]*keepStatus:\s*true/.test(send.replace(/\s+/g, ' ')),
   '195: Kasper\'s Approve after tweaks on a v2 trial card takes the keep-status path (the note goes, no status)');
-const edit = stripNonCode(extractFunction(rs, '_rsSaveEdit') || '');
-ok(/const approve = \(\) => \{[^}]*?svTrialRouted\(m\.post\)\) return;/.test(edit.replace(/\s+/g, ' ')),
+const edit = stripNonCode(extractFunction(rs, '_rsSaveEdit') || '').replace(/\s+/g, ' ');
+ok(/if \(!svTrialRouted\(m\.post\)\) \{ _rsApprove\([^;]*; return; \} _calCrqSendEdit\(m\.id\);/.test(edit) && edit.split('_rsApprove(').length === 2,
   '195: after a client\'s caption edit on a v2 trial card, the caption is saved and no approve is sent');
 const card = fs.readFileSync(path.join(DIR, '189-trial-reels-card.js.part'), 'utf8');
 const gate = (extractFunction(card, 'svTrialRouted') || '').replace(/\s+/g, ' ');

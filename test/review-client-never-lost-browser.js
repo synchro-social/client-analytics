@@ -7,6 +7,11 @@
  *   line     a comment sent while the line is down goes by itself once it is back, once;
  *   leave    a comment, a change and a second change behind it, and the page gone right after: all three reach the team,
  *            each once, in the order they were written;
+ *   more     one more thing about a part they already asked a change on: that part is offered again, so the words never
+ *            land on the only part that is left;
+ *   box      after a change is sent under one part, the next part has its message box, and an approval there moves on;
+ *            words typed and not sent under a part go on in the message box, still about that part;
+ *   finish   "Finish reviewing" with words still in the box asks first: they are sent, or left out on purpose;
  *   hidden   the page only hidden (all a phone tells before it stops one): the change still waiting its turn goes now;
  *   words    Cancel or Escape in the caption editor offers the typed words back ("Edit discarded", Undo); a change box
  *            closed with Cancel still holds its words when it is opened again;
@@ -104,6 +109,77 @@ async function change(t, part, words) {
       expect(order.join() === [B + 1, C + 2].join(), 'leave: in the order they were written (' + order.join(' / ') + ')');
       const seen = await text(t);
       expect(seen.split(B).length === 2 && seen.split(C).length === 2 && !await inS(t.page, '#ta').inputValue(), 'leave: the conversation shows each change once and the box is empty');
+    });
+
+    await part('more', async t => {
+      const first = 'Brighter, please.', next = 'One more thing about the video.';
+      await inS(t.page, '#dec [data-chg="video"]').click();
+      await inS(t.page, '#ta').fill(first);
+      await inS(t.page, '#sendBtn').click();
+      await until(() => card(t).video_status === 'Tweaks Needed');
+      await goStep(t, 'graphic');
+      await inS(t.page, '#dec [data-ok="graphic"]').click();
+      await until(() => card(t).graphic_status === 'Approved');
+      await sleep(900);
+      await inS(t.page, '#ta').fill(next);
+      await inS(t.page, '#sendBtn').click();
+      await sleep(400);
+      const offered = await R(t, r => Array.from(r.querySelectorAll('#clPick [data-ask]')).map(b => b.dataset.ask).join());
+      expect(offered === 'video,caption', 'more: it asks which part, the video among them (' + offered + ')');
+      if (offered) await inS(t.page, '#clPick [data-ask="video"]').click();
+      await until(() => times(t, 'video_tweaks', next) === 1, 6000);
+      const sent = notes(t, 'video_tweaks').find(n => n.body === next);
+      expect(!!sent && sent.is_tweak && sent.round === 2 && !times(t, 'caption_tweaks', next) && card(t).caption_status === 'Client Approval',
+        'more: it goes on the video, and the caption still waits (' + card(t).caption_status + ', ' + times(t, 'caption_tweaks', next) + ')');
+    });
+
+    await part('box', async t => {
+      const step = async () => (await at(t)).part;
+      const open = async part => { await goStep(t, part); await inS(t.page, '#dec [data-chg="' + part + '"]').click(); };
+      await open('video');
+      await inS(t.page, '#ta').fill('Brighter, please.');
+      await inS(t.page, '#sendBtn').click();
+      await until(() => card(t).video_status === 'Tweaks Needed');
+      await goStep(t, 'graphic');
+      expect(await inS(t.page, '#chat #ta').count() === 1, 'box: the next part has its message box');
+      await inS(t.page, '#dec [data-ok="graphic"]').click();
+      expect(await until(async () => await step() === 'caption', 4000), 'box: an approval there moves on to the part that is left (' + await step() + ')');
+      await open('caption');
+      await inS(t.page, '#ta').fill('Half a thought');
+      await goStep(t, 'video');
+      const chat = await R(t, r => ({ words: (r.querySelector('#chat #ta') || {}).value, about: Array.from(r.querySelectorAll('#chat [data-pc][aria-pressed="true"]')).map(b => b.dataset.pc).join() }));
+      expect(chat.words === 'Half a thought' && chat.about === 'caption', 'box: words not sent go on in the message box, still about the caption (' + JSON.stringify(chat) + ')');
+    });
+
+    await part('finish', async t => {
+      const cur = async () => (await at(t)).post, ask = t.page.locator('#confirmOverlay.active');
+      const approveAll = async () => {
+        const id = await cur();
+        for (const p of ['video', 'graphic', 'caption']) {
+          await goStep(t, p);
+          const b = inS(t.page, '#dec [data-ok="' + p + '"]');
+          if (await b.count()) { await b.click(); await until(() => card(t, id)[p + '_status'] === 'Approved', 8000); }
+        }
+        await until(() => inS(t.page, '#finishBtn').isEnabled(), 8000);
+      };
+      const first = await cur(), words = 'Love it. A bigger logo next time.';
+      await approveAll();
+      await inS(t.page, '#ta').fill(words);
+      await inS(t.page, '#finishBtn').click();
+      expect(await until(() => ask.count(), 1500) && (await ask.innerText()).includes(words) && await cur() === first, 'finish: it asks, with the words, and the post stays');
+      if (await ask.count()) await t.page.locator('#confirmYes').click();
+      expect(await until(async () => await cur() !== first, 4000), 'finish: "Send and finish" goes on to the next post');
+      expect(await until(() => ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].reduce((n, c) => n + times(t, c, words), 0) === 1, 4000), 'finish: and the words reach the team, once');
+      const second = await cur();
+      await approveAll();
+      await inS(t.page, '#ta').fill('Never mind.');
+      await inS(t.page, '#finishBtn').click();
+      await until(() => ask.count(), 1500);
+      if (await ask.count()) await ask.getByRole('button', { name: 'Finish without it' }).click();
+      expect(await until(async () => await cur() !== second, 4000), 'finish: "Finish without it" goes on too');
+      await sleep(1200);
+      expect(!['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(c => times(t, c, 'Never mind.') || notes(t, c, second).some(n => n.body === 'Never mind.')) && !await inS(t.page, '#ta').inputValue(),
+        'finish: and nothing is sent, nor carried to the next post');
     });
 
     await part('hidden', async t => {

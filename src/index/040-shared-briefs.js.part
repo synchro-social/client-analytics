@@ -300,13 +300,15 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     _syncviewApplyTheme(_syncviewStoredTheme(), false);
     // ── Confirmation modal ───────────────────────────────────────────────
     let _confirmCb = null;
-    function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner) {
+    // `other`, { label, run }: a second answer in place of Cancel. A click on the dim area still answers nothing.
+    function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOverlay').classList.add('active');
         const yesBtn = document.getElementById('confirmYes');
         yesBtn.textContent = yesLabel || 'Confirm';
-        _confirmResetCancel();
+        const no = _confirmResetCancel();
+        if (other && no) { no.textContent = other.label; no.onclick = () => { dismissConfirm(); other.run(); }; }
         const checkWrap = document.getElementById('confirmCheckWrap');
         const check = document.getElementById('confirmCheck');
         if (checkboxLabel) {
