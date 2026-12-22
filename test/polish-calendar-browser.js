@@ -6,8 +6,8 @@
  *    as Notify client, Status, Organize, moving the Notify client button 130px.
  *  - Month opens with today's week on screen, also with a full strip of unscheduled cards above the grid.
  *  - Unscheduled is one row that scrolls sideways and folds, and stays open or folded as it was left. The weekday
- *    names stay under the header. A month with no post says so. The Week wheel rests on whole days, and scrolls the
- *    page while a day has posts lower down (22 Dec 2026).
+ *    names stay under the header. A month with no post says so. The Week wheel rests on whole days, scrolls the page
+ *    while a day has posts lower down, never both at once, and the dates above keep up with it (22 Dec 2026).
  *  - The view that was open (Week, Month) is the view that opens after a reload of /calendar/<client>.
  *  - The Month and Week preview shows the whole thumbnail, short links instead of raw addresses, no rows for empty
  *    fields, and its button says "Open in Sheet".
@@ -194,6 +194,7 @@ async function previewKeys(page, source, label) {
     const fold = t.page.locator('.cal-unscheduled .cal-notyet-tog'), cards = t.page.locator('.cal-unscheduled-list .cal-month-pill');
     const isOpen = async () => [await fold.getAttribute('aria-expanded') === 'true', await cards.first().isVisible()].join();
     expect(await isOpen() === 'true,true', 'it is open until somebody folds it');
+    expect(await t.page.getByRole('button', { name: 'Unscheduled 12 Drag a card onto a day', exact: true }).count() === 1, 'a screen reader hears its name, the number and the hint apart');
     await fold.press('Enter');
     expect(await isOpen() === 'false,false' && await fold.evaluate(el => el === document.activeElement), 'Enter on its line folds it and keeps the focus there');
     await t.page.getByRole('button', { name: 'Next month', exact: true }).click();
@@ -267,6 +268,9 @@ async function previewKeys(page, source, label) {
     await t.page.mouse.wheel(0, 5000);
     const down = await strip();
     expect(down.days === 0 && down.y > 200 && down.y >= down.end - 1, 'with posts below the window the wheel scrolls the page, not the days (' + down.y + ' of ' + down.end + ')');
+    // Every later notch of a real mouse wheel is part of the same scroll of the page, and cannot be stopped.
+    await t.page.evaluate(() => document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: false })));
+    expect((await strip()).days === 0, 'and the rest of that scroll does not move the days either');
     await t.page.mouse.wheel(0, flick / .7);
     const after = await strip();
     expect(after.days === 1 && after.y === down.y, 'at the end of the page it moves the days again (' + after.days + ')');
@@ -276,6 +280,26 @@ async function previewKeys(page, source, label) {
     await t.page.mouse.wheel(flick / .7, 0);
     expect((await strip()).days === 2, 'a sideways wheel always moves the days');
     await t.page.evaluate(() => { calState.posts = calState.posts.filter(p => !/^tall/.test(p.id)); });
+    await t.page.locator('.cal-today-btn').click();
+    // A steady wheel never lets the days rest, and they are only drawn again at rest. Then a refresh draws them again half way.
+    const steady = await t.page.evaluate(async step => {
+      const now = () => {
+        const left = document.querySelector('.cal-week-viewport').getBoundingClientRect().left, off = c => Math.abs(c.getBoundingClientRect().left - left);
+        const day = [...document.querySelectorAll('.cal-week-col')].reduce((a, b) => off(b) < off(a) ? b : a).dataset.iso;
+        return [day, calState.weekCursor, parseInt(document.querySelector('.cal-month-label').textContent, 10) === +day.slice(8)];
+      };
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaX: step / .7, bubbles: true, cancelable: true }));
+        await new Promise(r => setTimeout(r, 150));
+        seen.push(now());
+      }
+      _calRenderBody();
+      return { seen, refreshed: now() };
+    }, flick);
+    const days = steady.seen.map(([day, cursor, dates]) => day === cursor && dates ? (Date.parse(day) - Date.parse(home)) / 86400000 : day + ' under ' + cursor);
+    expect(days[3] > 0 && days.every((d, i) => !i || d >= days[i - 1]), 'the dates above keep up with a steady wheel (' + days.join(', ') + ')');
+    expect(steady.refreshed.join() === steady.seen[3].join(), 'and a refresh meanwhile leaves the days where they are (' + steady.refreshed[0] + ')');
     await t.page.locator('.cal-today-btn').click();
     await t.page.evaluate(() => {
       document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 550, bubbles: true, cancelable: true }));

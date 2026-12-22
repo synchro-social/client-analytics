@@ -25,6 +25,7 @@ import {
   calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calAddDaysISO } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
@@ -42,7 +43,7 @@ import {
   _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
-  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
+  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
 import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
@@ -3031,9 +3032,21 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         const columns = grid.children; // a background repaint can replace a day
         let left, right;
+        const week = calState.weekCursor; // the first day this strip was drawn for
+        const label = body.querySelector('.cal-month-label'), drawn = label.innerHTML;
+        let moved = 0;
         const draw = () => {
             const x = baseline + cur;
             grid.style.transform = `translateX(${-x}px)`;
+            // The dates above, and the day an arrow or a refresh starts from,
+            // keep up with the strip. A recentre alone would leave them behind
+            // for as long as the wheel keeps turning.
+            const days = Math.round(cur / stepPx);
+            if (days !== moved) {
+                moved = days;
+                calState.weekCursor = _calAddDaysISO(week, days);
+                label.innerHTML = days ? _calWeekDatesHtml(calState.weekCursor) : drawn;
+            }
             // A clipped week of buttons lives on each side. Exclude those
             // from Tab and the accessibility tree until they slide into view.
             // Use the same geometry as the transform, without a layout read.
@@ -3069,6 +3082,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             _calWeekWheelOffset = cur - days * stepPx;
             _calWeekWheelTarget = target - days * stepPx;
             _calWeekWheelCommitting = true;
+            calState.weekCursor = week; // draw() moved it on already
             calWeekShiftDays(days);
         };
 
@@ -3096,7 +3110,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
 
         // The wheel went quiet: go on to a whole day. Once there, silently recentre
-        // the buffer in place (no visible move) so the cursor/label track what's shown.
+        // the buffer in place (no visible move).
         const settle = () => {
             if (gen !== _calWeekGen) return;
             _calWeekIdle = 0;
@@ -3127,9 +3141,10 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
             const raw = sideways ? e.deltaX : e.deltaY;
             if (!raw) return;
-            if (e.timeStamp - _calWeekWheelAt > 200) _calWeekWheelSlides = sideways || e.shiftKey || !pageScrolls(raw > 0);
+            // Not cancelable: the browser is still scrolling the page with this gesture, and will not stop for us.
+            if (e.cancelable && e.timeStamp - _calWeekWheelAt > 200) _calWeekWheelSlides = sideways || e.shiftKey || !pageScrolls(raw > 0);
             _calWeekWheelAt = e.timeStamp;
-            if (!_calWeekWheelSlides) return;
+            if (!_calWeekWheelSlides || !e.cancelable) return;
             e.preventDefault();
             if (_calWeekIdle) clearTimeout(_calWeekIdle);
             recentreOnRest = false; // an active wheel cancels any pending recentre
@@ -3316,21 +3331,23 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        1278px down a 900px page). Once per entry into Month, only if the person
        has not scrolled, and only as far as needed to show today's row; the
        strip above it stays reachable by scrolling back up. It moves on the
-       first grid drawn, the loading skeleton included (the skeleton has the
-       loaded shape), so nothing moves again when the posts land. */
+       first grid drawn, the loading skeleton included, and looks once more
+       when the posts land: a busy day in an earlier week makes that week
+       taller than the skeleton had it. */
     let _calMonthRevealSeq = 0;
     function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
         const month = calState.monthCursor;
         let tries = 0;
+        let left = null; // where the skeleton was left, once it has been moved
         const step = () => {
             if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor) return;
             const cell = document.querySelector('#calBody .cal-month-cell.today');
             if (!cell) {
-                if (++tries < 240) requestAnimationFrame(step);
+                if (calState.loading || ++tries < 240) requestAnimationFrame(step);
                 return;
             }
-            if (!requested && (window.scrollY || 0) > 2) return;
+            if (left === null ? !requested && window.scrollY > 2 : Math.abs(window.scrollY - left) > 2) return;
             const r = cell.getBoundingClientRect();
             const over = r.bottom + 12 - window.innerHeight;
             if (window.innerWidth >= 768 && (over > 0 || requested)) {
@@ -3343,6 +3360,10 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
                 const shift = Math.min(Math.max(0, over), room);
                 if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
             } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
+            if (!calState.loading) return;
+            left = window.scrollY;
+            const landed = () => requestAnimationFrame(calState.loading ? landed : step);
+            landed();
         };
         requestAnimationFrame(step);
     }

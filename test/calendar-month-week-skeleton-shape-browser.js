@@ -31,6 +31,11 @@
  * empty closes without the grid ever moving down, and at once with reduced
  * motion; and a browser whose storage refuses writes still loads.
  *
+ * Month opens on today, and today is still there once the posts land: a busy
+ * day in an earlier week makes that week taller than the skeleton had it. Not
+ * when the person scrolled meanwhile. On a phone the day list opens on today
+ * however long the posts take (22 Dec 2026).
+ *
  * Fully offline, fictional test client. Set SKELETON_SHAPE_SHOT_DIR to save
  * skeleton and loaded screenshots.
  */
@@ -346,6 +351,36 @@ async function clientUndated(browser, origin, width) {
   await t.ctx.close();
 }
 
+async function opensOnToday(browser, origin, width, scrolled) {
+  const phone = width < 768;
+  const label = `today ${width}${scrolled ? ' scrolled' : ''}`;
+  const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block', viewport: { width, height: phone ? 844 : 900 } }, phone ? { isMobile: true, hasTouch: true } : {}));
+  await ctx.clock.setFixedTime(TODAY);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  await seedStaffGate(page);
+  CARDS = cards().concat([0, 1, 2, 3, 4, 5].map(i => Object.assign(card('busy' + i, 40 + i), { scheduled_date: isoFromToday(i < 3 ? -13 : -7) })));
+  const backend = await routeBackend(page, origin, {});
+  backend.hold = true;
+  await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof onCalViewChange === 'function', null, { timeout: 30000 });
+  await page.evaluate(n => { _syncviewStaffIdentityVerified = true; _calSavePins([n]); calState.client = n; navTo('calendar'); onCalViewChange('month'); }, NAME);
+  await page.waitForTimeout(phone ? 4600 : 900);
+  const at = () => page.evaluate(() => { const r = document.querySelector('#calBody .cal-month-cell.today')?.getBoundingClientRect(); return { top: Math.round(r?.top), bottom: Math.round(r?.bottom), y: Math.round(scrollY), high: innerHeight }; });
+  if (scrolled) await page.evaluate(() => window.scrollBy(0, 40));
+  const before = phone ? null : await at();
+  backend.release();
+  await page.waitForFunction(() => !calState.loading && document.querySelector('#calBody .cal-month-pill'), null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  const after = await at();
+  await shot(page, label.replace(/ /g, '-'));
+  if (scrolled) expect(after.y === before.y, `${label}: the posts do not move a page the person scrolled (${before.y} -> ${after.y})`);
+  else expect(after.top >= 0 && (phone ? after.top + 60 : after.bottom) <= after.high, `${label}: today is on screen once the posts are there (${after.top} to ${after.bottom} of ${after.high})`);
+  expect(errors.length === 0, `${label}: no page errors (${errors.join(' | ')})`);
+  await ctx.close();
+}
+
 // Storage that refuses every write: the Calendar still loads, with no reserve and no error.
 async function storageRefuses(browser, origin) {
   const label = 'undated storage refuses';
@@ -389,6 +424,7 @@ async function storageRefuses(browser, origin) {
     for (const width of [1440, 390]) await staffUndated(browser, origin, width);
     for (const width of [1440, 390]) await clientUndated(browser, origin, width);
     await storageRefuses(browser, origin);
+    for (const [width, scrolled] of [[1440, false], [1440, true], [390, false]]) await opensOnToday(browser, origin, width, scrolled);
   } finally {
     await browser.close();
     server.close();

@@ -38362,8 +38362,9 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - The header stands together on the left: Today, the two arrows, then the month or week. A month or week with nothing in it says so there. The gap where the Sheet's zoom stands is gone.
 - Month names the weekdays once, in a row that stays in view, and draws only the weeks that hold a day of the month (four to six, `_calMonthDays` in 132). It always drew six.
 - Unscheduled is one row that scrolls sideways and folds behind its own line. The browser remembers open or folded (`syncview_cal_tray`). Until someone chooses it is open, and folded on a phone.
-- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window. Every day keeps room for its label, so a label that arrives late moves nothing.
-- On a phone a day's label stands above its posts and "+" is a small square inside the day. A refresh opens Month at today; it opened at the first of the month.
+- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window, never both at once. The dates above, and the day a refresh or an arrow starts from, follow the days as they move; they waited until the wheel had stopped. Every day keeps room for its label, so a label that arrives late moves nothing.
+- On a phone a day's label stands above its posts and "+" is a small square inside the day.
+- For the team, Month opens at today after a refresh too, also when an earlier week turns out taller than its loading shape or the posts are slow; it opened at the first of the month. A client's Month still does, until the client's part ships.
 - On a phone, the team's and the client's, a placeholder is a row as tall as a post; it was two to four times taller. On a client's phone a day that held only a placeholder drew its date at the top of the page, over the date buttons, and said "Nothing scheduled" beside the placeholder. A month with nothing in it said so twice.
 - The loading shapes (133 and 160) have the loaded page's header, weekday names, weeks and sizes, and no longer show the word "Loading" on a phone.
 - Known limit, as before: on a phone, days without posts fold into one line, so a label on such a day is not seen there. No function, table or live setting changed. Undo: revert the merge.

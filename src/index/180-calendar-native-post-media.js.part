@@ -4545,7 +4545,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!unsched || !unsched.length) return '';
         const open = _calTrayIsOpen();
         return `<section class="cal-unscheduled cal-unscheduled-top${open ? ' is-open' : ''}" aria-label="Unscheduled">
-            <button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Unscheduled <span class="cal-notyet-n">${unsched.length}</span><span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>
+            <button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Unscheduled <span class="cal-notyet-n">${unsched.length}</span> <span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>
             <div class="cal-unscheduled-list" id="calTrayList">
                 ${unsched.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
@@ -4639,6 +4639,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
+    function _calWeekDatesHtml(start) {
+        const end = _calParseIso(_calAddDaysISO(start, 6));
+        const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        return `${_calEsc(`${dayMonth(_calParseIso(start))} – ${dayMonth(end)}`)}<span class="cal-week-year"> ${end.getFullYear()}</span>`;
+    }
     function renderCalWeek() {
         const start = calState.weekCursor;
         const weekday = _calGridWeekday();
@@ -4660,9 +4665,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (!byDate.has(d)) byDate.set(d, []);
             byDate.get(d).push(p);
         }
-        const startDate = _calParseIso(start);
-        const endDate = _calParseIso(_calAddDaysISO(start, 6));
-        const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
@@ -4676,7 +4678,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
                 <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
                 <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
-                <div class="cal-month-label">${_calEsc(`${dayMonth(startDate)} – ${dayMonth(endDate)}`)}<span class="cal-week-year"> ${endDate.getFullYear()}</span>${_calNothingHereHtml(shown, byDate, phByDate, 'week')}</div>
+                <div class="cal-month-label">${_calWeekDatesHtml(start)}${_calNothingHereHtml(shown, byDate, phByDate, 'week')}</div>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-week-viewport">
@@ -5301,5 +5303,5 @@ export {
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
-  _notesMarkSeen, _calWithUndatedReserve, archiveCalPost, calMonthShift,
+  _notesMarkSeen, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
   calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag };
