@@ -61,6 +61,7 @@ import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, 
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
+import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svNotesStatusSync } from './198-notes-status.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
@@ -3709,9 +3710,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                         ${compLabel}
                     </div>
                     <div class="cal-cm-row-body">${c.deleted ? 'Comment deleted.' : _calCaptionEditBodyHtml(c)}${editedTag}${attachments}</div>
-                    ${_noteOutboxStatusHtml(c)}
+                    ${c.deleted ? '' : svReactChipsHtml('calendar', post, c)}${_noteOutboxStatusHtml(c)}
                 </div>
-                ${c._outbox ? '' : _calCommentActionsHtml(c, isReply)}
+                ${c._outbox ? '' : _calCommentActionsHtml(c, isReply, post)}
             </div>`;
         };
 
@@ -3891,7 +3892,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     /* The buttons are never switched off: a click made while the card's notes are still being read, or while another
        note is saving, is taken and shown at once, and saved behind it (196). */
-    function _calCommentActionsHtml(c, isReply) {
+    function _calCommentActionsHtml(c, isReply, post) {
         if (c.deleted) return '';
         const replyIco  = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5L1.5 8L5 11.5M1.5 8h7a4 4 0 0 1 4 4"/></svg>`;
         const checkIco  = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
@@ -3907,7 +3908,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Resolve toggle is only meaningful on a change-request (tweak). A plain
         // comment is a conversation, not a task, so it gets no "Mark done".
         // can_resolve may have been saved on the card by a staff read: it never gives a client the button.
-        const canResolve = _calCanResolveComment() && (c.canonical ? c.can_resolve : _calMsgIsTweak(c));
+        // A plain note that was marked done before keeps Reopen.
+        const canResolve = _calCanResolveComment() && (c.done || _calMsgIsTweak(c)) && (c.canonical ? c.can_resolve : _calMsgIsTweak(c));
         const doneBtn  = (!isReply && canResolve)
             ? (c.done
                 ? `<button class="cal-cm-action is-done-on" type="button" onclick="_calToggleCommentDone(${_jsAttrArg(c.id)})" data-tip="Reopen">${undoIco}<span>Reopen</span></button>`
@@ -3917,8 +3919,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const delBtn = canDelete
             ? `<button class="cal-cm-action is-danger" type="button" onclick="_calDeleteComment(${_jsAttrArg(c.id)})" data-tip="Delete">${trashIco}<span>Delete</span></button>`
             : '';
-        if (!replyBtn && !editBtn && !doneBtn && !delBtn) return '';
-        return `<div class="cal-cm-actions">${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
+        const reactBtns = svReactBtnsHtml('calendar', post, c);
+        if (!reactBtns && !replyBtn && !editBtn && !doneBtn && !delBtn) return '';
+        return `<div class="cal-cm-actions">${reactBtns}${replyBtn}${editBtn}${doneBtn}${delBtn}</div>`;
     }
 
     /* Sending waits while this deliverable's canonical read is in flight, and

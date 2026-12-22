@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS ON THE STAFF CARD (src/index/189-trial-reels-card.js.part), in a real browser, fully offline.
@@ -10,7 +10,7 @@ const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseSta
  * logic.mjs) over an in-memory card; production-write's attach is answered like the database does it (file_url, then
  * the projection onto the card). Proves:
  *   - switch off (trial_reels_pages does not list the client): the card is exactly today's, no trial control anywhere;
- *   - switch on, card off: the one Trial button by Notes, and the card is still today's height;
+ *   - switch on, card off: one small arrow in the Video row, and the card is still today's height;
  *   - card on: the row reads "Video · 4" (the live versions; D is dropped) with "2/4 approved", still today's height; the small arrow opens the
  *     versions (Video A…E), each label shown, "Paste the Frame.io link" on the one with no link; pasting saves it;
  *     dropping and bringing back a version;
@@ -127,22 +127,22 @@ async function shot(page, name) {
 
       T.flag = true;
       page = await open(w, h);
-      ok(!!(await page.$('.cal-link-post .trl-menu-btn:not(.on)')), `${label}: switch on, card off: the one Trial button by Notes`);
-      // The one Trial menu (7 Dec 2026) replaced the switch: a small "Trial" button by Notes says what it is, and the card keeps today's height.
-      const offWord = await page.evaluate(() => {
-        const b = document.querySelector('.cal-link-post .trl-menu-btn:not(.on)'), w = b && { textContent: b.getAttribute('aria-label') };
-        if (!w) return null;
+      ok(!!(await page.$('.cal-link-post .trl-menu-btn:not(.on)')), `${label}: switch on, card off: one arrow in the Video row`);
+      // Sidney, 21 Dec 2026: the same small arrow as the Thumbnail row's, with no word on it while the trial is off.
+      const offArrow = await page.evaluate(() => {
+        const b = document.querySelector('.cal-link-post .trl-menu-btn:not(.on)');
+        if (!b) return null;
         const r = b.getBoundingClientRect();
-        return { t: w.textContent.trim(), shown: r.width > 0 && r.height > 0, size: parseFloat(getComputedStyle(b).fontSize) };
+        return { name: b.getAttribute('aria-label'), text: b.textContent.trim(), w: Math.round(r.width) };
       });
-      ok(offWord && offWord.t === 'Trial menu' && offWord.shown && offWord.size <= 12, `${label}: the Trial button is a small icon named "Trial menu" (${JSON.stringify(offWord)})`);
+      ok(offArrow && offArrow.name === 'Trial reels' && !offArrow.text && offArrow.w > 0 && offArrow.w <= 44, `${label}: it is a bare arrow named "Trial reels" (${JSON.stringify(offArrow)})`);
       await shot(page, label + '-off');
       ok(Math.abs((await heightOf(page)) - todayH) < 0.5, `${label}: the card is today's height (${todayH})`);
       // A card with no Video link yet offers the switch too, at the end of today's empty field.
       await page.close();
       vid.file_url = ''; card.asset_url = '';
       page = await open(w, h);
-      ok(!!(await page.$('.cal-link-post .trl-menu-btn')), `${label}: a card with no Video link yet: the switch at the end of the empty field`);
+      ok(!!(await page.$('.cal-link-post .trl-menu-btn')), `${label}: a card with no Video link yet: the arrow at the end of the empty field`);
       await page.close();
       vid.file_url = LINK('A'); card.asset_url = LINK('A');
       page = await open(w, h);
