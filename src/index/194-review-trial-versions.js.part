@@ -833,7 +833,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
             if (next) _trvCur[m.id] = next.letter;
             // What is under the pointer changes now, so the second press of a double click must not answer it (_trvJustMoved).
             if (next || part) _trvMovedAt[m.id] = Date.now();
-            if (_trvOn.pressed) _trvOn.pressed(entry, m, letter);
+            if (_trvOn.pressed) _trvOn.pressed(entry, m, letter, cur.letter);
         }
         _trvRepaint(); _trvBadge();   // no entry: nothing of it waited any more, and the page shows where it stands
     }
@@ -845,6 +845,21 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         const v = _trvCurOf(m, mode);
         const rest = _trvRest(m, v, _trvStage(mode), v && v.letter !== letter ? '' : comp === 'graphic' ? 'thumbnail' : comp);
         return rest.includes('thumbnail') ? 'graphic' : rest.includes('caption') ? 'caption' : rest.length ? 'video' : '';
+    }
+    /* The part to open a version on: the first of it that waits, the video before the others, as on any card. '' when none
+       does. Not always the video: a version he approved before can come back with only a new thumbnail. */
+    function svTrialReviewFirstPart(m, mode) {
+        const p = _trvV2(m) ? _trvRest(m, _trvCurOf(m, mode), _trvStage(mode), '')[0] : '';
+        return p === 'thumbnail' ? 'graphic' : p || '';
+    }
+    /* How a part of the post reads: wait, ok, chg or team, of every version or (`own`) of the one on stage. The video also
+       stands for the rest of its version (one Approve covers all of it, svTrialV2PartWaits), so by the card it waits while
+       only a thumbnail does. '' on any other card. */
+    function svTrialReviewPartReads(m, mode, comp, own) {
+        if (!_trvV2(m)) return '';
+        const part = _TRV_V2_PART[comp], stage = _trvStage(mode);
+        const st = (own ? [_trvPartOwner(m, _trvCurOf(m, mode), part)] : m.trial.versions).map(v => _trvPartState(m, v, part, stage));
+        return ['wait', 'chg', 'ok'].find(x => st.includes(x)) || 'team';
     }
     /* Approve the version on screen. `proceed` is today's approve on the video part; it runs only once the stage is done. */
     /* A second press right after the page moved on (a double click) lands on the next version's button: it is ignored
@@ -1199,7 +1214,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         const goOn = () => { if (_trvCur[m.id] !== letter) return; if (next) { _trvCur[m.id] = next.letter; _trvMovedAt[m.id] = Date.now(); } else delete _trvCur[m.id]; };
         if (letter !== (card.card_letter || 'A')) {
             const entry = svTrialAnswer(slug, m.id, _trvStage(mode), card, { kind: 'drop', letter, hold: TRV_DROP_HOLD_MS });
-            if (entry) { goOn(); if (_trvOn.pressed) _trvOn.pressed(entry, m, letter); }
+            if (entry) { goOn(); if (_trvOn.pressed) _trvOn.pressed(entry, m, letter, letter); }
             _trvRepaint(); _trvBadge();
             return;
         }
@@ -1376,5 +1391,5 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewAsk, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

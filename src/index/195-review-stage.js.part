@@ -19,7 +19,7 @@ import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
-import { svTrialReviewAsk, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -2299,7 +2299,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
         return m;
     }
-    function _rsFirstStep(m) { const w = _rsWaiting(m); return (w[0] || m.parts[0] || { key: '' }).key; }
+    function _rsFirstStep(m) {
+        const w = _rsWaiting(m), own = R.mode !== 'client' ? svTrialReviewFirstPart(m, R.mode) : '';
+        return own || (w[0] || m.parts[0] || { key: '' }).key;
+    }
+    // Where a part stands, as the page says it. A trial card's versions say it: of the whole card, or (`own`) of the version on stage.
+    function _rsReads(m, x, own) { return (R.mode !== 'client' && svTrialReviewPartReads(m, R.mode, x.key, own)) || x.st; }
+    function _rsShownParts(m) { return m.parts.map(x => { const st = _rsReads(m, x, true); return st === x.st ? x : Object.assign({}, x, { st }); }); }
     function _rsNextOpen(m, from) {
         const a = m.parts, i = a.map(x => x.key).indexOf(from);
         for (let j = 1; j <= a.length; j++) { const x = a[(i + j) % a.length]; if (x.st === 'wait') return x.key; }
@@ -2318,12 +2324,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // them, never "another window" (Trialtest, live on PR 2455).
             if ([...S.acted].some(k => k.indexOf(m.id + '|') === 0)) {
                 const destination = window.__svAlfredBoard ? window.__svBoardNext() : 'the client';
-                // A card that is only for trials does not go to the client (Sidney, 21 Dec 2026).
-                const trialOnly = svTrialReviewIsPartByPart(m) && m.trial.shape.trial_only === true;
+                // Of a trial card only its own version goes to the client, and none of one that is only for trials (Sidney,
+                // 21 Dec 2026): it says so only when something waits on them now.
+                const byPart = svTrialReviewIsPartByPart(m), trialOnly = byPart && m.trial.shape.trial_only === true;
+                const goes = !byPart || m.trial.versions.some(v => v.waits && v.waits.client);
                 const sent = m.parts.some(x => x.st === 'chg') ? 'Sent to the editors' : '';
                 // A version's part that is still on its way here has not gone to anybody else yet.
                 if (!sent && svTrialReviewTeamLeft(m, R.mode)) return 'Approved, so it has left your list. The rest is still with your team and comes to you after.';
-                return (sent || (trialOnly ? 'Approved and ready for the trial' : 'Approved, sent to ' + destination)) + ', so it has left your list. Nothing more to do here.';
+                return (sent || (trialOnly ? 'Approved and ready for the trial' : goes ? 'Approved, sent to ' + destination : 'Approved')) + ', so it has left your list. Nothing more to do here.';
             }
             return 'This was answered in another window, so it has left your list. Nothing more to do here.';
         }
@@ -2941,7 +2949,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     // The client's strip names each part with its state dot: what is still waiting reads at full strength.
     function _rsPartTags(m) { return '<span class="cd ct" aria-hidden="true">' + m.parts.map(x => '<span class="pt' + (x.st === 'wait' ? ' w' : '') + '"><i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>' + RS_PART[x.key] + '</span>').join('') + '</span>'; }
-    function _rsDots(m) { if (R.mode === 'client') return _rsPartTags(m); return '<span class="cd" aria-hidden="true">' + m.parts.map(x => '<i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>').join('') + '</span>'; }
+    function _rsDots(m) { if (R.mode === 'client') return _rsPartTags(m); return '<span class="cd" aria-hidden="true">' + m.parts.map(x => _rsReads(m, x)).map(st => '<i class="' + (st === 'ok' ? 'ok' : (st === 'chg' || st === 'tweak') ? 'chg' : '') + '"></i>').join('') + '</span>'; }
     // Kasper's rows (strip chip and list panel). Only "With the editors" rows read "Client · Title" on the first line
     // with the small date below; Urgent and Waiting rows keep the title with the client on their small line.
     function _rsKRowHead(m) {
@@ -3145,14 +3153,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsWriting(x) { return R.S.note.part === x.key; }
     function _rsStCls(x) { if (_rsWriting(x)) return ' wr'; if (x.st === 'ok') return ' ok'; if (x.st === 'chg' || x.st === 'tweak') return ' chg'; return ''; }
     function _rsStepper(m) {
-        const S = R.S;
-        const stepHtml = m.parts.map((x, i) => {
+        const S = R.S, shown = _rsShownParts(m);
+        const stepHtml = shown.map((x, i) => {
             const on = x.key === S.step;
             const mark = x.st === 'ok' && !_rsWriting(x) ? RI.check : (x.st === 'chg' || x.st === 'tweak') && !_rsWriting(x) ? RI.back : _rsWriting(x) ? '' : (i + 1);
-            const prev = i ? m.parts[i - 1] : null;
+            const prev = i ? shown[i - 1] : null;
             const sv = S.saved && S.saved.key === x.key && S.saved.pid === m.id && Date.now() - S.saved.t < 2600
                 ? '<span class="svd' + (x.st === 'chg' ? ' chg' : '') + '" style="animation-delay:-' + (Date.now() - S.saved.t) + 'ms">' + (x.st === 'chg' ? 'Sent' : 'Saved') + '</span>' : '';
-            const label = x.st === 'ok' ? 'approved' : (x.st === 'chg' || x.st === 'tweak') ? 'change asked' : 'waiting for an answer';
+            const label = x.st === 'ok' ? 'approved' : (x.st === 'chg' || x.st === 'tweak') ? 'change asked' : x.st === 'team' ? 'with the team' : 'waiting for an answer';
             return (i ? '<li class="ln' + (prev.st === 'ok' ? ' ok' : '') + '" aria-hidden="true"></li>' : '')
                 + '<li><button class="stp' + (on ? ' on' : '') + _rsStCls(x) + '" type="button" data-step="' + x.key + '" style="' + _rsPv(x.key) + '" aria-current="' + (on ? 'step' : 'false') + '" data-tip="' + RS_PART[x.key] + ', ' + label + '"><span class="sd">' + mark + '</span>' + RS_PART[x.key] + sv + '</button></li>';
         }).join('');
@@ -3951,13 +3959,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         root.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => _rsReviewPick(b.dataset.pick, true)));
     }
     function _rsReviewParts(m, x) {
-        const sel = x.key;
+        const sel = x.key, shown = _rsShownParts(m);
+        x = shown.find(p => p.key === sel) || x;
         const face = p => (_rsSaving(m, p.key) ? RS_SPIN : _rsError(m, p.key) ? RI.back :
             p.st === 'ok' ? RI.check : p.st === 'chg' || p.st === 'tweak' ? RI.back : _rsDot(p.key)) + RS_PART[p.key];
         if (m.parts.length === 1) return '<span class="rv-only">' + face(x) + '</span>';
-        const buttons = menu => m.parts.map(p => {
+        const buttons = menu => shown.map(p => {
             const state = _rsSaving(m, p.key) ? 'Saving' : _rsError(m, p.key) ? 'Not saved' : p.st === 'ok' ? 'Approved' :
-                p.st === 'chg' || p.st === 'tweak' ? 'Change requested' : 'Waiting';
+                p.st === 'chg' || p.st === 'tweak' ? 'Change requested' : p.st === 'team' ? 'With the team' : 'Waiting';
             return '<button type="button" data-pick="' + p.key + '" aria-label="' + RS_PART[p.key] + ', ' + state + '" class="rv-part' + _rsStCls(p)
                 + '" ' + (menu ? 'role="menuitemradio" aria-checked="' : 'aria-pressed="') + (sel === p.key) + '">' + face(p) + '</button>';
         }).join('');
@@ -5180,7 +5189,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        press, also while his list is still being checked: the answer says which cut, thumbnail and words were on screen, and
        the server refuses it when one of them changed since. This runs before the page draws the answer. */
     let _rsTrialLast = null;   // the last answer pressed: a word that comes up later must be about that one
-    function _rsTrialPressed(entry, m, letter) {
+    function _rsTrialPressed(entry, m, letter, from) {
         const S = R.S, drop = entry.kind === 'drop', comp = entry.part ? svTrialReviewPartComp(entry.part) : 'video';
         ['video', 'graphic', 'caption'].forEach(k => S.acted.add(m.id + '|' + k));
         S.menu = '';
@@ -5193,7 +5202,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             _rsL2UndoArm(m.id, comp);
             if (S.undo) S.undo.letter = letter;   // the row's own Undo shows on that version only
         };
-        if (!entry.part) { tell(); return; }
+        const here = () => (S.curId === m.id && !S.note.part && !S.editing ? _rsModelById(m.id) : null);
+        if (!entry.part) {
+            const cur = here();
+            if (cur && cur.trial && svTrialReviewLetter(cur, R.mode) !== from) _rsTrialOpens(cur);
+            tell();
+            return;
+        }
         /* One part: its button turns into a check where it stands, as on any card. Only then the version's next part opens
            (so the last press covers what is left of it) and the word with its Undo comes up: both would come up under the
            second press of a double click, which undid the approval (22 Dec 2026). */
@@ -5203,16 +5218,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (R.S !== S) return;   // the page was remounted
             if (S.trOk && S.trOk.at === at) S.trOk = null;
             // Nothing moves when this person went on by themselves meanwhile.
-            const cur = S.curId === m.id && !S.note.part && !S.editing ? _rsModelById(m.id) : null;
-            if (cur && cur.trial && svTrialReviewLetter(cur, R.mode) === on) {
-                const next = svTrialReviewNextPart(cur, R.mode, comp, letter) || 'video';
-                if (R.l2 && !(S.choice && S.choice.id === m.id && S.choice.key !== comp)) S.choice = { id: m.id, key: next };
-                else if (!R.l2 && S.step === comp) S.step = next;
-            }
+            const cur = here(), still = R.l2 ? !(S.choice && S.choice.id === m.id && S.choice.key !== comp) : S.step === comp;
+            if (cur && cur.trial && still && svTrialReviewLetter(cur, R.mode) === on) _rsTrialOpens(cur, on === from ? svTrialReviewNextPart(cur, R.mode, comp, letter) || 'video' : '');
             if (_rsTrialLast === entry) tell();
             _rsRender({ force: true });
         };
         if (R.cp) setTimeout(then, RS_CP_CHECK_MS + 20); else then();
+    }
+    // The part of the version now on stage that shows: `key`, else the first one of it that waits.
+    function _rsTrialOpens(m, key) {
+        const k = key || svTrialReviewFirstPart(m, R.mode);
+        if (k && R.l2) R.S.choice = { id: m.id, key: k }; else if (k) R.S.step = k;
     }
     const _rsTrialLeft = {};   // post id -> how to put a card back that left his list with this answer
     function _rsTrialUndo(entry, letter) {
@@ -5221,10 +5237,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (was) { delete _rsTrialLeft[entry.pid]; window._kasperTrialBack(was); }
         svTrialReviewShow(entry.pid, letter);
         // Back on the part it was about, not on the one that had opened after it.
-        if (entry.part && R.S.curId === entry.pid) {
-            const comp = svTrialReviewPartComp(entry.part);
-            if (R.l2) R.S.choice = { id: entry.pid, key: comp }; else R.S.step = comp;
-        }
+        const m = R.S.curId === entry.pid ? _rsModelById(entry.pid) : null;
+        if (m && m.trial) _rsTrialOpens(m, entry.part ? svTrialReviewPartComp(entry.part) : '');
         showToast(entry.kind === 'drop' ? 'Version ' + entry.letter + ' is back' : 'Approval undone');
         _rsRender({ force: true });
     }
