@@ -319,11 +319,12 @@ ok(STORM_FLOOR >= 8000 && STORM_FLOOR > FLOOR,
        stamp is the one the server gave this tab's own save, so that row holds
        the save and what others wrote just before it: once the save lands it is
        taken, with every unsaved local field kept (22 Dec 2026; the merge itself
-       is proven in calendar-v2-status-repro.js). */
+       is proven in calendar-v2-status-repro.js). A row drawn from this browser's
+       saved copy is not this tab's save and is left out. */
     const load = extractFunction(INDEX, 'loadCalendarPosts');
     ok(/if \(_calSaveInFlight\[fp\.id\]\) return lp;/.test(load),
         'a save in flight keeps the local row over any fetched row');
-    ok(/if \(isFinite\(lT\) && isFinite\(fT\) && lT >= fT\) return \(lT === fT && _calV2Enabled\(\) && _calRecentSaveReconcile\(lp, fp, \{\}, _held\)\) \|\| lp;/.test(load),
+    ok(/if \(isFinite\(lT\) && isFinite\(fT\) && lT >= fT\) return \(lT === fT && !previewRows\?\.has\(lp\) && _calV2Enabled\(\) && _calRecentSaveReconcile\(lp, fp, \{\}, _held\)\) \|\| lp;/.test(load),
         'an older server updated_at never replaces the local row, an equal one only through the merge that keeps unsaved fields');
     ok(/const stillRecent = _calLocalRecentSaves\.has\(fp\.id\);/.test(load),
         'and the recent-save window still protects a just-made edit');
