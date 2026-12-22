@@ -59,7 +59,7 @@ function build(P) {
     const ${P}CommentSendPending = () => false;
     const ${P}CommentRole = () => 'smm';
     const ${P}CurrentAuthor = () => 'Fixture';
-    const ${P}CurrentAuthorId = () => 'm1';
+    const _calCurrentAuthorId = () => 'm1';   // both surfaces ask the Calendar's
     const ${P}NextTweakRound = () => 1;
     const svTrialNotesBody = (post, body) => body;   // trial reels (189): no trial on these cards, the words go as typed
     let n = 0;

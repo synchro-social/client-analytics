@@ -23,7 +23,7 @@ function extract(name) {
   return SHIPPED.slice(start, end + 7);
 }
 const ctx = vm.createContext({});
-vm.runInContext(extract('_prodCommentProvenanceKey') + '\n' + extract('_prodCanonicalCoversLegacy') + '\n' + extract('_prodDropCanonicalTwins') + '\n' + extract('_prodLegacyRawFieldCount'), ctx);
+vm.runInContext(['_prodCommentProvenanceKey', '_prodCommentInstant', '_prodDeletedInstants'].map(extract).join('\n') + '\n' + extract('_prodCanonicalCoversLegacy') + '\n' + extract('_prodDropCanonicalTwins') + '\n' + extract('_prodLegacyRawFieldCount'), ctx);
 const covers = ctx._prodCanonicalCoversLegacy;
 
 const base = { body: 'Tweaks are on Frame.', author: 'Alex', created_at: '2026-11-25T17:16:14.258+00:00' };
@@ -61,5 +61,14 @@ ok(ids(drop([plain, server])) === 'pc_9', 'and the pair collapses to the server 
 ok(covers([server], [Object.assign({}, plain, { body: 'Tweaks are on Frame' })]) === false, 'a different body is still a different note');
 ok(covers([server], [Object.assign({}, plain, { created_at: '2026-11-10T14:55:24.878Z' })]) === false, 'a different time is still a different note');
 ok(covers([server], [Object.assign({}, plain, { author: 'Synchro Social' })]) === true, 'the shared staff name against the real name: the same note');
+// Deleted on the server: its words are gone, its instant is not. The page's copy goes with it, no other note does.
+const tomb = Object.assign({}, twin, { body: 'Comment deleted.', deleted: true });
+ok(ids(drop([mine, tomb])) === 'pc_1' && covers([tomb], [mine]) === true, 'a note deleted on the server takes the page\'s copy with it and does not hold the card');
+const later = Object.assign({}, mine, { id: 'c_5', created_at: '2026-11-25T17:16:14.259+00:00' });
+ok(ids(drop([later, tomb])) === 'c_5,pc_1' && covers([tomb], [later]) === false, 'a note written at another moment stays');
+ok(ids(drop([Object.assign({}, mine, { created_at: '' }), Object.assign({}, tomb, { created_at: '' })])) === 'c_1,pc_1', 'and so does a note with no time on it');
+// A reply that names the copy that goes hangs under the one that stays.
+const reply = { id: 'c_7', parent_id: 'c_1', body: 'Yes', created_at: '2026-11-25T18:00:00.000Z' };
+for (const t of [twin, tomb]) ok(drop([mine, reply, t]).find(r => r.id === 'c_7').parent_id === 'pc_1' && reply.parent_id === 'c_1', 'a reply follows its note to the copy that stays' + (t.deleted ? ', a deleted one too' : ''));
 if (failures) process.exit(1);
 console.log('canonical-coverage-stale-twin: all passed');

@@ -588,7 +588,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 const INBOX_POST_SELECT = [
   "id", "client", "name", "status", "posted_at", "thumbnail_url", "asset_url",
   "video_tweaks", "graphic_tweaks", "caption_tweaks", "title_tweaks",
-  "video_deliverable_id", "graphic_deliverable_id", "updated_at",
+  "video_deliverable_id", "graphic_deliverable_id", "note_reactions", "updated_at",
 ].join(",");
 
 async function inboxPosts(supabase: SupabaseClient, scope: "all" | Set<string>, postId = ""): Promise<JsonMap[]> {
@@ -638,8 +638,7 @@ async function inboxCanonical(supabase: SupabaseClient, posts: JsonMap[]): Promi
   const out = new Map<string, JsonMap[]>();
   const fetched = await Promise.all(chunkIds(ids).map((part) => supabase.from("production_comments")
     .select("id,native_comment_id,deliverable_id,team,parent_id,thread_root_id,author_name,author_member_id,role,body,attachments,audience,component,is_tweak,source_created_at,created_at,deleted_at")
-    .in("deliverable_id", part)
-    .is("deleted_at", null)));
+    .in("deliverable_id", part)));   // deleted ones too: they keep the card's own copy out (collectMessages)
   for (const { data, error } of fetched) {
     if (error) throw new Error("inbox_comments_failed");
     for (const row of (data || []) as unknown as JsonMap[]) {
