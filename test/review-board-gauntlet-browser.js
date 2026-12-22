@@ -25,7 +25,7 @@
  */
 const { chromium, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, open, openClient, inS, waitNew, readAgain, sleep, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let engineName = '';
@@ -64,7 +64,7 @@ async function openKasper(browser, origin, o) {
 }
 async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return Date.now() - t0; await sleep(100); } return -1; }
 async function refreshBoard(t) {
-  await t.page.evaluate(() => _kasperLoadReview(true));
+  await readAgain(t.page, 'kasper');
   await until(() => t.page.evaluate(() => !_kasperState.loading), 10000);
   await sleep(600);
 }

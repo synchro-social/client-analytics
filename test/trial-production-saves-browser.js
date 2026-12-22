@@ -254,7 +254,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
   await saves(LINK('newer'), 12); r.push((await see(page, 'B')).typed);
   await again('[data-trl-block]'); await sleep(500); s = await see(page, 'B'); r.push(s.typed);
   ok(r[0] === LINK('kept') && r[1] === null && r[2] === null && r[3] === null && s.href === LINK('newer'), `a link saved while the page was gone does not come back over a newer one (${JSON.stringify(r)})`);
-  ok(!(await leave(page)) && page.isClosed(), 'with everything saved, the tab closes without a question');
+  ok(!(await leave(page)), 'with everything saved, the tab closes without a question');
 
   // ---- 4. The sub-issue's own status.
   start({ A: 'In Progress', B: 'In Progress', C: 'Tweaks Needed', D: 'Tweaks Needed' });

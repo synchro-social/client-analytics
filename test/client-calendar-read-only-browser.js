@@ -361,11 +361,19 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
         await nyPill.focus();
         expect(await nyPill.evaluate(e => document.activeElement === e), label + ': the post takes keyboard focus');
         const n1 = t.state.upserts.length;
+        // The picture inside the post starts no drag of the browser's own. When it did, the browser tool could miss the
+        // browser's late word about it and then wait for ever (OPEN_REPAIRS 865).
+        const pics = await t.page.evaluate(() => {
+          window.__ownDrags = 0; window.addEventListener('dragstart', e => { if (e.isTrusted) window.__ownDrags++; }, true);
+          return Array.from(document.querySelectorAll('.cal-month-pill img, .cal-week-card img')).map(i => i.draggable);
+        });
+        expect(pics.length > 0 && pics.every(d => d === false), label + ': no picture in a post can be dragged (' + pics.length + ')');
         const pb = await nyPill.boundingBox();
         await t.page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await t.page.mouse.down();
         await t.page.mouse.move(720, 600, { steps: 8 }); await t.page.mouse.up();
         await sleep(1200);
         expect(textWrites(t, n1).length === 0 && !(await t.page.evaluate(() => (calState.posts.find(p => p.id === 'ru1') || {}).scheduled_date)), label + ': dragging the undated post does nothing and saves nothing');
+        expect(await t.page.evaluate(() => window.__ownDrags) === 0, label + ': and the browser starts no drag of its own');
         // The browser's own drag events too (an image inside the post can start a native drag), dropped on a day: still nothing, and no save of ANY kind (a reorder or a status write would not touch the text fields above).
         await t.page.evaluate(() => {
           const pill = document.querySelector('.cal-notyet .cal-month-pill'), cell = document.querySelector('[data-iso]');

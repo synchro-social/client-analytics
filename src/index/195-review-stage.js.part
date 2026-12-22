@@ -5,6 +5,7 @@ import { _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-s
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
+import { wlShortName } from './070-core-client-names.js';
 import { svCarouselBadgeHtml, svCarouselImageUrl, svCarouselLook } from './191-carousel-preview.js';
 import { _calClientScrapOffered, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
@@ -1440,7 +1441,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* The client link is often the first page in the tab's history, so Back leaves SyncView: words typed in the change
        box and not sent ask first (Trialeyes E20, 2026-10-29). Staff pages keep their own drafts as before. */
     window.addEventListener('beforeunload', e => {
-        if (!R.S || R.mode !== 'client' || !String((R.S.note && R.S.note.text) || '').trim()) return;
+        if (!R.S || R.mode !== 'client' || !(String((R.S.note && R.S.note.text) || '').trim() || R.S.okWaits)) return;
         e.preventDefault();
         e.returnValue = '';
     });
@@ -3429,6 +3430,16 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.mode === 'kasper') { const it = m.item; return !!(it && (m.sample ? !!_sxrKasperState.saving[m.id + '|' + k] : (it._saving && it._saving[k]))); }
         return !!_calReviewState.saving[m.id + '|' + k];
     }
+    // Only a message is on its way on this part: no answer was pressed and no edit is being saved. The next answer can be
+    // given already, it goes when that save ends (a change through _rsCpDrain, the client's approve through _rsApprove).
+    function _rsNoteSaving(m, k) {
+        const S = R.S, key = m ? m.id + '|' + k : '';
+        return !!(R.cp && m && _rsSaving(m, k) && !S.pressed[key] && !S.editSaving[key] && !S.capSending[key]);
+    }
+    // A change waiting behind the message goes before an approve can be given.
+    const _rsOkAfterNote = (m, k) => (_rsNoteSaving(m, k) || (!_rsSaving(m, k) && _rsNotesQueued(m, k))) && !_rsTrialVideo(m, k) && !(R.S.chgQ[m.id + '|' + k] || []).length;
+    const _rsNotesQueued = (m, k) => !!(R.S.noteQ[m.id + '|' + k] || []).length;
+    const _rsTrialVideo = (m, k) => k === 'video' && !!(m && m.trial && !m.trial.winner);
     function _rsError(m, k) {
         if (R.S && R.S.editErrors[m.id + '|' + k]) return R.S.editErrors[m.id + '|' + k];
         if (R.mode === 'kasper' && m.sample) {
@@ -3614,6 +3625,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const n = _rsLname(x.key);
         if (R.cp && (busy === 'ok' || busy === 'client')) return _rsCpMorph(x, 0);
         const ok = busy === 'ok' || (R.mode === 'client' && busy === 'client');
+        const askBusy = busy === 'wait' && _rsNoteSaving(_rsCur(), x.key) ? '' : busy, okBusy = busy === 'wait' && _rsOkAfterNote(_rsCur(), x.key) ? '' : busy;
         /* Version tabs (688): the selected version's thumbnail and caption answer with the version. Its one Approve sits
            on the video ("Approve Version B" covers its parts); each part keeps its own Ask for a change, which goes on that
            version with the part (194's part picker, preset). */
@@ -3638,7 +3650,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // S1: a Scheduled v2 trial card takes notes only from the client (194 svTrialReviewNotesOnly).
             if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return tabs + partOk;
             const chg = busy === 'chg';
-            return tabs + partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
+            return tabs + partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>' + _rsEditRowBtn(x, busy);
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
@@ -3667,7 +3679,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (x.key === 'video' && svTrialReviewPassed(_rsCur(), R.mode)) return R.mode === 'client'
             ? '<span class="dst">Not this one: the team will take ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' out</span>'
             : '<span class="dst">Client dropped ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ': take it off the card</span>';
-        const approve = R.mode === 'client' ? '<button class="b-ok' + (ok ? ' busy' : '') + '" type="button" data-ok="' + x.key + '"' + _rsBusyAttr(busy, ok) + '>' + (ok ? RS_SPIN : RI.check) + (ok ? 'Approved' : trialWord || 'Approve the ' + n) + '</button>' : _rsSplit(x, busy, trialWord);
+        const approve = R.mode === 'client' ? '<button class="b-ok' + (ok ? ' busy' : '') + '" type="button" data-ok="' + x.key + '"' + _rsBusyAttr(okBusy, ok) + '>' + (ok ? RS_SPIN : RI.check) + (ok ? 'Approved' : trialWord || 'Approve the ' + n) + '</button>' : _rsSplit(x, busy, trialWord);
         const chg = busy === 'chg', fr = busy === 'frame';
         /* Kasper's second layout on a trial card: each version's tile carries its own Approve and change, so the video's
            own Approve and Ask for change would say the same thing twice (Probe K2). Only "Tweaks are on Frame" stays
@@ -3683,12 +3695,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         if (R.l2) {
             const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="You write what to change on the '
-                + n + '"' + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
+                + n + '"' + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
             return left + request + approve;
         }
         const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
         const edit = _rsEditRowBtn(x, busy);
-        const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
+        const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
         if (R.mode === 'kasper') return redo + frame + edit + pass + ask + approve;
         return approve + ask + edit + pass + left + apNote;
@@ -4211,14 +4223,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         _rsBindFinish(m, el);
         if (d === null) _rsBindComposer(el);
     }
+    ['offline', 'online'].forEach(type => window.addEventListener(type, () => { const m = R.cp && R.root && R.S && _rsCur(); if (m) _rsCpLinePaint(m); }));
     // Polish: what the box says about the changes it sent. "Sent" from the send (round 2: optimistic, as the change is
     // already in the conversation); a refusal gives the words back with the reason.
     function _rsCpChgState(m, k) {
         if (!R.cp || !k) return '';
         const S = R.S, key = m.id + '|' + k;
         const n = (S.cpSent[key] || 0) + (_rsSaving(m, k) ? 1 : 0) + (S.chgQ[key] || []).length;
-        return n ? '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">Add another change, or finish reviewing.</span>' : '';
+        // Offline, a change still on its way is not "Sent" yet.
+        if (navigator.onLine === false && (_rsSaving(m, k) || (S.chgQ[key] || []).length)) return '<span class="cp-st" role="status" data-net>Waiting for your connection. It sends by itself.</span>';
+        return n ? _rsCpSentHtml(n) : '';
     }
+    const _rsCpSentHtml = n => '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">Add another change, or finish reviewing.</span>';
     /* The client's message box on a touch screen (session Linkpolish, the owner's yes on 2026-10-31): a phone keyboard's
        Enter key is the client's only way to start a new line, so there it makes one, and only the Send button sends; the
        "Enter sends" hint is not drawn. A screen with a mouse or a trackpad keeps Enter = send. Client link only: staff
@@ -4605,7 +4621,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // kept whole, with the team's "S" picture (_rsKp).
         if (R.mode === 'client' && t.role !== 'client') return n || 'Synchro team';
         if (t.role === 'kasper') return 'Kasper';
-        return n ? n.split(/\s+/)[0] : (t.role === 'client' ? 'Client' : 'Team');
+        return wlShortName(n) || (t.role === 'client' ? 'Client' : 'Team');
     }
     // Kasper's own (violet) picture, for staff only: on the client link he is the team.
     const _rsKp = t => t.role === 'kasper' && R.mode !== 'client';
@@ -4755,10 +4771,19 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!dk) _rsBindComposer(c);
         const ts = _rsQ('tscroll'); if (ts) ts.scrollTop = ts.scrollHeight;
     }
+    /* The box's own line about what it sent, kept true while someone types in it, on every layout. */
+    function _rsCpLinePaint(m) {
+        const S = R.S;
+        const st = _rsQ('cpSt'), k = S.note.part;
+        if (st && k) { const h = _rsCpChgState(m, k) || (st.querySelector('[data-net]') && !_rsError(m, k) ? _rsCpSentHtml(1) : ''); if (h && st.innerHTML !== h) st.innerHTML = h; }
+        const ta = _rsQ('ta');
+        if (ta && k && S.cpSent[m.id + '|' + k] && !ta.value) { const ph = 'Another change to the ' + _rsLname(k) + '?'; if (ta.placeholder !== ph) { ta.placeholder = ph; ta.setAttribute('aria-label', ph); } }
+    }
     /* Polish: someone typing in the box keeps it (the page waits to redraw it until they stop), but what they are waiting
        for still shows: the conversation, the steps, and the box's own spinner turning into "Sent". */
     function _rsCpTypingPaint() {
         const m = _rsCur(), S = R.S;
+        if (m) _rsCpLinePaint(m);
         if (!m || R.l2) return;
         _rsStepper(m);
         // the decision row (its save problems, Finish) unless the box being typed in is in it
@@ -4785,10 +4810,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 if (end) ts.scrollTop = ts.scrollHeight;
             }
         }
-        const st = _rsQ('cpSt'), k = S.note.part;
-        if (st && k) { const h = _rsCpChgState(m, k); if (h && st.innerHTML !== h) st.innerHTML = h; }
-        const ta = _rsQ('ta');
-        if (ta && k && S.cpSent[m.id + '|' + k] && !ta.value) { const ph = 'Another change to the ' + _rsLname(k) + '?'; if (ta.placeholder !== ph) { ta.placeholder = ph; ta.setAttribute('aria-label', ph); } }
     }
     function _rsBindThread(c, m) {
         const S = R.S;
@@ -5043,7 +5064,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 _rsRender();
                 return;
             }
-            if (!S.slow[key] && Date.now() - t0 >= RS_SLOW_MS) { S.slow[key] = true; _rsRender(); }
+            // Offline the reason is known, so it is said at once.
+            if (!S.slow[key] && Date.now() - t0 >= (typeof navigator !== 'undefined' && navigator.onLine === false ? 1500 : RS_SLOW_MS)) { S.slow[key] = true; _rsRender(); }
             setTimeout(tick, 50);
         };
         setTimeout(tick, 50);
@@ -5090,8 +5112,26 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }
         return true;
     }
+    /* "Love it!" and then Approve at once: the part takes one save at a time and dropped the approve. It shows its
+       spinner at the press and goes when the message is saved. A message that did not go stops it: the client may have
+       written "not before Friday". Its words stay in the conversation with Retry, and Approve can be pressed again. */
+    function _rsApproveAfterNote(m, comp, how) {
+        const S = R.S, key = m.id + '|' + comp;
+        S.pressed[key] = 'ok'; S.menu = ''; S.okWaits = (S.okWaits || 0) + 1;
+        const go = () => {
+            if (R.S !== S) return;
+            const cur = _rsModelById(m.id) || m;
+            if (_rsSaving(cur, comp) || _rsNotesQueued(cur, comp)) { S.pressed[key] = 'ok'; setTimeout(go, 40); return; }
+            delete S.pressed[key]; S.okWaits--;
+            const notSent = _noteOutboxFor(m.id, e => e.kind === 'review-comment' && e.comp === comp && e.state === 'failed').length;
+            if (_rsError(cur, comp) || notSent) _rsRender({ force: true }); else _rsApprove(cur, comp, how);
+        };
+        _rsRender({ force: true });
+        go();
+    }
     function _rsApprove(m, comp, how, trialDone) {
         if (_rsHeldForFreshList(m)) return;
+        if (R.mode === 'client' && _rsOkAfterNote(m, comp)) { _rsApproveAfterNote(m, comp, how); return; }
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.
         if (comp === 'video' && m.trial && !m.trial.winner && !trialDone && !svTrialReviewBehind(m, R.mode)) {
             // This page answered it: when the part stops waiting, it never reads "Approved in another window" (Trialtest,
