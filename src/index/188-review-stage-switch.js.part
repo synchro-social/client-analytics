@@ -107,7 +107,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     unreadable: nobody. Server side nothing is gated (the functions take any status word).
          rocio_approval_staff       { "staff": [...] } or { "all": true }: the Rocio Approval status on the graphic part (before For SMM
                                     Approval): offered on the graphic status menu for the staff the switch names. A card already at
-                                    Rocio Approval keeps its colour for everyone; her board (kasper?board=rocio) is open to any
+                                    Rocio Approval keeps its colour for everyone; her board (/graphics_review) is open to any
                                     signed-in staff and lists only those. Missing or unreadable: nobody.
          leads_clients_v1           { "staff": [...] } or { "all": true }: the Leads Clients tile and tab, and the Deal block in the
                                     person panel (money fields, client link; docs/features/CRM_LEADS.md). Same helper as every
@@ -443,9 +443,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     /* A status list without Alfred Review unless the switch is on for this person. */
     function svRocioApprovalOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.rocio); }
     /* Rocio Approval is offered only on the graphic part's menu, and only where the switch names this person. */
-    function svAlfredStatusList(list, which) {
+    const SV_EDITOR_BOT_ID = '88bafe14-3567-47f0-97f0-bf1e2ea4fdb1';   // its team member (edit-bot-wake/logic.mjs)
+    /* Video Review is offered only on a video part that is the edit bot's (`bot`), to everyone (Sidney, 2026-12-22). */
+    function svAlfredStatusList(list, which, bot) {
         const rocioOk = which === 'graphic' && svRocioApprovalOn();
-        return list.filter(s => (s !== 'Alfred Review' || svAlfredReviewOn()) && (s !== 'Rocio Approval' || rocioOk));
+        return list.filter(s => (s !== 'Alfred Review' || svAlfredReviewOn()) && (s !== 'Rocio Approval' || rocioOk) && (s !== 'Video Review' || (which === 'video' && !!bot)));
     }
     function svSheetFitOn(client) {
         _rsPrime();
@@ -1007,4 +1009,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };
+export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };

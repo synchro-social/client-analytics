@@ -34,8 +34,8 @@ export const TIME_BUDGET_MS = 100 * 1000;
 // The overall status, exactly as the page computes it (`_calNormStatus` and
 // `computeOverallStatus` in src/index/120-calendar-flags-write-repair.js.part).
 // The test executes the page's own functions against these two.
-const CAL_STATUSES = ["N/A", "In Progress", "Rocio Approval", "For SMM Approval", "Alfred Review", "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved", "Scheduled", "Posted"];
-const CAL_PRIORITY = { "Tweaks Needed": 0, "In Progress": 1, "Rocio Approval": 2, "For SMM Approval": 3, "Alfred Review": 4, "Kasper Approval": 5, "Client Approval": 6, "Approved": 7, "Scheduled": 8, "Posted": 9 };
+const CAL_STATUSES = ["N/A", "In Progress", "Rocio Approval", "Video Review", "For SMM Approval", "Alfred Review", "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved", "Scheduled", "Posted"];
+const CAL_PRIORITY = { "Tweaks Needed": 0, "In Progress": 1, "Rocio Approval": 2, "Video Review": 2, "For SMM Approval": 3, "Alfred Review": 4, "Kasper Approval": 5, "Client Approval": 6, "Approved": 7, "Scheduled": 8, "Posted": 9 };
 const RANKED = new Set(Object.keys(CAL_PRIORITY));
 export const COMPONENTS = ["video", "graphic", "caption"];
 

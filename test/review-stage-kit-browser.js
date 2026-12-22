@@ -6,25 +6,29 @@ const { CLIENT, STAFF, open, inS, sleep, pickReviewPart } = require('./fixtures/
 
 const launched = async (browser, origin, board, dark = false, width = 1440) => {
   const { GRAPHIC_BOT_ID } = await import('../supabase/functions/graphic-bot-wake/logic.mjs');
+  const { EDITOR_BOT_ID } = await import('../supabase/functions/edit-bot-wake/logic.mjs');
   const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, layout2: true, flags: 'on', nativeReceipts: true,
     linkedParts: true, project: true, mergeComments: true, dark, width, height: 900 });
   const { page, state } = t;
-  const side = board !== 'kasper', graphic = board === 'rocio';
+  const side = board !== 'kasper', graphic = board === 'graphics', video = board === 'video';
+  const comp = graphic ? 'graphic' : 'video', word = graphic ? 'Rocio Approval' : video ? 'Video Review' : 'Alfred Review';
   for (const c of state.cards) {
     if (side) {
-      c.status = graphic ? 'Rocio Approval' : 'Alfred Review';
-      c.video_status = c.caption_status = graphic ? 'Approved' : c.status;
-      c.graphic_status = c.status;
+      c.status = word;
+      c.video_status = c.caption_status = c.graphic_status = graphic || video ? 'Approved' : word;
+      c.graphic_status = video ? 'Approved' : word;
+      if (video) c.video_status = word;
       c.graphic_url = c.thumbnail_url;
     }
-    const row = state.nativeRows[c.graphic_deliverable_id];
+    const row = state.nativeRows[c[comp + '_deliverable_id']];
     if (graphic) Object.assign(row, { status: 'rocio_approval', kind: 'thumbnail', assignee_id: GRAPHIC_BOT_ID });
+    if (video && row) Object.assign(row, { status: 'video_review', kind: 'video', assignee_id: EDITOR_BOT_ID });
   }
   page.setDefaultTimeout(9000);
   await page.addInitScript(name => {
     const merge = setInterval(() => { try { wlMergeClientsFromSheet([name]); clearInterval(merge); } catch (e) {} }, 10);
   }, CLIENT);
-  t.row = state.nativeRows[state.cards[0].graphic_deliverable_id];
+  t.row = state.nativeRows[state.cards[0][comp + '_deliverable_id']];
   t.card = state.cards[0];
   t.q = s => inS(page, s);
   t.writes = () => state.writeAttempts;
@@ -48,7 +52,7 @@ async function run(browser, origin) {
   const command = 'Keep titles away from the lower edge.';
   const prefix = 'KIT CHANGE: ';
   for (const dark of [false, true]) {
-    const t = await launched(browser, origin, 'rocio', dark, dark ? 1360 : 1920);
+    const t = await launched(browser, origin, 'graphics', dark, dark ? 1360 : 1920);
     const { q, page } = t;
     const height = (await q('.card').boundingBox()).height;
     assert.equal(await q('#approveTogether, #scrapBtn, [data-alt="aat"]').count(), 0);
@@ -132,7 +136,7 @@ async function run(browser, origin) {
   console.log('Graphic kit scope, separate drafts, confirmation, current owner, delivery and card size passed');
 
   {
-    const t = await launched(browser, origin, 'rocio');
+    const t = await launched(browser, origin, 'graphics');
     await t.start();
     await t.q('#ta').fill('Make just this one bigger');
     await t.page.evaluate(() => {
@@ -152,7 +156,7 @@ async function run(browser, origin) {
     await t.end();
   }
   {
-    const t = await launched(browser, origin, 'rocio');
+    const t = await launched(browser, origin, 'graphics');
     await t.start();
     await t.q('#ta').fill(prefix + command);
     await t.q('#scopeKit').click();
@@ -180,6 +184,29 @@ async function run(browser, origin) {
     assert.equal(t.writes(), 0, 'Retry restores the request for a new confirmation');
     await t.end();
   }
+  // The edit bot's videos: the same choice, for this video or the video kit (Sidney, 2026-12-22).
+  for (const width of [1440, 390]) {
+    const t = await launched(browser, origin, 'video', false, width);
+    const { q } = t;
+    assert.equal(await q('#approveTogether, #scrapBtn, [data-alt="aat"]').count(), 0);
+    await t.start();
+    assert.equal(await q('#scopeItem').innerText(), 'This video only');
+    await q('#scopeKit').click();
+    await q('#kitText').fill(command);
+    await q('#kitNext').click();
+    await q('#kitSummary').waitFor();
+    assert.equal(t.writes(), 0, 'the video kit is confirmed first too');
+    await q('#kitNext').click();
+    for (let i = 0; i < 120 && t.card.video_status !== 'Tweaks Needed'; i++) await sleep(80);
+    const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak);
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].body, prefix + command, 'the bot reads the kit change by its prefix');
+    assert.equal(t.row.status, 'tweak');
+    assert.equal(t.card.graphic_status, 'Approved', 'the thumbnail stays as it was');
+    await t.end();
+  }
+  console.log('Video kit change on the video board passed');
+
   console.log('Ordinary requests, typed prefixes and refusal recovery passed');
 
   // Kasper's board has no kit choice on any part (Sidney, 2026-12-22): one box, and the words go as they were written.
@@ -214,7 +241,7 @@ async function run(browser, origin) {
     assert.equal(await t.q('#approveTogether, #scrapBtn').count(), 0);
     await t.end();
   }
-  console.log('No kit choice outside the graphics board, and one plain change per request passed');
+  console.log('No kit choice outside the two bot boards, and one plain change per request passed');
 }
 
 (async () => {

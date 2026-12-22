@@ -70,7 +70,7 @@ import { answeredFromLog, asksSwitchedOff, DIRECT_MODELS, directEstimate, GOOGLE
 import { VOICE_MODEL, VOICE_TOOL, voiceCheck, voiceCleanup } from "./voice.mjs";
 import { MUSIC_MODEL, musicCheck } from "./music.mjs";
 import { voiceStore } from "./voice.ts";
-import { EDIT_OPEN, EDITOR_BOT_ID } from "./editbot.mjs";
+import { EDIT_OPEN, EDITOR_BOT_ID, HANDED_IN } from "./editbot.mjs";
 import { isOAuthToken, makeOAuth } from "./oauth.mjs";
 
 const HF_API = "https://api.higgsfield.ai";
@@ -3100,7 +3100,7 @@ function editBotDeps() {
     cardNote: async (id: string, text: string, runId: string) => {
       const r = await reviewDecideDeps("").post({
         operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: new Date().toISOString(),
-        request_id: `mcp-edit-bot-${runId}-note`, expected_status: "smm_approval",
+        request_id: `mcp-edit-bot-${runId}-note`, expected_status: HANDED_IN,
         comment: { body: text, native_comment_id: `mcp-edit-bot-${runId}`, parent_id: "", audience: "internal", component: "video", is_tweak: false, round: null },
       });
       return r.status >= 200 && r.status < 300 && (r.json as JsonMap)?.ok === true && (r.json as JsonMap)?.native_committed === true;

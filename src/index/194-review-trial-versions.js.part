@@ -199,8 +199,8 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         return !e.at && (fresh || svTrialSaved(slug, post.id) === undefined) && (!e.started || Date.now() - e.started < TRV_HOLD_MS);
     }
     // Kasper's page is Alfred's board too (?board=alfred): there the versions that wait on Alfred are the ones to answer,
-    // and an answer is his, never Kasper's. Rocio's board has no trial versions.
-    const _TRV_ALFRED = typeof window !== 'undefined' && !!window.__svAlfredBoard && !window.__svRocioBoard;
+    // and an answer is his, never Kasper's. A one-part board has no trial versions.
+    const _TRV_ALFRED = typeof window !== 'undefined' && !!window.__svAlfredBoard && !window.__svPartBoard;
     const _trvStage = mode => mode === 'client' ? 'client' : mode === 'smm' ? 'smm' : _TRV_ALFRED ? 'alfred' : 'kasper';
     // A trial card on the part by part rules, with no winner yet: its answers go through 194-review-trial-answers.
     const _trvV2 = m => !!(m && m.trial && !m.trial.winner && m.trial.shape && m.trial.shape.rules === 'v2' && !m.trial.shape.winner_letter);

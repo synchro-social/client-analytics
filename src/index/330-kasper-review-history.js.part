@@ -301,7 +301,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     // now, and stay read-only until the versions are in. They never enter items, storage, counts or the write path.
     function _kasperShowFirstCards(cut) {
         if (_kasperState.lastLoaded || !_kasperIsReviewMounted() || !window.matchMedia('(min-width: 1024px)').matches
-            || (window.__svAlfredBoard && !window.__svRocioBoard)) return;
+            || (window.__svAlfredBoard && !window.__svPartBoard)) return;
         const parts = _kasperPartitionItems(_kasperSortBySentAt(cut.queue.filter(it => !_kasperIsClosed(it.post))));
         if (!parts.urgent.length && !parts.waiting.length) return;
         _kasperState.oldList = true;
@@ -355,7 +355,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             let clientsRead = null;
             const clients = () => clientsRead || (clientsRead = _svReadWithRetry(() => _kasperReadClients(stop.signal), { signal: stop.signal }).catch(() => null));
             if (!wlRosterIsReady()) clients();
-            const trials = window.__svRocioBoard ? Promise.resolve(true) : _kasperLateTrials || svTrialPrimeAll();   // Rocio's board lists graphics only
+            const trials = window.__svPartBoard ? Promise.resolve(true) : _kasperLateTrials || svTrialPrimeAll();   // a one-part board has no trial versions
             _kasperLateTrials = null;
             let trialsIn = false, trialsRead = false;
             trials.then(read => { trialsIn = true; trialsRead = read; });
@@ -371,7 +371,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 const generation = _kasperLoadGen;
                 trials.then(() => { if (generation === _kasperLoadGen) { _kasperLateTrials = trials; _kasperLoadReview(); } });
             }
-            if (!window.__svRocioBoard) {
+            if (!window.__svPartBoard) {
                 const key = r => r.client + '|' + r.id, have = new Set(rows.map(key));
                 const wanted = svTrialWaitingCards(window.__svAlfredBoard ? 'alfred' : 'kasper').filter(t => !have.has(key(t)));
                 if (wanted.length) {
@@ -1647,7 +1647,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (!item._errors) item._errors = { video: null, graphic: null, caption: null };
         if (!item._touchedComps) item._touchedComps = new Set();
         const _alfred = (typeof window !== 'undefined' && window.__svAlfredBoard);
-        const _dest = _alfred ? (window.__svRocioBoard ? 'For SMM Approval' : 'Kasper Approval') : 'Client Approval';   // Alfred's approve hands the part to Kasper; Rocio's hands the graphic to the SMM
+        const _dest = _alfred ? window.__svBoardNextStatus() : 'Client Approval';   // a side board's approve hands the part on (003 says where)
         const comps = [].concat(asked).filter(c => {
             if (item._saving[c]) { _kasperDropped('approve', 'save_in_flight', pid, c); return false; }
             /* The Approve button is already disabled for a component he cannot
@@ -1707,7 +1707,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             } else {
                 _kasperRepaintCard(pid);
             }
-            showToast(_kasperPartWords(done) + (_alfred ? (window.__svRocioBoard ? ' approved — sent to the SMM' : ' approved — sent to Kasper') : ' approved — sent to client'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
+            showToast(_kasperPartWords(done) + (_alfred ? (window.__svPartBoard ? ' approved — sent to the SMM' : ' approved — sent to Kasper') : ' approved — sent to client'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
             // The Review Session's own Undo names THIS toast, never whichever one is current (it holds one per card and part).
             const toast = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
@@ -1768,7 +1768,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
        _kasperTrialBack needs to undo it, or null when the card stays. */
     function _kasperTrialDone(pid, changeOpen) {
         const idx = _kasperState.items.findIndex(x => x.post.id === pid), item = _kasperState.items[idx];
-        if (!item || window.__svRocioBoard || _kasperState.oldList || _kasperState.freshUnpainted) return null;
+        if (!item || window.__svPartBoard || _kasperState.oldList || _kasperState.freshUnpainted) return null;
         if (window.__svAlfredBoard) {   // no history on his board, and what he sent back is out of his hands
             if (_kasperUndecidedComps(item.post).length) return null;
             _kasperRemoveItem(pid);
@@ -2684,6 +2684,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         smm_approval:     'For SMM Approval',
         alfred_review:    'Alfred Review',
         rocio_approval:   'Rocio Approval',
+        video_review:     'Video Review',
         kasper_approval:  'For Kasper Approval',
         client_approval:  'For Client Approval',
         tweak:            'Tweak Needed',

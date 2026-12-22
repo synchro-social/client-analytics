@@ -2844,9 +2844,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // (In Progress, Scheduled...); its status alone never lists it. His own open tweak below still does.
         // The Alfred board (?board=alfred): its list is the parts waiting at Alfred Review and nothing else, on a trial
         // card the versions that wait on him. Kasper's own change requests and the rest of his rules do not apply to it.
-        const his = typeof window !== 'undefined' && window.__svAlfredBoard && !window.__svRocioBoard ? svTrialV2Waits(post, comp, 'alfred') : null;
+        const his = typeof window !== 'undefined' && window.__svAlfredBoard && !window.__svPartBoard ? svTrialV2Waits(post, comp, 'alfred') : null;
         if (his !== null) return his;
-        if (typeof window !== 'undefined' && window.__svAlfredBoard) return cs === window.__svBoardAt() && (!window.__svRocioBoard || comp === 'graphic');   // Rocio's board shows graphic parts only
+        if (typeof window !== 'undefined' && window.__svAlfredBoard) return cs === window.__svBoardAt() && (!window.__svPartBoard || comp === window.__svPartBoard);   // a one-part board shows that part only
         const v2 = svTrialV2Waits(post, comp, 'kasper');
         if (v2 === true) return true;
         if (v2 === null && cs === 'Kasper Approval') return true;
@@ -3035,14 +3035,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _kasperUndecidedComps(post) {
         const board = typeof window !== 'undefined' && window.__svAlfredBoard;
         // The review page's own answer once it has loaded (194): it already counts what he just pressed there.
-        const rocio = board && window.__svRocioBoard;   // graphics only, no trial versions
-        const trialAsk = typeof window !== 'undefined' && !rocio ? window.svTrialReviewWaits : null;
+        const onePart = board ? window.__svPartBoard : '';   // one part, no trial versions
+        const trialAsk = typeof window !== 'undefined' && !onePart ? window.svTrialReviewWaits : null;
         return _calComponentsFor(post).filter(c => {
             if (c === 'graphic' && !_calCompLinked(post, c)) return false;
             /* A v2 trial card: its versions say what waits on him, never the card's own status, which reads Tweaks Needed
                as soon as one version is out for a change. Going by the status, a card he had finished never came back
                when a new version was sent to him while another was still being fixed. */
-            const v2 = rocio ? null : trialAsk ? trialAsk(post, c) : svTrialV2Waits(post, c, board ? 'alfred' : 'kasper');
+            const v2 = onePart ? null : trialAsk ? trialAsk(post, c) : svTrialV2Waits(post, c, board ? 'alfred' : 'kasper');
             if (v2 !== null) return v2;
             if (!_kasperCompReviewable(post, c)) return false;
             const at = _calNormStatus(post[c + '_status'] || '');

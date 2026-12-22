@@ -128,6 +128,10 @@ const ADMIN_CASES = [
   ['/#kasper', '/kasper', 'kasper'],
   ['/#kasper/hiring-process', '/kasper/hiring-process', 'kasper'],
   ['/?Kasper=1', '/kasper', 'kasper'],
+  ['/rocio', '/graphics_review', 'kasper'],   // the graphics board's first address
+  ['/?board=rocio#kasper', '/graphics_review', 'kasper'],
+  ['/graphics_review', '/graphics_review', 'kasper'],
+  ['/video_review', '/video_review', 'kasper'],
   ['/?Kasper=1#calendar', '/calendar', 'calendar'],
   ['/#staff-onboarding', '/onboarding', 'staff-onboarding'],
   ['/#client-credentials', '/client-credentials', 'client-credentials'],

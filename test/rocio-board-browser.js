@@ -1,7 +1,8 @@
 'use strict';
 /*
- * Rocio's review board (the Review Session at /kasper?board=rocio) in a REAL page: it lists only GRAPHIC parts
- * waiting at Rocio Approval, and its Approve hands the graphic on to For SMM Approval.
+ * The two bot boards (the Review Session at /graphics_review and /video_review) in a REAL page. The graphics one lists
+ * only GRAPHIC parts waiting at Rocio Approval, the video one only VIDEO parts at Video Review; Approve on either hands
+ * that part on to For SMM Approval, and anyone on the team may open them. &board=rocio, the first form, still works.
  *
  * Run:  node test/rocio-board-browser.js
  *
@@ -70,6 +71,7 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
     const rows = [
       row('p_rocio', { status: 'Rocio Approval', video_status: 'Approved', graphic_status: 'Rocio Approval', caption_status: 'Approved', graphic_url: 'https://example.invalid/g.png' }),
       row('p_alfred'),
+      row('p_botvideo', { status: 'Video Review', video_status: 'Video Review', graphic_status: 'Approved', caption_status: 'Approved' }),
       row('p_vidonly', { status: 'Rocio Approval', video_status: 'Rocio Approval', graphic_status: 'Approved', caption_status: 'Approved' }),
     ];
     const { context, page, writes } = await openBoard(browser, server, { rows, query: '&board=rocio', wait: true });
@@ -77,13 +79,33 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
     record('the Rocio board opens the review page with Approve to SMM', ok);
     const text = (await page.locator('#rsApp').allInnerTexts()).join('\n');
     record('it lists the graphic waiting at Rocio Approval', /Fixture p_rocio/.test(text));
-    record('it does not list Alfred cards or non-graphic parts', !/Fixture p_alfred/.test(text) && !/Fixture p_vidonly/.test(text));
+    record('it does not list Alfred cards or non-graphic parts', !/Fixture p_alfred/.test(text) && !/Fixture p_vidonly|Fixture p_botvideo/.test(text));
     record('it offers no Approve after tweaks', !/Approve after tweaks/.test(text));
     await page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().click();
     await page.waitForTimeout(2500);
     const sent = writes.map(w => w.body).join('\n');
     record('Approve writes the graphic to SMM approval, never on to Kasper or the client', /smm_approval|For SMM Approval/.test(sent) && !/kasper_approval|client_approval/.test(sent), sent.slice(0, 200));
     await context.close();
+    {
+      const v = await openBoard(browser, server, { rows, query: '&board=video', wait: true });
+      const up = await v.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      const said = (await v.page.locator('#rsApp').allInnerTexts()).join('\n');
+      record('the video board lists the edit bot\'s video at Video Review and nothing else', up && /Fixture p_botvideo/.test(said) && !/Fixture p_(rocio|alfred|vidonly)/.test(said));
+      record('it offers no Approve after tweaks either', !/Approve after tweaks/.test(said));
+      await v.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().click();
+      await v.page.waitForTimeout(2500);
+      const out = v.writes.map(w => w.body).join('\n');
+      record('its Approve writes the video to SMM approval, never on to Kasper or the client', /smm_approval|For SMM Approval/.test(out) && !/kasper_approval|client_approval/.test(out), out.slice(0, 200));
+      await v.context.close();
+    }
+    for (const who of [{ id: 'qa_smm', name: 'QA Smm', role: 'smm', team: null }, { id: 'qa_editor', name: 'QA Editor', role: 'creative', team: 'video' }, { id: 'qa_designer', name: 'QA Designer', role: 'creative', team: 'graphics' }]) {
+      for (const board of ['graphics', 'video']) {
+        const d = await openBoard(browser, server, { rows, query: '&board=' + board, wait: true, who });
+        const opened = await d.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+        record(who.name + ' can open the ' + board + ' board', opened);
+        await d.context.close();
+      }
+    }
     /* A designer (not an admin) opens Rocio's board, but not Kasper's page or Alfred's board. */
     const DESIGNER = { id: 'qa_designer', name: 'QA Designer', role: 'creative', team: 'graphics' };
     {

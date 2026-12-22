@@ -38878,6 +38878,29 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/prod-page-paint-browser.js` (part 5: Escape, a click elsewhere, Cancel, nothing written, the bar twice in a row, another issue; part 8: a dropped line, a save around a refresh; part 9: Posted sub-issues at an opening and a Refresh), `prod-write-gateway-browser.js` (what is sent is the text, letter for letter), `popup-behaviour-areas-browser.js` (Escape saves; a refused save brings the editor back open with the text), `prod-tail-prefetch.js`.
 - Page files only. Undo: revert the merge.
 
+## 888. [2026-12-22 UTC, branch] Fast extra clicks on Scrap clip could scrap the next client's card
+
+- Found in the signed-in look at 887, by reading; reproduced in the new test on the page before. After a scrap the next card opens at once with its own bin in the same spot, so a burst of clicks armed and scrapped that one too. Close card did the same: a double click closed two cards. Not seen on a real card.
+- `195`, `_rsBurst`: for a second after a scrap or a close, a press on **Scrap clip** or **Close card** is ignored, and each such press starts the second again. Nothing else is held back: Approve and Change on the next card count at once.
+- A double click no longer scraps: the second press counts from 0.35 s after "Scrap it?" shows.
+- Also: "Clip scrapped. Video, thumbnail and caption are N/A." was written in a line that is never visible (`#flash`), so only a screen reader heard it; it is now the ordinary message at the bottom. And one hover box at a time: after Escape the bin kept its box open under the one of Close card.
+- Guard: `test/review-stage-kasper-scrap-browser.js` (double click, burst of eight, burst on Close, Approve on the next card right after a scrap).
+- Undo: revert the merge.
+
+## 889. [2026-12-22 UTC, branch] A review board for the edit bot's videos, and one name pattern for both bot boards
+
+- Asked by the owner on 22 Dec: the graphics board moves to `/graphics_review`, a second board at `/video_review` does the same for the edit bot's videos, anyone on the team can open them (normal sign-in), and a new status shows only when the video is the bot's.
+- **Addresses** (003): `/rocio` and `?board=rocio` are rewritten to `/graphics_review`. One table (`PARTS`) says for each board which part, which status and what Approve writes; the page reads it through `__svBoardAt`, `__svBoardNext` and friends, and `__svRocioBoard` is gone.
+- **Status** Video Review / `video_review`: the bot's `edit_bot_finish` hands a video in there (it was For SMM Approval). It shares rank 2 with Rocio Approval in the overall status, needs a video link like the other review steps, and clients read it as "In progress". The menus offer it only on a video assigned to the edit bot: SyncLinear knows the assignee, the calendar card does not, so its first menu may ask once and adds the choice at the end (160 `_calVideoIsBots`).
+- **On the board:** Approve writes `smm_approval`, a change is for this video only or for the video kit (the note starts with `KIT CHANGE: `, as on graphics). Kasper's page still has no kit choice (880).
+- **Who may save:** any creative, either team, may write a note or give the board's two answers on a video at `video_review` (`VIDEO_REVIEW_OUTCOMES` in policy.mjs, mirrored in 220). Every other step keeps its rules.
+- **Wake:** a video already assigned to the bot that moves into To Do now wakes it (reason `todo`); before, it waited for the sweep.
+- **Database:** `20261222220000_video_review_status.sql` first, then the merge. No functions-cope marker on purpose: without it Postgres refuses the hand-in, so the changed functions hold until it is applied. The deploy preflight pins the new status map, so a function deploy from an older main between the two steps is refused.
+- Slack: nothing is lost. The status ping needs a staff press, and the bot's hand-in is a system write: 0 of its 23 hand-ins between 4 and 22 Dec made one. Its note, when it leaves one, still posts as a new comment. An Approve on the board is a staff press, so it does post "Ready for SMM approval".
+- Known and left: For SMM Approval gives the SMM a row in Today, Video Review does not. Trial versions B to E do not use this step.
+- Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
+- Undo: revert the merge, then the rollback lines at the end of the migration.
+
 ## 891. [2026-12-22 UTC, branch] Month, Week and Trials: play runs in the post's window, the file buttons stand above the picture, Unscheduled starts folded
 
 - Asked by the owner on 22 Dec: play in the window a post opens in should play there, not open the notes window; the folder, open video and open thumbnail buttons must not lie over the player; the Unscheduled list starts folded.

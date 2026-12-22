@@ -7,6 +7,7 @@
     "safety-checks.js",
     "alfred-review-status-migration.js",
     "rocio-approval-status-migration.js",
+    "video-review-status-migration.js",
     "storage-steward.js",
     "ci-changes.js",
     "carousel-folder-preview-resolver.js",
@@ -2158,6 +2159,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials.",
       "reproduce": "node test/rocio-board-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "video-review-menu-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials.",
+      "reproduce": "node test/video-review-menu-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

@@ -18,7 +18,7 @@ ok(values.length === LIVE.length + 1 && new Set(values).size === values.length, 
 ok(/drop constraint if exists deliverables_status_check/.test(sql), 'the drop is idempotent');
 ok(!/^-- ef-auto-deploy: functions-cope-without-this/m.test(sql), 'the functions are held until the migration runs');
 import(path.join(ROOT, 'supabase/functions/production-write/policy.mjs')).then(p => {
-  ok(JSON.stringify([...p.DELIVERABLE_STATUSES].filter(v => v !== 'rocio_approval').sort()) === JSON.stringify(values.slice().sort()), 'the gateway policy list equals the check (rocio_approval is the next migration)');
+  ok(JSON.stringify([...p.DELIVERABLE_STATUSES].filter(v => v !== 'rocio_approval' && v !== 'video_review').sort()) === JSON.stringify(values.slice().sort()), 'the gateway policy list equals the check (rocio_approval and video_review are later migrations)');
   if (bad) process.exit(1);
   console.log('alfred-review-status-migration: all checks passed');
 });

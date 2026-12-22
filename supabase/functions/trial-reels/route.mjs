@@ -36,7 +36,7 @@ export function slugToCal(slug) {
 export const COMPONENTS = Object.freeze([["video", "video_deliverable_id"], ["graphic", "graphic_deliverable_id"], ["caption", ""]]);
 // A part a person marked N/A is not part of this post: nothing here ever moves it.
 export const NOT_USED = "N/A";
-/** A word of the card as the versions know it, or null (Rocio Approval: a version has no word for her look). */
+/** A word of the card as the versions know it, or null (Rocio Approval and Video Review: a version has no word for that first look). */
 const known = (word) => (CAL_TO_SLUG[clean(word, 40)] ? clean(word, 40) : null);
 
 /*
@@ -173,7 +173,7 @@ export function lineComing(line, W, columnAt, nowMs) {
  * Scheduled, on trial or won (`placed`): the team's moves of the card say nothing about the versions any more.
  */
 const VERSION_WORDS = ["In Progress", "For SMM Approval", ALFRED, "Kasper Approval", "Client Approval", TWEAKS, "Approved"];
-const WITH_MAKERS = [null, "In Progress", TWEAKS]; // null: Rocio's look, before the SMM's
+const WITH_MAKERS = [null, "In Progress", TWEAKS]; // null: Rocio's look or the Video Review board's, before the SMM's
 export function carried(move, versions, component, { one, placed, cardLetter, alfred, current } = {}) {
   const part = COMPONENT_PART[component];
   if (!move || !part) return [];
@@ -217,7 +217,7 @@ export const forced = (own, W) => !!own && (own !== "unschedule" || W === "Sched
  * The card's one status, as the page reads it off its three parts (computeOverallStatus): the least advanced; a part marked
  * N/A does not count, a blank one is In Progress. Null when a part has a word this does not know: then it is left alone.
  */
-const OVERALL = [TWEAKS, "In Progress", "Rocio Approval", "For SMM Approval", ALFRED, "Kasper Approval", "Client Approval", "Approved", "Scheduled", "Posted"];
+const OVERALL = [TWEAKS, "In Progress", "Rocio Approval", "Video Review", "For SMM Approval", ALFRED, "Kasper Approval", "Client Approval", "Approved", "Scheduled", "Posted"];
 export function overallStatus(card) {
   const words = COMPONENTS.map(([c]) => clean(card && card[c + "_status"], 40) || "In Progress").filter((w) => w !== NOT_USED);
   if (!words.length) return NOT_USED;
