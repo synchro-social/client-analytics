@@ -570,7 +570,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // The private link owns its Notes and Preview outside the staff stack.
         if (_isClientLink) {
             close('#calCommentsOverlay', closeCalComments);
-            close('#calPreviewOverlay', closeCalPreview);
+            // Either window: the card's own, or the review page for one post (188 svRsOneOn).
+            if (calState.previewId) { closed = true; closeCalPreview(); }
         }
         return closed;
     }

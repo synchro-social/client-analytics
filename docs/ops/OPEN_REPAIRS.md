@@ -38337,6 +38337,7 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - **Found while joining #164:** the client's page ignores an Approve in the first 350 ms after it moves to the next part by itself, so a double click never answers a part nobody saw. It also ignored one on a part the client had just picked themselves. Picking a part now ends that wait (`_rsSetStep`; the `picked` case).
 - **Trial cards (#164).** The queue here and the trial answers work as one: a kept answer goes to its version, never to the card. A caption the client rewrites on such a card gives its version the OK once the words are on the card, on a later visit too (`_crqEdited`).
 - **Found while joining #153:** its rule that a card missing from the list was archived by somebody else also dropped a post the client had suggested on an earlier visit, which the server never got. Such a post still goes as new (170 `_calLostItsCard`; the `sdown` case).
+- **Back with a post open from Month, Week or Trials** (the client's review page for one post, 851) left the tab under it, and the window stayed over the next one. It closes the post now (134 `_calCloseForHistory`; `test/review-stage-curtain-ten-browser.js`).
 - Proof: `test/review-client-never-lost-browser.js` and `test/client-sheet-never-lost-browser.js` (both fail on the code before), `test/client-review-queue-behavior.js`. The requests an online client sends are the same as before (`test/client-review-requests-unchanged-browser.js`). No function, table or live setting changed. Undo: revert the merge.
 
 

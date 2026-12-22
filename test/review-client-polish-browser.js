@@ -321,7 +321,8 @@ async function shots(browser, origin) {
 
     console.log('--- 2. A change still waiting its turn survives a reload ---');
     {
-      const t = await openClient(browser, origin, {});
+      // The page sends each note by itself as it closes; the server adds it to the ones it has (calendar_merge_comments).
+      const t = await openClient(browser, origin, { mergeComments: true });
       t.state.writeHang = true;   // the first change never gets an answer
       await inS(t.page, '#ta').fill('First, still on its way.');
       await inS(t.page, '[data-pc="graphic"]').click(); await sleep(150);
