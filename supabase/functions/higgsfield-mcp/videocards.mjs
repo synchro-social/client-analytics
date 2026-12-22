@@ -346,15 +346,13 @@ export async function videoCards(deps, args) {
       const hits = inBatch.filter((v) => answers(v, n)).sort((x, y) => rank(x) - rank(y) || Number(y.num === n) - Number(x.num === n));
       if (!hits.length) continue;
       const pick = hits.find((v) => v.batch === main.batch) || hits[0];
-      if (!chosen.includes(pick)) chosen.push(pick);
-      // The same number can be one video's place in the batch and another video's own name: show both, never guess.
-      const twin = hits.find((v) => v.batch === pick.batch && (v.num === n) !== (pick.num === n));
-      if (twin) {
-        if (!chosen.includes(twin)) chosen.push(twin);
-        otherBatches.push(`Two videos answer to ${n} in ${batchLabel(pick.batch)}: ${[pick, twin].map(fullName).join(" and ")}. Both are shown; ask the person which one they mean before changing anything.`);
-      }
+      // One number can fit several videos of a batch (one video's place, another's own name, or the same name twice):
+      // show them all, never guess. Old cards with no batch are not one group, so there only the first is shown.
+      const same = pick.batch ? hits.filter((v) => v.batch === pick.batch) : [pick];
+      for (const v of same) if (!chosen.includes(v)) chosen.push(v);
+      if (same.length > 1) otherBatches.push(`${same.length} videos answer to ${n} in ${batchLabel(pick.batch)}: ${same.map(fullName).join(" and ")}. All are shown; ask the person which one they mean before changing anything.`);
       if (pick.batch !== main.batch) otherBatches.push(`Video ${n} is not in ${batchLabel(main.batch)}; shown from ${batchLabel(pick.batch)}.`);
-      const rest = [...new Set(hits.filter((v) => v !== pick && v !== twin).map((v) => batchLabel(v.batch)))];
+      const rest = [...new Set(hits.filter((v) => !same.includes(v)).map((v) => batchLabel(v.batch)))];
       if (rest.length) otherBatches.push(`Video ${n} is also in: ${rest.join("; ")} (pass batch to pick one).`);
     }
   } else {
