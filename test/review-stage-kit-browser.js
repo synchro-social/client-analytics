@@ -182,57 +182,29 @@ async function run(browser, origin) {
   }
   console.log('Ordinary requests, typed prefixes and refusal recovery passed');
 
-  {
-    const t = await launched(browser, origin, 'kasper', true);
+  // Kasper's board has no kit choice on any part (Sidney, 2026-12-22): one box, and the words go as they were written.
+  for (const dark of [false, true]) {
+    const t = await launched(browser, origin, 'kasper', dark);
     const { q, page } = t;
-    await t.start();
-    assert.equal(await q('#scopeItem').innerText(), 'This video only');
-    await q('#ta').fill('Just this cut');
-    await q('#scopeKit').click();
-    assert((await q('#compose').innerText()).includes('Redo this video and use the new rule'));
-    await q('#kitText').fill('Leave one beat after the introduction.');
-    await q('#kitNext').click();
-    await q('#kitSummary').waitFor();
-    assert.equal(t.writes(), 0, 'Review alone is read-only');
-    assert.match(await q('.rv-kit-title').innerText(), /Change the video kit for/);
-    // The rule is kept on this browser while it waits for the confirmation.
-    assert.match(await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.startsWith('syncview_review_draft_v1:')); return localStorage.getItem(k); }), /KIT CHANGE: Leave one beat/);
-    await q('#kitBack').click();
-    assert.equal(await q('#kitText').inputValue(), 'Leave one beat after the introduction.');
-    await q('#kitBack').click();
-    await q('#cmpCancel').click();
-    assert(await q('#approveTogether').isVisible(), 'Cancel discards the one-off draft');
-    await pickReviewPart(page, 'graphic');
-    await q('[data-chg="graphic"]').click();
-    assert.equal(await q('#scopeKit').count(), 0, 'no graphics settings in the video review');
-    await q('#cmpCancel').click();
-    await pickReviewPart(page, 'caption');
-    await q('[data-chg="caption"]').click();
-    assert.equal(await q('#scopeKit').count(), 0, 'no kit on a caption');
-    assert.equal(t.writes(), 0, 'cancelling a video kit never sends a request or a bot command');
-    await t.end();
-  }
-  {
-    const t = await launched(browser, origin, 'kasper');
-    const { q, page } = t;
-    await t.start();
-    await q('#scopeKit').click();
-    await q('#kitText').fill(command);
-    await q('#kitNext').click();
-    await q('#kitSummary').waitFor();
-    assert.equal(await q('#kitSummary').innerText(), command);
-    assert.equal(t.writes(), 0);
-    t.state.gatewayDelay = 240;
-    await q('#kitNext').evaluate(b => { b.click(); b.click(); });
-    await q('#rsToast').filter({ hasText: 'Kit change requested' }).waitFor();
-    const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak && String(n.body).startsWith(prefix));
-    assert.equal(sends.length, 1, 'exactly one note, even on a double press');
-    assert.equal(sends[0].body, prefix + command);
-    assert(!sends[0].body.includes(CLIENT), 'no client name in the note');
-    assert.notEqual(sends[0].audience, 'client');
+    for (const k of ['graphic', 'caption', 'video']) {
+      await pickReviewPart(page, k);
+      await q('[data-chg="' + k + '"]').click();
+      await q('#ta').waitFor();
+      assert.equal(await q('#scopeKit, #scopeItem, .rv-scope').count(), 0, 'no kit choice on the ' + k);
+      assert.match(await q('.cmp-top').innerText(), /Change to the/, 'the box names its part');
+      if (k !== 'video') await q('#cmpCancel').click();
+    }
+    await q('#ta').fill(prefix + command);
+    await q('#ta').press('Enter');
+    assert(await q('#kitGuard').isVisible());
+    assert.equal(t.writes(), 0, 'the bot command cannot be typed by hand');
+    const words = 'From now on, ' + command;
+    await q('#ta').fill(words);
+    await q('#ta').press('Enter');
+    for (let i = 0; i < 100 && t.card.video_status !== 'Tweaks Needed'; i++) await sleep(80);
+    const sends = JSON.parse(t.card.video_tweaks).filter(n => n.is_tweak && n.body === words);
+    assert.equal(sends.length, 1, 'a lasting wish goes as one normal change, word for word');
     assert.equal(t.card.video_status, 'Tweaks Needed');
-    assert.equal(t.card.graphic_status === 'Tweaks Needed', false, 'only the video part moves');
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(x => x.startsWith('syncview_review_draft_v1:')).length), 0, 'the kept rule is cleared once sent');
     await t.end();
   }
   {
@@ -242,7 +214,7 @@ async function run(browser, origin) {
     assert.equal(await t.q('#approveTogether, #scrapBtn').count(), 0);
     await t.end();
   }
-  console.log('Video draft isolation, reload, deletion, board and part exclusions passed');
+  console.log('No kit choice outside the graphics board, and one plain change per request passed');
 }
 
 (async () => {

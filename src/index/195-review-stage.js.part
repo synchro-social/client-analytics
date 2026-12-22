@@ -4455,37 +4455,35 @@ ${RS_CORNERS}
         try { return !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); } catch (e) { return false; }
     }
     /* Request scope. A kit is always an explicit choice, never inferred from what someone typed.
-       Item drafts stay on their card and part. A video kit rule is kept on this browser (30 days, per reviewer
-       and client) until it is sent, and is cleared once the request lands. */
+       Item drafts stay on their card and part. Only the graphics board has the choice. On a video Kasper writes one kind
+       of change, and whether it is for that video or for every next one is sorted afterwards, outside SyncView
+       (Sidney, 2026-12-22). Video notes that start with "KIT CHANGE:" from before stay in the conversation as they are. */
     const RS_KIT_WORDS = /kit\s+change\s*:/i;
     const RS_GRAPHIC_OWNER = '57641ba5-d73a-4221-bdf2-aba28bc21101'; // Machine account from graphic-bot-wake/logic.mjs.
     function _rsKitKind(m, k) {
         if (R.mode !== 'kasper' || !m || !_rsActive(m) || m.sample || m.trial || R.S.note.aat || !m.item?.slug
                 || svTrialReviewPending(m.post, m.item) || svTrialReviewFieldsOn(m)) return '';
-        if (k === 'graphic' && window.__svRocioBoard) return 'graphic';
-        return k === 'video' && !window.__svAlfredBoard ? 'video' : '';
+        return k === 'graphic' && window.__svRocioBoard ? 'graphic' : '';
     }
     function _rsStaffDraftKey(m, k, kind) {
         if (R.mode !== 'kasper' || !m || !k) return '';
         const me = _calCurrentAuthorId();
         if (!me || !m.item?.slug) return '';
         const board = window.__svRocioBoard ? 'graphic' : window.__svAlfredBoard ? 'internal' : 'review';
-        const card = kind === 'video' ? [] : [m.id, m.post[k + '_deliverable_id'] || '', k];
-        return 'syncview_review_draft_v1:' + JSON.stringify([me, board, m.item.slug, kind, ...card]);
+        return 'syncview_review_draft_v1:' + JSON.stringify([me, board, m.item.slug, kind, m.id, m.post[k + '_deliverable_id'] || '', k]);
     }
-    function _rsStaffDraft(key, persistent, text) {
+    function _rsStaffDraft(key, text) {
         if (!key) return '';
         try {
-            const storage = persistent ? localStorage : sessionStorage;
             if (text !== undefined) {
                 const value = text.trim() ? JSON.stringify({ text, at: Date.now() }) : null;
-                if (value) storage.setItem(key, value);
-                else storage.removeItem(key);
-                return !persistent || storage.getItem(key) === value;
+                if (value) sessionStorage.setItem(key, value);
+                else sessionStorage.removeItem(key);
+                return true;
             }
-            const d = JSON.parse(storage.getItem(key) || 'null');
-            if (d && typeof d.text === 'string' && Date.now() - d.at < (persistent ? 30 * 86400000 : RS_DRAFT_TTL_MS)) return d.text;
-            if (d) storage.removeItem(key);
+            const d = JSON.parse(sessionStorage.getItem(key) || 'null');
+            if (d && typeof d.text === 'string' && Date.now() - d.at < RS_DRAFT_TTL_MS) return d.text;
+            if (d) sessionStorage.removeItem(key);
         } catch (e) { /* A full or unavailable store never authorizes a send. */ }
         return '';
     }
@@ -4494,27 +4492,24 @@ ${RS_CORNERS}
         return _rsStaffDraftKey(m, k, aat ? 'after' : 'item');
     }
     function _rsHasItemDraft(m) {
-        return m.parts.some(x => ['item', 'after'].some(kind => !!_rsStaffDraft(_rsStaffDraftKey(m, x.key, kind), false)));
+        return m.parts.some(x => ['item', 'after'].some(kind => !!_rsStaffDraft(_rsStaffDraftKey(m, x.key, kind))));
     }
-    function _rsScopeHtml(kind, kit) {
-        const item = kind === 'graphic' ? 'thumbnail' : 'video';
+    function _rsScopeHtml(kit) {
         return '<div class="rv-scope" role="group" aria-label="What should change?">'
-            + '<button type="button" id="scopeItem" aria-pressed="' + !kit + '">This ' + item + ' only</button>'
-            + '<button type="button" id="scopeKit" aria-pressed="' + !!kit + '">Change ' + kind + ' kit</button></div>';
+            + '<button type="button" id="scopeItem" aria-pressed="' + !kit + '">This thumbnail only</button>'
+            + '<button type="button" id="scopeKit" aria-pressed="' + !!kit + '">Change graphic kit</button></div>';
     }
     function _rsKitComposer(m, kit) {
-        const graphic = kit.kind === 'graphic', check = !!kit.review, who = '<strong>' + _re(kit.client) + '</strong>';
-        const why = graphic ? 'Remake this thumbnail and use the new rule for future thumbnails for ' + who + '.'
-            : 'Redo this video and use the new rule for future videos for ' + who + '.';
-        const placeholder = graphic ? 'What should every thumbnail do from now on?' : 'What should future videos do differently?';
+        const check = !!kit.review;
+        const why = 'Remake this thumbnail and use the new rule for future thumbnails for <strong>' + _re(kit.client) + '</strong>.';
+        const placeholder = 'What should every thumbnail do from now on?';
         const body = check ? '<p class="rv-confirm" tabindex="-1" id="kitSummary">' + _re(kit.review) + '</p>'
             : '<div class="ta-wrap"><textarea class="cta" id="kitText" rows="2" placeholder="' + placeholder + '" aria-label="' + placeholder + '">' + _re(kit.text) + '</textarea></div>';
         const label = check ? 'Send kit change' : 'Review kit change';
         return '<div class="compose chg rv-kit" id="compose"><div class="cbox">'
-            + (check ? '<strong class="rv-kit-title">Change the ' + kit.kind + ' kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(kit.kind, true))
+            + (check ? '<strong class="rv-kit-title">Change the graphic kit for ' + _re(kit.client) + '?</strong>' : _rsScopeHtml(true))
             + '<div class="rv-help">' + why + '</div>' + body
             + '<div class="cmp-foot"><span class="esc" role="status" id="kitStatus">' + _re(kit.message || '') + '</span><div class="btns">'
-            + (graphic ? '' : '<button type="button" class="btn-quiet" id="kitClear"' + (kit.stored ? '' : ' hidden') + '>Delete saved draft</button>')
             + '<button type="button" class="btn-quiet" id="kitBack">' + (check ? 'Edit' : 'Back') + '</button>'
             + '<button class="b-send-chg" type="button" id="kitNext"' + (!kit.text.trim() || kit.pending ? ' disabled' : '') + '>'
             + (kit.pending ? 'Checking…' : label) + '</button></div></div></div></div>';
@@ -4531,17 +4526,15 @@ ${RS_CORNERS}
         const note = R.S.note, key = _rsStaffDraftKey(m, note.part, kind);
         if (!kind || note.kit || kind !== _rsKitKind(m, note.part)) return;
         if (!key) { _rsToast('Sign in again before changing a kit.'); return; }
-        const stored = _rsStaffDraft(key, kind === 'video');
-        const saved = stored.replace(/^KIT CHANGE: /, '');
-        let text = restore || note.kitScratch || saved;
+        let text = restore || note.kitScratch || _rsStaffDraft(key);
         if (!text && RS_KIT_WORDS.test(note.text)) {
             // The reviewer explicitly chose the kit. Move a pasted command only on that choice.
             text = note.text.replace(RS_KIT_WORDS, '').trim();
             note.text = '';
-            _rsStaffDraft(note.itemKey, false, '');
+            _rsStaffDraft(note.itemKey, '');
         }
-        note.kit = { key, kind, client: m.client, id: m.id, stamp: m.post.updated_at, text, stored };
-        if (kind === 'graphic' && text) _rsStaffDraft(key, false, text);
+        note.kit = { key, kind, client: m.client, id: m.id, stamp: m.post.updated_at, text };
+        if (text) _rsStaffDraft(key, text);
         _rsRender({ force: true });
         _rsFocusTa();
     }
@@ -4579,23 +4572,20 @@ ${RS_CORNERS}
         kit.button = b.textContent;
         if (!m) return tell('This card changed. Reopen the request. Nothing was sent.');
         if (RS_KIT_WORDS.test(kit.text)) return tell('Write just the rule. Remove “KIT CHANGE:” from this box.');
-        const video = kit.kind === 'video', comp = video ? 'video' : 'graphic';
-        if (video && kit.stored !== _rsStaffDraft(kit.key, true)) return tell('The saved draft changed. Copy your words and reopen the request.');
+        const comp = 'graphic';
         if (_rsHeldForFreshList(m) || !R.kparts?.fresh) return tell('Wait for the board to refresh, then review the request again.');
         kit.pending = true; b.disabled = true; b.textContent = 'Checking…';
         const text = kit.text.trim();
-        // Only a thumbnail has an assigned owner to check; a video request goes on the card's video part.
-        const owner = video ? 'video' : await _rsGraphicOwner(m).catch(() => '');
+        const owner = await _rsGraphicOwner(m).catch(() => '');
         const cur = _rsKitTarget(kit);
         if (kit.text.trim() !== text) return tell('The rule changed. Review the new wording before sending.');
         if (!cur || cur.post.updated_at !== kit.stamp || _rsHeldForFreshList(cur)
                 || _kasperState.freshUnpainted || !R.kparts?.fresh || _rsSaving(cur, comp)
                 || !cur.parts.some(p => p.key === comp && p.st === 'wait') || (kit.review && (kit.owner !== owner || kit.review !== text))) {
-            return tell('This ' + (video ? 'video' : 'thumbnail') + ' changed. Reopen the request. Nothing was sent.');
+            return tell('This thumbnail changed. Reopen the request. Nothing was sent.');
         }
         if (!owner) return tell('Could not verify this thumbnail belongs to the graphics bot. Nothing was sent.');
         if (!kit.review) {
-            if (video) { const ok = _rsStaffDraft(kit.key, true, 'KIT CHANGE: ' + text); if (ok) kit.stored = 'KIT CHANGE: ' + text; }
             Object.assign(kit, { pending: false, review: text, owner, message: '' });
             _rsRender({ force: true });
             _rsQ('kitSummary')?.focus({ preventScroll: true });
@@ -4616,20 +4606,10 @@ ${RS_CORNERS}
         if (!kit) return;
         const box = q('kitText'), next = q('kitNext');
         q('kitBack')?.addEventListener('click', _rsKitBack);
-        q('kitClear')?.addEventListener('click', () => {
-            if (!kit.stored || !_rsKitTarget(kit) || kit.stored !== _rsStaffDraft(kit.key, true)) {
-                q('kitStatus').textContent = 'The saved draft changed. Reopen the request before deleting it.';
-                return;
-            }
-            if (!_rsStaffDraft(kit.key, true, '')) { q('kitStatus').textContent = 'Could not delete the draft.'; return; }
-            kit.stored = ''; kit.text = ''; note.kitScratch = '';
-            kit.message = 'Saved draft deleted.';
-            _rsRender({ force: true }); _rsFocusTa();
-        });
         next?.addEventListener('click', e => { if (e.detail < 2) _rsKitNext(kit); });
         box?.addEventListener('input', () => {
             kit.text = box.value; kit.message = ''; q('kitStatus').textContent = '';
-            if (kit.kind === 'graphic') _rsStaffDraft(kit.key, false, kit.text);
+            _rsStaffDraft(kit.key, kit.text);
             next.disabled = kit.pending || !kit.text.trim();
         });
     }
@@ -4668,7 +4648,7 @@ ${RS_CORNERS}
         // the team's fix ends at Approved; on: it ends at the client, who then sees Approve on that version only).
         const ncBox = chg && R.mode !== 'client' && m.trial && svTrialReviewScheduledV2(m)
             ? '<label class="nc-row"><input type="checkbox" id="ncBox"' + (_rsNcOn(m) ? ' checked' : '') + '> Needs the client\'s OK again</label>' : '';
-        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(scope, false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
+        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
         const seg = R.mode === 'smm' ? (chg
             ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled data-tip="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
@@ -4689,8 +4669,8 @@ ${RS_CORNERS}
         const ph2 = re ? 'Reply to ' + re.who : ph;
         const prefix = R.mode === 'kasper' && chg && (k === 'video' || k === 'graphic')
             ? '<div class="rv-prefix" id="kitGuard" role="alert"' + (RS_KIT_WORDS.test(nt.text) ? '' : ' hidden') + '>'
-                + (scope ? '“KIT CHANGE:” is for lasting rules. Choose Change ' + scope + ' kit to review it, or remove the phrase.'
-                    : 'Remove “KIT CHANGE:” before sending. This request is only for the current item.') + '</div>' : '';
+                + (scope ? '“KIT CHANGE:” is for lasting rules. Choose Change graphic kit to review it, or remove the phrase.'
+                    : 'Remove “KIT CHANGE:” before sending. Just write what should change.') + '</div>' : '';
         return '<div class="compose' + (R.mode === 'smm' ? ' smm' : '') + (chg ? ' chg' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + top + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea>' + send + '</div>' + prefix + foot + '</div></div>';
     }
     /* The client's message box: chips at the top left say what the message is about (one at a time; picking it again
@@ -5130,7 +5110,7 @@ ${RS_CORNERS}
         root.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => { S.note.vis = b.dataset.vis; _rsRender({ force: true }); _rsFocusTa(); }));
         const cx = q('chipX'); if (cx) cx.addEventListener('click', () => _rsClearChange(true, false));
         const cc = q('cmpCancel'); if (cc) cc.addEventListener('click', () => {
-            _rsStaffDraft(S.note.itemKey, false, '');
+            _rsStaffDraft(S.note.itemKey, '');
             _rsClearChange(false, true);
         });
         // Kept beside the note, by card: the note is rebuilt by redraws and draft restores, the tick must survive them.
@@ -5163,7 +5143,7 @@ ${RS_CORNERS}
             S.note.text = ta.value;
             const guard = q('kitGuard');
             if (guard) guard.hidden = !RS_KIT_WORDS.test(ta.value);
-            if (S.note.itemKey) _rsStaffDraft(S.note.itemKey, false, ta.value);
+            if (S.note.itemKey) _rsStaffDraft(S.note.itemKey, ta.value);
             _rsPersistCur();
             const has = !!ta.value.trim();
             const cp = q('compose'); if (cp) cp.classList.toggle('typed', has);
@@ -5291,8 +5271,8 @@ ${RS_CORNERS}
                 }
                 delete S.slow[key]; delete S.pressed[key];
                 if (kit && !_rsError(cur, comp) && !m.item._errors?.[comp] && (cur.post || m.post)[comp + '_status'] === 'Tweaks Needed') {
-                    _rsStaffDraft(kit.key, kit.kind === 'video', '');
-                    S.told[key] = comp === 'video' ? 'Kit change requested for this video and future videos.' : 'Kit change requested for this thumbnail and future thumbnails.';
+                    _rsStaffDraft(kit.key, '');
+                    S.told[key] = 'Kit change requested for this thumbnail and future thumbnails.';
                     _rsToast(m.item._calCopyPending?.[comp] ? 'Kit request saved. The Calendar copy is pending.' : 'Kit change requested');
                 }
                 if (!_rsError(cur, comp) && landed) { delete S.retry[key]; delete S.retryText[key]; if (done) _rsFlash(done, comp, m.id, true); }
@@ -5637,9 +5617,9 @@ ${RS_CORNERS}
             if (!cur) return;
             if (opts.kit) {
                 // A refused instruction must be checked again and confirmed on the original card.
-                if (R.S.curId !== m.id || _rsSaving(cur, comp) || (comp === 'graphic' && cur.post[comp + '_status'] !== 'Rocio Approval')
+                if (R.S.curId !== m.id || _rsSaving(cur, comp) || cur.post[comp + '_status'] !== 'Rocio Approval'
                         || _rsStaffDraftKey(cur, comp, opts.kit.kind) !== opts.kit.key) {
-                    _rsToast('Refresh and check this ' + (comp === 'video' ? 'video' : 'thumbnail') + ' before trying again.');
+                    _rsToast('Refresh and check this thumbnail before trying again.');
                     return;
                 }
                 _rsStartChange(comp, 'stage');
@@ -5933,7 +5913,7 @@ ${RS_CORNERS}
         S.note.part = key; S.note.where = where || 'stage'; S.note.aat = !!aat; S.note.re = null;
         const cm = _rsCur(), cx = cm && cm.parts.find(p => p.key === key);
         S.note.itemKey = _rsItemDraft(cm, key, aat);
-        if (S.note.itemKey && !S.note.text) S.note.text = _rsStaffDraft(S.note.itemKey, false);
+        if (S.note.itemKey && !S.note.text) S.note.text = _rsStaffDraft(S.note.itemKey);
         // A trial card's change is about the version on screen as the box opens (Probe bugs 10 and 10b).
         S.note.trialLetter = key === 'video' || ((key === 'graphic' || key === 'caption') && svTrialReviewPartView(cm, R.mode)) ? svTrialReviewLetter(cm, R.mode) : '';
         S.note.trialPart = '';
@@ -5998,7 +5978,7 @@ ${RS_CORNERS}
         const replyTo = reply && (R.mode === 'client' || R.cp) ? String(S.note.re.id || '') : '';
         S.saved = null;
         const x = k ? m.parts.find(p => p.key === k) : null;
-        _rsStaffDraft(S.note.itemKey, false, '');
+        _rsStaffDraft(S.note.itemKey, '');
         S.note = _rsBlankNote(); S.note.vis = vis; S.moved = null;
         _rsDraftDrop(m.id);
         // The part stopped waiting while the words were typed (answered in another window, or by the team): the
