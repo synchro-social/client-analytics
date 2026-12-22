@@ -23,7 +23,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { configured, TRANSIENT, weekOf } from "../_shared/analytics-weekly-followers.mjs";
-import { buildMessage, countPosted, cycleOf, firstNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
+import { buildMessage, countPosted, cycleOf, greetingNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
 
 type JsonMap = Record<string, unknown>;
 type Post = { url: string; title: string | null; views: number | null; likes: number | null; comments: number | null; shares: number | null; posted_at: string };
@@ -165,7 +165,7 @@ async function processClient(db: SupabaseClient, q: QueueRow): Promise<string> {
   const done = Object.entries(stages) as [string, Extract<Stage, { done: true }>][];
   const platforms: Record<string, { status: string; posts: Post[] }> = {};
   for (const [pf, s] of done) platforms[pf] = { status: s.status === "ok" ? "ok" : "failed", posts: s.posts };
-  const text = buildMessage({ firstName: firstNameOf(p.display_name) || "Hi", weekOf: q.week_of, platforms, followers: await followersOf(db, q.client_slug, q.week_of), posted: (await postedOf(db, q.client_slug, q.week_of)) as null | undefined }) as string | null;
+  const text = buildMessage({ firstName: greetingNameOf(p.display_name, q.client_slug) || "Hi", weekOf: q.week_of, platforms, followers: await followersOf(db, q.client_slug, q.week_of), posted: (await postedOf(db, q.client_slug, q.week_of)) as null | undefined }) as string | null;
   const rows = done.map(([platform, s]) => ({ platform, status: s.status, error_class: s.error_class, source: s.source, posts: s.status === "ok" ? s.posts : [] }));
   const platformStatus = Object.fromEntries(done.map(([pf, s]) => [pf, s.status === "ok" ? "ok" : `${s.status}:${s.error_class}`]));
   const { error } = await db.rpc("analytics_weekly_posts_commit", { p_week_of: q.week_of, p_client_slug: q.client_slug, p_platforms: rows, p_text: text, p_platform_status: platformStatus });

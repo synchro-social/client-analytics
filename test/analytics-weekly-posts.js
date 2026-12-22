@@ -53,7 +53,12 @@ const ROOT = path.resolve(__dirname, '..');
   assert.equal(m.hook('Say "hi" “now”'), "Say 'hi' 'now'");
   assert.equal(m.hook('x'.repeat(100)).length, 80);
   assert.equal(m.hook(null), '');
-  assert.equal(m.firstNameOf('  Dana Q. Smith '), 'Dana');
+  // the name it greets: the first name, a title with the name after it, and a renamed client's brand whole
+  assert.equal(m.greetingNameOf('  Dana Q. Smith ', 'danaqsmith'), 'Dana');
+  assert.equal(m.greetingNameOf('Dr. Ada Stone', 'adastone'), 'Dr. Ada');
+  assert.equal(m.greetingNameOf('Ada Stone & Bea Field', 'adastone&beafield'), 'Ada');
+  assert.equal(m.greetingNameOf('Lime Street Wellness', 'adastone'), 'Lime Street Wellness');
+  assert.equal(m.greetingNameOf('', 'adastone'), '');
 
   // top post: most views across ALL platforms; a tie goes to more comments, then the earlier post, then the url
   assert.equal(m.pickTopPost([post('a', 10, 1), post('b', 50, 0), post('c', 20, 99)]).url, 'b');

@@ -80,6 +80,30 @@ async function change(t, part, words) {
       expect(!notes(t, 'video_tweaks').some(n => n.body === words && n.is_tweak), 'comment: it asks for no change');
     });
 
+    // An Approve waits for the comment just sent; a refresh in that moment must not lose it, nor a line that is down.
+    await part('waits', async t => {
+      Object.assign(t.state, { writeDelay: 2500 });
+      const words = 'Not before Friday, please.';
+      await comment(t, words);
+      await sleep(100);
+      await inS(t.page, '#dec [data-ok="video"]').click();
+      await sleep(150);
+      expect(card(t).video_status === 'Client Approval', 'waits: the approve waits for the comment');
+      await again(t, origin);
+      const landed = await until(() => card(t).video_status === 'Approved' && times(t, 'video_tweaks', words) === 1);
+      expect(landed, 'waits: after a refresh both land, once (' + card(t).video_status + ', ' + times(t, 'video_tweaks', words) + ')');
+      t.state.writeDelay = 0;
+      await goStep(t, 'graphic');
+      await t.ctx.setOffline(true);
+      await comment(t, 'And this one too.');
+      await sleep(100);
+      await inS(t.page, '#dec [data-ok="graphic"]').click();
+      await sleep(600);
+      await t.ctx.setOffline(false);
+      const back = await until(() => card(t).graphic_status === 'Approved' && times(t, 'graphic_tweaks', 'And this one too.') === 1);
+      expect(back, 'waits: pressed with no connection, both go when it is back (' + card(t).graphic_status + ', ' + times(t, 'graphic_tweaks', 'And this one too.') + ')');
+    });
+
     await part('line', async t => {
       const words = 'One thought for the next one.';
       t.state.writeOffline = true;

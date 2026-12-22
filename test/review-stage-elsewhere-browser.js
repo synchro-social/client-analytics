@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, open, openClient, inS, waitNew, readAgain, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
@@ -160,7 +160,7 @@ function posts(t) {
     await inS(t.page, '#ta').evaluate(e => e.blur());
     const krow = t.state.cards.find(c => c.id === 'rs1');
     Object.assign(krow, { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Client Approval', updated_at: new Date().toISOString() });
-    await t.page.evaluate(() => _kasperLoadReview(true));
+    await readAgain(t.page, 'kasper');
     await sleep(2500);
     expect((await title(t)) === k0, '4: the card stays on stage after it left his lists');
     expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'Kasper: lift the voice a touch.', '4: his typed words are still on screen');

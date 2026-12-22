@@ -362,6 +362,25 @@ const inS = (page, sel) => page.locator('#svReviewStage').locator(sel);
 // The review page is up: the strip page's step bar, or (Kasper's tab at 1360 wide and over, permanent since
 // 2026-12-15) the second layout's parts.
 async function waitNew(t) { await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; return !!(h && !h.hidden && r && ((r.getElementById('stepper') && r.getElementById('stepper').children.length) || r.querySelectorAll('#l2g .pn').length)); }, null, { timeout: 30000 }); }
+// The cards are read again, as the page does by itself; done once they are in. The page keeps the promise of the read and
+// is asked whether it is over: handed to the browser tool, the promise of Kasper's list was now and then dropped by
+// GitHub's Chromium while it cleaned its memory, and Playwright 1.56 words that as "Execution context was destroyed, most
+// likely because of a navigation" (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read
+// that never ends runs out of time: both fail here, by name.
+async function readAgain(page, role) {
+  await page.evaluate(role => {
+    const read = window.__readAgain = { over: false, error: '' };
+    (role === 'client' ? loadCalendarPosts({ background: true, quiet: true }) : _kasperLoadReview(true))
+      .then(() => { read.over = true; }, e => { read.error = String((e && e.message) || e); });
+  }, role);
+  for (const began = Date.now(); ; await sleep(50)) {
+    const read = await page.evaluate(() => window.__readAgain || null);
+    if (!read) throw new Error('the page loaded itself again while the cards were read');
+    if (read.error) throw new Error('the cards could not be read again: ' + read.error);
+    if (read.over) return;
+    if (Date.now() - began > 15000) throw new Error('the cards were still being read after 15 s');
+  }
+}
 async function confirmText(page) { return page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return o && o.classList.contains('active') ? (document.getElementById('confirmTitle') || {}).textContent + ' | ' + ((document.getElementById('confirmMsg') || document.querySelector('#confirmOverlay p') || {}).textContent || '') : ''; }); }
 async function answerConfirm(page) { const txt = await confirmText(page); if (txt) { console.log('     (the page asked: ' + txt.replace(/\s+/g, ' ').slice(0, 160) + ')'); await page.locator('#confirmYes').click(); } return txt; }
 
@@ -389,4 +408,4 @@ async function pickReviewPart(page, key) {
   }
   await row.waitFor({ state: 'visible', timeout: 4000 });
 }
-module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };
+module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };

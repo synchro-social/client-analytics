@@ -2849,6 +2849,14 @@
       "ci": "representative"
     },
     {
+      "file": "change-request-client-switch-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally (the review-stage fixture), no hosted credentials and no live data. OPEN_REPAIRS 863: an SMM's change request whose client was left before its card was saved is written once on its own card and never under the other client, also after going away and straight back and behind another save; with no internet it waits and is sent with its words; an approval given meanwhile stays.",
+      "reproduce": "node test/change-request-client-switch-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "kasper-tweak-stall-recovery-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

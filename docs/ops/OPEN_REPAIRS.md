@@ -38353,6 +38353,17 @@ A client on a call found Month too full: trial reels sat among the feed posts, p
 - Owner request: record the pages and tabs each staff member opens, how long they take to show, and which tab an SMM approval or change request came from. Guide and queries: `docs/ops/STAFF_USAGE.md`. Nothing is sent from a client link or a test robot, and no client, card or typed words are kept.
 - Known limits: a trial version card's own status picks, approvals and tabs on Samples, approvals on the Production board, `/hub`, `/team` and the inner views of Leads are not counted.
 
+## 863. [2026-12-22 UTC, branch] Notes that could be lost: another client opened right after a change request, and no internet
+
+- **Another client opened a second after "Request change" (live until now, found by the review of this change).** The note reached the editors, but the save that follows took its client from the screen: the first client's card kept its status and never got the note, a blank card with its id stood in the other client's calendar, and for a trial card's note that keeps the status that blank card was even sent to the server under the other client. Now nothing is written there. The page says the change request is not on the card yet and it saves, with the note, when that client is open again (the parking the typed fields already had, 384). Away and straight back counts too: the cards had been loaded again without the note, so the card read Tweaks Needed with nothing asked, or was written over by a blank one while the list was still loading. If the client approved a part with no work item in the meantime, the note is saved and the approval stays. A request pressed while another save of the card runs waits for it and keeps its words. Calendar and Samples.
+- **No internet.** Kasper or an SMM who pressed "Request change" as the connection dropped got the window "Write may not be saved", "Not saved. Failed to fetch" and a Try again. A comment anywhere else turned to "Not sent" after about ten seconds. Now the note stays where it is with one line, "Waiting for your connection. It sends by itself.", and goes when the browser is online again (it waits half an hour at most, then says "Not sent" as before). Same request id on every try, so it can never be there twice. Places: Kasper's review (posts and samples: change requests, plain notes, captions), the SMM's change requests, Notes on Calendar and Samples, SyncLinear, Messages. Opening another client, or another person signing in, ends the wait and nothing is sent. A client's Review page keeps what it had: a change request has its own waiting line, and a plain message says "Not sent" with Retry, so it never holds back their Approve. An SMM's caption change with no internet used to save the status alone, without the words.
+- Comments in the notes windows are kept in the browser and survive a closed page. A change request from a review page is not, so leaving the page while one waits asks first.
+- **A client on the Review page** who sent a message and pressed "Ask for a change" or "Approve" while it was still saving: the button was dead for those seconds. Now the change box opens at once, and Approve shows its spinner and goes when the message is saved. If a message on that part did not go, nothing is approved, also when a later one went: it shows "Not sent" with Retry and Approve can be pressed again. The video of a card with a running trial still waits, as each version takes its own answer.
+- **A client's change request on the Sheet and Month**: the label now moves to "Changes in progress" at the press, not when the server answers, and goes back if it is refused.
+- **Kasper's list read again while a note is on its way**: the card stays the one the note belongs to, so his words come back to the card he sees if the note is refused.
+- Known limits: another client opened during the card save itself, and back: the card can say "Not saved" although all of it is saved (as before, a reload clears it). "No internet" is what the browser itself says. A Wi-Fi that is connected but leads nowhere still ends in "Not sent" with Retry. Approve and status changes with no internet are not part of this.
+- Proof: `test/change-request-client-switch-browser.js` (20 of its checks fail on the code before), case U of `comments-instant-send-browser.js` (the same on Samples), section 4 of `test/kasper-tweak-stall-recovery-browser.js`, its case T (no internet, four surfaces), section 2 of `test/review-client-polish-browser.js`, the `label` case of `test/client-notes-no-video-part-browser.js`. Page code only: no function, table or live setting. Undo: revert the merge.
+
 ## 844. [2026-12-21 UTC, branch] Create Post left open while its batch moved was refused, and could not be retried
 On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52 and 19:50:13 UTC) between two that worked. Read from the request log: several Create Post windows had been opened side by side (batch list read at 19:47:48, 19:47:57 and 19:48:06). A post created in one of them, and then a thumbnail added to that post, each moved the batch's clock, so the other windows held an old time. Pressing Create again in such a window could never work, although the message said to try again. Nothing was lost and nothing was created twice.
 
@@ -38360,6 +38371,26 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - It stops, says why, and lets the next press go through when: a post with that name is already in the batch, another post landed and this one has no name, or the batch itself was renamed, archived or changed. A second refusal, or a batch that cannot be read, is not retried.
 - The server check is unchanged. No function, table or live setting changed. Undo: revert the merge.
 - Proof: section T6 of `docs/syncview-design/tests/lost-work-conflict-browser.js`.
+
+## 861. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+
+- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
+- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
+- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
+- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
+- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
+- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
+- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
+- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
+
+## 865. [2026-12-22 UTC, branch] The walk of the client's Month hung now and then: the browser dragged a ghost of the picture
+
+- `client-calendar-read-only-browser.js` stopped answering on GitHub several times on 21 and 22 Dec, each time at the same step where the log says where (four tries, two jobs): the mouse presses on the undated post and moves.
+- **What happens there.** The press lands on the post's thumbnail, and a browser drags any picture by itself. Playwright 1.56 sees that drag start and then waits for the browser's word about it, but it has already stopped listening for that word. If the word comes a moment late, it waits for ever, with no time limit.
+- Proof: with the word held back 300 ms the walk hangs at this step every time. By itself it came in time in 720 drags here, so that it was late on GitHub is the likely explanation, not one that was watched there.
+- **Now** the pictures in a client's Month and Week posts are not draggable (`_calMiniThumbTag`). A client could never move a post; what they could do was pull a ghost of its picture around. The team's own drag to another day is not touched.
+- The walk still presses, moves and lets go with a real mouse, and still sends the forced drag and drop. New: no picture in a post can be dragged, and the browser starts no drag of its own.
+- No function, table or live setting changed. Undo: revert the merge.
 
 ## 846. [2026-12-21 UTC, branch] A comment in SyncLinear and Samples shows the moment it is sent
 
