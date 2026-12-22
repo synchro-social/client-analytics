@@ -98,7 +98,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
     let principal;
     if (staffKey) principal = { kind: 'staff', actor: 'staff:m1', role: 'admin' };
     else if (token) { if (token !== RS.TOKEN) return refuse(401, 'invalid_client_token'); principal = { kind: 'client', actor: 'client:' + client, role: 'client' }; }
-    else if (L.CLIENT_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
+    else if (L.TOKENLESS_ACTIONS.includes(action)) principal = { kind: 'client', actor: 'client:' + client, role: 'client' };
     else return refuse(401, 'credentials_required');
     if (principal.kind === 'client' && !L.CLIENT_ACTIONS.includes(action)) return refuse(403, 'staff_only');
     if (!L.flagAllows({ clients: W.flagClients }, client)) return refuse(403, 'not_enabled');
@@ -959,14 +959,17 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       seed(['A', 'B', 'C']);
       const one = await openCal(1440, 900), two = await openCal(1440, 900);
       await openList(one); await openList(two);
-      // E1. Tab one drops C; tab two (still showing C live) changes C's link.
+      // E1. Tab one drops C; tab two (still showing C live) changes C's link: refused and said, never kept on a dropped version.
       let m = mark();
       await one.hover(sel.row(3)); await one.click(sel.row(3) + ' .trl-ico[aria-label^="Drop Video"]'); await sleep(1200);
       await versionPencil(two, 3);
       await two.fill('.trl-link-input', LINK('C5'));
       await two.keyboard.press('Enter'); await sleep(1500);
+      const told = await notices(two);
+      await dismiss(two);
+      ok('tabs.stale-link.said', /did not save/.test(told) && /This version was dropped/.test(told), `tabs: tab two is told that C was dropped ("${told.slice(0, 140)}")`);
       await inv(two, 'tabs.stale-link', 'tab two changes the link of C, which tab one dropped', { open: true });
-      ok('tabs.stale-link.state', V('C').status === 'dropped', `tabs: C stays dropped (${V('C').status}, link ${short(V('C').frame_url)})`);
+      ok('tabs.stale-link.state', V('C').status === 'dropped' && V('C').frame_url === LINK('C'), `tabs: C stays dropped, with the link it had (${V('C').status}, link ${short(V('C').frame_url)})`);
       // E2. Both tabs drop B at once.
       m = mark();
       await Promise.all([one, two].map(async p => { await p.hover(sel.row(2)); await p.click(sel.row(2) + ' .trl-ico[aria-label^="Drop Video"]'); }));

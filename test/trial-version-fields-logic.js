@@ -102,10 +102,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(JSON.stringify(undone) === JSON.stringify(before), 'after Undo (the card\'s own back): every letter reads as before the pick');
   }
 
-  // trial-reels still never writes the card itself: the page copies through today's card save.
+  // trial-reels never writes a card's fields: the page copies them through today's card save. Its two card writes are statuses:
+  // the caption following the video, and a scrapped clip (scrapCardPatch: every part to N/A).
   const code = fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/logic.mjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/index.ts'), 'utf8');
-  ok(!/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 1 && /update\(\{ caption_status: to \}\)/.test(code),
-    'trial-reels writes calendar_posts only to move caption_status after the video (never a thumbnail, caption text or link)');
+  const cardWrites = code.match(/\.from\("calendar_posts"\)\s*\.update\([^)]*\)/g) || [];
+  ok(!/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && cardWrites.length === 2 && cardWrites.filter((w) => /update\(\{ caption_status: to \}\)/.test(w)).length === 1
+    && cardWrites.filter((w) => /update\(s\.patch\)/.test(w)).length === 1,
+    'trial-reels writes calendar_posts only to move caption_status after the video and to scrap the clip');
+  const scrapped = L.scrapCardPatch({ status: 'For SMM Approval', video_status: 'Approved', graphic_status: 'In Progress', caption_status: 'For SMM Approval', thumbnail_url: 'https://e.example/t.jpg', caption: 'Words', asset_url: 'https://f.io/a' }, '2026-12-21T10:00:00.000Z');
+  ok(!!scrapped.patch && !Object.keys(scrapped.patch).some((k) => /thumbnail|asset_url|^caption$|^cta$|_url$/.test(k)), 'a scrap writes no thumbnail, caption text or link (' + Object.keys(scrapped.patch || {}).join() + ')');
 
   console.log(`\ntrial-version-fields-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);

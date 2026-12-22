@@ -52,6 +52,8 @@ const localStorage = {
 // once essentials load). If _calGetPins ever filters on this again, the
 // sheet-only assertions below fail — which is the whole point.
 const WL_CLIENT_NAMES = ['Baya Voce', 'Jessica Winterstern', 'Morgan Burton'];
+// Nobody is renamed here: every name is the one the client has now (renamed-client-address.js has the others).
+const wlCanonicalClient = name => name;
 ${grabConst('CAL_PINS_KEY')}
 ${grabFunc('_calGetPins')}
 ${grabFunc('_calSavePins')}

@@ -122,6 +122,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(r.patch && r.patch.frame_url === 'https://f.io/new-a', "once the card carries it, Video A's copy follows");
   r = L.linkPatch(five(), 'B', 'https://f.io/new-b', A_LINK);
   ok(r.patch.frame_url === 'https://f.io/new-b' && !('status' in r.patch), "another version's link is just its own frame_url");
+  ok(L.linkPatch([v('A'), v('B', { status: 'dropped' }), v('C')], 'B', 'https://f.io/new-b', A_LINK).error === 'version_dropped', 'a dropped version takes no new link (Bring back first)');
   ok(L.linkPatch(five(), 'B', 'http://f.io/x', A_LINK).error === 'link_not_https' && L.linkPatch(five(), 'B', 'https://' + 'x'.repeat(2050), A_LINK).error === 'link_too_long', 'an http or overlong link is refused');
   r = L.linkPatch([v('A'), v('C', { status: 'change asked', smm_ok_at: NOW, kasper_ok_at: NOW, change_note: 'x', revision: 2 })], 'C', 'https://f.io/new-c', A_LINK);
   ok(r.restarted && r.patch.status === 'waiting' && r.patch.revision === 3 && r.patch.smm_ok_at === null && r.patch.kasper_ok_at === null && r.patch.change_note === null,
@@ -279,8 +280,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // The function and the migration, read as source
   const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 1 && /update\(\{ caption_status: to \}\)/.test(code),
-    'the function writes the card only to move its caption_status after the video (Sidney, 23 Nov 2026); no video status, no link');
+  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 2 && /update\(\{ caption_status: to \}\)/.test(code)
+    && /const s = scrapCardPatch\(whole, now\);\s*let q = supabase\.from\("calendar_posts"\)\.update\(s\.patch\)/.test(code),
+    'the function writes the card only to move its caption_status after the video (Sidney, 23 Nov 2026) and to scrap the clip (21 Dec 2026, every part N/A); no other video status, no link');
   // Step 4 (plan 2.2 item 1): the placement reconcile calls production-write's status operation, server to server, with its
   // compare-and-set; that is the only call to it. The function still never writes the sub-issue's row itself, never
   // attaches, and never touches production_artifact_write.
@@ -289,12 +291,25 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     && pwCalls.length === 1 && /\/functions\/v1\/production-write"[\s\S]{0,600}operation: "status"[\s\S]{0,300}expected_status: item\.status, expected_updated_at: item\.updated_at/.test(code)
     && !/operation: "attachment"/.test(code),
     'the function never writes the sub-issue itself; its one production-write call is the reconcile\'s status push with the compare-and-set');
-  // Since OPEN_REPAIRS 554 the reads start together, so they are not all awaited where they are made: every one still
-  // names a winner letter, and the rows read with the card are settled against the card's own.
-  ok((code.match(/readVersions\(supabase, client, (postId|id),/g) || []).length >= 3 && !/readVersions\(supabase, client, (postId|id)\)/.test(code)
-    && /return settleWinner\(/.test(code) && /settleWinner\(await rowsP!, sw\.winner_letter\)/.test(code),
+  // Since OPEN_REPAIRS 554 the reads start together, so they are not all awaited where they are made: rows as the table holds
+  // them reach a rule only through versionsStored or versionsSeen, which settle them against the card's own winner.
+  ok(/const versionsStored = \([^)]*\) =>\s*settleWinner\(oneRowPerLetter\([\s\S]{0,120}sw\?\.winner_letter\)/.test(code) && (code.match(/settleWinner\(/g) || []).length === 1
+    && /const all = versionsStored\(rows, sw\)/.test(code) && /return versionsSeen\(await readVersionRows\(supabase, client, postId\), sw, on\);/.test(code)
+    && (code.match(/readVersions\(supabase, client, postId, (sw|\{ \.\.\.sw, winner_letter: winner \}), on\)/g) || []).length >= 8
+    && !/readVersions\(supabase, client, postId(?!, (sw|\{ \.\.\.sw, winner_letter: winner \}), on\))/.test(code) && /versionsSeen\(await rowsP!, sw, on\)/.test(code),
     "every versions read passes the card's winner letter through settleWinner");
-  ok(/assertSwitchOn\(supabase, client\)/.test(code) && /CLIENT_ACTIONS\.includes\(action\)/.test(code), 'every request checks the switch; a client link may only read and answer');
+  ok(/if \(!flagAllows\(flags\.pages, client\)\) throw new Refusal\(403, "not_enabled"\);/.test(code) && code.indexOf('"not_enabled"') < code.indexOf('await cardP!') && code.indexOf('"not_enabled"') < code.indexOf('await listP!')
+    && /CLIENT_ACTIONS\.includes\(action\)\) throw new Refusal\(403, "staff_only"\)/.test(code), 'every request checks the switch, before anything read is used; a client link may only read, answer, take back its change and scrap');
+
+  // The same press sent twice (22 Dec 2026): what was pressed, without its id, the card and what the reader had on screen.
+  {
+    const press = { client: 'one', post_id: 'p1', request_id: 'press-0001', action: 'answer', stage: 'smm', kind: 'approve', letter: 'A', part: 'video', expected: { A: { video: 1 } } };
+    const text = L.pressText(press);
+    ok(text === L.pressText({ part: 'video', letter: 'A', kind: 'approve', stage: 'smm', action: 'answer', expected: { A: { video: 2 } }, expected_revision: 3, request_id: 'press-0002' }) && !/one|p1|press-0001/.test(text),
+      'pressText: the same press reads the same in any order, with newer numbers; it holds no client, card or id');
+    ok([{ letter: 'B' }, { part: 'caption' }, { kind: 'change', note: 'x' }, { stage: 'kasper' }, { action: 'version_drop' }, { to_client: true }].every((o) => L.pressText({ ...press, ...o }) !== text), 'pressText: anything else that was pressed reads differently');
+    ok(L.pressText({ items: [{ letter: 'B', link: 'x' }] }) === L.pressText({ items: [{ link: 'x', letter: 'B' }] }) && L.pressText({ items: [1, 2] }) !== L.pressText({ items: [2, 1] }) && L.pressText(null) === '{}', 'pressText: lists keep their order');
+  }
 
   // list_many (session Trialchange, OPEN_REPAIRS 631): many clients' lists in one request, for Kasper's queue and Today.
   {
@@ -314,7 +329,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const fnMany = (code.match(/async function listMany[\s\S]*?\n}\n/) || [''])[0];
     ok(/principalFor\(supabase, req, first, LIST_MANY_ACTION\)/.test(fnMany) && /principal\.kind !== "staff"\) throw new Refusal\(403, "staff_only"\)/.test(fnMany)
       && /staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(fnMany), 'list_many: the same shared auth, staff key only, and the role check');
-    ok(/listManyPlan\(requested, flags\.pages\)/.test(fnMany) && /readListFlags\(supabase\)/.test(fnMany) && /readSwitchRows\(supabase, allowed\)/.test(fnMany)
+    ok(/listManyPlan\(requested, flags\.pages\)/.test(fnMany) && /readFlags\(supabase\)/.test(fnMany) && /readSwitchRows\(supabase, allowed\)/.test(fnMany)
       && fnMany.indexOf('listManyPlan(') < fnMany.indexOf('readSwitchRows(supabase, allowed)') && fnMany.indexOf('readSwitchRows(supabase, allowed)') < fnMany.indexOf('readListed('),
       'list_many: the page switch decides which clients are read, before any card is read');
     ok(/filter\(\(slug\) => flagAllows\(flags\.pages, slug\)\)/.test(fnMany) && /readListed\(supabase, Object\.values\(byClient\)\.flat\(\), flags\)/.test(fnMany),
@@ -373,6 +388,25 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const msql = mig.length === 1 ? fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', mig[0]), 'utf8') : '';
     ok(/^-- ef-auto-deploy: functions-cope-without-this/m.test(msql) && /add column if not exists client_pass_at timestamptz/.test(msql), 'the migration adds client_pass_at and says the function copes without it');
     ok(!/grant/i.test(msql.replace(/^--.*$/mg, '')), 'the migration grants nothing');
+  }
+  // Scrap on a card with trial versions (Sidney, 21 Dec 2026), the same press sent twice, and the bot's switch question.
+  {
+    const card = { video_status: 'Client Approval', graphic_status: 'Approved', caption_status: 'N/A', title_status: '', status: 'Client Approval',
+      client_video_approved_at: '', client_graphic_approved_at: NOW, kasper_approved_at: NOW };
+    const sw = { enabled: true, winner_letter: null, scheduled_at: null };
+    ok(L.scrapRefusal(five(), sw, card) === null, 'scrap: a card still in review can go');
+    ok(L.scrapRefusal(five(), Object.assign({}, sw, { scheduled_at: NOW }), card) === 'card_scheduled' && L.scrapRefusal(five(), Object.assign({}, sw, { winner_letter: 'B' }), card) === 'card_scheduled',
+      'scrap: never once it is scheduled or won');
+    ok(L.scrapRefusal([v('A', { status: 'on trial' }), v('B')], sw, card) === 'card_scheduled' && L.scrapRefusal(five(), sw, Object.assign({}, card, { graphic_status: 'Posted' })) === 'card_scheduled',
+      'scrap: never while a version is on trial, or a part is Posted');
+    const s = L.scrapCardPatch(card, NOW);
+    ok(JSON.stringify(s.patch) === JSON.stringify({ video_status: 'N/A', graphic_status: 'N/A', status: 'N/A', client_graphic_approved_at: '', kasper_approved_at: '', updated_at: NOW }),
+      'scrap: every part and the overall status read N/A, old approvals go, and what is already so is not written again (' + JSON.stringify(s.patch) + ')');
+    ok(s.moves.map(m => (m.component || 'overall') + ':' + m.from + '>' + m.to).join() === 'video:Client Approval>N/A,graphic:Approved>N/A,overall:Client Approval>N/A', 'scrap: one history entry for each part that moved');
+    ok(L.scrapCardPatch(Object.assign({}, card, { title_status: 'Kasper Approval' }), NOW).patch.title_status === 'N/A', 'scrap: a title under review goes too');
+    ok(L.requestIdOf(undefined).id === '' && L.requestIdOf('press-0001_ab').id === 'press-0001_ab' && ['short', 'has space 1', 'x'.repeat(65), 12345678, ['aaaaaaaa']].every(x => L.requestIdOf(x).error === 'request_id_invalid'),
+      'a press id is 8 to 64 letters, digits, dash or underscore; none is fine');
+    ok(L.flagOnForSome({ all: true }) && L.flagOnForSome({ clients: ['x'] }) && ![null, undefined, {}, [], { clients: [] }, { clients: [''] }, { all: 'yes' }].some(L.flagOnForSome), 'a switch is on for someone only when it names someone');
   }
   const toml = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'config.toml'), 'utf8');
   ok(/\[functions\.trial-reels\]\nverify_jwt = false/.test(toml), 'config.toml: trial-reels is JWT-off and authenticates itself');

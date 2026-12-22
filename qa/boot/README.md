@@ -28,8 +28,10 @@ surface.
   a URL/content split;
 - F102: missing, unknown, invalid, duplicate, `c + prod`, and mixed-hash entries
   fail closed without client-data reads or a staff fallback; rotated-token
-  reloads, incomplete legacy verifier responses, and display-name/slug mismatch
-  are denied before stale or fresh client data can paint;
+  reloads, incomplete legacy verifier responses, and an answer about another
+  client are denied before stale or fresh client data can paint;
+- a client renamed after their link was sent: the link opens under the name they
+  have now and reads the calendar by their id (OPEN_REPAIRS 850);
 - F102 cross-document Back: full Chromium must report `pageshow.persisted=true`,
   repaint the neutral verifier, and deny a rotated token without restoring a
   cached Calendar or issuing a client read;
