@@ -11,6 +11,8 @@
 // { state, count, has_video, first_file_id }. Cached in carousel_folder_preview_cache. No token or signed address ever
 // leaves the function: the page draws the image from Drive's public thumbnail address for that file id, which works
 // only for a shared file. It reads only what anyone with the folder link can already read.
+// With "list": true the answer also carries file_ids, every image of the folder in the same order, so the page can flip
+// through them (22 Dec 2026, OPEN_REPAIRS 873). Drive is read each time for that: the cache row has no room for the list.
 //
 // Required env:
 //   SUPABASE_URL
@@ -255,7 +257,9 @@ export function sortByName<T extends { name: string }>(files: T[]): T[] {
   return files.slice().sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }));
 }
 
-export type PreviewAnswer = { state: string; count: number; has_video: boolean; first_file_id: string };
+// The most pictures one answer names (a page flips through them; Instagram itself stops at 20).
+const FLIP_MAX = 100;
+export type PreviewAnswer = { state: string; count: number; has_video: boolean; first_file_id: string; file_ids?: string[] };
 
 // Pure: what a folder listing means. Images are image/* files (or an image file name); videos are noted, never previewed.
 export function judgeListing(files: Array<{ id: string; name: string; mimeType: string }>): PreviewAnswer {
@@ -263,7 +267,7 @@ export function judgeListing(files: Array<{ id: string; name: string; mimeType: 
   const images = sortByName(files.filter(f => /^image\//i.test(f.mimeType) || IMAGE_NAME_RE.test(f.name)));
   const hasVideo = files.some(f => /^video\//i.test(f.mimeType));
   if (!images.length) return { state: "no_images", count: 0, has_video: hasVideo, first_file_id: "" };
-  return { state: "ok", count: images.length, has_video: hasVideo, first_file_id: images[0].id };
+  return { state: "ok", count: images.length, has_video: hasVideo, first_file_id: images[0].id, file_ids: images.map(f => f.id).filter(id => /^[A-Za-z0-9_-]{10,200}$/.test(id)).slice(0, FLIP_MAX) };
 }
 
 async function listFolderPublic(folderId: string): Promise<PreviewAnswer> {
@@ -308,7 +312,9 @@ async function folderPreview(body: JsonMap): Promise<Response> {
   const cached = await supabase.from("carousel_folder_preview_cache")
     .select("state,image_count,has_video,first_file_id,checked_at").eq("folder_id", folderId).maybeSingle();
   const row = cached.data as JsonMap | null;
-  if (row && !body.refresh) {
+  // "list": the page wants every picture's id, to flip through them. The cache row holds only the first one, so this
+  // reads Drive (one post on screen at a time asks) and the row is refreshed on the way.
+  if (row && !body.refresh && !body.list) {
     const age = Date.now() - Date.parse(clean(row.checked_at));
     if (isFinite(age) && age < (PREVIEW_TTL_MS[clean(row.state)] ?? 60_000)) {
       return json({ ok: true, enabled: true, cached: true, state: clean(row.state), count: Number(row.image_count) || 0, has_video: !!row.has_video, first_file_id: clean(row.first_file_id) });
@@ -324,7 +330,7 @@ async function folderPreview(body: JsonMap): Promise<Response> {
     folder_id: folderId, client: slugOf(client), state: answer.state, image_count: answer.count,
     has_video: answer.has_video, first_file_id: answer.first_file_id, checked_at: new Date().toISOString(),
   }, { onConflict: "folder_id" });
-  return json({ ok: true, enabled: true, state: answer.state, count: answer.count, has_video: answer.has_video, first_file_id: answer.first_file_id });
+  return json({ ok: true, enabled: true, state: answer.state, count: answer.count, has_video: answer.has_video, first_file_id: answer.first_file_id, ...(body.list ? { file_ids: answer.file_ids || [] } : {}) });
 }
 
 Deno.serve(async (req: Request) => {
