@@ -9,8 +9,8 @@
  * At 1440 and 390:
  *   P1. a v2 trial card whose own status is In Progress, Version A waiting on Kasper, Version B not: the button is on
  *       Version A's pills that read Kasper Approval, as on a normal card. Before, a trial card had no button at all.
- *   P2. with Version B on screen (nothing of B's waits on him) the button is still on the card, at the end of the
- *       trial strip's line, because a version waits on him.
+ *   P2. with Version B on screen (nothing of B's waits on him) the ping is still at hand: a line of the dropdown on the
+ *       Video row, because a version waits on him.
  *   P3. no version waits on him (A with the SMM): no button. A dropped version at Kasper Approval does not count.
  *   P4. pressing it asks first, then sends ONE message that names the card and the version that waits and links
  *       Kasper's review tab; the marker is asked of trial-reels (kasper_ping) and never written to the card's own
@@ -23,6 +23,7 @@
  *       Sent state may not last.
  *   P8. a normal card (the trial off) is as it was: the button on its pill at Kasper Approval and nowhere else; the
  *       marker goes to the card's own columns; no button at For SMM Approval.
+ *   P9. Kasper answered while the card stood open here: nothing is sent, and the version's letter says where it is now.
  *   - no sideways scroll, no page errors. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const L = require('./helpers/trialcheck-lib');
@@ -82,7 +83,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       const wrap = b.closest('.cal-fld-substatus-wrap'), r = b.getBoundingClientRect(), cr = c.getBoundingClientRect();
       return { text: b.textContent.trim(), sent: b.dataset.urgentSent === '1', disabled: b.disabled, title: b.dataset.tip,
         onPill: wrap ? (wrap.querySelector('.cal-fld-substatus-label') || {}).textContent || '' : '', part: wrap ? wrap.dataset.part || wrap.dataset.substatusComp || '' : '',
-        inStrip: !!b.closest('.trl-strip-top'), inside: r.left >= cr.left - 1 && r.right <= cr.right + 1 };
+        inside: r.left >= cr.left - 1 && r.right <= cr.right + 1 };
     });
     return { btns, trial: !!c.querySelector('.trl-v2'), anyUrgent: [...c.querySelectorAll('.cal-urgent-btn')].filter(vis).length,
       pills: [...c.querySelectorAll('.cal-card-status-row .cal-fld-substatus-label')].filter(vis).map((x) => x.textContent.trim()),
@@ -94,6 +95,12 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
     if (!b) return false;
     await b.click(); await L.sleep(500);
     return true;
+  };
+  // With another version on screen the ping is a line of the dropdown on the Video row.
+  const line = async (page) => {
+    await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop().querySelector('.trl-menu-btn').click());
+    await L.sleep(400);
+    return page.locator('.trl-dd .trl-dd-i', { hasText: 'Kasper' });
   };
   const shot = async (page, name, w) => { if (!SHOTS) return; const c = (await page.$$('.cal-card[data-pid="p_t1"]')).pop(); if (c) await c.screenshot({ path: require('path').join(SHOTS, 'ping-' + ENGINE + '-' + name + '-' + w + '.png') }).catch(() => {}); };
   const confirmYes = async (page) => { const y = await page.$('#confirmYes'); if (y) await y.click(); await L.sleep(2200); };
@@ -125,12 +132,13 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       await tab(page, 'B');
       V = await view(page);
       await shot(page, 'p2-version-b', w);
-      ok(V && V.pills.every((x) => x === 'In Progress') && V.btns.length === 1 && V.btns[0].inStrip && V.btns[0].inside && !V.btns[0].sent,
-        `${label} P2: with Version B on screen (${V && V.pills.join(', ')}) the one button stands on the trial strip's line (${V && JSON.stringify(V.btns)})`);
+      ok(V && V.pills.every((x) => x === 'In Progress') && V.btns.length === 0, `${label} P2: with Version B on screen (${V && V.pills.join(', ')}) no pill has the button`);
+      let ask = await line(page);
+      ok(await ask.innerText() === 'Ping Kasper about Version A' && await ask.isEnabled(), `${label} P2: and the dropdown offers it, for the version that waits ("${await ask.innerText()}")`);
       ok(V && !V.wide, `${label} P1-P2: the page does not scroll sideways`);
 
-      // ── P4: the ping itself, from Version B's tab (the strip's button) ──
-      ok(await press(page), `${label} P4: the button can be pressed`);
+      // ── P4: the ping itself, from Version B's tab (the dropdown's line) ──
+      await ask.click(); await L.sleep(500);
       let seen = await L.seen(page);
       ok(seen.modal && /Ping Kasper/.test(seen.modal.title) && slack.length === 0, `${label} P4: it asks first and has sent nothing yet ("${seen.modal && seen.modal.title}")`);
       await confirmYes(page);
@@ -146,8 +154,9 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       const marks = M.calls.filter((c) => c.action === 'kasper_ping');
       ok(marks.length === 1 && M.sw.kasper_ping && M.sw.kasper_ping.keys.join() === 'A.video.0,A.thumbnail.0,A.caption.0', `${label} P4: the marker is kept by trial-reels, for what waited (${M.sw.kasper_ping && M.sw.kasper_ping.keys.join()})`);
       ok(!S.upserts.some((u) => u.post && 'kasper_urgent_pinged_at' in u.post) && !card.kasper_urgent_pinged_at, `${label} P4: nothing is written to the card's own marker columns`);
-      V = await view(page);
-      ok(V && V.btns.length === 1 && V.btns[0].sent && V.btns[0].disabled && V.btns[0].text === 'Sent', `${label} P4: the button reads Sent (${V && JSON.stringify(V.btns.map((b) => b.text))})`);
+      ask = await line(page);
+      ok(await ask.innerText() === 'Kasper was pinged about Version A' && await ask.isDisabled(), `${label} P4: the dropdown says he was pinged ("${await ask.innerText()}")`);
+      await page.keyboard.press('Escape');
       await tab(page, 'A');
       V = await view(page);
       await shot(page, 'p4-sent', w);
@@ -182,7 +191,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       ok(V && V.trial && V.btns.length === 0 && V.anyUrgent === 0, `${label} P3: Version A with the SMM, B In Progress, a dropped C at Kasper Approval: no button (${V && V.pills.join(', ')})`);
       await tab(page, 'B');
       V = await view(page);
-      ok(V && V.btns.length === 0, `${label} P3: none on Version B's tab either`);
+      ok(V && V.btns.length === 0 && await (await line(page)).count() === 0, `${label} P3: none on Version B's tab either, and no such line in the dropdown`);
       await page.close();
 
       // ── P7: the marker cannot be saved ──
@@ -198,13 +207,24 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       ok(/may not persist/.test(said), `${label} P7: and the page says the Sent state may not last ("${said.slice(0, 140)}")`);
       await page.close();
 
+      // ── P9: Kasper answered while the card stood open here: nothing is sent, and the letter says where A is now ──
+      reset([M.row('A', L.LINK('A'), { parts: all('smm') }), M.row('B', L.LINK('B'), Object.assign(own('B'), { parts: all('held') }))]);
+      page = await openCard(w, h);
+      const letterA = () => page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tab')].filter((x) => x.getClientRects().length)[0].getAttribute('aria-label'));
+      const was = await letterA();
+      M.versions[0].parts = all('smm', 'kasper');
+      await press(page); await confirmYes(page);
+      const now = await letterA();
+      ok(slack.length === 0 && was === 'Version A, with Kasper' && now === 'Version A, with client', `${label} P9: he answered meanwhile: nothing is sent and the letter follows ("${was}", then "${now}"; ${slack.length} sent)`);
+      await page.close();
+
       // ── P8: a normal card is as it was ──
       reset([]); M.enabled = false;
       Object.assign(card, { video_status: 'Kasper Approval', video_status_at: T0, graphic_status: 'For SMM Approval', caption_status: 'For SMM Approval' });
       page = await openCard(w, h);
       V = await view(page);
       await shot(page, 'p8-normal', w);
-      ok(V && !V.trial && V.btns.length === 1 && V.btns[0].part === 'video' && V.btns[0].onPill && !V.btns[0].inStrip && !V.btns[0].sent,
+      ok(V && !V.trial && V.btns.length === 1 && V.btns[0].part === 'video' && V.btns[0].onPill && !V.btns[0].sent,
         `${label} P8: a normal card at Kasper Approval has its one button on the Video pill (${V && JSON.stringify(V.btns.map((b) => b.part + ':' + b.text))})`);
       await press(page); await confirmYes(page);
       const up = S.upserts.find((u) => u.post && u.post.kasper_urgent_pinged_at);

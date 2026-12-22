@@ -7,9 +7,9 @@
  * Approve, never Post it; there was no way to move many at once. Cause: a v2 trial card has no status pills of its own
  * (the version pills stop at Approved, Scheduled and Posted were "set on the card", and the card has no pills), and its
  * strip offered only Schedule, Start trial (behind its own switch) and the trial's later steps. Proves:
- *   - a v2 trial card with every version approved offers Post it in its strip menu, whatever Start trial's switch says;
+ *   - a v2 trial card with every version approved offers Post it in its dropdown, whatever Start trial's switch says;
  *   - a card with a version not approved shows it greyed, with the reason;
- *   - Post it asks first, then writes the card as Posted (one card write), the strip reads Posted, and the versions stay;
+ *   - Post it asks first, then writes the card as Posted (one card write), its bars read Posted, and the versions stay;
  *   - select mode has Mark posted: it marks the ready trial card and the normal card, holds back the trial card whose
  *     version is not approved (and says so), writes each card once, and leaves select mode;
  *   - nothing scrolls sideways, no page errors.
@@ -104,19 +104,17 @@ const CORS = { 'access-control-allow-origin': '*' };
     await sleep(1800);
     return page;
   };
-  const stripRead = async (page, pid) => {
+  // The Video row's dropdown: its lines, and whether each can be pressed (a greyed one says why).
+  const menuRead = async (page, pid) => {
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    const has = await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; }, pid);
-    if (!has) return { btns: [], pill: '' };
+    const has = await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; }, pid);
+    if (!has) return [];
     await sleep(250);
-    await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); }, pid);
+    await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); }, pid);
     await sleep(350);
-    const r = await page.evaluate((p) => ({
-      btns: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => ({ t: (b.querySelector('.trl-sbtn-t') || b).textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })),
-      pill: ((document.querySelector('.cal-card[data-pid="' + p + '"] .trl-strip .trl-spill') || {}).textContent || '').trim() }), pid);
-    return r;
+    return page.evaluate(() => [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => ({ t: b.textContent.trim(), on: !b.disabled, say: b.getAttribute('aria-label') || '' })));
   };
-  const pill = (page, pid) => page.evaluate((p) => ((document.querySelector('.cal-card[data-pid="' + p + '"] .trl-strip .trl-spill') || {}).textContent || '').trim(), pid);
+  const bars = (page, pid) => page.evaluate((p) => [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-parts .cal-fld-substatus-label')].map((x) => x.textContent.trim()).join(), pid);
   const errs = [];
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -124,28 +122,28 @@ const CORS = { 'access-control-allow-origin': '*' };
     fresh();
     const page = await open(w, h);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
 
-    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-strip-menu')) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip is the Trial menu with Set all beside it, and nothing scrolls sideways`);
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-menu-btn')) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the Video row has the dropdown, Set all stands over the bars, and nothing scrolls sideways`);
 
     // 1. p_t2 (a version not approved): Post it is there, greyed, with the reason.
     let r;
     if (w > 600) {
-      r = await stripRead(page, 'p_t2');
-      const held = r.btns.find((b) => b.t === 'Post it');
-      ok(held && !held.on && /Version B's caption/.test(held.tip), `${label}: a card with a version not approved shows Post it greyed, with the reason (${JSON.stringify(held || r.btns)})`);
+      r = await menuRead(page, 'p_t2');
+      const held = r.find((b) => b.t === 'Post it');
+      ok(held && !held.on && /Version B's caption/.test(held.say), `${label}: a card with a version not approved shows Post it greyed, with the reason (${JSON.stringify(held || r)})`);
       await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     }
 
     // 2. p_t1 (every version approved), Start trial switched off: Post it is offered and on.
-    r = await stripRead(page, 'p_t1');
-    const go = r.btns.find((b) => b.t === 'Post it');
-    ok(!r.btns.some((b) => b.t === 'Start trial'), `${label}: Start trial is not offered (its switch is off), as for every client but the test one`);
-    ok(go && go.on, `${label}: with every version approved, Post it is offered and on (${r.btns.map((b) => b.t + (b.on ? '' : '(off)')).join(', ')})`);
+    r = await menuRead(page, 'p_t1');
+    const go = r.find((b) => b.t === 'Post it');
+    ok(!r.some((b) => b.t === 'Start trial'), `${label}: Start trial is not offered (its switch is off), as for every client but the test one`);
+    ok(go && go.on, `${label}: with every version approved, Post it is offered and on (${r.map((b) => b.t + (b.on ? '' : '(off)')).join(', ')})`);
 
     // 3. Post it asks first, then writes the card as Posted, once.
     const n0 = S.upserts.length;
-    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Post it$/ }).last().click();
+    await page.locator('.trl-dd .trl-dd-i', { hasText: /^Post it$/ }).last().click();
     await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
     const askTitle = await page.evaluate(() => (document.getElementById('confirmTitle') || {}).textContent || '');
     ok(askTitle === 'Mark this post as Posted?' && S.upserts.length === n0, `${label}: Post it asks first, nothing written yet ("${askTitle}")`);
@@ -155,9 +153,9 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(writes.length >= 1 && writes.every((u) => u.post.video_status === 'Posted' && u.post.caption_status === 'Posted' && u.post.graphic_status === 'Posted'),
       `${label}: confirming writes the card with video, thumbnail and caption Posted (${writes.length} write${writes.length === 1 ? '' : 's'}: ${writes.map((u) => u.post.video_status).join(',')})`);
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    ok(await pill(page, 'p_t1') === 'Posted', `${label}: the strip reads Posted (${await pill(page, 'p_t1')})`);
-    r = await stripRead(page, 'p_t1');
-    ok(!r.btns.some((b) => b.t === 'Post it'), `${label}: a Posted card no longer offers Post it`);
+    ok(await bars(page, 'p_t1') === 'Posted,Posted,Posted', `${label}: the three bars read Posted (${await bars(page, 'p_t1')})`);
+    r = await menuRead(page, 'p_t1');
+    ok(r.length && !r.some((b) => b.t === 'Post it'), `${label}: a Posted card no longer offers Post it`);
     ok(T.by.p_t1.versions.every((v) => v.status === 'approved'), `${label}: the versions stay as they were (${T.by.p_t1.versions.map((v) => v.status).join(',')})`);
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     await page.close();
@@ -168,7 +166,7 @@ const CORS = { 'access-control-allow-origin': '*' };
     fresh();
     const page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push('bulk: ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     await page.click('.cal-select-btn[data-select-action="archive"]');
     await sleep(500);
     const dis0 = await page.evaluate(() => { const b = document.getElementById('calSelectPosted'); return b ? b.disabled : null; });
@@ -189,25 +187,21 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(cardOf('p_t2').video_status === 'Approved', 'bulk: the held card stays Approved');
     const bar = await page.evaluate(() => !!document.getElementById('calSelectBar'));
     ok(!bar, 'bulk: select mode ends after the move');
-    ok(await pill(page, 'p_t1') === 'Posted', 'bulk: the trial card reads Posted');
+    ok(await bars(page, 'p_t1') === 'Posted,Posted,Posted', 'bulk: the trial card reads Posted');
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'bulk: the page never scrolls sideways');
     await page.close();
   }
-  // 5. Set all (Juan, 23 and 25 Nov 2026): a visible control on the strip sets one status on every version, in one request,
-  //    and the same menu holds the card's own steps; where Schedule is greyed the strip menu offers Approve all versions.
+  // 5. Set all (Juan, 23 and 25 Nov 2026): a visible control over the bars sets one status on every version, in one request,
+  //    and the same menu holds the card's own steps; where Schedule is greyed the dropdown offers Approve all versions.
   {
     fresh();
     const page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push('setall: ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t2"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
-    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-menu'); await sleep(300);
-    ok(!!(await page.$('.trl-mm .cal-fld-status-item:has-text("Set all versions")')), 'set all: the one Trial menu holds Set all versions');
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t2"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
+    const r = await menuRead(page, 'p_t2');
+    ok(r.some((b) => b.t === 'Approve all versions' && b.on), 'set all: where Schedule is greyed for an unapproved version the dropdown offers Approve all versions (' + r.map((b) => b.t + (b.on ? '' : '(off)')).join(', ') + ')');
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    const r = await stripRead(page, 'p_t2');
-    ok(r.btns.some((b) => b.t === 'Approve all versions' && b.on), 'set all: where Schedule is greyed for an unapproved version the strip menu offers Approve all versions (' + r.btns.map((b) => b.t + (b.on ? '' : '(off)')).join(', ') + ')');
-    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-menu'); await sleep(300);
-    await page.click('.trl-mm .cal-fld-status-item:has-text("Set all versions")');
+    await page.click('.cal-card[data-pid="p_t2"] .trl-setall');
     await sleep(400);
     const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => (n.querySelector('.trl-sbtn-t') || n).textContent.trim()));
     ok(JSON.stringify(items.slice(0, 6)) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: the menu lists every version status (' + items.join(', ') + ')');
@@ -219,8 +213,8 @@ const CORS = { 'access-control-allow-origin': '*' };
     const sent = T.calls.filter((c) => c.action === 'version_status_set');
     ok(sent.length === 1 && sent[0].all === true && sent[0].status === 'Approved' && sent[0].post_id === 'p_t2', 'set all: one request names all: true and Approved, not one per part (' + sent.length + ')');
     ok(T.by.p_t2.versions.every((v) => v.status === 'approved'), 'set all: every version of the card reads approved (' + T.by.p_t2.versions.map((v) => v.status).join(',') + ')');
-    const r2 = await stripRead(page, 'p_t2');
-    ok(r2.btns.find((b) => b.t === 'Post it' && b.on) && !r2.btns.some((b) => b.t === 'Approve all versions'), 'set all: Post it is on and Approve all versions is gone now that every version is approved');
+    const r2 = await menuRead(page, 'p_t2');
+    ok(r2.some((b) => b.t === 'Post it' && b.on) && !r2.some((b) => b.t === 'Approve all versions'), 'set all: Post it is on and Approve all versions is gone now that every version is approved');
     await page.close();
   }
   // 6. A version out on trial reads "Trial" in a colour of its own where its parts read Approved (Juan, 25 Nov 2026).
