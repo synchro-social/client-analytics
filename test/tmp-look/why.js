@@ -4,9 +4,11 @@
 const path = require('path');
 const fs = require('fs');
 let core;
-try { core = path.dirname(require.resolve('playwright-core/package.json')); } catch (e) { core = process.env.WHY_CORE; }
+// The core that `playwright` itself uses: npm can put a newer one beside it for another package.
+core = process.env.WHY_CORE || path.dirname(require.resolve('playwright-core/package.json', { paths: [path.dirname(require.resolve('playwright/package.json'))] }));
 const say = (...a) => console.log('WHY ' + a.join(' '));
 const { CRSession } = require(path.join(core, 'lib/server/chromium/crConnection.js'));
+say('browser tool', require(path.join(core, 'package.json')).version);
 const t0 = Date.now(), ms = () => String(Date.now() - t0).padStart(7);
 const send = CRSession.prototype.send;
 CRSession.prototype.send = function (method, params) {
@@ -14,7 +16,7 @@ CRSession.prototype.send = function (method, params) {
   if (!/^Runtime\.(callFunctionOn|evaluate)$/.test(method)) return p;
   return p.catch(e => {
     const waited = Date.now() - began;
-    if (!/closed/i.test(e.message)) say(ms(), 'session', this._sessionId ? String(this._sessionId).slice(0, 6) : '-', method, 'refused after', waited + ' ms:', JSON.stringify(String(e.message).slice(0, 260)), 'last events:', JSON.stringify((this.__last || []).slice(-6)));
+    if (!/closed/i.test(e.message) || /navigated/i.test(e.message)) say(ms(), 'session', this._sessionId ? String(this._sessionId).slice(0, 6) : '-', method, 'refused after', waited + ' ms:', JSON.stringify(String(e.message).slice(0, 260)), 'last events:', JSON.stringify((this.__last || []).slice(-6)));
     throw e;
   });
 };
