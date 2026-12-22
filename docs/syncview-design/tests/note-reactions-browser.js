@@ -9,7 +9,7 @@
  *   D Notes: a teammate's emoji arrives live, and an older read never takes one's own away
  *   E Messages: the emoji answers the note: gone from "To answer"
  *   F Samples: the same buttons and chips
- *   G The client's link: "Synchro team" under the note, no name, nothing to click
+ *   G The client's link: the emoji under the note, "Synchro team" in its hover, no name, nothing to click
  *   H A card without the list (before the database has it) offers no emojis
  *   K Messages: reacting to an older message leaves the reader there; L the unread dot of phones and Samples goes out
  *   I Phone: the emojis are there without a pointer, big enough for a finger
@@ -77,9 +77,11 @@ const look = (page, id) => page.evaluate(id => {
   const row = document.querySelector('[data-cm-row="' + id + '"]');
   const bar = row && row.querySelector('.cal-cm-actions');
   return { chips: row ? [...row.querySelectorAll('.sv-react-chip')].map(x => x.textContent.trim()) : null,
+    who: row ? [...row.querySelectorAll('.sv-react-chip')].map(x => x.dataset.tip.replace('. Click to take yours back.', '')) : null,
     actions: bar ? [...bar.querySelectorAll('button')].map(b => (b.textContent.trim() || b.getAttribute('aria-label') || b.dataset.tip || '')) : [],
     on: bar ? [...bar.querySelectorAll('.sv-react-e[aria-pressed="true"]')].map(b => b.textContent) : [] };
 }, id);
+const tip = page => page.evaluate(() => { const t = document.getElementById('globalTooltip'); return t && t.offsetWidth ? t.textContent.trim() : ''; });
 const press = (page, id, emoji) => page.click(`[data-cm-row="${id}"] .cal-cm-actions .sv-react-e:has-text("${emoji}")`, { force: true });
 const toast = page => page.evaluate(() => [...document.querySelectorAll('.sv-toast, .toast, [data-toast]')].filter(e => e.offsetWidth).map(e => e.textContent).join(' | '));
 
@@ -96,7 +98,7 @@ const A = async () => {
     await press(page, 'a', HEART);
     await sleep(60);
     a = await look(page, 'a');
-    ok(JSON.stringify(a.chips) === JSON.stringify([HEART + 'Browser']) && a.on.includes(HEART), 'A: the emoji is under the note at once ' + JSON.stringify(a));
+    ok(JSON.stringify(a.chips) === JSON.stringify([HEART]) && a.who[0] === 'Browser Staff' && a.on.includes(HEART), 'A: the emoji is under the note at once ' + JSON.stringify(a));
     ok(await until(() => S.cards[0].note_reactions.length === 1), 'A: saved');
     await sleep(net.write + 200);
     ok(net.sent.length === 1 && net.sent[0].member_id === 'm1' && net.sent[0].client === SLUG && net.sent[0].surface === 'calendar', 'A: one request, for this card and person');
@@ -105,6 +107,9 @@ const A = async () => {
     await hover(page, 'b'); await shot(page, 'notes-after', '#calCommentsModal');
     await page.reload(); await openNotes(S, page);
     ok((await look(page, 'a')).chips.length === 1, 'A: there after a reload');
+    await page.hover('[data-cm-row="a"] .sv-react-chip'); await sleep(150);
+    ok(/^Browser Staff/.test(await tip(page)), 'A: the hover says who: ' + await tip(page));
+    await shot(page, 'chip-hover', '#calCommentsModal');
     await page.click('[data-cm-row="a"] .sv-react-chip');
     await sleep(60);
     ok((await look(page, 'a')).chips.length === 0, 'A: a click on the chip takes it back at once');
@@ -149,7 +154,7 @@ const C = async () => {
     await page.click('[data-cm-row="a"] .sv-react-more');
     await page.click('.sv-react-pick .sv-react-e:has-text("' + FIRE + '")');
     await sleep(60);
-    ok((await look(page, 'a')).chips[0] === FIRE + 'Browser', 'C: the picked emoji is under the note');
+    ok((await look(page, 'a')).chips[0] === FIRE, 'C: the picked emoji is under the note');
     ok(await page.evaluate(() => !document.querySelector('.sv-react-pick')), 'C: and the picker is gone');
     // On, off, on while the first is still being saved.
     await press(page, 'b', HEART); await press(page, 'b', HEART); await press(page, 'b', HEART);
@@ -169,13 +174,13 @@ const D = async () => {
     const live = row => page.evaluate(row => (window.__rtChannels || []).forEach(ch => ch._cbs.forEach(c => { if (c.f && c.f.table === 'calendar_posts') c.cb({ eventType: 'UPDATE', new: row }); })), row);
     S.cards[0].note_reactions = [{ n: ['b'], e: THUMB, m: 'm9', by: 'Second Person', at: ago(0) }];
     await live(S.cards[0]);
-    ok(await until(async () => (await look(page, 'b')).chips[0] === THUMB + 'Second', 3000), 'D: a teammate\'s emoji appears by itself (the card itself did not change)');
+    ok(await until(async () => (await look(page, 'b')).who[0] === 'Second Person', 3000), 'D: a teammate\'s emoji appears by itself (the card itself did not change)');
     await press(page, 'b', THUMB); await sleep(60);
-    ok((await look(page, 'b')).chips[0] === THUMB + 'Second, Browser', 'D: two people on one emoji share a chip ' + JSON.stringify((await look(page, 'b')).chips));
+    ok(JSON.stringify(await look(page, 'b')).includes('"chips":["' + THUMB + '"],"who":["Second Person, Browser Staff"]'), 'D: two people on one emoji share a chip, both in its hover ' + JSON.stringify(await look(page, 'b')));
     await live(stale); await sleep(200);
     ok((await look(page, 'b')).chips.length === 1, 'D: an older copy arriving meanwhile does not take one\'s own away');
     await sleep(net.write + 300);
-    ok((await look(page, 'b')).chips[0] === THUMB + 'Second, Browser' && S.cards[0].note_reactions.length === 2, 'D: both are there once saved');
+    ok((await look(page, 'b')).who[0] === 'Second Person, Browser Staff' && S.cards[0].note_reactions.length === 2, 'D: both are there once saved');
     ok(!page.errors.length, 'D: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
@@ -253,21 +258,25 @@ const G = async () => {
     card.note_reactions = [{ n: ['a1'], e: HEART, m: 'm1', by: 'Browser Staff', at: ago(1) }, { n: ['a1'], e: HEART, m: 'm2', by: 'Second Person', at: ago(1) }];
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', tab: 'review', t: TOKEN }), { waitUntil: 'domcontentloaded' });
     await waitNew(t); await sleep(1200);
-    const seen = () => t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; return { chips: [...r.querySelectorAll('.sv-react-chip')].map(x => x.tagName + ':' + x.textContent), text: r.textContent }; });
+    const seen = () => t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; return { chips: [...r.querySelectorAll('.sv-react-chip')].map(x => x.tagName + ':' + x.textContent + ':' + x.dataset.tip), text: r.textContent }; });
     let v = await seen();
-    ok(v.chips.length >= 1 && v.chips.every(x => x === 'SPAN:' + HEART + 'Synchro team'), 'G: the client reads "Synchro team", once ' + JSON.stringify(v.chips));
+    ok(v.chips.length >= 1 && v.chips.every(x => x === 'SPAN:' + HEART + ':Synchro team'), 'G: the client sees the emoji once, from "Synchro team" ' + JSON.stringify(v.chips));
     ok(!/Browser Staff|Second Person/.test(v.text), 'G: and no name of a person');
+    await t.page.evaluate(() => { document.getElementById('svReviewStage').shadowRoot.querySelector('.sv-react-chip').scrollIntoView({ block: 'center' }); });
+    await t.page.locator('#svReviewStage .sv-react-chip').first().hover(); await sleep(150);
+    ok(await tip(t.page) === 'Synchro team', 'G: its hover says who: ' + await tip(t.page));
+    await t.page.mouse.move(2, 2);
     ok(await t.page.evaluate(() => !document.querySelector('.sv-react-e') && !document.getElementById('svReviewStage').shadowRoot.querySelector('.sv-react-e')), 'G: nothing to click');
     await shot(t.page, 'client-review');
     await t.page.evaluate(() => onCalViewChange('organizer'));
     await t.page.waitForSelector('.cal-card[data-pid="rs1"]', { timeout: 15000 });
     await t.page.evaluate(() => openCalComments('rs1')); await sleep(900);
     const row = await look(t.page, 'a1');
-    ok(JSON.stringify(row.chips) === JSON.stringify([HEART + 'Synchro team']) && !row.actions.some(x => x === HEART), 'G: the same in the client\'s Notes ' + JSON.stringify(row));
+    ok(JSON.stringify([row.chips, row.who]) === JSON.stringify([[HEART], ['Synchro team']]) && !row.actions.some(x => x === HEART), 'G: the same in the client\'s Notes ' + JSON.stringify(row));
     await shot(t.page, 'client-notes');
     // The team takes one back and adds another while the client is looking.
     await t.page.evaluate(([e, at]) => svReactLive('calendar', { id: 'rs1', note_reactions: [{ n: ['a1'], e, m: 'm2', by: 'Second Person', at }] }), [THUMB, ago(0)]); await sleep(200);
-    ok(JSON.stringify((await look(t.page, 'a1')).chips) === JSON.stringify([THUMB + 'Synchro team']), 'G: one that arrives live reads the same');
+    ok(JSON.stringify((await look(t.page, 'a1')).chips) === JSON.stringify([THUMB]) && (await look(t.page, 'a1')).who[0] === 'Synchro team', 'G: one that arrives live reads the same');
   } finally { await browser.close(); server.close(); }
 };
 const H = async () => {
@@ -288,6 +297,8 @@ const I = async () => {
     ok(await page.evaluate(() => { const b = [...document.querySelectorAll('[data-cm-row="a"] .sv-react-e')]; return b.filter(x => x.offsetWidth).length === 2 && b.filter(x => x.offsetWidth).every(x => x.offsetHeight >= 34 && x.offsetWidth >= 34 && getComputedStyle(x.closest('.cal-cm-actions')).opacity === '1'); }), 'I: phone: the emojis show without a pointer, big enough');
     await page.tap('[data-cm-row="a"] .sv-react-e'); await sleep(80);
     ok((await look(page, 'a')).chips.length === 1, 'I: phone: a tap puts the emoji on');
+    await sleep(400); await page.tap('[data-cm-row="a"] .sv-react-chip'); await sleep(200);
+    ok(await tip(page) === 'Browser Staff' && (await look(page, 'a')).chips.length === 1, 'I: phone: a tap on it says who, and takes nothing back: ' + await tip(page));
     await page.tap('[data-cm-row="b"] .sv-react-more'); await page.waitForSelector('.sv-react-pick'); await sleep(150);
     await shot(page, 'notes-phone-dark');
     ok(await page.evaluate(() => { const r = document.querySelector('.sv-react-pick').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'I: phone: the picker fits');

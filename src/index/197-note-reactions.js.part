@@ -68,25 +68,24 @@ import { svuActive, svuRefresh } from './327-core-unread-badges.js';
             + '" onclick="svReact(' + _svReactCall(surface, holder, c, e) + ')">' + e + '</button>').join('')
             + '<button type="button" class="sv-react-e sv-react-more" aria-label="More emojis" aria-haspopup="menu" data-tip="More emojis" onclick="svReactPick(' + _svReactCall(surface, holder, c) + ')">' + SV_REACT_ICO + '</button></span>';
     }
-    /* Under a note: one chip per emoji with who put it there. A client reads the team as one, as everywhere on its link.
+    /* Under a note: one chip per emoji. Only the emoji (owner, 21 Dec 2026): who put it there is in the hover, and on a
+       touch screen in a tap. A client reads the team as one, as everywhere on its link.
        readOnly: the review page (195), where a chip only says it. So it does on a touch screen, where the emojis next to
        it always show and take it back. */
     function svReactChipsHtml(surface, holder, c, readOnly) {
         const client = _isClientLink;
-        readOnly = readOnly || matchMedia('(hover: none)').matches;
+        readOnly = readOnly || client || matchMedia('(hover: none)').matches;
         const by = new Map();
         svReactionsOf(surface, holder, c).forEach(r => { if (!by.has(r.e)) by.set(r.e, []); by.get(r.e).push(r); });
         if (!by.size) return '';
         const me = client ? '' : _svReactMe();
         return '<div class="sv-reacts">' + [...by].map(([e, list]) => {
-            if (client) return '<span class="sv-react-chip"><i>' + _calEsc(e) + '</i>Synchro team</span>';
-            const names = list.map(r => String(r.by || 'Team').trim());
-            const first = names.map(n => n.split(/\s+/)[0]);
-            const said = first.slice(0, 2).join(', ') + (first.length > 2 ? ' +' + (first.length - 2) : '');
-            if (readOnly) return '<span class="sv-react-chip" data-tip="' + _calEscAttr(names.join(', ')) + '"><i>' + _calEsc(e) + '</i>' + _calEsc(said) + '</span>';
+            const who = client ? 'Synchro team' : list.map(r => String(r.by || 'Team').trim()).join(', ');
+            const face = '<i aria-hidden="true">' + _calEsc(e) + '</i>', says = ' aria-label="' + _calEscAttr((SV_REACT_NAMES[e] || 'emoji') + ' from ' + who) + '"';
+            if (readOnly) return '<span class="sv-react-chip" role="img" tabindex="0" data-sv-explain data-tip="' + _calEscAttr(who) + '"' + says + '>' + face + '</span>';
             const mine = list.some(r => r.m === me);
-            return '<button type="button" class="sv-react-chip' + (mine ? ' is-mine' : '') + '" aria-pressed="' + mine + '" data-tip="' + _calEscAttr(names.join(', ') + (mine ? '. Click to take yours back.' : ''))
-                + '" onclick="svReact(' + _svReactCall(surface, holder, c, e) + ')"><i>' + _calEsc(e) + '</i>' + _calEsc(said) + '</button>';
+            return '<button type="button" class="sv-react-chip' + (mine ? ' is-mine' : '') + '" aria-pressed="' + mine + '"' + says + ' data-tip="' + _calEscAttr(who + (mine ? '. Click to take yours back.' : ''))
+                + '" onclick="svReact(' + _svReactCall(surface, holder, c, e) + ')">' + face + '</button>';
         }).join('') + '</div>';
     }
     /* The click: put the emoji on the note, or take it back. */

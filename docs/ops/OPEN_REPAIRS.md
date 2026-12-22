@@ -38348,7 +38348,7 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 
 ## 847. [2026-12-22 UTC, branch] Emoji reactions on notes; plain client notes lose "Mark done"
 
-- Owner decision (21 Dec 2026, card): staff can put an emoji on a note in Notes, Samples and Messages. A client's plain note now has emojis, Reply and Delete; "Mark done" stays on change requests, and "No reply needed", which only one browser knew, is gone. An emoji on a client's plain note counts as answered for the whole team. The client reads "❤️ Synchro team" and cannot react in this version.
+- Owner decision (21 Dec 2026, card): staff can put an emoji on a note in Notes, Samples and Messages. A client's plain note now has emojis, Reply and Delete; "Mark done" stays on change requests, and "No reply needed", which only one browser knew, is gone. An emoji on a client's plain note counts as answered for the whole team. Under a note only the emoji shows; who put it there is in its hover, or a tap on a phone (Sidney, 22 Dec). The client sees the emoji with "Synchro team" in the hover, and cannot react in this version.
 - The reactions live on the card (`note_reactions`, migration `20261222000000`), written by the function `note-reactions` under the card's row lock. `updated_at` is left alone, so an emoji never makes a teammate's save be refused.
 - **Order: the migration is applied BEFORE the merge.** `production-comments` reads the column, and the page offers emojis as soon as a card carries the list. Undo: revert the merge, let `production-comments` deploy, then drop the column.
 - In Messages the open conversation no longer jumps to its end on every refresh while someone reads an older message, and a reply or emoji there keeps the reader's place.
