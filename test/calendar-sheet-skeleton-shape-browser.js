@@ -135,11 +135,14 @@ async function shot(page, name) {
 async function seedZoom(ctx, zoom) {
   if (zoom) await ctx.addInitScript(z => { try { localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: z })); } catch (e) {} }, zoom);
 }
-async function inApp(browser, origin, label, viewport, theme, zoom, fit) {
+// With the Sheet-fit switch the team's cards use the room that is left (OPEN_REPAIRS 885), which only the real cards
+// can tell, so the grey ones take the last answer for the same size and window: visit once, then measure with it.
+async function inApp(browser, origin, label, viewport, theme, zoom, fit, grown) {
   const phone = viewport.width < 500;
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport, colorScheme: theme, isMobile: phone, hasTouch: phone });
   await ctx.addInitScript(t => { try { localStorage.setItem('syncview_theme', t); } catch (e) {} }, theme);
   await seedZoom(ctx, zoom);
+  if (grown) await ctx.addInitScript(g => { try { localStorage.setItem('sv_cal_grow', g); } catch (e) {} }, grown);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
@@ -160,6 +163,12 @@ async function inApp(browser, origin, label, viewport, theme, zoom, fit) {
   await page.waitForTimeout(800);
   const real = await page.evaluate(measure, 'loaded');
   await shot(page, `${label}-loaded`);
+  if (fit && !phone && !grown) {
+    const answer = await page.evaluate(() => localStorage.getItem('sv_cal_grow'));
+    expect(!!answer, `${label}: the size the cards took is kept for the next visit`);
+    await ctx.close();
+    return answer ? inApp(browser, origin, label, viewport, theme, zoom, fit, answer) : real;
+  }
   if (phone) {
     expect(Array.isArray(skel.phone), `${label}: the skeleton shows the phone grid (got ${Object.keys(skel).join(',') || 'nothing'})`);
     // The skeleton draws three rows of tiles; the fixture fills two and a half.

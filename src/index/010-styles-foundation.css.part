@@ -2070,12 +2070,13 @@
         .cal-sk-viewtoggle { margin-right: auto; }
         .cal-sk-tb-icon { width: 32px; height: 32px; border-radius: 8px; }
         /* Match the desktop Sheet picker before the scripts arrive. */
-        @media (min-width: 1120px) {
-            .boot-skeleton-calendar .cal-sk-toolbar { gap: 10px; }
-            .boot-skeleton-calendar .cal-sk-tb-mid { gap: 8px; }
+        @media (min-width: 960px) {
+            .boot-skeleton-calendar .cal-sk-toolbar { gap: 4px; padding-inline: 0; border-width: 1px 0; border-color: transparent; border-radius: 0; background: transparent; }
+            .boot-skeleton-calendar :is(.cal-sk-tb-mid, .cal-sk-tb-right) { gap: 4px; }
+            .boot-skeleton-calendar .cal-sk-tb-right { gap: 2px; }
+            .boot-skeleton-calendar .cal-sk-tb-notify { height: 36px !important; margin-left: 8px; }
             .boot-skeleton-calendar .cal-sk-toolbar .sv-skeleton { border-radius: 7px; }
             .boot-skeleton-calendar .cal-sk-tb-mid > :not(.cal-sk-viewtoggle) { min-height: 36px; }
-            .boot-skeleton-calendar .cal-sk-tb-mid > :last-child { min-width: 96px; }
             .boot-skeleton-calendar .cal-sk-tb-icon { width: 36px; height: 36px; }
         }
         .cal-sk-direction { height: 55px; margin-top: 6px; border-radius: 10px; }

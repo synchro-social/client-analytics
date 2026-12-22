@@ -42,6 +42,7 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import {
   _calAdoptThumbnailFolderMeta, _calFmtDateShort, _calMonthWarnChipHtml, _calPostsEqualForRender, _calStaffPhoneActive,
+  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary,
   _calRenderBody, _calStatusFilterLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
   onCalViewChange
 } from './160-calendar-organize-ui.js';
@@ -2391,12 +2392,43 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (m !== 'all') parts.push(_calMonthLabel(m));
         const s = _calNormStatusFilter(calState.statusFilter);
         if (s !== 'all') parts.push(_calStatusFilterLabel(s));
+        if (_calCardStatusInOrganize() && _calCardStatusLive()) parts.push(_calCardStatusSummary());
         return parts.length ? parts.join(' · ') : 'Organize';
     }
     function _calOrganizeIsActive() {
         return _calIsAutoSortOn()
             || _calNormMonthFilter(calState.monthFilter) !== 'all'
-            || _calNormStatusFilter(calState.statusFilter) !== 'all';
+            || _calNormStatusFilter(calState.statusFilter) !== 'all'
+            || (_calCardStatusInOrganize() && _calCardStatusLive());
+    }
+    /* Status sits in this menu as one row that opens its own page (staff, desktop Sheet), so ten statuses do not
+       make the menu longer than a laptop's window. The page is last in the menu: only its Clear row comes and goes. */
+    function _calOrganizeStatusSectionHtml() {
+        if (!_calCardStatusInOrganize()) return '';
+        return `<div class="cal-org-sep" role="separator"></div>
+                <div class="cal-org-sec" id="calOrgSecStatus">Status</div>
+                <button type="button" class="dropdown-item cal-org-status-row" id="calCardStatusBtn" role="menuitem" aria-expanded="false" aria-controls="calCardStatusMenu" onclick="_calOrganizeStatusPage(true)"><span>${_calCardStatusLive() ? _calEsc(_calCardStatusSummary()) : 'Any status'}</span><svg width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5L7 5l-3.5 3.5"/></svg></button>`;
+    }
+    function _calOrganizeStatusPageHtml() {
+        if (!_calCardStatusInOrganize()) return '';
+        return `<div class="cal-org-page" id="calCardStatusMenu" role="group" aria-label="Filter cards by status">
+                    <button type="button" class="dropdown-item cal-org-back" role="menuitem" aria-label="Back to Organize" onclick="_calOrganizeStatusPage(false)"><svg width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 1.5L3 5l3.5 3.5"/></svg><span>Status</span></button>
+                    ${_calCardStatusPageHtml()}
+                </div>`;
+    }
+    function _calOrganizeShowStatus(menu, on) {
+        const page = menu && menu.querySelector('#calCardStatusMenu');
+        if (!page) return;
+        menu.classList.toggle('is-status', on);
+        page.classList.toggle('open', on);
+        menu.querySelector('#calCardStatusBtn').setAttribute('aria-expanded', String(on));
+    }
+    function _calOrganizeStatusPage(on) {
+        const menu = document.getElementById('calOrganizeMenu');
+        if (!menu) return;
+        _calOrganizeShowStatus(menu, on);
+        menu.scrollTop = 0;
+        menu.querySelector(on ? '.cal-org-back' : '#calCardStatusBtn')?.focus({ preventScroll: true });
     }
     /* Order section. The row is a real ARIA switch, and its own label is the
        help trigger (shared data-tip) rather than an info icon beside it — see
@@ -2445,7 +2477,11 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (!calState.client || calState.view !== 'organizer') return '';
         const chev = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
         const tune = `<svg class="cal-org-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h4.2M11.3 4.5H14M2 11.5h2.7M9.8 11.5H14"/><circle cx="8.7" cy="4.5" r="2.1"/><circle cx="7.3" cy="11.5" r="2.1"/></svg>`;
-        return `<div class="cal-month-filter cal-organize" id="calOrganizeWrap">
+        // The x clears the status filter, so it only shows while that is the one thing hiding cards.
+        const x = _calCardStatusInOrganize() && _calCardStatusLive()
+            && _calNormMonthFilter(calState.monthFilter) === 'all' && _calNormStatusFilter(calState.statusFilter) === 'all'
+            ? _calCardStatusClearXHtml() : '';
+        return `<div class="cal-month-filter cal-organize${x ? ' has-x' : ''}" id="calOrganizeWrap">
             ${_calMonthWarnChipHtml()}
             <button type="button" class="dropdown-trigger${_calOrganizeIsActive() ? ' is-filtered' : ''}" id="calOrganizeBtn" onclick="_calToggleOrganizeMenu(event)" aria-label="Choose the order and which cards show" data-tip="Choose the order and which cards show" aria-haspopup="menu" aria-expanded="false">
                 ${tune}<span class="cal-org-trigger-txt">${_calEsc(_calOrganizeTriggerLabel())}</span>${chev}
@@ -2453,13 +2489,15 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             <div class="dropdown-menu cal-org-menu" id="calOrganizeMenu" role="menu" aria-label="Organize the Sheet">
                 <div class="cal-org-sec" id="calOrgSecOrder">Order</div>
                 <div role="group" aria-labelledby="calOrgSecOrder">${_calOrganizeOrderSectionHtml()}</div>
+                ${_calOrganizeStatusSectionHtml()}
                 <div class="cal-org-sep" role="separator"></div>
                 <div class="cal-org-sec" id="calOrgSecMonth">Month</div>
                 <div role="group" aria-labelledby="calOrgSecMonth">${_calOrganizeMonthSectionHtml()}</div>
                 <div class="cal-org-sep" role="separator"></div>
                 <div class="cal-org-sec" id="calOrgSecContent">Content</div>
                 <div role="group" aria-labelledby="calOrgSecContent">${_calOrganizeContentSectionHtml()}</div>
-            </div>
+                ${_calOrganizeStatusPageHtml()}
+            </div>${x}
         </div>`;
     }
     function _calSetOrganizeOpen(open, opts) {
@@ -2482,6 +2520,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 close: () => _calSetOrganizeOpen(false),
             });
         } else {
+            _calOrganizeShowStatus(menu, false);
             svLayerRelease('cal-organize');
             if (opts && opts.focusTrigger) btn.focus();
         }
@@ -2531,14 +2570,14 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calFlipImportLayout, _calLoadImportSheet, _calProceedToImportSelect, _calRenderImportMap,
-        _calRenderImportPick, _calRunImport, _calToggleAllImportRows, _calToggleImportField,
-        _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts
+        _calFlipImportLayout, _calLoadImportSheet, _calOrganizeStatusPage, _calProceedToImportSelect,
+        _calRenderImportMap, _calRenderImportPick, _calRunImport, _calToggleAllImportRows,
+        _calToggleImportField, _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts
     });
 export {
   CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
   _calFetchDeliverableLinkRows, _calHydrateLinearMeta, _calIdentFromUrl, _calLinkAdoptTriedSet, _calLocalStatusAt,
-  _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeIsActive,
+  _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeShowStatus, _calOrganizeIsActive,
   _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,
   _calSetBgLoadInFlight, _calSetLastLocalWriteAt, _calSetOrganizeOpen, _calSetRefreshing,
   _calSupabaseFetchAllRows, _calTakeEarlyAllPage, _calV2Client, _calV2ClientObj, _calV2Enabled, _calV2FetchPosts,

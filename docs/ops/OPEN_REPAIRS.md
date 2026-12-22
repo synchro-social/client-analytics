@@ -38838,6 +38838,17 @@ Measured in a container, the version live on 22 Dec against this one: pick a sta
 - Not repeated in WebKit by hand: the cause was shown in Chromium at phone size, WebKit runs in the checks.
 - Undo: revert the merge.
 
+## 885. [2026-12-22 UTC, branch] A calmer Calendar for the team: no box round the bar, and cards that use the empty space
+- Sidney, 22 Dec 2026: no box inside a box; "pick several cards" goes into More options as Select; Import leaves More options because nobody uses it; the status filter goes into Organize; and at a small card size, or on a big monitor, the empty space under the cards looked weird. He chose "Clean bar and clean cards" from pictures.
+- The bar (team, computer): no frame. The view buttons, Organize, the client's profiles, card size, Write captions, More options, and Notify client at the end. A tool shows a surface only under the pointer or while it is on. One row from 960 px (it was 1120).
+- Status is a row in Organize that opens its own page in the same menu, on the Sheet. Month, Week, Trials and the phone have no Organize menu for it, so there it stays its own button. Organize says what is filtered and has the same x.
+- The small buttons in the cards (caption tools, Set all to, the card's tag and colour) lose their frame until the pointer or the keyboard is on them.
+- The cards use the room that is left, behind `sheet_fit_v1` like the fit itself (160 `_calSheetGrowLayout`): the picture up to a full upright one, then up to 12 closed caption lines, then a little air, and the rest is shared above and below. Few cards stand in the middle. The size is kept while the person works, and the grey cards use the last one.
+- Not changed: client links, the embedded calendar and Samples. On the phone only Import left the More sheet.
+- Left on purpose: the import window and its code stay, with no button (`openCalImport`), so bringing it back is one row.
+- Also in here: 886 made a step press on the review page read the posts once more than needed, which turned `test/review-stage-smooth-browser.js` red on main. The second look now happens only after a phone's fade (195 `_rsSetStep`).
+- Proof: `test/calendar-quiet-bar-browser.js` (new), `test/calendar-sheet-fit-window-browser.js`, `test/calendar-sheet-skeleton-shape-browser.js`, `test/calendar-sheet-quick-repaint-browser.js`, `docs/syncview-design/tests/calendar-card-status-filter-browser.js`. Page only: no function, table or setting. Undo: revert the merge.
+
 ## 887. [2026-12-22 UTC, branch] Close card and Scrap clip are two icons at the top right of the review page, with no menu
 
 - Asked by the owner on 22 Dec, picture approved the same day: no "0 of 3 reviewed", no three dots; Close card at the top right, Scrap clip just left of it, and a hover that says what each does.

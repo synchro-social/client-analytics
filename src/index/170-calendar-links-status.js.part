@@ -976,7 +976,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!done.length) return;
             if (n > 1) {
                 calState.selectMode = false; calState.selectAction = 'archive'; calState.selected = new Set(); calState.lastSel = null;
-                document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(btn => btn.classList.remove('active'));
+                document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(btn => btn.classList.remove('active'));
             }
             _calRenderBody({ preserveScroll: true });
             done.forEach(pid => _calFlushCardSave(pid));

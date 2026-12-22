@@ -2185,6 +2185,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-quiet-bar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks the staff Calendar bar has no frame and stays one row from 960 px, Select is in More options without Import, Status is a page inside Organize, Notify client closes the row, and behind sheet_fit_v1 the Sheet's cards take the empty space under them at five window and card sizes without the page scrolling or the cards moving afterwards, with a few cards centered.",
+      "reproduce": "node test/calendar-quiet-bar-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-sheet-full-width-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -4,11 +4,17 @@
 const assert = require('node:assert/strict');
 const { openSheet, cards, NAME } = require('../../qa/calendar-scroll-perf/measure.js');
 
+// The status filter is a page inside Organize (OPEN_REPAIRS 885).
+async function openStatus(page) {
+  await page.locator('#calOrganizeBtn').click();
+  await page.locator('#calCardStatusBtn').click();
+}
+
 async function checkToolbar(page) {
   const press = key => page.keyboard.press(key);
   const on = async sel => assert(await page.evaluate(s => document.activeElement.matches(s), sel), 'expected focus on ' + sel);
   for (const [button, menu] of [
-    ['#calOrganizeBtn', '#calOrganizeMenu'], ['#calCardStatusBtn', '#calCardStatusMenu'], ['.cal-kebab', '#calKebabMenu'],
+    ['#calOrganizeBtn', '#calOrganizeMenu'], ['.cal-kebab', '#calKebabMenu'],
   ]) {
     const trigger = page.locator(button);
     const list = page.locator(menu + ' button:enabled:visible');
@@ -47,7 +53,14 @@ async function checkToolbar(page) {
   await on('#calOrganizeMenu [aria-checked="true"]');
   assert.equal(await page.evaluate(() => calState.statusFilter), 'all');
   await press('Escape');
-  await page.locator('#calCardStatusBtn').press('ArrowDown');
+  await page.locator('#calOrganizeBtn').press('Enter');
+  await page.locator('#calCardStatusBtn').press('Enter');
+  await on('.cal-org-back');
+  assert.equal(await page.locator('#calOrgSecMonth').isVisible(), false, 'the status page takes the place of the other choices');
+  await press('Enter');
+  await on('#calCardStatusBtn[aria-expanded="false"]');
+  await press('Enter');
+  await press('ArrowDown');
   await press('ArrowRight');
   await on('.cal-sf-mode[aria-checked="true"]');
   assert.equal(await page.evaluate(() => calState.cardStatusFilter.mode), 'hide');
@@ -57,7 +70,7 @@ async function checkToolbar(page) {
   await press('End');
   await on('.cal-sf-menu-clear');
   await press('Enter');
-  await on('#calCardStatusBtn');
+  await on('#calOrganizeBtn, #calOrganizeMenu *');
   assert.deepEqual(await page.evaluate(() => calState.cardStatusFilter.picks), []);
   await press('Escape');
 
@@ -106,7 +119,7 @@ async function checkToolbar(page) {
     await page.setViewportSize({ width, height: 800 });
     const fits = () => page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth);
     assert(await fits(), 'closed menus cannot widen the page at ' + width);
-    await page.locator('#calCardStatusBtn').click();
+    await openStatus(page);
     const bounds = await filters.boundingBox();
     assert(bounds.x >= 0 && bounds.x + bounds.width <= width && await fits(), 'all choices fit at ' + width);
     const row = await choiceRow.boundingBox();
@@ -122,10 +135,9 @@ async function checkToolbar(page) {
   for (const width of [1280, 910]) {
     await page.setViewportSize({ width, height: 400 });
     for (const [opener, menu] of [
-      ['#calOrganizeBtn', '#calOrganizeMenu'], ['#calCardStatusBtn', '#calCardStatusMenu'], ['.cal-kebab', '#calKebabMenu'],
+      ['#calOrganizeBtn', '#calOrganizeMenu'], ['.cal-kebab', '#calKebabMenu'],
     ]) {
       await page.locator(opener).press('Enter');
-      if (menu === '#calKebabMenu') await page.locator('#calImportToggle').click();
       const list = page.locator(menu);
       await list.locator('button:enabled:visible').last().focus();
       assert(await list.evaluate(el => {
