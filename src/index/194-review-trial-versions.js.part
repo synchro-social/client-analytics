@@ -1169,8 +1169,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         el.querySelectorAll('[data-trk-go]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkGo); _trvRepaint(); }));
         el.querySelectorAll('[data-trk-ok]').forEach(b => b.addEventListener('click', () => { if (twice()) return; pick(b.dataset.trkOk); on.approve(); }));
         el.querySelectorAll('[data-trk-chg]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkChg); _trvRepaint(); on.change(); }));
-        // on.held: the page cannot take a decision yet (Kasper's tab on an old saved list, 195 _rsHeldForFreshList).
-        el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => twice() || (on.held && on.held()) || svTrialReviewDrop(m, b.dataset.trkDrop, mode, on.proceed, on.toTweaks, on.save)));
+        el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => twice() || on.drop(b.dataset.trkDrop)));
         el.querySelectorAll('[data-trk-all]').forEach(b => b.addEventListener('click', () => on.all()));
     }
     /* Drop on a card on the part by part rules. Any version but the card's own goes at once and is sent when its Undo is
@@ -1194,6 +1193,15 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         });
     }
     const _trvNextLive = (vs, letter) => (vs || []).find(x => x.letter !== letter && x.status !== 'dropped' && x.frame_url) || null;
+    /* The version on screen, when the team can drop it here ('' when not): it waits for this reviewer, or the client said
+       "Not this one" to it, and another version can take its place if it is the one on the card. */
+    function svTrialReviewDropLetter(m, mode) {
+        if (!m || !m.trial || m.trial.winner || mode === 'client') return '';
+        const v = _trvCurOf(m, mode);
+        return v && ['wait', 'cpass'].includes(_trvAnswer(v, _trvStage(mode))) && (!v.on_card || _trvNextLive(m.trial.versions, v.letter)) ? v.letter : '';
+    }
+    // The page went on to another version a moment ago: a press now may be the second one of a double click.
+    function svTrialReviewJustMoved(m) { return !!m && _trvJustMoved(m); }
     /* Only the team drops a version (Q2): Kasper's tile, through the function. The version on the card (default (c)):
        today's attach first puts the next live version on the card, then the old one drops. */
     /* A drop can finish this reviewer's stage: the version dropped was the last one waiting for them, and the others
@@ -1298,6 +1306,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trv-all svg{width:14px;height:14px}
 .trv-busy{color:var(--text-secondary)}
 .dfin:has(.trv-all){flex:1 1 auto;justify-content:space-between;align-items:center;gap:12px}
+@media (min-width:861px) and (max-width:1160px){.dfin:has(.trv-all){flex-wrap:wrap}.dfin:has(.trv-all) button{white-space:nowrap}}
 /* V4: the version's own thumbnail and caption, under its player; the parts a change on it can be about. */
 .trv-fx{display:flex;align-items:flex-start;gap:10px;margin:8px auto 0;max-width:420px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);text-align:left}
 .trv-fx-pic{position:relative;display:grid;place-items:center;flex:none;width:45px;height:80px;border-radius:6px;overflow:hidden;background:var(--fill);color:var(--pd-video)}
@@ -1319,7 +1328,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trv-pt{border:1px solid var(--hair);border-radius:7px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.76rem;font-weight:600;padding:4px 11px;cursor:pointer}
 .trv-pt:hover{background:var(--fill-hover)}
 .trv-pt[aria-pressed="true"]{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
-@media (max-width:600px){.trv-side{display:none}.trv-swipe{display:block;order:3}.trv-under{padding-top:6px}.dfin:has(.trv-all) .finish{width:100%;white-space:nowrap;height:44px}.trv-dots{gap:0}.dfin:has(.trv-all) .trv-all{width:100%;justify-content:center;white-space:nowrap}}
+/* Below 861px the player fills the page, so arrows beside it would sit off the screen: the letters or a swipe do it. */
+@media (max-width:860px){.trv-side{display:none}}
+@media (max-width:600px){.trv-swipe{display:block;order:3}.trv-under{padding-top:6px}.dfin:has(.trv-all) .finish{width:100%;white-space:nowrap;height:44px}.trv-dots{gap:0}.dfin:has(.trv-all) .trv-all{width:100%;justify-content:center;white-space:nowrap}}
 
 /* Version tabs (688, option B): the segmented control and the board chip. Segment colours are the card status colours. */
 .trs{display:flex;gap:22px;justify-content:center;border-bottom:1px solid var(--hair);width:100%;max-width:440px;margin:0 auto}
@@ -1347,5 +1358,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewPartOf, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

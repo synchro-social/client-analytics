@@ -19,7 +19,7 @@ import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo } from './194-review-trial-answers.js';
-import { svTrialReviewPartOf, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -392,6 +392,7 @@ svg{display:block;flex-shrink:0}
 .dec{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;min-height:42px;max-width:100%;animation:rise .18s var(--ease)}
 .dec.is-ok,.dec.is-chg{padding:4px 6px 4px 14px;border-radius:12px;background:var(--ok-soft);box-shadow:inset 0 0 0 1px var(--ok-line)}
 .dec.is-chg{background:var(--warn-soft);box-shadow:inset 0 0 0 1px var(--chgrow-line)}
+.dec.is-chg>.b-ok{margin-left:8px}
 .dfin{display:flex;justify-content:flex-end;flex-shrink:0}
 .b-ok{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 20px 0 16px;border-radius:11px;background:var(--okb);color:var(--okb-fg);box-shadow:inset 0 0 0 1px var(--okb-line);font-size:.88rem;font-weight:800;white-space:nowrap;transition:background .14s,transform .08s}
 .b-ok svg{width:15px;height:15px}
@@ -1096,8 +1097,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 }
 /* When the four step controls wrap, keep Request and Approve beside each other. */
 @media (min-width:861px) and (max-width:1023px){
-  .rs.in-kasper .dec:has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
+  .rs.in-kasper .dec:not(:has(>[data-tdrop])):has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
 }
+/* A version of a trial has Drop as a fifth control: when they wrap, Redo, Drop and Frame are one line, Request and
+   Approve the next. */
+@media (min-width:861px) and (max-width:1160px){.rs.in-kasper .dec:has(>[data-tdrop]){max-width:360px}}
+@media (max-width:860px){.rs.in-kasper .dec:has(>[data-tdrop]) :is(.b-redo,.b-frame,.b-ask){padding-inline:6px}}
 @media (min-width:1024px) and (max-width:1100px){
   .rs.in-kasper .dec :is(.b-frame,.b-ask,.b-redo,.b-ok){font-size:.8rem;gap:5px;padding-inline:8px}
   .rs.in-kasper .dec .split .b-ok{padding-right:46px}
@@ -3688,7 +3693,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // The client said "Not this one" on the version on screen (owner, 2026-10-28): said, and the team takes it out.
         if (x.key === 'video' && svTrialReviewPassed(_rsCur(), R.mode)) return R.mode === 'client'
             ? '<span class="dst">Not this one: the team will take ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' out</span>'
-            : '<span class="dst">Client dropped ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ': take it off the card</span>';
+            : '<span class="dst">Client dropped ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ': take it off the card</span>' + _rsDropHtml(x, busy);
         const approve = R.mode === 'client' ? '<button class="b-ok' + (ok ? ' busy' : '') + '" type="button" data-ok="' + x.key + '"' + _rsBusyAttr(busy, ok) + '>' + (ok ? RS_SPIN : RI.check) + (ok ? 'Approved' : trialWord || 'Approve the ' + n) + '</button>' : _rsSplit(x, busy, trialWord);
         const chg = busy === 'chg', fr = busy === 'frame';
         /* Kasper's second layout on a trial card: each version's tile carries its own Approve and change, so the video's
@@ -3712,8 +3717,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const edit = _rsEditRowBtn(x, busy);
         const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
-        if (R.mode === 'kasper') return redo + frame + edit + pass + ask + approve;
+        if (R.mode === 'kasper') return redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve;
         return approve + ask + edit + pass + left + apNote;
+    }
+    // Kasper's Drop for the version on screen. The wide layout has it beside the version tabs instead (194).
+    function _rsDropHtml(x, busy) {
+        const m = _rsCur(), l = R.mode === 'kasper' && !R.l2 && x.key === 'video' ? svTrialReviewDropLetter(m, R.mode) : '';
+        const name = l && _re('Drop ' + svTrialReviewWord(m) + l);
+        return l ? '<button class="b-redo" type="button" data-tdrop="' + _re(l) + '" aria-label="' + name + '" data-tip="' + name + ': takes it off this card"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Drop</button>' : '';
     }
     /* The pieces of the decision row, shared by the one-part-at-a-time page and Kasper's all-parts layout (session
        Easel, 2026-10-20): what a part answered by someone else reads, who can be pinged, the active part's buttons or
@@ -3745,7 +3756,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const ask = (cls, label) => '<button class="' + cls + '" type="button" data-again="' + x.key + '">' + label + '</button>';
         if (p.st === 'wait') return { dc: '', d: tabs + same + '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part) + '</button>'
             + '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change') + '</button>' + _rsEditRowBtn(x, '') };
-        if (p.st === 'chg') return { dc: ' is-chg', d: tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + what + '</span>' + (p.note ? '<span class="dq" data-tip="' + _re(p.note) + '">' + _re(p.note) + '</span>' : '') };
+        // The wide layout has "Approve the rest" (the version's other parts still wait) beside the version tabs.
+        const rest = !R.l2 && p.part === 'video' && !svTrialReviewAnswered(m, R.mode)
+            ? '<button class="b-ok" type="button" data-ok="video" aria-label="Approve the rest of ' + word + '">' + RI.check + 'Approve the rest</button>' : '';
+        if (p.st === 'chg') return { dc: ' is-chg', d: tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + what + '</span>' + (p.note ? '<span class="dq" data-tip="' + _re(p.note) + '">' + _re(p.note) + '</span>' : '') + rest };
         if (p.st === 'team') return { dc: '', d: tabs + '<span class="dst">With the team: the SMM looks at ' + what + ' first</span>' };
         const u = R.S.undo, undo = R.l2 && u && u.letter === p.of ? _rsL2UndoHtml(m, x) : '';
         return { dc: ' is-ok', d: tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + (p.part === 'video' && !p.whole ? word + "'s video" : what) + ' approved</span>' + (undo || ask('qlink o', 'Change my mind')) };
@@ -4221,6 +4235,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             setTimeout(() => { if (R.S === S0 && S0.redoArm === arm) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
         }));
         el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
+        el.querySelectorAll('[data-tdrop]').forEach(b => b.addEventListener('click', () => { const c = cur(); if (c && !svTrialReviewJustMoved(c)) _rsTrialDrop(c, b.dataset.tdrop); }));
         el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         svTrialReviewBindTabs(el, cur());
@@ -4236,7 +4251,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const el = _rsQ('drow');
         const elsew = _rsElsewhere(m, x) || (!x && m.parts.length === 0 ? 'Your team took this post back to work on it.' : '');
         const tsent = (S.trvSent && S.trvSent[m.id]) || {}, ls = st => Object.keys(tsent).filter(l => tsent[l] === st).sort();
-        const sentL = ls('sent'), sendingL = ls('sending'), trvOn = x && x.key === 'video' && !m.gone;
+        const sentL = ls('sent'), sendingL = ls('sending'), trvOn = x && x.key === 'video' && !m.gone && !svTrialReviewIsPartByPart(m);   // there the version itself says it at once
         const note = (elsew ? '<div class="elsew" role="status" id="elsew"><span>' + _re(elsew) + '</span>' + (m.gone || !x ? '<button class="mv" type="button" id="moveOn">Next post</button>' : '') + '</div>' : '')
             + (trvOn && (sentL.length || sendingL.length) ? '<div class="trv-sent">'
                 + (sentL.length ? '<span class="cp-st cp-done" role="status">' + RI.check + 'Change sent for ' + svTrialReviewWord(m) + _re(sentL.join(', ')) + '</span>' : '')
@@ -6284,15 +6299,21 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!html || !m.trial) return;
         const cur = () => _rsModelById(m.id) || m;
         svTrialReviewBindTiles(el, m, R.mode, {
-            held: () => _rsHeldForFreshList(cur()),
             approve: () => _rsApprove(cur(), 'video', ''),
             change: () => _rsStartChange('video', 'stage'),
             all: () => { if (svTrialReviewIsPartByPart(cur())) return _rsTrialAll(cur()); if (_rsHeldForFreshList(cur())) return; R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },
-            // A drop that finishes this reviewer's stage moves the card on, as the last approve would (194).
-            proceed: () => { R.S.acted.add(m.id + '|video'); _rsApprove(cur(), 'video', '', true); },
-            toTweaks: () => _rsTrialToTweaks(cur()),
-            save: edits => _rsTrialSwapSave(cur().item, edits),
+            drop: letter => _rsTrialDrop(m, letter),
         });
+    }
+    // Drop one version: from the wide layout's version tabs, or from the buttons under the video everywhere else.
+    function _rsTrialDrop(m, letter) {
+        const cur = () => _rsModelById(m.id) || m;
+        if (_rsHeldForFreshList(cur())) return;
+        svTrialReviewDrop(m, letter, R.mode,
+            // A drop that finishes this reviewer's stage moves the card on, as the last approve would (194).
+            () => { R.S.acted.add(m.id + '|video'); _rsApprove(cur(), 'video', '', true); },
+            () => _rsTrialToTweaks(cur()),
+            edits => _rsTrialSwapSave(cur().item, edits));
     }
     /* The card's own version is dropped and another takes its place (189 svTrialDropLentCard): its link, thumbnail, caption
        and call to action go on the card through his board's own save. That save refuses a card whose version changed since
