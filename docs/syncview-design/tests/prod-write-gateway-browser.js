@@ -1523,9 +1523,10 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     expect((await childConflictResponse).status() === 409, 'description conflict fixture did not reject stale CAS');
     await page.waitForSelector('[data-prod-description-write-error]');
     expect(await page.locator('[data-prod-description-control="source"]').inputValue() === childDraft
-      && await page.evaluate(() => _prodDescriptionState('gra-description-child').baseline.includes('server conflict')
+      && await page.evaluate(() => _prodDescriptionState('gra-description-child').value.includes('server conflict')
+        && _prodDescriptionState('gra-description-child').baseline.includes('second device')
         && _prodIssue('gra-description-child').updatedRaw === '2026-07-12T12:30:00.000Z'),
-    '409 did not retain the child draft while adopting the current server row and CAS cursor');
+    '409 did not retain the child draft, with the text it was started from, while adopting the current server row and CAS cursor');
     await page.locator('[data-prod-description-control="source"]').fill(childDraft);
     expect((await page.locator('[data-prod-description-write-error]').textContent()).includes('Somebody else just changed this description'),
       'editing the retained draft silently cleared the description conflict acknowledgement');

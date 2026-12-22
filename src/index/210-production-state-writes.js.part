@@ -1203,8 +1203,17 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 if (!Array.isArray(rows) || rows.length !== 1) return null;
                 return _prodAuthorityValue(rows[0] && rows[0].value);
             } catch (e) {
-                return null;
+                // A refusal (4xx) is an answer. No internet, too slow or a server error is not: undefined.
+                return e && e.status >= 400 && e.status < 500 && e.status !== 429 ? null : undefined;
             }
+        }
+        /* Editing is off until the first answer of this visit, and after any answer that does not say `syncview`. A read that
+           got no answer says nothing about that, so the last answer stands: until 22 Dec 2026 it counted as "no", and half a
+           minute without internet switched every control off. The gateway checks each save itself, whatever the page believes. */
+        function _prodAuthorityTake(answer) {
+            if (answer !== undefined || !_prodState.authorityLoaded) _prodState.authority = answer || null;
+            _prodState.authorityLoaded = true;
+            _prodState.authorityReadAt = Date.now();
         }
         /* Which teams' native intake has cut over -- the SAME flag and the
            SAME parsing/validation the Calendar create picker already reads
@@ -1246,11 +1255,9 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         }
         async function _prodRefreshAuthority(options) {
             const previous = JSON.stringify(_prodState.authority || null);
-            const authority = await _prodFetchAuthority();
-            _prodState.authority = authority;
-            _prodState.authorityLoaded = true;
-            _prodState.authorityReadAt = Date.now();
-            if ((!options || !options.silent || JSON.stringify(authority || null) !== previous) && document.getElementById('prodRoot')) _prodRender();
+            _prodAuthorityTake(await _prodFetchAuthority());
+            const authority = _prodState.authority;
+            if ((!options || !options.silent || JSON.stringify(authority) !== previous) && document.getElementById('prodRoot')) _prodRender();
             return authority;
         }
         let _prodAuthorityTimer = 0;
@@ -3372,7 +3379,7 @@ export {
   _prodCachePurge, _prodCacheSoon, _prodCacheWrite,
   _prodCarryBatchDescriptions, _prodClientRows, _prodDeliverableLive, _prodEnabled,
   _prodEnsureAssets, _prodEnsureAssigneeOptions, _prodEnsureBatchFiles, _prodEnsureLabels,
-  _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHasOwn, _prodHashText, _prodHeaders,
+  _prodAuthorityTake, _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHasOwn, _prodHashText, _prodHeaders,
   _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead, _prodInitials, _prodIssueScopeSignature,
   _prodTerminalCopyRead, _prodTerminalCopyWrite,
   _prodLabelState, _prodLinearRaw, _prodLinkRefused, _prodLinkSaved, _prodLinkSource, _prodLinkTrouble,
