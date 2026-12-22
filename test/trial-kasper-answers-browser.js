@@ -20,6 +20,8 @@
  *  12. The page is closed right after Scrap clip: it is finished on the next visit, with one note, reached the server or not.
  *  13. Words whose card is not at hand are tried less and less often, with nothing written meanwhile.
  *  14. A browser that stores nothing: leaving with an answer or a scrap on its way asks first.
+ *  15. A card with a part that has no work item: his words for that part, and the scrap note, are saved with the card.
+ *      The box names the part he picked.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('node:path');
@@ -131,14 +133,18 @@ const T0 = '2026-12-20T10:00:00.000Z';
   async function kasper(rows, o) {
     o = o || {};
     const flagValues = { trial_reels_pages: { clients: [SLUG] }, trial_versions_v2: { clients: [SLUG] } };
-    const t = await open(browser, origin, Object.assign({ stage: 'kasper', flags: 'on', flagValues, staff: STAFF, layout2: true, linkedParts: true, mergeComments: true, nativeReceipts: true }, o.width ? { width: o.width, height: 844 } : {}));
+    const t = await open(browser, origin, Object.assign({ stage: o.smm ? 'smm' : 'kasper', flags: 'on', flagValues, staff: STAFF, layout2: true, linkedParts: true, mergeComments: true, nativeReceipts: true }, o.width ? { width: o.width, height: 844 } : {}));
     t.state.cards.forEach(c => { if (o.alone && c.id !== 'rs1') ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = 'Approved'; }); });
+    (o.unlinked || []).forEach(k => { t.state.cards.find(c => c.id === 'rs1')[k + '_deliverable_id'] = ''; });
     t.T = trials(t, rows, o.sw);
     await t.ctx.route('**/functions/v1/trial-reels', t.T.route);
     t.go = async () => {
       await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
-      await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+      if (!o.smm) return t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+      await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+      await t.page.waitForFunction(() => calState.posts.length > 0, null, { timeout: 20000 });
+      await t.page.evaluate(() => onCalViewChange('smmreview'));
     };
     await t.go();
     await until(t.page, s => (o.sw ? s.buttons.some(b => /^Approve/.test(b)) : !!s.on), 20000);
@@ -395,6 +401,47 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await sleep(5500);
       ok(!(await asks()), 'and not once it is saved');
       await done(t, 'no storage, ' + what);
+    }
+
+    /* ---- 15 ---- */
+    for (const width of [1440, 390]) {
+      const t = await kasper([waiting('A'), waiting('B')], Object.assign({ unlinked: ['graphic'] }, width === 390 ? { width } : {})), { page, T } = t;
+      await press(page, '[data-trk-chg], [data-chg]'); await sleep(350);
+      const box = () => inStage(page, r => { const c = r.querySelector('#compose'); return [c.querySelector('.tochip').textContent.trim(), c.querySelector('#ta').placeholder].join(' | '); });
+      ok(await box() === 'Change to the video | What should change on the video?', width + ': the box opens on the video (' + await box() + ')');
+      await press(page, '[data-trv-part="thumbnail"]'); await sleep(200);
+      ok(await box() === 'Change to the thumbnail | What should change on the thumbnail?', width + ': with Thumbnail picked it says so (' + await box() + ')');
+      await press(page, '#ta'); await page.keyboard.type('A brighter picture'); await press(page, '#sendBtn');
+      await until(page, s => /A brighter picture/.test(s.chat), 1500);
+      const s = await until(page, x => x.kept === 0 || /Try again/.test(x.chat), 20000); await sleep(600);
+      const c = t.state.cards.find(x => x.id === 'rs1');
+      ok(!s.late && !/Try again/.test(s.chat), width + ': words about a thumbnail with no work item are not refused');
+      ok(notes(t).filter(n => /A brighter picture/.test(n)).length === 1 && /A brighter picture/.test(c.graphic_tweaks || ''), width + ': they are on the card once, on the thumbnail');
+      ok((T.rows[0].parts.thumbnail.change || {}).note === 'A brighter picture', width + ': and the version has the request');
+      await done(t, width + ', no work item, change');
+    }
+    // The SMM's words about such a part, on the SMM's own review page.
+    {
+      const smm = l => version(l, V.emptyPart(), V.emptyPart(), V.emptyPart());
+      const t = await kasper([smm('A'), smm('B')], { unlinked: ['graphic'], smm: true }), { page, T } = t;
+      await press(page, '[data-trk-chg], [data-chg]'); await sleep(350);
+      await press(page, '[data-trv-part="thumbnail"]'); await sleep(200);
+      await press(page, '#ta'); await page.keyboard.type('The SMM wants another picture'); await press(page, '#sendBtn');
+      const s = await until(page, x => T.of('answer').length > 0 && (x.kept === 0 || /Try again/.test(x.chat)), 20000); await sleep(600);
+      const said = JSON.parse(t.state.cards.find(x => x.id === 'rs1').graphic_tweaks || '[]').filter(n => /another picture/.test(n.body));
+      ok(!s.late && !/Try again/.test(s.chat) && said.length === 1, 'the SMM\u2019s words about it are saved too, once (' + said.length + ')');
+      await done(t, 'no work item, SMM');
+    }
+    for (const unlinked of [['video'], ['graphic'], ['video', 'graphic']]) {
+      const t = await kasper([waiting('A'), waiting('B')], { unlinked }), { page, T } = t, how = 'no work item for ' + unlinked.join(' and ');
+      await openReviewMenu(page, 'card');
+      await press(page, '#scrapBtn'); await sleep(500); await press(page, '#scrapBtn');
+      for (let i = 0; i < 80 && !notes(t).length; i++) await sleep(100);
+      await sleep(1200);
+      const s = await look(page), c = t.state.cards.find(x => x.id === 'rs1'), said = await page.evaluate(() => /not saved|incomplete/i.test(document.body.innerText));
+      ok(notes(t).filter(n => /Kasper scrapped this clip/.test(n)).length === 1, 'Scrap, ' + how + ': the team reads it once (' + notes(t).length + ')');
+      ok(T.of('card_scrap').length === 1 && [c.video_status, c.graphic_status, c.caption_status].every(x => x === 'N/A') && !said && !s.on, 'and no window says it was not saved');
+      await done(t, 'scrap, ' + how);
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }

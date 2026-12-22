@@ -38718,3 +38718,20 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - Known cost: the card has twice the elements it had, so a month drawn with 165 posts on the calendar takes about 10 to 20 ms longer (Sheet to Month 61 against 50 ms, next month 38 against 22 ms, in a container). One container query on the grid, not one on each day, which had doubled that.
 - Guard: `test/month-small-card-browser.js`. No function, table or live setting changed. Undo: revert the merge.
 
+## 874. [2026-12-22 UTC, branch] Trial cards with a part that has no work item: the words of a change were refused
+
+- Seen in the signed-in check of 858 on the live site, on a test card. Kasper asked for a change on the thumbnail of a trial version, on a card whose thumbnail has no work item: the version went to Tweaks Needed, but his words were refused (`native_link_required`) and Try again failed the same way. Scrap on such a card closed the trial, then said "Write not saved" and left no note. The SMM's words were refused the same way.
+- Now such words are saved with the card, as a caption's are (`_kasperWriteNote` in 330, the staff branch of `_calReviewRequestTweak` in 190). The scrap note goes on a part that has a work item when there is one.
+- The change box names the part that was picked (it said "Change to the video" with Thumbnail picked), and the message about words that are not on the card yet names the card.
+- All was missing on a card that came back: the button left out every part Kasper had answered since he opened the tab, so a card sent to him again in the same visit showed only "Approve video" until a reload. Now a part that waits, with nothing saving, counts as not answered (195 `_rsBatchReady`). Seen on the live site with the test client; case 14 of `test/review-stage-kasper-press-kept-browser.js` fails without the fix.
+- When a card has no work item, the refusal said it was "linked to a Linear issue", which was not true. It now says there is no SyncView work item behind the card. Only the text changed.
+- Left as it was, on purpose: Scrap does not move the clip's work items.
+- Proof: case 15 of `test/trial-kasper-answers-browser.js`. The client's requests are the same (`test/client-review-requests-unchanged-browser.js`, one staff-only hash re-pinned). These are page files only.
+
+A second fault in the same bundle: a staff page that asks "did my change land?" gets its answer after the card has moved on.
+
+- The page keeps a change until the server confirms it, and asks with `reconcile_only`, which writes nothing. For staff the question was judged like a new change: against the status and assignee the card has now. Once the card moved on it was refused (403 `operation_forbidden`) on every refresh. Measured 22 Dec: one designer, one change, about 150 refusals in a morning; the change had landed on 18 Dec. Two changes of that kind, both landed, nothing lost.
+- Now `staffReconcileAllowed` (production-write `policy.mjs`) judges only who asks and what was asked: role, team, status. A real write keeps the full check, and the answer is matched to the asker's own receipt.
+- On the page (290), a refused question about a status is settled by the part's own status, as when there is no receipt. It is never sent again by itself.
+- The client half was fixed on 23 Sep. Proof: `test/staff-reconcile-after-moved-on.js`. `production-write` deploys on merge; no migration.
+- No table or live setting changed. Undo for all of 874: revert the merge.

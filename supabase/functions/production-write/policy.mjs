@@ -402,6 +402,18 @@ export function staffOperationAllowed(
   return false;
 }
 
+/* May this person ask "did my earlier press land?" (reconcile_only, which writes
+   nothing)? Judged on who they are and what they asked for, not on where the row
+   sits or who has it now: once the row moves on, the press would no longer be
+   allowed, and the question was refused on every refresh. The answer is matched
+   to the asker's own receipt. */
+export function staffReconcileAllowed(keyRole, operation, memberTeam, targetTeam, nextStatus, actorMemberId) {
+  return DELIVERABLE_STATUSES.some(currentStatus => staffOperationAllowed(
+    keyRole, operation, memberTeam, targetTeam, nextStatus,
+    { currentStatus, targetAssigneeId: actorMemberId, actorMemberId },
+  ));
+}
+
 // F136's browser mirror. The picker must offer exactly the set the gateway
 // would accept, so both sides read this one projection.
 export function staffNextStatuses(keyRole, memberTeam, targetTeam, context = {}) {
