@@ -63,7 +63,8 @@ async function videoQueue(deps, a, stage) {
   const stale = (v) => !v.syncview_card && v.days_waiting !== null && v.days_waiting > OLD_DAYS;
   const hidden = a.include_old === true ? [] : list.filter(stale);
   if (hidden.length) list.splice(0, list.length, ...list.filter((v) => !stale(v)));
-  if (!list.length) return { message: `Nothing current is waiting on ${who}${want ? ` for ${clean(a.client).slice(0, 60)}` : ""}. ${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card (waiting over ${OLD_DAYS} days) ${hidden.length > 1 ? "are" : "is"} hidden: pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.` };
+  const old = `${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card (waiting over ${OLD_DAYS} days) ${hidden.length > 1 ? "are" : "is"} hidden: pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.`;
+  if (!list.length) return { message: `Nothing current is waiting on ${who}${want ? ` for ${clean(a.client).slice(0, 60)}` : ""}. ${old}`, old };
 
   // Download links (Frame.io), a page of DOWNLOADS_PER_CALL at a time in list order.
   const skip = Math.max(0, Math.floor(Number(a.downloads_from)) || 0);
@@ -148,7 +149,9 @@ export async function reviewQueue(deps0, args) {
   const body = v.body || { waiting: [], notes: [] };
   if (versions.list.length) body.trial_versions = versions.list;
   if (parts.length) body.other_parts = parts;
-  if (v.message) body.notes = [v.message];
+  // A reader stops at "Nothing is waiting", so say that only when nothing below waits either.
+  const below = [versions.list.length ? "trial_versions" : "", parts.length ? "other_parts" : ""].filter(Boolean).join(" and ");
+  if (v.message) body.notes = [below ? `No ordinary videos are waiting on ${who}, but these are: see ${below} below.${v.old ? " " + v.old : ""}` : v.message];
   body.notes.push(...versions.notes);
   const head = `${(v.body ? v.body.waiting.length : 0)} video${v.body && v.body.waiting.length === 1 ? "" : "s"} and ${parts.length} other part${parts.length === 1 ? "" : "s"} (thumbnails, titles, captions)${versions.list.length ? ` and ${versions.list.length} trial version${versions.list.length === 1 ? "" : "s"}` : ""} waiting on ${who} (read only, oldest first).`;
   return `${head}\n${JSON.stringify(body, null, 1)}`;
