@@ -81,7 +81,10 @@ const clean = (ok, C) => ok(!C.errors.length, 'no page errors ' + C.errors.join(
 
 // ---- looks like any other card ----------------------------------------------------------------------------------------
 for (const width of [1440, 390]) parts['looks, ' + width] = async (ok, go) => {
-  const size = C => C.stage(r => { const v = r.querySelector('#view, .view'); const b = v.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); });
+  // Read against the page's own height: the page measures where it starts while the calendar still slides in (195 _rsSizeTop),
+  // so any two openings, of the same card too, can be a few pixels taller or shorter as a whole.
+  const size = C => C.stage(r => { const h = e => e.getBoundingClientRect().height, v = r.querySelector('#view, .view'), app = r.querySelector('#rsApp');
+    return Math.round(v.getBoundingClientRect().width) + ' wide, ' + (innerWidth > 860 ? Math.round(h(app) - h(v)) + ' less than the page' : Math.round(h(v)) + ' high'); });
   const T = await go({ width, trials: { rs1: { letters: 'ABC' } } }), P = await go({ width });
   await T.shot('answer-look-trial-' + width); await P.shot('answer-look-plain-' + width);
   ok(await steps(T) === await steps(P) && await row(T) === await row(P), 'the same steps and buttons as a card with no trial (' + await row(T) + ')');
