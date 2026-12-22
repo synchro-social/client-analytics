@@ -5,6 +5,8 @@
  *   - the Notes switch reads "Version A B C" plus "Whole post", and opens on the version selected on the card's tab;
  *   - with Version B chosen, only B's notes show ("Version B: ...", "Video B: ...", "Version B, thumbnail: ..."); a note
  *     with no prefix is a Whole post note and shows only under Whole post; Whole post shows every note;
+ *   - a client's note names no version (their page shows them one card, no letters), so it shows on every version: until
+ *     22 Dec 2026 the team saw it only after picking Whole post;
  *   - picking C in Notes moves the card's tab to C; picking a tab on the card moves the Notes switch;
  *   - a note written on C reads "Version C: ...", a thumbnail note "Version C, thumbnail: ...", and one written under
  *     Whole post has no prefix;
@@ -70,11 +72,13 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   S.ctx.on('request', (r) => { if (r.method() === 'POST') { const d = r.postData() || ''; if (/fixture step6/i.test(d)) T.bodies.push(d); } });
   vid.file_url = LINK('A'); card.asset_url = LINK('A');
   // The card's notes (this fixture card's notes live on the card: its canonical thread is not linked): one for B's
-  // video, one for B's thumbnail, one for C written with the old "Video" word, one with no prefix (Whole post).
-  const note = (id, body, at) => ({ id, parent_id: null, author: 'Synchro Social', role: 'smm', body, created_at: at, done: false, done_at: '', done_by: '' });
+  // video, one for B's thumbnail, one for C written with the old "Video" word, one with no prefix (Whole post), and, when
+  // `client` is set, one from the client, who names no version.
+  let client = false;
+  const note = (id, body, at, role) => ({ id, parent_id: null, author: role ? 'Fixture Client' : 'Synchro Social', role: role || 'smm', body, created_at: at, done: false, done_at: '', done_by: '' });
   const seed = () => {
     card.video_tweaks = JSON.stringify([note('c1', 'Version B: trim the hook', '2026-11-10T10:01:00.000Z'), note('c3', 'Video C: the music is loud', '2026-11-10T10:03:00.000Z'),
-      note('c4', 'Great post overall', '2026-11-10T10:04:00.000Z')]);
+      note('c4', 'Great post overall', '2026-11-10T10:04:00.000Z')].concat(client ? note('c5', 'Can it start faster', '2026-11-10T10:05:00.000Z', 'client') : []));
     card.graphic_tweaks = JSON.stringify([note('c2', 'Version B, thumbnail: brighter face', '2026-11-10T10:02:00.000Z')]);
     delete card.comments; delete card.graphic_comments;
   };
@@ -96,7 +100,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       cap: sw ? ((sw.querySelector('.cal-cm-audience-cap') || {}).textContent || '').trim() : '',
       seg: sw ? [...sw.querySelectorAll('.cal-cm-aud-btn')].map((b) => b.textContent.trim()).join('|') : '',
       active: sw ? ((sw.querySelector('.is-active') || {}).textContent || '').trim() : '',
-      notes: ['trim the hook', 'brighter face', 'the music is loud', 'Great post overall'].filter((t) => feed.includes(t)),
+      notes: ['trim the hook', 'brighter face', 'the music is loud', 'Great post overall', 'Can it start faster'].filter((t) => feed.includes(t)),
       feed,
       wide: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
@@ -157,6 +161,15 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     v = await look(page);
     ok(v.active === 'C' && v.notes.join('|') === 'the music is loud', `${label}: a tab picked on the card moves the Notes switch to C (${v.active}: ${v.notes.join('|')})`);
     await page.close();
+    // The client's own words, on every version.
+    client = true; seed();
+    page = await open(w, h, 'A');
+    const seen = [];
+    for (const l of ['A', 'B', 'Whole post']) { if (l !== 'A') await pick(page, l); seen.push(l + ': ' + (await look(page)).notes.join('|')); }
+    ok(seen.join(' / ') === 'A: Can it start faster / B: trim the hook|brighter face|Can it start faster / Whole post: trim the hook|brighter face|the music is loud|Great post overall|Can it start faster',
+      `${label}: a client's note shows on every version, each of the team's stays on its own (${seen.join(' / ')})`);
+    await page.close();
+    client = false; seed();
   }
   await S.close();
   console.log(`\ntrial-step6-notes-browser (${ENGINE}): ${passed} passed, ${failures.length} failed`);

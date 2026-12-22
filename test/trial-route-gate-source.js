@@ -95,8 +95,8 @@ const send = stripNonCode(extractFunction(rs, '_rsSendChange') || '');
 ok(/opts\.aat\s*&&\s*svTrialRouted\(m\.post\)\)\)\s*window\._kasperRequestTweakComp\([^)]*keepStatus:\s*true/.test(send.replace(/\s+/g, ' ')),
   '195: Kasper\'s Approve after tweaks on a v2 trial card takes the keep-status path (the note goes, no status)');
 const edit = stripNonCode(extractFunction(rs, '_rsSaveEdit') || '');
-ok(/const approve = \(\) => \{[^}]*?svTrialRouted\(m\.post\)\) return;/.test(edit.replace(/\s+/g, ' ')),
-  '195: after a client\'s caption edit on a v2 trial card, the caption is saved and no approve is sent');
+ok(/const approve = \(\) => \{[^}]*?if \(svTrialRouted\(m\.post\)\) \{ svTrialClientEdited\(.*? return; \} .*?_rsApprove\(/.test(edit.replace(/\s+/g, ' ')),
+  '195: after a client\'s caption edit on a v2 trial card, the version gets the OK (194 svTrialClientEdited), never the card itself');
 const card = fs.readFileSync(path.join(DIR, '189-trial-reels-card.js.part'), 'utf8');
 const gate = (extractFunction(card, 'svTrialRouted') || '').replace(/\s+/g, ' ');
 ok(/svTrialVersionsV2On\(slug\)/.test(gate) && /shape\.rules === 'v2'/.test(gate) && /!shape\.winner_letter/.test(gate),

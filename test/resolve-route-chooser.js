@@ -92,7 +92,7 @@ check('a refused approve is checked BEFORE any request is marked done',
   /_calReviewBlockReason\(post, comp, _calSmmApproveTo\(pickDest, post\[comp \+ '_status'\], post\)\)[\s\S]*?_calResolveTweaksDone\(post, comp, ids\)/.test(approve), true);
 check('the send tells the manager how many were marked done, with Undo', /_calTellTweaksDone/.test(approve) && /actionLabel: 'Undo'/.test(grabFunc('_calTellTweaksDone')), true);
 check('no open change-requests → routes directly (unchanged path)',
-  /_calReviewApplyApprove\(pid, comp, dest\);/.test(approve), true);
+  /if \(trial !== true\) _calReviewApplyApprove\(pid, comp, dest, undefined, trial\);/.test(approve), true);
 const apply = grabFunc('_calReviewApplyApprove');
 /* The routing ternary moved into _calSmmApproveTo when the empty-content review
    gate landed (2026-09-05). _calReviewApprove has to know the destination BEFORE

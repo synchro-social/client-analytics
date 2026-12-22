@@ -181,6 +181,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return !!_crqGet(pid, comp) && !_crqRun.inflight.has(pid + '|' + comp);
     }
 
+    // This part's own action while it is on its way or held for a re-send; null when there is none (or it is too old).
+    function _calCrqEntry(pid, comp) {
+        const entry = _crqActive() ? _crqGet(pid, comp) : null;
+        return entry && !_crqExpired(entry) ? entry : null;
+    }
+
     /* Hand-off 2: the server confirmed. Returns true when the confirmation
        was shown here, so the caller can skip its own toast. */
     function _calCrqDone(pid, comp) {
@@ -323,11 +329,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         if (again) { _crqSending(); _crqSchedule(); }
     }
+    // Set by the review stage (194-review-trial-client): a held approve of a trial card's part is its version's answer.
+    // It resolves 'done', 'wait' or 'changed', or false for any other card. Until that code is here, such an entry waits.
+    let _crqTrial = null;
+    function calCrqSetTrial(fn) { _crqTrial = typeof fn === 'function' ? fn : null; }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
         const comps = _crqCompsOf(entry.comp);
         let row;
         _crqRun.inflight.add(key);
+        const trial = _crqTrial ? await _crqTrial(entry) : entry.trial ? 'wait' : false;
+        if (trial) { if (trial === 'wait') _crqRun.inflight.delete(key); return trial; }
         try { row = await _crqReadServerRow(entry); }
         catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
         const target = entry.edits || {};
@@ -404,4 +416,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
         setTimeout(() => _crqResumeWhenLoaded(0), 1500);
     }
-export { _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve };
+export { _calCrqBegin, _calCrqClientWords, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _crqIsConnectionFailure, _crqTellChanged, calCrqSetTrial };

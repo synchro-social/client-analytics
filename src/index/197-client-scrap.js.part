@@ -1,0 +1,311 @@
+import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { _calClearStaleApprovals, _calNormStatus, _calTitleEngaged, _calUpsertFetch, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import {
+  _calCommentsFor, _calLinearUrlFor, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState
+} from './130-calendar-model-cache.js';
+import { _calEscAttr } from './131-core-html.js';
+import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
+import { _calMarkLocalStatus } from './150-calendar-hydration-import.js';
+import { _calClientScrapped, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
+import { _calFlushCardSave, _calForgetUnsent } from './170-calendar-links-status.js';
+import { _calReviewState } from './180-calendar-native-post-media.js';
+import { _crqIsConnectionFailure } from './185-client-review-queue.js';
+import { svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow } from './189-trial-reels-card.js';
+import { _calCurrentAuthor, _calMintCommentId, _calStringifyComments, _calUpdateReviewBadge } from './190-calendar-approval-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* CLIENT SCRAP CLIP (owner, 2026-12-21: a client asked for a way to delete what they do not want). After a confirm box
+       the clip is off the client's screen at once, and three writes go out behind it, in this order:
+         1. a trial card: card_scrap on the trial-reels function closes the trial and marks the card N/A in one go (189
+            svTrialScrap), so no version of a scrapped clip can still go out;
+         2. the plain note "Client scrapped this clip." on the video (on the thumbnail when only that part has a work
+            item, as on a carousel), which is what pings the team in Slack;
+         3. ONE row save: video, thumbnail and caption N/A, with the note. A work item has no N/A, so its own status does
+            not move (the same as any N/A today, OPEN_REPAIRS 789).
+       Not offered once a part is Scheduled or Posted, or a trial version is out: N/A would not take it off the platform.
+       Every other card the client can see can go, also one still in progress in Collaborative mode.
+
+       A SCRAP IS NEVER LOST, AND NEVER CLAIMED EARLY. The press is written down in this browser before anything is sent and
+       forgotten once the server holds all of it. While it is written down the clip stays off every client view, and "Clip
+       scrapped." is only said after the server answered. A lost connection is tried again (when the browser is back
+       online, when the tab is shown, on a timer, after a reload), and what is left when the page closes goes then
+       (_cscLeave). Every write may be repeated: the note keeps its id and the rest writes the same values. If the server
+       says no, or cannot be reached for about half an hour, the clip comes back and the client is told. A client link
+       only; staff scrap on their own pages. */
+    const CLIENT_SCRAP_NOTE = 'Client scrapped this clip.';
+    const CLIENT_SCRAP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+    const CLIENT_SCRAPS_KEY = 'sv-client-scraps-v1';
+    const CLIENT_SCRAP_RETRY_MS = [3000, 6000, 12000, 24000, 45000, 60000];
+    const CLIENT_SCRAP_TRIES = 30;                                  // tries that failed while the browser said it was online
+    const CLIENT_SCRAP_FRESH_MS = 30 * 60 * 1000;                   // sent later than this, the post must be as it was at the press
+    const CLIENT_SCRAP_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+    const CLIENT_SCRAP_PARTS = ['video', 'graphic', 'caption'];
+    const CLIENT_SCRAP_CHANGED = 'It was scheduled, posted or changed in the meantime. Please message your team.';
+
+    /* The scraps written down in this browser: "slug|post id" -> { pid, at, on, note, seen, state, landed, tries }.
+       state 'going': on its way. 'failed': the server said no; only the note is kept, so pressing again never leaves a
+       second one. landed: the trial function already scrapped the card, only the note and the row are still owed. */
+    let _cscKept = null, _cscNoStore = false;   // _cscNoStore: this browser would not keep it, so the page's own copy is all there is
+    const _cscBusy = new Set(), _cscSaid = new Set(), _cscLeft = new Set();
+    let _cscTimer = 0, _cscStep = 0;
+    const _cscKey = pid => { try { return calClientSlug(calState.client) + '|' + pid; } catch (e) { return '|' + pid; } };
+    const _cscPost = pid => (calState.posts || []).find(p => p.id === pid);
+    function _cscAll(fresh) {
+        if (_cscKept && (!fresh || _cscNoStore)) return _cscKept;
+        let all = null;
+        try { all = JSON.parse(localStorage.getItem(CLIENT_SCRAPS_KEY) || '{}'); } catch (e) {}
+        return (_cscKept = all && typeof all === 'object' && !Array.isArray(all) ? all : {});
+    }
+    // A whole record begins one, a few fields change one, null forgets it. Read again first: another tab of the same link may
+    // have written its own, or finished this one (then there is nothing left to change).
+    function _cscPut(key, rec) {
+        const all = Object.assign({}, _cscAll(true));
+        if (!rec) delete all[key];
+        else if (rec.note || all[key]) all[key] = Object.assign({}, all[key], rec);
+        _cscKept = all;
+        try { localStorage.setItem(CLIENT_SCRAPS_KEY, JSON.stringify(all)); _cscNoStore = false; } catch (e) { _cscNoStore = true; }
+    }
+    // A clip on its way out: every client view leaves it out from the press on (160 _calClientScrapped).
+    function _calClientScrapGoing(p) {
+        const rec = p && p.id && _cscAll()[_cscKey(p.id)];
+        return !!rec && rec.state === 'going';
+    }
+    const _cscWord = (row, c) => _calNormStatus(row[c + '_status'] || '');
+    const _cscOut = row => CLIENT_SCRAP_PARTS.some(c => ['Scheduled', 'Posted'].includes(_cscWord(row, c)));
+    const _cscIn = row => CLIENT_SCRAP_PARTS.every(c => _cscWord(row, c) === 'N/A');
+    // What the client was looking at, to tell a post the team changed since from the one they scrapped.
+    const _cscSeen = row => JSON.stringify(CLIENT_SCRAP_PARTS.map(c => _cscWord(row, c)).concat(String(row.asset_url || '').trim(), String(row.caption || '').trim()));
+
+    function _calClientScrapOffered(post) {
+        return _isClientLink && !!post && !_calIsBlankId(post.id) && !_cscOut(post) && !_calClientScrapped(post) && svTrialScrapOffer(post) !== false;
+    }
+    // The Month and Week shortcut, shown on hover. The mini card is itself a button, so this is a mouse-only span; keyboards
+    // and touch screens use Scrap clip in the box the card opens (openCalPreview).
+    function _calClientScrapMiniHtml(p) {
+        return _calClientScrapOffered(p)
+            ? `<span class="cal-mini-scrap" aria-hidden="true" data-tip="Scrap this clip: you do not want it" onclick="event.stopPropagation();_calClientScrapAsk('${_calEscAttr(p.id)}')">${CLIENT_SCRAP_ICON}</span>` : '';
+    }
+    function _cscDraw() {
+        _calRenderBody({ preserveScroll: true });
+        _calUpdateReviewBadge();
+    }
+    function _cscNotNow(pid) {
+        if (_calClientScrapGoing({ id: pid })) return;   // pressed twice: it is already on its way
+        showNotify('This clip cannot be scrapped now', 'It changed a moment ago. Please message your team.');
+        _cscDraw();
+    }
+    // `leave`: the review board's own step at the confirm, which puts the next post on stage.
+    function _calClientScrapAsk(pid, leave) {
+        const post = _cscPost(pid);
+        if (!_calClientScrapOffered(post)) { _cscNotNow(pid); return; }
+        const n = svTrialLiveCount(post);
+        showConfirm('Scrap this clip?',
+            (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, thumbnail and caption')
+                + ' will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
+            () => {
+                // Asked again here: the card may have moved on while the box was open.
+                const cur = _cscPost(pid);
+                if (!_calClientScrapOffered(cur)) { _cscNotNow(pid); return; }
+                if (typeof leave === 'function') leave();
+                _cscStart(cur);
+            }, 'Yes, scrap it');
+        // From the keyboard the question is answered here, not on the page behind it.
+        document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)')?.focus({ preventScroll: true });
+    }
+    function _cscStart(post) {
+        const key = _cscKey(post.id), held = _cscAll()[key], now = new Date().toISOString();
+        const on = held ? held.on : (!post.video_deliverable_id && post.graphic_deliverable_id ? 'graphic' : 'video');
+        const note = held ? held.note : {
+            id: _calMintCommentId(), parent_id: null, author: _calCurrentAuthor(), role: 'client', is_tweak: false,
+            round: _calNextTweakRound(post, on), audience: 'client', body: CLIENT_SCRAP_NOTE,
+            created_at: now, updated_at: now, done: false, done_at: '', done_by: ''
+        };
+        _cscPut(key, { pid: post.id, at: Date.now(), on, note, seen: _cscSeen(post), state: 'going', landed: false, tries: 0 });
+        _cscDraw();
+        _cscSend(post.id);
+    }
+
+    // Worth another try: it never arrived, or the server could not answer. Any other failure is the server's answer.
+    // 'conflict' is the server asking to look again, which every try does.
+    const _cscLost = e => !!e && !e.cscNo && (e.transient === true || e.code === 'conflict' || [429, 502, 503, 504].includes(Number(e.status)) || _crqIsConnectionFailure(e.message));
+    const _cscNo = words => Object.assign(new Error(words), { cscNo: words });
+    const _cscGone = () => Object.assign(new Error('This card is not loaded.'), { transient: true });
+    const _cscOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    // The post as the server holds it now, never this page's copy: scheduled since, the client's page may not know yet.
+    async function _cscRow(pid) {
+        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=id,video_status,graphic_status,caption_status,asset_url,caption&client=eq.'
+            + encodeURIComponent(calClientSlug(calState.client)) + '&id=eq.' + encodeURIComponent(pid) + '&limit=2',
+            { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+        if (!resp.ok) {
+            const err = Object.assign(new Error('HTTP ' + resp.status), { status: resp.status });
+            if (_cscLost(err)) throw err;
+            return _cscPost(pid) || null;   // this read is not allowed: the page's own copy, and the saves still ask the server
+        }
+        return ((await resp.json()) || []).find(r => r && String(r.id) === String(pid)) || null;
+    }
+    // An answer the client gave on this card a moment ago is saved first; one that hangs counts as a lost connection.
+    async function _cscTurn(pid) {
+        const saving = () => _calSaveInFlight[pid] || CLIENT_SCRAP_PARTS.concat('title', 'all').some(c => _calReviewState.saving[pid + '|' + c]);
+        for (let i = 0; saving(); i++) {
+            if (i >= 60) throw Object.assign(new Error('An earlier save has not answered.'), { transient: true });
+            await new Promise(r => setTimeout(r, 250));
+        }
+    }
+    // What a scrap writes on the row: the three parts N/A, with the notes. A YouTube title under review goes too, or the
+    // scrapped clip would stay in the client's queue for it.
+    const _cscComps = post => CLIENT_SCRAP_PARTS.concat(_calTitleEngaged(post) ? ['title'] : []);
+    function _cscFields(post, on, notes) {
+        const edits = { [on + '_tweaks']: _calStringifyComments(notes) }, next = Object.assign({}, post);
+        _cscComps(post).forEach(c => { next[c + '_status'] = edits[c + '_status'] = 'N/A'; });
+        next.status = edits.status = computeOverallStatus(next);
+        _calClearStaleApprovals(next, edits);
+        return edits;
+    }
+    // The one row save. Throws what the save said, with the card put back as it was.
+    async function _calClientScrapSave(pid, on, note) {
+        const cur = _cscPost(pid);
+        if (!cur) throw _cscGone();   // a save for a card this page does not hold would write a new, empty one
+        const was = _calCommentsFor(cur, on).slice(), list = was.filter(c => c && c.id !== note.id).concat(note);
+        // The save builds the notes it sends from the card's own thread, so the note goes there first.
+        _calSetCommentsFor(cur, on, list);
+        const edits = _cscFields(cur, on, list);
+        _cscComps(cur).forEach(c => _calMarkLocalStatus(pid, c));
+        // The save itself puts the statuses on the card, and takes them back off when it is refused.
+        _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, edits);
+        await _calFlushCardSave(pid);
+        const after = _cscPost(pid), said = String((after && after._saveError) || '');
+        if (after && (!said || /^Not saved yet: /.test(said))) return;
+        if (after) {
+            // Nothing else may send this later: the record above does, or the client presses again.
+            delete after._calFailedIntent; delete after._calFailedIntentLabel; delete after._saveError;
+            _calForgetUnsent(pid, pid, edits);
+            _calSetCommentsFor(after, on, was);
+        }
+        throw said ? new Error(said) : _cscGone();
+    }
+    const _cscTell = (post, rec) => _calPostLinearComment(_calLinearUrlFor(post, rec.on), CLIENT_SCRAP_NOTE, rec.note.author, {
+        post, component: rec.on, comment: rec.note, audience: 'client', isTweak: false, round: rec.note.round
+    });
+    async function _cscSend(pid) {
+        const key = _cscKey(pid);
+        let rec = _cscAll()[key];
+        if (!rec || rec.state !== 'going' || _cscBusy.has(key)) return;
+        _cscBusy.add(key);
+        try {
+            if (_cscOffline()) throw Object.assign(new Error('offline'), { transient: true });
+            await _cscTurn(pid);
+            if (!rec.landed) {
+                const row = await _cscRow(pid);
+                if (!row || _cscOut(row) || (Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS && !_cscIn(row) && _cscSeen(row) !== rec.seen)) throw _cscNo(CLIENT_SCRAP_CHANGED);
+                const trial = await svTrialScrapOfferNow(_cscPost(pid));
+                if (trial === false && !_cscIn(row)) throw _cscNo(CLIENT_SCRAP_CHANGED);
+                const did = trial ? await svTrialScrap(calState.client, pid, rec.note.id) : {};
+                // Also when an earlier try got there and only its answer was lost.
+                if (did.scrapped === true || _cscIn(row)) { rec = Object.assign({}, rec, { landed: true }); _cscPut(key, { landed: true }); }
+            }
+            const post = _cscPost(pid);
+            if (!post) throw _cscGone();
+            try { await _cscTell(post, rec); }
+            catch (e) {
+                if (!rec.tries || !_cscLost(e)) _writeUiRecordFailure('calendar', 'comment', e, { card: String(pid), component: rec.on });
+                throw e;
+            }
+            // Asked once more: the team may have scheduled or posted it while the note was on its way.
+            if (!rec.landed && _cscOut(_cscPost(pid) || {})) throw _cscNo(CLIENT_SCRAP_CHANGED);
+            await _calClientScrapSave(pid, rec.on, rec.note);
+            _cscPut(key, null);
+            _cscStep = 0;
+            _cscDraw();
+            if (!_cscSaid.has(key + '|done')) showToast('Clip scrapped.');
+            _cscForgetSaid(key);
+        } catch (e) {
+            _cscFailed(key, rec, e);
+        } finally {
+            _cscBusy.delete(key);
+        }
+    }
+    // What was already said about a scrap on this page: a held one is said once, not at every try.
+    const _cscForgetSaid = key => ['|held', '|done'].forEach(what => _cscSaid.delete(key + what));
+    function _cscFailed(key, rec, e) {
+        const lost = _cscLost(e), once = (what, say) => { if (!_cscSaid.has(key + what)) { _cscSaid.add(key + what); say(); } };
+        const tries = rec.tries + (_cscOffline() ? 0 : 1);
+        if (rec.landed) {
+            // The clip is scrapped; the note and the row save follow quietly, also on a later visit.
+            once('|done', () => showToast('Clip scrapped.'));
+            if (tries < CLIENT_SCRAP_TRIES) { _cscPut(key, { tries }); _cscLater(); } else _cscPut(key, null);
+            return;
+        }
+        if (lost && tries < CLIENT_SCRAP_TRIES) {
+            _cscPut(key, { tries });
+            if (e.code !== 'conflict') once('|held', () => showToast(_cscOffline() ? 'No connection. We will scrap the clip as soon as it is back.' : 'We could not reach SyncView. We will keep trying to scrap the clip.', { duration: 8000 }));
+            _cscLater();
+            return;
+        }
+        _cscPut(key, { state: 'failed' });
+        _cscForgetSaid(key);
+        // Named, because the client is on another post by now.
+        const name = String((_cscPost(rec.pid) || {}).name || '').trim() || 'Untitled';
+        showNotify('The clip was not scrapped', '“' + name + '” is still on your calendar. ' + (e.cscNo || (e.code === 'card_scheduled' ? CLIENT_SCRAP_CHANGED
+            : e.code === 'swap_in_progress' ? 'Your team is changing this post right now. Try again in a minute.'
+            : e.code === 'credentials_required' ? 'Your link is an old one. Ask your team for a fresh link, then try again.'
+            : 'We could not save it. Check your connection and try again.')));
+        _cscDraw();
+    }
+
+    function _cscLater() {
+        if (_cscTimer) return;
+        _cscTimer = setTimeout(_cscResend, CLIENT_SCRAP_RETRY_MS[Math.min(_cscStep++, CLIENT_SCRAP_RETRY_MS.length - 1)]);
+    }
+    // Everything this link still owes. Only once the cards on screen are the server's, not the copy kept from last time.
+    function _cscResend() {
+        clearTimeout(_cscTimer); _cscTimer = 0;
+        if (typeof _isClientLink === 'undefined' || !_isClientLink) return;
+        const mine = _cscKey(''), all = _cscAll();
+        Object.keys(all).filter(key => key.startsWith(mine) && mine !== '|').forEach(key => {
+            const rec = all[key];
+            if (Date.now() - rec.at > CLIENT_SCRAP_KEEP_MS) _cscPut(key, null);
+            else if (rec.state !== 'going' || _cscBusy.has(key)) return;
+            else if (_cscPost(rec.pid)) { if (calState.fromCache || calState.loading) _cscLater(); else _cscSend(rec.pid); }
+            else if (calState.fromCache || calState.loading || !(calState.posts || []).length) _cscLater();
+            else _cscPut(key, null);   // the post is gone from the calendar: nothing left to scrap
+        });
+    }
+    /* The client closes the page with a scrap still on its way. What is left goes now, all at once, and the browser finishes
+       it without the page. A trial card's one call marks the card N/A by itself; any other card gets its row save. The
+       record stays: the next visit checks it, and sends again what did not land. */
+    function _cscLeave() {
+        if (typeof _isClientLink === 'undefined' || !_isClientLink || _cscOffline()) return;
+        const mine = _cscKey(''), all = _cscAll();
+        Object.keys(all).filter(key => key.startsWith(mine) && !_cscLeft.has(all[key].note.id)).forEach(key => {
+            const rec = all[key], post = _cscPost(rec.pid);
+            // One that waited longer must first be compared with the post as it is now.
+            if (rec.state !== 'going' || !post || _cscOut(post) || Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS) return;
+            const trial = rec.landed ? null : svTrialScrapOffer(post), slug = calClientSlug(calState.client);
+            if (trial === false) return;
+            _cscLeft.add(rec.note.id);
+            [trial ? svTrialScrap(slug, rec.pid, rec.note.id)
+                : _calUpsertFetch(slug, { client: slug, post: Object.assign({ id: rec.pid }, _cscFields(post, rec.on, [rec.note])), comments_base_at: '' }, 'ui'),
+            _cscTell(post, rec)].forEach(sent => sent.catch(() => {}));
+        });
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        const now = () => { _cscStep = 0; _cscResend(); };
+        window.addEventListener('online', now);
+        // First in line on this event: 260 forgets the client on it. A phone may never say more than "hidden".
+        window.addEventListener('pagehide', _cscLeave, true);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') now(); else _cscLeave(); });
+        window.addEventListener('storage', e => { if ((!e.key || e.key === CLIENT_SCRAPS_KEY) && !_cscNoStore) _cscKept = null; });
+        // After a reload: from when the page knows its client and has the first cards.
+        const wake = tries => {
+            if (tries > 90 || (typeof _isClientLink !== 'undefined' && !_isClientLink)) return;
+            if (typeof _isClientLink === 'undefined' || _cscKey('') === '|' || !(calState.posts || []).length) setTimeout(() => wake(tries + 1), 1000);
+            else _cscResend();
+        };
+        setTimeout(() => wake(0), 1500);
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _calClientScrapAsk
+    });
+export { CLIENT_SCRAP_ICON, _calClientScrapAsk, _calClientScrapGoing, _calClientScrapMiniHtml, _calClientScrapOffered };

@@ -2,16 +2,17 @@ import { hideToast, showConfirm, showNotify, showToast, svAreaApi } from './040-
 import { svFocusKeep, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { CAL_STATUSES, _calSaveSignal, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _calV2Client } from './150-calendar-hydration-import.js';
+import { _calMarkLocalStatus, _calV2Client } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
   _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
+import { _calWaitsOn } from './190-calendar-approval-comments.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svTrialReelsAny, svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
@@ -169,11 +170,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     async function svTrialCall(body, surface) {
         let resp;
+        const text = JSON.stringify(body);
         try {
             resp = await fetch(TRIAL_REELS_EF_URL, {
             method: 'POST', cache: 'no-store',
+            // A client may close the page right after a press: the browser then finishes the write without the page. It does so
+            // for small ones only (64 KB together). A call the server never answers ends like a lost connection.
+            keepalive: _isClientLink && !['read', 'list'].includes(body.action) && text.length < 16000,
+            signal: _isClientLink ? _calSaveSignal() : undefined,
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, TRIAL_REELS_EF_URL),
-            body: JSON.stringify(body),
+            body: text,
             });
         } catch (netErr) {
             // Never reached the function (offline, a dropped connection): worth a retry for a read. The browser's own
@@ -200,17 +206,135 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         return json;
     }
+    /* SCRAP ON A TRIAL CARD (Sidney, 21 Dec 2026: a client may scrap their trial cards too). The server does it in one
+       action, card_scrap: the trial is closed and the card's parts become N/A together, so no version of a scrapped clip
+       can still go out. A card with no trial on it answers enabled: false and nothing is written.
+       svTrialScrapOffer says if a card takes Scrap at all and svTrialScrap does it; the page's half is 197. */
+    const TRL_SCRAP_WAIT_MS = 4000;
+    // The lists this page may hold a card's trial in (the team's, the client link's, the review page's), newest first.
+    function _trlLists(slug) {
+        const review = typeof window !== 'undefined' && window.svTrialReviewEntry;
+        return [_trlCards[slug], _trlTagCards[slug], review ? review(slug) : null].filter(Boolean).sort((a, b) => b.at - a.at);
+    }
+    // null: no trial on this card, so the caller's own rules decide. true: yes, with svTrialScrap; also while no list has
+    // been read, the server then decides. false: a version is out, scheduled or picked, or the team is changing the card.
+    function svTrialScrapOffer(post) {
+        const slug = post && post.id ? _trlSlug(post.client || calState.client) : '';
+        if (!slug || (svRsFlagsLoaded() && !svTrialReelsOn(slug))) return null;
+        if (_isClientLink && svRsFlagsLoaded()) _trlTagEntry(slug);
+        const held = _trlLists(slug).find(e => e.read || (e.cards && e.cards[post.id]));
+        if (!held) return true;
+        const shape = held.cards[post.id];
+        if (!shape || !shape.enabled) return null;
+        if (shape.winner_letter || (shape.versions || []).some(v => v.status === 'winner' || v.status === 'on trial')) return false;
+        if (shape.scheduled || shape.scheduled_at || (shape.swap && shape.swap.state === 'pending')) return false;
+        // An ended test that never goes to the feed is over: there is nothing left to take back.
+        return !(shape.trial_closed && shape.trial_only === true);
+    }
+    // The same answer once what this page is reading right now has landed (the switches, the list), a few seconds at most.
+    async function svTrialScrapOfferNow(post) {
+        await svRsFlagsReady();
+        svTrialScrapOffer(post);
+        const reads = _trlLists(_trlSlug((post && post.client) || calState.client)).map(e => e.promise).filter(Boolean);
+        if (reads.length) await Promise.race([Promise.all(reads).catch(() => {}), new Promise(r => setTimeout(r, TRL_SCRAP_WAIT_MS))]);
+        return svTrialScrapOffer(post);
+    }
+    // Resolves to the server's answer; { scrapped: true } when a trial was closed. Any refusal is thrown. requestId: one per
+    // press and the same on every retry, so the server never does it twice ({ already: true }).
+    async function svTrialScrap(client, postId, requestId) {
+        const slug = _trlSlug(client), pid = String(postId || '');
+        let json = { ok: true, enabled: false, scrapped: false };
+        try { json = await svTrialCall({ action: 'card_scrap', client: slug, post_id: pid, request_id: requestId }); }
+        catch (e) { if (!e || e.code !== 'not_enabled') throw e; }   // trial reels off for this client: no trial to close
+        _trlWroteAt[pid] = Date.now();
+        _trlLists(slug).forEach(e => { if (e.cards && e.cards[pid]) e.cards[pid] = Object.assign({}, e.cards[pid], { enabled: false }); });
+        return json;
+    }
+    // A card the client's Review page just got back from trial-reels, put in this list as it is, so a tag or the Trials tab
+    // never says for a while longer that it waits for them (a list read asked for before this keeps out of its way).
+    function svTrialTakeCard(slug, pid, json) {
+        const e = _trlTagCards[slug];
+        if (!e || !e.read) return;
+        _trlWroteAt[pid] = Date.now();
+        e.cards[pid] = Object.assign({}, e.cards[pid], json);
+        _trlKindsNote(slug, e.cards);
+    }
+    /* THE CLIENT'S WORDS ON A TRIAL CARD. They see one version, the one on the card, and never its letter. The team's pages
+       file a change by it, so the page puts it in front of the note ("Version A, thumbnail: ...") and takes it off again
+       wherever the client reads it. */
+    const TRL_NAMED = /^\s*(?:Video|Version) ([A-G])(?:, (?:thumbnail|caption))?:\s*/;
+    const _trlPartOf = comp => ({ video: 'video', graphic: 'thumbnail', caption: 'caption' })[comp] || '';
+    const svTrialNoteName = (letter, part) => 'Version ' + letter + (part === 'video' ? '' : ', ' + part) + ': ';
+    const _trlClientEntry = post => _trlTagCards[_trlSlug(post.client || calState.client)] || { cards: {} };
+    // The name a change from the client's Notes box carries. '' on any other card.
+    function svTrialClientName(post, comp) {
+        const shape = _isClientLink && _trlPartOf(comp) && svTrialRouted(post) && _trlClientEntry(post).cards[post.id];
+        return shape ? svTrialNoteName(shape.card_letter || 'A', _trlPartOf(comp)) : '';
+    }
+    // A note as the client reads it. Names stay where they are shown versions: older trials, or more than one to answer.
+    function svTrialClientWords(post, note) {
+        const text = String((note && note.body) || ''), hit = TRL_NAMED.exec(text);
+        if (!hit) return text;
+        const e = _trlClientEntry(post), shape = e.cards[post.id], own = shape && (shape.card_letter || 'A'), theirs = note.role === 'client';
+        if (shape ? !shape.enabled || shape.rules !== 'v2' || (shape.versions || []).some(v => v.letter !== own && _trlClientWaits(v)) : e.read || !theirs) return text;
+        return theirs || hit[1] === own ? text.slice(hit[0].length) : text;
+    }
+    /* "Request a change" in the client's Notes box. On any other card the save puts the part at Tweaks Needed; on a trial
+       card the version holds the status, so the change is asked of it, under the note's own id: asked again, it lands once.
+       True when the version has it. A refusal (scheduled by now, the test is over) leaves the words with the team as a
+       note. A line that stays lost is thrown, and the box keeps the note to send again. */
+    async function svTrialClientAsk(post, comp, text, id) {
+        const slug = _trlSlug(post.client || calState.client);
+        if (!_isClientLink || !_trlPartOf(comp) || !svTrialVersionsV2On(slug)) return false;
+        if (!_trlClientEntry(post).read) await Promise.race([svTrialClientList(slug).catch(() => {}), new Promise(r => setTimeout(r, TRL_SCRAP_WAIT_MS))]);
+        const shape = svTrialRouted(post) && _trlClientEntry(post).cards[post.id];
+        if (!shape || shape.scheduled) return false;
+        for (let tries = 0; ; tries++) {
+            try {
+                const json = await svTrialCall({ action: 'answer', client: slug, post_id: post.id, stage: 'client', kind: 'change', letter: shape.card_letter || 'A', part: _trlPartOf(comp), note: text, request_id: id });
+                const review = svAreaApi('reviewstage');
+                if (review) review.trialTook(slug, post.id, json); else svTrialTakeCard(slug, post.id, json);
+                post[comp + '_status'] = 'Tweaks Needed'; post.status = computeOverallStatus(post);
+                _calMarkLocalStatus(post.id, comp);
+                svTrialClientDraw();
+                return true;
+            } catch (e) {
+                if (!e || !(e.transient || ['conflict', 'swap_in_progress'].includes(e.code))) return false;
+                if (tries >= 3) throw e;
+                await new Promise(r => setTimeout(r, 2000 * 2 ** tries));
+            }
+        }
+    }
+    // How many versions a trial card has in play. 0: no trial on it, or not read yet.
+    function svTrialLiveCount(post) {
+        const held = post && post.id && _trlLists(_trlSlug(post.client || calState.client)).find(e => e.cards && e.cards[post.id]);
+        const shape = held && held.cards[post.id];
+        return shape && shape.enabled ? (shape.versions || []).filter(v => v.status !== 'dropped').length : 0;
+    }
     // What a client is told: plain words, never a server code or the team's words (Allactions, 2026-10-28).
+    const TRL_CLIENT_CHANGING = 'Your team is changing this post right now. Look at it again in a minute.';
     const TRL_CLIENT_ERRORS = {
         conflict: 'This changed a moment ago. It has been reloaded; try again.',
+        version_moved: 'This version changed a moment ago. It has been reloaded; look at it again.',
         change_open: 'This version is waiting for its new cut.',
         stage_order: 'Your team is still looking at this version.',
+        nothing_waiting: 'Nothing on this version is waiting for you any more.',
+        version_has_no_link: 'This version has no video yet. Your team is still working on it.',
         version_on_trial: 'This version is already out, so it cannot change now.',
+        card_scheduled: 'This post is already scheduled, so it cannot change here. Leave a note and your team will see it.',
         version_dropped: 'Your team took this version out.',
+        version_not_found: 'Your team took this version out.',
+        version_passed: 'You already said no to this version.',
+        part_inherited: 'This part is the same as on Version A. Answer it there.',
+        winner_picked: 'Your team already picked the version to post.',
+        trial_closed: 'This test has ended, so there is nothing left to answer.',
+        trial_reels_off: TRL_CLIENT_CHANGING,
+        swap_in_progress: TRL_CLIENT_CHANGING,
+        credentials_required: 'Your link is an old one, so it cannot save this. Ask your team for a fresh link, then try again.',
     };
     function svTrialErrorText(e) {
         const code = String((e && e.code) || (e && e.message) || 'request_failed');
-        if (_isClientLink) return TRL_CLIENT_ERRORS[code] || 'This did not save. Check your connection and try again in a moment.';
+        if (_isClientLink) return TRL_CLIENT_ERRORS[code] || 'This did not save. ' + (e && e.transient ? 'Check your connection and try again in a moment.' : 'Something went wrong on our side. Try again in a moment.');
         if (TRL_ERRORS[code]) return TRL_ERRORS[code];
         // Trialcheck 14 (19 Nov): a lost connection and a refusal with no sentence of its own are said in plain words,
         // never by quoting the browser's or the server's code (it is kept in the console for whoever looks).
@@ -222,57 +346,83 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         showNotify(what + ' did not save', svTrialErrorText(e));
     }
     /* The client's Sheet and Month (the Supervisor's ruling, 2026-10-29): a trial card looked like any card, and nothing
-       said there were several versions. A small muted "3 versions" tag beside the title (the live versions the client
-       still has to answer) opens the Review page on that card, at its first waiting version. It lives here, in the core
-       part, as the Sheet and Month do (the review page's own part loads later). One read of the client's trial cards,
-       kept 30 s; the Sheet or Month draws again when it lands. */
-    const _trlTagCards = {};   // slug -> { at, cards, promise }
+       said there were several versions. A small muted tag beside the title says "Trial reel" or "Trial only"; while the card
+       waits for the client's OK it opens the Review page on that card. It lives here, in the core part, as the Sheet and
+       Month do (the review page's own part loads later). */
+    const _trlTagCards = {};   // slug -> { at, began, cards, promise, read, failed }
+    const TRL_TAG_TRIES = 5;
     let _trlWantPid = '';
+    // Does this version wait for the client's own answer? On a v2 card its `waits` says so.
     function _trlClientWaits(v) {
-        if (v.status !== 'waiting' || v.client_pass_at || v.client_ok_at) return false;
-        return v.ready === undefined || v.ready !== false;
+        if (v.client_pass_at) return false;
+        return v.waits ? !!v.waits.client : v.status === 'waiting' && !v.client_ok_at && v.ready !== false;
     }
-    // The client link's own read of its trial cards, started when it is due.
-    function _trlTagEntry(slug) {
-        const e = _trlTagCards[slug] || (_trlTagCards[slug] = { at: 0, cards: {}, promise: null });
-        if (!e.promise && Date.now() - e.at > TRL_LIST_TTL_MS) {
-            e.promise = svTrialCall({ action: 'list', client: slug, post_id: '' })
-                .then(json => { e.cards = (json && json.cards) || {}; e.read = true; }, () => {})
-                .finally(() => {
-                    const first = !e.at;
-                    e.at = Date.now(); e.promise = null;
-                    const moved = e.read && _trlKindsNote(slug, e.cards);
-                    if ((first || moved) && ['organizer', 'month', 'week', 'trials'].includes(calState.view)) _calRenderBody({ preserveScroll: true });
-                    else if (first || moved) svTrialsTabSync();
+    /* The one list of its trial cards a client link keeps: the tags, the Trials tab and the Review page (194) draw from the
+       same read, so they never say different things. Answers the entry above once it is in. A read on its way is shared,
+       and so is one that landed within TRL_LIST_TTL_MS; `fresh` asks for one that begins now (a change was heard). */
+    function svTrialClientList(slug, fresh) {
+        const e = _trlTagCards[slug] || (_trlTagCards[slug] = { at: 0, began: 0, cards: {}, promise: null, failed: 0 });
+        if (!fresh && e.promise) return e.promise;
+        if (!fresh && e.read && Date.now() - e.at < TRL_LIST_TTL_MS) return Promise.resolve(e);
+        const began = Date.now();
+        const read = e.promise = _trlRead({ action: 'list', client: slug, post_id: '' })
+            .then(json => {
+                if (began < e.began) return e;   // one that began later is in already
+                const cards = Object.assign({}, json && json.cards);
+                // A card this page changed after the read began keeps what the change left (svTrialScrap, an answer).
+                new Set(Object.keys(cards).concat(Object.keys(e.cards))).forEach(pid => {
+                    if ((_trlWroteAt[pid] || 0) <= began) return;
+                    if (e.cards[pid]) cards[pid] = e.cards[pid]; else delete cards[pid];
                 });
-        }
-        return e;
+                const moved = !e.read || JSON.stringify(cards) !== JSON.stringify(e.cards);
+                e.cards = cards; e.began = began; e.read = true; e.failed = 0;
+                _trlKindsNote(slug, cards);
+                if (moved) svTrialClientDraw();
+                return e;
+            })
+            .catch(err => {
+                // Never read yet: nothing else would ask again while the page sits still, so it asks by itself.
+                if (!e.read && ++e.failed < TRL_TAG_TRIES) setTimeout(() => { e.at = 0; if (_trlSlug(calState.client) === slug) _trlTagEntry(slug); }, TRL_FAIL_COOL_MS);
+                throw err;
+            })
+            .finally(() => { e.at = Date.now(); if (e.promise === read) e.promise = null; });
+        return read;
+    }
+    // The client's calendar, drawn again for what a trial read or an answer brought: once, however many places heard of it.
+    let _trlDrawTimer = 0;
+    function svTrialClientDraw() {
+        clearTimeout(_trlDrawTimer);
+        _trlDrawTimer = setTimeout(() => {
+            if (['organizer', 'month', 'week', 'trials'].includes(calState.view)) _calRenderBody({ preserveScroll: true });
+            else svTrialsTabSync();
+        }, 0);
+    }
+    // The client link's own list, read again when it is due.
+    function _trlTagEntry(slug) {
+        const e = _trlTagCards[slug];
+        if (!e || (!e.promise && Date.now() - e.at > TRL_LIST_TTL_MS)) svTrialClientList(slug).catch(() => {});
+        return _trlTagCards[slug];
     }
     function svTrialClientTagHtml(post, month) {
-        if (!_isClientLink || !post || !post.id) return '';
-        const slug = _trlSlug(post.client || calState.client);
-        if (!slug || !svTrialReelsOn(slug)) return '';
-        const e = _trlTagEntry(slug);
-        const shape = e.cards[post.id];
-        if (!shape || !shape.enabled || !Array.isArray(shape.versions) || shape.versions.some(v => v.status === 'winner')) return '';
-        const n = shape.versions.filter(_trlClientWaits).length;
-        // Month and Week: the tag sits over the picture's corner, so a card is never taller for it.
-        // Dec 2026 (Sidney): a trial card always says "Trial reel" to the client, also when every version is approved.
-        // Several live versions, or one still waiting on the client; a card with one version left is any other card.
-        // A card marked "trial only" is never posted to the feed: the client is told so, in the same small tag. It always
-        // shows, even with one version (Sidney, 7 Dec 2026).
-        const only = shape.trial_only === true;
-        // An ended trial is an ordinary card again: no "Trial reel" tag (Dec 2026, live pass 4); a trial only marker stays.
-        if (shape.trial_closed && !only) return '';
-        if (!only && !n && shape.versions.filter(v => v.status !== 'dropped').length < 2) return '';
-        const words = (only ? 'Trial only' : 'Trial reel') + (n && !month ? ' \u00b7 ' + n + ' to review' : '');
+        const kind = _isClientLink ? svTrialKind(post) : '';
+        if (!kind) return '';
+        // The number only while the client is asked about more than the card's own version (the switch trial_clients_review).
+        // Otherwise the card waits for them like any other card, and the tag only says what it is.
+        const asks = _calWaitsOn(post, 'client');
+        const held = _trlTagCards[_trlSlug(post.client || calState.client)], shape = (held && held.cards[post.id]) || {};
+        const waiting = asks ? (shape.versions || []).filter(_trlClientWaits) : [];
+        const n = waiting.some(v => v.letter !== (shape.card_letter || 'A')) ? waiting.length : 0;
+        const words = (kind === 'only' ? 'Trial only' : 'Trial reel') + (n && !month ? ' \u00b7 ' + n + ' to review' : '');
         _trlTagHoverInstall();
-        const kind = only ? 'only' : 'reel';
         const tip = ' data-trl-hover="' + kind + (n ? ',' + n : '') + '"';
+        // Month and Week: the tag sits over the picture's corner, so a card is never taller for it.
+        const cls = 'cal-trial-tag' + (month ? ' cal-trial-tag-ov' : '');
+        // Nothing to answer: a plain label, so a press on it is a press on the card.
+        if (!asks) return '<span class="' + cls + '"' + tip + '>' + words + '</span>';
         const go = 'svTrialClientReview(\'' + _calEscAttr(post.id) + '\')';
         return month
-            ? '<span class="cal-trial-tag cal-trial-tag-ov"' + tip + ' onclick="event.stopPropagation();' + go + '">' + words + '</span>'
-            : '<button type="button" class="cal-trial-tag"' + tip + ' onclick="' + go + '">' + words + '</button>';
+            ? '<span class="' + cls + '"' + tip + ' onclick="event.stopPropagation();' + go + '">' + words + '</span>'
+            : '<button type="button" class="' + cls + '"' + tip + ' onclick="' + go + '">' + words + '</button>';
     }
 
     /* The Trials tab (Sidney, 21 Dec 2026): trial reels have a list of their own beside Month and Week, for the client and
@@ -319,6 +469,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return e && e.read ? _trlKindOfShape(shape) : kept;
     }
     const svTrialOffCalendar = post => svTrialKind(post) === 'only';
+    // A trial that is out. The card itself reads Scheduled until a winner is picked, but nothing is left to post, so the
+    // small cards, the client's Sheet and the Trials tab say "On trial".
+    function svTrialOut(post) {
+        const slug = post && post.id ? _trlSlug(post.client || calState.client) : '';
+        if (!slug || !svRsFlagsLoaded() || !svTrialReelsOn(slug)) return false;
+        const shape = _isClientLink ? _trlTagEntry(slug).cards[post.id] : _trlShape(post);
+        return !!shape && !!shape.enabled && shape.rules === 'v2' && !shape.winner_letter && !shape.trial_closed
+            && (shape.versions || []).some(v => v.status === 'on trial');
+    }
     // The tab shows for a client with a trial card this viewer may see, and stays while it is the open view.
     function svTrialsTabShown() {
         return calState.view === 'trials' || svTrialsTabPosts().length > 0;
@@ -340,7 +499,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        are, in plain words, at the tag. Drawn on the page, not inside the card, so a Month pill never clips it. */
     const TRL_HOVER = {
         reel: ['Trial reel', 'We are testing this video as several versions. The best one goes to the feed once the test is done.'],
-        only: ['Trial only', 'We are testing this video as several versions. It is a test only and will not go to the feed.'],
+        only: ['Trial only', 'This video is a test, shown to people who don\'t follow you yet. It will not go to the feed.'],
     };
     let _trlHoverOn = false, _trlHoverEl = null;
     function _trlHoverHide() { if (_trlHoverEl) { _trlHoverEl.remove(); _trlHoverEl = null; } }
@@ -363,8 +522,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_trlHoverOn || typeof document === 'undefined') return;
         _trlHoverOn = true;
         const at = e => e.target && e.target.closest ? e.target.closest('[data-trl-hover]') : null;
-        document.addEventListener('mouseover', e => { const t = at(e); if (t) _trlHoverShow(t); });
-        document.addEventListener('mouseout', e => { if (at(e)) _trlHoverHide(); });
+        // A finger has no hover: a tap on a label that does nothing else shows the words until the next touch or scroll.
+        let touch = false;
+        document.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; if (touch) _trlHoverHide(); }, true);
+        document.addEventListener('click', e => { const t = at(e); if (touch && t && !t.hasAttribute('onclick') && !t.closest('[data-preview-post]')) _trlHoverShow(t); });
+        document.addEventListener('mouseover', e => { const t = at(e); if (t && !touch) _trlHoverShow(t); });
+        document.addEventListener('mouseout', e => { if (at(e) && !touch) _trlHoverHide(); });
         document.addEventListener('focusin', e => { const t = at(e); if (t) _trlHoverShow(t); });
         document.addEventListener('focusout', e => { if (at(e)) _trlHoverHide(); });
         document.addEventListener('scroll', _trlHoverHide, true);
@@ -618,7 +781,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const waiting = ((shape && shape.versions) || []).filter(v => v.waits ? v.waits[stage] : v.place === stage);
         return Math.min(Infinity, ...waiting.map(v => Date.parse(v.smm_ok_at || v.updated_at || '')).filter(isFinite));
     }
-    /* Trial version card, step 1b (plan 2.2, the one route writer): on a v2 trial card with no winner, the page writes no
+    /* Trial version card, step 1b (plan 2.2, the one route writer): on a running v2 trial card (no winner, not ended), the page writes no
        card or part status, approval stamp or stale-approval clear on the paths that move a card by themselves (a client's
        change-request root, the SMM resolving the last tweak, the review page's send-back to Tweaks Needed, Kasper's
        Approve after tweaks, the approve after a client's caption edit). The versions' state is in trial-reels already;
@@ -632,7 +795,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!slug || !svTrialVersionsV2On(slug)) return false;
         const pick = e => (e && e.cards && e.cards[post.id]) || null;
         const shape = pick(_trlCards[slug]) || pick(_trlTagCards[slug]);
-        if (shape) return !!(shape.enabled && shape.rules === 'v2' && !shape.winner_letter);
+        if (shape) return !!(shape.enabled && shape.rules === 'v2' && !shape.winner_letter && !shape.trial_closed);
         // Defined by the Review stage area once it has loaded; until then there is no answer, so the card is not v2.
         const reviewIsV2 = typeof window !== 'undefined' ? window.svTrialReviewIsV2 : null;
         return reviewIsV2 ? !!reviewIsV2(post) : false;
@@ -3609,7 +3772,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Trial version card step 6 (plan 5, Q-C): on a v2 card the Notes switch follows the card's selected tab (and the
        tab follows it), and it has a Whole post choice: the player then plays the version on the card and every note
        shows. With a version chosen, only that version's notes show ("Version C: ...", "Video C: ..." counts too, with or
-       without a part); a note with no prefix is a Whole post note. */
+       without a part); a note with no prefix is a Whole post note, except the client's: their page names no version, so
+       nobody may miss their words, and they show on every one. */
     const TRL_NOTES_WHOLE = '*';
     function _trlNotesV2(post) {
         const shape = post && _trlShape(post);
@@ -3644,8 +3808,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialNotesFilter(post) {
         return post && _trlNotesV2(post) ? svTrialNotesLetter(post) : '';
     }
-    function svTrialNotesIsFor(letter, body) {
-        return !letter || new RegExp('^\\s*(?:Video|Version) ' + letter + '(?:, (?:thumbnail|caption))?:').test(String(body || ''));
+    function svTrialNotesIsFor(letter, note) {
+        const hit = TRL_NAMED.exec(String(note.body || ''));
+        return !letter || (hit ? hit[1] === letter : note.role === 'client');
     }
     /* The post the Notes player plays: the version on screen's link in place of the card's. */
     function svTrialNotesPost(post) {
@@ -3875,8 +4040,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialThumbEdit, svTrialUnsavedRetry, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
-  svTrialOffCalendar, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
+  TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
+  svTrialClientAsk, svTrialClientName, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };
