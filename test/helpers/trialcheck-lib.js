@@ -199,8 +199,10 @@ function trialModel({ L, V }, io) {
       const stage = client ? 'client' : String(b.stage || '').toLowerCase();
       const kind = String(b.kind || '').toLowerCase();
       if (client && scheduledNow) { const no = V.scheduledClientRefusal(vs, { kind, letter, part, cardLetter: CL() }); if (no) return refuse(409, no); }
-      res = V.answerPatchesV2(vs, { stage, kind, letter, note: b.note, part, toClient: b.to_client === true, needsClient: scheduledNow ? b.needs_client === true : true, card: cardF(), cardLetter: CL(), mainLink: io.mainLink() }, now);
-      if (res.error) return refuse(400, res.error);
+      // The client's own words in the caption, approved with the edit that made them.
+      res = client && b.edited_from !== undefined ? V.editedApprovePatchV2(vs, { letter, from: b.edited_from, to: b.edited_to, expected: b.expected, card: cardF(), cardLetter: CL() }, now)
+        : V.answerPatchesV2(vs, { stage, kind, letter, note: b.note, part, toClient: b.to_client === true, needsClient: scheduledNow ? b.needs_client === true : true, card: cardF(), cardLetter: CL(), mainLink: io.mainLink() }, now);
+      if (res.error) return refuse(['value_changed', 'change_open'].includes(res.error) && b.edited_from !== undefined ? 409 : 400, res.error);
       changes = res.patches;
     } else if (b.action === 'change_withdraw') {
       res = V.withdrawPatchV2(vs, { letter, part: part || 'video', note: b.note == null ? null : String(b.note), by: client ? 'client' : 'staff', cardLetter: CL() });
