@@ -1,14 +1,16 @@
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
     /* THUMBNAIL ZOOM (session Thumbzoom, 2026-11-06; Sidney: "when [Kasper] clicks on the thumbnails it opens up in full
        screen ... and the same for the client's review board and the SMM review board"). One full-screen viewer for the
        three review boards: Kasper's Review Session, the client link and the SMM's Review tab, on the new review page (195)
        and on the older card lists (190, 280, 330). A dark backdrop, the picture fitted to the screen, closed with Esc, a
        click outside, or the X. It is read-only UI, so it has no switch.
 
-       Only the picture itself opens it. A carousel passes its Drive folder, and the viewer shows the first image with
-       "Open in Drive". The viewer lives on <body>, outside the review page's shadow root, so it covers everything. */
+       Only the picture itself opens it. A carousel passes its Drive folder: the viewer opens on the picture that was
+       pressed, flips through the others (arrows, arrow keys, a swipe) and offers "Open in Drive". The viewer lives on <body>, outside the review page's shadow root, so it covers everything. */
     const TZ_ID = 'svThumbZoom';
     let _tzViewer = null;
+    let _tzFolder = '';     // the Drive folder of the carousel on show
     // A small Drive thumbnail (sz=w640 and the like) is asked again at screen size; any other address is used as given.
     function svThumbZoomUrl(u) {
         const s = String(u || '').trim();
@@ -61,6 +63,10 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         img.src = src;
         if (folder) { open.href = folder; open.hidden = false; } else { open.removeAttribute('href'); open.hidden = true; }
         _tzViewer = o;
+        _tzFolder = folder;
+        if (folder) svCarouselStart(folder, url);
+        _tzPlace();
+        svCarouselSwipe(o, () => _tzFolder);
         o.classList.add('open');
         if (sheet) document.body.classList.add('cal-modal-open');
         else document.documentElement.classList.add('sv-tz-lock');
@@ -68,18 +74,47 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         try { o.querySelector('.sv-tz-x').focus({ preventScroll: true }); } catch (e) { /* focus is a courtesy */ }
         return true;
     }
+    // The arrows and "2 of 5" of a carousel. Returns the place on show, or null for a single picture.
+    function _tzPlace() {
+        const o = _tzViewer, look = _tzFolder ? svCarouselKnown(_tzFolder) : null, at = look ? svCarouselAt(look) : null;
+        svCarouselArrowsSync(o, look, at);
+        let n = o.querySelector('.sv-tz-n');
+        if (!at) { if (n) n.remove(); return null; }
+        if (!n) { n = document.createElement('span'); n.className = 'sv-tz-n'; n.setAttribute('role', 'status'); o.appendChild(n); }
+        n.textContent = at.i + ' of ' + at.n;
+        return { look, at };
+    }
+    window.addEventListener('sv-carousel-flip', () => {
+        if (!svThumbZoomIsOpen() || !_tzFolder) return;
+        const img = _tzViewer.querySelector('.sv-tz-img'), now = _tzPlace();
+        if (!now) return;
+        // The size the page uses is already here (191 fetched it ahead): it shows at once, and the sharp one follows.
+        const small = svCarouselShownUrl(now.look, now.at, 1000);
+        img.classList.toggle('is-waiting', !small);
+        if (!small) return;
+        const big = svThumbZoomUrl(small), cur = img.getAttribute('src');
+        if (cur === big || cur === small) return;
+        img.onerror = null;
+        img.alt = 'Picture ' + now.at.i + ' of ' + now.at.n;
+        img.src = small;
+        const sharp = new Image();
+        sharp.onload = () => { if (img.getAttribute('src') === small) img.src = big; };
+        sharp.src = big;
+    });
     function svThumbZoomClose() {
         const o = _tzViewer;
         if (!o || !o.classList.contains('open')) return;
         const sheet = o.id === 'calLightbox';
         _tzViewer = null;
+        _tzFolder = '';
+        o.querySelectorAll('.sv-car-go, .sv-tz-n').forEach(x => x.remove());
         o.classList.remove('open');
         if (sheet) {
             // Compare can still be open underneath the picture.
             if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
         } else document.documentElement.classList.remove('sv-tz-lock');
         const img = o.querySelector('.sv-tz-img');
-        if (img) { img.onerror = null; img.removeAttribute('src'); }
+        if (img) { img.onerror = null; img.alt = 'Post picture'; img.classList.remove('is-waiting'); img.removeAttribute('src'); }
         const link = o.querySelector('.sv-tz-open');
         link.hidden = true;
         link.removeAttribute('href');
@@ -90,10 +125,16 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
     document.addEventListener('keydown', e => {
         if (!svThumbZoomIsOpen()) return;
         if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); svThumbZoomClose(); return; }
-        // Tab stays inside the viewer (its X and, for a carousel, "Open in Drive") until it closes.
+        // The arrow keys belong to the picture on show: they flip a carousel and never move the page underneath.
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.stopPropagation(); e.preventDefault();
+            if (_tzFolder) svCarouselGo(_tzFolder, e.key === 'ArrowRight' ? 1 : -1);
+            return;
+        }
+        // Tab stays inside the viewer (its X and, for a carousel, its arrows and "Open in Drive") until it closes.
         if (e.key === 'Tab') {
             const o = _tzViewer;
-            const set = Array.from(o.querySelectorAll('.sv-tz-x, .sv-tz-open')).filter(n => !n.hidden);
+            const set = Array.from(o.querySelectorAll('.sv-tz-x, .sv-tz-open, .sv-car-go')).filter(n => !n.hidden);
             if (!set.length) return;
             const i = set.indexOf(document.activeElement);
             const next = e.shiftKey ? (i <= 0 ? set.length - 1 : i - 1) : (i < 0 || i === set.length - 1 ? 0 : i + 1);

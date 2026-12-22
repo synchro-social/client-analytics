@@ -2953,6 +2953,14 @@
       "ci": "representative"
     },
     {
+      "file": "carousel-flip-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the folder reader and Drive's picture address are fixtures), no hosted credentials and no live data. Checks flipping through a carousel's pictures on the client review page at desktop and phone size: arrows, arrow keys, swipe, full screen, a slow or missing list, one picture, words being typed, Approve.",
+      "reproduce": "node test/carousel-flip-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "carousel-preview-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
