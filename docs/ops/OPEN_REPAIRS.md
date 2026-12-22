@@ -38331,7 +38331,9 @@ Measured by the Overseer: about 115 calendar runs a day. Owner's go 18 Dec 2026 
 - **Loading shape.** A refresh on Sheet, Month, Week or Trials showed Review's shape first. Each has its own now, and the strip of tab names has the widths it had last time, so nothing moves.
 - **Moving on.** The next waiting video is made ready while the client watches this one: on screen in about 0.03 s, was 1.6 to 3.9 s. After an answer the next part comes in 0.45 s instead of after the save; 862 keeps the answer until it is stored.
 - **Small ones.** The question box on a client link takes the keyboard: Escape cancels, Tab stays inside. After Enter on Approve the focus waits on the row, so a second Enter answers nothing. A client no longer reads "For SMM Approval" on a status; it says "In team review".
-- Proof: `test/client-opening-browser.js`; `qa/boot/client-entry-sequence.js` (nothing of a client is read before the link has passed). No function, table or live setting changed. Undo: revert the merge.
+- **Replying to a note (owner's yes, 22 Dec).** While a client answers one of the team's notes the big button says "Send reply", and "Ask for a change" sits behind its arrow; it was the other way round, so a reply went out as a change request. The last round buttons on the client's pages (zoom, month filter, links menu, Retry) have the app's square corners.
+- **Templates over the Calendar (staff).** Templates asks for the onboarding lists when it opens. An answer that landed after somebody had moved on drew the Templates page over the one they were on, and the address still said Calendar. It is drawn now only while Templates is open.
+- Proof: `test/review-client-notes-browser.js` (reply), `test/polish-calendar-browser.js` (late lists); `test/client-opening-browser.js`; `qa/boot/client-entry-sequence.js` (nothing of a client is read before the link has passed). No function, table or live setting changed. Undo: revert the merge.
 
 ## 841. [2026-12-21 UTC, branch] Mark done, Reopen and Delete on a note are done the moment they are clicked
 
