@@ -3611,8 +3611,9 @@ ${RS_CORNERS}
         if (!m || !m.parts.some(x => x.key === k)) return;
         // Pressing the step the page just moved to is seeing it, too: the Approve after it counts.
         if (R.S.step === k && !_rsSwapT) { if (!byItself) R.S.movedAt = 0; _rsRender({ force: true }); return; }
+        let waited = false;   // a phone fades first and changes a moment later; elsewhere the change happens right here
         _rsSwap(() => {
-            const now = _rsCur();
+            const now = waited ? _rsCur() : m;
             if (now !== m && !(now && now.parts.some(x => x.key === k))) return;   // another post took its place meanwhile
             R.S.step = k; R.S.menu = '';
             // Someone who picks a part themselves has seen it: their Approve counts at once.
@@ -3620,6 +3621,7 @@ ${RS_CORNERS}
             if (R.S.editing && R.S.editing !== k) R.S.editing = '';
             _rsLeaveChange(k);
         });
+        waited = true;
     }
     /* A client goes to another part with the change box open under this one, as it stays after a change is sent. An empty
        box closes. Words in it go on in the conversation's box, still about their part. Left open, it took that box away
