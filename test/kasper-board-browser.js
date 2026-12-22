@@ -20,6 +20,9 @@ const fs = require('fs');
  *   2. The live refresh held back by an unsent draft anywhere on the board, so a card that
  *      became urgent while his page was open never arrived.
  *
+ * And trial cards (review of PR 146, 22 Dec 2026): a version can wait on him while the card's own status says nothing, so
+ * the board reads the trial versions again with every reload, and a trial change alone brings the card in.
+ *
  * Fully offline: a verified admin identity, the rows the test client would return (the
  * paged read of calendar_posts answered locally), a stand-in for supabase-js whose realtime
  * callback the test fires, everything else answered empty. Nothing reaches a live backend.
@@ -52,8 +55,9 @@ const urgent = (id, over) => row(id, Object.assign({
 // Realtime callbacks are kept by channel name; the page opens several (Kasper's calendar queue is 'kasper-cal').
 const FAKE_SUPABASE = "window.__rts={};window.supabase={createClient:function(){return{channel:function(name){var ch={on:function(t,f,cb){window.__rts[name]=cb;return ch;},subscribe:function(){return ch;}};return ch;},removeChannel:function(){}};}};";
 
-async function openBoard(browser, server, { rows, seedCache }) {
-  const state = { rows, fullReads: 0 };
+// `off`: trial cards the board's own read does not find, answered by id. `trials`: every client's trial cards, as trial-reels answers.
+async function openBoard(browser, server, { rows, seedCache, off = [], trials = {} }) {
+  const state = { rows, off, trials, fullReads: 0, trialReads: 0 };
   const context = await browser.newContext();
   // A page clock the test can move forward: background reloads are rationed (one per 10 s, none while he works).
   await context.clock.install();
@@ -62,13 +66,21 @@ async function openBoard(browser, server, { rows, seedCache }) {
     const url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (/supabase-js/.test(url)) return route.fulfill({ status: 200, contentType: 'application/javascript', headers: cors, body: FAKE_SUPABASE });
+    if (/\/rest\/v1\/syncview_runtime_flags\?/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(state.off.length ? [{ key: 'trial_reels_pages', value: { all: true } }] : []) });
+    if (/[?&]id=in\./.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(state.off.filter(r => decodeURIComponent(url).includes('"' + r.id + '"'))) });
     if (/\/rest\/v1\/calendar_posts\?/.test(url) && !/id\.gt\./.test(url)) {
       if (!/client=eq\./.test(url)) state.fullReads++;
       const body = /client=eq\./.test(url) && !/client=eq\.sidneylaruel/.test(url) ? [] : state.rows;
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     }
-    // No trial cards. (A trial list that could not be read is asked for again every 20 s, with the board.)
-    if (/\/functions\/v1\/trial-reels/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true,"clients":{}}' });
+    // (A trial list that could not be read is asked for again every 20 s, with the board.)
+    if (/\/functions\/v1\/trial-reels/.test(url)) {
+      const ask = JSON.parse(req.postData() || '{}');
+      if (ask.clients === 'all') state.trialReads++;
+      const answer = ask.action === 'list' ? { ok: true, cards: state.trials[ask.client] || {} }
+        : { ok: true, all: true, clients: Object.fromEntries(Object.entries(state.trials).map(([slug, cards]) => [slug, { cards }])) };
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(answer) });
+    }
     const empty = /\/rest\/v1\//.test(url) ? '[]' : '{}';
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: empty });
   });
@@ -173,6 +185,23 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       await page.clock.fastForward(30000);
       const came = await inUrgent(page, 'p_burst_b');
       record('after the gap one catch-up read brings the card in (' + (state.fullReads - before) + ' read)', came && state.fullReads - before === 1);
+      await context.close();
+    }
+    /* 3. A trial version sent to him while his page is open. The card's own status says nothing (another version is still In
+          Progress), so the board's own read does not find it: only the trial versions name it. First the change comes with
+          another card's change, 12 s after the board opened; then the trial change is all there is to hear. */
+    for (const [how, channel, message] of [['another card\'s change 12 s after opening', 'kasper-cal', {}], ['a trial change alone', 'trial-reels', { payload: { h: '0123456789ab' } }]]) {
+      const version = (letter, waits) => ({ id: 'v' + letter, letter, status: 'waiting', revision: 0, frame_url: 'https://example.invalid/' + letter, smm_ok_at: '2026-09-30T10:00:00Z', place: waits ? 'kasper' : 'smm', waits: { smm: !waits, kasper: waits, client: false }, parts: {} });
+      const trials = waits => ({ sidneylaruel: { p_trial: { enabled: true, rules: 'v2', winner_letter: null, versions: [version('A', false), version('B', waits)] } } });
+      const { context, page, state } = await openBoard(browser, server, { rows: [row('p_trial_other')], off: [row('p_trial', { status: 'In Progress', video_status: 'In Progress', caption_status: 'In Progress' })], trials: trials(false) });
+      await page.waitForFunction(name => typeof (window.__rts && window.__rts[name]) === 'function', channel, { timeout: 15000 });
+      const before = await onBoard(page, 'p_trial_other') && !await page.evaluate(stageHas, CHIP('p_trial'));
+      const asked = state.trialReads;
+      await page.clock.fastForward(12000);
+      state.trials = trials(true);
+      await page.evaluate(([name, msg]) => window.__rts[name](msg), [channel, message]);
+      await page.clock.fastForward(1600);
+      record(how + ' brings in a card whose version was just sent to him', before && await onBoard(page, 'p_trial') && state.trialReads === asked + 1, (state.trialReads - asked) + ' trial read');
       await context.close();
     }
     /* 2. An unsent draft must not freeze the live refresh. */

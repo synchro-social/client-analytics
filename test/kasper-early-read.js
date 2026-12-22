@@ -54,6 +54,7 @@ function open(search, o) {
     if (init.signal && init.signal.aborted) throw new DOMException('Aborted', 'AbortError');
     if (phase === 'head' && o.failEarly && o.failEarly.includes(kind)) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => '' };
     if (phase === 'head' && o.hangEarly === kind) return new Promise(() => {});
+    if (o.slow && o.slow[kind]) await new Promise(r => setTimeout(r, o.slow[kind]));
     return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(answer[kind])), text: async () => JSON.stringify(answer[kind]) };
   };
   let verified;
@@ -71,7 +72,9 @@ function open(search, o) {
   vm.runInContext(`
     const CAL_SUPABASE_URL = '${URL_BASE}', CAL_SUPABASE_ANON_KEY = '${KEY}', CAL_SUPABASE_PAGE = 1000, _isClientLink = false;
     const TRIAL_REELS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/trial-reels', TRL_RETRIES = 2, TRL_RETRY_MS = 1, TRL_RETRY_MAX_MS = 4, TRL_LIST_TTL_MS = 30000, TRL_FAIL_COOL_MS = 10000, TRL_BATCH_MAX = 30;
-    const KASPER_TRIAL_WAIT_MS = 4000, KASPER_READ_LIMIT_MS = 30000, KASPER_ROSTER_WAIT_MS = 60, WL_CLIENT_CANONICAL = new Map([['c-one', 'C One']]), WL_CLIENT_NAMES = ['C One'];
+    let _kasperLateTrials = null;
+    const _kasperLoadReview = () => { __again.push(this.load()); };
+    const KASPER_TRIAL_WAIT_MS = __trialWait, KASPER_READ_LIMIT_MS = 30000, KASPER_ROSTER_WAIT_MS = 60, WL_CLIENT_CANONICAL = new Map([['c-one', 'C One']]), WL_CLIENT_NAMES = ['C One'];
     let _kasperLoadGen = 1, _trlBatch = '', _trlWroteAt = {}, _trlPending = {}, calState = {};
     const _trlCards = {}, _kasperPaints = [];
     const _syncviewStaffIdentityForHeaders = () => __staff, _calTakeEarlyPostsPage = () => null, _msgInboxLive = () => true, wlRosterIsReady = () => __listIn;
@@ -85,7 +88,7 @@ function open(search, o) {
     ${['_syncviewEfHeaders', 'svTrialCall', '_trlAnswer', '_trlRead', '_trlSignedIn', '_trlDue', '_trlLoad', '_trlLoadMany', '_trlAllNow', '_trlTakeEarlyList', '_trlAskAll', 'svTrialPrimeAll',
       '_calTakeEarlyAllPage', '_calSupabaseFetchAllRows', '_kasperReadClients', '_kasperClientNames', '_kasperFetchAllRelevantPosts'].map(fn).join('\n')}
     this.load = () => _kasperFetchAllRelevantPosts(() => { _kasperPaints.push(1); });
-    this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn, __listComes: o.listComes }));
+    this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn, __listComes: o.listComes, __trialWait: o.trialWait || 4000, __again: [] }));
   // The app's `n` overlapping loads, once the head's questions are out.
   const load = async (n = 1) => { await settle(); phase = 'app'; clock += o.now; return Promise.all(Array.from({ length: n }, () => world.load())); };
   return { asksBeforeCheck, load, world, early: () => asked.filter(a => a.by === 'head'), own: () => asked.filter(a => a.by === 'app') };
@@ -152,7 +155,16 @@ const kinds = list => list.map(a => a.kind).sort().join();
     const [one, two] = await b.load(2);
     ok(b.own().length === 0 && one.rows[0] !== two.rows[0] && one.rows.length === two.rows.length, 'two loads that overlap both take the early cards, each its own copy (a load changes its rows)');
     await b.load();
-    ok(kinds(b.own()).startsWith('cards'), 'a later load asks the server for the cards again');
+    ok(kinds(b.own()) === 'cards,clients,trials', 'a later load asks the server again for everything, the trial versions too (it runs because something changed)');
+  }
+  {
+    // Trial versions that come in after the cards were drawn without them: the load they start takes that same answer. Asking
+    // again each time would never end while the function is slow.
+    const b = open('', { slow: { trials: 250 }, trialWait: 20 });
+    const [first] = await b.load();
+    await new Promise(r => setTimeout(r, 300));
+    const [second] = await Promise.all(b.world.__again);
+    ok(first.trialsPending && b.world.__again.length === 1 && second.trialsPending === false && !b.own().some(a => a.kind === 'trials'), 'a late trial answer serves the load it starts, and is not asked for again');
   }
 
   // 5. Failed and lost answers.

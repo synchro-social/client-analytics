@@ -487,7 +487,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        TRL_LIST_TTL_MS after, any list this page wants is its share of it. A review board's <head> sends the first one as
        the page opens (005): whichever list is wanted first takes it. */
     const TRL_ALL_READ = { action: 'list_many', clients: 'all' };
-    let _trlAll = null;   // { began, at (0 while it runs), lists: promise of { slug: { cards } }, placed: every list in its place }
+    let _trlAll = null;   // { began, at (0 while it runs), lists: promise of { slug: { cards } }, placed: every list in its place, queued: the queue took it }
     let _trlAllFailedAt = 0;
     function _trlAllNow() {
         if (_trlAll && (!_trlAll.at || Date.now() - _trlAll.at < TRL_LIST_TTL_MS)) return _trlAll;
@@ -588,13 +588,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Per-version routing (plan section 5): Kasper's queue reads every client's trial versions before it is cut, so a card
        already with the client still reaches him while one of its versions waits for him. True once they are in, false
        when they could not be read (the queue is then cut as the card's status says, and nothing is asked again for
-       TRL_FAIL_COOL_MS). The review page (194) reads its first lists from here too (svTrialListShared), so the versions'
-       tiles draw with the card (owner, 2026-10-28: they "appeared really late"). */
+       TRL_FAIL_COOL_MS). A finished read serves the queue once: the queue is read again because something changed, so it
+       asks again, and shares only a read that is still on its way. The review page (194) reads its first lists from here
+       too (svTrialListShared), so the versions' tiles draw with the card (owner, 2026-10-28: they "appeared really
+       late"). */
     async function svTrialPrimeAll() {
         await svRsFlagsReady();   // from here on it is known which clients have trial reels (svTrialReelsOn)
         if (_isClientLink || !_trlSignedIn() || !svTrialReelsAny()) return true;
         if (Date.now() - _trlAllFailedAt < TRL_FAIL_COOL_MS) return false;
-        try { await (_trlAllNow() || _trlAskAll()).placed; return true; }
+        let all = _trlAllNow();
+        if (!all || (all.at && all.queued)) all = _trlAskAll();
+        all.queued = true;
+        try { await all.placed; return true; }
         catch (err) {
             if (!err || err.status !== 400) return false;
             // A function from before 'all' (a roll back) refuses it: the clients this page knows, by name.

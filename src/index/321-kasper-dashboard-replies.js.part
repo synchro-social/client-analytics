@@ -44,6 +44,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { _caRender, _kasperEnsureAllTabCounts, _kasperRenderReplies } from './323-kasper-dashboard-tail.js';
 import { _kasperLoadReview, _kasperRenderEditors, _kasperRenderReview } from './330-kasper-review-history.js';
 import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svTrialOnChange } from './189-trial-reels-card.js';
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
@@ -627,6 +628,19 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         return !card || !card.id || !_msgInboxLive() || window.__svQueueHas(card)
             || _kasperState.items.some(it => it.post.id === card.id);
     }
+    // Something that can move the board has changed: read it again once the burst is over and he has paused. A reload
+    // rebuilds the queue (thumbnails load again, the box loses its caret), and his own actions echo here too.
+    function _kasperReadSoon() {
+        clearTimeout(_kasperV2RtTimer);
+        _kasperV2RtTimer = setTimeout(function tick() {
+            _kasperV2RtTimer = null;
+            if (_kasperViewBusy()) { _kasperV2RtTimer = setTimeout(tick, 2000); return; }
+            _kasperMaybeBackgroundRefresh();
+        }, 1500);
+    }
+    // A trial version can wait on him while its card's own status says nothing, and then no card change is heard for it.
+    // The trial broadcast (189) does not say whose card it is, so every one counts.
+    function _kasperTrialChanged() { if (_kasperV2Channel) _kasperReadSoon(); }
     async function _kasperV2EnsureSubscribed() {
         if (!_calV2Ready() || _kasperV2Channel) return;
         const client = await _calV2Client();
@@ -634,20 +648,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         try {
             _kasperV2Channel = client
                 .channel('kasper-cal')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => {
-                    if (!_kasperChangeIsOurs(change)) return;
-                    if (_kasperV2RtTimer) clearTimeout(_kasperV2RtTimer);
-                    _kasperV2RtTimer = setTimeout(function tick() {
-                        _kasperV2RtTimer = null;
-                        // Don't rebuild the queue (reloads thumbnails + drops the
-                        // textarea caret) on Kasper's OWN action echoes or while
-                        // he's mid-review. Re-arm until he's settled; a teammate's
-                        // change while he's idle still comes through.
-                        if (_kasperViewBusy()) { _kasperV2RtTimer = setTimeout(tick, 2000); return; }
-                        _kasperMaybeBackgroundRefresh();
-                    }, 1500);
-                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => { if (_kasperChangeIsOurs(change)) _kasperReadSoon(); })
                 .subscribe();
+            if (!window.__svRocioBoard) svTrialOnChange(_kasperTrialChanged);   // Rocio's board lists graphics only
         } catch (e) {
             console.warn('[Kasper v2] realtime subscribe failed', e);
             _kasperV2Channel = null;

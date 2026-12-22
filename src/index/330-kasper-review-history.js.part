@@ -305,6 +305,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
     const KASPER_TRIAL_WAIT_MS = 4000;   // the trial versions, at most this long once the cards are in
     const KASPER_READ_LIMIT_MS = 30000;
     const KASPER_ROSTER_WAIT_MS = 12000;
+    let _kasperLateTrials = null;   // the trial read a load could not wait for: the load that starts as it comes in takes it
     /* What this board reads (2026-12-21: opening it read every live card of every client, about 2,000 rows and 9 MB, and
        waited for the client list first; 6 to 7 s before he could press anything). Three questions, sent together, and on
        a page opening already sent by the <head> (005):
@@ -323,9 +324,10 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             const whole = !_msgInboxLive();
             const live = '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)';
             let clientsRead = null;
-            const clients = () => clientsRead || (clientsRead = _kasperReadClients(stop.signal).catch(() => null));
+            const clients = () => clientsRead || (clientsRead = _svReadWithRetry(() => _kasperReadClients(stop.signal), { signal: stop.signal }).catch(() => null));
             if (!wlRosterIsReady()) clients();
-            const trials = window.__svRocioBoard ? Promise.resolve(true) : svTrialPrimeAll();   // Rocio's board lists graphics only
+            const trials = window.__svRocioBoard ? Promise.resolve(true) : _kasperLateTrials || svTrialPrimeAll();   // Rocio's board lists graphics only
+            _kasperLateTrials = null;
             let trialsIn = false, trialsRead = false;
             trials.then(read => { trialsIn = true; trialsRead = read; });
             const rows = await _svReadWithRetry(() => _calSupabaseFetchAllRows(CAL_SUPABASE_URL + live + (whole ? '' : '&' + window.__svQueueWhere()), stop.signal), { signal: stop.signal });
@@ -338,13 +340,13 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             if (!trialsIn) {
                 // A late version may add or remove a card: read again, unless a newer press or load took over.
                 const generation = _kasperLoadGen;
-                trials.then(() => { if (generation === _kasperLoadGen) _kasperLoadReview(); });
+                trials.then(() => { if (generation === _kasperLoadGen) { _kasperLateTrials = trials; _kasperLoadReview(); } });
             }
             if (!window.__svRocioBoard) {
                 const key = r => r.client + '|' + r.id, have = new Set(rows.map(key));
                 const wanted = svTrialWaitingCards(window.__svAlfredBoard ? 'alfred' : 'kasper').filter(t => !have.has(key(t)));
                 if (wanted.length) {
-                    const more = await _kedRestIn('calendar_posts', '*&or=(status.is.null,status.neq.Archived)', 'id', wanted.map(t => t.id));
+                    const more = await _kedRestIn('calendar_posts', '*&or=(status.is.null,status.neq.Archived)', 'id', wanted.map(t => t.id), stop.signal);
                     const missing = new Set(wanted.map(key));   // an id is unique only within a client
                     rows.push(...more.filter(r => missing.has(key(r))));
                 }
@@ -2433,7 +2435,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
     // the query and not a big week. Throwing is right because every caller of
     // this is a COUNT the owner reads as fact -- and the panel already renders
     // a thrown read as an error, where it renders a short one as a quiet week.
-    async function _kedRestPage(path) {
+    async function _kedRestPage(path, signal) {
         const out = [];
         const PAGE = 1000;
         const MAX_PAGES = 50;              // 50,000 rows; a real week is ~10^2
@@ -2449,6 +2451,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             const url = CAL_SUPABASE_URL + '/rest/v1/' + path
                 + (path.indexOf('?') === -1 ? '?' : '&') + 'limit=' + PAGE + '&offset=' + offset;
             const resp = await fetch(url, {
+                signal,
                 headers: {
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -2464,7 +2467,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
         return out;
     }
     // `id=in.(...)` has a URL-length ceiling, so ids go out in chunks.
-    async function _kedRestIn(table, select, column, ids) {
+    async function _kedRestIn(table, select, column, ids, signal) {
         const out = [];
         const CHUNK = 120;
         for (let i = 0; i < ids.length; i += CHUNK) {
@@ -2472,7 +2475,7 @@ import { svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince } from './189-t
             if (!slice.length) continue;
             const list = slice.map(v => '"' + String(v).split('"').join('\\"') + '"').join(',');
             const rows = await _kedRestPage(table + '?select=' + select
-                + '&' + column + '=in.(' + encodeURIComponent(list) + ')');
+                + '&' + column + '=in.(' + encodeURIComponent(list) + ')', signal);
             for (const r of rows) out.push(r);
         }
         return out;
