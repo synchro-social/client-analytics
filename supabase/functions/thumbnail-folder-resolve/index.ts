@@ -12,7 +12,7 @@
 // leaves the function: the page draws the image from Drive's public thumbnail address for that file id, which works
 // only for a shared file. It reads only what anyone with the folder link can already read.
 // With "list": true the answer also carries file_ids, every image of the folder in the same order, so the page can flip
-// through them (22 Dec 2026, OPEN_REPAIRS 873). Drive is read each time for that: the cache row has no room for the list.
+// through them (22 Dec 2026, OPEN_REPAIRS 875). Drive is read each time for that: the cache row has no room for the list.
 //
 // Required env:
 //   SUPABASE_URL

@@ -152,7 +152,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       ok(await page.locator('#calNotesShell[data-video]').count() === 1, label + ': the card view takes the stage shape');
       const badge = (await page.locator('#calNotesStage .sv-car-pill').first().textContent()).trim();
       ok(/Carousel\s+·\s+1 of 3/.test(badge), label + ': badge reads "Carousel · 1 of 3" (got ' + badge + ')');
-      // Flipping (OPEN_REPAIRS 873): the arrows change the picture and nothing else; the first one is back for the rest.
+      // Flipping (OPEN_REPAIRS 875): the arrows change the picture and nothing else; the first one is back for the rest.
       const shown = n => page.waitForFunction(id => { const i = document.querySelector('#calNotesStage .sv-car-frame > img'); return i.src.includes(id) && i.complete && i.naturalWidth > 0 && !i.parentElement.matches('.is-turning'); }, FILE_IDS[n - 1], { timeout: 4000 }).then(() => true, () => false);
       const arrow = way => page.locator('#calNotesStage .sv-car-go.is-' + way);
       ok(await arrow('prev').isHidden() && await arrow('next').isVisible(), label + ': the first picture only offers the next one');

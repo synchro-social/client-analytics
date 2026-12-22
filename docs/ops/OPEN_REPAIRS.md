@@ -38690,7 +38690,7 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
 
-## 873. [2026-12-22 UTC, branch] A post with several pictures is flipped through on the page
+## 875. [2026-12-22 UTC, branch] A post with several pictures is flipped through on the page
 
 - A carousel (its thumbnail is a Drive folder) showed its first picture only; the others took a trip to Drive. Sidney, 22 Dec: "you should let them flip through them."
 - Now an arrow on each side, the arrow keys and a swipe on a phone, with "2 of 5" in the badge: on the review page (195), the card view and the older expanded preview (`svCarouselBigHtml`), and full screen (192). One engine in 191 (`svCarouselAt`, `svCarouselGo`), one place per folder, so full screen and the page stay on the same picture. A post that comes on screen starts at its first one.
