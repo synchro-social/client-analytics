@@ -540,7 +540,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Kasper's Review Session** has been permanent since 15 Dec 2026. The old `review_stage_kasper_staff` switch is no longer read. It groups cards under Urgent, Waiting for your review and With the editors.
   - **Approve** sends the selected part to the client. The two other boards name their next reviewer on the button.
   - **Approve after tweaks** needs a note. After the fix the post goes straight to the client.
-  - **Request change** opens a note for the selected part. **Frame tweaks** sends the usual video note without typing.
+  - **Request change** opens a note for the selected part. **Frame tweaks** sends the usual video note without typing, and asks first (since 22 Dec 2026).
   - **Redo** sends a standard team note and returns the part for tweaks. Choose it again within four seconds to confirm. Hover over or focus Redo and Request change to see how they differ.
   - **When a change request reaches the editors but not the Calendar card** (the server slows down mid-save; no switch, since 10 Nov, OPEN_REPAIRS 724): the part shows no "Not saved" and no **Try again**, because sending it again would post the note twice. A message says the note is saved and that SyncView sends the Calendar copy again by itself once the server answers (it tries every minute, when the window is focused and when the page loads). When it lands, "Calendar card updated" shows. If the server refused the move to Tweaks Needed itself, the part still says "Not saved" and asks him to send the change again. Nothing changes on the client link;
   - **Message** stays with the team. An urgent editor ping is a separate action.
@@ -552,8 +552,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Layout 2** has been permanent since 15 Dec 2026 on screens at least 1360 pixels wide. The old `review_stage_kasper_layout2` switch is no longer read.
   - Choose a card on the left. Up and Down move one row at a time. Home and End jump to the ends. Browsing sends no answer.
   - The three portrait previews line up in equal frames. Long captions scroll inside their own frame. A wide video keeps its wide layout.
-  - One row below the previews follows the selected part. With one part it shows just the name. With several, use the part buttons or the part picker when space is tight. With the buttons focused, Left, Right, Home and End select a part.
-  - **More** holds Redo and, where available, Approve after tweaks. The three dots beside the card title open **Card actions**. Use Up or Down to open or browse a menu and Escape to close it.
+  - **Every part has its own buttons right under it (since 22 Dec 2026, no switch, OPEN_REPAIRS 882):** orange **Change** and green **Approve**, with nothing to pick first. **Frame tweaks** is under the video and asks "Send the video back for changes?" before it sends. **Approve all** closes the row and answers every part that still waits; it is not there for changes, nor where it can't take every part. An answered part says so in the same place. A wide video has its buttons right under it.
+  - Alfred's and Rocio's boards, and trial cards on the older rules, keep one row below the previews that follows the selected part. With one part it shows just the name. With several, use the part buttons or the part picker when space is tight. With the buttons focused, Left, Right, Home and End select a part.
+  - **More** (the three dots under a part) holds Redo and, where available, Approve after tweaks. The three dots beside the card title open **Card actions**. Use Up or Down to open or browse a menu and Escape to close it.
   - **Undo** remains available briefly after Approve.
 - **Trial cards on both boards (since 22 Dec 2026, no switch of their own; cards on the new trial rules):**
   - Every press shows at once and is sent behind the page. One press is one answer: a double click never answers the next version. **Undo** at the top of the page, or in the message, takes it back.
@@ -919,9 +920,9 @@ Double click the video to fill the screen. Double click again to return to the s
 - **"Sent back to you"** marks a card that came back to Kasper after a decision on it.
 
 **Review one part**
-- Pick the part in the row below the previews. On the main board **Approve video**, **Approve thumbnail** or **Approve caption** sends only that part on to the client. **Approve to SMM** on the graphics board and **Approve to Kasper** on the internal board keep their own destinations.
+- On a wide screen press the button under the part. On the one-part page pick the part first. On the main board **Approve video**, **Approve thumbnail** or **Approve caption** sends only that part on to the client. **Approve to SMM** on the graphics board and **Approve to Kasper** on the internal board keep their own destinations.
 - **Message** adds a team note. It does not change the status or count as an answer.
-- **Request change** starts with just this item. Sending it moves the part to Tweaks Needed. **Frame tweaks** is a shortcut on video. **More** includes **Redo** for a general send-back without typing.
+- **Request change** starts with just this item. Sending it moves the part to Tweaks Needed. **Frame tweaks** is a shortcut on video that asks before it sends. **More** includes **Redo** for a general send-back without typing.
 - **Approve after tweaks** sends a note to the editor. After the fix, the part goes to the client without another review by Kasper.
 
 **Request a lasting style change**

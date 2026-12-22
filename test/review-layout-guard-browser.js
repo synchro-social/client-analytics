@@ -109,7 +109,7 @@ async function kasper(type, origin, z, opt) {
   await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(n => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([n]); } catch (e) {} navTo('kasper'); }, CLIENT);
-  await t.page.waitForFunction(() => { const r = document.getElementById('svReviewStage')?.shadowRoot; return !!(r && r.querySelector('.dec button')); }, null, { timeout: 30000 });
+  await t.page.waitForFunction(() => { const r = document.getElementById('svReviewStage')?.shadowRoot; return !!(r && r.querySelector('.dec button, .rv-col button')); }, null, { timeout: 30000 });
   await sleep(1500);
   return t;
 }
@@ -148,12 +148,12 @@ async function runKasper(type, origin) {
           await sleep(250);
         }
         // The Approve menu open on the video (its items cover the page under them, never each other).
-        const opened = await shadow(t.page, r => { const b = r.querySelector('.rv-row[data-pd="video"] [data-rpop="more"], .dec [data-menu]'); if (b && b.offsetParent) { b.click(); return true; } return false; });
+        const opened = await shadow(t.page, r => { const b = r.querySelector('[data-pd="video"] [data-rpop^="more"], .dec [data-menu]'); if (b && b.offsetParent) { b.click(); return true; } return false; });
         if (s.width >= 1360 && orient === 'p') expect(opened, where + ', More opens for the video');
         if (opened) {
           await sleep(250);
           judge(where + ', Approve menu open', await scan(t.page));
-          await shadow(t.page, r => { const s = r.querySelector('.rv-row [data-rpop="more"][aria-expanded="true"], .split.open .sarr'); if (s) s.click(); });
+          await shadow(t.page, r => { const s = r.querySelector('.rv-row [data-rpop^="more"][aria-expanded="true"], .split.open .sarr'); if (s) s.click(); });
           await sleep(150);
         }
       }

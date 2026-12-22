@@ -6,7 +6,7 @@
  *   1. Approve on a slow line: the next version is on screen at once, a double click answers one version, the page does
  *      not move when the message with Undo shows, and Undo puts the version back, on the page and on the server.
  *   2. An answer whose reply is lost is sent again with the same id and counts once. A version of which only the
- *      thumbnail waits opens on its thumbnail.
+ *      thumbnail waits offers just its thumbnail.
  *   3. Three changes in a row (1440 and 390): each stays on its version, with its words once in the card's conversation.
  *   4. The page is reloaded while an answer is on its way: it lands once, and the version does not come back.
  *   5. Words the server refuses stay on the card with a Try again, which sends them once.
@@ -24,6 +24,8 @@
  *      The box names the part he picked.
  *  16. Alfred's step (switch trial_alfred_review): his board lists the versions that wait on him and answers in his name,
  *      Kasper reads "With the team: Alfred looks at", the SMM's Approve goes to Alfred or past him. Off: as before.
+ *  17. The wide page has every part's buttons on screen: two parts approved one right after the other both count, a double
+ *      click counts once, and Approve all is there only on a version whose parts are all its own.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('node:path');
@@ -112,7 +114,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     const vis = b => { const q = b.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(b).visibility !== 'hidden'; }, t = b => (b ? b.innerText || b.textContent || '' : '').replace(/\s+/g, ' ').trim();
     const on = [...r.querySelectorAll('.trs-s, [data-trk-go], [data-trv-go]')].filter(vis).find(b => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'true');
     const parts = [...r.querySelectorAll('#l2g, #stepper')].find(vis), toast = [...document.querySelectorAll('.sv-toast')].filter(vis).map(t).join(' / ');
-    return { on: on ? (on.dataset.trkGo || on.dataset.trvGo || t(on)).slice(0, 1) : '', buttons: [...r.querySelectorAll('button')].filter(vis).map(t).filter(Boolean), chat: t([...r.querySelectorAll('#tscroll, #chat')].find(vis)), toast,
+    return { on: on ? (on.dataset.trkGo || on.dataset.trvGo || t(on)).slice(0, 1) : '', buttons: [...r.querySelectorAll('button')].filter(vis).map(b => b.closest('.rv-col') ? b.getAttribute('aria-label') || t(b) : t(b)).filter(Boolean), chat: t([...r.querySelectorAll('#tscroll, #chat')].find(vis)), toast,
       open: (r.querySelector('[data-id][aria-current="true"], [data-id].on') || { dataset: {} }).dataset.id || '', y: parts ? Math.round(parts.getBoundingClientRect().top) : null, wide: document.documentElement.scrollWidth > innerWidth + 1,
       kept: Object.keys(localStorage).filter(k => /trial_answer_pending/.test(k)).length };
   });
@@ -139,6 +141,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     t.state.cards.forEach(c => { if (o.alone && c.id !== 'rs1') ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = 'Approved'; }); });
     (o.unlinked || []).forEach(k => { t.state.cards.find(c => c.id === 'rs1')[k + '_deliverable_id'] = ''; });
     if (o.status) { const c = t.state.cards.find(x => x.id === 'rs1'); ['status', 'video_status', 'graphic_status', 'caption_status'].forEach(k => { c[k] = o.status; }); }
+    if (o.card) Object.assign(t.state.cards.find(x => x.id === 'rs1'), o.card);
     t.T = trials(t, rows, o.sw);
     await t.ctx.route('**/functions/v1/trial-reels', t.T.route);
     t.go = async () => {
@@ -199,7 +202,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(T.words('A') === 'Client Approval, Client Approval, Client Approval', 'one that arrived and was not heard counts once (' + T.words('A') + ')');
       await sleep(800); await press(page, '[data-trk-ok]');
       const c = await until(page, s => s.on === 'C', 3000);
-      ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, opens on its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
+      ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, offers just its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
       await until(page, s => s.kept === 0, 12000);
       ok(T.done.size === moves + 1 && T.words('B') === 'Approved, Approved, Approved', 'after Kasper a version that is not the card\u2019s own is approved (' + T.words('B') + ')');
       await done(t, 'approve');
@@ -508,6 +511,55 @@ const T0 = '2026-12-20T10:00:00.000Z';
       const t = await kasper([fresh('A'), fresh('B')], { smm: true }), { page } = t, s = await look(page);
       ok(s.buttons.some(b => /^Approve to Kasper/.test(b)) && !await inStage(page, r => !!r.querySelector('[data-menu="video"]')), 'with the step off the button says Approve to Kasper, with no other way beside it');
       await done(t, 'the SMM, Alfred off');
+    }
+    /* ---- 17 ---- */
+    {
+      const t = await kasper([waiting('A'), waiting('B')], { width: 1440 }), { page, T } = t;
+      T.delay = 600;
+      const has = sel => inStage(page, (r, q) => [...r.querySelectorAll(q)].some(b => b.getBoundingClientRect().width > 0), sel);
+      ok(await has('.b-all[data-ok]'), 'Version A has parts of its own only, so it offers Approve all');
+      await press(page, '[data-okp="thumbnail"], [data-okp="graphic"]', { clickCount: 2, delay: 20 }); await sleep(120);
+      await press(page, '[data-okp="caption"]');
+      await until(page, s => T.of('answer').length > 1 && s.kept === 0, 12000);
+      ok(T.of('answer').map(b => b.part).join() === 'thumbnail,caption', 'two parts approved within a moment both count, each once (' + T.of('answer').map(b => b.part).join() + ')');
+      ok(T.words('A') === 'Kasper Approval, Client Approval, Client Approval', 'and the server has both (' + T.words('A') + ')');
+      await done(t, 'two parts in a row');
+    }
+    {
+      const b = Object.assign(waiting('B'), { thumbnail_url: null, caption: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: V.emptyPart() } });
+      const t = await kasper([waiting('A'), b], { width: 1440 }), { page, T } = t;
+      await press(page, '[data-trk-go="B"], [data-trv-go="B"]'); await until(page, s => s.on === 'B', 3000);
+      ok(!await inStage(page, r => !!r.querySelector('.b-all')), 'Version B shows Version A\u2019s thumbnail and caption, so it has no Approve all');
+      await press(page, '[data-okp="caption"]');
+      await until(page, s => T.of('answer').length > 0 && s.kept === 0, 12000);
+      ok(T.of('answer').map(x => x.letter + ' ' + x.part).join() === 'A caption', 'and its caption is approved where it belongs (' + T.of('answer').map(x => x.letter + ' ' + x.part).join() + ')');
+      await done(t, 'shared parts');
+    }
+    /* ---- 18: Alfred's note is his on Kasper's page and Kasper's on his board; what the page says as a card leaves; Escape ---- */
+    const said = (id, author, body) => ({ id, parent_id: null, author, role: 'kasper', is_tweak: false, round: 1, audience: 'internal', body, created_at: '2026-12-20T10:00:00.000Z', updated_at: '2026-12-20T10:00:00.000Z', done: false });
+    const bothNotes = { video_tweaks: JSON.stringify([said('c_n1', 'Alfred', 'Note from Alfred.'), said('c_n2', 'Kasper', 'Note from Kasper.')]) };
+    for (const [page_, opts, rows, want] of [['Kasper', { sw: { alfred: true } }, [waiting('A')], 'Alfred: Alfred, Kasper: You'], ['Alfred', ALFRED, [toAlfred('A')], 'Alfred: You, Kasper: Kasper'],
+      ['the SMM', { sw: { alfred: true }, smm: true }, [fresh('A')], 'Alfred: Alfred review, Kasper: Kasper review']]) {
+      const t = await kasper(rows, Object.assign({ card: bothNotes }, opts));
+      const got = await inStage(t.page, r => [...r.querySelectorAll('.cpm, .bub')].filter(b => /Note from/.test(b.textContent)).map(b => /Note from (\w+)/.exec(b.textContent)[1] + ': ' + (b.querySelector('b, .bm') || {}).textContent).sort().join(', '));
+      ok(got === want, 'whose note it is, on the page of ' + page_ + ' (' + got + ')');
+      await done(t, 'whose note, ' + page_);
+    }
+    {
+      const sent = l => { const v = toAlfred(l); v.status = 'change asked'; v.parts.video = Object.assign(V.emptyPart(), { rev: 1, change: { by: 'alfred', note: 'Shorter', at: '2026-12-20T10:00:00.000Z', needs_client: true } }); return v; };
+      const t = await kasper([toAlfred('A'), sent('B')], ALFRED), { page, T } = t;
+      for (let n = 0; n < 4 && await inList(page); n++) { const s = await look(page); if (!s.buttons.some(b => /^Approve/.test(b))) break; await press(page, '[data-trk-ok], [data-ok]'); await until(page, x => x.kept === 0, 6000); await sleep(700); }
+      for (let i = 0; i < 40 && await inList(page); i++) await sleep(100);
+      const say = await inStage(page, r => r.textContent.replace(/\s+/g, ' ')), line = (/[^.]*left your list[^.]*\./.exec(say) || [''])[0].trim();
+      ok(T.words('A').startsWith('Kasper Approval') && !/Sent to the editors/.test(say) && /^(.*)Answered, so it has left your list\.$/.test(line), 'one version passed on, one with the editors: the line does not say it went to the editors (' + line + ')');
+      await done(t, 'the line as a mixed card leaves');
+    }
+    {
+      const t = await kasper([fresh('A'), fresh('B')], { sw: { alfred: true }, smm: true }), { page } = t, menu = () => inStage(page, r => !!r.querySelector('.apmenu'));
+      await press(page, '[data-menu="video"]'); await sleep(250);
+      const open = await menu(); await page.keyboard.press('Escape'); await sleep(250);
+      ok(open && !await menu(), "Escape closes the menu beside the SMM's Approve");
+      await done(t, 'Escape');
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }
