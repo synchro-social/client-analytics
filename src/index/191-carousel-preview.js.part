@@ -106,8 +106,9 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const shown = rec.state === 'loading' && rec.prev ? rec.prev : rec;
         return { folderUrl, state: shown.state, count: shown.count, hasVideo: shown.hasVideo, fileId: shown.fileId };
     }
-    function svCarouselBadgeText(look) {
+    function svCarouselBadgeText(look, at) {
         const n = look.count;
+        if (at) return 'Carousel · ' + at.i + ' of ' + at.n + (look.hasVideo ? ' + video' : '');
         return 'Carousel · ' + n + (n === 1 ? ' image' : ' images') + (look.hasVideo ? ' + video' : '');
     }
     const SV_CAR_STACK_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/></svg>';
@@ -121,10 +122,11 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     /* Always INSIDE the image, however narrow it is (OPEN_REPAIRS 711): the row is a size container (020), so the words
        follow the room the image gives it: "Carousel · 5 images" + "Open in Drive", then "Carousel · 5", then the button
        as an icon only (its words stay as the tooltip and the label for a screen reader), then just the count. */
-    function svCarouselBadgeHtml(look) {
-        const n = look.count;
-        const full = svCarouselBadgeText(look);
-        return `<span class="sv-car-bdg"><span class="sv-car-pill is-count" data-tip="${_calEscAttr(full)}">${SV_CAR_STACK_ICO}<span class="sv-car-long">${_calEsc(full)}</span><span class="sv-car-short">Carousel \u00b7 ${n}</span><span class="sv-car-num">${n}</span></span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive" onclick="event.stopPropagation()">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span>`;
+    function svCarouselBadgeHtml(look, at) {
+        const n = at ? at.i + '/' + at.n : look.count;
+        const full = svCarouselBadgeText(look, at);
+        const short = at ? at.i + ' of ' + at.n : 'Carousel \u00b7 ' + n;
+        return `<span class="sv-car-bdg"><span class="sv-car-pill is-count" data-tip="${_calEscAttr(full)}">${SV_CAR_STACK_ICO}<span class="sv-car-long">${_calEsc(full)}</span><span class="sv-car-short">${short}</span><span class="sv-car-num">${n}</span></span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive" onclick="event.stopPropagation()">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span>`;
     }
     // A picture with its badge row: the wrapper is exactly the picture's box (the Sheet card letterboxes its picture inside a
     // taller tile, so the row cannot be placed against the tile).
@@ -144,6 +146,183 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const c = info && info.carousel;
         return c && c.state === 'not_shared' && !_isClientLink ? SV_CAR_SHARE_NOTE : '';
     }
+    /* FLIPPING THROUGH THE PICTURES (Sidney, 22 Dec 2026: "you should let them flip through them"). A post with several
+       pictures used to show its first one only, and the rest took a trip to Drive. Where a carousel is big on screen (the
+       review page, the card view, the older expanded preview, full screen) it now has an arrow on each side, takes a
+       swipe, and says "2 of 5".
+
+       One place per folder, shared by every view: full screen opens on the picture that was on the page, and closing it
+       leaves the page on the last one looked at. The first picture is on screen from the answer above, the list of all
+       of them is asked at that moment, and the pictures beside the one on show are fetched ahead, so a press is
+       immediate. A press before the list is here waits for it on a skeleton. No list (an error, or a folder that is no
+       longer shared): no arrows, exactly the page as it was. */
+    const SV_CAR_FLIP = new Map();     // folder id -> { ids, at, asking, failed, id (on show), pend (places moved before the list came), kept }
+    const SV_CAR_ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+    function _svCarFlipRec(folderUrl) {
+        const f = svCarFolderId(folderUrl);
+        let rec = SV_CAR_FLIP.get(f);
+        if (!rec) { rec = { ids: null, at: 0, asking: false, failed: 0, id: '', pend: 0, kept: new Map() }; SV_CAR_FLIP.set(f, rec); }
+        return rec;
+    }
+    // What is already known about a folder, whichever client's card it came from.
+    function svCarouselKnown(folderUrl) {
+        const f = svCarFolderId(folderUrl);
+        for (const [key, v] of SV_CAR) {
+            const rec = v.state === 'loading' && v.prev ? v.prev : v;
+            if (f && key.endsWith(':' + f) && rec.state === 'ok') return { folderUrl, state: 'ok', count: rec.count, hasVideo: rec.hasVideo, fileId: rec.fileId, client: key.slice(0, -f.length - 1) };
+        }
+        return null;
+    }
+    function _svCarTurned(folderUrl) {
+        window.dispatchEvent(new CustomEvent('sv-carousel-flip', { detail: { folder: svCarFolderId(folderUrl) } }));
+    }
+    function _svCarAskList(folderUrl, rec) {
+        const known = svCarouselKnown(folderUrl);
+        if (!known || !known.client) return;
+        rec.asking = true;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), SV_CAR_WAIT);
+        fetch(THUMBNAIL_FOLDER_RESOLVE_EF_URL, {
+            method: 'POST', signal: controller.signal,
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Source': 'ui' }, THUMBNAIL_FOLDER_RESOLVE_EF_URL),
+            body: JSON.stringify({ action: 'folder_preview', client: known.client, folder_url: folderUrl, list: true })
+        }).then(resp => resp.ok ? resp.json() : null).then(json => {
+            const ids = json && json.ok && json.state === 'ok' && Array.isArray(json.file_ids) ? json.file_ids.map(String).filter(id => /^[A-Za-z0-9_-]{10,200}$/.test(id)) : [];
+            if (!ids.length) throw new Error('no list');
+            rec.ids = ids;
+            rec.at = Date.now();
+            rec.failed = 0;
+            if (rec.pend) rec.id = ids[Math.min(rec.pend, ids.length - 1)];
+        }).catch(() => { rec.failed = Date.now(); }).finally(() => {
+            clearTimeout(timer);
+            rec.asking = false;
+            rec.pend = 0;
+            _svCarTurned(folderUrl);
+        });
+    }
+    // Which picture is on show: { i, n, id }, or null when there is nothing to flip. id is '' while the list is on its way.
+    function svCarouselAt(look) {
+        if (!look || look.state !== 'ok' || !look.folderUrl) return null;
+        const rec = _svCarFlipRec(look.folderUrl);
+        if (!(look.count > 1) && !rec.ids) return null;
+        if (!rec.asking && Date.now() - Math.max(rec.at, rec.failed) > (rec.failed > rec.at ? 60000 : SV_CAR_DONE_TTL.ok)) _svCarAskList(look.folderUrl, rec);
+        if (!rec.ids) return !rec.asking ? null : { i: rec.pend + 1, n: look.count, id: rec.pend ? '' : look.fileId };
+        if (rec.ids.length < 2) return null;
+        const i = Math.max(0, rec.ids.indexOf(rec.id));
+        return { i: i + 1, n: rec.ids.length, id: rec.ids[i] };
+    }
+    // The address of the picture on show ('' while the list is on its way), with its neighbours fetched ahead.
+    function svCarouselShownUrl(look, at, width) {
+        if (!at) return svCarouselImageUrl(look.fileId, width);
+        const rec = _svCarFlipRec(look.folderUrl);
+        if (rec.ids) [at.i, at.i + 1, at.i - 2].forEach(k => {
+            const url = rec.ids[k] ? svCarouselImageUrl(rec.ids[k], width) : '';
+            if (!url || rec.kept.has(url)) return;
+            const img = new Image();
+            img.fetchPriority = 'low';
+            // A fetch that failed is tried again by the picture itself.
+            img.onerror = () => rec.kept.delete(url);
+            rec.kept.set(url, img);
+            img.src = url;
+        });
+        return at.id ? svCarouselImageUrl(at.id, width) : '';
+    }
+    function svCarouselGo(folderUrl, step) {
+        const at = svCarouselAt(svCarouselKnown(folderUrl));
+        const to = at ? at.i - 1 + step : -1;
+        if (!at || to < 0 || to >= at.n) return false;
+        const rec = _svCarFlipRec(folderUrl);
+        if (rec.ids) rec.id = rec.ids[to]; else rec.pend = to;
+        _svCarTurned(folderUrl);
+        return true;
+    }
+    // A post that comes on screen starts at its first picture; full screen starts at the one that was pressed.
+    function svCarouselStart(folderUrl, imageUrl) {
+        const rec = _svCarFlipRec(folderUrl);
+        const m = String(imageUrl || '').match(/[?&]id=([A-Za-z0-9_-]{10,200})/);
+        rec.id = m ? m[1] : '';
+        rec.pend = 0;
+    }
+    function svCarouselArrowsHtml(look, at) {
+        if (!at) return '';
+        const one = (cls, step, off, words) => `<button type="button" class="sv-car-go ${cls}" data-f="${_calEscAttr(look.folderUrl)}" aria-label="${words}" onclick="svCarouselTurn(this,event,${step})"${off ? ' hidden' : ''}>${SV_CAR_ARROW}</button>`;
+        return one('is-prev', -1, at.i <= 1, 'Previous picture') + one('is-next', 1, at.i >= at.n, 'Next picture');
+    }
+    function svCarouselTurn(button, event, step) {
+        // Inside a card of the calendar the press must not also open the card; the review page wants to see it.
+        if (button.getRootNode() === document) event.stopPropagation();
+        svCarouselGo(button.dataset.f, step);
+    }
+    // Bring the arrows of one frame in line with the picture on show. The keyboard stays on an arrow that still works.
+    function svCarouselArrowsSync(host, look, at) {
+        const have = Array.from(host.querySelectorAll(':scope > .sv-car-go'));
+        if (!at || have.some(b => b.dataset.f !== look.folderUrl)) have.splice(0).forEach(b => b.remove());
+        if (!at) return;
+        if (!have.length) { host.insertAdjacentHTML('beforeend', svCarouselArrowsHtml(look, at)); return; }
+        const on = host.getRootNode().activeElement;
+        have[0].hidden = at.i <= 1;
+        have[1].hidden = at.i >= at.n;
+        if (have.includes(on) && on.hidden) have[on === have[0] ? 1 : 0].focus({ preventScroll: true });
+    }
+    // A sideways swipe with one finger. Never while the page itself is zoomed in: that finger is looking around.
+    function svCarouselSwipe(el, folderOf) {
+        if (!el || el.__svCarSwipe) return;
+        el.__svCarSwipe = true;
+        let from = null;
+        el.addEventListener('touchstart', e => {
+            const t = e.touches.length === 1 ? e.touches[0] : null;
+            const folder = t && !((window.visualViewport?.scale || 1) > 1.05) ? folderOf(e) : '';
+            from = folder ? { x: t.clientX, y: t.clientY, folder } : null;
+        }, { passive: true });
+        el.addEventListener('touchend', e => {
+            const t = e.changedTouches[0], was = from;
+            from = null;
+            if (!was || !t || e.touches.length) return;
+            const dx = t.clientX - was.x, dy = t.clientY - was.y;
+            if (Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy) * 1.5) svCarouselGo(was.folder, dx < 0 ? 1 : -1);
+        }, { passive: true });
+    }
+    svCarouselSwipe(document, e => e.target.closest?.('.sv-car-frame[data-car-url]')?.dataset.carUrl || '');
+    function _svCarFrameTurn(frame) {
+        const url = frame.dataset.carUrl, width = Number(frame.dataset.carW);
+        const look = svCarouselKnown(url);
+        if (!look) return;
+        // A picture that did not load leaves its message behind when the next one is asked for.
+        if (!frame.classList.contains('has-stack')) {
+            const at = svCarouselAt(look);
+            if (!at || String(at.i) === frame.dataset.carI) return;
+            const focused = frame.contains(document.activeElement);
+            const box = document.createElement('div');
+            box.innerHTML = svCarouselBigHtml(look, width);
+            const next = box.firstElementChild;
+            frame.replaceWith(next);
+            if (focused) next.querySelector('.sv-car-go:not([hidden])')?.focus({ preventScroll: true });
+            return;
+        }
+        const at = svCarouselAt(look), src = svCarouselShownUrl(look, at, width);
+        const img = frame.querySelector(':scope > img');
+        frame.dataset.carI = at ? at.i : 1;
+        const badge = frame.querySelector(':scope > .sv-car-bdg');
+        if (badge) badge.outerHTML = svCarouselBadgeHtml(look, at);
+        svCarouselArrowsSync(frame, look, at);
+        if (!img) return;
+        const here = () => !!src && img.getAttribute('src') === src && img.complete;
+        if (src && img.getAttribute('src') !== src) {
+            img.alt = at ? `Picture ${at.i} of ${at.n}` : 'First image of the carousel';
+            img.src = src;
+        }
+        const wait = () => frame.classList.toggle('is-turning', !here());
+        img.onload = wait;
+        // The picture before stays for a moment: one that was fetched ahead is there before a skeleton would show.
+        // Only the newest look at this frame decides: an earlier one waited for a picture that is no longer asked for.
+        clearTimeout(frame._svTurn);
+        if (here()) wait(); else frame._svTurn = setTimeout(wait, 120);
+    }
+    window.addEventListener('sv-carousel-flip', event => {
+        document.querySelectorAll('.sv-car-frame[data-car-url]').forEach(frame => {
+            if (svCarFolderId(frame.dataset.carUrl) === event.detail.folder) _svCarFrameTurn(frame);
+        });
+    });
     // Keep a way to open the folder even if either the list or the picture
     // fails. A retry belongs to this frame, never to the next card.
     function _svCarProblem(frame, url, retry) {
@@ -151,6 +330,8 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         frame.innerHTML = `<span role="status">Preview unavailable</span>
             <button type="button" class="sv-car-retry">Try again</button>
             <a href="${_calEscAttr(url)}" target="_blank" rel="noopener noreferrer">Open in Drive ${SV_CAR_OPEN_ICO}</a>`;
+        const look = frame.dataset.carUrl ? svCarouselKnown(frame.dataset.carUrl) : null;
+        if (look) svCarouselArrowsSync(frame, look, svCarouselAt(look));
         const button = frame.querySelector('.sv-car-retry');
         button.onclick = event => {
             event.stopPropagation();
@@ -180,6 +361,8 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
                 const focused = frame.contains(document.activeElement);
                 frame.className = 'sv-car-frame has-stack';
                 frame.replaceChildren(zoom, next, badge);
+                const look = svCarouselKnown(frame.dataset.carUrl);
+                if (look) svCarouselArrowsSync(frame, look, svCarouselAt(look));
                 if (focused) badge.querySelector('a')?.focus({ preventScroll: true });
             };
             const timer = setTimeout(() => finish(false), SV_CAR_WAIT);
@@ -192,9 +375,11 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     document.addEventListener('error', event => {
         if (event.target?.matches?.('.sv-car-frame.has-stack > img')) _svCarImageFailed(event.target);
     }, true);
-    // The first image with its badge row: the card view's stage, and the client's expanded thumbnail.
+    // The picture on show with its arrows and badge row: the card view's stage, and the client's expanded thumbnail.
     function svCarouselBigHtml(look, width) {
-        return `<div class="sv-car-frame has-stack">${_calZoomHintHtml()}<img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel">${svCarouselBadgeHtml(look)}</div>`;
+        const at = svCarouselAt(look), w = width || 1000;
+        const src = svCarouselShownUrl(look, at, w) || svCarouselImageUrl(look.fileId, w);
+        return `<div class="sv-car-frame has-stack" data-car-url="${_calEscAttr(look.folderUrl)}" data-car-w="${w}" data-car-i="${at ? at.i : 1}">${_calZoomHintHtml()}<img src="${_calEscAttr(src)}" alt="${at && at.i > 1 ? `Picture ${at.i} of ${at.n}` : 'First image of the carousel'}">${svCarouselBadgeHtml(look, at)}${svCarouselArrowsHtml(look, at)}</div>`;
     }
 
     /* THE CARD VIEW'S STAGE for a post with no playable video (187's door opens the card view for it, and 190 asks here
@@ -206,6 +391,8 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         // Only a carousel gets this stage; any other post without a video keeps the plain Notes view (a Drive link or
         // other video link that cannot play here has no stage).
         if (!look) return false;
+        if (host.getAttribute('data-car-post') !== String(post.id)) svCarouselStart(look.folderUrl);
+        host.setAttribute('data-car-post', post.id);
         let inner;
         if (look.state === 'ok') {
             inner = svCarouselBigHtml(look, 1000);
@@ -234,7 +421,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         return true;
     }
     function svCarouselStageUnmount(host) {
-        if (host && host.hasAttribute('data-car')) { host.removeAttribute('data-car'); host.removeAttribute('data-orient'); host.innerHTML = ''; }
+        if (host && host.hasAttribute('data-car')) { host.removeAttribute('data-car'); host.removeAttribute('data-car-post'); host.removeAttribute('data-orient'); host.innerHTML = ''; }
     }
 
     /* "ABOUT THIS POST" at the top of the Notes column (Carouselpreview's design): the post's picture and its caption,
@@ -311,16 +498,18 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         cap.closest('.sv-car-about-row').scrollTop = 0;
     }
     window.svAboutToggle = svAboutToggle;
+    window.svCarouselTurn = svCarouselTurn;
     // Test hook: forget every read answer (the page asks the server again).
     window.svCarouselForget = () => {
         clearTimeout(_svCarRedrawTimer);
         _svCarRedrawTimer = 0;
         _svCarChanges.clear();
         SV_CAR.clear();
+        SV_CAR_FLIP.clear();
     };
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svAboutToggle
+        svAboutToggle, svCarouselTurn
     });
-export { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };
+export { svAboutSync, svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselShownUrl, svCarouselStart, svCarouselSwipe, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };

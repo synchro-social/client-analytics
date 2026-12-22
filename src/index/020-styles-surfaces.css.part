@@ -4656,6 +4656,13 @@
         .sv-tz-open { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); padding: 10px 16px; border-radius: 7px; border: 1px solid var(--sv-bg-rgba-255-255-255-0_28); background: var(--sv-bg-333); color: var(--sv-fg-fff); font: 600 14px/1.25 'Plus Jakarta Sans', sans-serif; white-space: nowrap; text-decoration: none; }
         .sv-tz-open:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
         .sv-tz-open[hidden], .sv-tz[hidden] { display: none; }
+        .sv-tz-n { position: absolute; left: 50%; transform: translateX(-50%); top: max(14px, env(safe-area-inset-top)); height: 44px; display: flex; align-items: center; color: var(--sv-fg-fff); font: 700 14px/1 'Plus Jakarta Sans', sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+        .sv-tz-img.is-waiting { opacity: .35; }
+        :is(.sv-tz, .cal-lightbox) > .sv-car-go { width: 44px; height: 44px; margin-top: -22px; left: max(14px, env(safe-area-inset-left)); border: 1px solid var(--sv-bg-rgba-255-255-255-0_28); background: var(--sv-bg-333); }
+        :is(.sv-tz, .cal-lightbox) > .sv-car-go.is-next { left: auto; right: max(14px, env(safe-area-inset-right)); }
+        /* On a phone they sit in the row of "Open in Drive", off the picture. */
+        @media (max-width: 700px) { :is(.sv-tz, .cal-lightbox) > .sv-car-go { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); margin-top: 0; } }
+        :is(.sv-tz, .cal-lightbox) > .sv-car-go:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
         #calLightbox .sv-tz-x { display: inline-flex; align-items: center; justify-content: center; }
         #calLightbox:has(.sv-tz-open:not([hidden])) .sv-tz-img { max-width: 80vw; max-height: min(80dvh, calc(100dvh - 140px)); }
         .cal-card-thumb .trl-tab-img[role="button"]:focus-visible {
@@ -10445,6 +10452,26 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
 @container (max-width: 250px) { .sv-car-long { display: none; } .sv-car-short { display: inline; } }
 @container (max-width: 190px) { .sv-car-lbl { display: none; } .sv-car-pill.is-open { padding: 3px 6px; } }
 @container (max-width: 120px) { .sv-car-short { display: none; } .sv-car-num { display: inline; } .sv-car-pill { gap: 3px; padding: 3px 6px 3px 5px; } }
+/* Flipping through a carousel's pictures: an arrow on each side of the big picture (195 has a copy for the review page). */
+.sv-car-go { position: absolute; top: 50%; left: 8px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; margin-top: -18px; padding: 0; border: 0; border-radius: 7px; background: rgba(18,15,12,.72); color: #fff; cursor: pointer; backdrop-filter: blur(3px); touch-action: manipulation; }
+.sv-car-go[hidden] { display: none; }
+.sv-car-go.is-next { left: auto; right: 8px; }
+.sv-car-go.is-prev svg { transform: scaleX(-1); }
+.sv-car-go svg { width: 17px; height: 17px; }
+.sv-car-go::before { content: ""; position: absolute; inset: -10px; }
+.sv-car-go:hover { background: rgba(18,15,12,.92); }
+.sv-car-go:active { transform: scale(.94); }
+.sv-car-go:focus-visible { outline: 2px solid var(--sv-fg-fff); outline-offset: 2px; }
+@media (pointer: coarse) {
+    .sv-car-frame > .sv-car-go { left: 2px; width: 44px; height: 44px; margin-top: -22px; background: none; backdrop-filter: none; }
+    .sv-car-frame > .sv-car-go.is-next { left: auto; right: 2px; }
+    .sv-car-frame > .sv-car-go svg { box-sizing: border-box; width: 30px; height: 30px; padding: 7px; border-radius: 7px; background: rgba(18,15,12,.6); }
+}
+.sv-car-frame:has(> .sv-car-go) { touch-action: pan-y pinch-zoom; }
+.sv-car-frame.is-turning > img { opacity: 0; }
+.sv-car-frame.is-turning { background: linear-gradient(100deg, #2a2622 30%, #3a342e 50%, #2a2622 70%) 0 0 / 200% 100%; animation: sv-car-sh 1.3s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sv-car-frame.is-turning { animation: none; } }
+@container (max-width: 80px) { .sv-car-pill.is-count svg { display: none; } }
 .sv-car-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; vertical-align: top; }
 .sv-car-wrap > img { max-width: 100%; }
 .cal-card-thumb:has(.sv-car-bdg), .cal-review-preview-thumb:has(.sv-car-bdg) { position: relative; }
