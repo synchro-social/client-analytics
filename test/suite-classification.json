@@ -63,6 +63,7 @@
     "higgsfield-client-brain.js",
     "higgsfield-client-card.js",
     "higgsfield-as-link.js",
+    "higgsfield-profile-oversize.js",
     "higgsfield-handbook.js",
     "higgsfield-advisor.js",
     "higgsfield-frame-access.js",
@@ -890,6 +891,7 @@
     "higgsfield-change-log.js",
     "higgsfield-plan-log.js",
     "higgsfield-recap-reminder.js",
+    "higgsfield-look-auto.js",
     "higgsfield-save-nudge.js",
     "higgsfield-team-who-client-changes.js",
     "higgsfield-tool-versions.js"
@@ -2377,6 +2379,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. A post opened from Month, Week or Trials is the Sheet's own card in a window: every control of the Sheet's card is in it, for staff and for the client, at 1440 and 390; a status, Set all, the date, the title, the caption and the call to action send the same requests as from the Sheet; the top layer closes first, typed words outlive a refresh and are saved on the way to the next post.",
       "reproduce": "node test/month-window-same-as-sheet-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "month-small-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. The small card of Month and Week shows one status bar when every part agrees and three when they differ, sends the same saves as the Sheet, changes together with the open post, says when a save failed, moves by its name or picture and never by a bar, and opens the video and the notes; on a phone the bars only show, and a client gets one label.",
+      "reproduce": "node test/month-small-card-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
