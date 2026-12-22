@@ -81,7 +81,7 @@ async function exercise(browser, origin, graphic, all) {
   try {
     for (const [saved, same, typing] of [[false, false], [true, false], [true, false, true], [true, true]]) {
       check = gate(); full = gate(); started = gate(); verifying = gate(); reads = [];
-      if (saved && !same && !typing) card.name = 'Updated while away';
+      if (saved && !same && !typing) Object.assign(card, { name: 'Updated while away', updated_at: new Date().toISOString() });
       await (saved ? page.reload({ waitUntil: 'domcontentloaded' }) : page.goto(url, { waitUntil: 'domcontentloaded' }));
       await deadline(verifying.waiting);
       assert.equal(await inS(page, '.sd-t h2').count(), 0, 'nothing exposed before staff verification');
@@ -122,6 +122,7 @@ async function exercise(browser, origin, graphic, all) {
         assert.equal(state.writeAttempts, 0, 'a press on a card that changed is dropped');
         assert.equal(await page.evaluate(() => svReviewSaveBusy()), false);
       }
+      if (typing) await inS(page, 'textarea:visible').first().fill('');   // his words would be back after the next reload (866)
     }
     // The unchanged card: the one early press was enough.
     const done = graphic ? 'For SMM Approval' : 'Client Approval';   // Rocio's board hands on to the SMM
@@ -129,7 +130,8 @@ async function exercise(browser, origin, graphic, all) {
     for (let i = 0; i < 100 && !keys.every(k => card[k + '_status'] === done); i++) await page.waitForTimeout(100);
     assert.ok(keys.every(k => card[k + '_status'] === done), 'the kept press approves: ' + keys.map(k => card[k + '_status']));
     await page.waitForTimeout(500);
-    assert.equal(state.upserts.filter(u => keys.some(k => u[k + '_status'] === done)).length, keys.length, 'once per part');
+    const saves = state.upserts.filter(u => keys.some(k => u[k + '_status'] === done));
+    assert.ok(saves.length === 1 && keys.every(k => saves[0][k + '_status'] === done), 'one save, with every part');
     assert.deepEqual(t.errors, []);
   } finally {
     check?.release(); full?.release();
@@ -194,7 +196,8 @@ async function slowVersions(browser, origin) {
     const keys = ['video', 'graphic', 'caption'];
     for (let i = 0; i < 100 && !keys.every(k => card[k + '_status'] === 'Client Approval'); i++) await page.waitForTimeout(100);
     await page.waitForTimeout(500);
-    assert.deepEqual(keys.map(k => state.upserts.filter(u => u[k + '_status'] === 'Client Approval').length), [1, 1, 1], 'the kept press approves, once per part');
+    const saves = state.upserts.filter(u => keys.some(k => u[k + '_status'] === 'Client Approval'));
+    assert.ok(saves.length === 1 && keys.every(k => saves[0][k + '_status'] === 'Client Approval'), 'the kept press approves every part in one save');
     assert.deepEqual(t.errors, []);
     console.log('main, slow versions: a press is kept until they are in');
   } finally {

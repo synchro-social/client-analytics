@@ -38624,3 +38624,40 @@ Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished; "
 - Tests changed on purpose: `trialcheck-card-browser` and `trialcheck2-card-browser` cut the connection for one try and expected the refusal at once; they now let the function fail for good. `trial-reels-timing-browser` answers its refusal with the code that the function has for it. `trial-reels-action-matrix-browser` expected one 500 to lose a Drop; it now holds that the same press lands.
 - Seen and left, the whole Calendar's, not trials': for 90 seconds after your own status press, a change by somebody else back to the value from before it is taken for an old echo and not shown to you (`_calRecentSaveReconcile`, 130; written for Linear). A refresh shows it.
 - Proof: `test/trial-press-kept-browser.js`; `test/trial-refusal-words.js` holds that every refusal of the function has a sentence. The dropped version: `test/trial-v2-logic.js` and `test/trial-reels-function-deno.ts`. Undo: revert the merge.
+
+## 866. [2026-12-22 UTC, branch] Kasper's review: nothing pressed is lost, and All is one press
+
+Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the cards, with approving or requesting change". Page files only. No function, table, migration or live switch changes.
+
+**What was lost, each seen in a real browser**
+- **All was three saves in a row.** Opening the next card, a reload, or one card save that failed for a moment left the thumbnail and the caption waiting, and nothing said so.
+- **A reload within half a second of a press.** A change request and a message were gone. A Close did not happen. An Approve or "Tweaks are on Frame" came back after 12 seconds, one time only, and not if he had left the board.
+- **An Approve pressed while the list was still being checked** was forgotten by a reload.
+- **No internet for a moment**: "Not saved", and he had to press again.
+- A change request whose card had left the list by then never got its note onto the Calendar card.
+- A closed card stayed hidden when a new version was sent to him later. (138 cards are closed today and none of them comes back by this rule.)
+- Words typed and not sent were out of sight after a reload. After a message the cursor left the box, so a second message typed right away went nowhere.
+
+**What it does now**
+- **Every press is written down in this browser first** (new part `306-core-kasper-presses`), with what was on screen for that part, and crossed off when the server has it. It is sent until something gets through: at 1, 3, 8, 15, 30 and then every 60 seconds, and at once when the connection is back. A server that answers with an error is tried for a minute, then the page says "Not saved" as before. A real refusal is said at once.
+- **After a reload** the presses left by a page that is gone are judged on the fresh cards: already there, crossed off; the part is as he saw it, sent; the part changed, not sent, and the page says so. A page that is still open in another window keeps its own (a browser lock tells). They are kept for 7 days.
+- **All is one press**: every waiting part in one card save, one message, one Undo.
+- A second try carries the same request id and the same note id, so nothing is saved twice.
+- The save lane reads the "is saving allowed" answer the page already has when it is recent, a third of a second sooner. A staff save that gets no answer for 45 seconds is given up and sent again (the slowest real one in 24 hours took 10.4 seconds).
+- **A reading of the list that never ends** is given up after a minute and started again. About once in 200 runs on GitHub it never came back.
+- When the live connection comes back after a break, the list is read again.
+- Two changes on one card before a reload go one after the other; words a refused press carried come back into the box.
+- A caption the team edits in the second he approves it is not approved unread: he is told, and answers the new one.
+- Scrap clip is kept the same way (858 kept it in a store of its own; there is one now).
+- **A change request whose note arrived while the part stayed at Kasper Approval.** The database stamps a status with its own clock. When the browser's clock was behind that, or an Undo was still on its way, the page took the part's present status for a newer decision than the one just made. Samples had the rule for this since F140 (only a status that was sent before is looked up); this side has it now, and saves one read.
+- Right after an Undo: a change request survives a reload, and All is offered again.
+- Several requests refused at once all keep their words in the message, not only the last one's.
+- The box keeps the cursor when the row under the video is drawn again while he types (the Undo message coming or going).
+- Messages, Close, Finish and Scrap are kept on trial cards too; the answers on a version have their own store (858).
+- No words while the first cards are read: grey shapes, in the list and in the middle.
+- Six small reads a press waits for had no time limit, so an answer that never came held the card's saves. They end after 20 seconds.
+- When somebody else signs in on the page while a press waits for the connection, nothing more of it is sent under their name and nothing is said to them. It stays for the one who pressed, and is judged again on their next list.
+- A Scrap that a page from before this change left (858's own store) is taken over once.
+
+- Left as it was: samples keep their own way of saving. Trial versions have theirs (858).
+- Proof: `test/kasper-press-memory.js` (the rules, with a made-up clock and store) and `test/review-stage-kasper-press-kept-browser.js` (every press cut off by a reload, a second reload, no internet, the next card at once, a part changed meanwhile, Undo and a change at once, a clock 5 minutes behind or ahead, typing while the row is drawn again). On the code before, the second fails for All, a change and unsent words. It takes the place of the two suites of 7 Dec that allowed one second try, only for Approve and "Tweaks are on Frame". Undo: revert the merge.

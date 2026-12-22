@@ -14,11 +14,11 @@
  * Real browser, fully offline (the shared review-stage fixture), Chromium and WebKit (CI can require WebKit with
  * KASPER_STALL_REQUIRE_WEBKIT=1):
  *   1. The stall: the comment and the status commit, the status answer is slow, and the card save never answers
- *      inside the page's 20 s window. The dialog promises the resend only because one will happen, the part shows no
- *      "Not saved" and no Try again (which would post the note twice), and the card does not have the note yet.
+ *      inside the page's 20 s window. The page keeps trying (866): no dialog, no "Not saved", no Try again (which would
+ *      post the note twice), and the card does not have the note yet.
  *   2. The server answers again. With no click, no focus and no reload, the note reaches the card exactly once, the
- *      part reads Tweaks Needed there, no second comment is sent, the journal empties, and the page says it landed.
- *   3. (Chromium) The status itself fails: the dialog does not promise an automatic resend that will not happen.
+ *      part reads Tweaks Needed there, no second comment is sent, and nothing is left waiting in this browser.
+ *   3. (Chromium) The status itself fails for more than a minute: the dialog does not promise an automatic resend that will not happen.
  * On main, step 2 fails: the note never reaches the card.
  *   4. (22 Dec 2026) The internet drops as he presses Request change. The note waits, with one calm line under the
  *      part; no dialog, no "Not saved", no Try again. The connection comes back and it sends by itself, once.
@@ -78,6 +78,8 @@ const card = t => t.state.cards.find(c => c.id === 'rs1');
 const notesOnCard = t => JSON.parse(card(t).video_tweaks || '[]').filter(n => n && n.body === NOTE);
 const notices = t => t.page.evaluate(() => window.__notices.slice());
 const journal = t => t.page.evaluate(k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return null; } }, JOURNAL_KEY);
+// The presses kept in this browser until they land (306).
+const presses = t => t.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('syncview_kasper_press_v1:')).map(k => JSON.parse(localStorage.getItem(k))));
 const partIssue = t => t.page.evaluate(() => {
   const r = document.getElementById('svReviewStage').shadowRoot;
   const err = r.querySelector('[data-err="video"]');
@@ -96,18 +98,15 @@ async function runEngine(type, origin) {
     try {
       // 1. The stall.
       t.state.mode = 'stall';
-      t.state.writeHang = true;   // the card save never answers; the page gives up on it at 20 s
+      t.state.writeHang = true;   // the card save never answers; the page gives up on it at 20 s and sends it again
       await sendChange(t);
-      for (let i = 0; i < 60 && !(await notices(t)).some(n => /Card sync incomplete/.test(n.title)); i++) await sleep(500);
-      const during = await notices(t);
-      const told = during.find(n => /Card sync incomplete/.test(n.title));
-      expect(!!told, 'the stall: the page says the card sync is incomplete (' + JSON.stringify(during.map(n => n.title)) + ')');
-      expect(told && /sends it again by itself/.test(told.msg) && !/nothing will retry/i.test(told.msg), 'the stall: it says SyncView sends the Calendar copy again by itself, not that nothing will retry it (' + JSON.stringify(told && told.msg) + ')');
+      await sleep(25000);
+      expect(!(await notices(t)).length, 'the stall: no dialog, the page keeps trying (' + JSON.stringify((await notices(t)).map(n => n.title)) + ')');
       const issue = await partIssue(t);
       expect(!/Not saved/.test(issue.err) && !issue.retry, 'the stall: the part shows no "Not saved" and no Try again, which would post the note twice (' + JSON.stringify(issue) + ')');
       expect(notesOnCard(t).length === 0, 'the stall: the card does not have the note yet (the save got no answer)');
       expect(new Set(t.state.comments).size === 1, 'the stall: the note was committed once (' + t.state.comments.length + ' comment requests)');
-      expect((await journal(t) || []).length >= 1, 'the stall: the note is kept in this browser to be sent again');
+      expect((await presses(t)).some(p => p.note && p.note.body === NOTE), 'the stall: the change is kept in this browser until it lands');
 
       // 2. The server answers again. Nothing is pressed, focused or reloaded.
       t.state.mode = 'healthy';
@@ -119,8 +118,7 @@ async function runEngine(type, origin) {
       expect(card(t).video_status === 'Tweaks Needed', 'recovered: the card reads Tweaks Needed (' + card(t).video_status + ')');
       expect(new Set(t.state.comments).size === 1, 'recovered: no second comment was sent (' + new Set(t.state.comments).size + ' distinct)');
       expect(Array.isArray(await journal(t)) && (await journal(t)).length === 0, 'recovered: nothing is left waiting in this browser');
-      const after = await notices(t);
-      expect(after.some(n => /Calendar card updated/.test(n.title)), 'recovered: the page says the note is on the Calendar card now (' + JSON.stringify(after.map(n => n.title)) + ')');
+      expect(!(await notices(t)).length && !(await presses(t)).length, 'recovered: no dialog, and the kept change is crossed off');
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
     } finally { (t.state.hung || []).splice(0).forEach(release => release()); await t.browser.close(); }
   }
@@ -140,7 +138,7 @@ async function runEngine(type, origin) {
       expect(!seen.some(s => s.err || s.retry), 'offline: never "Not saved", never Try again (' + JSON.stringify(seen.find(s => s.err || s.retry) || {}) + ')');
       expect(/^Waiting for your connection\. It sends by itself\.$/.test(calm), 'offline: one calm line says it waits, not "Sent" (' + JSON.stringify(calm) + ')');
       const asksToStay = () => t.page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-      expect(await asksToStay(), 'offline: leaving the page asks first, the words are only here');
+      expect((await presses(t)).some(p => p.note && p.note.body === NOTE) && !await asksToStay(), 'offline: the words are kept in this browser, so leaving asks nothing');
       await sleep(1500);
       t.state.mode = 'healthy';
       await t.page.context().setOffline(false);
@@ -153,7 +151,7 @@ async function runEngine(type, origin) {
       const after = await partIssue(t);
       expect(!after.err && !after.retry && !(await notices(t)).length, 'back online: nothing says "Not saved" (' + JSON.stringify(after) + ')');
       expect(((await journal(t)) || []).length === 0, 'back online: nothing is left waiting in this browser');
-      expect(!await asksToStay(), 'back online: leaving no longer asks');
+      expect(!(await presses(t)).length, 'back online: the kept change is crossed off');
       expect(!t.errors.length, 'offline: no page errors (' + t.errors.join(' | ') + ')');
     } finally { await t.browser.close(); }
   }
@@ -192,9 +190,9 @@ async function runEngine(type, origin) {
   if (engineName === 'chromium') {
     const t = await openBoard(type, origin);
     try {
-      t.state.mode = 'statusFails';
+      t.state.mode = 'statusFails';   // tried again for a minute, then he is told
       await sendChange(t);
-      for (let i = 0; i < 60 && !(await notices(t)).some(n => /Card sync incomplete/.test(n.title)); i++) await sleep(500);
+      for (let i = 0; i < 180 && !(await notices(t)).some(n => /Card sync incomplete/.test(n.title)); i++) await sleep(500);
       const told = (await notices(t)).find(n => /Card sync incomplete/.test(n.title));
       expect(told && !/sends it again by itself/.test(told.msg) && /send the change again/.test(told.msg), 'status failed: the dialog asks for a resend instead of promising one (' + JSON.stringify(told && told.msg) + ')');
       expect(!t.errors.length, 'status failed: no page errors (' + t.errors.join(' | ') + ')');
