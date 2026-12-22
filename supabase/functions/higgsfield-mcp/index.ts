@@ -1796,7 +1796,7 @@ function lookDeps(author: string) {
     approved: async (slug: string, ids: string[]) => {
       const out = new Set<string>();
       const cards = await db().from("calendar_posts").select("id,video_status").eq("client", slug).in("id", ids);
-      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids.filter((i) => /^[0-9a-f-]{36}$/i.test(i)));
+      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids);
       for (const r of cards.data || []) if (ok(r.video_status)) out.add(String(r.id));
       for (const r of work.data || []) if (ok(r.status)) out.add(String(r.id));
       return out;
