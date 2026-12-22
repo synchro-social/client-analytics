@@ -304,12 +304,14 @@ async function openProd(S, page) {
     const v = await B.evaluate(() => (document.querySelector('.prod-composer-input') || {}).value);
     check(v === 'A comment I did not post' && !!(await noteText(B, '')), 'P1: Production comment restored after a reload with the Restored line');
     S.behave['gw:comment'] = { mode: 'http', status: 500, body: { ok: false, error: 'write_failed' }, commit: false, times: 1 };
-    await B.click('.prod-composer-submit'); await sleep(2500);
-    check(S.comments.length === 0 && (await draftKeys(B)).length === 1, 'P1: a failed post keeps the draft');
+    S.behave['gw:comment'].status = 400;   // refused for good; a passing server error is retried by itself
+    await B.click('.prod-composer-submit'); await sleep(1500);
+    const failedRow = pg => pg.evaluate(() => { const r = document.querySelector('.prod-comment.is-outbox-failed'); return r ? r.textContent : ''; });
+    check(S.comments.length === 0 && /A comment I did not post/.test(await failedRow(B)) && /Not sent/.test(await failedRow(B)), 'P1: a refused comment stays in the thread as Not sent');
     await leave(B);
     const C = await S.newPage(); await openProd(S, C);
-    check((await C.evaluate(() => (document.querySelector('.prod-composer-input') || {}).value)) === 'A comment I did not post', 'P1: failed post then reload: the text is back');
-    await C.click('.prod-composer-submit'); await sleep(3000);
+    check(/A comment I did not post/.test(await failedRow(C)), 'P1: refused, then reload: it is still there');
+    await C.click('.prod-comment.is-outbox-failed .sv-note-outbox-retry'); await sleep(2000);
     check(S.comments.some(c => c.body === 'A comment I did not post') && (await draftKeys(C)).length === 0, 'P1: posting works and clears the draft');
     await leave(C);
     const D = await S.newPage(); await openProd(S, D);

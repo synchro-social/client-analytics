@@ -171,6 +171,9 @@ async function run(engine, name) {
     expect(focusOn === 'c-1:Delete?' && deletes().length === 0, 'by keyboard, Enter arms it and focus stays on the question (' + focusOn + ')');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => { const b = document.querySelector('[data-prod-comment-id="c-1"] .prod-comment-body'); return b && b.textContent.trim() === 'Comment deleted.'; }, null, { timeout: 10000 }).catch(() => {});
+    // The page shows it at once and sends it behind (196): give the request a moment, then no second one may follow.
+    for (let i = 0; i < 50 && !deletes().length; i++) await sleep(100);
+    await sleep(300);
     expect(deletes().length === 1 && deletes()[0].comment.id === 'c-1', 'the second click deletes that comment, once (' + deletes().length + ')');
     expect((await page.locator('[data-prod-comment-id="c-1"] .prod-comment-body').textContent()).trim() === 'Comment deleted.', 'and it shows as deleted');
     expect(await page.locator('[data-prod-comment-id="c-2"] .prod-comment-body').textContent() === 'A note that stays', 'the other comment is untouched');

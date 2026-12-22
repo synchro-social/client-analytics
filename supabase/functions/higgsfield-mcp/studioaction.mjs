@@ -33,6 +33,7 @@ import { calendarRead } from "./calendarread.mjs";
 import { calendarCaption, calendarMove } from "./calendaredit.mjs";
 import { calendarDayLabel, calendarPlaceholder } from "./calendarplace.mjs";
 import { calendarTrialOnly } from "./calendartrial.mjs";
+import { changeHistory } from "./changelog.mjs";
 import { cardEdit, workItems } from "./cardedit.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
@@ -88,7 +89,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => calendarRead(deps.calendarRead(), args),
   },
   calendar_move: {
-    does: "Move Calendar cards to a new date, or take them off the calendar (\"unscheduled\"). Up to 10 cards a call. The first call only previews old and new dates and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking member's name. Refuses archived, N/A and already posted cards. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    does: "Move Calendar cards to a new date, or take them off the calendar (\"unscheduled\"). Up to 10 cards a call. The first call only previews old and new dates and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking person's name. Refuses archived, N/A and already posted cards. Logged with who asked, and comes back with an undo. Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       moves: "a list of { id, date } (required, up to 10): id from calendar_read, date like 2026-12-20 or \"unscheduled\"",
@@ -98,7 +99,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await calendarMove(deps.calendarEdit(), args), null, 2),
   },
   calendar_caption: {
-    does: "Edit the caption and/or alternate caption of Calendar cards. Up to 10 cards a call. The first call only previews old and new text and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking member's name; the caption's status is not changed. Refuses archived, N/A and already posted cards. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    does: "Edit the caption and/or alternate caption of Calendar cards. Up to 10 cards a call. The first call only previews old and new text and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking person's name; the caption's status is not changed. Refuses archived, N/A and already posted cards. Logged with who asked, and comes back with an undo. Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       edits: "a list of { id, caption, caption_alt } (required, up to 10): id from calendar_read; give the whole new text of whichever you change (an empty string clears it)",
@@ -108,7 +109,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await calendarCaption(deps.calendarEdit(), args), null, 2),
   },
   calendar_placeholder: {
-    does: "Create, change or delete Calendar placeholders (\"a Reel is planned for this day\"). Up to 10 entries a call. The first call only previews and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own placeholder writer under the asking member's name; a delete archives the placeholder. Refuses clearly when SyncView's placeholder switch is off. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    does: "Create, change or delete Calendar placeholders (\"a Reel is planned for this day\"). Up to 10 entries a call. The first call only previews and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own placeholder writer under the asking person's name; a delete archives the placeholder. Refuses clearly when SyncView's placeholder switch is off. Logged with who asked, and comes back with an undo. Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       changes: "a list of { op, id, title, kind, date } (required, up to 10): op is create, update or delete; id (starts ph_, from calendar_read) for update and delete; create needs title and date; kind is Reel, Carousel, Talking head, Podcast, Photo, Story or Other; date like 2026-12-20; title up to 80 characters",
@@ -118,7 +119,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await calendarPlaceholder(deps.calendarMarks(), args), null, 2),
   },
   calendar_day_label: {
-    does: "Set or clear the short label on a day of a client's Calendar (for example a holiday or shoot day). Up to 10 days a call. The first call only previews old and new labels and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own writer under the asking member's name. Refuses clearly when SyncView's marks switch is off. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    does: "Set or clear the short label on a day of a client's Calendar (for example a holiday or shoot day). Up to 10 days a call. The first call only previews old and new labels and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own writer under the asking person's name. Refuses clearly when SyncView's marks switch is off. Logged with who asked, and comes back with an undo. Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       labels: "a list of { date, label } (required, up to 10): date like 2026-12-20; label up to 40 characters, or \"clear\" to remove it",
@@ -128,7 +129,7 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await calendarDayLabel(deps.calendarMarks(), args), null, 2),
   },
   calendar_trial_only: {
-    does: "Turn \"trial only\" on or off for Calendar cards (a marker for the team and the client: the card's trial is tested as trial reels and never posted to the feed; it moves no status). Up to 10 cards a call. The first call only previews old and new values and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own trial writer under the asking member's name, then read back. Refuses archived, N/A and already posted cards, and cards whose trial is not turned on. SyncView's own list of who may change trial settings still applies. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    does: "Turn \"trial only\" on or off for Calendar cards (a marker for the team and the client: the card's trial is tested as trial reels and never posted to the feed; it moves no status). Up to 10 cards a call. The first call only previews old and new values and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own trial writer under the asking person's name, then read back. Refuses archived, N/A and already posted cards, and cards whose trial is not turned on. SyncView lets only social media managers change it, so an editor or designer is refused. Logged with who asked, and comes back with an undo. On the shared team link, give who: your first name; can be switched off.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       cards: "a list of { id, trial_only } (required, up to 10): id from calendar_read; trial_only true for trial only, false to send it back to the feed",
@@ -136,6 +137,17 @@ export const STUDIO_ACTIONS = {
       check: "the check code from the preview, needed with confirm (optional)",
     },
     run: async (deps, args) => JSON.stringify(await calendarTrialOnly(deps.calendarTrial(), args), null, 2),
+  },
+  change_history: {
+    does: "Who changed what on SyncView cards and calendars through SyncMate, and how to put it back: newest first, by client, person or days. With an id it gives the full change and the exact call that undoes it. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
+    args: {
+      id: "one change's id, for its full old and new values and its undo (optional)",
+      client: "only this client (optional)",
+      person: "only changes by this person (optional)",
+      days: "how many days back (optional, default 7, most 90)",
+      limit: "how many to list (optional, default 20, most 50)",
+    },
+    run: (deps, args) => changeHistory(deps.changes(), args),
   },
   work_items: {
     does: "Find SyncView work items (the videos, thumbnails and other parts behind the cards): one client's, or across every client what is on one person's plate or sits at one status. Gives each item's id (card_edit needs it), batch, status, who it is assigned to, due date, finished file and link. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
@@ -559,7 +571,7 @@ export function shortLine(n) {
 
 export const TOOL_DESCRIPTION = "One tool for the Synchro video studio, SyncView cards, calendars, Frame.io and the client Vault: pass action (which feature) and args (its arguments). New studio features are added here as actions, so no tool list refresh is needed. "
   + "Before the first use of an action in a chat, call action \"help\" with args { about: \"<action>\" } to read exactly what it does, its rules and its arguments. "
-  + "Everyday SyncView work: find cards with work_items, change them with card_edit (assign, status, due date, name, brief, labels, links; preview first, undo after), read notes and tweaks with review_notes, upload finished videos with frame_plan then frame_upload.\n"
+  + "Everyday SyncView work: find cards with work_items, change them with card_edit (assign, status, due date, name, brief, labels, links; preview first, undo after), read and change the Calendar with the calendar_ actions, see or undo earlier changes with change_history, read notes and tweaks with review_notes, upload finished videos with frame_plan then frame_upload.\n"
   + "Actions (argument names in brackets, * = required):\n" + ACTION_NAMES.map(shortLine).join("\n") + "\nAn unknown action answers with the full list.";
 
 // A refusal for a missing argument also says what the action takes, so the next call is right.

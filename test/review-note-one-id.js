@@ -26,7 +26,7 @@ async function run(linked, comp, client, clientCtx) {
     _calReviewCommentSend: async e => { calls.push(['cardrow', e.id]); return true; },
     _writeUiComponentHasWorkItem: () => true, _calFindCompForCommentId: () => comp,
     _writeUiFailureSentence: e => String(e), _writeUiRecordFailure: () => {},
-    _calWaitNotesLoaded: async () => {}
+    _calWaitNotesLoaded: async () => {}, _noteOutboxWriterHere: async () => true
   };
   const names = Object.keys(env);
   const src = 'async ' + extractFunction(INDEX, '_noteReviewGoesToGateway').replace(/^async\s+/, '') + '\n' + extractFunction(INDEX, '_noteOutboxSend') + '; return _noteOutboxSend;';

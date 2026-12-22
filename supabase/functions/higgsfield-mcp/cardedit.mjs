@@ -29,9 +29,10 @@
 //   labels(slug, id)    -> { status, json } from production-write labels_read
 //   post(body)          -> { status, json } for a POST to production-write
 //   id()                -> a short random id
-//   record(row)         -> logs { client, summary, ok } to hf_activity (optional, never throws into the answer)
+//   log                 -> who is asking and the change log (changelog.mjs)
 import { checkCode } from "./calendaredit.mjs";
 import { SYNCVIEW } from "./videocards.mjs";
+import { openChange, closeChange, personProblem, undoAnswer, maybeLanded } from "./changelog.mjs";
 import { nameOfTitle, renameTitle } from "../_shared/title-name-rule.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -186,6 +187,7 @@ async function planItem(deps, ask, members) {
   if (!row) return { id, error: "no such work item" };
   const steps = [];
   const lines = [];
+  const full = []; // the whole new value where the line above shortens it, for the change log (the undo has the whole old one)
   const warn = [];
   const undo = { id };
   const noUndo = [];
@@ -233,6 +235,7 @@ async function planItem(deps, ask, members) {
     if (r.changed) {
       steps.push({ op: "title", set: { name: String(ask.title) } });
       lines.push(`Title: "${cut(row.title, 80)}" -> "${cut(r.title, 80)}"`);
+      if (clean(r.title).length > 80) full.push(`whole new title: "${r.title}"`);
       undo.title = nameOfTitle(row.title);
     }
   }
@@ -242,6 +245,7 @@ async function planItem(deps, ask, members) {
     if (t.trim() !== clean(row.brief)) {
       steps.push({ op: "description", set: { description: t } });
       lines.push(`Brief: "${cut(row.brief, 100)}" -> "${cut(t, 100)}"`);
+      if (clean(t).length > 100) full.push(`whole new brief: "${t}"`);
       undo.description = String(row.brief == null ? "" : row.brief);
     }
   }
@@ -283,6 +287,7 @@ async function planItem(deps, ask, members) {
         if (url !== clean(row.file_url)) {
           steps.push({ op: "attachment", set: { file_url: url } });
           lines.push(`${slot.label}: ${cutLink(row.file_url) || "none"} -> ${cutLink(url)}`);
+          if (cutLink(url) !== url) full.push(`whole new ${slot.label}: ${url}`);
           if (clean(row.file_url)) undo.links[key] = clean(row.file_url);
           else { noUndo.push("the finished file link"); warn.push("there is no finished file yet, and SyncView can swap that link later but not empty it, so this part cannot be undone"); }
         }
@@ -293,6 +298,7 @@ async function planItem(deps, ask, members) {
         if (url !== old) {
           steps.push({ op: "batch_asset", entity: "batch", target: clean(batch.id), batchUpdated: clean(batch.updated_at), set: { slot: slot.slot, url } });
           lines.push(`${slot.label}: ${cutLink(old) || "none"} -> ${cutLink(url) || "none"} (shared by every part of the post)`);
+          if (cutLink(url) !== url) full.push(`whole new ${slot.label}: ${url}`);
           undo.links[key] = old || "clear";
         }
       }
@@ -303,7 +309,7 @@ async function planItem(deps, ask, members) {
   // The finished file goes first: a link SyncView cannot open then stops the item before anything else is saved, and a
   // thumbnail can be handed in and moved to an approval status in one call (that move needs the file to be there).
   steps.sort((x, y) => (y.op === "attachment") - (x.op === "attachment"));
-  return { id, row, steps, lines, warn, undo, noUndo };
+  return { id, row, steps, lines, full, warn, undo, noUndo };
 }
 
 function checkParts(plans) {
@@ -313,6 +319,8 @@ function checkParts(plans) {
 export async function cardEdit(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   if (!(await deps.allowed())) return { saved: false, error: NOT_ALLOWED + " Nothing was saved." };
+  const notYou = await personProblem(deps);
+  if (notYou) return { saved: false, error: notYou };
   const query = clean(a.client);
   if (!query) return { saved: false, error: "Give the client's name. Nothing was saved." };
   const asks = Array.isArray(a.changes) ? a.changes : [];
@@ -344,6 +352,9 @@ export async function cardEdit(deps, args) {
   if (!real.length) return { saved: false, note: "Nothing to change: every item already reads that way." };
   if (clean(a.check) !== check) return { saved: false, error: "The check code does not match: an item changed since the preview, or the call is different. Nothing was saved. Preview again.", preview, check };
 
+  const lines = real.map((p) => `${cut(p.row.title, 80)}: ${[...p.lines, ...p.full].join("; ")}`);
+  const change = await openChange(deps, { action: "card_edit", client: slug, lines, undo: { client: found.plan.client_name || slug, changes: real.map((p) => p.undo).filter(Boolean) } });
+  if (change.error) return { saved: false, error: change.error };
   const results = [];
   let okItems = 0;
   const undoList = [];
@@ -351,6 +362,7 @@ export async function cardEdit(deps, args) {
   for (const p of real) {
     const out = { id: p.id, title: cut(p.row.title, 80), steps: [], saved: true };
     let updated = clean(p.row.updated_at);
+    const done = new Set(); // saved, or maybe saved: what the undo must cover
     for (const s of p.steps) {
       const body = s.op === "batch_asset"
         ? { operation: "batch_asset", surface: "production", entity: "batch", id: s.target, client_slug: slug, request_id: `mcp-edit-${deps.id()}-${s.op}`, source_edited_at: new Date().toISOString(), expected_updated_at: batchClock.get(s.target) || s.batchUpdated, ...s.set }
@@ -359,6 +371,7 @@ export async function cardEdit(deps, args) {
       try { r = await deps.post(body); } catch (e) { r = { status: 0, json: { error: clean(e && e.message) || "no answer" } }; }
       const j = (r && r.json) || {};
       const ok = r && r.status >= 200 && r.status < 300 && j.ok === true && j.native_committed === true;
+      if (ok || maybeLanded(r)) done.add(s.op === "batch_asset" ? s.set.slot : s.op === "attachment" ? "final_file" : s.op);
       out.steps.push({ change: s.op === "batch_asset" ? s.set.slot : s.op, ok, ...(ok ? {} : { error: why(j) }) });
       if (!ok) { out.saved = false; out.stopped = "The later changes for this item were not tried."; break; }
       if (s.op === "batch_asset") {
@@ -372,8 +385,7 @@ export async function cardEdit(deps, args) {
     }
     if (out.saved) okItems++;
     else if (out.steps.some((x) => x.ok)) out.partly = "Some changes for this item did save; see steps.";
-    // Undo only what was saved.
-    const done = new Set(p.steps.filter((_s, i) => out.steps[i] && out.steps[i].ok).map((s) => (s.op === "batch_asset" ? s.set.slot : s.op === "attachment" ? "final_file" : s.op)));
+    // Undo only what was saved or may have been.
     const undo = { id: p.id };
     for (const k of ["assignee", "status", "due", "title", "description", "labels"]) if (p.undo[k] !== undefined && done.has(k)) undo[k] = p.undo[k];
     const links = Object.fromEntries(Object.entries(p.undo.links || {}).filter(([k]) => done.has(k)));
@@ -388,14 +400,15 @@ export async function cardEdit(deps, args) {
     if (Object.keys(undo).length > 1) undoList.push(undo);
     results.push(out);
   }
-  const summary = real.map((p, i) => `${cut(p.row.title, 40)}: ${p.lines.join("; ")}${results[i].saved ? "" : " (FAILED)"}`).join(" | ");
-  if (typeof deps.record === "function") { try { await deps.record({ client: slug, summary: `[card_edit] ${summary}`.slice(0, 3000), ok: okItems === real.length }); } catch (_e) { /* the log never breaks the answer */ } }
+  const undo = undoList.length ? { client: found.plan.client_name || slug, changes: undoList } : null;
+  const anySaved = results.some((r) => r.steps.some((x) => x.ok));
+  await closeChange(deps, change.id, { saved: okItems || (anySaved ? 0.5 : 0), of: real.length, results, undo });
   return {
     saved: okItems === real.length,
     items_saved: okItems,
     items_failed: real.length - okItems,
     results,
-    saved_as: "SyncView shows these changes under the review bot's name; SyncMate's activity log records who asked.",
-    ...(undoList.length ? { undo: { changes: undoList, how: "To put it back, call card_edit with this changes list (preview first, then confirm). Status moves back only if SyncView allows that move." } } : {}),
+    saved_as: `SyncView shows these changes under the review bot's name; the change log records that ${change.person} asked.`,
+    ...undoAnswer("card_edit", undo, change.id, okItems !== real.length),
   };
 }
