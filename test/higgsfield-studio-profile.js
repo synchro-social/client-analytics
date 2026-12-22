@@ -165,7 +165,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(/if \(!c\.ok\) return null;/.test(ci) && /await changeFileNames\(folder, ref\)/.test(ci) && /exactly this client[\s\S]{0,140}\?\.\[1\] === folder/.test(fs.readFileSync(path.join(__dirname, '../supabase/functions/higgsfield-mcp/clientinfo.ts'), 'utf8')), 'an unreadable history or a look-alike folder never selects a pending save');
   assert.ok(/const pending = await readPendingProfile\(where\.folder\);\s*if \(pending\) current = pending;/.test(ci), 'the save looks for pending saves');
   assert.ok(/async function readLiveProfile[\s\S]*?readPendingProfile\(folder\)[\s\S]*?profileJson\(pending\)/.test(ci), 'readers apply a pending save');
-  assert.strictEqual((ci.match(/await readLiveProfile\(where\.folder\)/g) || []).length, 2, 'studio_profile and the saved look in client_brain both read through it');
+  assert.strictEqual((ci.match(/await readLiveProfile\(where\.folder\)/g) || []).length, 3, 'studio_profile, the saved look in client_brain and the learned looks all read through it');
 
   // The checklist names what is missing or cannot be confirmed.
   assert.deepStrictEqual(p.profileChecklist(full), [], 'a complete profile has nothing to check');

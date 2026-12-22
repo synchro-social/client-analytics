@@ -76,6 +76,26 @@ export async function savedProfileText(db: SupabaseClient, client: string): Prom
   }
 }
 
+// The saved look's single settings, for lookauto.mjs. settings is null when the client has no saved look.
+export async function liveLook(db: SupabaseClient, client: string): Promise<{ slug: string; name: string; settings: Record<string, unknown> | null } | { error: string }> {
+  if (!brainConfigured()) return { error: "The Synchro Brain is not connected." };
+  const found = await findClient(db, client);
+  if (!found.plan) return { error: `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}` };
+  const p = found.plan;
+  const where = await brainFolder(p.client_slug, p.client_name);
+  if (where.error || !where.folder) return { error: where.error || `${p.client_name} has no folder in the Synchro Brain yet.` };
+  const prof = await readLiveProfile(where.folder);
+  if (prof.error) return { error: `Could not read the saved look (${prof.error}).` };
+  let settings: Record<string, unknown> | null = null;
+  if (prof.text !== undefined) { try { settings = JSON.parse(prof.text).settings || {}; } catch (_e) { return { error: "The saved look is not valid JSON." }; } }
+  return { slug: p.client_slug, name: p.client_name, settings };
+}
+
+// An automatic look change (lookauto.mjs): the same save as studio_profile_save. True when read back.
+export async function saveLook(db: SupabaseClient, client: string, settings: Record<string, unknown>, who: string): Promise<boolean> {
+  return (await studioProfileSave(db, client, { settings }, false, who)).includes("Saved and read back");
+}
+
 export async function studioProfile(db: SupabaseClient, clientArg: string): Promise<string> {
   if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   // "<client> older notes" reads the older-notes file instead (no new argument).
