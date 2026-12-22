@@ -1,151 +1,179 @@
 'use strict';
 /*
- * Kasper's Review Session starts its read of every live card as soon as the staff check passes.
+ * A review board (Kasper's own, ?board=alfred, /rocio) asks for what it waits for while its page is still opening, and
+ * asks only for its own cards.
  *
- * Sidney, 16 Dec 2026: "when I load the Kasper thing, it stays like this for a couple of seconds". A saved list older
- * than three minutes was not drawn then (since PR 61 only one older than a day), so the calm first frame waited for the queue's read, which started about 2.5 s into
- * the load and then read its two pages one after the other: 6 to 8 s of empty frame in his Chrome. The <head> boot
- * script now starts every page of that read behind the early key-verify, and the app takes each page once.
+ * Sidney, 16 Dec 2026: "when I load the Kasper thing, it stays like this for a couple of seconds"; 21 Dec 2026: loading
+ * and hard refresh "as fast as it can". Until 21 Dec the board waited for the client list, then read every live card of
+ * every client (about 2,000 rows, 9 MB) and one trial list per client: 6 to 7 s before Kasper could press anything. Now
+ * the <head> (005) asks for the board's own cards, the clients' names and every client's trial cards, and the app (330,
+ * 189) takes those answers.
  *
- * This suite pins:
- *   1. the head's URLs (first page and the keyset pages after it) and headers are exactly the app's own
- *      (_kasperFetchAllRelevantPosts + _calSupabaseFetchAllRows), against the same project and key;
- *   2. the head waits for the early key-verify, and only for a landing on Kasper's Review Session;
- *   3. the SHIPPED taker hands a page over only for the same URL, member and key, inside 15 s, a fresh copy to every
- *      load that asks before the first read using them has finished (opening the tab starts two overlapping loads
- *      and the later one is drawn), never to a later load; an abort still ends the wait;
- *   4. the SHIPPED reader takes an early page for any page, and re-asks anything that failed;
- *   5. run in a sandbox, the head's chain asks for page 2 with the URL the reader will ask for.
+ * Runs the shipped <head> block and the shipped readers together and pins:
+ *   1. the app takes every early answer: opening a board sends no read of its own, on any of the three boards;
+ *   2. what is asked: the board's own statuses on its own parts, however they are spelled, never an archived card;
+ *   3. nothing is asked of the database before the staff check has passed, and nothing at all when it says no.
+ *      trial-reels checks the staff key itself, so it is asked beside that check;
+ *   4. an answer is used only for the same member and key and inside 15 s; each load gets its own copy of the rows, and
+ *      a later load asks the server again;
+ *   5. an early answer that failed is asked again the normal way, with the same address and body; an abort ends the wait;
+ *   6. a page whose own client list is in asks for no names, unless a card is of a client that list does not have.
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { extractFunction } = require('./helpers/extract-function');
 
-const ROOT = path.resolve(__dirname, '..');
-const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const HEAD_SRC = fs.readFileSync(path.join(ROOT, 'src/index/005-head-boot.html.part'), 'utf8');
-const KQ_SRC = fs.readFileSync(path.join(ROOT, 'src/index/330-kasper-review-history.js.part'), 'utf8');
+const part = name => fs.readFileSync(path.join(__dirname, '../src/index', name), 'utf8');
+const ROUTE = part('003-sv-route.html.part'), HEAD = part('005-head-boot.html.part');
+const APP = ['100-onboarding-staff-controls.js.part', '120-calendar-flags-write-repair.js.part', '150-calendar-hydration-import.js.part', '189-trial-reels-card.js.part', '330-kasper-review-history.js.part'].map(part).join('\n');
 let passed = 0;
 const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
+const between = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, 'not found: ' + from); return src.slice(a, b); };
+const fn = name => (APP.includes('async function ' + name + '(') ? 'async ' : '') + extractFunction(APP, name);
 
-const branchAt = HEAD_SRC.indexOf("if (target === 'kasper' && (de.classList.contains('sv-kboot') || q.get('board') === 'rocio') && window.fetch) {");
-ok(branchAt > 0, 'the head starts the read on a landing that shows the Review Session\'s first frame, or on Rocio\'s board');
-const startAt = HEAD_SRC.indexOf('var kqId = JSON.parse', branchAt);
-const block = HEAD_SRC.slice(startAt, HEAD_SRC.indexOf('} catch (e) {}', startAt));
+const BOARD = between(ROUTE, 'window.__svRocioBoard = ', '} catch (e) {}');
+const EARLY = between(HEAD, "if (target === 'kasper' && (de.classList.contains('sv-kboot')", "if ((target === 'calendar'");
+const URL_BASE = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+const KEY = (APP.match(/const CAL_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/) || [])[1];
+ok((APP.match(/const CAL_SUPABASE_URL\s*=\s*'([^']+)'/) || [])[1] === URL_BASE && KEY, 'the app\'s own project and browser key');
+const STAFF = { key: 'k1', role: 'admin', member: { id: 'm1', name: 'Staff One' } };
+const row = id => ({ id, client: 'c-one', video_status: 'Kasper Approval' });
 
-// 1. Same URL as the app's read of every live card.
-const appBase = (KQ_SRC.match(/_calSupabaseFetchAllRows\(CAL_SUPABASE_URL \+ '([^']+)'/) || [])[1];
-const appUrl = (INDEX.match(/const CAL_SUPABASE_URL\s*=\s*'([^']+)'/) || [])[1];
-const appKey = (INDEX.match(/const CAL_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/) || [])[1];
-ok(appBase && block.includes("var kqBase = '" + appUrl + appBase + "';"), 'the head asks for exactly the queue\'s base URL, on the same project');
-ok(appKey && block.includes("var kqKey = '" + appKey + "';"), 'with the same browser key');
-ok(/headers: \{ apikey: kqKey, Authorization: 'Bearer ' \+ kqKey, Accept: 'application\/json' \}/.test(block), 'and the same headers as the reader');
-
-// 2. Gated on the staff check.
-ok(/window\.__svEarlyKeyVerify/.test(block) && /kqGate\.then\(function \(\) \{\s*return fetch\(url/.test(block)
-  && /if \(!\(j && j\.ok === true\)\) throw new Error\('verify'\)/.test(block) && /Promise\.reject\(new Error\('verify'\)\)/.test(block),
-  'every page waits for the early key-verify to pass; a rejected, malformed or missing check sends nothing');
-
-// Helpers to pull shipped functions out of the built page.
-function grabFn(name, src) {
-  src = src || INDEX;
-  const at = src.search(new RegExp('(async\\s+)?function\\s+' + name + '\\s*\\('));
-  assert.ok(at >= 0, 'function not found: ' + name);
-  let depth = 0;
-  for (let j = src.indexOf('{', at); j < src.length; j++) {
-    if (src[j] === '{') depth++;
-    else if (src[j] === '}' && --depth === 0) return src.slice(at, j + 1);
-  }
-  throw new Error('unbalanced ' + name);
-}
-
-// 3. The shipped taker.
-const U = 'https://example.test/rest/v1/calendar_posts?x=1';
-const TEXT = JSON.stringify([{ id: 'r1', client: 'c' }]);
-function take(early, identity, now, url) {
-  const ctx = { window: { __svEarlyAllPosts: early }, Date: { now: () => now || 1000 }, String, JSON,
-    _syncviewStaffIdentityForHeaders: () => identity };
-  vm.createContext(ctx);
-  vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\nthis.take = _calTakeEarlyAllPage;', ctx);
-  return ctx.take(url || U);
-}
-const id = { key: 'k1', role: 'admin', member: { id: 'm1', name: 'Staff One' } };
-const seed = extra => Object.assign({ memberId: 'm1', key: 'k1', at: 900, pages: { [U]: Promise.resolve(TEXT) } }, extra || {});
-ok(take(seed(), id, 1000, U + '&y=2') === null, 'a different URL is a miss');
-ok(take(seed({ memberId: 'm2' }), id) === null, 'a different member is refused');
-ok(take(seed({ key: 'other' }), id) === null, 'a different key is refused');
-ok(take(seed(), id, 16000) === null, 'an answer older than 15 s is refused');
-ok(take(seed(), null) === null, 'a page with no verified identity is refused');
-ok(take(null, id) === null, 'and no early record at all is a miss');
-{
-  const e = seed();
-  ok(take(e, id, 1000) && take(e, id, 1500), 'two loads asking together both get the page');
-  const e2 = seed();
-  ok(take(e2, id, 16000) === null && Object.keys(e2.pages).length === 0, 'after 15 s every kept page is let go');
-}
-
-// 4 + 5. The shipped reader, fed by the head's own chain run in a sandbox.
-const readerFn = grabFn('_calSupabaseFetchAllRows');
-const resp = (rows, okFlag = true) => ({ ok: okFlag, status: okFlag ? 200 : 500, json: async () => JSON.parse(JSON.stringify(rows)), text: async () => JSON.stringify(rows) });
-const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: 'a' + String(i).padStart(4, '0'), client: i === 999 ? 'zed & co' : 'c' }));
-const page2 = [{ id: 'b0001', client: 'c' }];
-
-async function headThenRead(failPage, verifyOk) {
-  const headUrls = [];
-  const headCtx = {
-    window: { __svEarlyKeyVerify: { response: Promise.resolve({ ok: true, clone: () => ({ json: async () => ({ ok: verifyOk !== false }) }) }) }, fetch: true },
-    localStorage: { getItem: () => JSON.stringify(id) },
-    de: { classList: { contains: () => true } },
-    target: 'kasper', JSON, Date, String, Array, encodeURIComponent, Error, Promise,
-    fetch: async (url) => { headUrls.push(url); const n = headUrls.length; if (n === failPage) return resp([], false); return resp(n === 1 ? page1 : page2); },
+/* One opening of a board: the <head> block, then the app's own load, against one pretend server. */
+function open(search, o) {
+  o = Object.assign({ verify: true, staff: STAFF, now: 0 }, o);
+  const asked = [];   // every request, in order: { by, kind, url, headers, body }
+  let phase = 'head', clock = 1000000;
+  const kindOf = url => url.includes('/functions/v1/trial-reels') ? 'trials' : url.includes('/clients?') ? 'clients' : 'cards';
+  const answer = { cards: [row('a'), row('b')].concat(o.newClient ? { ...row('n'), client: 'c-new' } : []), clients: [{ slug: 'c-one', display_name: 'C One' }, { slug: 'c-new', display_name: 'C New' }], trials: { ok: true, all: true, clients: { 'c-one': { cards: {} } } } };
+  const fetch = async (url, init) => {
+    const kind = kindOf(url);
+    asked.push({ by: phase, kind, url, headers: init.headers, body: init.body || '' });
+    if (init.signal && init.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (phase === 'head' && o.failEarly && o.failEarly.includes(kind)) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => '' };
+    if (phase === 'head' && o.hangEarly === kind) return new Promise(() => {});
+    return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(answer[kind])), text: async () => JSON.stringify(answer[kind]) };
   };
-  vm.createContext(headCtx);
-  vm.runInContext(HEAD_SRC.slice(branchAt, HEAD_SRC.indexOf("if ((target === 'calendar' || target === 'sample-reviews')", branchAt)), headCtx);
-  const early = headCtx.window.__svEarlyAllPosts;
-  const appUrls = [];
-  const ctx = {
-    CAL_SUPABASE_ANON_KEY: appKey, CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException,
-    _calTakeEarlyPostsPage: () => null,
-    window: headCtx.window, Date, String, JSON, _syncviewStaffIdentityForHeaders: () => id,
-    fetch: async (url) => { appUrls.push(url); return resp(url.includes('id.gt.') ? page2 : page1); },
-  };
-  vm.createContext(ctx);
-  vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\n' + readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
-  // Two overlapping loads, as every open of the tab starts (330 _kasperReviewRunsOpen): both must get the pages.
-  const [rows, rows2] = await Promise.all([ctx.read(appUrl + appBase, null), ctx.read(appUrl + appBase, null)]);
-  // A later load (after one of Kasper's actions, a refresh) reads the server, never the page-open snapshot.
-  const before = appUrls.length;
-  const rows3 = await ctx.read(appUrl + appBase, null);
-  return { rows, rows2, rows3, later: appUrls.slice(before), headUrls, appUrls: appUrls.slice(0, before) };
+  let verified;
+  const verify = new Promise(r => { verified = r; });
+  const window = { fetch: true };
+  const world = { window, location: { search, pathname: '/kasper' }, document: { documentElement: { classList: { add() {} } } },
+    de: { classList: { contains: () => o.curtain !== false } }, target: 'kasper', localStorage: { getItem: () => JSON.stringify(o.staff) }, fetch,
+    Date: { now: () => clock, parse: Date.parse }, JSON, String, Array, Object, Promise, Error, Set, Map, Number, Math, DOMException, AbortController, encodeURIComponent, isFinite, structuredClone, setTimeout, clearTimeout, console };
+  vm.createContext(world);
+  vm.runInContext(BOARD, world);
+  if (o.verify !== 'missing') window.__svEarlyKeyVerify = { response: verify };
+  vm.runInContext(EARLY, world);
+  const asksBeforeCheck = asked.map(a => a.kind);
+  verified({ ok: o.verify !== 'http', clone: () => ({ json: async () => ({ ok: o.verify === true }) }) });
+  vm.runInContext(`
+    const CAL_SUPABASE_URL = '${URL_BASE}', CAL_SUPABASE_ANON_KEY = '${KEY}', CAL_SUPABASE_PAGE = 1000, _isClientLink = false;
+    const TRIAL_REELS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/trial-reels', TRL_RETRIES = 2, TRL_RETRY_MS = 1, TRL_RETRY_MAX_MS = 4, TRL_LIST_TTL_MS = 30000, TRL_FAIL_COOL_MS = 10000, TRL_BATCH_MAX = 30;
+    const KASPER_TRIAL_WAIT_MS = 4000, KASPER_READ_LIMIT_MS = 30000, WL_CLIENT_CANONICAL = new Map([['c-one', 'C One']]), WL_CLIENT_NAMES = ['C One'];
+    let _kasperLoadGen = 1, _trlBatch = '', _trlWroteAt = {}, _trlPending = {}, calState = {};
+    const _trlCards = {}, _kasperPaints = [];
+    const _syncviewStaffIdentityForHeaders = () => __staff, _calTakeEarlyPostsPage = () => null, _msgInboxLive = () => true, wlRosterIsReady = () => __listIn;
+    const svRsFlagsReady = async () => {}, svTrialWaitingCards = () => __waiting, _trlListen = () => {}, _trlKindsNote = () => false, _trlNotesChanged = () => {}, _trlSlug = s => String(s || ''), svTrialVersionsV2On = () => true, svTrialReelsOn = () => true, svTrialReelsAny = () => true;
+    const _writeUiRecordFailure = () => {}, _kasperCutRows = (rows, names) => ({ rows, names, queue: [], unknown: false }), _kedRestIn = async () => [], wlNormalizeClient = name => String(name).toLowerCase().replace(' ', '-');
+    const _svReadWithRetry = async read => { try { return await read(); } catch (e) { if (e.name === 'AbortError') throw e; return read(); } };
+    ${between(APP, 'const TRL_ALL_READ', 'let _trlAll ')}
+    let _trlAll = null, _trlAllFailedAt = 0;
+    ${between(APP, 'const _trlEntry = ', ';')};
+    ${['_syncviewEfHeaders', 'svTrialCall', '_trlAnswer', '_trlRead', '_trlSignedIn', '_trlDue', '_trlLoad', '_trlLoadMany', '_trlAllNow', '_trlTakeEarlyList', '_trlAskAll', 'svTrialPrimeAll',
+      '_calTakeEarlyAllPage', '_calSupabaseFetchAllRows', '_kasperReadClients', '_kasperClientNames', '_kasperFetchAllRelevantPosts'].map(fn).join('\n')}
+    this.load = () => _kasperFetchAllRelevantPosts(() => { _kasperPaints.push(1); });
+    this.read = _calSupabaseFetchAllRows; this.lists = _trlCards; this.takeTrials = _trlTakeEarlyList;`, Object.assign(world, { __staff: 'as' in o ? o.as : o.staff, __waiting: [], __listIn: !!o.listIn }));
+  // The app's `n` overlapping loads, once the head's questions are out.
+  const load = async (n = 1) => { await settle(); phase = 'app'; clock += o.now; return Promise.all(Array.from({ length: n }, () => world.load())); };
+  return { asksBeforeCheck, load, world, early: () => asked.filter(a => a.by === 'head'), own: () => asked.filter(a => a.by === 'app') };
 }
+const settle = () => new Promise(r => setTimeout(r, 5));
+const kinds = list => list.map(a => a.kind).sort().join();
+
 (async () => {
-  let x = await headThenRead(0);
-  ok(x.rows.length === 1001 && x.rows2.length === 1001 && x.appUrls.length === 0, 'both pages come from the head\'s early reads, for both overlapping loads: no request of their own');
-  ok(x.rows[0] !== x.rows2[0], 'each load gets its own copy of the rows (a load changes them)');
-  ok(x.rows3.length === 1001 && x.later.length === 2, 'once those reads are done, a later load asks the server for every page itself');
-  ok(x.headUrls.length === 2 && x.headUrls[1].includes('id.gt.a0999') && x.headUrls[1].includes(encodeURIComponent('zed & co')),
-    'the head asks for page 2 after the last row of page 1, with its client encoded like the reader does');
-  x = await headThenRead(2);
-  ok(x.rows.length === 1001 && x.appUrls.length === 2 && x.appUrls.every(u => u.includes('id.gt.a0999')), 'a failed early page is re-asked through the normal read');
-  x = await headThenRead(0, false);
-  ok(x.headUrls.length === 0 && x.rows.length === 1001 && x.appUrls.length === 4, 'a staff check that says no sends no early read at all; the app reads for itself');
-  {
-    // A page that never answers: the caller's abort still ends the wait, and no request follows.
-    const fetched = [];
-    const ctx = {
-      CAL_SUPABASE_ANON_KEY: appKey, CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException, Promise,
-      window: { __svEarlyAllPosts: { memberId: 'm1', key: 'k1', at: Date.now(), pages: { [appUrl + appBase + '&order=id.asc,client.asc&limit=1000']: new Promise(() => {}) } } },
-      Date, String, JSON, _syncviewStaffIdentityForHeaders: () => id, _calTakeEarlyPostsPage: () => null,
-      fetch: async (url, o) => { fetched.push(url); if (o && o.signal && o.signal.aborted) throw new DOMException('Aborted', 'AbortError'); return resp([]); },
-    };
-    vm.createContext(ctx);
-    vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\n' + readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
-    const ctrl = new AbortController();
-    setTimeout(() => ctrl.abort(), 50);
-    let err = null;
-    try { await ctx.read(appUrl + appBase, ctrl.signal); } catch (e) { err = e; }
-    ok(err && err.name === 'AbortError' && fetched.length === 0, 'an abort ends the wait on an early page that never answers, and nothing more is sent');
+  // 1 + 2. Each board: the head asks, the app takes.
+  const wants = {
+    '': ['video_status', 'graphic_status', 'caption_status', 'title_status', 'status'].flatMap(p => [p + '.ilike.*Kasper%20Approval*', p + '.ilike.*Tweaks%20Needed*']),
+    '?board=alfred': ['video_status', 'graphic_status', 'caption_status', 'title_status', 'status'].map(p => p + '.ilike.*Alfred%20Review*'),
+    '?board=rocio': ['graphic_status.ilike.*Rocio%20Approval*', 'status.ilike.*Rocio%20Approval*'],
+  };
+  for (const [search, where] of Object.entries(wants)) {
+    const name = search || 'Kasper\'s own board', b = open(search);
+    const [got] = await b.load();
+    const cards = b.early().find(a => a.kind === 'cards');
+    ok(cards.url === URL_BASE + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)&or=(' + where.join(',') + ')&order=id.asc,client.asc&limit=1000', name + ': the head asks for that board\'s own cards');
+    ok(b.own().length === 0 && got.rows.length === 2 && got.names.get('c-one') === 'C One', name + ': the app takes every early answer and asks for nothing itself');
+    ok(kinds(b.early()) === (search === '?board=rocio' ? 'cards,clients' : 'cards,clients,trials'), name + ': the early questions are ' + kinds(b.early()));
   }
-  console.log('\nkasper-early-read: ' + passed + ' checks passed ✅');
+  {
+    const has = (search, card) => open(search).world.window.__svQueueHas(card);
+    ok(has('', { caption_status: 'For Kasper approval' }) && has('', { title_status: 'Tweaks Needed' }) && has('', { status: 'Kasper Approval' }) && !has('', { video_status: 'Client Approval', graphic_status: null }),
+      'the same question about one card (a change heard live): any part, any spelling; a card nobody waits on is not his');
+    ok(has('?board=rocio', { graphic_status: 'Rocio Approval' }) && !has('?board=rocio', { video_status: 'Rocio Approval' }), 'and on Rocio\'s board only the graphic counts');
+  }
+  // The same page without the curtain (a first visit to a side board) still starts early; a plain first visit does not.
+  ok(open('?board=rocio', { curtain: false }).asksBeforeCheck && open('', { curtain: false }).early().length === 0, 'a browser that never opened Kasper\'s tab sends nothing early');
+  {
+    const b = open('?board=rocio', { curtain: false }); await settle();
+    ok(kinds(b.early()) === 'cards,clients', 'a side board starts early on any browser');
+  }
+
+  // 3. The staff check.
+  {
+    const b = open('');
+    ok(b.asksBeforeCheck.join() === 'trials', 'before the staff check has answered only trial-reels is asked, which checks the key itself');
+    const t = b.early()[0];
+    ok(t.headers['X-Syncview-Key'] === 'k1' && t.headers['X-Syncview-Actor'] === 'Staff One' && t.headers['X-Syncview-Role'] === 'admin', 'and it carries the staff key, name and role');
+  }
+  for (const verify of [false, 'http', 'missing']) {
+    const b = open('', { verify, as: null });
+    await settle();
+    ok(kinds(b.early()) === 'trials', 'a staff check that ' + ({ false: 'says no', http: 'fails', missing: 'was never sent' })[verify] + ' reads no card and no client');
+    ok(b.world.takeTrials() === null, 'and the trial answer is not handed over');
+  }
+
+  // 4. Whose answer, and for how long.
+  for (const [what, o] of Object.entries({ 'another member': { as: { key: 'k1', role: 'admin', member: { id: 'm2', name: 'Staff Two' } } }, 'another key': { as: { key: 'k2', role: 'admin', member: STAFF.member } }, 'an answer older than 15 s': { now: 16000 } })) {
+    const b = open('', o);
+    await b.load();
+    ok(kinds(b.own()) === 'cards,clients,trials', what + ': nothing early is used, the app asks for all three itself');
+    if (what === 'an answer older than 15 s') {
+      for (const own of b.own()) {
+        const early = b.early().find(a => a.kind === own.kind);
+        ok(own.url === early.url && own.body === early.body && JSON.stringify(Object.entries(own.headers).sort()) === JSON.stringify(Object.entries(early.headers).sort()), 'the app\'s own ' + own.kind + ' request is the head\'s, address, headers and body');
+      }
+    }
+  }
+  {
+    const b = open('');
+    const [one, two] = await b.load(2);
+    ok(b.own().length === 0 && one.rows[0] !== two.rows[0] && one.rows.length === two.rows.length, 'two loads that overlap both take the early cards, each its own copy (a load changes its rows)');
+    await b.load();
+    ok(kinds(b.own()).startsWith('cards'), 'a later load asks the server for the cards again');
+  }
+
+  // 5. Failed and lost answers.
+  {
+    const b = open('', { failEarly: ['cards', 'clients', 'trials'] });
+    const [got] = await b.load();
+    ok(kinds(b.own()) === 'cards,clients,trials' && got.rows.length === 2 && got.trialsPending === false && got.trialsLost === false, 'early answers that failed are asked again, and the board is complete');
+  }
+  {
+    const b = open('', { hangEarly: 'cards' });
+    await settle();
+    const stop = new AbortController(); setTimeout(() => stop.abort(), 20);
+    const err = await b.world.read(b.early().find(a => a.kind === 'cards').url.split('&order=')[0], stop.signal).catch(e => e);
+    ok(err.name === 'AbortError', 'an abort ends the wait on an early answer that never comes');
+  }
+
+  // 6. The page's own client list is in, and may be this browser's copy from before a client was added.
+  {
+    const later = async o => { const b = open('', { listIn: true, now: 16000, ...o }); const [got] = await b.load(); return { names: got.names, asked: kinds(b.own()) }; };
+    ok((await later()).asked === 'cards,trials', 'a client list that knows every card\'s client is enough');
+    const added = await later({ newClient: true });
+    ok(added.asked === 'cards,clients,trials' && added.names.get('c-new') === 'C New', 'a card of a client it does not have: that client is looked up, not left off the board');
+  }
+  console.log('\nkasper-early-read: ' + passed + ' checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

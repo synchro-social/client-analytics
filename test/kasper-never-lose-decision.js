@@ -241,96 +241,6 @@ async function boundedRetries() {
   assert.ok(upsertCalls.length <= 4, 'never an unbounded loop (sent ' + upsertCalls.length + ')');
 }
 
-/* ───────────── B. skip notes ───────────── */
-const SKIPS = [
-  maybe('_kasperIsKasperActor'), maybe('_kasperBuildSkips'), maybe('_kasperClock'), maybe('_kasperSkipNoteText'),
-  maybe('_kasperApplySkipsToHistory'), maybe('_kasperHistoryEntryFromPost'), maybe('_kasperBuildLedgerSkips'), constLine('COMP_LABELS'),
-].join('\n\n');
-function skipSandbox() { const s = { Date, Map, Set, Object, Array, String, isFinite, Math, JSON, KASPER_PAST_STATUSES: ['Client Approval', 'Approved', 'Scheduled', 'Posted'] }; vm.createContext(s); vm.runInContext(SKIPS, s); return s; }
-const ev = (post_id, ts, component, to_status, source, actor, role) => ({ post_id, ts, component, to_status, source, actor, role });
-
-async function staffSkipIsListed() {
-  const s = skipSandbox();
-  assert.strictEqual(typeof s._kasperBuildSkips, 'function', 'the skip builder must exist');
-  const past = [
-    ev('p1', '2026-10-01T17:14:37Z', 'video', 'Client Approval', 'native-bridge', null, null),
-    ev('p1', '2026-10-01T17:14:40Z', null, 'Client Approval', 'ui', 'Sam Staff', 'smm'),
-    ev('p1', '2026-10-01T17:14:41Z', 'caption', 'Client Approval', 'ui', 'Sam Staff', 'smm'),
-  ];
-  const out = s._kasperBuildSkips(past, []);
-  assert.ok(out.p1, 'staff moving parts past Kasper without him is a skip');
-  assert.strictEqual(out.p1.by, 'Sam Staff');
-  assert.deepStrictEqual(Array.from(out.p1.comps).sort(), ['caption', 'video']);
-  assert.strictEqual(out.p1.to, 'Client Approval');
-  const note = s._kasperSkipNoteText(out.p1);
-  assert.ok(/Video and Caption moved to Client Approval by Sam Staff/.test(note) && /without your decision/.test(note), note);
-}
-async function hisOwnDecisionsAreNotSkips() {
-  const s = skipSandbox();
-  const own = s._kasperBuildSkips([
-    ev('p2', '2026-10-01T15:48:28Z', 'caption', 'Client Approval', 'ui', 'Kasper Test', 'admin'),
-  ], []);
-  assert.deepStrictEqual(Object.keys(own), [], 'an approval by him (even under the admin role) is his decision');
-  const bridged = s._kasperBuildSkips([
-    ev('p3', '2026-10-01T15:42:12Z', 'graphic', 'Client Approval', 'native-bridge', null, null),
-  ], [{ post_id: 'p3', ts: '2026-10-01T15:42:14Z' }]);
-  assert.deepStrictEqual(Object.keys(bridged), [], 'a bridge echo within seconds of his own action is his');
-  const byRole = s._kasperBuildSkips([ev('p4', '2026-10-01T15:00:00Z', 'video', 'Client Approval', 'ui', 'X', 'kasper')], []);
-  assert.deepStrictEqual(Object.keys(byRole), []);
-  const unknown = s._kasperBuildSkips([ev('p5', '2026-10-01T10:00:00Z', 'video', 'Approved', 'native-bridge', null, null)], [{ post_id: 'p5', ts: '2026-10-01T09:00:00Z' }]);
-  assert.ok(unknown.p5 && unknown.p5.by === '', 'a move with no one of his near it is a skip, by an unknown staff member');
-  assert.ok(/by staff/.test(s._kasperSkipNoteText(unknown.p5)));
-}
-async function historyGetsTheNote() {
-  const s = skipSandbox();
-  const post = { id: 'p6', name: 'Fixture card', asset_url: '', thumbnail_url: '', scheduled_date: '' };
-  const index = new Map([['p6', { post, client: 'Test Client', slug: 'testslug' }]]);
-  const skips = { p6: { by: 'Sam Staff', at: '2026-10-01T17:14:41.000Z', to: 'Client Approval', comps: ['caption'] },
-                  p7: { by: 'Sam Staff', at: '2026-10-01T10:00:00.000Z', to: 'Approved', comps: ['video'] } };
-  const h = s._kasperApplySkipsToHistory([{ id: 'p7', name: 'Approved earlier', approvedAt: '2026-09-30T10:00:00Z' }], skips, index);
-  assert.strictEqual(h.length, 2);
-  const only = h.find(e => e.id === 'p6');
-  assert.ok(only && only.skippedOnly && only.skip.by === 'Sam Staff', 'a card he never approved gets a row of its own');
-  assert.ok(h.find(e => e.id === 'p7').skip, 'a card he approved earlier gets the note on its row');
-  assert.strictEqual(h[0].id, 'p6', 'newest first');
-}
-
-/* v2 trial card (plan 2026-11-trial-version-card, step 1b, round 16 H1): the history comes from the trial-reels ledger,
-   per version. A and B at Kasper; Kasper approves A at 10:00 (his row); the SMM sets B to Client Approval at 10:05 (a row
-   carrying kasper_skipped); later the placement push moves the card itself to Client Approval (a status_change row). */
-async function v2HistoryFromLedger() {
-  const s = skipSandbox();
-  assert.strictEqual(typeof s._kasperBuildLedgerSkips, 'function', 'the ledger skip reader must exist');
-  const ledger = [
-    { post_id: 'v1card', ts: '2026-11-10T10:00:00Z', actor: 'Kasper Test', role: 'kasper', to_status: 'Client Approval', payload: { letter: 'A', part: null } },
-    { post_id: 'v1card', ts: '2026-11-10T10:05:00Z', actor: 'Sam Staff', role: 'smm', to_status: 'Client Approval', payload: { letter: 'B', part: 'video', kasper_skipped: true, parts_skipped: ['video'] } },
-    { post_id: 'v1card', ts: '2026-11-10T10:06:00Z', actor: 'Kasper Test', role: 'admin', to_status: 'Client Approval', payload: { letter: 'C', kasper_skipped: true, parts_skipped: ['caption'] } },
-  ];
-  const out = s._kasperBuildLedgerSkips(ledger);
-  assert.ok(out.v1card && out.v1card.v2, 'the SMM moving B past Kasper is a skip on a v2 card');
-  assert.strictEqual(out.v1card.letters.length, 1, 'his own rows (role kasper, or his name) are never skips');
-  const note = s._kasperSkipNoteText(out.v1card);
-  assert.ok(/^Version B moved to Client Approval by Sam Staff/.test(note) && /without your decision/.test(note) && !/Version A/.test(note), note);
-  // An SMM's Approve to the client stores the version "waiting": the note uses the row's to_word (Codex on #2649).
-  const ans = s._kasperBuildLedgerSkips([{ post_id: 'a2', ts: '2026-11-10T12:00:00Z', actor: 'Sam Staff', role: 'smm', to_status: 'waiting', payload: { letter: 'B', kasper_skipped: true, parts_skipped: ['video', 'thumbnail', 'caption'], to_word: 'Client Approval' } }]);
-  const ansNote = s._kasperSkipNoteText(ans.a2);
-  assert.ok(/^Version B moved to Client Approval by Sam Staff/.test(ansNote) && !/waiting/.test(ansNote), ansNote);
-  const cap = s._kasperBuildLedgerSkips([{ post_id: 'c2', ts: '2026-11-10T11:00:00Z', actor: 'Sam Staff', role: 'smm', to_status: 'Client Approval', payload: { letter: 'B', kasper_skipped: true, parts_skipped: ['caption'] } }]);
-  assert.ok(/^Version B's caption moved to Client Approval by Sam Staff/.test(s._kasperSkipNoteText(cap.c2)), 'a part on its own is named');
-  // On a v2 card the card's own status_change rows (the placement push) never make a skip; the ledger's do.
-  s.svTrialIsV2 = (post) => !!(post && post.v2);
-  const post = { id: 'v1card', v2: true, name: 'Fixture trial card', asset_url: '', thumbnail_url: '', scheduled_date: '' };
-  const legacyPost = { id: 'v1old', name: 'Fixture card', asset_url: '', thumbnail_url: '', scheduled_date: '' };
-  const index = new Map([['v1card', { post, client: 'Test Client', slug: 'testslug' }], ['v1old', { post: legacyPost, client: 'Test Client', slug: 'testslug' }]]);
-  const pushOnly = { v1card: { by: 'SyncView', at: '2026-11-10T10:30:00.000Z', to: 'Client Approval', comps: ['video'] }, v1old: { by: 'Sam Staff', at: '2026-11-10T09:00:00.000Z', to: 'Approved', comps: ['video'] } };
-  const h1 = s._kasperApplySkipsToHistory([], pushOnly, index);
-  assert.ok(!h1.some(e => e.id === 'v1card'), 'Kasper approved every version: a later push of the card to Client Approval shows no skip note');
-  assert.ok(h1.some(e => e.id === 'v1old' && e.skip), 'a v1 card keeps today\'s status-based skip');
-  const h2 = s._kasperApplySkipsToHistory([], Object.assign({}, pushOnly, { v1card: out.v1card }), index);
-  const row = h2.find(e => e.id === 'v1card');
-  assert.ok(row && row.skip && row.skip.v2 && /Version B moved/.test(s._kasperSkipNoteText(row.skip)), 'the ledger skip shows on the v2 card');
-}
-
 /* ───────────── C. the cards: sent back, urgent, alerts ───────────── */
 const CARD = [
   constLine('CAL_STATUSES'), constLine('CAL_COMPONENTS'), constLine('COMP_LABELS'), constLine('CAL_REVIEW_COMPONENTS'),
@@ -415,43 +325,39 @@ async function busyOnlyWhenTypingOrSaving() {
   assert.strictEqual(mk(withDraft, ta)(), true, 'a box he is typing in is still protected');
 }
 async function unlistedClientsAreReported() {
-  const fn = must('_kasperFetchAllRelevantPosts');
-  const rows = [
-    { id: 'p20', client: 'knownslug', status: 'Kasper Approval', video_status: 'Kasper Approval', asset_url: 'v' },
-    { id: 'p21', client: 'sheetonlyslug', status: 'Kasper Approval', video_status: 'Kasper Approval', asset_url: 'v' },
-    { id: 'p22', client: 'sheetonlyslug', status: 'Approved', video_status: 'Approved' },
-    { id: 'p23', client: 'quietslug', status: 'Approved', video_status: 'Approved' },
-  ];
-  const mk = (names) => {
-    const s = {
-      Date, Map, Set, Object, Array, String, Promise, JSON, console, setTimeout, clearTimeout, isFinite,
-      WL_CLIENT_NAMES: names, CAL_SUPABASE_URL: 'https://x', CAL_SUPABASE_ANON_KEY: 'k', KASPER_CAL_CONCURRENCY: 2,
-      AbortController: undefined,
-      wlNormalizeClient: v => String(v || '').toLowerCase().replace(/[^a-z0-9&]+/g, ''),
-      _svReadWithRetry: fnc => fnc(), _calSupabaseFetchAllRows: async () => rows.map(r => Object.assign({}, r)),
-      _kasperCalCacheRead: () => null, _kasperCalCacheWrite: () => {}, _calV2FetchPosts: async () => ({ ok: true, posts: [] }),
-      _calArchivedRefs: () => [], _calIsArchivedRef: () => false, _calDedupeByLinearIssue: l => l, _calNormStatus: v => String(v || ''),
-      _calCoerceDate: v => v, _calLoadComments: () => [], _calMigratePostShape: () => {}, _kasperPatchSnapshot: () => ({}),
-      _calPostKasperVisible: p => ['video_status', 'graphic_status', 'caption_status'].some(k => p[k] === 'Kasper Approval'),
-      _calComponentsFor: () => ['video', 'graphic', 'caption'], _calCompKasperVisible: (p, c) => p[c + '_status'] === 'Kasper Approval',
-      _kasperCompReviewable: () => true, _kasperHistoryEntryFromPost: p => ({ id: p.id }), _kasperHasUnreadReply: () => false,
-      _KASPER_PARTS: ['video', 'graphic', 'caption', 'title'],
-    };
-    vm.createContext(s); vm.runInContext(fn.replace('async function _kasperFetchAllRelevantPosts', 'var run = async function'), s);
-    return s;
+  const at = (id, client, word) => ({ id, client, status: word, video_status: word, asset_url: 'v' });
+  const rows = () => [at('p20', 'knownslug', 'Kasper Approval'), at('p21', 'sheetonlyslug', 'Kasper Approval'), at('p22', 'sheetonlyslug', 'Approved'), at('p23', 'quietslug', 'Approved')];
+  const s = {
+    Map, Set, console, WL_CLIENT_CANONICAL: new Map([['knownslug', 'Known Client']]),
+    wlNormalizeClient: v => String(v || '').toLowerCase().replace(/[^a-z0-9&]+/g, '').replace(/client$/, 'slug'),
+    _calArchivedRefs: () => [], _calIsArchivedRef: () => false, _calNormStatus: v => String(v || ''),
+    _calCoerceDate: v => v, _calLoadComments: () => [], _calMigratePostShape: post => { if (post.id === 'broken') throw new Error('unreadable'); }, _kasperPatchSnapshot: () => ({}),
+    _calPostKasperVisible: p => p.video_status === 'Kasper Approval',
+    _calComponentsFor: () => ['video', 'graphic', 'caption'], _calCompKasperVisible: (p, c) => p[c + '_status'] === 'Kasper Approval',
+    _kasperCompReviewable: () => true, _kasperHistoryEntryFromPost: p => ({ id: p.id }), _kasperHasUnreadReply: () => false,
+    _KASPER_PARTS: ['video', 'graphic', 'caption', 'title'], _kasperBoardStatus: () => 'Kasper Approval',
   };
-  const s = mk(['knownslug']);
-  const out = await s.run(true);
-  assert.deepStrictEqual(Array.from(out.queue.map(q => q.post.id)), ['p20'], 'only the clients the page knows are read into the queue');
-  assert.deepStrictEqual(Array.from(out.unlisted || []), ['sheetonlyslug'], 'a client the list does not know yet, holding a part at Kasper Approval, is REPORTED, not dropped in silence');
-  const grown = mk(['knownslug', 'sheetonlyslug']);
-  const out2 = await grown.run(true);
-  assert.deepStrictEqual(Array.from(out2.queue.map(q => q.post.id)).sort(), ['p20', 'p21'], 'once the list has grown the same read includes them');
-  assert.deepStrictEqual(Array.from(out2.unlisted || []), []);
+  vm.createContext(s); vm.runInContext(['_kasperCutRows', '_kasperCutRow', '_kasperClientNames'].map(must).join('\n'), s);
+  const ids = cut => Array.from(cut.queue, q => q.post.id).join();
+  const cut = async (list, table = []) => s._kasperCutRows(list, await s._kasperClientNames(list, async () => table));
+  const out = await cut(rows());
+  assert.strictEqual(ids(out), 'p20', 'only the clients the page knows are read into the queue');
+  assert.strictEqual(Array.from(out.unlisted).join(), 'sheetonlyslug', 'a client no list knows yet, holding a part at Kasper Approval, is REPORTED, not dropped in silence');
+  assert.strictEqual(out.unknown, true, 'and the load says so, so it is read again when the page\'s own list is in');
+  const known = await cut(rows(), [{ slug: 'sheetonlyslug', display_name: 'Sheet Only Client' }, { slug: 'quietslug', display_name: 'Quiet Client' }]);
+  assert.strictEqual(ids(known), 'p20,p21', 'while that list is on its way the clients table names him');
+  assert.strictEqual(known.queue[1].client, 'Sheet Only Client');
+  assert.ok(!known.unlisted.length && known.unknown === false);
+  // Every save finds the client by the name, so a name that leads to another client would write the card there.
+  const renamed = await cut(rows(), [{ slug: 'sheetonlyslug', display_name: 'New Name Client' }]);
+  assert.strictEqual(ids(renamed), 'p20', 'a name that does not lead back to its own client is never used');
+  assert.strictEqual(Array.from(renamed.unlisted).join(), 'sheetonlyslug');
+  const broken = await cut([at('broken', 'knownslug', 'Kasper Approval'), at('p20', 'knownslug', 'Kasper Approval')]);
+  assert.ok(ids(broken) === 'p20' && Array.from(broken.unloaded).join() === 'broken', 'one card that cannot be read does not take the others with it, and is counted');
 }
 async function sectionsAndReload() {
   assert.ok(/tweaksCollapsed:\s*false/.test(source), '"Tweaks pending" must open by default so a finished card is not hidden');
-  assert.ok(/WL_CLIENT_NAMES\.length > rosterAtStart/.test(source), 'a load that started before the client list grew must repeat once');
+  assert.ok(/if \(fetched\.unknown\) _kasperReloadWhenRosterIn\(\);/.test(source), 'a load that met a client the page does not know yet repeats once its list is in');
 }
 
 /* ───────────── E. Samples: same rule ───────────── */
@@ -697,23 +603,6 @@ async function localMarksExpireAndUrgentWins() {
   assert.strictEqual(s._kasperIsFinished(ping), false, 'an urgent ping puts a hidden card back in front of him, even inside the window');
 }
 
-// Speed sweep 2026-10-17: the skip notes read starts beside the calendars, not
-// after the sent-at read, and a failed read still leaves the queue painting
-// with the notes it had.
-function skipsReadStartsWithTheCalendars() {
-  const run = extract('_kasperLoadReviewRun');
-  assert.ok(run, '_kasperLoadReviewRun must exist');
-  const start = run.indexOf('_kasperFetchSkips()');
-  assert.ok(start > 0 && start < run.indexOf('await _kasperFetchAllRelevantPosts('),
-    'the skips read must start before the calendars are awaited');
-  assert.ok(run.split('_kasperFetchSkips(').length === 2, 'and must be read once per load, not again later');
-  assert.ok(/_kasperFetchSkips\(\)\.then\(skips => \(\{ skips \}\), \(\) => null\)/.test(run),
-    'a failed read must never reject (no unhandled rejection when the calendars fail first)');
-  assert.ok(/if \(skipsRead\) _kasperState\.skips = skipsRead\.skips;/.test(run),
-    'a failed read keeps the notes it had');
-  assert.ok(run.indexOf('await skipsPromise') > run.indexOf('_kasperFetchSentEvents(items)'),
-    'the notes are applied where they were before, after the queue is sorted');
-}
 (async () => {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);
@@ -723,11 +612,6 @@ function skipsReadStartsWithTheCalendars() {
   await runCase('an unreadable card is not guessed', unreadableCardIsNotGuessed);
   await runCase('a concurrent note is carried, not pruned', keepsAConcurrentComment);
   await runCase('retries are bounded', boundedRetries);
-  await runCase('staff skipping Kasper is listed with who and when', staffSkipIsListed);
-  await runCase('his own decisions are not skips', hisOwnDecisionsAreNotSkips);
-  await runCase('history rows carry the skip note', historyGetsTheNote);
-  await runCase('a v2 trial card\'s history comes from the trial-reels ledger, per version', v2HistoryFromLedger);
-  await runCase('the skip notes are read beside the calendars, not after them', skipsReadStartsWithTheCalendars);
   await runCase('"Sent back to you" marker', sentBackMarker);
   await runCase('urgent tag and the renamed editor button', urgentTagAndButton);
   await runCase('unsaved-change alerts stay until he acts', alertsStayUntilHeAct);

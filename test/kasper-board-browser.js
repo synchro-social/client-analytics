@@ -55,7 +55,7 @@ const FAKE_SUPABASE = "window.__rts={};window.supabase={createClient:function(){
 async function openBoard(browser, server, { rows, seedCache }) {
   const state = { rows, fullReads: 0 };
   const context = await browser.newContext();
-  // A page clock the test can move forward: background reloads are rationed (one per 45 s, none while he works).
+  // A page clock the test can move forward: background reloads are rationed (one per 10 s, none while he works).
   await context.clock.install();
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
     const req = route.request();
@@ -67,6 +67,8 @@ async function openBoard(browser, server, { rows, seedCache }) {
       const body = /client=eq\./.test(url) && !/client=eq\.sidneylaruel/.test(url) ? [] : state.rows;
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     }
+    // No trial cards. (A trial list that could not be read is asked for again every 20 s, with the board.)
+    if (/\/functions\/v1\/trial-reels/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true,"clients":{}}' });
     const empty = /\/rest\/v1\//.test(url) ? '[]' : '{}';
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: empty });
   });
@@ -144,25 +146,30 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
       state.rows = [row('p_nodraft_a'), urgent('p_nodraft_b')];
       await page.evaluate(() => window.__rts['kasper-cal']({}));
-      await page.clock.fastForward(50000);   // past the 45 s gap since the board's own load
+      await page.clock.fastForward(50000);   // past the gap since the board's own load, and 30 s without a press
       record('control: with no draft, a card that turns urgent arrives', await inUrgent(page, 'p_nodraft_b'));
       await context.close();
     }
-    /* 2b. A busy team must not make the board re-read every card over and over (9 Dec 2026: one full read and
-          redraw every 30 to 40 s froze Alfred's board, and saves timed out). Ten realtime changes and two window
-          focuses inside the 45 s gap make no full read at all; once the gap is over, exactly one catch-up read runs
-          and brings the new card in. */
+    /* 2b. A busy team must not make the board read again for every change (9 Dec 2026: one full read and redraw every
+          30 to 40 s froze Alfred's board, and saves timed out; the read is his own cards only since 21 Dec, about 60
+          instead of 2,000, and the gap is 10 s instead of 45). A change after a quiet while is read at once. Ten more
+          changes and two window focuses inside the gap make no read at all; once the gap is over, exactly one catch-up
+          read runs and brings the new card in. */
     {
       const { context, page, state } = await openBoard(browser, server, { rows: [row('p_burst_a')] });
       await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
       // Let the board's own opening reads finish (it reads again once its trial and client lists are in).
       await page.clock.fastForward(22000); await page.waitForTimeout(1500);
+      const opened = state.fullReads;
+      await page.evaluate(() => window.__rts['kasper-cal']({}));
+      await page.clock.fastForward(1600); await page.waitForTimeout(800);   // changes 1.5 s apart or less count as one
+      record('a change after a quiet while is read at once (' + (state.fullReads - opened) + ')', state.fullReads - opened === 1);
       const before = state.fullReads;
       state.rows = [row('p_burst_a'), urgent('p_burst_b')];
-      for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__rts['kasper-cal']({})); await page.clock.fastForward(1600); }
+      for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__rts['kasper-cal']({})); await page.clock.fastForward(400); }
       await page.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('focus')); });
-      await page.clock.fastForward(5000);
-      record('a burst of changes inside the gap makes no full re-read (' + (state.fullReads - before) + ')', state.fullReads === before);
+      await page.clock.fastForward(1000);
+      record('a burst of changes inside the gap makes no read (' + (state.fullReads - before) + ')', state.fullReads === before);
       await page.clock.fastForward(30000);
       const came = await inUrgent(page, 'p_burst_b');
       record('after the gap one catch-up read brings the card in (' + (state.fullReads - before) + ' read)', came && state.fullReads - before === 1);
