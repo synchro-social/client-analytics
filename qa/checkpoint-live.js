@@ -94,7 +94,7 @@ const stage = p => p.locator('#svReviewStage');
 async function ready(p, staff) {
   if (staff) {
     await p.waitForFunction(id => typeof calState === 'object' && !calState.loading && calState.posts.some(x => x.id === id), input.id, { timeout: 25000 });
-    await p.locator('[data-cal-view="smmreview"]').click();
+    await p.evaluate(() => onCalViewChange('smmreview'));
   }
   await p.waitForSelector('#svReviewStage #stepper', { timeout: 25000 });
   const title = await p.evaluate(() => document.querySelector('#svReviewStage').shadowRoot.querySelector('#side')?.textContent || '');

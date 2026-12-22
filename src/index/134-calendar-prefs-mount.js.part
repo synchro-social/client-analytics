@@ -847,16 +847,14 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
 
     /* Picks the initial view tab on mount. Clients land on their Review
        (Client Approval) queue by default — it's their main job. The SMM lands
-       on the Sheet (organizer) by default but can pin their own Review (SMM
-       Approval) queue; a saved view belonging to the other audience is coerced
-       back to that side's default. */
+       on the Sheet (organizer) and keeps the last of Sheet, Month, Week and
+       Trials. The team has no Review tab since 22 Dec 2026 (OPEN_REPAIRS 884):
+       a browser that remembers it opens on the Sheet. */
     let _calClientTabUsed = false;
     let _calClientFreshOpened = false;
     function _calResolveInitialView(savedView) {
         const allowed = ['review','smmreview','organizer','month','week','trials'];
         const saved = allowed.includes(savedView) ? savedView : null;
-        // Each audience only has its own review tab: coerce away a saved view
-        // that belongs to the other side (client ↔ smmreview, SMM ↔ review).
         // A client link made with tab=review (the Notify client alert) opens on Review once,
         // whatever view this browser used last. Without it the saved view still decides.
         if (_isClientLink && !_calClientTabUsed && _syncviewClientEntryCapability && _syncviewClientEntryCapability.tab === 'review') {
@@ -874,7 +872,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             try { const nav = performance.getEntriesByType('navigation')[0]; reload = !!nav && nav.type === 'reload'; } catch {}
             return (reload && saved && saved !== 'smmreview') ? saved : 'review';
         }
-        if (saved && saved !== 'review') return saved;
+        if (saved && saved !== 'review' && saved !== 'smmreview') return saved;
         return 'organizer';
     }
 

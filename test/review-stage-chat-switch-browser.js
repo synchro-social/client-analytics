@@ -88,13 +88,13 @@ async function staffOnSheet(browser, origin, o) {
       const theme = dark ? 'dark' : 'light';
       console.log('--- SMM Calendar, switch on, Sheet then Review, ' + theme + ' ---');
       const t = await staffOnSheet(browser, origin, { flags: 'on', dark });
-      const R = await record(t.page, () => t.page.locator('#calView .cal-view-btn[data-cal-view="smmreview"]').first().click());
+      const R = await record(t.page, () => t.page.evaluate(() => onCalViewChange('smmreview')));
       expect(R.newAt > 0, 'staff ' + theme + ': the new page shows after the first click on Review (frame ' + R.newAt + ' of ' + R.frames + ')');
       expect(R.oldFrames === 0, 'staff ' + theme + ': the old Review list never shows on the first switch (' + R.oldFrames + ' frames, first at ' + R.firstOld + ')');
       // Back to Sheet and to Review again: still never.
       await t.page.locator('#calView .cal-view-btn[data-cal-view="organizer"]').first().click();
       await sleep(800);
-      const R2 = await record(t.page, () => t.page.locator('#calView .cal-view-btn[data-cal-view="smmreview"]').first().click(), 45);
+      const R2 = await record(t.page, () => t.page.evaluate(() => onCalViewChange('smmreview')), 45);
       expect(R2.oldFrames === 0, 'staff ' + theme + ': nor on the second switch (' + R2.oldFrames + ' frames)');
       expect(!t.errors.length, 'staff ' + theme + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
@@ -117,7 +117,7 @@ async function staffOnSheet(browser, origin, o) {
       // An earlier visit stored the switch answer in this browser; this visit's read is slow and Review is clicked at
       // once (review of #2167: the live read takes 1.5 to 3.7 s).
       const t = await staffOnSheet(browser, origin, { flags: 'on', flagDelay: 3000, wait: 300, hint: JSON.stringify({ all: true }) });
-      const R = await record(t.page, () => t.page.locator('#calView .cal-view-btn[data-cal-view="smmreview"]').first().click(), 240);
+      const R = await record(t.page, () => t.page.evaluate(() => onCalViewChange('smmreview')), 240);
       expect(R.newAt > 0, 'slow read: the new page shows once the answer is in (frame ' + R.newAt + ' of ' + R.frames + ')');
       expect(R.oldFrames === 0, 'slow read: the old Review list never shows while the answer is on its way (' + R.oldFrames + ' frames, first at ' + R.firstOld + ')');
       await t.ctx.close();
@@ -126,7 +126,7 @@ async function staffOnSheet(browser, origin, o) {
     console.log('--- SMM Calendar, slow switch read, client seen switched OFF before: the old list comes back as today ---');
     {
       const t = await staffOnSheet(browser, origin, { flags: 'off', flagDelay: 3000, wait: 300, hint: JSON.stringify({ clients: [] }) });
-      const R = await record(t.page, () => t.page.locator('#calView .cal-view-btn[data-cal-view="smmreview"]').first().click(), 240);
+      const R = await record(t.page, () => t.page.evaluate(() => onCalViewChange('smmreview')), 240);
       expect(R.oldFrames > 0 && R.newAt < 0, 'slow read, switch off: the old list shows and the new page never does (' + R.oldFrames + ' frames, new at ' + R.newAt + ')');
       await t.ctx.close();
     }
@@ -134,7 +134,7 @@ async function staffOnSheet(browser, origin, o) {
     console.log('--- SMM Calendar, switch off: the probe sees the old list ---');
     {
       const t = await staffOnSheet(browser, origin, { flags: 'off' });
-      const R = await record(t.page, () => t.page.locator('#calView .cal-view-btn[data-cal-view="smmreview"]').first().click());
+      const R = await record(t.page, () => t.page.evaluate(() => onCalViewChange('smmreview')));
       expect(R.oldFrames > 0 && R.newAt < 0, 'switch off: the old list shows and the new page does not (' + R.oldFrames + ' frames, new at ' + R.newAt + ')');
       await t.ctx.close();
     }

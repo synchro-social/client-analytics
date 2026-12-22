@@ -80,7 +80,7 @@ async function main(){
      // The expanded review uses a separate image tile; exercise it too.
      await prepare(page,surface+'-sheet');
      await page.evaluate(surface=>{(surface==='samples'?sxrState:calState).posts[0].thumbnail_url='https://images.example.invalid/portrait.png';surface==='samples'?_sxrRenderBody():_calRenderBody();},surface);
-     await page.locator('[data-cal-view="smmreview"]').tap();
+     await page.evaluate(surface=>surface==='samples'?onSxrViewChange('smmreview'):onCalViewChange('smmreview'),surface);
      await page.locator('.kcard-expand-btn').first().tap();
      const reviewImage=page.locator('.cal-review-video-bg').first();
      await reviewImage.scrollIntoViewIfNeeded();await reviewImage.evaluate(n=>n.decode());

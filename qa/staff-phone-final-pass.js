@@ -724,7 +724,7 @@ async function prepare(page,name) {
       if(request.method()==='POST' && (/calendar-upsert|sample-upsert|production-write/.test(url.pathname)||url.pathname.includes('/webhook/'))) {refused++;return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:'{"ok":false,"error":"fixture_save_refused"}'});}
       return route.fallback();
     });
-    await page.locator('[data-cal-view="smmreview"]').tap();await settle(page);
+    await staff.chooseCalendarView(page,'smmreview');await settle(page);
     if(!await page.locator('[data-comp=video] .cal-review-approve-btn').first().isVisible()) await page.locator('.kcard-expand-btn').first().tap();
     await page.locator('[data-comp=video] .cal-review-approve-btn').first().tap();
     if(await page.locator('#confirmOverlay.active').count()) await page.locator('#confirmYes').tap();

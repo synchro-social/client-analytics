@@ -459,6 +459,8 @@ async function openEditableSheet(page) {
   }
 }
 async function chooseCalendarView(page,view) {
+  // The team's Calendar has no Review tab (OPEN_REPAIRS 884); its drawing is still reachable by name.
+  if(view==='smmreview' && await page.locator('#calView').filter({visible:true}).count()) { await page.evaluate(()=>onCalViewChange('smmreview')); return; }
   const chooser=page.locator('.thumb-calendar-view').filter({visible:true});
   if(['month','week'].includes(view) && await chooser.count()) {
     await chooser.click();await page.locator('.thumb-view-sheet').getByRole('button',{name:view==='month'?'Month':'Week',exact:true}).click();

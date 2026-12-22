@@ -1,11 +1,11 @@
 'use strict';
 // The phone picture grid (Calendar and Samples, staff, 390 wide) fills the
-// screen down to the "Review posts" bar. Before this fix the grid measured
+// screen down to its bottom edge (the "Review posts" bar went with the team's Review tab, OPEN_REPAIRS 884). Before this fix the grid measured
 // its distance from the top of the page once, when it first appeared and the
 // desktop header was still above it (74px), and never measured again; once
 // the phone layout took over, the grid sat at the top of the screen but was
 // still 74px too short, so the last row was cut off over an empty band of
-// about 90px above the bar. Fictional client and posts, fully offline.
+// about 90px. Fictional client and posts, fully offline.
 //
 // Run: node docs/syncview-design/tests/phone-collection-bottom-gap-browser.js
 const { chromium } = require('playwright');
@@ -50,17 +50,17 @@ async function run(browser, origin, height) {
     await loadCalendarPosts({ skipCache: true });
   }, CLIENT);
   await page.waitForSelector('#calView[data-thumb-collection] .thumb-tile', { timeout: 20000 });
-  await page.waitForFunction(() => { const d = document.querySelector('#calView .thumb-review-dock'); return d && !d.hidden; }, null, { timeout: 10000 });
   await page.waitForTimeout(500);
   const m = await page.evaluate(() => {
-    const v = document.getElementById('calView'), b = document.getElementById('calBody'), d = v.querySelector('.thumb-review-dock');
-    const vr = v.getBoundingClientRect(), br = b.getBoundingClientRect(), dr = d.getBoundingClientRect();
-    return { viewTop: vr.top, viewBottom: vr.bottom, bodyBottom: br.bottom, dockTop: dr.top, inner: innerHeight, scrolls: b.scrollHeight > b.clientHeight };
+    const v = document.getElementById('calView'), b = document.getElementById('calBody');
+    const vr = v.getBoundingClientRect(), br = b.getBoundingClientRect();
+    return { viewTop: vr.top, viewBottom: vr.bottom, bodyBottom: br.bottom, dock: !!v.querySelector('.thumb-review-dock'), reviewTab: !!v.querySelector('[data-cal-view=smmreview]'), inner: innerHeight, scrolls: b.scrollHeight > b.clientHeight };
   });
   const tag = '390x' + height;
   expect(m.scrolls, `${tag}: the grid has more rows than fit, so it scrolls inside (${JSON.stringify(m)})`);
   expect(Math.abs(m.viewBottom - m.inner) <= 2, `${tag}: the Calendar runs to the bottom of the screen (ends ${Math.round(m.viewBottom)} of ${m.inner})`);
-  expect(m.dockTop - m.bodyBottom <= 30 && m.dockTop - m.bodyBottom >= 0, `${tag}: the grid stops just above the Review bar, no empty band (gap ${Math.round(m.dockTop - m.bodyBottom)}px)`);
+  expect(!m.dock && !m.reviewTab, `${tag}: no Review bar and no Review tab for the team`);
+  expect(m.inner - m.bodyBottom <= 30 && m.inner - m.bodyBottom >= 0, `${tag}: the grid runs to the bottom, no empty band (gap ${Math.round(m.inner - m.bodyBottom)}px)`);
   expect(errors.length === 0, `${tag}: no page errors ${errors.join(' | ')}`);
   if (process.env.PHONE_GAP_SHOTS) await page.screenshot({ path: require('path').join(process.env.PHONE_GAP_SHOTS, `phone-gap-${height}.png`) });
   await ctx.close();

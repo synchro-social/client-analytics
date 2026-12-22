@@ -532,7 +532,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Samples never have trial reels.
 
 #### Staff counterpart: SMM Review tab and Kasper's Review Session
-- **SMM's Calendar Review tab** (same `review_stage_client_pages` switch, on for all) uses the same page. It has:
+- **The team's Calendar has no Review tab since 22 Dec 2026** (OPEN_REPAIRS 884). An SMM approves or sends back from the Sheet, Month, Week or the video window. The page below still draws in the code (it is the client's page with the SMM's answers) but no button, link or remembered view opens it:
   - **Approve to Kasper** / **Approve to client**, the same switch on Approve that the Samples Review tab uses (below);
   - Edit;
   - notes marked **Team only** or **Client can see** (change requests are always team only);
