@@ -3,7 +3,7 @@ import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './04
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
-import { WL_CLIENT_NAMES } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlShortName } from './070-core-client-names.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, THUMBNAIL_FOLDER_RESOLVE_EF_URL,
   THUMBNAIL_REVISION_READ_EF_URL, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
@@ -3467,8 +3467,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         return '';
     }
     function _calClientFirstName() {
-        const full = String(calState.client || '').trim();
-        return full ? full.split(/\s+/)[0] : 'Client';
+        return wlShortName(calState.client) || 'Client';
     }
     // "Client Approval" is stored verbatim but shown with the client's name.
     function _calStatusLabel(s) {

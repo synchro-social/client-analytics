@@ -38414,3 +38414,14 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Not known: why that browser lets go of a promise the page still holds. Chromium 159 never did in 246 tries.
 - Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
 - One test only: no page, function, table or live setting changed. Undo: revert the merge.
+
+## 858. [2026-12-22 UTC, branch] A renamed client's brand is shown whole, not by its first word
+
+- Owner, 21 Dec 2026: the brand is how a renamed client is to appear. The small labels took the first word of every client's name, which is right for a person and nobody's name for a brand.
+- The page now has one rule for a small label (`wlShortName` in `070-core-client-names.js.part`): the first name, "Dr." with the name after it, or the whole name for a client whose name no longer spells the id they were created with. Used by the client picker at the top, "... Approval" on Calendar and Samples (status bar, menu, filter), notes, replies and the review page. Nothing gets taller; a very long brand ends in dots inside its bar.
+- The weekly Slack message to clients greets by the same rule (`greetingNameOf`). It would have opened with the brand's first word on Monday 28 Dec.
+- Also changed by this: a client whose name starts with "Dr." reads "Dr. (first name) Approval" and is greeted that way. Until now both said only "Dr.".
+- Measured on the live list: 1 of 35 active clients has a name that differs from its id, 3 start with "Dr.".
+- The wait of 855 moved into the fixture the review tests share (`readAgain`), and the six other tests that read Kasper's list the same way use it.
+- `analytics-weekly-posts` deploys on merge. No table or live setting changed. Undo: revert the merge.
+- Proof, with made-up clients: `test/renamed-client-address.js`, `test/renamed-client-browser.js`, `test/analytics-weekly-posts.js`.
