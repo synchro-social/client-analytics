@@ -165,7 +165,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     async function _kasperSend(send, fits, owner = _writeUiPrincipalKey()) {
         const theirs = async () => {
             while (owner && !_writeUiPrincipalKey()) await _kasperPause(1000);   // the sign-in is being checked, or nobody is signed in
-            if (_kasperNotTheirs({ owner })) throw _writeUiGatewayError(409, 'staff_changed');
+            if (_kasperNotTheirs({ owner })) throw _writeUiGatewayError(409, 'repair_principal_conflict');
         };
         let failing = 0;
         for (let turn = 0; ; turn++) {

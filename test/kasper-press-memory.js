@@ -103,14 +103,14 @@ const press = o => Object.assign({ act: 'approve', pid: 'p1', slug: 'x', comps: 
     const one = a._kasperPressKeep(press());
     const out = a._kasperSend(send).catch(e => e); await settle();
     who.who = 'staff:2:smm'; await a.tick();
-    assert.equal((await out).code, 'staff_changed'); assert.equal(send.count(), 1);
+    assert.equal((await out).code, 'repair_principal_conflict'); assert.equal(send.count(), 1);
     assert.ok(a._kasperPressStays('p1') && !a._kasperPressStays('p2'));
     a._kasperPressDone(one); assert.ok(!a._kasperPressStays('p1') && !a._kasperSending());
     assert.deepEqual(plain(await a._kasperPressesLeft()), [], 'not theirs to send');
     who.who = undefined;
     assert.equal((await a._kasperPressesLeft()).length, 1, 'back in the same page: it is taken up');
     // a later request of the same press, and one whose sign-in is only being checked again
-    who.who = 'staff:2:smm'; assert.equal((await a._kasperSend(send, null, 'staff:1:admin').catch(e => e)).code, 'staff_changed'); assert.equal(send.count(), 1);
+    who.who = 'staff:2:smm'; assert.equal((await a._kasperSend(send, null, 'staff:1:admin').catch(e => e)).code, 'repair_principal_conflict'); assert.equal(send.count(), 1);
     who.who = ''; const waits = a._kasperSend(send, null, 'staff:1:admin'); await settle(); await a.tick(); assert.equal(send.count(), 1);
     who.who = undefined; await a.tick(); assert.equal(await waits, 'ok');
   }
