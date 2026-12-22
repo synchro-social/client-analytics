@@ -157,6 +157,17 @@ async function approveRefusedByAnUnrelatedChange() {
   assert.strictEqual(item.post.video_status, 'For SMM Approval', 'the screen adopts the change someone else made');
 }
 
+async function captionEditedMeanwhile() {
+  /* The SMM edited the words in the second he approved them: he has not read these, so they are not approved. */
+  const item = approveCaptionItem();
+  item.post.caption = 'As he read it';
+  item.post._patchBase.caption = 'As he read it';
+  const fresh = { updated_at: '2026-10-01T16:00:07.000Z', caption: 'Edited meanwhile', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval', status: 'Kasper Approval' };
+  const { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
+  await assert.rejects(() => sandbox._kasperPersistPostWrite(item, noRepair), e => e._kasperConflict && e._kasperConflict.fields.join() === 'caption_status' && /the caption was edited/.test(e.message));
+  assert.strictEqual(upsertCalls.length, 1, 'an approval of words he has not read is never sent again');
+}
+
 async function alreadyApplied() {
   const item = approveCaptionItem();
   const fresh = { updated_at: '2026-10-01T16:00:07.000Z', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Client Approval', status: 'Kasper Approval', kasper_approved_at: '2026-10-01T16:00:04.000Z', video_tweaks: '', graphic_tweaks: '', caption_tweaks: '', title_tweaks: '' };
@@ -258,7 +269,7 @@ function cardSandbox(extra) {
     _calEsc: v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     _calEscAttr: v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     _calComponentsFor: () => ['video', 'graphic', 'caption'],
-    _calCompLinked: () => true,
+    _calCompLinked: () => true, svTrialV2Waits: () => null,
     _calShowUrgent: () => false,
     _urgentKind: () => ({ btnTitle: 'Send an urgent ping' }),
     _writeUiFailureSentence: e => String(e && e.message || 'Save failed'),
@@ -338,7 +349,7 @@ async function unlistedClientsAreReported() {
     _kasperCompReviewable: () => true, _kasperHistoryEntryFromPost: p => ({ id: p.id }), _kasperHasUnreadReply: () => false,
     _KASPER_PARTS: ['video', 'graphic', 'caption', 'title'], _kasperBoardStatus: () => 'Kasper Approval',
   };
-  vm.createContext(s); vm.runInContext(['_kasperCutRows', '_kasperCutRow', '_kasperClientNames'].map(must).join('\n'), s);
+  vm.createContext(s); vm.runInContext(['_kasperCutRows', '_kasperCutRow', '_kasperItemOf', '_kasperClientNames'].map(must).join('\n'), s);
   const ids = cut => Array.from(cut.queue, q => q.post.id).join();
   const cut = async (list, table = []) => s._kasperCutRows(list, await s._kasperClientNames(list, async () => table));
   const out = await cut(rows());
@@ -374,6 +385,7 @@ function samplesSandbox({ fresh, finishFails = false }) {
     fetch: async () => ({ ok: !!fresh, json: async () => [fresh] }),
     _sxrKasperState: { items: [it], saving: {}, writeGen: 0, drafts: {} },
     _kasperState: { sxrRepairs: [] },
+    _writeUiOnlineFirst: async () => {},
     _sxrSetLastLocalWriteAt: () => {}, _sxrKasperRepaint: () => { calls.repaint++; },
     _kasperSetSaveAlert: (...a) => calls.alerts.push(a), _kasperPaintReview: () => {},
     _sxrLinearUrlFor: () => '', _sxrCommentsFor: () => [], COMP_LABELS: { video: 'Video', graphic: 'Thumbnail' },
@@ -476,6 +488,7 @@ async function refusedCloseIsNotRemovedByItsOwnAnimation() {
     _kasperState: { items: [item], closed: {} },
     _kasperInvalidateInFlightLoad: () => {}, _kasperPersistCache: () => true, _kasperPaintReview: () => {},
     _kasperPersistPost: () => Promise.reject(new Error('refused locally')),
+    _kasperCardOf: id => s._kasperState.items.find(x => x.post.id === id), _kasperKeep: () => null, _kasperPressDone: () => {}, _KASPER_PARTS: ['video', 'graphic'], isFinite, Math,
     _kasperNoteSaveFailure: () => {}, _kasperOldListHold: () => false };
   vm.createContext(s);
   vm.runInContext('var _kasperRemovalTimers = {};\n' + must('_kasperRemoveItem') + '\n' + must('_kasperClose'), s);
@@ -582,6 +595,9 @@ async function alertsAreSavedWhenSetAndWhenAcknowledged() {
   assert.deepStrictEqual(snapshots, [1], 'saved right after the alert is set, with the alert in it');
   s._kasperAckAlert('p40');
   assert.deepStrictEqual(snapshots, [1, 0], 'saved right after it is acknowledged, without it');
+  s._kasperSetSaveAlert('p40', 'Fixture', 'Test Client', 'failed', 'Not saved: x', ['first words']);
+  s._kasperSetSaveAlert('p40', 'Fixture', 'Test Client', 'failed', 'Not saved: y', ['second words']);
+  assert.match(s._kasperState.saveAlerts.p40.text, /first words.*second words/, 'the words of every refused press stay readable, not only the last');
 }
 
 /* ───────────── F. a browser-only hide never outlives its moment ───────────── */
@@ -590,7 +606,7 @@ async function localMarksExpireAndUrgentWins() {
     must('_calNormStatus'), must('_calCommentsFor'), must('_kasperCompReviewable'), must('_calUrgentSameRound'), must('_calKasperUrgentComp'), must('_calKasperUrgentActive'),
     must('_kasperLocalFlagLive'), must('_calKasperUrgentStamp'), must('_kasperUrgentSupersedes'), must('_kasperUndecidedComps'), must('_kasperFinishedAt'), must('_kasperIsFinished')].join('\n\n');
   const s = { Date, Object, Array, String, isFinite, Math, JSON, _calComponentsFor: () => ['video', 'graphic', 'caption'], _calCompLinked: () => true,
-    _kasperState: { dismissed: {}, closed: {} } };
+    svTrialV2Waits: () => null, _kasperState: { dismissed: {}, closed: {} } };
   vm.createContext(s); vm.runInContext(fns, s);
   assert.strictEqual(s._kasperLocalFlagLive(true), false, 'a leftover `true` from an older version is expired');
   assert.strictEqual(s._kasperLocalFlagLive(Date.now() - 10 * 60 * 1000), false, 'ten minutes old is expired');
@@ -606,6 +622,7 @@ async function localMarksExpireAndUrgentWins() {
 
 (async () => {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
+  await runCase('a caption edited meanwhile is not approved unread', captionEditedMeanwhile);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);
   await runCase('someone else decided the part: nothing overwritten, conflict reported with the server version', someoneElseDecidedThePart);
   await runCase('a part no longer at Kasper Approval is never re-decided', partNoLongerAtKasperApproval);

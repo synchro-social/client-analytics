@@ -44,7 +44,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { _caRender, _kasperEnsureAllTabCounts, _kasperRenderReplies } from './323-kasper-dashboard-tail.js';
 import { _kasperLoadReview, _kasperRenderEditors, _kasperRenderReview } from './330-kasper-review-history.js';
 import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
-import { svTrialOnChange } from './189-trial-reels-card.js';
+import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
@@ -646,10 +646,12 @@ import { svTrialOnChange } from './189-trial-reels-card.js';
         const client = await _calV2Client();
         if (!client || _kasperV2Channel) return; // re-check: a teardown/second mount may have raced the lib load
         try {
+            let joined = false;
             _kasperV2Channel = client
                 .channel('kasper-cal')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => { if (_kasperChangeIsOurs(change)) _kasperReadSoon(); })
-                .subscribe();
+                // Connected again after a drop: what changed meanwhile was not heard, so the list is read.
+                .subscribe(status => { if (status === 'SUBSCRIBED' && joined) _kasperReadSoon(); joined = joined || status === 'SUBSCRIBED'; });
             if (!window.__svRocioBoard) svTrialOnChange(_kasperTrialChanged);   // Rocio's board lists graphics only
         } catch (e) {
             console.warn('[Kasper v2] realtime subscribe failed', e);
@@ -687,6 +689,8 @@ import { svTrialOnChange } from './189-trial-reels-card.js';
                 if (typeof it._expanded !== 'boolean') it._expanded = false;
                 if (!it._drafts || typeof it._drafts !== 'object') it._drafts = { video: '', graphic: '', caption: '' };
                 it._touchedComps = Array.isArray(it._touchedComps) ? new Set(it._touchedComps) : new Set();
+                svTrialFromSave(it.post, it.trial);
+                delete it.trial;
                 if (!Array.isArray(it.post.comments)) it.post.comments = _calLoadComments(it.post);
                 _calMigratePostShape(it.post);
             }

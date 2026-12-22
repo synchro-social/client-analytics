@@ -1683,7 +1683,8 @@ import {
             const actions = c.deleted || c.source_only ? '' : '<div class="prod-comment-actions">'
                 + (!c.done ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'add\',' + _jsAttrArg(c.id) + ')">Reply</button>' : '')
                 + (c.can_edit ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'edit\',' + _jsAttrArg(c.id) + ')">Edit</button>' : '')
-                + (c.can_resolve && !c.parent_id ? '<button class="prod-comment-action" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',' + _jsAttrArg(c.done ? 'unresolve' : 'resolve') + ')">' + (c.done ? 'Reopen' : 'Resolve') + '</button>' : '')
+                // A client's plain comment is a conversation, not a task (owner, 21 Dec 2026): only one already resolved keeps Reopen.
+                + (c.can_resolve && !c.parent_id && (c.done || !(c.role === 'client' && c.tweak_known && !c.is_tweak)) ? '<button class="prod-comment-action" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',' + _jsAttrArg(c.done ? 'unresolve' : 'resolve') + ')">' + (c.done ? 'Reopen' : 'Resolve') + '</button>' : '')
                 + (c.can_delete ? '<button class="prod-comment-action is-danger' + (deleteArmed ? ' is-armed' : '') + '" type="button"' + (deleteArmed ? ' aria-label="Delete this comment? Click again to delete"' : '') + ' onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',\'delete\')">' + (deleteArmed ? 'Delete?' : 'Delete') + '</button>' : '')
                 + '</div>';
             return '<div class="prod-comment' + (c.parent_id ? ' is-reply' : '') + (c.deleted ? ' is-deleted' : '') + '" data-prod-comment-id="' + _calEscAttr(c.id) + '">'

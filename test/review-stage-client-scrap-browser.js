@@ -110,9 +110,9 @@ async function run(browser, origin) {
       await checkScrap(t, label, 'rf1', async () => { await mini('rf1').hover(); await bin.click(); });
       expect(!await box(), label + ': the bin does not open the card');
     } else {
-      await checkScrap(t, label, 'rf1', async () => { await t.page.evaluate(() => openCalPreview('rf1')); await sleep(300); await t.page.locator('.cal-preview-scrap').click(); });
-      await t.page.evaluate(() => openCalPreview('rf2')); await sleep(300);
-      expect(await t.page.locator('.cal-preview-scrap').count() === 0, label + ': a posted card\'s box has no Scrap clip');
+      await checkScrap(t, label, 'rf1', async () => { await t.page.evaluate(() => openCalPreview('rf1')); await sleep(600); await RS(t.page, r => r.querySelector('#cScrapBtn').click()); });
+      await t.page.evaluate(() => openCalPreview('rf2')); await sleep(600);
+      expect(await RS(t.page, r => { const b = r.querySelector('#cScrapBtn'); return r.querySelector('#rsApp').classList.contains('one') && (!b || b.hidden); }), label + ': a posted card\'s box has no Scrap clip');
     }
     expect(await mini('rf1').count() === 0, label + ': the scrapped card has left it');
     await t.page.context().close();
@@ -143,7 +143,13 @@ async function run(browser, origin) {
     for (let i = 0; i < 2; i++) {
       await RS(t.page, r => r.querySelector('#cScrapBtn').click()); await sleep(400);
       await t.page.locator('#confirmYes').click(); await sleep(2500);
-      if (!i) { expect(card(t, 'rs1').video_status === 'Client Approval', 'half saved: the card is unchanged after the refusal'); await t.page.locator('#confirmYes').click(); await sleep(400); }
+      if (i) break;
+      expect(card(t, 'rs1').video_status === 'Client Approval', 'half saved: the card is unchanged after the refusal');
+      expect(/“Why the first second matters” is still on your calendar/.test(await t.page.locator('#confirmMsg').textContent()), 'half saved: the notice names the clip, because the board is on the next post by now');
+      await t.page.locator('#confirmYes').click(); await sleep(400);
+      // The clip is back in the list; the client opens it again.
+      await RS(t.page, r => r.querySelector('.chipp[data-id="rs1"]').click()); await sleep(800);
+      expect(/Why the first second matters/.test(await RS(t.page, r => (r.querySelector('.sd-t h2') || {}).textContent || '')), 'half saved: the clip is back in the list and opens');
     }
     const ids = new Set(gateNotes(t).map(b => b.comment.native_comment_id));
     expect(card(t, 'rs1').video_status === 'N/A' && ids.size === 1 && noteOf(card(t, 'rs1')).length === 1, 'half saved: the second press scraps it with the same note (' + ids.size + ' note id)');

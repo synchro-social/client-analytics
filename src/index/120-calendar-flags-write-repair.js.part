@@ -28,7 +28,8 @@ import { computeSampleOverallStatus, sxrClientSlug, sxrState } from './270-sampl
 import { _sxrCommentsFor, _sxrMsgAudience, _sxrStringifyComments } from './280-samples-cards-notes.js';
 import { _sxrKasperRenderQueue } from './290-samples-writes-review.js';
 import { _kasperPaintReview } from './305-core-kasper-shared.js';
-import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
+import { _calCrqKeeps } from './185-client-review-queue.js';
+import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calRuntimeFlagSlug(member) {
         if (typeof member !== 'string') return null;
         let slug;
@@ -619,6 +620,8 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     async function _writeUiReadAuthorityOnce() {
         const resp = await fetch(WRITE_UI_AUTHORITY_URL, {
             cache: 'no-store',
+            // The press waits for this read, so one that is never answered must end.
+            signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
         });
         if (!resp.ok) throw new Error('authority_http_' + resp.status);
@@ -823,6 +826,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,kind,active&slug=eq.' + encodeURIComponent(slug) + '&limit=2';
             const response = await fetch(url, {
                 cache: 'no-store',
+                signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
             if (!response.ok) throw new Error('client_scope_http_' + response.status);
@@ -1234,12 +1238,13 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         if (!legacy.length) return true;
         const canonical = Array.isArray(canonicalRows) ? canonicalRows : [];
         if (!canonical.length) return false;
-        const available = new Map();
+        const available = new Map(), gone = _prodDeletedInstants(canonical);
         for (const row of canonical) {
             const key = _prodCommentProvenanceKey(row);
             available.set(key, (available.get(key) || 0) + 1);
         }
         for (const row of legacy) {
+            if (gone.has(_prodCommentInstant(row))) continue;   // deleted on the server: nothing is lost
             const key = _prodCommentProvenanceKey(row);
             const remaining = available.get(key) || 0;
             // Absent entirely, or every canonical copy already spoken for by
@@ -1248,6 +1253,17 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             available.set(key, remaining - 1);
         }
         return true;
+    }
+    /* A note deleted on the server comes back with other words ("Comment deleted."), so its words no longer find the
+       browser's own copy, and that copy stood there as a live note. The instant it was written still does. */
+    function _prodCommentInstant(row) {
+        const ms = Date.parse(String(row && (row.source_created_at || row.created_at || row.at || row.ts) || ''));
+        return isFinite(ms) ? ms : null;
+    }
+    function _prodDeletedInstants(rows) {
+        const gone = new Set((rows || []).filter(row => row && row.canonical === true && row.deleted).map(_prodCommentInstant));
+        gone.delete(null);
+        return gone;
     }
     /* Drops the browser's own copy of a note when the stored list also holds its
        canonical twin (same words, author and time). Saving a card after a note
@@ -1260,25 +1276,26 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        server thread is the authority. */
     function _prodDropCanonicalTwins(rows) {
         if (!Array.isArray(rows) || rows.length < 2) return rows;
-        const available = new Map();
+        const available = new Map(), gone = new Map();
         for (const row of rows) {
-            if (row && row.canonical === true) {
-                const key = _prodCommentProvenanceKey(row);
-                available.set(key, (available.get(key) || 0) + 1);
-            }
+            if (!row || row.canonical !== true) continue;
+            const key = _prodCommentProvenanceKey(row), at = _prodCommentInstant(row);
+            available.set(key, (available.get(key) || []).concat([row.id]));
+            if (row.deleted && at !== null) gone.set(at, row.id);
         }
         if (!available.size) return rows;
-        let dropped = false;
+        const twinOf = new Map();
         const kept = rows.filter(row => {
             if (!row || row.canonical === true) return true;
-            const key = _prodCommentProvenanceKey(row);
-            const left = available.get(key) || 0;
-            if (left <= 0) return true;
-            available.set(key, left - 1);
-            dropped = true;
+            const at = _prodCommentInstant(row);
+            const twin = gone.has(at) ? gone.get(at) : (available.get(_prodCommentProvenanceKey(row)) || []).shift();
+            if (twin === undefined) return true;
+            twinOf.set(row.id, twin);
             return false;
         });
-        return dropped ? kept : rows;
+        if (!twinOf.size) return rows;
+        // A reply that names the dropped copy now hangs under the one that stays, or it would be drawn nowhere.
+        return kept.map(row => row && twinOf.has(row.parent_id) ? Object.assign({}, row, { parent_id: twinOf.get(row.parent_id) }) : row);
     }
     /* Reads the crosswalk columns the anon role is granted on `deliverables`
        (id, client_slug, team, origin, card_id — the same five the F42 exporter
@@ -2493,7 +2510,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
            260 cards and still refuse. */
         native_link_required: {
             title: 'Write not saved',
-            text: 'This card is linked to a Linear issue but has no SyncView work item behind it, so its status cannot be changed here. Reloading will not change that — the card has to be linked to one first.'
+            text: 'This card has no SyncView work item behind it, so its status cannot be changed here. Reloading will not change that: the card has to be linked to one first.'
         },
         authority_unavailable: {
             title: 'Write paused safely',
@@ -2813,6 +2830,8 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // user had already closed by the time anyone asked.
         _writeUiQueueDiagnostic(surface, 'ui_write_failure',
             Object.assign({ kind: operation }, error && error.diagIds || {}, context || {}), error);
+        // A client's answer the review queue keeps and sends again by itself (185) is not a failure to announce.
+        if (_isClientLink && typeof _calCrqKeeps === 'function' && _calCrqKeeps(error)) return;
         /* MAKE THE RELOAD ADVICE TRUE (OPEN_REPAIRS 13, 2026-08-22).
            These two refusals mean the browser named a row the server does not
            have -- the card is being rendered from a display cache whose backing
@@ -2863,7 +2882,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // The client review page's polish (review_client_polish) says a refusal on the part itself, in plain words,
         // with the words kept and Try again: no staff-worded dialog on top of it. The diagnostics above still record it.
         let reviewPolish = false;
-        try { reviewPolish = _isClientLink && !offline && calState && calState.view === 'review' && svRsCalOn() && svRsClientPolishOn(calState.client); } catch (e) { reviewPolish = false; }
+        try { reviewPolish = _isClientLink && !offline && calState && svRsStageOn(context && context.card) && svRsClientPolishOn(calState.client); } catch (e) { reviewPolish = false; }
         if (reviewPolish) return;
         if (_isClientLink && typeof document !== 'undefined' && document.documentElement.classList.contains('sv-rs-client')
             && (code === 'authority_unavailable' || /load failed|failed to fetch|network|offline|aborted|internet/i.test(code))) {
@@ -3311,6 +3330,40 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         } catch (e) {}
         return error;
     }
+    const WRITE_UI_ANSWER_MS = 45 * 1000;
+    /* The internet dropped as a note went out: wait for it here, with the note still "saving", instead of failing it.
+       Resolves true once the browser is online again, false when it was online all along (the failure was something
+       else) or after half an hour. The next try sends the same request id, so the note can never be made twice.
+       waitOnline says who waits: 'kept' = the note outbox holds the words too; anything else = they are only on this page,
+       so leaving it asks first; a function = also stop (false) as soon as it no longer holds, for example because another
+       client was opened, whose card this save must never touch. */
+    const WRITE_UI_ONLINE_WAIT_MS = 30 * 60 * 1000;
+    let _writeUiWaitingHere = 0;
+    async function _writeUiConnectionBack(waitOnline) {
+        const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+        const writer = _writeUiPrincipalKey();
+        // Nor under the name of somebody who signed in meanwhile.
+        const stillHere = () => { const now = _writeUiPrincipalKey(); return (!now || !writer || now === writer) && (typeof waitOnline !== 'function' || waitOnline()); };
+        const onlyHere = waitOnline !== 'kept';
+        if (!offline()) return false;
+        if (onlyHere) _writeUiWaitingHere++;
+        try {
+            for (const until = Date.now() + WRITE_UI_ONLINE_WAIT_MS; offline(); ) {
+                if (Date.now() > until || !stillHere()) return false;
+                await new Promise(resolve => setTimeout(resolve, 300));
+            }
+            await new Promise(resolve => setTimeout(resolve, 500));   // the first request after a reconnect often fails
+            return stillHere();
+        } finally { if (onlyHere) _writeUiWaitingHere--; }
+    }
+    /* Before a note that is saved with its card only (a caption or a title, a plain note of Kasper's). */
+    async function _writeUiOnlineFirst(waitOnline) {
+        if (navigator.onLine !== false || await _writeUiConnectionBack(waitOnline)) return;
+        throw new TypeError('Failed to fetch');
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', e => {
+        if (_writeUiWaitingHere) { e.preventDefault(); e.returnValue = ''; }
+    });
     async function _writeUiGatewayPost(intent, hooks) {
         try {
             const resumeOwner = intent && intent.legacyResumeOwner || null;
@@ -3322,7 +3375,11 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             requireResumeOwner();
             const requestId = String(intent.requestId || _writeUiIntentId(intent.surface, intent.operation, [Date.now()]));
             const sourceEditedAt = _writeUiSourceTime(intent.sourceEditedAt);
-            const authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            // Kasper's presses take the answer the page already has too (330 keeps it recent), a third of a second sooner.
+            // A client's press leaves at once instead of after that read (0.3 to 1.7 s, up to twice per press), so it can
+            // finish even when the page is closed on it. 185 reads the flag when the posts load, 195 at each reach for a button.
+            let authority = (_isClientLink || intent.recentAuthority) && _writeUiRecentAuthority() || await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            while (!authority && intent.waitOnline && await _writeUiConnectionBack(intent.waitOnline)) authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             requireResumeOwner();
             if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
             if (!_writeUiHasCredential()) throw _writeUiGatewayError(401, 'credentials_required');
@@ -3367,7 +3424,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
                     if (resumeOwner && typeof intent.onLegacyResumeTransportStart === 'function') {
                         intent.onLegacyResumeTransportStart();
                     }
-                    const resp = await fetch(WRITE_UI_PRODUCTION_WRITE_URL, {
+                    const init = {
                         method: 'POST', cache: 'no-store',
                         headers: _syncviewEfHeaders({
                             apikey: CAL_SUPABASE_ANON_KEY,
@@ -3377,22 +3434,27 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
                             'X-Syncview-Source': intent.surface
                         }, WRITE_UI_PRODUCTION_WRITE_URL),
                         body: payloadBody
-                    });
+                    };
+                    if (!_isClientLink && typeof _calSaveSignal === 'function') init.signal = _calSaveSignal(WRITE_UI_ANSWER_MS);   // the client's fetch has a limit of its own
+                    const resp = await (_isClientLink ? _calClientKeepaliveFetch(WRITE_UI_PRODUCTION_WRITE_URL, init) : fetch(WRITE_UI_PRODUCTION_WRITE_URL, init));
                     const json = await resp.json().catch(() => ({}));
                     if (resp.ok && json && json.ok === true && json.native_committed === true) {
                         await runHook('afterCommit', json);
                         return json;
                     }
-                    lastError = _writeUiGatewayError(resp.status, json && json.error || 'write_failed');
+                    lastError = _writeUiGatewayError(resp.status, json && json.error || ([429, 502, 503, 504, 546].includes(resp.status) ? 'service_unavailable' : 'write_failed'));
                     // Ambiguous transport/server retries reuse the byte-identical
                     // payload. Never change authority lane under one request ID.
                     if (resp.status >= 500 && attempt === 0) { ambiguousSeen = true; continue; }
                     if (resp.status >= 400 && resp.status < 500 && !ambiguousSeen) lastError.precommitSafe = true;
                     throw lastError;
-                } catch (e) {
+                } catch (error) {
+                    // Never answered: a lost connection like any other, and the card's lock is free again.
+                    const e = error && error.name === 'TimeoutError' ? Object.assign(new Error(CAL_SAVE_NO_ANSWER_MESSAGE), { name: 'AbortError', network: true }) : error;
                     lastError = e;
                     if (e && e.noTransportRetry) throw e;
                     if (attempt === 0 && (!e.status || e.status >= 500)) { ambiguousSeen = true; continue; }
+                    if (intent.waitOnline && !e.status && await _writeUiConnectionBack(intent.waitOnline)) { attempt = -1; continue; }
                     throw e;
                 }
             }
@@ -3599,20 +3661,36 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        changed. */
     const CAL_SAVE_TIMEOUT_MS = 20000;
     const CAL_SAVE_NO_ANSWER_MESSAGE = 'The server has not answered. Your change is kept; try again.';
-    function _calSaveSignal() {
+    function _calSaveSignal(ms = CAL_SAVE_TIMEOUT_MS) {
         try {
-            if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(CAL_SAVE_TIMEOUT_MS);
+            if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
             if (typeof AbortController === 'function') {
                 const ctl = new AbortController();
-                setTimeout(() => { try { ctl.abort(); } catch (e) {} }, CAL_SAVE_TIMEOUT_MS);
+                setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms);
                 return ctl.signal;
             }
         } catch (e) {}
         return undefined;
     }
+    /* A client who types or presses and closes the page at once: with `keepalive` the browser finishes a save that is
+       already on its way after the page is gone. It allows about 64 KB of these at a time and refuses one over that, so a
+       larger save goes the ordinary way. Client links only: a staff save first reads its switch, which a closed page
+       cannot finish anyway. */
+    const CAL_KEEPALIVE_MAX = 48 * 1024;
+    let _calKeepaliveOut = 0;
+    async function _calClientKeepaliveFetch(url, init) {
+        const size = new Blob([init.body || '']).size;
+        // One the server never answers ends like any lost connection, so the answer is sent again.
+        init = Object.assign({ signal: _calSaveSignal() }, init);
+        if (_calKeepaliveOut + size > CAL_KEEPALIVE_MAX) return fetch(url, init);
+        _calKeepaliveOut += size;
+        try { return await fetch(url, Object.assign({ keepalive: true }, init)); }
+        finally { _calKeepaliveOut -= size; }
+    }
     async function _calSaveFetch(url, init) {
         try {
-            return await fetch(url, Object.assign({}, init, { signal: _calSaveSignal() }));
+            init = Object.assign({}, init, { signal: _calSaveSignal() });
+            return await (_isClientLink ? _calClientKeepaliveFetch(url, init) : fetch(url, init));
         } catch (error) {
             // The timer fired. Say so in words, and mark it a network failure like any other.
             if (error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
@@ -3806,6 +3884,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + columns.join(',') + '&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(postId) + '&limit=2';
             const response = await fetch(url, {
                 cache: 'no-store',
+                signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
             if (!response.ok) return null;
@@ -4163,7 +4242,7 @@ export {
   _calCapJobPollTimer, _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
   _calCaptionPromptsInFlight, _calCaptionPromptsLoaded, _calClearStaleApprovals, _calComponentsFor,
   _calIsTitleReviewOn, _calIsYouTubeCard, _calLoadCommentsField, _calNormStatus,
-  _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _calSaveSignal, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
+  _calCardWriteOn, _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _calSaveSignal, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
   _calRuntimeFlagClient, _calRuntimeFlagClients, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _calSetCapJobBatch, _calSetCapJobPollBusy,
   _calSetCapJobPollTimer, _calSetCapJobTicker, _calSetCapJobsRestored, _calSetCaptionPrompts,
   _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown, _calTitleCardEligible, _calHasYtField, _calYtTitleOf,
@@ -4174,10 +4253,10 @@ export {
   _prodMarkLegacyReadIncomplete, _prodResolveCardCrosswalk, _prodRootAudienceClientRows,
   _prodStripEphemeralCanonicalPosts, _prodCarryEphemeralCanonicalState, 
   _settingsWriteHeaders, _syncviewClientWriteToken, _syncviewEfHeaders,
-  _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
+  _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalIsNetworkFailure, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiAuthorityPromise, _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
-  _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem,
+  _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem, _writeUiConnectionBack, _writeUiOnlineFirst,
   _writeUiExpireV1Caches, _writeUiFailureSentence, _writeUiFreeRebuildableStorage, _writeUiFailureText, _writeUiFilterCachedPosts,
   _writeUiGatewayError, _writeUiGatewayPost, _writeUiGatewayWithRepair, _writeUiHasCredential,
   _writeUiHealRerouteFlag, _writeUiIdentifierAllowed, _writeUiIntentId,
@@ -4185,7 +4264,7 @@ export {
   _writeUiLegacyResumeOwnerCurrent, _writeUiLegacyResumeOwnerKey, _writeUiLegacyRetainFrom,
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiMarkRepairCommitted, _writeUiMergeCommittedBatch, _writeUiCommentRound, _writeUiNativeId, _writeUiNativeStatus,
-  _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiReviewEvent,
+  _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecentAuthority, _writeUiRecordFailure, _writeUiReviewEvent,
   _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
   _writeUiRepairJournalRead, _writeUiReportFailure, _writeUiRerouteUseGateway,
   _writeUiWithRepairFlight,

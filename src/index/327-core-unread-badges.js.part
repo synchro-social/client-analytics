@@ -1,4 +1,6 @@
+import { svReactAnswered, svReactBtnsHtml } from './197-note-reactions.js';
 import { showToast } from './040-shared-briefs.js';
+import { wlShortName } from './070-core-client-names.js';
 import { _calCommentsForView, _calMsgAudience, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { COMP_LABELS, _notesGetSeen } from './180-calendar-native-post-media.js';
@@ -17,12 +19,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
            count on the picture's corner; at most three, then "+N";
            an instant hover lists who and what;
          - Notes on a card: the notes laid out like Slack (picture, name, time), the tags New / Waiting for your
-           answer, and on hover at the note's bottom right Reply (comments only), No reply needed, Mark done, Delete;
+           answer, and on hover at the note's bottom right the emojis (197), Reply (comments only), Mark done, Delete;
          - Messages: New, To answer and All; rows with the client's picture and the same people bubbles; the chat laid
            out like Slack; a client's change request is one line pointing to the card (change requests live there).
        Pictures are Slack profile photos the inbox answer carries (production-comments/pictures.mjs); without one, the
-       person's initials. "No reply needed" and the card's "Mark unread" are kept in this browser for now (the server
-       side of both is build step 2 in the audit). The styles are in 020 under html.sv-unread2.
+       person's initials. An emoji on a client's plain note counts as its answer for the whole team (owner, 21 Dec 2026);
+       it replaced "No reply needed", which only one browser knew. What was marked so before is still honoured. The styles are in 020 under html.sv-unread2.
 
        THE CLIENT LINK (session Clientbadges, 2026-10-27): the same badges and Notes for a client link that
        review_client_polish lists (the test client today), with the client review page's rules (195 _rsCpBadge), so a
@@ -33,7 +35,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
            thread; never a change request;
          - no count of the client's own change requests not done yet (they wait on the team, not on the client);
          - the team is one person, "Synchro team", as the client link has always named it; no staff names or pictures;
-         - no "No reply needed" or "Mark unread", no Messages, and no inbox read. */
+         - no emojis to pick (it sees the team's) or "Mark unread", no Messages, and no inbox read. */
 
     const SVU_LOCAL_KEY = 'sv-unread-v2-local';
     const SVU_PICS_KEY = 'sv-unread-v2-pictures';
@@ -75,7 +77,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
     }
 
-    /* ---------- this browser's "No reply needed" and "Mark unread" ---------- */
+    /* ---------- this browser's "Mark unread", and the "No reply needed" of before 21 Dec 2026 ---------- */
     function _svuLocalGet() {
         if (_svuLocal) return _svuLocal;
         // The client link keeps neither (this browser may also hold a staff member's own list).
@@ -108,6 +110,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return String(m && m.author || '').trim().toLowerCase() === String(_msgMe() || '').trim().toLowerCase();
         } catch (e) { return false; }
     }
+    const _svuReacted = (holder, m, root) => svReactAnswered('calendar', holder, m, root);
     const _svuIsTweak = m => !!m && m.is_tweak !== false;
     // OPEN_REPAIRS 744: staff answer only a team-only change request (never the client link, never a client's own request).
     const _svuNoReplyOn = root => _isClientLink || (_svuIsTweak(root) && _calMsgAudience(root) !== 'internal');
@@ -145,13 +148,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // A done thread is history in Notes (190, behind the history button): nothing in it counts as new, so the
             // badge never says more than Notes shows (session Notesfix, 2026-10-27; client and staff alike).
             if (n.root.done) continue;
+            if (_svuReacted(post, n.m, n.root)) continue;
             if (String(n.m.created_at) > seen) { const k = _svuKindOf(n); s[k]++; s.newIds.add(n.m.id); s.items.push({ kind: k, n }); }
         }
         if (_isClientLink) { _svuClientWaiting(s, notes); s.items.sort((a, b) => String(b.n.m.created_at).localeCompare(String(a.n.m.created_at))); return s; }
         for (const r of notes.filter(n => n.m === n.root)) {
             if (_svuIsAuto(r.m)) continue;
             if (_svuIsTweak(r.m) && !r.m.done) { s.openIds.add(r.m.id); if (!s.newIds.has(r.m.id)) s.open++; }
-            if (_svuIsClient(r.m) && !_svuIsTweak(r.m) && !r.m.done && !l.noReply.has(r.m.id)) {
+            if (_svuIsClient(r.m) && !_svuIsTweak(r.m) && !r.m.done && !l.noReply.has(r.m.id) && !_svuReacted(post, r.m, r.m)) {
                 const answered = notes.some(n => n.root === r.m && n.m !== r.m && !_svuIsClient(n.m) && !_svuIsAuto(n.m));
                 if (!answered) { s.waitingIds.add(r.m.id); if (!s.newIds.has(r.m.id)) { s.waiting++; s.items.push({ kind: 'waiting', n: r }); } }
             }
@@ -248,8 +252,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_svuRole(m) === 'kasper') return 'Kasper';
         let name = '';
         try { name = _svuIsClient(m) ? String(m && m.author || '') : String(_calNoteAuthorName(m) || ''); } catch (e) { name = String(m && m.author || ''); }
-        name = name.trim();
-        return name ? name.split(/\s+/)[0] : (_svuIsClient(m) ? 'Client' : 'Team');
+        return wlShortName(name) || (_svuIsClient(m) ? 'Client' : 'Team');
     }
     function _svuAgo(iso) {
         const t = Date.parse(iso || '');
@@ -428,7 +431,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const full = au.textContent.trim();
                 au.setAttribute('data-svu-full', full);
                 au.dataset.tip = full;
-                au.textContent = _isClientLink ? _svuFirst(n.m) : (full.split(/\s+/)[0] || full);
+                au.textContent = _isClientLink ? _svuFirst(n.m) : (wlShortName(full) || full);
             }
             const tweak = row.querySelector('.cal-cm-type-tag.is-tweak');
             if (tweak && !tweak.hasAttribute('data-svu')) {
@@ -444,31 +447,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Round 8: a comment waiting for you carries no status word (the To answer tab and the badge colour say it).
             if (live.newIds.has(id)) tags.push(`<span class="svu-tag svu-t-${k}">New</span>`);
             // Round 7: no "Not done": a change request still listed is not done; its colour says what it is.
-            if (l.noReply.has(id)) tags.push('<span class="svu-tag svu-t-plain">No reply needed</span>');
             if (_svuIsAuto(n.m)) tags.push('<span class="svu-tag svu-t-plain">Automatic record</span>');
             const html = tags.join('');
             const line = row.querySelector('.cal-cm-head-line');
             let holder = row.querySelector('.svu-tags');
             if (!holder && line) { holder = document.createElement('span'); holder.className = 'svu-tags'; line.insertBefore(holder, line.querySelector('.cal-cm-time')); }
             if (holder) _svuSetHtml(holder, html);
-            // Round 6: one set of actions, the hover toolbar (Reply, Mark done, Delete); "No reply needed" joins it on a
-            // comment waiting for an answer.
+            // Round 6: one set of actions, the hover toolbar (emojis, Reply, Mark done, Delete).
             const bar = row.querySelector('.cal-cm-actions');
             // Round 7: only a comment can be answered. A change request (and a reply under one) has no Reply on the
             // client link, nor on a client's own change request; its replies already written still show. Staff may
             // reply to a team-only change request (OPEN_REPAIRS 744). Mark done and Delete stay.
             const reply = bar && _svuNoReplyOn(n.root) && bar.querySelector('.cal-cm-action[onclick^="_calBeginReply"]');
             if (reply) reply.remove();
-            const nr = bar && bar.querySelector('.svu-noreply');
-            if (bar && live.waitingIds.has(id) && !nr && !_isClientLink) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'cal-cm-action svu-noreply';
-                btn.textContent = 'No reply needed';
-                btn.addEventListener('click', () => svuNoReply(id));
-                const first = bar.querySelector('.cal-cm-action');
-                if (first) first.after(btn); else bar.prepend(btn);
-            } else if (nr && !live.waitingIds.has(id)) nr.remove();
             if (bar && !bar.querySelector('button')) bar.remove();
             // Round 7: the toolbar shows at the bottom right of the note (_svuFitBars). The header keeps room only for
             // the part's name pinned in its top right corner, so a long header wraps before it.
@@ -514,6 +505,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
         want.forEach(([row, on]) => { if (row.classList.contains('svu-bar-room') !== on) row.classList.toggle('svu-bar-room', on); });
     }
+    /* The same for the notes of the Calendar and of Samples. */
+    function svuFitNotes(modalId) {
+        if (_svuOn) _svuFitBars(document.getElementById(modalId), '.cal-cm-row[data-cm-row]', '.cal-cm-actions', '.cal-cm-body-col');
+    }
     let _svuFitQueued = false;
     window.addEventListener('resize', () => {
         if (!_svuOn || _svuFitQueued) return;
@@ -521,7 +516,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         requestAnimationFrame(() => {
             _svuFitQueued = false;
             try {
-                _svuFitBars(document.getElementById('calCommentsModal'), '.cal-cm-row[data-cm-row]', '.cal-cm-actions', '.cal-cm-body-col');
+                svuFitNotes('calCommentsModal');
+                svuFitNotes('sxrCommentsModal');
             } catch (e) {}
         });
     });
@@ -546,11 +542,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         msgs.forEach((m, i) => {
             if (start < 0 || i < start || _svuIsMine(m) || _svuIsAuto(m) || _svuIsChangeMsg(m, byId)) return;
             if (reviewer && _svuIsClient(m)) return;
+            if (_svuReacted(c, m, byId.get(m.root_id) || m)) return;
             const k = _svuIsClient(m) ? 'comment' : _svuRole(m) === 'kasper' ? 'kasper' : 'staff';
             s[k]++; s.newIds.add(m.id);
         });
         for (const r of msgs.filter(m => m.root_id === m.id)) {
-            if (!_svuIsClient(r) || r.is_tweak === true || l.noReply.has(r.id) || _svuIsAuto(r)) continue;
+            if (!_svuIsClient(r) || r.is_tweak === true || l.noReply.has(r.id) || _svuReacted(c, r, r) || _svuIsAuto(r)) continue;
             if (!msgs.some(m => m.root_id === r.id && m !== r && !_svuIsClient(m))) { s.waitingIds.add(r.id); if (!s.newIds.has(r.id)) s.waiting++; }
         }
         s.newTotal = s.comment + s.staff + s.kasper;
@@ -649,7 +646,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (m) { const label = _svuDayLabel(m.created_at); if (label) { d.dataset.tip = d.textContent; d.textContent = label; } }
             });
             const cap = root.querySelector('.msg-reply-cap b');
-            if (cap && !cap.hasAttribute('data-svu')) { cap.setAttribute('data-svu', '1'); cap.textContent = cap.textContent.trim().split(/\s+/)[0]; }
+            if (cap && !cap.hasAttribute('data-svu')) { cap.setAttribute('data-svu', '1'); cap.textContent = wlShortName(cap.textContent); }
             root.querySelectorAll('.msg-b[data-msg-id]').forEach(b => {
                 if (b.hasAttribute('data-svu')) return;
                 b.setAttribute('data-svu', '1');
@@ -681,10 +678,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     if (part) meta.appendChild(part);
                 }
                 const tags = [];
-                if (l.noReply.has(m.id)) tags.push('<span class="svu-tag svu-t-plain">No reply needed</span>');
                 if (_svuIsAuto(m)) tags.push('<span class="svu-tag svu-t-plain">Automatic record</span>');
                 if (meta && tags.length) { const part = meta.querySelector('.cal-cm-comp-label'); if (part) part.insertAdjacentHTML('beforebegin', tags.join('')); else meta.insertAdjacentHTML('beforeend', tags.join('')); }
-                // Round 6: Reply (and No reply needed on a comment waiting for you) show on hover, as plain words.
+                // Round 6: the actions show on hover: the emojis (197), then Reply as a plain word.
                 // Round 6 E, as Slack: a message right after one by the same person in the same thread, within five
                 // minutes and with no day line or divider between, drops the repeated picture and name. A message that still
                 // needs your answer keeps its header, for its tag.
@@ -701,8 +697,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Round 7: no Reply on a change request or in its thread (only comments are answered). Round 8: the
                 // actions sit at the bottom left, under the words (020).
                 const tweakThread = (byId.get(m.root_id) || m).is_tweak === true;   // as 326 tags "Change request"
-                const acts = (_svuNoReplyOn(byId.get(m.root_id) || m) ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`)
-                    + (s.waitingIds.has(m.id) ? `<button type="button" onclick="svuNoReply(${_jsAttrArg(m.id)})">No reply needed</button>` : '');
+                const acts = svReactBtnsHtml('calendar', c, m) + (_svuNoReplyOn(byId.get(m.root_id) || m) ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`);
                 if (acts) b.insertAdjacentHTML('beforeend', `<div class="svu-msg-acts">${acts}</div>`);
             });
         });
@@ -770,7 +765,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     /* ---------- actions ---------- */
-    function svuNoReply(id) { const l = _svuLocalGet(); l.noReply.add(String(id)); _svuLocalSave(); svuRefresh(); }
     function svuMarkUnread(pid) { const l = _svuLocalGet(); l.unread.add(String(pid)); _svuLocalSave(); svuRefresh(); try { showToast('Marked unread'); } catch (e) {} }
     function svuRefresh() {
         try { _calRefreshAllCommentsBtns(); } catch (e) {}
@@ -807,6 +801,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svuHideHover, svuHoverCard, svuNoReply
+        svuHideHover, svuHoverCard
     });
-export { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered, svuPaintCounts, svuPicturesArrived, svuUnreadConversations };
+export { svuActive, svuAfterMsgPaint, svuFitNotes, svuMsgListHtml, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered, svuPaintCounts, svuPicturesArrived, svuRefresh, svuUnreadConversations };

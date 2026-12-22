@@ -2,6 +2,7 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "note-reactions.js",
     "staff-usage.js",
     "safety-checks.js",
     "alfred-review-status-migration.js",
@@ -61,6 +62,8 @@
     "higgsfield-client-questions.js",
     "higgsfield-client-brain.js",
     "higgsfield-client-card.js",
+    "higgsfield-as-link.js",
+    "higgsfield-profile-oversize.js",
     "higgsfield-handbook.js",
     "higgsfield-advisor.js",
     "higgsfield-frame-access.js",
@@ -81,6 +84,7 @@
     "higgsfield-trial-reels.js",
     "higgsfield-trial-requests.js",
     "trial-request-logic.js",
+    "trial-maker-logic.js",
     "edit-bot-wake-logic.js",
     "graphic-bot-wake-logic.js",
     "team-media-logic.js",
@@ -139,9 +143,11 @@
     "trial-v2-due-skip-migration.js",
     "trial-route-logic.js",
     "trial-v2-logic.js",
+    "trial-answers-mirror.js",
     "trial-switch-staff-logic.js",
     "trial-polish-normal-start-logic.js",
     "trial-route-gate-source.js",
+    "trial-refusal-words.js",
     "trial-reels-role-matrix.js",
     "trial-version-status-logic.js",
     "trial-version-fields-logic.js",
@@ -303,6 +309,7 @@
     "client-phone-css-scope.js",
     "client-profile-edit.js",
     "client-reconcile-after-posted.js",
+    "staff-reconcile-after-moved-on.js",
     "client-review-link-auth.js",
     "client-review-link-security.js",
     "client-review-queue-behavior.js",
@@ -771,6 +778,7 @@
     "kasper-seen-one-write.js",
     "calendar-early-read.js",
     "kasper-early-read.js",
+    "kasper-press-memory.js",
     "syncview-retirement-admission.js",
     "syncview-session.js",
     "system-map-sync.js",
@@ -885,6 +893,7 @@
     "higgsfield-change-log.js",
     "higgsfield-plan-log.js",
     "higgsfield-recap-reminder.js",
+    "higgsfield-look-auto.js",
     "higgsfield-save-nudge.js",
     "higgsfield-team-who-client-changes.js",
     "higgsfield-tool-versions.js"
@@ -2199,6 +2208,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-sheet-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a caption or a suggested post written on the client link's Sheet survives a refresh, a dropped line, a closed tab, a busy server and the team changing the same card, on desktop and phone, and that nothing on the card jumps.",
+      "reproduce": "node test/client-sheet-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-status-row-urgent-height-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2354,8 +2371,32 @@
       "file": "polish-calendar-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Polish audit 18 Nov 2026: the staff Calendar toolbar keeps its order after a view switch, Month opens with today on screen, the view is kept when the client's address is opened again, and the Month preview shows short links, no empty rows and Open in Sheet.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Polish audit 18 Nov 2026: the staff Calendar toolbar keeps its order after a view switch, Month opens with today on screen, the view is kept when the client's address is opened again, and a post opened from Month shows short links, no dashes for empty fields and Open in Sheet.",
       "reproduce": "node test/polish-calendar-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "month-window-same-as-sheet-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. A post opened from Month, Week or Trials is the Sheet's own card in a window: every control of the Sheet's card is in it, for staff and for the client, at 1440 and 390; a status, Set all, the date, the title, the caption and the call to action send the same requests as from the Sheet; the top layer closes first, typed words outlive a refresh and are saved on the way to the next post.",
+      "reproduce": "node test/month-window-same-as-sheet-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "month-small-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. The small card of Month and Week shows one status bar when every part agrees and three when they differ, sends the same saves as the Sheet, changes together with the open post, says when a save failed, moves by its name or picture and never by a bar, and opens the video and the notes; on a phone the bars only show, and a client gets one label.",
+      "reproduce": "node test/month-small-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "month-client-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. On a client link a post pressed in Month or Week opens the client's own Review page for just that post: approve, ask for a change, a new caption and Scrap save as in the Review tab, a part still in production shows nothing of it, Escape closes the top layer first, unsent words stay with their post, and at 390 nothing is cut off or covered.",
+      "reproduce": "node test/month-client-review-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2679,6 +2720,22 @@
       "ci": "representative"
     },
     {
+      "file": "client-opening-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that the client link asks for its switches, trial cards and cards once and early, that a refused link gets no cards, that a refresh shows its own tab's loading shape, that the next waiting video is ready, and that the next part comes without waiting for the server.",
+      "reproduce": "node test/client-opening-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "review-client-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a comment, a change request, a second change, a caption edit and the words left in a box on the client link's Review tab survive a refresh, a dropped line and a closed tab, each arriving once.",
+      "reproduce": "node test/review-client-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "client-delete-front-door-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2767,19 +2824,11 @@
       "ci": "representative"
     },
     {
-      "file": "review-stage-replay-approve-after-reload-browser.js",
+      "file": "review-stage-kasper-press-kept-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's board: an Approve the reload cut off before the server got it is sent again once; one the server did get is not repeated; the replay is never repeated; his own second press leaves one save.",
-      "reproduce": "node test/review-stage-replay-approve-after-reload-browser.js (after repository Playwright/Chromium setup)",
-      "ci": "representative"
-    },
-    {
-      "file": "review-stage-replay-frame-after-reload-browser.js",
-      "route": "isolated_browser",
-      "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's board: a Tweaks are on Frame press the reload cut off before the server got it is sent again once; one the server did get is not repeated; the replay is never repeated; nothing is pressed from a board he left.",
-      "reproduce": "node test/review-stage-replay-frame-after-reload-browser.js (after repository Playwright/Chromium setup)",
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally by test/fixtures/review-stage-fixture.js, no hosted credentials and no live data. Every press on Kasper's review page is kept in the browser until the server has it: approve, Approve all, a change, Tweaks are on Frame, messages, Close and Scrap cut off by a reload land by themselves exactly once; no internet, the next card opened at once, a second reload, a part changed after the press.",
+      "reproduce": "node test/review-stage-kasper-press-kept-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2820,6 +2869,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally, no hosted credentials and no live data. The client's Scrap clip: top right of the Review board card and of each Sheet card; one press opens a confirm box and writes nothing, Cancel leaves the card, Yes writes one row (video, thumbnail and caption N/A, plus the note 'Client scrapped this clip.'); a refused save puts the card back; never on Kasper's page.",
       "reproduce": "node test/review-stage-client-scrap-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "change-request-client-switch-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally (the review-stage fixture), no hosted credentials and no live data. OPEN_REPAIRS 863: an SMM's change request whose client was left before its card was saved is written once on its own card and never under the other client, also after going away and straight back and behind another save; with no internet it waits and is sent with its words; an approval given meanwhile stays.",
+      "reproduce": "node test/change-request-client-switch-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -3103,6 +3160,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-kasper-answers-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally on the shared review fixture, with trial-reels answered by its own rules (logic.mjs, v2.mjs); no hosted credentials and no live data. Kasper's answers on a trial card: Approve shows at once on a slow line, a double click answers one version, a lost answer is sent again with the same id and counts once, a reload in the middle of a save loses nothing, refused words stay with Try again, a replaced part is not approved, Undo, Scrap clip, Drop, and a trial that ended is an ordinary card; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-kasper-answers-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8a-parts-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3124,6 +3189,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. The Trials tab on the client link and the staff Calendar: trial only cards leave the Sheet, Month and Week, a trial that also goes to the feed stays in both, the client's labels on unapproved posts, the folded undated list, a slow and a failed trial read; at 1440 and 390 pixel width.",
       "reproduce": "node test/trials-tab-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-trial-answers-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. A client's answers on a trial card, on their Review page and in the Notes box: each part goes to its version, the page looks like any other card, and a lost line, a reload, a closed tab, a double press or newer work loses nothing; Trial only, posted, picked and ended trials; at 1440 and 390 pixel width. CLIENT_TRIALS_QUICK=1 runs one part of each kind.",
+      "reproduce": "node test/client-trial-answers-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-trial-scrap-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. A client scraps a trial card on Review, Sheet, Month, Week and Trials: the trial ends first, then one note, then one save, once each; refusals, a lost line, a reload and a closed tab; not offered once a version is out, scheduled or picked; at 1440 and 390 pixel width. CLIENT_TRIALS_QUICK=1 runs one part of each kind.",
+      "reproduce": "node test/client-trial-scrap-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -3204,6 +3285,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck2 audit of 20 Nov on the review pages of a v2 trial card: the client's unsent change words come back on the version they were written for and are sent to it; the version's name stands inside the change box on the SMM's Review tab, Kasper's Review Session and the client link; the SMM's change box keeps its send button inside the box on a phone; at 1440 and 390 pixel width.",
       "reproduce": "node test/trialcheck2-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-press-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. One press on a trial is kept until it lands: a lost answer, offline and back, a server that keeps failing, Set all twice, End at once, Finish after a pick or a drop that stopped, a double click on the winner.",
+      "reproduce": "node test/trial-press-kept-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -3383,6 +3472,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-production-saves-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. The Trial block in SyncLinear while saving: New cut ready, Ready for review, a new link and a move of the sub-issue show at the click; a lost answer is sent again under the same request id and said on the row; a refusal takes the change off again; two people on one version; a link being typed survives a redraw, a refused save and a refresh; the block, the Status words and the rows of a batch say the same, at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-production-saves-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-reels-today-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3476,6 +3573,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/calendar-notes-prev-next-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "notes-status-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the status in the video window: the Sheet's own bar for the part picked in the note box, its menu and its save, the saving line round the window (computer and phone), a refused save, the row that survives a redraw, and no row on a client link.",
+      "reproduce": "node test/notes-status-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-notes-status-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the status in the video window on a trial card: it is the picked version's, it is saved on that version, the saving line runs and ends, a refused pick is put back, and a version on a Drive link keeps the versions and the status in one window.",
+      "reproduce": "node test/trial-notes-status-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

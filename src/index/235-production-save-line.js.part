@@ -7,6 +7,7 @@ import { _prodLinkRefused, _prodLinkSaved, _prodPostRows, _prodState } from './2
 import { _prodEditors, _prodIssue, _prodListsFollow, _prodOpenRowId, _prodStatusLabel, _prodToast, _prodWriteRequestId } from './220-production-attribution-views.js';
 import { _prodGatewayWrite, _prodWriteErrorText } from './230-production-create-comments.js';
 import { _prodDescriptionRefused, _prodDescriptionSaved } from './240-production-description.js';
+import { svTrialProdMoved, svTrialProdMoving } from './245-production-trial-versions.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     /* THE SAVE LINE: status, assignee, due date, name, links and descriptions (owner, 21 Dec 2026: nothing is ever lost,
        and it is immediate).
@@ -279,6 +280,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         });
         if (refused.length && !group.left.size) _prodSavesSayGroup(group);
         _prodSavesKeep();
+        if (op === 'status') svTrialProdMoving(issues.map(issue => issue.id), value);
         _prodSavesDraw(true);
         _prodSavesPump();
         return Promise.all(checks);
@@ -311,6 +313,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     function _prodSavesDrop(item) {
         _prodSavesLeaveGroup(item);
         _prodSaves.delete(item.key);
+        if (item.op === 'status') svTrialProdMoving([item.id], '');
     }
 
     // ---- saving ----
@@ -497,6 +500,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const group = item.group;
         const needed = refusal ? [..._prodSaves.values()].filter(other => other.needs === item.key) : [];
         _prodSaves.delete(item.key);
+        if (item.op === 'status') { if (refusal) svTrialProdMoving([item.id], ''); else svTrialProdMoved([item.id]); }
         needed.forEach(_prodSavesDrop);
         if (needed.length) refusal += ' The status was not changed either.';
         if (!refusal && item.op === 'title') _renamePropPoke();

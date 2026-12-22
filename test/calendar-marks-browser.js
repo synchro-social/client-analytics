@@ -8,7 +8,9 @@
  *   3. Month and Week: a day with a label shows it, clicking a day header opens the box, Save sends day_label_set with
  *      the date and text, Remove sends it empty;
  *   4. a failed save puts the label back and shows a notice;
- *   3b. a week that slides keeps its labels and badges through the redraw, so nothing jumps up and down;
+ *   3b. a week that slides keeps its labels and badges through the redraw, so nothing jumps up and down, and a label
+ *      that arrives after the week was drawn moves no card;
+ *   3c. on a phone the label stands above the day's cards, in line with them;
  *   5. the client link: with clients off it sees nothing; with clients on it sees badges and labels, can add a day
  *      label, and has no promo switch.
  * Nothing is ever written for real.
@@ -20,7 +22,9 @@ const { seedStaffGate } = require('../qa/staff-gate-seed.js');
 
 const NAME = 'Test Client';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
-const iso = d => { const x = new Date(Date.now() + d * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+// Days near today, all in today's month, so Month shows them: late in a month they count back.
+const BACK = new Date().getDate() > 24 ? -1 : 1;
+const iso = d => { const x = new Date(Date.now() + BACK * d * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 const mkCards = slug => Array.from({ length: 4 }, (_, i) => ({ id: 'c' + (i + 1), client: slug, name: 'Video ' + (i + 1), status: 'Scheduled', order_index: i + 1, updated_at: '2026-10-08T12:00:00.000Z', scheduled_date: iso(i), video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', caption: 'Test caption.', cta: 'Book a call', thumbnail_url: '', asset_url: 'https://f.io/x', comments: [], graphic_comments: [], caption_comments: [] }));
 
 let checks = 0;
@@ -30,7 +34,7 @@ const settle = page => page.waitForTimeout(400);
 async function newPage(browser, o) {
   const slug = o.client ? 'testclient' : 'fixtureclient';
   const state = { flag: o.flag, marks: (o.marks || []).slice(), writes: [], failNext: false };
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
   if (!o.client) await seedStaffGate(ctx);
   const page = await ctx.newPage();
   const origin = o.origin;
@@ -76,7 +80,7 @@ async function newPage(browser, o) {
     await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
     await page.evaluate(n => { _syncviewStaffIdentityVerified = true; _calSavePins([n]); calState.client = n; navTo('calendar'); }, NAME);
     await page.waitForSelector('#calView');
-    await page.waitForSelector('#calStrip .cal-card', { timeout: 20000 });
+    await page.waitForSelector(o.phone ? '#calView .thumb-tile, #calStrip .cal-card' : '#calStrip .cal-card', { timeout: 20000 });
   }
   return { ctx, page, state, errors };
 }
@@ -156,7 +160,28 @@ const count = (page, sel) => page.locator(sel).count();
       })));
       ok(Object.keys(redraw[0].tops).length > 0, 'the week has cards to compare across the redraw');
       assert.deepEqual(redraw[1], redraw[0], 'sliding the week keeps every card at its height and every promo badge, with no frame in between'); checks++;
+      const late = await page.evaluate(() => {
+        const tops = () => [...document.querySelectorAll('.cal-week-card')].map(c => c.offsetTop);
+        const labels = [...document.querySelectorAll('.cal-week-head [data-sv-mark="day"]')], drawn = tops();
+        labels.forEach(l => l.remove());
+        return { n: labels.length, drawn, without: tops() };
+      });
+      assert.deepEqual(late.without, late.drawn, 'a day label that arrives late moves no card'); checks++;
+      ok(late.n >= 7, 'every day of the week had one, or its "+ Label"');
       ok(!errors.length, 'no page errors (staff): ' + errors.join('|'));
+      await ctx.close();
+    }
+    // 3c. a phone
+    {
+      const { ctx, page, errors } = await newPage(browser, { origin, phone: true, flag: { enabled: true, all: true }, marks: [{ kind: 'day', key: iso(0), label: 'Shoot day' }] });
+      for (const v of ['month', 'week']) {
+        await view(page, v);
+        const at = await page.evaluate(() => { const day = document.querySelector('.cal-month-cell.today, .cal-week-col.today'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.bottom].map(Math.round); };
+          return { label: box(day.querySelector('[data-sv-mark="day"]')), post: box(day.querySelector('.cal-month-pill, .cal-week-card')), ghosts: document.querySelectorAll('.sv-pm-lab.ghost').length }; });
+        ok(at.label[0] === at.post[0] && at.label[1] < at.post[1] && at.label[2] - at.post[1] <= 11, `phone, ${v}: the label stands above the day's cards, in line with them (${JSON.stringify(at)})`);
+        ok(at.ghosts === 0, `phone, ${v}: no empty "+ Label"`);
+      }
+      ok(!errors.length, 'no page errors (phone): ' + errors.join('|'));
       await ctx.close();
     }
     // 5. client link

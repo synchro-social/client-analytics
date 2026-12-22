@@ -2,6 +2,7 @@ import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
+import { svReactAnswered } from './197-note-reactions.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { _toastEl, hideToast, showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
@@ -12,7 +13,7 @@ import {
   _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible, _syncviewStaffIdentityForHeaders
 } from './100-onboarding-staff-controls.js';
 import {
-  CAL_CAPJOB_CANCEL_GRACE_MS, CAL_CAPJOB_CONCURRENCY, CAL_CAPJOB_CONFIRM_MS,
+  CAL_COMPONENTS, CAL_CAPJOB_CANCEL_GRACE_MS, CAL_CAPJOB_CONCURRENCY, CAL_CAPJOB_CONFIRM_MS,
   CAL_CAPJOB_FETCH_TIMEOUT_MS, CAL_CAPJOB_LS_KEY, CAL_CAPJOB_POLL_MS, CAL_CAPJOB_STALE_MS,
   DEFAULT_CAPTION_PROMPT, _calCapJobBatch, _calCapJobPollBusy, _calCapJobPollTimer,
   _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
@@ -25,14 +26,14 @@ import {
   _writeUiRerouteUseGatewayWhenReady, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
 import {
-  _calCanDragCards, _calCommentsFor, _calCommentsForView, _calFailedNewCards, _calIsCollabOn,
+  _calCanDragCards, _calPillDisplayStatus, _calCommentsFor, _calCommentsForView, _calFailedNewCards, _calIsCollabOn,
   _calLocalRecentSaves, _calMsgAudience, _calPendingEdits, _calPostColor, _calSaveInFlight,
   calClientSlug, calState, _calAltCapDraftPlat, _calYtTitleCanAdd
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
 import { svCaptionHistoryOn } from './188-review-stage-switch.js';
 import {
-  _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calParseIso
+  _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMonthDays, _calParseIso
 } from './132-calendar-dates-ids.js';
 import {
   _calArchivedAdd, _calArchivedRemove, _calGetSavedScroll, _calRefsForPost, _calSaveScroll, _calSaveClientFilters
@@ -42,7 +43,7 @@ import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCale
 import {
   _calClientScrapped,
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
-  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
+  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calStatusLabel, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
@@ -53,9 +54,11 @@ import {
   _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
-  _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calOnFieldBlur, _calOnFieldInput
+  _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
+  _calOnFieldBlur, _calOnFieldInput, _calSaveChipHtml, _calStatusBarHtml, _calStatusShort, _calStatusSlug
 } from './170-calendar-links-status.js';
-import { _calClientScrapMiniHtml, _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn } from './190-calendar-approval-comments.js';
+import { _calClientAsked, _calCommentRole, _calOpenCommentCount, _calSmmMissingMedia, _calSmmWarnDotHtml, _calWaitsOn, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calClientScrapMiniHtml } from './197-client-scrap.js';
 import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
@@ -63,10 +66,10 @@ import {
   _linearSavedWork, _resumeNativeIntakeJob
 } from './200-intake-data-startup.js';
 import { _prodRestRows } from './210-production-state-writes.js';
-import { svFrameThumbAttrs } from './187-frame-viewer.js';
+import { FV_PLAY_ICO, svFramePlayIconHtml, svFrameThumbAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialsTabPosts } from './189-trial-reels-card.js';
+import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialVersionsCarryStatus, svTrialsTabPosts } from './189-trial-reels-card.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -1620,7 +1623,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // can't resurrect this row. Rolled back on failure below.
             _calArchivedAdd(slug, refs);
             calState.posts = calState.posts.filter(p => p.id !== id);
-            _calRenderBody({ preserveScroll: true });
+            if (calState.previewId === id) closeCalPreview();   // the window it was open in goes with it
+            else _calRenderBody({ preserveScroll: true });
             try { _calCacheWrite(slug, calState.posts); } catch {}
             try {
                 // `target` was captured above, before the filter just removed
@@ -2912,6 +2916,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     /* Blur runs between pointer-down and click, and between Tab and the
        next focus. Keep every action that still applies in the document. */
     function _calCapAiRefresh(pid) {
+        if (_isClientLink) return;   // a client's caption is drawn without the tools (130)
         const card = _calCapAiCardEl(pid);
         const block = card ? card.querySelector('[data-capblock]') : null;
         const post = (calState.posts || []).find(p => p.id === pid);
@@ -4050,17 +4055,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
 
     /* ── Month view (read-only) ─────────────────────────────────────── */
     function _calGripSvg() {
-        return `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg>`;
-    }
-    /* When overall is 'Tweaks Needed', shows which component is in tweaks.
-       Priority caption > graphic > video so the indicator is deterministic
-       when more than one is stuck. Other states show no ribbon. */
-    function _calTweakRibbonComp(p) {
-        if (!p || _calNormStatus(p.status || '') !== 'Tweaks Needed') return '';
-        if (_calNormStatus(p.caption_status || '') === 'Tweaks Needed') return 'caption';
-        if (_calNormStatus(p.graphic_status || '') === 'Tweaks Needed') return 'graphic';
-        if (_calNormStatus(p.video_status || '')   === 'Tweaks Needed') return 'video';
-        return '';
+        return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 4h0M10 4h0M6 8h0M10 8h0M6 12h0M10 12h0"/></svg>`;   // one shape: a full month draws this on every card
     }
     /* Superficial Month/Week badge. Surfaces a status chip next to the post
        title only when all three components (video/graphic/caption) have
@@ -4072,21 +4067,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     /* A carousel with no video in its folder has no video to make, so its video lane (left at "In Progress" by default)
        must not hold the badge back (Sidney, 12 Nov: an approved carousel showed no status on Month or Week). It is
        judged on its other lanes; a carousel whose folder also holds a video keeps the video lane. */
-    // Does this card wait on the client? A Trial only card never does: clients do not review trials (Sidney, 8 Dec 2026).
-    const _calClientMustOk = p => !svTrialOffCalendar(p) && _calWaitsOn(p, 'client');
     function _calPillBadgeHtml(p, info) {
         const car = info && info.carousel;
         const s = (car && car.state === 'ok' && !car.hasVideo) ? computeOverallStatus(Object.assign({}, p, { video_status: 'N/A' })) : computeOverallStatus(p);
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
-            const ok = _calClientMustOk(p);
+            const ok = _calWaitsOn(_calClientAsked(p), 'client');
             return `<span class="cal-status cal-status-${ok ? 'client-approval' : 'in-progress'}">${ok ? 'Needs your OK' : 'In progress'}</span>`;
         }
         const cls = 'cal-status-' + s.toLowerCase().replace(/\s+/g, '-');
+        const word = s === 'Scheduled' && svTrialOut(p) ? 'On trial' : s;
         // The title keeps the words readable where a narrow Week column or Month cell cuts the badge to "APPR..."
         // (OPEN_REPAIRS 715).
-        return `<span class="cal-status ${cls}" data-tip="${_calEsc(s)}">${_calEsc(s)}</span>`;
+        return `<span class="cal-status ${cls}" data-tip="${_calEsc(word)}">${_calEsc(word)}</span>`;
     }
     /* Phone Calendar (staff, and client links): runs of consecutive empty days become one slim line
        ("Thu 1 to Fri 2 · Nothing scheduled"). Every day keeps its own element and
@@ -4110,7 +4104,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     /* Phone client links: the few Month and Week thumbnails are fetched at once, so a Week opened from Month never shows empty grey squares while a lazy image waits for its turn. */
     function _calMiniThumbTag(info) {
-        const tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        let tag = _calThumbImgTag(info, '_calOnMiniThumbError') + svCarouselMiniChipHtml(info);
+        // A client moves nothing here, so the browser does not drag a ghost of the picture either.
+        if (_isClientLink) tag = tag.replace(/<img /g, '<img draggable="false" ');
         return _calPhoneClient() ? tag.replace('loading="lazy"', 'loading="eager"') : tag;
     }
     function _calPhoneRunClass(run) { return run ? (run.head ? ' pocket-run-head' : ' pocket-run-rest') : ''; }
@@ -4122,31 +4118,102 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const attrs = _isClientLink ? svFrameThumbAttrs(p.asset_url, p.client, p.id) : '';
         return attrs ? thumbHtml.replace(/^<span /, '<span' + attrs + ' ') : thumbHtml;
     }
-    // still: a pill in a list with no days to drop it on (the Trials tab), so no grip and no drag.
-    function _calMonthPillHtml(p, still) {
-        const info = _calDeriveThumbInfo(p);
+    /* THE SMALL CARD of Month, Week, the undated rows and Trials. It is another way to see the Sheet's card, so it draws
+       and saves nothing of its own: the play icon is the Sheet's (187), the bars and the saving line are the Sheet's
+       (170), the notes sign opens the Sheet's notes (190), and a click anywhere else opens the Sheet's card in a window
+       (190 openCalPreview). */
+    // The statuses the bars show, as the Sheet shows them. `agree` is the parts that must say the same for one bar to
+    // speak for all: not the video of a carousel that has none (as in _calPillBadgeHtml). A part with no work item yet
+    // reads N/A and Set all leaves it alone, so such a card keeps its three bars.
+    function _calTileParts(p, info) {
+        const car = info.carousel;
+        const parts = _calComponentsFor(p).map(c => {
+            const stored = _calNormStatus(p[c + '_status'] || 'In Progress'), shown = _calPillDisplayStatus(p, c, stored);
+            return { c, shown, linked: shown === stored, counts: !(c === 'video' && car && car.state === 'ok' && !car.hasVideo) };
+        });
+        const agree = parts.filter(x => x.counts);
+        return { parts, agree, one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
+    }
+    // One bar when every part says the same (it opens Set all), a bar for each part when they differ (Sidney, 22 Dec 2026).
+    // A card whose trial versions carry the status shows their letters, as the Sheet's card does, and once it is approved,
+    // scheduled, out on trial or posted that word too: a label, no bar, since its versions are changed on the card itself.
+    function _calTileBarsHtml(p, info) {
+        if (_isClientLink) return `<span class="cal-tile-bars">${_calPillBadgeHtml(p, info)}</span>`;
+        const mark = svTrialMonthMarkHtml(p, true);
+        if (mark && svTrialVersionsCarryStatus(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
+        const { parts, agree, one } = _calTileParts(p, info), id = _calEscAttr(p.id);
+        let bars;
+        if (one) {
+            const label = _calStatusLabel(agree[0].shown);
+            const tip = _calEscAttr(agree.map(x => COMP_LABELS[x.c]).join(', ') + ': ' + label + '. Click to set all.');
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
+        } else {
+            bars = CAL_COMPONENTS.map(c => _calStatusBarHtml(p, c, '', true)).join('');
+            const title = parts.find(x => x.c === 'title');
+            if (title) {
+                const tip = 'YouTube title: ' + _calEscAttr(_calStatusLabel(title.shown));
+                bars += `<button type="button" class="cal-title-status-sq cal-tile-title cal-fld-status-${_calStatusSlug(title.shown)}" onclick="_calStatusToggleMenu(event,'${id}',this,'title')" data-tip="${tip}" aria-label="${tip}"></button>`;
+            }
+        }
+        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((one ? 'one ' : '') + parts.map(x => x.shown).join('|'))}">${mark}${bars}</span>`;
+    }
+    // After a status changed with no repaint of the board (170, 190): the bars are drawn again when they say something
+    // else now, since one bar can become three and back.
+    function _calTileBarsSync(post) {
+        if (_isClientLink || !post) return;
+        document.querySelectorAll(`.cal-tile[data-preview-post="${CSS.escape(post.id)}"] .cal-tile-bars`).forEach(old => {
+            const box = document.createElement('template');
+            box.innerHTML = _calTileBarsHtml(post, _calDeriveThumbInfo(post));
+            const next = box.content.firstElementChild;
+            if (next.dataset.bars === old.dataset.bars) return;
+            const comp = old.contains(document.activeElement) ? document.activeElement.closest('[data-substatus-comp]')?.dataset.substatusComp || 'video' : '';
+            old.replaceWith(next);
+            if (comp) (next.querySelector(`[data-substatus-comp="${comp}"] button:enabled`) || next.querySelector('button:enabled'))?.focus({ preventScroll: true });
+        });
+    }
+    // The notes sign: how many changes are open, orange while one is or a reply is new.
+    function _calTileNotesHtml(p) {
+        const id = _calEscAttr(p.id), open = _calOpenCommentCount(p), unread = _calHasUnreadNotes(p);
+        const tip = unread ? 'New replies. Click to open.' : open ? `${open} open ${open === 1 ? 'change' : 'changes'}` : 'Notes';
+        return `<button type="button" class="cal-tile-notes${open || unread ? ' is-on' : ''}" data-comments-btn="${id}" data-tile-notes="${id}" onclick="event.stopPropagation();openCalComments('${id}')" onpointerenter="svCardNotesIntent('${id}',120)" onfocus="svCardNotesIntent('${id}',0)" onpointerdown="svCardNotesIntent('${id}',0)" data-tip="${tip}" aria-label="${tip}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>${open ? `<span>${open}</span>` : ''}</button>`;
+    }
+    // `pid` leaves the other cards alone. A sign that says the same is not swapped, so it keeps its focus and hover.
+    function _calTileNotesSync(pid) {
+        const signs = document.querySelectorAll(pid ? `.cal-tile-notes[data-tile-notes="${CSS.escape(pid)}"]` : '.cal-tile-notes');
+        if (!signs.length) return;
+        const posts = new Map(calState.posts.map(p => [String(p.id), p]));
+        signs.forEach(old => {
+            const post = posts.get(old.dataset.tileNotes);
+            if (!post) return;
+            const box = document.createElement('template');
+            box.innerHTML = _calTileNotesHtml(post);
+            if (!box.content.firstElementChild.isEqualNode(old)) old.replaceWith(box.content);
+        });
+    }
+    // still: a card in a list with no days to drop it on (the Trials tab), so no grip and no drag. week: it stands up.
+    function _calMonthPillHtml(p, still, week) {
+        const info = _calDeriveThumbInfo(p), id = _calEscAttr(p.id), name = p.name || 'Untitled';
+        const cls = week ? 'cal-week-card-thumb' : 'cal-month-pill-thumb';
         const thumb = info.url
-            ? `<span class="cal-month-pill-thumb">${_calMiniThumbTag(info)}</span>`
+            ? `<span class="${cls}">${_calMiniThumbTag(info)}</span>`
             : info.frame
-                ? _calMiniLinkBadgeHtml('cal-month-pill-thumb', info.frameKind, info)
-                : `<span class="cal-month-pill-thumb is-fallback">${_calThumbIconSvg()}</span>`;
-        const id = _calEscAttr(p.id);
-        const thumbDoor = _calClientThumbDoor(thumb, p);
-        const posted = String(p.status || '').toLowerCase() === 'posted' ? ' is-posted' : '';
+                ? _calMiniLinkBadgeHtml(cls, info.frameKind, info)
+                : `<span class="${cls} is-fallback">${_calThumbIconSvg()}</span>`;
+        const door = _calClientThumbDoor(thumb, p);
+        const lock = _calClientThumbLocked(p) ? `<span class="cal-tile-lock">${CAL_CLIENT_LOCKED_WORD}</span>` : '';
+        // A client's press on the picture opens the post itself, so there the icon only says that it has a video to watch.
+        const play = !_isClientLink ? svFramePlayIconHtml(p.asset_url, p.name, p.client, p.id)
+            : !lock && / data-fv-tile/.test(door) ? `<span class="cal-thumb-play is-sign" aria-hidden="true">${FV_PLAY_ICO}</span>` : '';
         const canDrag = !still && _calCanDragCards();
         const drag = canDrag ? ` draggable="true" data-cal-move="${id}"` : '';
         const grip = canDrag ? `<span class="cal-move-grip" data-tip="Drag to another day">${_calGripSvg()}</span>` : '';
-        const ribbonComp = _calTweakRibbonComp(p);
-        const ribbonAttr = ribbonComp ? ` data-tweak-comp="${ribbonComp}"` : '';
-        // Colour dot shows on the client view too — but only when the SMM has
-        // tagged the card (no colour, no dot). Passive; clients can't change it.
+        // Colour dot shows on the client view too, but only when the SMM has tagged the card (no colour, no dot). The
+        // SMM knows what its own batch colours mean, so only the client gets the words.
         const color = _calPostColor(p);
-        const colorAttr = color ? ` data-color="${color}"` : '';
-        // On the client view, explain the corner dot on hover; the SMM already
-        // knows what its own batch colours mean, so it's client-only.
-        const colorTitle = (_isClientLink && color) ? ' data-tip="Color tag. Shows which batch this card is in."' : '';
+        const colorAttr = color ? ` data-color="${color}"` + (_isClientLink ? ' data-tip="Color tag. Shows which batch this card is in."' : '') : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" data-tip="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}${_calClientScrapMiniHtml(p)}</button>`;
+        const failed = p._saveError && !p._writeUiRetrySourceAt ? ' is-error' : '';
+        return `<div class="cal-tile ${week ? 'cal-week-card' : 'cal-month-pill'}${failed}"${colorAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')"><span class="cal-tile-pic">${grip}${door}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${lock}${play}${warn}${_calClientScrapMiniHtml(p)}</span><span class="cal-tile-side"><button type="button" class="cal-tile-name ${week ? 'cal-week-card-name' : 'cal-month-pill-name'}" data-tip="${_calEscAttr(name)}">${_calEsc(name)}</button>${_calTileBarsHtml(p, info)}<span class="cal-tile-foot">${_calTileNotesHtml(p)}<span onclick="event.stopPropagation()">${_calSaveChipHtml(p)}</span></span></span></div>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
@@ -4375,12 +4442,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ? new Intl.DateTimeFormat('en-US', opts).format
             : date => date.toLocaleDateString('en-US', opts);
     }
+    /* Beside the month or the week shown, when it holds no post and no placeholder. Not while the posts are loading. */
+    function _calNothingHereHtml(days, byDate, phByDate, word) {
+        if (calState.loading || days.some(iso => byDate.has(iso) || phByDate.has(iso))) return '';
+        return ` <span class="cal-month-none">${_calCardStatusLive() ? 'No posts match the status filter' : 'Nothing scheduled'} this ${word}</span>`;
+    }
     function renderCalMonth() {
         const cursor = _calParseIso(calState.monthCursor);
         const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
         const firstISO = _calIsoFirstOfMonth(cursor);
-        const startMonday = _calIsoMondayOf(_calParseIso(firstISO));
-        const cells = Array.from({ length: 42 }, (_, i) => _calAddDaysISO(startMonday, i));
+        const cells = _calMonthDays(firstISO);
+        const inMonth = iso => iso.slice(0,7) === firstISO.slice(0,7);
         const byDate = new Map();
         // Client view + Collaborative mode off: same ready-only filter the
         // Sheet tab uses, so the Month grid doesn't leak unfinished posts the
@@ -4404,24 +4476,23 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
-        const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
+        const monthRuns = _calPhoneEmptyRuns(cells, iso => inMonth(iso) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
-                <div class="cal-month-label">${_calEsc(monthLabel)}</div>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
+                <div class="cal-month-label">${_calEsc(monthLabel)}${_calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
+            <div class="cal-month-heads" aria-hidden="true">${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}</div>
             <div class="cal-month-grid">
-                ${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}
                 ${cells.map(iso => {
-                    const inMonth = iso.slice(0,7) === firstISO.slice(0,7);
                     const list = byDate.get(iso) || [];
                     const today = iso === todayISO;
                     const dow = weekday(_calParseIso(iso));
                     const run = monthRuns.get(iso);
-                    return `<div class="cal-month-cell${inMonth ? '' : ' out'}${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
+                    return `<div class="cal-month-cell${inMonth(iso) ? '' : ' out'}${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
                         ${_calPhoneRunLabel(run)}
                         <div class="cal-month-cellhead">
                             <span class="cal-month-dow">${dow}</span>
@@ -4463,11 +4534,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         try { slug = calClientSlug(c); } catch (e) { slug = ''; }
         return (_isClientLink ? 'link:' : 'staff:') + String(slug || c);
     }
-    // One digit per pill: its text lines (the name, then a status badge).
+    // One digit per card: its lines (the name, then its status bars).
     function _calUndatedPillLines(p) {
-        let n = 1;
-        try { if (_CAL_PILL_BADGE.has(computeOverallStatus(p))) n++; } catch (e) {}
-        return n;
+        return 1 + (_isClientLink || _calTileParts(p, _calDeriveThumbInfo(p)).one ? 1 : CAL_COMPONENTS.length);
     }
     function _calUndatedLinesOf(list) { return list.slice(0, _CAL_UNDATED_MEMO_MAX).map(_calUndatedPillLines).join(''); }
     function _calUndatedMemoRead() {
@@ -4509,23 +4578,43 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function _calWithUndatedReserve(draw) {
         const memo = _calUndatedMemoRead();
         _calUndatedReserve = memo;
-        try { return draw(!!memo); } finally { _calUndatedReserve = null; }
+        try { return draw(); } finally { _calUndatedReserve = null; }
     }
-    // A blank pill of a loaded pill's size: the square picture, then one line per remembered text line.
+    // A blank card of a loaded card's size: the picture, then one line per remembered line.
     function _calReservePillHtml(p) {
-        const extra = Math.max(0, Math.min(2, (p.lines || 1) - 1));
-        return `<span class="cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-month-pill-thumb"></span><span class="cal-month-pill-meta"><span class="cal-month-pill-name">&nbsp;</span>${'<span class="cal-status">&nbsp;</span>'.repeat(extra)}</span></span>`;
+        const bars = Math.max(1, Math.min(CAL_COMPONENTS.length, (p.lines || 2) - 1));
+        return `<span class="cal-tile cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-tile-pic"><span class="cal-month-pill-thumb"></span></span><span class="cal-tile-side"><span class="cal-tile-name">&nbsp;</span><span class="cal-tile-bars">${'<span class="cal-tile-all">&nbsp;</span>'.repeat(bars)}</span></span></span>`;
     }
-    /* Reserve-content tray that rides above the Month and Week grids. Pills are
-       draggable onto any day cell to schedule (or reschedule) them. */
+    const _CAL_FOLD_CHEV = '<svg class="cal-notyet-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    /* Reserve-content tray that rides above the Month and Week grids: one row that scrolls sideways. Pills are
+       draggable onto any day cell to schedule (or reschedule) them. It folds behind its own line, and this browser
+       remembers open or closed. Until somebody chooses, it is open, and folded on a phone so the days come first. */
+    const _CAL_TRAY_KEY = 'syncview_cal_tray';
+    let _calTrayOpen = null;
+    function _calTrayIsOpen() {
+        if (_calTrayOpen === null) {
+            let kept = null;
+            try { kept = localStorage.getItem(_CAL_TRAY_KEY); } catch (e) {}
+            if (!kept) return !matchMedia('(max-width: 767px)').matches;
+            _calTrayOpen = kept === 'open';
+        }
+        return _calTrayOpen;
+    }
+    function _calTrayToggle(btn) {
+        _calTrayOpen = !_calTrayIsOpen();
+        try { localStorage.setItem(_CAL_TRAY_KEY, _calTrayOpen ? 'open' : 'closed'); } catch (e) {}
+        btn.closest('.cal-unscheduled').classList.toggle('is-open', _calTrayOpen);
+        btn.setAttribute('aria-expanded', String(_calTrayOpen));
+    }
     function _calUnscheduledTrayHtml(unsched) {
         if (!unsched || !unsched.length) return '';
-        return `<div class="cal-unscheduled cal-unscheduled-top">
-            <div class="cal-unscheduled-h">Unscheduled (${unsched.length}) · drag onto a day to schedule</div>
-            <div class="cal-unscheduled-list">
+        const open = _calTrayIsOpen();
+        return `<section class="cal-unscheduled cal-unscheduled-top${open ? ' is-open' : ''}" aria-label="Unscheduled">
+            <button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Unscheduled <span class="cal-notyet-n">${unsched.length}</span> <span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>
+            <div class="cal-unscheduled-list" id="calTrayList">
                 ${unsched.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
-        </div>`;
+        </section>`;
     }
     /* Client link only: posts with no date, shown as a read-only list under the heading "Not scheduled yet". The same
        pills as the staff tray, so a post opens the way a dated one does (openCalPreview, thumbnail door), but this list
@@ -4550,7 +4639,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!list || !list.length) return '';
         return `<section class="cal-notyet cal-unscheduled-top${_calNotYetOpen ? ' is-open' : ''}" aria-labelledby="calNotYetH">
             <h3 class="cal-notyet-h" id="calNotYetH">Not scheduled yet (${list.length})</h3>
-            <button type="button" class="cal-notyet-tog" aria-expanded="${_calNotYetOpen}" aria-controls="calNotYetList" onclick="_calNotYetToggle(this)"><span>Not scheduled yet <span class="cal-notyet-n">${list.length}</span></span><svg class="cal-notyet-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button type="button" class="cal-notyet-tog" aria-expanded="${_calNotYetOpen}" aria-controls="calNotYetList" onclick="_calNotYetToggle(this)"><span>Not scheduled yet <span class="cal-notyet-n">${list.length}</span></span>${_CAL_FOLD_CHEV}</button>
             <div class="cal-notyet-list" id="calNotYetList">
                 ${list.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
@@ -4575,7 +4664,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function calMonthToday() {
         calState.monthCursor = _calIsoFirstOfMonth(new Date());
         _calDrawPeriod();
-        if (window.innerWidth >= 768) _calMonthRevealToday(true);
+        _calMonthRevealToday(true);
     }
 
     /* ── Trials view (read-only) ────────────────────────────────────────
@@ -4586,8 +4675,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const groups = { wait: [], work: [], ready: [], posted: [] };
         for (const p of posts) {
             const s = computeOverallStatus(p);
-            const g = s === 'Posted' || _calNormStatus(p.status || '') === 'Posted' ? 'posted'
-                : _calClientMustOk(p) ? 'wait'
+            const g = s === 'Posted' || _calNormStatus(p.status || '') === 'Posted' || svTrialOut(p) ? 'posted'
+                : _calWaitsOn(p, 'client') ? 'wait'
                 : s === 'Approved' || s === 'Scheduled' ? 'ready' : 'work';
             groups[g].push(p);
         }
@@ -4615,6 +4704,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
+    function _calWeekDatesHtml(start) {
+        const end = _calParseIso(_calAddDaysISO(start, 6));
+        const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        return `${_calEsc(`${dayMonth(_calParseIso(start))} – ${dayMonth(end)}`)}<span class="cal-week-year"> ${end.getFullYear()}</span>`;
+    }
     function renderCalWeek() {
         const start = calState.weekCursor;
         const weekday = _calGridWeekday();
@@ -4636,22 +4730,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (!byDate.has(d)) byDate.set(d, []);
             byDate.get(d).push(p);
         }
-        const startDate = _calParseIso(start);
-        const endDate = _calParseIso(_calAddDaysISO(start, 6));
-        const rangeLabel = `${startDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${endDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
-        const weekRuns = _calPhoneEmptyRuns(days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7), iso => iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
+        const shown = days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7);
+        const weekRuns = _calPhoneEmptyRuns(shown, iso => iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         // Same reserve-content tray as the Month tab: SMM always, client when
         // Collaborative mode is on. Drag a pill onto a day column to schedule it.
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
-                <div class="cal-month-label">${_calEsc(rangeLabel)}</div>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
+                <div class="cal-month-label">${_calWeekDatesHtml(start)}${_calNothingHereHtml(shown, byDate, phByDate, 'week')}</div>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-week-viewport">
@@ -4669,28 +4761,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                             ${_calPhAddBtnHtml(iso)}
                         </div>
                         <div class="cal-week-stack">
-                            ${list.map(p => {
-                                const info = _calDeriveThumbInfo(p);
-                                const th = info.url
-                                    ? `<span class="cal-week-card-thumb">${_calMiniThumbTag(info)}</span>`
-                                    : info.frame
-                                        ? _calMiniLinkBadgeHtml('cal-week-card-thumb', info.frameKind, info)
-                                        : `<span class="cal-week-card-thumb is-fallback">${_calThumbIconSvg()}</span>`;
-                                const id = _calEscAttr(p.id);
-                                const posted = String(p.status || '').toLowerCase() === 'posted' ? ' is-posted' : '';
-                                const wCanDrag = _calCanDragCards();
-                                const drag = wCanDrag ? ` draggable="true" data-cal-move="${id}"` : '';
-                                const grip = wCanDrag ? `<span class="cal-move-grip" data-tip="Drag to another day">${_calGripSvg()}</span>` : '';
-                                const ribbonComp = _calTweakRibbonComp(p);
-                                const ribbonAttr = ribbonComp ? ` data-tweak-comp="${ribbonComp}"` : '';
-                                // Colour dot shows on the client view too — but only when the
-                                // SMM has tagged the card (no colour, no dot). Passive / read-only.
-                                const wColor = _calPostColor(p);
-                                const wColorAttr = wColor ? ` data-color="${wColor}"` : '';
-                                const wColorTitle = (_isClientLink && wColor) ? ' data-tip="Color tag. Shows which batch this card is in."' : '';
-                                const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}${_calClientScrapMiniHtml(p)}</button>`;
-                            }).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
+                            ${list.map(p => _calMonthPillHtml(p, false, true)).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
                         </div>
                     </div>`;
                 }).join('')}
@@ -4848,7 +4919,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             for (const m of list) {
                 if (!m || m.deleted || m.role === myRole) continue; // skip my own
                 const t = String(m.updated_at || m.created_at || '');
-                if (t && (!seen || t > seen)) return true;
+                if (t && (!seen || t > seen) && !svReactAnswered('calendar', post, m, m.parent_id ? list.find(x => x && x.id === m.parent_id) : m)) return true;
             }
         }
         return false;
@@ -5263,8 +5334,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calRedoKey, _calResetCaptionPromptToDefault, _calResetThumbTitlePromptToDefault,
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
-        _calToggleSelectMode, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard, archiveCalPost,
-        calMonthShift, calMonthToday, calWeekShift, calWeekToday
+        _calToggleSelectMode, _calTrayToggle, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard,
+        archiveCalPost, calMonthShift, calMonthToday, calWeekShift, calWeekToday
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
@@ -5276,5 +5347,5 @@ export {
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
-  _notesMarkSeen, _calWithUndatedReserve, archiveCalPost, calMonthShift,
+  _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
   calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag };

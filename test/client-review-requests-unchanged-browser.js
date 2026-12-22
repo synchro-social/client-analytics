@@ -16,6 +16,13 @@
  *   2. CODE. The source of the approve / request-changes functions and of the
  *      transports they use hashes to the values recorded from `main`.
  *
+ * OPEN_REPAIRS 860 (2026-12-22): only the _calReviewApprove and _calReviewRequestTweak hashes were re-pinned. On a trial
+ * card an approve is its version's answer (test/client-trial-answers-browser.js), and a change asked with keepStatus is
+ * no longer dropped by the guard for parts the client cannot answer. The requests on any other card are unchanged.
+ *
+ * OPEN_REPAIRS 874 (2026-12-22): only the _calReviewRequestTweak hash was re-pinned. The change is staff-only (it asks for
+ * no client link): their words on a trial part with no work item are saved with the card. The client requests are unchanged.
+ *
  * Step K (2026-10-01): the golden was re-recorded on purpose. A client link now always sends to the
  * function with its token; the two route lines and the four transport hashes are the only changes.
  *
@@ -73,7 +80,17 @@
  * OPEN_REPAIRS 843 (2026-12-21): only the _calReviewRequestTweak hash was re-pinned. It gained one call to the staff
  * usage log, which returns at once on a client link; the recorded client requests above are unchanged.
  *
+ * OPEN_REPAIRS 862 (2026-12-22): the _calReviewRequestTweak and _writeUiGatewayPost hashes were re-pinned. A change
+ * request takes its round and time from the send queue's entry, so one that is sent again keeps its own, asks
+ * _calSaveFailure whether its save failed, and puts its words on the row that is on the page when it saves. On a client link the gateway request goes out with keepalive (it survives a
+ * closed tab) and uses an authority read of the last minutes. The requests above were compared with main's recording
+ * before the pins moved: unchanged.
+ *
  * No request leaves the machine; every backend answer is local.
+ *
+ * OPEN_REPAIRS 863 (2026-12-22): _calReviewRequestTweak, _sxrReviewRequestTweak and _writeUiGatewayPost were re-pinned.
+ * Staff only: a change request waits for the internet, and is kept for its own client when another one was opened
+ * before its card is saved. The client's requests above are unchanged.
  */
 require('./helpers/single-file-index.js'); // split switch on: reads of index.html get the single-file page
 const fs = require('fs');

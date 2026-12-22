@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS, EVERY ACTION ON EVERY SURFACE, in real browsers, fully offline. Session Allactions, 2026-10-28.
@@ -363,8 +363,8 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       W.versions = []; W.sw = null; vid.file_url = LINK('a'); card.asset_url = LINK('a'); vid.updated_at = stamp();
       let page = await openCal(w, h);
       let m = mark();
-      await inv(page, P + '.off', `${sz} off: today's row plus the faint switch`, { n0: m.n0, writes: 0 });
-      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw');
+      await inv(page, P + '.off', `${sz} off: today's row plus the arrow`, { n0: m.n0, writes: 0 });
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]');
       await sleep(1500);
       await inv(page, P + '.on', `${sz} switch on: Video A seeded from the card's link, list open`, { open: true, n0: m.n0, writes: 1, a0: m.a0, attaches: 0 });
       ok(P + '.on.seed', W.versions.length === 1 && V('A').frame_url === LINK('a'), `${sz} switch on: the backend has Video A = the card's link`);
@@ -557,7 +557,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.click('#confirmYes'); await sleep(1300);
       await inv(page, P + '.sw-off', `${sz} switch off`, { n0: m.n0, writes: 1 });
       ok(P + '.sw-off.row', !(await page.$('.trl-main, .trl-list')), `${sz} switch off: today's row`);
-      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500);
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); await sleep(1500);
       await inv(page, P + '.sw-on-again', `${sz} switch on again: the same versions`, { open: true });
       ok(P + '.sw-on-again.kept', W.versions.length === 3, `${sz} the three versions are kept (${W.versions.map(v => v.letter).join('')})`);
       // A17. A double click on the switch.
@@ -569,7 +569,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       // member since 2026-10-29) puts the switch where the second click lands inside the dialog, not on its backdrop.
       // The person cancels it; the next step must not press its "Turn off".
       await page.evaluate(() => { const o = document.getElementById('confirmOverlay'); if (o && o.classList.contains('active')) dismissConfirm(); }); await sleep(300);
-      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500); }
+      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); await sleep(1500); }
       await openList(page);
 
       // A18. A slow server: a new link on C answered after 2.5 s; the row shows it at once, and Escape on another row
@@ -588,17 +588,25 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await sleep(3000);
       await inv(page, P + '.slow-done', `${sz} slow answer landed`, { open: true, n0: m.n0, writes: 1 });
       ok(P + '.slow-done.c', V('C').frame_url === LINK('C2'), `${sz} C has its new link`);
-      // A19. A refused answer and a 500: the row goes back and says so.
-      for (const [mode, err] of [['refuse', 'conflict'], ['fail500', '']]) {
-        m = mark();
-        W.fault = { action: 'version_drop', mode, error: err, status: 409, times: 1 };
-        await page.hover(sel.row(2)); await page.click(sel.row(2) + ' .trl-ico[aria-label^="Drop Video"]'); await sleep(1500);
-        const said = await notices(page);
-        await inv(page, P + '.refused-' + mode, `${sz} drop B refused (${mode})`, { open: true, n0: m.n0, writes: 0 });
-        const row = (await drawn(page)).rows[0].find(r => r.letter === 'B');
-        ok(P + '.refused-' + mode + '.back', V('B').status !== 'dropped' && row && !/dropped/.test(row.text) && /did not save/.test(said), `${sz} ${mode}: B is back as it was and the refusal is said (${row && row.text} / ${said.slice(0, 80)})`);
-        await dismiss(page);
-      }
+      // A19. A refused answer: the row goes back and says so.
+      m = mark();
+      W.fault = { action: 'version_drop', mode: 'refuse', error: 'conflict', status: 409, times: 1 };
+      const dropB = async ms => { await page.hover(sel.row(2)); await page.click(sel.row(2) + ' .trl-ico[aria-label^="Drop Video"]'); await sleep(ms); return (await drawn(page)).rows[0].find(r => r.letter === 'B'); };
+      let rowB = await dropB(1500), said = await notices(page);
+      await inv(page, P + '.refused-refuse', `${sz} drop B refused (refuse)`, { open: true, n0: m.n0, writes: 0 });
+      ok(P + '.refused-refuse.back', V('B').status !== 'dropped' && rowB && !/dropped/.test(rowB.text) && /did not save/.test(said), `${sz} refuse: B is back as it was and the refusal is said (${rowB && rowB.text} / ${said.slice(0, 80)})`);
+      await dismiss(page);
+      // A500. One failure of the server: the same press is sent again and lands (22 Dec 2026; it used to be lost).
+      m = mark();
+      const wasB = Object.assign({}, V('B')), callsFrom = W.calls.length;
+      W.fault = { action: 'version_drop', mode: 'fail500', times: 1 };
+      rowB = await dropB(3000); said = await notices(page);
+      const sent = W.calls.slice(callsFrom).filter(c => c.action === 'version_drop');
+      await inv(page, P + '.fail500', `${sz} drop B, the server failed once`, { open: true, n0: m.n0, writes: 1 });
+      ok(P + '.fail500.lands', V('B').status === 'dropped' && rowB && /dropped/.test(rowB.text) && !/did not save/.test(said), `${sz} fail500: B is dropped and nothing says it was lost (${rowB && rowB.text} / ${said.slice(0, 80)})`);
+      ok(P + '.fail500.one', sent.length === 2 && !!sent[0].request_id && sent[0].request_id === sent[1].request_id, `${sz} fail500: both tries are one press (${sent.map(c => c.request_id).join(', ')})`);
+      Object.assign(V('B'), wasB);
+      await dismiss(page);
       W.fault = null;
 
       // A20. New cut: C has a change asked.
@@ -699,8 +707,8 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       m = mark();
       await page.click('.trl-prod-v[data-trl-slot="B"] .prod-asset-edit'); await sleep(300);
       await page.keyboard.press('Escape'); await sleep(600);
-      // Today's asset editor does not close on Escape either (240, _prodAssetsPanelHTML): only "nothing written" is asked.
-      await pinv('prod.esc', 'Edit on B, Escape', { editing: true, n0: m.n0, writes: 0 });
+      // Escape closes this link box only: the issue stays open under it (it used to leave the issue).
+      await pinv('prod.esc', 'Edit on B, Escape', { n0: m.n0, writes: 0 });
       m = mark();
       if (await page.$('[data-trl-editor="B"]')) await page.click('[data-trl-editor="B"] .prod-assets-action:not(.prod-assets-save)').catch(() => {});
       await page.click('.trl-prod-v[data-trl-slot="B"] .prod-asset-edit'); await sleep(300);
@@ -720,8 +728,10 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.click('.trl-prod-v[data-trl-slot="C"] .prod-asset-edit').catch(() => {}); await sleep(800);
       await pinv('prod.switch-row', 'Edit on B with a new link, then Edit on C', { editing: true });
       const ed = await page.evaluate(() => [...document.querySelectorAll('[data-trl-editor]')].map(n => n.getAttribute('data-trl-editor')).join(''));
-      ok('prod.switch-row.one', ed.length <= 1, `prod: one editor open at a time (${ed})`);
-      if (await page.$('[data-trl-editor]')) await page.click('[data-trl-editor] .prod-assets-action:not(.prod-assets-save)').catch(() => {});
+      // A link typed in B is never thrown away by opening C (21 Dec 2026): B's box stays open with it.
+      const kept = await page.evaluate(() => (document.querySelector('[data-trl-editor="B"] [data-trl-input]') || {}).value || '');
+      ok('prod.switch-row.kept', ed === 'BC' && kept === LINK('B3'), `prod: the link typed in B is still there when C opens (${ed}, ${kept.slice(-4)})`);
+      for (const l of ed) await page.click(`[data-trl-editor="${l}"] .prod-assets-action:not(.prod-assets-save)`).catch(() => {});
       await sleep(400);
       m = mark();
       await page.click('.trl-prod-v[data-trl-slot="C"] .prod-asset-edit'); await sleep(300);

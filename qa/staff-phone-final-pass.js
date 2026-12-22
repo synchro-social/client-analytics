@@ -150,7 +150,8 @@ const cases = ['calendar-sheet','calendar-empty','calendar-more','calendar-tabs'
   'calendar-caption-prompt-normal','calendar-caption-prompt-empty'];
 async function phoneMeasure(page) {
   return page.evaluate(() => {
-    const visible = el => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('dialog:not([open]), .header');
+    // On a phone the status bars of a small Month card only show: a finger on them opens the post (month-small-card-browser).
+    const visible = el => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('dialog:not([open]), .header') && !(el.closest('.cal-tile') && getComputedStyle(el).pointerEvents === 'none');
     const controls = [...document.querySelectorAll('button, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select, [role=button], [contenteditable=true], .prod-asset-value a[href], .sv-phone-tabs-grid [data-nav]')].filter(visible);
     return { width: innerWidth, height: innerHeight, pageWidth: document.documentElement.scrollWidth,
       small: controls.map(el => { const r = el.getBoundingClientRect(); return { selector: el.id || el.className, w: r.width, h: r.height }; }).filter(r => r.w < 43.5 || r.h < 43.5),
@@ -180,13 +181,13 @@ async function verify(page, name, width, theme) {
       // Owner, 2026-10-17: the loading picture has the loaded Sheet's shape (the posts bar and
       // the three-column tile grid, test/calendar-sheet-skeleton-shape-browser.js), so no label
       // sits above it to push the posts down when they arrive.
-      const loading=await page.locator('#calView .cal-skeleton-loader').evaluate(node=>{const grid=node.querySelector('.cal-sk-phone-grid');const page=getComputedStyle(document.body).backgroundColor;return {label:getComputedStyle(node,'::before').content,padding:parseFloat(getComputedStyle(node).paddingTop),columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,tiles:[...node.querySelectorAll('.cal-sk-phone-tile')].filter(t=>t.getClientRects().length).map(t=>({color:getComputedStyle(t).backgroundColor,page}))};});
-      assert.ok((loading.label==='none'||loading.label==='normal')&&loading.padding<=24,'Calendar loading draws no label above the posts and keeps a compact gap: '+JSON.stringify(loading.label));
+      const loading=await page.locator('#calView .cal-skeleton-loader').evaluate(node=>{const grid=node.querySelector('.cal-sk-phone-grid');const page=getComputedStyle(document.body).backgroundColor;return {label:getComputedStyle(node,'::before').content,named:!!node.closest('[role="status"][aria-label^="Loading"]'),padding:parseFloat(getComputedStyle(node).paddingTop),columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,tiles:[...node.querySelectorAll('.cal-sk-phone-tile')].filter(t=>t.getClientRects().length).map(t=>({color:getComputedStyle(t).backgroundColor,page}))};});
+      assert.ok((loading.label==='none'||loading.label==='normal')&&loading.named&&loading.padding<=24,'Calendar loading draws no label above the posts and keeps a compact gap: '+JSON.stringify(loading.label));
       assert.ok(loading.columns===3&&loading.tiles.length>=3&&new Set(loading.tiles.map(t=>t.color)).size===1&&loading.tiles.every(t=>t.color!==t.page),'Calendar loading is the three-column tile grid with visible neutral tiles: '+JSON.stringify(loading));
     }
     if(name==='samples-loading') {
-      const loading=await page.locator('#sxrView .cal-skeleton-loader').evaluate(node=>({label:getComputedStyle(node,'::before').content,padding:parseFloat(getComputedStyle(node).paddingTop),width:node.getBoundingClientRect().width,cards:[...node.querySelectorAll('.cal-skeleton-review-card')].map(card=>({width:card.getBoundingClientRect().width,columns:getComputedStyle(card).gridTemplateColumns,shape:getComputedStyle(card.querySelector('.sv-skeleton')).backgroundColor,body:getComputedStyle(card).backgroundColor}))}));
-      assert.ok(loading.label.includes('Loading samples')&&loading.padding<=24,'Samples loading has a visible label and a compact gap');
+      const loading=await page.locator('#sxrView .cal-skeleton-loader').evaluate(node=>({label:getComputedStyle(node,'::before').content,named:!!node.closest('[role="status"][aria-label^="Loading"]'),padding:parseFloat(getComputedStyle(node).paddingTop),width:node.getBoundingClientRect().width,cards:[...node.querySelectorAll('.cal-skeleton-review-card')].map(card=>({width:card.getBoundingClientRect().width,columns:getComputedStyle(card).gridTemplateColumns,shape:getComputedStyle(card.querySelector('.sv-skeleton')).backgroundColor,body:getComputedStyle(card).backgroundColor}))}));
+      assert.ok((loading.label==='none'||loading.label==='normal')&&loading.named&&loading.padding<=24,'Samples loading writes no word, names itself to a screen reader and keeps a compact gap: '+JSON.stringify(loading.label));
       assert.ok(loading.cards.length&&loading.cards.every(card=>Math.abs(card.width-loading.width)<=2&&card.columns.startsWith('68px')&&card.shape!==card.body),'Samples loading previews match full-width review cards with visible neutral shapes: '+JSON.stringify(loading));
     }
     if(name==='samples-sheet') {
@@ -246,8 +247,8 @@ async function verify(page, name, width, theme) {
     }
     if(name==='workload-empty') assert.ok(await page.locator('.workload-overview-row:not(.is-skeleton)').evaluateAll(rows=>rows.length>0 && rows.every(row=>getComputedStyle(row,'::after').content.includes('Nothing overdue'))),'Loaded empty workload keeps its truthful empty explanation');
     if(name==='analytics-loading') {
-      const loader=await page.locator('.analytics-overview-skeleton').evaluate(node=>({gap:node.getBoundingClientRect().top-document.getElementById('pageTop').getBoundingClientRect().bottom,label:getComputedStyle(node,'::before').content,rows:[...node.querySelectorAll('tbody tr')].map(row=>{const box=row.getBoundingClientRect();return {left:box.left,right:box.right,height:box.height,radius:parseFloat(getComputedStyle(row).borderRadius)};})}));
-      assert.ok(loader.label.includes('Loading analytics') && loader.gap>=8 && loader.gap<=32,'Analytics loading identifies its state with a compact gap after search');
+      const loader=await page.locator('.analytics-overview-skeleton').evaluate(node=>({gap:node.getBoundingClientRect().top-document.getElementById('pageTop').getBoundingClientRect().bottom,label:getComputedStyle(node,'::before').content,named:!!node.closest('[role="status"][aria-label^="Loading"]'),rows:[...node.querySelectorAll('tbody tr')].map(row=>{const box=row.getBoundingClientRect();return {left:box.left,right:box.right,height:box.height,radius:parseFloat(getComputedStyle(row).borderRadius)};})}));
+      assert.ok((loader.label==='none'||loader.label==='normal') && loader.named && loader.gap>=8 && loader.gap<=32,'Analytics loading writes no word, names itself to a screen reader and keeps a compact gap after search: '+JSON.stringify([loader.label,loader.gap]));
       assert.ok(loader.rows.length && loader.rows.every(row=>row.left>=15 && row.right<=width-15 && row.height>=200 && row.height<=350 && row.radius>=20),'Analytics loading cards are complete, rounded and contained in the phone');
       assert.ok(await page.locator('.analytics-overview-skeleton tbody td').evaluateAll(cells=>cells.filter(cell=>cell.checkVisibility({checkVisibilityCSS:true})).every(cell=>['Top','Right','Bottom','Left'].every(side=>parseFloat(getComputedStyle(cell)['border'+side+'Width'])===0))),'Analytics loading bars must not inherit colored metric-cell borders');
     }
@@ -278,7 +279,7 @@ async function verify(page, name, width, theme) {
     }
     if (name === 'today-loading') {
       assert.ok(await page.locator('.tdy-rings').isVisible(), 'held Today loading must keep its skeleton');
-      assert.ok(await page.locator('.tdy-skel').evaluate(root=>getComputedStyle(root,'::before').content.includes('Loading your day')&&[...root.querySelectorAll('.sv-skeleton')].every(shape=>getComputedStyle(shape).backgroundColor!==getComputedStyle(shape.parentElement).backgroundColor)),'Today loading keeps its explanation and visible skeleton shapes in either theme');
+      assert.ok(await page.locator('.tdy-skel').evaluate(root=>['none','normal'].includes(getComputedStyle(root,'::before').content)&&/^Loading/.test(root.getAttribute('aria-label')||'')&&[...root.querySelectorAll('.sv-skeleton')].every(shape=>getComputedStyle(shape).backgroundColor!==getComputedStyle(shape.parentElement).backgroundColor)),'Today loading writes no word, names itself to a screen reader and keeps visible skeleton shapes in either theme');
     }
     if (name === 'today-rings') assert.ok(await page.locator('.tdy-rings').isVisible(), 'nonempty jobs must remain available');
     const surface = await phoneRules.activeSurface(page);

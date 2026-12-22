@@ -32,7 +32,7 @@ function grabFunc(name) {
 const NAMES = ['_obvSlugCacheOwner', '_obvSlugCacheLoad', '_obvSlugCacheSave', '_obvSameSlugSet',
   '_obvPrefetchSlugIndex', '_obvEnsureSlugIndex', '_obvHasOnboarding'];
 
-function makeWorld({ member = 'm1', can = true, saved = null, results = [] } = {}) {
+function makeWorld({ member = 'm1', can = true, saved = null, results = [], nav = 'templates' } = {}) {
   const store = new Map();
   if (saved) store.set('syncview_onboarding_slugs_v1', JSON.stringify(saved));
   const world = {
@@ -47,6 +47,7 @@ function makeWorld({ member = 'm1', can = true, saved = null, results = [] } = {
     _syncviewStaffCan: () => can,
     _obvFetchLists: () => { world.fetches++; return Promise.resolve(results); },
     wlNormalizeClient: n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
+    currentNav: nav,
     _templatesSelected: 'Test Client',
     _obvSelected: null,
     document: { getElementById: () => ({ set innerHTML(v) { world.renders++; } }) },
@@ -99,6 +100,12 @@ const ok3 = slugs => [{ status: 'fulfilled', value: slugs.map(slug => ({ slug })
   ok(JSON.parse(w.store.get('syncview_onboarding_slugs_v1')).slugs[0] === 'testclient', 'complete answer is saved');
   w.api.ensure();
   ok(w.fetches === 1, 'fetched once per page load');
+
+  // 4b. An answer that lands after the person left Templates draws nothing: the page on screen is another one.
+  w = makeWorld({ results: ok3(['testclient']), nav: 'calendar' });
+  w.api.ensure();
+  await flush();
+  ok(w.api.has('Test Client') && w.renders === 0, 'an answer after leaving Templates does not draw over the next page');
 
   // 5. A partial answer is shown but never replaces the saved copy.
   w = makeWorld({ saved: { owner: 'm1', at: Date.now(), slugs: ['testclient'] },

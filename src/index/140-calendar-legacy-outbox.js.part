@@ -163,8 +163,19 @@ import {
             || landed.is_tweak !== (gate.comment_is_tweak === true)) return false;
         return true;
     }
+    /* A trial reel's change is sent with keepStatus (587): only its words, because the versions hold the statuses and the
+       server writes the card's from them. So no status on the card can be newer than such a request. The card may well
+       read Tweaks Needed the next second, because of this very change; taken as newer, it took the client's words back off
+       their page, and a re-send after a lost line was refused for good (21 Dec 2026). Records made before the mark tell it
+       by their status: Tweaks Needed is the only one a request sets itself. */
+    function _writeUiLegacyGateKeepsStatus(gate) {
+        const intended = String(gate && gate.intended_status || '').trim();
+        return !!gate && gate.surface === 'calendar'
+            && (gate.keeps_status === true || (!!intended && _calNormStatus(intended) !== _calNormStatus('Tweaks Needed')));
+    }
     function _writeUiLegacyGateStatusMatches(surface, post, gate) {
         if (!post || !gate) return false;
+        if (_writeUiLegacyGateKeepsStatus(gate)) return true;
         const comp = String(gate.component || '');
         const currentStatus = surface === 'sxr'
             ? _sxrNormStatus(post[comp + '_status'] || '')
@@ -205,19 +216,15 @@ import {
         });
     }
     /* A lone source gate's intended status: Tweaks Needed, as every change request sets, or, for a trial reel's change
-       sent with keepStatus (587: other versions still wait, so the part keeps its status), the part's own status as it
-       stands, which that request left alone. Before OPEN_REPAIRS 699 only Tweaks Needed passed, so a keepStatus gate
-       read as another change still being confirmed, and the same change sent again (Try again, the client queue, a
-       reload's re-send) was refused for good: the client's words never reached the card. A different change still
-       meets the action id, words and principal checks below and is refused as before. */
-    function _writeUiLegacyTargetPair(surface, slug, pid, comp, rows, post) {
+       sent with keepStatus, whatever the part read then (_writeUiLegacyGateKeepsStatus). Before OPEN_REPAIRS 699 only
+       Tweaks Needed passed, so a keepStatus gate read as another change still being confirmed, and the same change sent
+       again (Try again, the client queue, a reload's re-send) was refused for good: the client's words never reached
+       the card. A different change still meets the action id, words and principal checks below and is refused as before. */
+    function _writeUiLegacyTargetPair(surface, slug, pid, comp, rows) {
         const items = Array.isArray(rows) ? rows : [];
         const normStatus = v => surface === 'sxr' ? _sxrNormStatus(v || '') : _calNormStatus(v || '');
-        const intendedOk = g => {
-            const intended = normStatus(g && g.intended_status);
-            return !!intended && (intended === normStatus('Tweaks Needed')
-                || (!!post && normStatus(post[String(comp || '') + '_status']) === intended));
-        };
+        const intendedOk = g => normStatus(g && g.intended_status) === normStatus('Tweaks Needed')
+            || _writeUiLegacyGateKeepsStatus(g);
         if (items.length === 1) {
             const source = items[0];
             const gate = source && source.source_gate;
@@ -306,7 +313,7 @@ import {
             committedSourceSuperseded = true;
         }
         if (active.length) {
-            const pair = _writeUiLegacyTargetPair(surface, slug, pid, comp, active, post);
+            const pair = _writeUiLegacyTargetPair(surface, slug, pid, comp, active);
             if (!pair) return conflict(active[0], false, 'active_pair_invalid');
             if (pair.gate.principal !== _writeUiPrincipalKey()) {
                 return conflict(pair.comment, false, 'active_principal_mismatch');
@@ -945,7 +952,7 @@ import {
             const intendedStatus = surface === 'sxr'
                 ? _sxrNormStatus(gate.intended_status || '')
                 : _calNormStatus(gate.intended_status || '');
-            if (containsCommitted && currentStatus !== intendedStatus) {
+            if (containsCommitted && currentStatus !== intendedStatus && !_writeUiLegacyGateKeepsStatus(gate)) {
                 if (record.item.transport !== 'source_only'
                     && record.item.team_delivery_confirmed !== true) {
                     // This marker can contain proof for only one team-delivery
@@ -1164,7 +1171,7 @@ import {
                             const intended = gate.surface === 'sxr'
                                 ? _sxrNormStatus(gate.intended_status || '')
                                 : _calNormStatus(gate.intended_status || '');
-                            if (current !== intended) {
+                            if (current !== intended && !_writeUiLegacyGateKeepsStatus(gate)) {
                                 if (item.rearmed_team_delivery === true
                                     && Date.now() - Number(item.queuedAt || 0)
                                         < WRITE_UI_LEGACY_SOURCE_GATE_PENDING_MS) {
@@ -1220,7 +1227,12 @@ import {
             // A cache write snapshots every post on the surface. Defer confirmed
             // reconciliation until all optimistic actions have either committed
             // or rolled back, so no unrelated in-flight state becomes durable.
-            if (Object.values(review.saving || {}).some(Boolean)) return false;
+            // Until the card has them, the words stay in the conversation from the note this page still holds.
+            if (Object.values(review.saving || {}).some(Boolean)) {
+                const held = review.sendingNotes && review.sendingNotes[key];
+                if (held && String(held.id || '') === String(gate.comment_id || '')) held.landed = true;
+                return false;
+            }
             if (Object.prototype.hasOwnProperty.call(gate, 'approval_clears')
                 && !_writeUiLegacyApprovalClearsValid(surface, gate.approval_clears)) return false;
             const comments = surface === 'sxr'
@@ -1251,7 +1263,8 @@ import {
                 else _calSetCommentsFor(post, comp, comments);
                 changed = true;
             }
-            if (String(post[comp + '_status'] || '') !== String(gate.intended_status || '')) {
+            if (!_writeUiLegacyGateKeepsStatus(gate)
+                && String(post[comp + '_status'] || '') !== String(gate.intended_status || '')) {
                 post[comp + '_status'] = String(gate.intended_status || '');
                 changed = true;
             }
@@ -1363,6 +1376,8 @@ import {
     function _writeUiBuildDeferredLegacyTweakRecords(surface, post, comp, comment, body, author, committedEdits, gateOverride) {
         const issue = surface === 'sxr' ? _sxrLinearUrlFor(post, comp) : _calLinearUrlFor(post, comp);
         const slug = _writeUiSourceClientSlug(surface, { post: post });
+        const keepsStatus = surface === 'calendar'
+            && !Object.prototype.hasOwnProperty.call(committedEdits || {}, comp + '_status');
         const freshGate = {
             surface: surface,
             client_slug: String(slug || ''),
@@ -1386,6 +1401,7 @@ import {
             linear_issue: String(issue || '').trim(),
             principal: _writeUiPrincipalKey()
         };
+        if (keepsStatus) freshGate.keeps_status = true;
         const gate = gateOverride ? Object.assign({}, gateOverride) : freshGate;
         if (gateOverride && (
             !_writeUiLegacyGateTargetIdentity(gate, surface, slug, post && post.id, comp)
@@ -1396,7 +1412,7 @@ import {
             || String(gate.comment_role || '') !== String(comment && comment.role || '')
             || String(gate.comment_audience || '') !== String(comment && comment.audience || '')
             || gate.comment_is_tweak !== !!(comment && comment.is_tweak)
-            || String(gate.intended_status || '') !== String(post && post[comp + '_status'] || '')
+            || (!keepsStatus && String(gate.intended_status || '') !== String(post && post[comp + '_status'] || ''))
             || String(gate.linear_issue || '').trim() !== String(issue || '').trim()
             || JSON.stringify(_writeUiLegacyApprovalClears(surface, gate.approval_clears))
                 !== JSON.stringify(_writeUiLegacyApprovalClearsFromEdits(surface, committedEdits))
@@ -2217,7 +2233,8 @@ import {
                     requestId: _writeUiIntentId('calendar', 'status', [
                         meta && meta.post && meta.post.id, component, nativeStatus,
                         meta && meta.sourceEditedAt || Date.now()
-                    ])
+                    ]),
+                    recentAuthority: meta && meta.repairLane === 'kasper-calendar'
                 }, repair);
         };
         // Keep the stored chain live while returning the real acknowledgement
@@ -2376,6 +2393,8 @@ import {
                     issue: url, nativeId,
                     sourceEditedAt: meta && meta.comment && (meta.comment.updated_at || meta.comment.created_at || meta.comment.editedAt || meta.comment.createdAt),
                     requestId: _writeUiIntentId('calendar', 'comment', [nativeCommentId]),
+                    recentAuthority: meta && meta.repairLane === 'kasper-calendar',
+                    waitOnline: (meta && meta.waitOnline) || false,
                     comment: {
                         body: txt,
                         native_comment_id: nativeCommentId,
@@ -3654,7 +3673,7 @@ export {
   _writeUiApplySupersededTeamDelivery, _writeUiCommentActionFailureHtml,
   _writeUiClientFrontDoorDelete, _writeUiCommitCardCommentLifecycle, _writeUiFlushDeferredLegacyTweak,
   _writeUiLegacyCommittedTweak, _writeUiLegacyDrainWithLock, _writeUiLegacyFinalizeFlush,
-  _writeUiLegacyGateSignature, _writeUiLegacyHydrateConfirmedCacheAfterAuthority,
+  _writeUiLegacyGateKeepsStatus, _writeUiLegacyGateSignature, _writeUiLegacyHydrateConfirmedCacheAfterAuthority,
   _writeUiLegacyInspectTargetTweak, _writeUiLegacyPinnedSourceTransport, _writeUiLegacyQuarantine,
   _writeUiLegacyQuarantineRead, _writeUiLegacyReconcileCommittedTombstones,
   _writeUiLegacyReconcileCommittedTweak, _writeUiLegacyRecordedTeamDeliveryReceiptItem,

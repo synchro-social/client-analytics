@@ -315,7 +315,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // the saved copy's button does not flicker.
         if (!changed) return;
         try {
-          if (_templatesSelected && !_obvSelected && document.getElementById('content')) {
+          if (currentNav === 'templates' && _templatesSelected && !_obvSelected && document.getElementById('content')) {
             document.getElementById('content').innerHTML = renderClientTemplate(_templatesSelected);
             if (typeof mountTemplatesView === 'function') mountTemplatesView();
           }

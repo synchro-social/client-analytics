@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * TRIAL REELS ON A CARD THE AI EDITOR HAS NOT LOGGED (src/index/189-trial-reels-card.js.part), in a real browser,

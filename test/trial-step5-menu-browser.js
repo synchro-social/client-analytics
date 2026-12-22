@@ -1,23 +1,23 @@
 'use strict';
 /*
  * Trial version card, STEP 5 PART 2 (plan 3.2, 21.7, 16.3) IN A REAL BROWSER, on the step-4 harness: on a v2 trial card
- * the old versions list is gone. The Video row's arrow opens a Versions menu (change the selected version's link, its
- * new cut, drop it, bring a dropped one back, add one, import from Frame); New cut ready sits on the selected version's
- * Video row when its video has a change asked; a v1-style list never draws. At 1440 and 390.
+ * the old versions list is gone. The Video row's dropdown has Drop for the selected version, Bring back for a dropped one
+ * and, when the selected version's video has a change asked, its new cut; the +'s paste field takes the Video row's
+ * place; a v1-style list never draws. At 1440 and 390.
  * Below, the step-4 header kept for the harness it shares:
  *
  * Trial version card, step 4 (plan docs/plans/2026-11-trial-version-card/plan.md, 3.1, 3.4, section 4) IN A REAL
- * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the card-wide trial strip
- * ("Trial · N versions", Schedule / Unschedule / Start trial with the gate's one reason), the selected version's three
- * part pills (each with its own menu, stopping at Approved) and the grid of every version's parts. Fully offline: the
+ * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the versions as letters in its
+ * Video row, one dropdown beside them (Schedule / Unschedule / Start trial with the gate's one reason) and the selected
+ * version's three part pills (each with its own menu, stopping at Approved) under one line for all. Fully offline: the
  * trial-reels function is answered by its own rules (logic.mjs readShape, v2.mjs readShapeV2, gate, statusPatchV2,
  * scheduleCheckV2, trialStartPatchesV2). Proves, at 1440 and 390 wide:
- *   - no card status pill or "Set all to" on the v2 trial card; the strip, the pills and the grid are there;
- *   - Version B's caption waits on the SMM: Schedule is greyed and says so; the grid's B row reads SMM in Caption;
- *   - a grid row picks that version's tab; B's Caption pill opens a menu that stops at Approved, and Approved there sends
+ *   - no card status pill or "Set all to" on the v2 trial card; the letters, the pills and the line for all are there;
+ *   - Version B's caption waits on the SMM: Schedule is greyed and says so, and so does B's letter;
+ *   - a letter picks that version; B's Caption pill opens a menu that stops at Approved, and Approved there sends
  *     version_status_set for B's caption only; the gate then passes;
- *   - Schedule asks for the date, sends schedule, and the strip reads Scheduled with Unschedule and Start trial;
- *   - Start trial sends trial_start; the strip reads Trial and every tab says Trial; no card status pill appears;
+ *   - Schedule asks for the date, sends schedule, and the pills read Scheduled, with Unschedule and Start trial;
+ *   - Start trial sends trial_start; the pills and every letter say Trial; no card status pill appears;
  *   - nothing scrolls sideways, no page errors.
  * TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -127,41 +127,41 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1800);
     return page;
   };
-  // 17 Nov polish (items 3 and 4): the card has no grid (a version is picked on its tab) and the strip's actions are in
-  // the menu its one line opens; these helpers read and press them there.
+  // A version is picked on its letter, and the trial's steps are in the dropdown on the Video row (Sidney, 21 Dec); these
+  // helpers read and press them there.
   const pickRow = async (page, l) => {
     // The tabs sit in the Trial bar now (7 Dec 2026); a real click, as a person makes it.
     await page.locator('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab:not(.trl-tab-add)', { hasText: new RegExp('^' + l + '(Trial)?$') }).last().click();
     await sleep(300);
   };
 
-  const stripMenu = async (page) => {
+  const menuOpen = async (page) => {
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    // A scroll closes an open menu (as every house menu does), so the line is brought into view first.
-    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
+    // A scroll closes an open menu (as every house menu does), so the arrow is brought into view first.
+    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
     if (!has) return false;
     await sleep(250);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
     await sleep(350);
     return has;
   };
-  const stripRead = async (page) => {
-    if (!(await stripMenu(page))) return { btns: [], note: '' };
+  const menuRead = async (page) => {
+    if (!(await menuOpen(page))) return { btns: [], note: '' };
     const r = await page.evaluate(() => ({
-      btns: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => ({ t: (b.querySelector('.trl-sbtn-t') || b).textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })),
-      note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim() }));
+      btns: [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => ({ t: b.textContent.trim(), on: !b.disabled, say: b.getAttribute('aria-label') || '' })),
+      note: [...document.querySelectorAll('.trl-dd .trl-dd-note')].map((n) => n.textContent.trim()).join(' ') }));
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     return r;
   };
-  const stripClick = async (page, re) => {
-    await stripMenu(page);
-    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: re }).last().click();
+  const menuClick = async (page, re) => {
+    await menuOpen(page);
+    await page.locator('.trl-dd .trl-dd-i', { hasText: re }).last().click();
   };
   const view = async (page) => {
     const v = await viewNow(page);
     if (!v) return v;
-    const r = await stripRead(page);
-    v.btns = r.btns; v.line = v.line || r.note;
+    const r = await menuRead(page);
+    v.btns = r.btns; v.line = r.note;
     return v;
   };
   // What the visible copy of the card shows.
@@ -170,18 +170,12 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const c = cards[cards.length - 1];
     if (!c) return null;
     const vis = (el) => !!el && el.getClientRects().length > 0;
-    const strip = c.querySelector('.trl-strip');
-    const btns = strip ? [...strip.querySelectorAll('.trl-sbtn')].filter(vis).map((b) => ({ t: b.textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })) : [];
+    const text = (sel) => [...c.querySelectorAll(sel)].filter(vis).map((x) => x.textContent.trim()).join();
     const pills = [...c.querySelectorAll('.trl-parts .cal-fld-substatus-trigger')].filter(vis).map((b) => b.getAttribute('aria-label') || '');
-    const grid = [...c.querySelectorAll('.trl-grid tbody tr')].map((tr) => [...tr.querySelectorAll('th,td')].map((x) => x.textContent.trim()).join('|'));
     return {
       cardPills: [...c.querySelectorAll('.cal-fld-substatus-wrap[class*="cal-comp-"]')].filter(vis).length,
-      setAll: vis(c.querySelector('.cal-fld-setall')),
-      stripLbl: strip ? (strip.querySelector('.trl-strip-lbl') || {}).textContent : '',
-      stripPill: strip && strip.querySelector('.trl-spill') ? strip.querySelector('.trl-spill').textContent.trim() : '',
-      line: strip && strip.querySelector('.trl-strip-line') ? strip.querySelector('.trl-strip-line').textContent.trim() : '',
-      btns, pills, grid,
-      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.textContent.trim()),
+      top: text('.cal-fld-setall'), bars: text('.cal-card-status-row .cal-fld-substatus-label'), won: text('.trl-won'), pills,
+      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.getAttribute('aria-label')),
       wide: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
@@ -192,45 +186,41 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     fresh();
     const page = await open(w, h);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list') === 0, `${label}: no versions list on a v2 card`);
-    // Version C: its video has a change asked: New cut ready sits on its Video row.
+    // Version C: its video has a change asked: its new cut is the dropdown's first line.
     await pickRow(page, 'C');
     await sleep(400);
-    ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-newcut') === 1, `${label}: New cut ready is on Version C's Video row`);
+    const c = await menuRead(page);
+    ok(c.btns[0] && c.btns[0].t === 'New cut of Version C is ready', `${label}: the dropdown starts with Version C's new cut (${c.btns.map((b) => b.t).join(' | ')})`);
     const n0 = T.calls.length;
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-newcut').last().click();
+    await menuClick(page, /^New cut of Version C is ready$/);
     await sleep(900);
     const nc = T.calls.slice(n0).find((c) => c.action === 'version_new_cut');
     ok(nc && nc.letter === 'C', `${label}: it sends version_new_cut for Version C (${JSON.stringify(nc || null)})`);
-    // The Versions menu.
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
-    await sleep(300);
-    const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')));
-    // 17 Nov polish (item 6): the link is the row's pencil and Add is the + after the tabs, so neither is in this menu.
+    const items = (await menuRead(page)).btns.map((b) => b.t + (b.on ? '' : ' (off)'));
+    // 17 Nov polish (item 6): the link is the row's pencil and Add is the + after the tabs, so neither is in the dropdown.
     ok(!items.some((t) => /link/.test(t)) && items.includes('Drop Version C') && items.includes('Bring back Version D') && !items.includes('Add a version'),
-      `${label}: the Versions menu has Drop and Bring back, no link change and no Add (${items.join(' | ')})`);
+      `${label}: the dropdown has Drop and Bring back, no link change and no Add (${items.join(' | ')})`);
     const n1 = T.calls.length;
-    await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Bring back Version D$/ }).last().click();
+    await menuClick(page, /^Bring back Version D$/);
     await sleep(900);
     ok(T.calls.slice(n1).some((c) => c.action === 'version_restore' && c.letter === 'D'), `${label}: Bring back sends version_restore for D`);
-    // Add (the + after the tabs): only the paste row opens, never the whole list.
+    // Add (the + after the tabs): the paste field takes the Video row's place, never a list under it.
     await page.keyboard.press('Escape');
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     await page.locator('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add').last().click();
     await sleep(500);
     // 18 Nov: with a version on the card the + offers two choices; "Paste a link" is the paste row.
     if (await page.$('.trl-add-pop')) { await page.locator('.trl-add-pop [role=menuitem]', { hasText: 'Paste a link' }).click(); await sleep(500); }
-    ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-link-input') === 1 && await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-v:not(.trl-add)') === 0,
-      `${label}: Add opens only the paste row`);
-    // The menu on the card's version: Drop is offered (part 3: it runs the drop swap behind the Q-T confirm,
+    ok(await vis(page, '.cal-card[data-pid="p_t1"] .cal-link-post .trl-link-input') === 1 && await vis(page, '.cal-card[data-pid="p_t1"] .trl-list') === 0,
+      `${label}: Add opens only the paste field, in the Video row`);
+    // The dropdown on the card's version: Drop is offered (part 3: it runs the drop swap behind the Q-T confirm,
     // covered in trial-step5-swaps-browser.js).
     await page.keyboard.press('Escape');
     await pickRow(page, 'A');
     await sleep(400);
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
-    await sleep(300);
-    const items2 = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')));
+    const items2 = (await menuRead(page)).btns.map((b) => b.t + (b.on ? '' : ' (off)'));
     ok(items2.includes('Drop Version A'), `${label}: the version on the card offers Drop (the drop swap) (${items2.join(' | ')})`);
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${label}: no sideways scroll`);
     await page.close();

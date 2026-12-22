@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, inS, openReviewMenu, pickReviewPart, waitNew, readAgain, answerConfirm, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const SHOTS = process.env.EASEL_SHOTS || '';
 const failures = [];
@@ -345,6 +345,7 @@ async function titles(page) { return (await look(page)).heading; }
     L = await look(t.page);
     expect(L.panes.video && L.panes.video.approve && !/Approved/.test(L.panes.video.text) && /^0|0 of 3/.test(L.finishText.replace(/\s+/g, ' ').trim().replace('Finish reviewing ', '')), 'the video is back to waiting for its answer: Approve is there again, Finish counts 0 of 3 (' + L.finishText.replace(/\s+/g, ' ').trim() + ')');
     expect(!(await inS(t.page, '[data-undo]').count()), 'the Undo button is gone after it is used');
+    expect(await inS(t.page, '#approveTogether').count() === 1, 'every part waits again, so All is offered again');
     // two approvals inside one toast window: each Undo is its own decision's
     await pickReviewPart(t.page, 'graphic');
     await inS(t.page, '[data-ok="graphic"]').click();
@@ -537,7 +538,7 @@ async function titles(page) { return (await look(page)).heading; }
       t = await openKasper(browser, origin, { layout2: true, width: w, height: h });
       const row3 = t.state.cards.find(c => c.id === 'rs3');
       Object.assign(row3, { graphic_status: 'Client Approval', caption_status: 'Client Approval', updated_at: new Date().toISOString() });
-      await t.page.evaluate(async () => { await _kasperLoadReview(true); });
+      await readAgain(t.page, 'kasper');
       await sleep(1500);
       for (const [label, id, parts] of [['three parts', 'rs1', 3], ['two parts', 'rs2', 2], ['one part', 'rs3', 1]]) {
         await inS(t.page, '#qlList [data-id="' + id + '"]').click();
@@ -605,7 +606,7 @@ async function titles(page) { return (await look(page)).heading; }
       const row = t.state.cards.find(c => c.id === 'rs1');
       if (kind === 'removed') Object.assign(row, { graphic_status: 'Kasper Approval', thumbnail_url: '', graphic_deliverable_id: '', graphic_url: '', updated_at: new Date().toISOString() });
       else Object.assign(row, { graphic_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
-      await t.page.evaluate(async () => { await _kasperLoadReview(true); });
+      await readAgain(t.page, 'kasper');
       await sleep(1800);
       L = await look(t.page);
       if (kind === 'tweaks') { await pickReviewPart(t.page, 'graphic'); L = await look(t.page); }
@@ -620,7 +621,7 @@ async function titles(page) { return (await look(page)).heading; }
       expect(t.errors.length === 0, kind + ': no page errors');
       await t.ctx.close();
     }
-    // The shortcut drives the real per-part writers. No confirmation, second submission or automatic Finish.
+    // One press for every waiting part (OPEN_REPAIRS 866): one card save. No confirmation, second submission or automatic Finish.
     for (const [id, label, parts] of [['rs1', 'Approve all 3 parts', ['video', 'graphic', 'caption']], ['rs2', 'Approve all 2 parts', ['video', 'caption']]]) {
       t = await openKasper(browser, origin, { layout2: true, width: 1920, height: 934, project: true, linkSecondVideo: true });
       if (id !== 'rs1') await inS(t.page, '#qlList [data-id="' + id + '"]').click();
@@ -644,7 +645,7 @@ async function titles(page) { return (await look(page)).heading; }
       expect((await all.innerText()).trim() === 'All' && await all.getAttribute('aria-label') === label, label + ': the button says All and its label spells out how many');
       t.state.writeDelay = 180;
       await all.evaluate(b => { b.click(); b.click(); });
-      expect(!await all.isVisible() && await inS(t.page, '#l2bar').evaluate(b => b.inert), label + ' blocks a second press during a write');
+      expect(!await inS(t.page, '#approveTogether, [data-ok]').count(), label + ' leaves nothing to press a second time');
       const c = t.state.cards.find(p => p.id === id);
       for (let j = 0; j < 180 && !parts.every(k => c[k + '_status'] === 'Client Approval'); j++) await sleep(100);
       await sleep(800);
@@ -654,8 +655,8 @@ async function titles(page) { return (await look(page)).heading; }
       expect(Object.keys(counts).length === 1 && counts['review.card.' + (parts.length === 2 ? 'both' : 'all') + '.automated'] === 1,
         label + ' counts just the one press, no per-part presses');
       expect(parts.every(k => c[k + '_status'] === 'Client Approval') && !c.kasper_finished_at, label + ' saves each waiting part and no finish');
-      expect(updates.length === parts.length && updates.every((u, i) => u[parts[i] + '_status'] === 'Client Approval') &&
-        statuses.length === (id === 'rs1' ? 2 : 1) && new Set(statuses.map(b => b.id)).size === statuses.length, label + ' writes in order exactly once per part');
+      expect(updates.length === 1 && parts.every(k => updates[0][k + '_status'] === 'Client Approval') &&
+        statuses.length === (id === 'rs1' ? 2 : 1) && new Set(statuses.map(b => b.id)).size === statuses.length, label + ' is one card save, and each part goes once');
       expect(!t.errors.length && await inS(t.page, '#moveOn').isVisible(), label + ' leaves the existing success receipt and waits for the reviewer');
       const tab = await t.page.locator('[data-kasper-count="review"]').first().textContent();
       expect(initial > 0 && await remaining() === initial - 1 && Number(tab) === initial - 1, label + ' excludes the receipt from both pending counts');
@@ -697,23 +698,31 @@ async function titles(page) { return (await look(page)).heading; }
     await retry.click();
     for (let j = 0; j < 100 && partial.graphic_status !== 'Client Approval'; j++) await sleep(100);
     await sleep(800);
-    expect(partial.graphic_status === 'Client Approval' && partial.caption_status === 'Kasper Approval' &&
-      t.state.upserts.filter(u => u.video_status === 'Client Approval').length === 1 && !t.errors.length, 'Try again only retries the refused part');
+    const again = t.state.gateway.map(raw => JSON.parse(raw)).filter(b => b.operation === 'status' && b.id === partial.video_deliverable_id && !b.reconcile_only);
+    expect(partial.graphic_status === 'Client Approval' && partial.caption_status === 'Client Approval' && again.length === 1 && !t.errors.length,
+      'Try again sends what was left of the one press, never the video again');
     await t.ctx.close();
 
-    // Switching while the first write is pending, or a material edit after the first press, cancels the remaining work.
+    // Opening the next card while it saves stops nothing. A caption the SMM edits in that second is not approved: he has not read it.
     for (const change of ['switch', 'edit']) {
       t = await openKasper(browser, origin, { layout2: true, width: 1440, project: true });
+      const c = t.state.cards[0];
+      let clash = 0;
+      await t.page.route(/calendar-(upsert|card-write)/, route => change === 'edit' && route.request().method() === 'POST' && !clash++
+        ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, conflict: true, id: c.id }) })
+        : route.fallback());
       t.state.gatewayDelay = 850;
       await inS(t.page, '#approveTogether').click();
       if (change === 'switch') await inS(t.page, '#qlList [data-id="rs2"]').click();
-      else await t.page.evaluate(() => { _kasperState.items.find(x => x.post.id === 'rs1').post.caption = 'Changed during review'; });
-      const c = t.state.cards[0];
-      for (let j = 0; j < 130 && c.video_status !== 'Client Approval'; j++) await sleep(100);
+      else Object.assign(c, { caption: 'Changed during review', updated_at: new Date().toISOString() });
+      for (let j = 0; j < 130 && c.graphic_status !== 'Client Approval'; j++) await sleep(100);
       await sleep(1700);
-      expect(c.video_status === 'Client Approval' && c.graphic_status === 'Kasper Approval' && c.caption_status === 'Kasper Approval'
-        && t.state.gateway.filter(g => JSON.parse(g).operation === 'status').length === 1 && t.state.upserts.every(u => u.id === 'rs1') &&
-        !t.errors.length, change + ' during approval stops before the second write');
+      const statuses = t.state.gateway.filter(g => JSON.parse(g).operation === 'status' && !JSON.parse(g).reconcile_only).length;
+      expect(c.video_status === 'Client Approval' && c.graphic_status === 'Client Approval' && statuses === 2 && t.state.upserts.every(u => u.id === 'rs1') && !t.errors.length,
+        change + ' during approval: the video and the thumbnail are approved, once each');
+      if (change === 'switch') expect(c.caption_status === 'Client Approval', 'switch during approval: the caption is approved too');
+      else expect(c.caption_status === 'Kasper Approval' && await inS(t.page, '#l2bar [data-ok="caption"]').isVisible()
+        && /the caption was edited/.test(await t.page.locator('body').innerText()), 'edit during approval: the caption still waits for him, and the page says why');
       await t.ctx.close();
     }
   } catch (e) {

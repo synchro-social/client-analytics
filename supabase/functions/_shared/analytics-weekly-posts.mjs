@@ -2,6 +2,7 @@
 // lists, and building the weekly client message. A number in the message is a number a provider
 // returned; nothing here guesses one.
 import { classifyHttp, PLATFORMS } from "./analytics-weekly-followers.mjs";
+import { clientSlug } from "./sheets-mirror.mjs";
 
 export { PLATFORMS };
 export const MAX_POSTS = 50;
@@ -222,6 +223,10 @@ export function buildMessage({ firstName, weekOf, platforms, followers, posted =
   return lines.join("\n");
 }
 
-export function firstNameOf(displayName) {
-  return String(displayName ?? "").trim().split(/\s+/)[0] || "";
+// How the message greets a client: the first name, or "Dr." and the next one. A client renamed on purpose (the name no
+// longer spells the id they were created with) is a brand, and is greeted by the whole of it (owner, 2026-12-21).
+export function greetingNameOf(displayName, slug) {
+  const full = String(displayName ?? "").trim(), words = full.split(/\s+/);
+  if (slug && clientSlug(full) !== slug) return full;
+  return /\.$/.test(words[0]) && words[1] ? `${words[0]} ${words[1]}` : words[0];
 }

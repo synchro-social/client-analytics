@@ -129,13 +129,22 @@ const TITLE = cards('smm')[0].name;
         ok(!(await t.page.evaluate(() => !!document.getElementById('svReviewStage').shadowRoot.getElementById('ncBox'))), `${label} SMM: before Scheduled no checkbox is offered`);
         await t.ctx.close();
       }
-      // The client link: A waits on the client; C is still with the team and will come to them.
+      // The client link: A and B wait on the client; C is still with the team and will come to them.
       {
-        const vs = [ver('A', allP(stamped('smm', 'kasper'))), ver('C', { video: part(stamped('smm')), thumbnail: part(stamped('smm')), caption: part(stamped('smm')) })];
+        const vs = [ver('A', allP(stamped('smm', 'kasper'))), ver('B', allP(stamped('smm', 'kasper'))), ver('C', { video: part(stamped('smm')), thumbnail: part(stamped('smm')), caption: part(stamped('smm')) })];
         const t = await board({ mode: 'client', cardStatus: 'Client Approval', versions: vs, width });
         const text = await stageText(t);
         ok(/Your team is updating Version C\./.test(text), `${label} client: "Your team is updating Version C." (${text.slice(0, 160)})`);
         ok(!(await t.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !t.errors.length, `${label} client: no sideways scroll, no page errors (${t.errors.join(' | ')})`);
+        await t.ctx.close();
+      }
+      // Only the card's own version waits on them: to the client this is a card like any other, and no version is named
+      // (OPEN_REPAIRS 860).
+      {
+        const vs = [ver('A', allP(stamped('smm', 'kasper'))), ver('C', { video: part(stamped('smm')), thumbnail: part(stamped('smm')), caption: part(stamped('smm')) })];
+        const t = await board({ mode: 'client', cardStatus: 'Client Approval', versions: vs, width });
+        const text = await stageText(t);
+        ok(/Approve the video/.test(text) && !/Version [A-Z]|updating/.test(text), `${label} client: only their own version waits, so no version is named (${text.slice(0, 160)})`);
         await t.ctx.close();
       }
     }

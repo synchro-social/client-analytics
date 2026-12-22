@@ -1,0 +1,577 @@
+import { showToast } from './040-shared-briefs.js';
+import { _writeUiFailureSentence, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
+    /* TRIAL ANSWERS: SHOWN AT ONCE, NEVER LOST (Sidney, 21 Dec 2026: "nothing should be ever lost", "every button that is
+       clicked should be as fast as it can").
+
+       Approve, Approve all, Ask for a change and Drop on a version of a trial card showed nothing until the server had
+       answered: every button of the card was off meanwhile (half a second, up to three), and a refresh or a lost
+       connection in that time could lose the answer without a word.
+
+       Now a press is written down here first, and the page shows it from here:
+       - ONE ENTRY PER PRESS, in this file's own list and in this browser's storage. The page draws the card as the server
+         last gave it with these entries laid over it (svTrialAnswersOver). Nothing ever saves that drawing.
+       - THE SAVE RUNS BEHIND IT, one at a time per card, in the order pressed, and tries again by itself.
+       - AN ENTRY SAYS WHAT WAS ON SCREEN: the parts it answers, each with its `rev` (how often it was sent back or
+         replaced), and what they showed. The server refuses it when one of them moved, and an entry that waited is
+         compared with a fresh read first, so an approval never lands on a cut the person has not seen.
+       - EACH PRESS HAS ONE ID, the same on every try, so a try whose answer got lost does not count twice.
+       - ONLY A REAL REFUSAL TAKES IT BACK, and then it is said.
+       - THE WORDS OF A CHANGE for the team go the same way, as an entry of their own (svTrialNoteSend).
+
+       For cards on the part by part rules (rules 'v2') with no winner yet. Older cards and the client's "Not this one"
+       keep their own path in 194-review-trial-versions, which draws and sends through this file. */
+    const TRVA_KEY = 'syncview_trial_answer_pending_v1:';   // and the entry's id
+    const TRVA_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+    const TRVA_OTHER_TAB_MS = 30 * 1000;      // an entry another tab touched this recently is that tab's to send
+    const TRVA_ANSWER_MS = 45 * 1000;         // no answer for this long counts as a lost connection
+    const TRVA_LANDING_MS = 3 * 1000;         // a request sent this recently by a page that has gone may still be landing
+    const TRVA_LATE_MS = 6 * 1000;            // without internet, the page says so once an answer waits this long
+    const TRVA_FRESH_MS = 15 * 1000;          // a press not sent within this is compared with a fresh read first, sent before or not
+    const TRVA_TICK_MS = 4000;
+    const TRVA_RETRY_MS = [1000, 3000, 8000, 15000, 30000, 60000];
+    const TRVA_LOOKS = 3;                     // how often one entry is compared and sent again after a refusal
+    const TRVA_NOTE_TRIES = 6;                // about two minutes; after that a note waits for its Try again
+    const TRVA_NOTE_LOST_MS = 60 * 1000;      // a note whose card is not at hand for this long is said, once
+    const TRVA_FORGET_MS = 30 * 24 * 60 * 60 * 1000;   // what nobody came back for (another sign-in, a refused note) leaves this browser
+
+    const TRVA_PARTS = ['video', 'thumbnail', 'caption'];
+    const TRVA_TWEAKS = 'Tweaks Needed';
+    // The words of a part in the order it goes through them.
+    const TRVA_ROUTE = ['In Progress', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Approved'];
+    // The words an approval takes, and the one that reads as waiting on that reviewer.
+    const TRVA_TAKES = { smm: ['In Progress', 'For SMM Approval'], alfred: ['Alfred Review'], kasper: ['Kasper Approval'], client: ['Client Approval'] };
+    const TRVA_WAIT = { smm: 'For SMM Approval', alfred: 'Alfred Review', kasper: 'Kasper Approval', client: 'Client Approval' };
+    const TRVA_PLACE = { 'In Progress': 'smm', 'For SMM Approval': 'smm', 'Alfred Review': 'alfred', 'Kasper Approval': 'kasper', 'Client Approval': 'client', Approved: 'approved', [TRVA_TWEAKS]: 'new_cut' };
+    // A version in one of these is not on the route, whatever its parts say. On trial, a part sent back still waits.
+    const TRVA_LIFE = ['dropped', 'on trial', 'winner', 'lost', 'no clear winner'];
+
+    const _trva = new Map();            // id -> entry, in the order pressed
+    const _trvaRunning = new Set();     // cards with an entry on its way
+    const _trvaDrawn = new Map();       // card -> its last drawing, so a repaint does not work it out again
+    let _trvaPage = null;               // what the review page lends: read, took, changed, ended, name
+    let _trvaLoaded = false, _trvaTimer = 0;
+
+    // ---- the card with the entries laid over it ----------------------------------------------------------------
+    const _trvaText = s => String(s == null ? '' : s).trim();
+    const _trvaRow = (card, letter) => ((card && card.versions) || []).find(v => v.letter === letter) || null;
+    const _trvaRev = (v, part) => Number(v && v.revs && v.revs[part]) || 0;
+    const _trvaCounted = v => v.status !== 'dropped' && !v.client_pass_at;
+    // A version's own words. A client's read has none while the version is on trial (`parts` then says "on trial").
+    const _trvaWords = v => Object.assign({}, v.part_words || v.parts || {});
+    // The version a shared thumbnail or caption follows: Version A, or the card's own once A is dropped (v2.mjs followed).
+    function _trvaFollowed(card) {
+        const a = _trvaRow(card, 'A'), main = _trvaRow(card, card.card_letter || 'A');
+        return a && a.status !== 'dropped' ? a : main && main.status !== 'dropped' ? main : a;
+    }
+    /* Does this part follow another version's, having nothing of its own (trial-reels v2.mjs inherits)? A client's read
+       does not say what a version has of its own: there a part follows when it shows what that version shows. */
+    function _trvaFollows(card, v, part) {
+        if (part === 'video' || v.letter === 'A' || v.letter === card.card_letter) return false;
+        const of = _trvaFollowed(card);
+        if (!of) return false;
+        if (v.part_words) return part === 'caption' ? !_trvaText(v.caption) && !_trvaText(v.cta) : !_trvaText(v.thumbnail_url);
+        return _trvaSees(v)[part] === _trvaSees(of)[part];
+    }
+    // How a version stands, as one text: what it shows, and where each part of its own is on the route.
+    function _trvaStands(card, v) {
+        const own = TRVA_PARTS.filter(p => !_trvaFollows(card, v, p)), words = _trvaWords(v), sees = _trvaSees(v);
+        return JSON.stringify([TRVA_LIFE.includes(v.status) ? v.status : ''].concat(own.map(p => [p, words[p], _trvaRev(v, p), sees[p]])));
+    }
+    // What the reviewer sees on each part of a version.
+    function _trvaSees(v) {
+        const e = v.effective || {};
+        return { video: _trvaText(v.frame_url), thumbnail: _trvaText(e.thumbnail_url), caption: _trvaText(e.caption) + '|' + _trvaText(e.cta) };
+    }
+    const _trvaLeast = words => words.includes(TRVA_TWEAKS) ? TRVA_TWEAKS : words.reduce((m, w) => (TRVA_ROUTE.indexOf(w) < TRVA_ROUTE.indexOf(m) ? w : m));
+    /* The card after some versions' own words, revs or status changed: everything the page reads from them worked out
+       again as the server does (trial-reels v2.mjs readShapeV2; test/trial-answers-mirror.js holds the two together). */
+    function _trvaRead(card, versions) {
+        const next = Object.assign({}, card, { versions });
+        const wordOf = (v, p) => _trvaWords(_trvaFollows(next, v, p) ? _trvaFollowed(next) : v)[p];
+        const read = new Map(versions.map(v => [v.letter, Object.fromEntries(TRVA_PARTS.map(p => [p, wordOf(v, p)]))]));
+        next.versions = versions.map(v => {
+            const life = TRVA_LIFE.includes(v.status) ? v.status : '', real = read.get(v.letter), words = Object.values(real);
+            if (life && !v.part_words) return v.status === 'dropped' && v.waits ? Object.assign({}, v, { ready: false, waits: Object.fromEntries(Object.keys(v.waits).map(s => [s, false])) }) : v;
+            const own = TRVA_PARTS.filter(p => !_trvaFollows(next, v, p));
+            const routed = (!life || life === 'on trial') && _trvaCounted(v);
+            const waits = Object.fromEntries(Object.keys(v.waits || {}).map(s => [s, routed && own.some(p => real[p] === TRVA_WAIT[s])]));
+            const out = Object.assign({}, v, { waits, parts: life ? Object.fromEntries(TRVA_PARTS.map(p => [p, life])) : real });
+            if (!life) out.status = words.includes(TRVA_TWEAKS) ? 'change asked' : words.every(w => w === 'Approved') ? 'approved' : 'waiting';
+            if (v.part_words) {
+                const open = life || v.client_pass_at ? '' : _trvaLeast(words);
+                Object.assign(out, { part_words: real, place: life || (open ? TRVA_PLACE[open] || 'smm' : 'client_dropped'), card_status: open || null });
+            } else {
+                out.ready = !!waits.client;
+                if (out.ready) out.updating = false;
+                else if (own.some(p => real[p] !== 'Approved')) out.updating = routed;
+                else out.updating = false;
+            }
+            return out;
+        });
+        const counted = next.versions.filter(v => _trvaCounted(v) && !TRVA_LIFE.includes(v.status));
+        next.card_approvable = counted.length > 0 && counted.every(v => Object.values(read.get(v.letter)).every(w => w === 'Approved'));
+        if (card.stages_done) next.stages_done = Object.fromEntries(Object.keys(card.stages_done).map(s => [s, counted.length > 0 && !next.versions.some(v => v.waits && v.waits[s])]));
+        return next;
+    }
+    /* Where an approval sends a part. After Kasper only the card's own version goes to the client, and not on a card that is
+       only for trials (Sidney, 8 and 21 Dec 2026). A guess for the half second until the server's own answer is in. */
+    function _trvaNextWord(card, v, job) {
+        if (job.stage === 'smm') return job.alfred ? 'Alfred Review' : 'Kasper Approval';
+        if (job.stage === 'alfred') return 'Kasper Approval';
+        return job.stage === 'kasper' && v.letter === (card.card_letter || 'A') && card.trial_only !== true ? 'Client Approval' : 'Approved';
+    }
+    // One entry laid over a card. A part that moved since the press is left as it is, so nothing is shown that was not asked.
+    function _trvaLay(card, job) {
+        let hit = false;
+        const versions = card.versions.map(v => {
+            const asked = job.expected[v.letter];
+            if (!asked || v.status === 'dropped') return v;
+            if (job.kind === 'drop') { hit = true; return Object.assign({}, v, { status: 'dropped' }); }
+            // A client's OK on a version already on trial: the read does not say which part, only that one waits.
+            if (!Object.keys(asked).length) {
+                if (!v.waits || !v.waits[job.stage]) return v;
+                hit = true;
+                return Object.assign({}, v, { ready: false, waits: Object.assign({}, v.waits, { [job.stage]: false }) });
+            }
+            const words = _trvaWords(v), revs = Object.assign({}, v.revs);
+            let mine = false;
+            for (const p of Object.keys(asked)) {
+                if (_trvaRev(v, p) !== asked[p] || _trvaFollows(card, v, p)) continue;
+                if (job.kind === 'change') { words[p] = TRVA_TWEAKS; revs[p] = asked[p] + 1; }
+                else if (job.kind === 'undo') { if (!_trvaPast(words[p], job.stage)) continue; words[p] = TRVA_WAIT[job.stage]; }
+                else if (TRVA_TAKES[job.stage].includes(words[p])) words[p] = _trvaNextWord(card, v, job);
+                else continue;
+                mine = true;
+            }
+            if (!mine) return v;
+            hit = true;
+            return Object.assign({}, v, { revs }, v.part_words ? { part_words: words } : { parts: words });
+        });
+        return hit ? _trvaRead(card, versions) : card;
+    }
+    const _trvaPast = (word, stage) => TRVA_ROUTE.indexOf(word) > TRVA_ROUTE.indexOf(TRVA_WAIT[stage]);
+    const _trvaKept = card => !!(card && card.enabled && card.rules === 'v2' && !card.winner_letter && !card.trial_closed && Array.isArray(card.versions));
+    const _trvaOf = (slug, pid) => [..._trva.values()].filter(j => j.kind !== 'note' && j.slug === slug && j.pid === String(pid));
+    // Entries of one card go out one by one. Its notes have a line of their own: they take seconds, and no answer waits for one.
+    const _trvaLane = j => j.slug + '|' + j.pid + (j.kind === 'note' ? '|note' : '');
+    // A Drop that can still be undone is sent now.
+    const _trvaRelease = (slug, pid) => _trvaOf(slug, pid).forEach(j => { if (j.held) { j.held = false; j.until = 0; } });
+    /* The card as this person left it: the server's last answer with their entries on it. */
+    function svTrialAnswersOver(slug, pid, card) {
+        _trvaLoad();
+        if (!_trva.size || !_trvaKept(card)) return card;
+        const jobs = _trvaOf(slug, pid).filter(_trvaMine);
+        if (!jobs.length) return card;
+        const lane = slug + '|' + pid, key = jobs.map(j => j.id + '.' + Object.keys(j.expected).join('')).join(), had = _trvaDrawn.get(lane);
+        if (had && had.base === card && had.key === key) return had.out;
+        const out = jobs.reduce(_trvaLay, card);
+        _trvaDrawn.set(lane, { base: card, key, out });
+        return out;
+    }
+
+    // ---- a press ------------------------------------------------------------------------------------------------
+    function _trvaId() {
+        try { return 'ta-' + crypto.randomUUID(); } catch (e) { return 'ta-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12); }
+    }
+    // The parts of a version an approval at this step takes, each with its rev. null: nothing of it waits here.
+    function _trvaTakes(card, v, stage, part) {
+        if (!_trvaCounted(v) || !v.frame_url) return null;
+        if (TRVA_LIFE.includes(v.status) && !v.part_words) return v.waits && v.waits[stage] ? {} : null;
+        const words = _trvaWords(v), out = {};
+        for (const p of part ? [part] : TRVA_PARTS) {
+            // A client's read cannot say for sure that a part follows Version A's, so it is named too: the server writes
+            // only what the version has of its own, and refuses a write on a part that was not named.
+            if (TRVA_TAKES[stage].includes(words[p]) && !(v.part_words && _trvaFollows(card, v, p))) out[p] = _trvaRev(v, p);
+        }
+        return Object.keys(out).length ? out : null;
+    }
+    /* One press, on the card as it is drawn. what: { kind: 'approve' | 'approve_all' | 'change' | 'drop', letter, part, note,
+       needs_client, alfred, skip_alfred, hold }. `hold` (ms) keeps it here that long before it is sent, for an Undo.
+       Returns the entry, or null when nothing of it waits on this reviewer any more. The page draws it. */
+    function svTrialAnswer(slug, pid, stage, card, what) {
+        if (!_trvaKept(card)) return null;
+        _trvaLoad();
+        const expected = {}, saw = {}, stood = {};
+        const letters = what.kind === 'approve_all' ? card.versions.filter(v => !TRVA_LIFE.includes(v.status)).map(v => v.letter) : [what.letter];
+        for (const l of letters) {
+            const v = _trvaRow(card, l);
+            const takes = !v ? null : what.kind === 'drop' ? {} : what.kind === 'change' ? { [what.part || 'video']: _trvaRev(v, what.part || 'video') } : _trvaTakes(card, v, stage, what.part);
+            if (takes) { expected[l] = takes; saw[l] = _trvaSees(v); }
+            // Neither has a number the server could hold it against: how the version stood, for a look before it is sent late.
+            if (takes && what.kind === 'drop') stood[l] = _trvaStands(card, v);
+            if (takes && /^approve/.test(what.kind)) stood[l] = Object.fromEntries(Object.keys(takes).map(p => [p, _trvaNextWord(card, v, { stage, alfred: what.alfred === true })]));
+        }
+        if (!Object.keys(expected).length) return null;
+        const now = Date.now(), job = { id: _trvaId(), slug, pid: String(pid), stage, kind: what.kind, expected, saw, stood, owner: _writeUiPrincipalKey(), at: now, tries: 0, looks: 0 };
+        ['letter', 'part', 'note', 'of'].forEach(k => { if (what[k]) job[k] = String(what[k]); });
+        ['needs_client', 'alfred', 'skip_alfred'].forEach(k => { if (what[k] === true) job[k] = true; });
+        // A version with a change asked on one part: the approval is for the rest of it, and is called that.
+        if (/^approve/.test(job.kind) && !job.part) job.rest = Object.keys(expected).filter(l => { const v = _trvaRow(card, l), words = _trvaWords(v); return TRVA_PARTS.some(p => words[p] === TRVA_TWEAKS && !_trvaFollows(card, v, p)); });
+        if (what.hold) { job.until = now + what.hold; job.held = true; }
+        // "Approve all" is for what is on screen: a version dropped a moment ago leaves the server's card first.
+        if (job.kind === 'approve_all') _trvaRelease(slug, pid);
+        job.steps = _trvaSteps(job, expected, true);
+        return _trvaAdd(job);
+    }
+    /* Undo of an approval: gone if it was not sent yet, else each part it moved goes back to waiting on this reviewer.
+       The SMM's OK stays, so nothing is reviewed again (trial-reels statusPatchV2). */
+    function svTrialAnswerUndo(job) {
+        if (!job || job.undone) return null;
+        job.undone = true;
+        if (_trva.has(job.id) && !job.sentAt) { _trvaDrop(job); return job; }
+        const undo = Object.assign({}, job, { id: _trvaId(), kind: 'undo', of: job.id, at: Date.now(), tries: 0, looks: 0, owner: _writeUiPrincipalKey() });
+        ['sentAt', 'check', 'until', 'held', 'resumed', 'undone', 'steps', 'kept', 'told'].forEach(k => delete undo[k]);
+        undo.check = true;   // the client may have approved it since, which moves no number: always looked at first
+        undo.steps = _trvaSteps(undo, undo.expected, true);
+        return _trvaAdd(undo);
+    }
+    function _trvaAdd(job) {
+        _trva.set(job.id, job);
+        _trvaKeep(job);
+        _trvaRun(_trvaLane(job));
+        _trvaArm();
+        return job;
+    }
+    /* THE WORDS OF A CHANGE, for the team on the card's own conversation (its work item gets them from there). `id` is the
+       note's own, so one that was saved already is never there twice, whichever try or window sent it. A note that is
+       refused stays, with a Try again; a reload tries it again too. note: { id, comp, body }. */
+    function svTrialNoteSend(slug, pid, stage, note) {
+        _trvaLoad();
+        return _trvaAdd({ id: note.id, slug, pid: String(pid), stage, kind: 'note', comp: note.comp, note: note.body,
+            expected: {}, saw: {}, steps: [], owner: _writeUiPrincipalKey(), at: Date.now(), tries: 0, looks: 0 });
+    }
+    // The notes a card is still waiting for, as its conversation shows them.
+    function svTrialNotes(pid) {
+        return [..._trva.values()].filter(j => j.kind === 'note' && j.pid === String(pid) && _trvaMine(j)).map(j => ({ id: j.id, comp: j.comp, body: j.note, at: j.at, refused: j.refused || '' }));
+    }
+    function svTrialNoteAgain(id) {
+        const job = _trva.get(id);
+        if (!job || !job.refused) return false;
+        Object.assign(job, { refused: '', tries: 0, until: 0 });
+        _trvaAdd(job);
+        _trvaChanged(job);
+        return true;
+    }
+    /* The requests of an entry. It is one, also when it is sent again (the same id, so the server knows it). Only once the
+       server says that something moved, an approval goes part by part: what is still as it was on screen is approved, and
+       a part which came to wait meanwhile is not. */
+    function _trvaSteps(job, parts, whole) {
+        if (job.kind === 'drop') return [{ id: job.id, body: { action: 'version_drop', letter: job.letter } }];
+        const base = { action: 'answer', stage: job.stage }, extra = job.skip_alfred ? { skip_alfred: true } : {};
+        const each = [];
+        for (const letter of Object.keys(parts)) for (const part of Object.keys(parts[letter])) each.push({ letter, part, rev: parts[letter][part] });
+        const id = s => job.id + '-' + s.letter + s.part[0];
+        const one = s => ({ expected_revision: { part: s.part, rev: s.rev }, expected: { [s.letter]: { [s.part]: s.rev } } });
+        if (job.kind === 'undo') return each.map(s => ({ id: id(s), body: Object.assign({ action: 'version_status_set', letter: s.letter, part: s.part, status: TRVA_WAIT[job.stage] }, { expected_revision: { part: s.part, rev: s.rev } }) }));
+        if (job.kind === 'change') return each.map(s => ({ id: job.id, body: Object.assign({}, base, { kind: 'change', letter: s.letter, part: s.part, note: job.note || '' }, one(s), job.needs_client ? { needs_client: true } : {}) }));
+        if (!whole) return each.map(s => ({ id: id(s), body: Object.assign({}, base, { kind: 'approve', letter: s.letter, part: s.part }, one(s), extra) }));
+        // `expected` names every part that was on screen; on one version the first one's rev is sent the older way too.
+        const seen = !each.length ? {} : job.letter ? Object.assign(one(each[0]), { expected: parts }) : { expected: parts };
+        return [{ id: job.id, body: Object.assign({}, base, { kind: job.kind }, job.letter ? { letter: job.letter } : {}, job.part ? { part: job.part } : {}, extra, seen) }];
+    }
+
+    // ---- kept in this browser ------------------------------------------------------------------------------------
+    // One item per entry, so two windows that write in the same moment never overwrite each other's.
+    function _trvaStored() {
+        const all = {}, keys = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(TRVA_KEY)) keys.push(k); }
+            keys.forEach(k => {
+                let j = null;
+                try { j = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { localStorage.removeItem(k); }
+                if (j && Date.now() - Number(j.at || 0) > TRVA_FORGET_MS) localStorage.removeItem(k);
+                else if (j && j.id) all[j.id] = j;
+            });
+        } catch (e) {}
+        return all;
+    }
+    function _trvaKeep(job, beat) {
+        job.beat = beat === undefined ? Date.now() : beat;
+        const put = () => { try { localStorage.setItem(TRVA_KEY + job.id, JSON.stringify(job)); return true; } catch (e) { return false; } };
+        job.kept = true;
+        // A full browser store: the saved lists the server gives again make room (120), as for every other save.
+        if (!put()) { _writeUiFreeRebuildableStorage(); job.kept = put(); }
+    }
+    function _trvaDrop(job) {
+        _trva.delete(job.id);
+        try { localStorage.removeItem(TRVA_KEY + job.id); } catch (e) {}
+    }
+    const _trvaMine = job => !job.owner || job.owner === _writeUiPrincipalKey();
+    const _trvaChanged = job => { try { if (_trvaPage) _trvaPage.changed(job.slug, job.pid); } catch (e) {} };
+    // What an earlier visit or another tab left on its way: shown at once, looked at on a fresh read before it is sent.
+    function _trvaTake(stored) {
+        Object.values(stored).sort((a, b) => a.at - b.at).forEach(j => {   // in the order pressed
+            if (!j.expected || !Array.isArray(j.steps)) return;
+            const have = _trva.get(j.id);
+            if (have) { if (have.resumed) Object.assign(have, { beat: j.beat, tries: j.tries, held: j.held }); return; }   // the other window is still at it
+            if (j.refused) Object.assign(j, { refused: '', tries: 0 });
+            _trva.set(j.id, Object.assign(j, { resumed: true, check: !!j.sentAt || !!j.check, until: Math.max(Number(j.until) || 0, (Number(j.sentAt) || 0) + TRVA_LANDING_MS) }));
+        });
+    }
+    function _trvaLoad() {
+        if (_trvaLoaded) return;
+        _trvaLoaded = true;
+        _trvaTake(_trvaStored());
+        if (_trva.size) _trvaArm();
+    }
+    /* Another window added or ended an entry. One it ended has reached the server or was taken back there, so the card is
+       read again before the entry leaves this page's drawing. One pressed here that is gone was sent by the other window
+       while this one slept: it is looked up before it would be sent again. */
+    function _trvaSync() {
+        const stored = _trvaStored(), before = _trva.size;
+        _trvaTake(stored);
+        [..._trva.values()].filter(j => j.kept && !stored[j.id]).forEach(j => {
+            if (!j.resumed) { j.check = true; return; }
+            if (j.leaving) return;
+            j.leaving = true;
+            const gone = () => {
+                if (!_trva.delete(j.id)) return;
+                try { if (_trvaPage) _trvaPage.ended(j, null, null); } catch (e) {}
+                _trvaChanged(j);
+            };
+            if (!_trvaPage || j.kind === 'note') gone(); else _trvaPage.read(j.slug, j.pid).then(gone, gone);
+        });
+        if (_trva.size !== before) { [..._trva.values()].forEach(_trvaChanged); _trvaArm(); }
+    }
+
+    // ---- sending -------------------------------------------------------------------------------------------------
+    function _trvaLimit(promise, ms) {
+        let timer = 0;
+        return Promise.race([promise, new Promise((ok, no) => { timer = setTimeout(() => no(Object.assign(new Error('no answer'), { transient: true, status: 0 })), ms); })])
+            .finally(() => clearTimeout(timer));
+    }
+    const _trvaOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    // An entry from storage that another open window is still sending: drawn here, never sent from here.
+    const _trvaTheirs = j => j.resumed && Date.now() - Number(j.beat || 0) <= TRVA_OTHER_TAB_MS;
+    const _trvaFree = j => !(j.until > Date.now()) && !_trvaOffline();
+    // One at a time per card, in the order pressed: an entry that has to wait holds the ones after it. A Drop that can
+    // still be undone does not, and another window's entry neither (the server sorts out two windows at once).
+    async function _trvaRun(lane) {
+        if (_trvaRunning.has(lane) || !_trvaPage) return;
+        _trvaRunning.add(lane);
+        try {
+            for (;;) {
+                const next = [..._trva.values()].find(j => _trvaLane(j) === lane && _trvaMine(j) && !j.refused && !_trvaTheirs(j) && !(j.held && j.until > Date.now()));
+                if (!next || !_trvaFree(next) || !await (next.kind === 'note' ? _trvaSendNote(next) : _trvaSend(next))) return;
+            }
+        } catch (e) {
+            try { console.warn('[SyncView] trial answers', e); } catch (_e) {}
+        } finally { _trvaRunning.delete(lane); _trvaArm(); }
+    }
+    // Sends what is left of one entry. True: go on with the card's next step. False: it waits.
+    async function _trvaSend(job) {
+        const name = _trvaPage, owner = _writeUiPrincipalKey();
+        job.resumed = false; job.held = false;
+        let json = null;
+        try {
+            if (Date.now() - job.at > TRVA_MAX_AGE_MS) {
+                _trvaReport(job, Object.assign(new Error('trial answer too old'), { code: 'write_failed' }));
+                _trvaBack(job, Object.keys(job.expected), 'It could not be saved in time.');
+                return true;
+            }
+            if ((job.check || Date.now() - job.at > TRVA_FRESH_MS) && !_trvaCompare(job, await _trvaLimit(name.read(job.slug, job.pid), TRVA_ANSWER_MS))) return true;
+            while (job.steps.length) {
+                const step = job.steps[0];
+                if (_writeUiPrincipalKey() !== owner) return false;   // signed out, or someone else: it waits for its person
+                job.sentAt = Date.now(); job.check = true;            // until its answer is in, a later try looks first
+                _trvaKeep(job);
+                json = await _trvaLimit(svTrialCall(Object.assign({ client: job.slug, post_id: job.pid, request_id: step.id }, step.body)), TRVA_ANSWER_MS);
+                job.steps.shift(); job.check = false;
+                name.took(job.slug, job.pid, json);
+                // The word it really gave each part, for an Undo later on.
+                if (/^approve/.test(job.kind)) for (const l of Object.keys(job.expected)) { const v = _trvaRow(json, l); if (v && v.part_words && job.stood) for (const p of Object.keys(job.stood[l] || {})) job.stood[l][p] = v.part_words[p]; }
+                if (job.steps.length) _trvaKeep(job);
+            }
+        } catch (err) { return _trvaMissed(job, err); }
+        _trvaDone(job, json);
+        return true;
+    }
+    async function _trvaSendNote(job) {
+        job.resumed = false;
+        try {
+            if (!job.away) { job.sentAt = Date.now(); _trvaKeep(job); }
+            // The card is not at hand yet (his list is still being read, the SMM has another client open): a moment later,
+            // then less and less often, with nothing written meanwhile. After a while it is said, once.
+            job.away = await _trvaLimit(_trvaPage.note(job), TRVA_ANSWER_MS) === false;
+            if (job.away) {
+                job.waited = Math.min((job.waited || 500) * 2, 30000);
+                job.until = Date.now() + job.waited;
+                if (!job.told && Date.now() - job.at > TRVA_NOTE_LOST_MS) {
+                    job.told = true;
+                    const title = _trvaPage.name ? _trvaPage.name(job.slug, job.pid) : '';
+                    showToast('Your words for the team' + (title ? ' on \u201c' + title + '\u201d' : '') + ' are not on the card yet. They are kept, and go out when the card is open here again.', { duration: 10000 });
+                }
+                return false;
+            }
+        } catch (err) {
+            const late = _trvaLate(err);
+            job.tries++;
+            if (job.tries === 3 && !_trvaOffline()) _trvaReport(job, err);
+            if (late && (_trvaOffline() || job.tries < TRVA_NOTE_TRIES)) job.until = Date.now() + (late === 401 ? 60000 : TRVA_RETRY_MS[Math.min(job.tries, TRVA_RETRY_MS.length) - 1]);
+            else { job.refused = _writeUiFailureSentence(err); if (job.tries < 3) _trvaReport(job, err); }
+            _trvaKeep(job);
+            _trvaChanged(job);
+            return !!job.refused;
+        }
+        _trvaDone(job, null);
+        return true;
+    }
+    function _trvaDone(job, json) {
+        _trvaDrop(job);
+        try { _trvaPage.ended(job, true, json); } catch (e) { try { console.warn('[SyncView] trial answer landed', e); } catch (_e) {} }
+        _trvaChanged(job);
+    }
+    // Refusals that say the version is not as the page thought: read again and compared, never just repeated or given up.
+    const TRVA_MOVED = ['conflict', 'version_moved', 'value_changed', 'nothing_waiting', 'stage_order', 'change_open', 'part_inherited', 'version_dropped'];
+    // Not a no: the line, the server or the sign-in failed (then 401), and the same request may still get through.
+    function _trvaLate(err) {
+        const status = Number(err && err.status || 0);
+        return status === 401 ? 401 : _trvaOffline() || !!(err && err.transient) || !status || status === 408 || status === 425 || status === 429 || status >= 500 || (err && err.code) === 'swap_in_progress';
+    }
+    function _trvaMissed(job, err) {
+        const code = String(err && err.code || ''), late = _trvaLate(err);
+        if (late) {
+            const ms = late === 401 ? 60000 : Math.max(Number(err && err.retryAfterMs) || 0, TRVA_RETRY_MS[Math.min(job.tries, TRVA_RETRY_MS.length - 1)]);
+            job.tries++; job.until = Date.now() + ms; job.check = true;
+            if (job.tries === 3 && !_trvaOffline()) {
+                _trvaReport(job, err);
+                if (_trvaMine(job)) showToast(_trvaName(job, null, 'your answer on ') + ' is not saved yet. It is kept and tried again by itself.', { duration: 8000 });
+            }
+            _trvaKeep(job);
+            _trvaChanged(job);
+            return false;
+        }
+        if (TRVA_MOVED.includes(code) && job.looks < TRVA_LOOKS) { job.looks++; job.split = job.check = true; _trvaKeep(job); return true; }
+        // A real refusal. The card is read again, so the page shows where it stands and not what was pressed.
+        const why = svTrialErrorText(err);
+        _trvaPage.read(job.slug, job.pid).catch(() => {}).then(() => { if (_trva.has(job.id)) { _trvaBack(job, Object.keys(job.expected), why); _trvaRun(job.slug + '|' + job.pid); } });
+        return false;
+    }
+    // An answer that waits or is given up is written down like any save that failed (120). The server's own refusals are
+    // recorded where they come in (189 svTrialCall).
+    function _trvaReport(job, err) {
+        try { _writeUiRecordFailure('calendar', job.kind === 'note' ? 'comment' : 'trial_reels_' + (job.steps[0] ? job.steps[0].body.action : 'answer'), err, { http_status: Number(err && err.status || 0) }); } catch (e) {}
+    }
+    let _trvaToldOffline = false;   // once per time without internet, not once per answer
+    /* What became of one part of an entry, by a fresh read: 'landed' (it is as asked), 'same' (as it was when pressed) or
+       'moved' (something else happened to it, so the person has to look again). */
+    function _trvaState(job, card, letter, part) {
+        const v = _trvaRow(card, letter);
+        if (!v || (v.status === 'dropped' && job.kind !== 'drop')) return 'moved';
+        // The server drops whatever is there: one that was approved or got a new cut since is looked at again first.
+        if (job.kind === 'drop') return v.status === 'dropped' ? 'landed' : !job.stood || !job.stood[letter] || job.stood[letter] === _trvaStands(card, v) ? 'same' : 'moved';
+        if (!part) return v.waits && v.waits[job.stage] ? 'same' : 'landed';
+        // It has nothing of its own there any more: Version A's answer is its answer, but a change has nothing to go on.
+        if (_trvaFollows(card, v, part)) return job.kind === 'change' ? 'moved' : 'landed';
+        const word = _trvaWords(v)[part], rev = _trvaRev(v, part), was = job.expected[letter][part];
+        if (job.kind === 'change') return rev === was ? 'same' : rev === was + 1 && word === TRVA_TWEAKS ? 'landed' : 'moved';
+        if (rev !== was) return 'moved';
+        // Only his own approval is taken back: past the word it gave, somebody else has said yes since.
+        if (job.kind === 'undo') return word === TRVA_WAIT[job.stage] ? 'landed' : word === ((job.stood || {})[letter] || {})[part] ? 'same' : 'moved';
+        if (_trvaSees(v)[part] !== job.saw[letter][part]) return 'moved';
+        return _trvaPast(word, job.stage) ? 'landed' : TRVA_TAKES[job.stage].includes(word) ? 'same' : 'moved';
+    }
+    // Compares an entry with a fresh read. True: something is left to send (its steps are made again). False: it has ended.
+    function _trvaCompare(job, card) {
+        if (!_trvaKept(card)) { _trvaBack(job, Object.keys(job.expected), 'The card has changed meanwhile.'); return false; }
+        const left = {}, moved = [];
+        for (const letter of Object.keys(job.expected)) {
+            const parts = Object.keys(job.expected[letter]), states = (parts.length ? parts : ['']).map(p => _trvaState(job, card, letter, p));
+            if (states.includes('moved')) moved.push(letter);
+            else if (states.includes('same')) left[letter] = Object.fromEntries(parts.filter((p, i) => states[i] === 'same').map(p => [p, job.expected[letter][p]]));
+        }
+        if (moved.length) _trvaBack(job, moved, job.kind === 'change' ? 'It has changed since you asked. Your words stay in its conversation; look at it again.' : 'It has changed since you opened it. Please look at it again.');
+        if (!Object.keys(left).length) { if (_trva.has(job.id)) _trvaDone(job, card); return false; }
+        job.steps = _trvaSteps(job, left, !job.split || Object.values(left).some(p => !Object.keys(p).length));
+        job.check = false;
+        return true;
+    }
+    // Takes an entry back for some of its versions, and says so.
+    function _trvaBack(job, letters, why) {
+        const names = _trvaName(job, letters), was = { approve: ' was not approved', approve_all: letters.length > 1 ? ' were not approved' : ' was not approved', change: ' was not marked as changed', drop: ' was not dropped', undo: ': the approval was not taken back' };
+        letters.forEach(l => { delete job.expected[l]; });
+        if (Object.keys(job.expected).length) _trvaKeep(job);
+        else {
+            _trvaDrop(job);
+            // An Undo of something that never happened has nothing left to do.
+            [..._trva.values()].filter(j => j.of === job.id).forEach(_trvaDrop);
+            try { _trvaPage.ended(job, false, null); } catch (e) {}
+        }
+        _trvaChanged(job);
+        if (_trvaMine(job)) showToast(names + was[job.kind] + '. ' + why, { duration: 12000 });
+    }
+    const svTrialAnswerName = job => _trvaName(job);
+    const _trvaAnd = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+    // "Version B", "Version B's thumbnail", "Versions A and B", "Version A and the rest of Version B", with the card's
+    // name when it is not the one on screen.
+    function _trvaName(job, letters, lead) {
+        const l = letters || Object.keys(job.expected), title = _trvaPage && _trvaPage.name ? _trvaPage.name(job.slug, job.pid) : '';
+        const some = l.filter(x => (job.rest || []).includes(x)), whole = l.filter(x => !some.includes(x));
+        const say = of => (of.length > 1 ? 'Versions ' : 'Version ') + _trvaAnd(of), said = whole.length ? [say(whole)] : [];
+        if (some.length) said.push((said.length ? 'the' : 'The') + ' rest of ' + say(some));
+        const words = (lead || '') + _trvaAnd(said) + (job.part && job.part !== 'video' ? "'s " + job.part : '');
+        return title ? '\u201c' + title + '\u201d: ' + words : words[0].toUpperCase() + words.slice(1);
+    }
+
+    // ---- keeping it going ----------------------------------------------------------------------------------------
+    function _trvaTick() {
+        if (!_trva.size) { clearInterval(_trvaTimer); _trvaTimer = 0; return; }
+        const now = Date.now();
+        for (const j of _trva.values()) {
+            if (!_trvaMine(j)) continue;
+            if (!j.resumed && !j.away && !j.refused && now - j.beat >= TRVA_TICK_MS - 500) _trvaKeep(j);
+            if (now - j.at >= TRVA_LATE_MS && _trvaOffline() && !_trvaToldOffline) {
+                _trvaToldOffline = true;
+                showToast('No internet. Your answers are kept, and save by themselves once you are back online.', { duration: 8000 });
+            }
+        }
+        _trvaGo();
+    }
+    const _trvaGo = () => new Set([..._trva.values()].map(_trvaLane)).forEach(_trvaRun);
+    // The next look is due when the first waiting entry is, at the latest at the next tick.
+    let _trvaSoon = 0;
+    function _trvaArm() {
+        if (!_trva.size) return;
+        if (!_trvaTimer) _trvaTimer = setInterval(_trvaTick, TRVA_TICK_MS);
+        const next = Math.min(...[..._trva.values()].map(j => Number(j.until) || Infinity).filter(t => t > Date.now()));
+        clearTimeout(_trvaSoon);
+        if (next - Date.now() < TRVA_TICK_MS) _trvaSoon = setTimeout(_trvaGo, next - Date.now() + 5);
+    }
+    if (typeof window !== 'undefined') {
+        window.addEventListener('online', () => { _trvaToldOffline = false; _trva.forEach(j => { if (!j.held) j.until = 0; }); _trvaGo(); });
+        window.addEventListener('storage', e => { if (_trvaLoaded && (!e.key || e.key.startsWith(TRVA_KEY))) _trvaSync(); });
+        // The page goes away: a Drop still open for Undo is sent now, and everything unfinished is free for the next page.
+        window.addEventListener('pagehide', () => {
+            [..._trva.values()].filter(j => _trvaMine(j) && !j.resumed).forEach(j => {
+                if (j.held) { j.until = 0; _trvaRun(_trvaLane(j)); }
+                _trvaKeep(j, 0);
+            });
+        });
+        // This browser would not store it (full, or storage is off), so only this page has it: leaving asks first.
+        window.addEventListener('beforeunload', e => {
+            if (![..._trva.values()].some(j => _trvaMine(j) && j.kept === false && !j.refused)) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
+        // Back to a page the browser had put aside: another one may have finished its entries.
+        window.addEventListener('pageshow', e => { if (e.persisted && _trvaLoaded) _trvaSync(); });
+        setTimeout(_trvaLoad, 0);
+    }
+
+    // The review page hands in how it reads and keeps cards, and hears what became of an entry.
+    function svTrialAnswersUse(page) { _trvaPage = page; _trvaLoad(); if (_trva.size) _trvaArm(); }
+    /* Is something still on its way for a card (or, without one, for any card)? A Drop that can still be undone is not
+       "saving", nor is a note that waits for a Try again or for its card. `answers`: without the notes. */
+    function svTrialAnswersOpen(slug, pid, answers) {
+        return [..._trva.values()].some(j => _trvaMine(j) && !j.held && !j.refused && !j.away && !(answers && j.kind === 'note') && (!pid || (j.slug === slug && j.pid === String(pid))));
+    }
+    /* Everything this person answered on a card is sent now. Resolves once it is through, or after ten seconds: Scrap goes
+       after the answers given before it (330). */
+    async function svTrialAnswersFlush(slug, pid) {
+        _trvaRelease(slug, pid);
+        _trvaGo();
+        for (let i = 0; i < 50 && svTrialAnswersOpen(slug, pid); i++) await new Promise(done => setTimeout(done, 200));
+    }
+    if (typeof window !== 'undefined') Object.assign(window, { svTrialAnswersFlush, svTrialNotes });
+export { svTrialAnswer, svTrialAnswerName, svTrialAnswerUndo, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse, svTrialNoteAgain, svTrialNotes, svTrialNoteSend };

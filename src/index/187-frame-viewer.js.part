@@ -4,6 +4,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewReq
 import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { svRsOneOn } from './188-review-stage-switch.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* WATCH HERE: a card's Frame.io video, inside SyncView, behind the frame_viewer_clients switch.
@@ -266,6 +267,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svFrameThumbOpen(ev, el) {
         if (!el) return true;
+        if (svRsOneOn(el.getAttribute('data-fv-card'))) return true;   // the picture is part of the post: the press opens it in the client's Review page (195)
         if (!el.hasAttribute('data-fv-tile')) {
             // A client the carousel switch lists (191): a post with no video opens the card view, whose stage draws the
             // carousel's first image (or the post's picture) instead of a player.
@@ -318,7 +320,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                   loaded, never played: nothing plays until the person presses play. */
     const FV_START_MS = 4000;
     const FV_STALL_MS = 2500;
-    const FV_PRE_TTL_MS = 45000;
+    // A client watches a whole post before the next one, which was warmed when this one opened: theirs is kept longer.
+    const FV_PRE_TTL_MS = 45000, FV_PRE_CLIENT_TTL_MS = 180000;
+    const _fvPreTtl = () => _isClientLink ? FV_PRE_CLIENT_TTL_MS : FV_PRE_TTL_MS;
     const FV_PRE = new Map();
     let _fvIntentTimer = 0;
 
@@ -525,9 +529,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _fvGetVideo(link, cardId, fresh, ask) {
         const key = link + '|' + (_isClientLink ? cardId : '');
         const hit = FV_PRE.get(key);
-        if (!fresh && hit && Date.now() - hit.at < FV_PRE_TTL_MS) return hit;
+        if (!fresh && hit && Date.now() - hit.at < _fvPreTtl()) return hit;
         if (hit) _fvDispose(hit);
-        FV_PRE.forEach((r, k) => { if (Date.now() - r.at >= FV_PRE_TTL_MS && !r.adopted) { _fvDispose(r); FV_PRE.delete(k); } });
+        FV_PRE.forEach((r, k) => { if (Date.now() - r.at >= _fvPreTtl() && !r.adopted) { _fvDispose(r); FV_PRE.delete(k); } });
         const rec = { at: Date.now(), video: null, comments: null, warm: null, adopted: false };
         rec.video = _fvFetchVideo(link, cardId, ask).then((res) => {
             if (!res.ok) { if (FV_PRE.get(key) === rec) FV_PRE.delete(key); return res; }
@@ -537,7 +541,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 v.muted = true;
                 _fvStart(v, res.video, 0);
                 rec.warm = v;
-                setTimeout(() => { if (!rec.adopted) _fvDispose(rec); }, FV_PRE_TTL_MS);
+                setTimeout(() => { if (!rec.adopted) _fvDispose(rec); }, _fvPreTtl());
             }
             return res;
         });
@@ -563,11 +567,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     // The Notes button of a card whose Notes will hold the player: warm the video and its comments like the play doors.
-    function svFrameWarm(post) {
-        if (_isClientLink) return false;
+    // `next`: said by the review page (195) for the post a client will see next, the only thing a client link warms.
+    function svFrameWarm(post, next) {
+        if (_isClientLink && !next) return false;
         const link = svFrameStageFor(post);
         if (!link) return false;
-        const rec = _fvGetVideo(link, post.id, false);
+        const rec = _fvGetVideo(link, post.id, false, !!post._trvAskLink);
+        if (_isClientLink) return true;
         if (!rec.comments) rec.comments = _fvCommentsFor(link);
         return true;   // a warm-up started (false: the switch does not enable this card's client)
     }
@@ -1097,6 +1103,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svFrameThumbOpen, svFrameTileOpen
     });
 export {
-  svFrameExitFullscreen,
+  FV_PLAY_ICO, svFrameExitFullscreen,
   svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
 };

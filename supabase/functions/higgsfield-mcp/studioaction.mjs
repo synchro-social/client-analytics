@@ -11,6 +11,7 @@
 // parts, so a unit test can run it; index.ts passes in each action's deps.
 
 import { saveGaps } from "./savegaps.mjs";
+import { lookLearned, noteLooks } from "./lookauto.mjs";
 import { storageReport } from "./storagereport.mjs";
 import { planLog, planLogReportRun } from "./planlog.mjs";
 import { videoCards } from "./videocards.mjs";
@@ -51,6 +52,7 @@ export const STUDIO_ACTIONS = {
       batch: "which batch, by words from its name or date (e.g. \"19 Oct\") or \"latest\" (optional)",
       post_id: "the Calendar card's id (post_id): finds that one video whatever its batch name or number, so repeated batch names and video numbers never mix (optional)",
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
+      as_link: "true to get the JSON as a 1 hour download link instead of typed out (optional)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
   },
@@ -426,14 +428,25 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => frameUploadTest(deps.frameWrite(), args),
   },
   frame_plan: {
-    does: "Frame.io upload plan, read only: finds the client's folder (CLIENTS > 2026 > the newest month folder holding it, or the month you name), says what is in it and which files in your list have the same name as an old file (stack candidates). Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
-    args: { client: "the client's name (required, unless folder_id or old_file_id is given)", folder_id: "any folder in the CLIENTS project, subfolders included: read that folder instead of searching by client (optional)", old_file_id: "an old file or version stack: reports the folder it is in and that a new file uploaded there stacks on it (optional)", month: "a month number or name, e.g. 11 or November (optional; default newest month that has the client)", files: "[{name, size}] to check against old files (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
+    does: "Frame.io upload plan, read only: finds the client's folder (CLIENTS > the year > the newest month folder holding it, or the month you name), says what is in it and which files in your list have the same name as an old file (stack candidates). Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
+    args: { client: "the client's name (required, unless folder_id or old_file_id is given)", folder_id: "any folder in the CLIENTS project, subfolders included: read that folder instead of searching by client (optional)", old_file_id: "an old file or version stack: reports the folder it is in and that a new file uploaded there stacks on it (optional)", month: "a month number or name, e.g. 11 or November (optional; default newest month that has the client; name the month for a new batch)", files: "[{name, size}] to check against old files (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
     run: (deps, args) => framePlan(deps.frameWrite(), args),
   },
   frame_upload: {
-    does: "Upload finished videos to a client's Frame.io folder (or, with trial_of, a video's trial versions into Trials > Video N inside it). Without go it shows the plan card (exact folder, exact files, the stack question) and changes nothing. With go: true (only after the person said go) it makes the client folder if missing and one Frame.io file per video, and returns one-time upload addresses: the PC helper sends the bytes, the cloud never gets them. Never deletes, renames or overwrites. Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
-    args: { client: "the client's name (required, unless folder_id or old_file_id is given)", folder_id: "upload into this exact folder: any folder in the CLIENTS project, subfolders included (optional; folder_id from frame_plan)", old_file_id: "upload ONE new file into the folder of this old file (or version stack) and stack it on top of it (optional; stack is then yes)", files: "[{name, size in bytes, type (optional)}] (required)", stack: "ask (default), yes (new file on top of the old same-name one) or no (separate files)", month: "month number or name (optional)", go: "true only after the person said go (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
-    run: (deps, args) => frameUpload(deps.frameWrite(), args),
+    does: "Upload finished videos to a client's Frame.io folder (or, with trial_of, a video's trial versions into Trials > Video N inside it). Without go it shows the plan card (exact folder, exact files, the stack question) and changes nothing. With go: true (only after the person said go) it makes the client folder if missing (in this month's folder, or the month you name, made too when missing) and one Frame.io file per video, and returns one-time upload addresses: the PC helper sends the bytes, the cloud never gets them. Never deletes, renames or overwrites. Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",
+    args: { client: "the client's name (required, unless folder_id or old_file_id is given)", folder_id: "upload into this exact folder: any folder in the CLIENTS project, subfolders included (optional; folder_id from frame_plan)", old_file_id: "upload ONE new file into the folder of this old file (or version stack) and stack it on top of it (optional; stack is then yes)", files: "[{name, size in bytes, type (optional)}] (required)", stack: "ask (default), yes (new file on top of the old same-name one) or no (separate files)", month: "the batch's month, number or name: give it for a new batch, or an older month's folder of this client is used (optional)", go: "true only after the person said go (optional)", look: "sent by the video studio, not typed: {settings, video, card, who, count} or a list of them, the look lines this video did differently (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
+    run: async (deps, args) => {
+      const out = await frameUpload(deps.frameWrite(), args);
+      if (!(args?.go === true && args.look && String(out).startsWith("Frame.io is ready"))) return out;
+      // Never lets the look get in the way of an upload that worked.
+      const note = await noteLooks(deps.looks(), String(args.client || ""), args.look, deps.looks().by).catch(() => "Look not noted this time. The upload is not affected.");
+      return note ? `${out}\n${note}` : out;
+    },
+  },
+  look_learned: {
+    does: "What the client's video look learned by itself from approved videos, and undo. A line becomes the usual look when the newest two approved videos share it; this lists those changes with their videos, and undo: an id puts the old value back.",
+    args: { client: "the client's name (required)", undo: "the id of a change to undo (optional)" },
+    run: (deps, args) => lookLearned(deps.looks(), args, deps.looks().by),
   },
   frame_version: {
     does: "Stack a new Frame.io file on top of an old one as a version stack (old kept underneath), once per old file. If the old one is already a version stack (or a file inside one), the new file is added to that stack as the newest version instead; if Frame.io refuses, it says so and nothing is changed. If the new file sits in another folder than the old one (anywhere in the CLIENTS project), it is first moved into the old file's folder, then stacked; nothing is deleted or renamed. Frame.io allows 10 a minute: when paused it says so, call again. Open to everyone on the team (on the shared team link, give who: your first name; without a name it is refused).",

@@ -111,7 +111,8 @@ async function open(browser, origin, opt) {
   /* OPEN_REPAIRS 674: a diagnostics report is sent with keepalive so it survives a closing page. In a test that let
      it OUTLIVE the test: a report sent just before ctx.close() went to the real write-diagnostics past this fixture's
      route (10 "person" reports from Firefox, 2 Nov). Under the fixture the report is a plain request, which this route
-     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. */
+     answers below and which dies with the page. Counted in window.__svDiagKeepaliveDropped. A client's answer on a
+     trial card is sent the same way, and is plain here too. */
   await ctx.addInitScript(() => {
     const orig = window.fetch;
     window.__svDiagKeepaliveDropped = 0;
@@ -120,6 +121,8 @@ async function open(browser, origin, opt) {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
         if (init && init.keepalive && /\/functions\/v1\/write-diagnostics(?:[?#]|$)/.test(String(url))) {
           init = Object.assign({}, init); delete init.keepalive; window.__svDiagKeepaliveDropped++;
+        } else if (init && init.keepalive && /\.supabase\.co\/functions\/v1\/trial-reels$/.test(String(url))) {
+          init = Object.assign({}, init); delete init.keepalive;
         }
       } catch (e) {}
       return orig.call(this, input, init);
@@ -214,7 +217,14 @@ async function open(browser, origin, opt) {
       if (state.writeRefuse > 0) { state.writeRefuse--; return json({ ok: false, error: 'fixture_refused', message: 'The fixture refused this save.' }, 400); }
       const post = body.post || {};
       state.upserts.push(post);
-      const row = state.cards.find(c => c.id === post.id);
+      let row = state.cards.find(c => c.id === post.id);
+      // opt.creates: a post the calendar does not have is stored, and one sent with a base older than the stored row is
+      // refused when a field differs, both as calendar-upsert does.
+      if (opt.creates && row && body.comments_base_at && String(row.updated_at) > String(body.comments_base_at)
+          && ['name', 'caption', 'cta', 'scheduled_date', 'status', 'video_status', 'graphic_status', 'caption_status'].some(k => k in post && String(post[k] || '') !== String(row[k] || ''))) {
+        return json({ ok: false, conflict: true, id: post.id, error: 'Not saved: someone else updated this card (caption) after your screen last loaded it.' });
+      }
+      if (opt.creates && !row) state.cards.push(row = { client: SLUG });
       if (row) {
         const patch = { ...post };
         if (opt.mergeComments) for (const key of ['video_tweaks', 'graphic_tweaks', 'caption_tweaks', 'title_tweaks']) {
@@ -240,6 +250,7 @@ async function open(browser, origin, opt) {
       if (state.writeOffline) return route.abort('internetdisconnected');
       if (opt.nativeReceipts && state.writeDelay) await sleep(state.writeDelay);
       if (opt.nativeReceipts && state.writeFail > 0) { state.writeFail--; return json({ ok: false, error: 'fixture_unavailable', message: 'The fixture refused this save.' }, 503); }
+      if (opt.nativeReceipts && state.writeRefuse > 0) { state.writeRefuse--; return json({ ok: false, error: 'fixture_refused', message: 'The fixture refused this save.' }, 400); }
       let b = {}; try { b = JSON.parse(r.postData() || '{}'); } catch (e) {}
       if (state.gatewayDelay) await sleep(state.gatewayDelay);   // a slow status write (state.gatewayDelay ms, set at run time)
       state.gateway.push(r.postData() || '');
@@ -323,8 +334,10 @@ async function open(browser, origin, opt) {
       // A slow card read (opt.postsDelay ms, or state.postsDelay set at run time).
       if (opt.postsDelay || state.postsDelay) await sleep(state.postsDelay || opt.postsDelay);
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
-      const one = String(sp.get('id') || '').replace(/^eq\./, '');
-      return json(state.cards.filter(c => (!slug || c.client === slug) && (!one || c.id === one)));
+      const one = String(sp.get('id') || '').replace(/^eq\./, ''), some = /^in\.\((.*)\)$/.exec(one);   // id=eq.x or id=in.("x","y")
+      const ids = !one ? null : some ? some[1].split(',').map(x => x.replace(/^"|"$/g, '')) : [one];
+      const live = /status\.neq\.Archived/.test(String(sp.get('or') || ''));   // the calendar's own read leaves archived posts out
+      return json(state.cards.filter(c => (!slug || c.client === slug) && (!ids || ids.includes(c.id)) && !(live && c.status === 'Archived')));
     }
     if (opt.phone && p === '/rest/v1/deliverables') {
       const id = String(sp.get('id') || '').replace(/^eq\./, '');
@@ -353,6 +366,25 @@ const inS = (page, sel) => page.locator('#svReviewStage').locator(sel);
 // The review page is up: the strip page's step bar, or (Kasper's tab at 1360 wide and over, permanent since
 // 2026-12-15) the second layout's parts.
 async function waitNew(t) { await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; return !!(h && !h.hidden && r && ((r.getElementById('stepper') && r.getElementById('stepper').children.length) || r.querySelectorAll('#l2g .pn').length)); }, null, { timeout: 30000 }); }
+// The cards are read again, as the page does by itself; done once they are in. The page keeps the promise of the read and
+// is asked whether it is over: handed to the browser tool, the promise of Kasper's list was now and then dropped by
+// GitHub's Chromium while it cleaned its memory, and Playwright 1.56 words that as "Execution context was destroyed, most
+// likely because of a navigation" (OPEN_REPAIRS 855). A page that really loads itself again loses the note, and a read
+// that never ends runs out of time: both fail here, by name.
+async function readAgain(page, role) {
+  await page.evaluate(role => {
+    const read = window.__readAgain = { over: false, error: '' };
+    (role === 'client' ? loadCalendarPosts({ background: true, quiet: true }) : _kasperLoadReview(true))
+      .then(() => { read.over = true; }, e => { read.error = String((e && e.message) || e); });
+  }, role);
+  for (const began = Date.now(); ; await sleep(50)) {
+    const read = await page.evaluate(() => window.__readAgain || null);
+    if (!read) throw new Error('the page loaded itself again while the cards were read');
+    if (read.error) throw new Error('the cards could not be read again: ' + read.error);
+    if (read.over) return;
+    if (Date.now() - began > 15000) throw new Error('the cards were still being read after 15 s');
+  }
+}
 async function confirmText(page) { return page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return o && o.classList.contains('active') ? (document.getElementById('confirmTitle') || {}).textContent + ' | ' + ((document.getElementById('confirmMsg') || document.querySelector('#confirmOverlay p') || {}).textContent || '') : ''; }); }
 async function answerConfirm(page) { const txt = await confirmText(page); if (txt) { console.log('     (the page asked: ' + txt.replace(/\s+/g, ' ').slice(0, 160) + ')'); await page.locator('#confirmYes').click(); } return txt; }
 
@@ -380,4 +412,4 @@ async function pickReviewPart(page, key) {
   }
   await row.waitFor({ state: 'visible', timeout: 4000 });
 }
-module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };
+module.exports = { openReviewMenu, pickReviewPart, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };

@@ -233,6 +233,52 @@ async function shots(browser, origin) {
       await t.ctx.close();
     }
 
+    console.log('--- 2. The answer given while a message is still on its way ---');
+    for (const answer of ['change', 'approve', 'approve, refused', 'approve, only the message refused', 'approve, the first of two messages refused']) {
+      const t = await openClient(browser, origin, {});
+      await watch(t);
+      t.state.writeDelay = 1500;
+      const row = () => t.state.cards.find(c => c.id === 'rs1');
+      const message = async words => { await inS(t.page, '#ta').click(); await inS(t.page, '#ta').fill(words); await t.page.keyboard.press('Enter'); await sleep(150); };
+      await message('Love the start!');
+      const wait = await R(t.page, (r) => ({ ask: !(r.querySelector('#drow [data-chg]') || { disabled: true }).disabled, ok: !(r.querySelector('#drow [data-ok]') || { disabled: true }).disabled }));
+      expect(!/Love the start/.test(JSON.stringify(row())) && wait.ask && wait.ok, answer + ': the message is still saving and both buttons can be pressed (' + JSON.stringify(wait) + ')');
+      if (answer === 'change') {
+        await inS(t.page, '#drow [data-chg]').click(); await sleep(60);
+        const box = await R(t.page, (r) => !!r.getElementById('ta') && r.activeElement === r.getElementById('ta') && !r.querySelector('#drow [data-chg]'));
+        expect(box && !/Love the start/.test(JSON.stringify(row())), 'the box for the change opens at the press');
+        await inS(t.page, '#ta').fill('Cut the last second.'); await t.page.keyboard.press('Enter');
+        for (let i = 0; i < 100 && !/Cut the last second/.test(row().video_tweaks || ''); i++) await sleep(60);
+        await sleep(1800);
+        const got = notes(row(), 'video_tweaks').filter(n => /Love the start|Cut the last/.test(n.body)).map(n => n.body + ':' + !!n.is_tweak).join('|');
+        expect(got === 'Love the start!:false|Cut the last second.:true' && row().video_status === 'Tweaks Needed', 'both are saved once, in order, and the video reads Tweaks Needed (' + got + ', ' + row().video_status + ')');
+      } else {
+        await inS(t.page, '#drow [data-ok]').first().click(); await sleep(60);
+        const at = await R(t.page, (r) => ({ morph: !!r.querySelector('#drow .cp-morph'), again: !!r.querySelector('#drow [data-ok]:not([disabled])') }));
+        expect(at.morph && !at.again, 'Approve answers at the press (' + JSON.stringify(at) + ')');
+        if (answer === 'approve') {
+          await message('And the music!');
+          for (let i = 0; i < 160 && !(/And the music/.test(row().video_tweaks || '') && /^(Approved|Scheduled)$/.test(row().video_status)); i++) await sleep(60);
+          const got = notes(row(), 'video_tweaks').filter(n => /Love the start|And the music/.test(n.body)).length;
+          expect(got === 2 && /^(Approved|Scheduled)$/.test(row().video_status), 'the approve and both messages are saved (' + got + ', ' + row().video_status + ')');
+        } else {
+          // The second kind: the server takes everything after it, so only the page itself can hold the approve back.
+          if (answer === 'approve, refused') t.state.refusal = { code: 'fixture_refused', status: 409 };
+          else t.state.writeRefuse = 1;
+          // A second message right behind it goes through: it must not make the first one look sent.
+          if (/first of two/.test(answer)) await message('And the music!');
+          await sleep(4500);
+          const st = await R(t.page, (r) => ({ step: r.querySelector('.stp.on').dataset.step, ok: !!r.querySelector('.stp[data-step="video"].ok'), text: (r.getElementById('rsApp') || r).innerText }));
+          expect(!st.ok && row().video_status === 'Client Approval' && /Love the start/.test(st.text), 'a refused save claims nothing: not approved, and the words are still there (' + st.step + ')');
+          const back = await R(t.page, (r) => !!r.querySelector('#drow [data-ok]:not([disabled])'));
+          expect(back, answer + ': Approve can be pressed again');
+        }
+      }
+      const s = await seen(t);
+      expect(!s.text.length && !s.cursor.length && !t.errors.length, answer + ': no "Sending" text, wait cursor or page error (' + s.text.concat(s.cursor, t.errors).join(', ') + ')');
+      await t.ctx.close();
+    }
+
     console.log('--- 2. A refused change: no word is lost ---');
     {
       const t = await openClient(browser, origin, {});
@@ -275,7 +321,8 @@ async function shots(browser, origin) {
 
     console.log('--- 2. A change still waiting its turn survives a reload ---');
     {
-      const t = await openClient(browser, origin, {});
+      // The page sends each note by itself as it closes; the server adds it to the ones it has (calendar_merge_comments).
+      const t = await openClient(browser, origin, { mergeComments: true });
       t.state.writeHang = true;   // the first change never gets an answer
       await inS(t.page, '#ta').fill('First, still on its way.');
       await inS(t.page, '[data-pc="graphic"]').click(); await sleep(150);
@@ -284,9 +331,15 @@ async function shots(browser, origin) {
       await inS(t.page, '#sendBtn').click(); await sleep(300);
       t.state.writeHang = false;
       await t.page.reload({ waitUntil: 'domcontentloaded' });
-      await waitNew(t); await sleep(1500);
-      const st = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', part: (r.querySelector('[data-pc][aria-pressed="true"]') || { dataset: {} }).dataset.pc || '' }));
-      expect(/Second, waiting its turn\./.test(st.val) && st.part === 'graphic', 'after a reload the waiting change is back in its box, on its part, unsent (' + JSON.stringify(st) + ')');
+      await waitNew(t);
+      // A pressed Request change is a sent one: the page hands both to its send-again queue as it goes, so the client
+      // finds an empty box instead of words they already sent.
+      const landed = () => { const list = notes(t.state.cards.find(c => c.id === 'rs1'), 'graphic_tweaks'); return ['First, still on its way.', 'Second, waiting its turn.'].map(w => list.filter(n => n.body === w && n.is_tweak).length); };
+      for (let i = 0; i < 150 && landed().some(n => !n); i++) await sleep(100);
+      await sleep(600);
+      expect(landed().join() === '1,1', 'after a reload both changes reach the team, each once (' + landed().join() + ')');
+      const st = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', shown: (r.getElementById('rsApp').textContent.match(/Second, waiting its turn\./g) || []).length }));
+      expect(!st.val && st.shown === 1, 'the box is empty and the conversation shows the change once (' + JSON.stringify(st) + ')');
       await t.ctx.close();
     }
 

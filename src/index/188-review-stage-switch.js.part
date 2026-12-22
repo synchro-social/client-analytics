@@ -3,6 +3,7 @@ import { render } from './050-market-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagRawMembers, _calRuntimeFlagSlug } from './120-calendar-flags-write-repair.js';
 import { _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calClientOwnNew } from './170-calendar-links-status.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperPaintReview, _kasperState } from './305-core-kasper-shared.js';
@@ -197,6 +198,17 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             analytics: okObj(a) && a.hidden === false,
         };
     }
+    /* A client link whose switches cannot be read (a dropped line, a busy server) keeps the page this browser had last
+       time, at most a week old, instead of falling back to the old review page for the whole visit. With nothing
+       remembered it falls back as before, and the next read that answers decides again. */
+    const RS_LAST_ROWS_KEY = 'sv-rs-last-rows';
+    function _rsLastRowsFlags() {
+        if (!_isClientLink) return null;
+        try {
+            const last = JSON.parse(localStorage.getItem(RS_LAST_ROWS_KEY) || 'null');
+            return last && Array.isArray(last.rows) && Date.now() - last.at < 7 * 86400000 ? _rsParse(last.rows) : null;
+        } catch (e) { return null; }
+    }
     async function _rsFetch() {
         if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -216,6 +228,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             }
             if (!Array.isArray(rows)) throw new Error('shape');
             const next = _rsParse(rows);
+            if (_isClientLink) { try { localStorage.setItem(RS_LAST_ROWS_KEY, JSON.stringify({ at: Date.now(), rows })); } catch (e) {} }
             /* The open page always draws again once the switches are in (session Permafive, 2026-10-29). The five staff
                switches made permanent here were { "all": true } since 27/28 Oct, which made this redraw happen on every
                read; it stays unconditional so a page painted before the server said who is signed in still catches up. */
@@ -229,13 +242,16 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             svSheetFitSync();
             try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
         } catch (e) {
-            _rsFlags = _rsFlagsOff();
+            const last = _rsLastRowsFlags();
+            _rsFlags = last || _rsFlagsOff();
             _rsFlagFailed = true;
             _rsAnalyticsSync();
             svPhonePolishSync();
             svSheetFitSync();
             _rsFlagPromise = null;
-            console.warn('[Review page] switch unreadable; the old page stays', e && e.message);
+            console.warn('[Review page] switch unreadable; ' + (last ? 'the last answer is used' : 'the old page stays'), e && e.message);
+            // The cards can be in already, with the loader on the Review tab: the last answer draws like a live one.
+            if (last) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (err) {} }
         } finally {
             if (timer) clearTimeout(timer);
             // The Review tab showed a loader while the answer was on its way (below): draw it again now, whatever the
@@ -329,6 +345,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (!document.getElementById('calView')) return false;
         return _rsClientOn(calState.client);
     }
+    /* A client opened one post from Month, Week or Trials: the review page draws it, in a window (195 _rsOneSync). A card
+       the client is still making opens as the Sheet's card instead: there is nothing of the team's in it to review. */
+    function svRsOneOn(id = calState && calState.previewId) {
+        return !!id && ['month', 'week', 'trials'].includes(calState.view) && !_calClientOwnNew.has(id) && svRsClientFull();
+    }
+    // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
+    // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
+    function svRsStageOn(pid) { return svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
     // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
     // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
     // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
@@ -410,7 +434,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
        member the switch names, Alfred Review is on every status menu, and the SMM's approve sends a part to Alfred Review
        before Kasper. Off for everyone else (the menus do not offer it, approve goes straight to Kasper as before). A card
        already at Alfred Review shows its colour and name for everyone. Never the client link. Off until the read is in. */
-    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMakeHtml):
+    /* The Make trial reels button (switch trial_request_button, { "staff": [...] } or { "all": true }, 189 svTrialMainMenu):
        on an approved video card, for a staff member the switch names. Missing or unreadable: nobody. */
     function svTrialRequestOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.trq); }
     /* Leads: the Clients tile and tab and the Deal block (switch leads_clients_v1). Missing or unreadable: Leads as before. */
@@ -767,8 +791,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 + 'html.sv-rs-full #svReviewStage .pocket-cal-heading-actions>button{height:38px;min-height:0;width:38px;padding:0;border-radius:99px}'
                 // Organize and the card size wear the header's own pill fill (--fill comes from the header, the same as
                 // the Review | Sheet | Month | Week pill), so they read as buttons in light mode too (session Curtain Three).
-                + 'html.sv-rs-full #svReviewStage .cal-zoom,html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger{background:var(--fill)}'
-                + 'html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:hover{background:var(--fill-hover)}'
+                + 'html.sv-rs-full #svReviewStage .cal-zoom,html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:not(.is-filtered){background:var(--fill)}'
+                + 'html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:not(.is-filtered):hover{background:var(--fill-hover)}'
                 // The Sheet on a desktop (session Curtain Three): the row of cards sits in the middle of the space under the
                 // header, both ways, when it fits; taller than that space (zoomed in) it starts at the top and the page
                 // scrolls, as before. Wider than the window it scrolls sideways with the same margin at both ends. A client
@@ -783,9 +807,13 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 // stage makes room for it (195 reads --rs-bar), so it covers neither the stage's buttons nor the client
                 // page's header (session Curtain Six).
                 + 'html:has(#svUpdateBar) #svReviewStage{--rs-bar:84px}';
-            // An approval's Undo must not sit over Finish on a short phone screen.
-            _rsChromeStyle.textContent += '@media (max-width:860px), (max-width:1023px) and (pointer:coarse){'
-                + 'html.sv-rs-kasper .sv-toast{top:max(12px,env(safe-area-inset-top,0px));bottom:auto}'
+            /* An approval's Undo must not sit over Finish. On Kasper's page it shows at the top, over the empty middle of the
+               header, at every width: at the bottom the page had to shrink to make room for it, so the buttons jumped 96px
+               about a second after each Approve, just as he pressed the next one. */
+            _rsChromeStyle.textContent += 'html.sv-rs-kasper .sv-toast{top:max(12px,env(safe-area-inset-top,0px));bottom:auto}'
+                + 'html.sv-rs-kasper .sv-toast:not(.show){transform:translateX(-50%) translateY(-10px)}'
+                + 'html.sv-rs-kasper body:has(.sv-toast) #svReviewStage{--rs-toast:0px}'
+                + '@media (max-width:860px), (max-width:1023px) and (pointer:coarse){'
                 + 'html.sv-rs-kasper .sv-toast-action{min-width:44px;min-height:44px}'
                 + 'html.sv-rs-kasper body>.header :is(button,a,[role="button"]),html.sv-rs-kasper .kasper-subtab{min-width:44px!important;min-height:44px!important;box-sizing:border-box}'
                 + 'html.sv-rs-kasper body>.header .logo{display:inline-flex;align-items:center}}';
@@ -976,5 +1004,5 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _kasperPaintReview();
         }
     });
-export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
+export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
 export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };

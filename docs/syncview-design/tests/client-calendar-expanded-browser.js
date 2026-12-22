@@ -38,6 +38,7 @@ async function measureLoading(page, view) {
     const loader = document.querySelector('.cal-skeleton-loader');
     const rect = loader.getBoundingClientRect();
     const heading = document.querySelector('.pocket-client-calendar h1').getBoundingClientRect();
+    const over = getComputedStyle(loader, '::before');
     return { height: rect.height, top: rect.top, headingBottom: heading.bottom,
       coversHeading: [...loader.querySelectorAll('.sv-skeleton')].filter(n => n.checkVisibility()).some(n => {
         const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top < heading.bottom;
@@ -46,7 +47,7 @@ async function measureLoading(page, view) {
         const r = n.getBoundingClientRect();
         return r.top < rect.top - 1 || r.bottom > rect.bottom + 1 || r.left < rect.left - 1 || r.right > rect.right + 1;
       }).map(n => n.className),
-      label: loader.querySelector('.pocket-cal-timeline-loading-label')?.textContent,
+      words: loader.innerText.trim() + (over.display === 'none' || over.content === 'none' ? '' : over.content), name: loader.getAttribute('aria-label'),
       emptyClaims: [...loader.querySelectorAll('*')].filter(n => n.checkVisibility()).map(n => getComputedStyle(n, '::after').content).filter(text => /nothing scheduled/i.test(text)) };
   });
   ok(m.top >= m.headingBottom, view + ': loading panel overlaps Calendar heading');
@@ -54,8 +55,8 @@ async function measureLoading(page, view) {
   ok(m.emptyClaims.length === 0, view + ': loading incorrectly claims nothing is scheduled');
   if (['month', 'week'].includes(view)) {
     ok(m.outside.length === 0, view + ': timeline skeleton escapes its loading panel: ' + m.outside.slice(0, 3).join(', '));
-    ok(m.height <= 250, view + ': timeline loading is oversized');
-    ok(m.label === 'Loading your calendar', view + ': visible loading label missing');
+    ok(m.height <= 340, view + ': timeline loading is oversized'); // three days
+    ok(!m.words && m.name === 'Loading your calendar', view + ': loading shows shapes only, and names itself to a screen reader');
   }
 }
 
@@ -239,8 +240,8 @@ async function run(browser, origin, width) {
       await cards.first().click();
       await measure(page, view + '-post-' + width);
       await shot(page, view + '-post-' + width);
-      // The box's footer opens with Scrap clip on a client link (OPEN_REPAIRS 840), so the box closes from its X.
-      ok(!before === await page.locator('.cal-preview-foot .cal-preview-scrap').isVisible(), view + ': the box must offer Scrap clip');
+      // The box holds the Sheet's card, with its Scrap clip (OPEN_REPAIRS 840).
+      ok(!before === await page.locator('#calPreview .cal-card-scrap').isVisible(), view + ': the box must offer Scrap clip');
       await page.locator('.cal-preview-close').click();
       // An empty Today uses the native compact day row. Check it explicitly;
       // the host's timezone must not decide whether this regression is tested.

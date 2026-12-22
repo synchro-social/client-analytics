@@ -5,7 +5,7 @@ const footer = fs.readFileSync('src/index/350-footer.html.part', 'utf8');
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('FAIL ' + m); } };
 ok(/window\.svKasperSaveBusy\s*=/.test(kasper), 'busy hook defined');
-ok(/_kasperSavesOpen \+= 1/.test(kasper) && /_kasperSavesOpen - 1/.test(kasper), 'counter goes up and down');
+ok(/window\.svKasperSaveBusy = \(\) => _kasperSending\(\)/.test(kasper) && /const saved = _kasperBusyStart\(item\.post\.id\);/.test(kasper), 'every card save counts as open until it ends (306)');
 ok(/svKasperSaveBusy\(\)/.test(footer), 'wouldLoseWork checks the board hook');
 console.log(bad ? 'FAILED' : 'ok');
 process.exit(bad ? 1 : 0);

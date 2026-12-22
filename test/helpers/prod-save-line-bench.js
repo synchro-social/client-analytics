@@ -167,7 +167,7 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
     // The page may read a batch's description with the list; links and an issue's own description come from the gateway.
     const copy = map => [...map.values()].map(one => { const { links, file_url: file, brief, ...rest } = one; return Object.assign({}, rest); });
     const self = {
-      owner, closed: false, online: true, inView: true, editors: {}, toasts: [], recorded: [], renders: 0, linkCalls: [], textCalls: [], noFile: [], pokes: 0,
+      owner, closed: false, online: true, inView: true, editors: {}, toasts: [], recorded: [], renders: 0, linkCalls: [], textCalls: [], noFile: [], pokes: 0, trial: [],
       state: {
         deliverables: held || copy(server.rows), batches: copy(server.batches), adapter: {}, writes: new Map(), events: new Map(),
         fromCache: false, catchUpSince: '', view: 'detail', descriptions: new Map(), descriptionRequestTokens: new Map(), batchDescriptionTokens: new Map()
@@ -233,6 +233,8 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
       _prodLinkRefused: (item, why) => self.linkCalls.push(['refused', Object.assign({}, item), why]),
       _prodDescriptionSaved: item => self.textCalls.push(['saved', Object.assign({}, item)]),
       _prodDescriptionRefused: (item, why) => self.textCalls.push(['refused', Object.assign({}, item), why]),
+      svTrialProdMoving: (ids, status) => self.trial.push('moving ' + ids + ' ' + (status || 'back') + ' at draw ' + self.renders),
+      svTrialProdMoved: ids => self.trial.push('moved ' + ids),
       _prodCanWrite: () => true, _prodWriteGateText: () => 'not yours', _prodWriteTeam: team => team,
       _prodSmmArtifactGate: () => ({ ok: true }), _prodEnsureAssets: () => {}, _prodVideoFileMissing: async () => false,
       _prodOpenNoFilePop: ids => self.noFile.push(ids),

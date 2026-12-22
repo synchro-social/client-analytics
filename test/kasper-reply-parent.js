@@ -71,6 +71,16 @@ const kasper = (id, parent) => note(id, { parent_id: parent, author: 'Kasper', a
     ok((canon.find(m => m.id === 'r3') || {}).root_id === 'c1', 'Messages: a reply to a canonical row sits under it too (the inbox reads both)');
     const view = I.visibleMessages(msgs, 'reviewer', new Set(['u1']), { id: 'kasper-id', name: 'Kasper' });
     ok(view.some(m => m.id === 'r1') && view.some(m => m.id === 'k1'), 'Messages, the reviewer\'s view: his reply and the SMM note it answers both show');
+    // The card can hold a note twice: the page's copy (c_) and the thread's own (pc_). Messages showed both, 138 of 372
+    // messages in one inbox, and counted both as new (live check, 21 Dec 2026).
+    const row = { id: 'pc_1', native_comment_id: 'c_1', team: 'video', role: 'smm', author_name: 'Team Member', author_member_id: 'u1', body: note('c_1').body, audience: 'internal', created_at: note('c_1').created_at };
+    const twice = r => I.collectMessages({ id: 'p1', video_tweaks: JSON.stringify([note('c_1'), note('pc_1', { canonical: true }), kasper('r4', 'pc_1')]) }, [r]);
+    const both = twice(row);
+    ok(both.map(m => m.id).join() === 'c_1,r4' && both[1].root_id === 'c_1', 'Messages: a note the card holds twice shows once, its reply under it (' + both.map(m => m.id) + ')');
+    ok(twice({ ...row, deleted_at: NOW }).map(m => m.id).join() === 'r4', 'Messages: a note deleted on the server does not come back through either copy on the card');
+    const edge = fs.readFileSync(path.join(ROOT, 'supabase/functions/production-comments/index.ts'), 'utf8');
+    const read = edge.slice(edge.indexOf('const fetched = await'), edge.indexOf('inbox_comments_failed'));
+    ok(/deleted_at"\)/.test(read) && !/\.is\("deleted_at"/.test(read), 'and the inbox reads the deleted rows it needs for that');
     // Staff Notes (190): roots are the notes with no parent, replies are matched by parent id within the same list.
     const src190 = fs.readFileSync(path.join(ROOT, 'src/index/190-calendar-approval-comments.js.part'), 'utf8');
     ok(/function _calCommentReplies\(arr, rootId\) \{\s*return arr\.filter\(c => c\.parent_id === rootId/.test(src190), 'Notes: a reply is drawn under the root of the same list whose id it names');
@@ -83,7 +93,7 @@ const kasper = (id, parent) => note(id, { parent_id: parent, author: 'Kasper', a
       'his conversation is built from the card\'s own comment lists (_rsThread -> _rsComments -> _calCommentsFor)');
     ok(/const root = _rsRootOf\(t, new Map\(cur\.thread\.filter\(x => x\.id\)\.map\(x => \[x\.id, x\]\)\)\);/.test(src) && /S\.note\.re = \{ id: root\.id \|\| t\.id, who: _rsFirst\(t\), part: root\.part \|\| t\.part \|\| '' \};/.test(src),
       'the parent is a message of that conversation, and the reply goes on its root\'s part (the same list)');
-    ok(/window\._kasperAddCommentComp\(m\.id, comp, parent\)/.test(src), 'and it goes through his own card save with that parent');
+    ok(/press = press \|\| window\._kasperKeepNote\(it, comp, text, \{ parent \}\);/.test(src) && /window\._kasperAddCommentComp\(m\.id, comp, '', press\)/.test(src), 'and it goes through his own card save with that parent');
   }
 
   if (failures.length) { console.error('\nkasper-reply-parent: ' + failures.length + ' failure(s)'); process.exit(1); }

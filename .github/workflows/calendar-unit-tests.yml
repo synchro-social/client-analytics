@@ -497,6 +497,7 @@ jobs:
           A note shows the moment it is sent and is never lost (slow server, error then retry, double click, refresh mid-send; desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-outbox-browser.js
           Mark done, Reopen and Delete on a note show at once and are never lost (slow or lost server, click while opening, fast clicks, two people, refusal, reload; Calendar, Samples, SyncLinear) (mocked)|node docs/syncview-design/tests/notes-mark-done-instant-browser.js
           A comment in SyncLinear or Samples shows the moment it is sent, never locks the box or loses the caret, and retries by itself (slow server, errors, refusal, leaving the item) (mocked)|node docs/syncview-design/tests/comments-instant-send-browser.js
+          An emoji on a note shows at once, is kept and answers the note (slow server, errors, refusal, live from a teammate, Samples, Messages, phone, the client sees Synchro team) (mocked)|node docs/syncview-design/tests/note-reactions-browser.js
           Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
           Notes reopen without a needless skeleton, and a reply sent while loading goes at once (staff; mocked)|node docs/syncview-design/tests/notes-quick-open-reply-browser.js
           A Calendar Retry sends the status the person chose (mocked)|node docs/syncview-design/tests/lost-work-retry-intent-browser.js
@@ -542,6 +543,7 @@ jobs:
           Expanded staff Calendar phone states in both themes|node docs/syncview-design/tests/staff-calendar-expanded-browser.js
           Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
           Client link Sheet loading skeleton has the client Sheet's shape (desktop and phone)|node test/client-sheet-skeleton-shape-browser.js
+          Client link Sheet: a caption or a suggested post is never lost (refresh, offline, closed tab, busy server, the team on the same card)|node test/client-sheet-never-lost-browser.js
           A second status pick while the first is still saving reaches production-write (mocked)|node docs/syncview-design/tests/cal-status-pick-during-save-browser.js
           Samples keeps the caret in the same box across a hide and return|node docs/syncview-design/tests/sxr-focus-return-browser.js
           Creatives open on their own work in Workload and SyncLinear|node docs/syncview-design/tests/smart-defaults-browser.js
@@ -575,6 +577,7 @@ jobs:
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
           Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
           Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
+          The status in the video window: the Sheet's bar, menu and saving line, computer, phone and client link (mocked)|node test/notes-status-browser.js
           [night] Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           [night] Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
@@ -608,6 +611,7 @@ jobs:
           [night] Trial reels on the review page: Video B of 5, one version at a time, today's saves once a stage is done|node test/trial-reels-review-browser.js
           Thumbnail zoom: a click on the thumbnail opens it full screen on the client link, the SMM Review tab and Kasper's Review Session (Esc, outside, X; carousel Open in Drive; phone)|node test/thumbzoom-browser.js
           Trial reels in the Notes view: a version switch under the player, its Frame.io comments, notes that name it|node test/trial-reels-notes-browser.js
+          Trial reels in the Notes view: the status is the picked version's, also when it cannot play there|node test/trial-notes-status-browser.js
           Trial reels: two staff picking a winner at once never leave the card on another version's link|node test/trial-reels-race-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -618,8 +622,7 @@ jobs:
           One tip per hover: no browser tooltip next to a styled one, on Production, a batch page and the Calendar|node test/no-double-tooltip-browser.js
           [night] Trial versions (V3): each version's own thumbnail and caption behind trial_versions_v2, and the winner's copied onto the card with Undo|node test/trial-version-fields-browser.js
           Kasper's review page: a change note from an earlier round reads grey, last round, instead of staying orange|node test/review-stage-last-round-note-browser.js
-          [night] Kasper's review page: an Approve cut off by a reload is sent again once, and the part does not come back waiting|node test/review-stage-replay-approve-after-reload-browser.js
-          [night] Kasper's review page: a Tweaks are on Frame press cut off by a reload is sent again once|node test/review-stage-replay-frame-after-reload-browser.js
+          Kasper's review page: nothing pressed is lost (every press cut off by a reload, no internet, the next card at once) and nothing is saved twice|node test/review-stage-kasper-press-kept-browser.js
           The one Trial menu: the switch, the Trial reels button, the strip's menu and Set all behave as one menu, fully offline|node test/trial-one-menu-browser.js
           Trial versions on the card (688 part 2): Version A/B/C tabs on the picture in the Quiet look behind trial_versions_v2, the picked version's row, picture and caption shown read only, nothing written; desktop and phone|node test/trial-version-card-tabs-browser.js
           Trial version card (step 1b, the route gate): on a v2 trial card a client's change-request root and the approve after a client's caption edit write no status (the words still save); a v1 card as today|node test/trial-route-gate-browser.js
@@ -657,14 +660,21 @@ jobs:
           Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
           Trial version card (step 4): Production mirrors the Calendar per version|node test/trial-step4-production-browser.js
           Trial version card (step 5): pick the winner, each step reported, then winner_set|node test/trial-step5-card-browser.js
+          Trials, Dec 2026: a press is kept until it lands (lost answer, offline, server down), and the winner steps can be finished|node test/trial-press-kept-browser.js
           Trial version card (step 5 part 2): the Video row's Versions menu|node test/trial-step5-menu-browser.js
           Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
           Trial version card (step 5b): the editor's and designer's side in Production|node test/trial-step5b-editor-browser.js
           Trial version card (step 5b part 2): Production list rows show each version's status|node test/trial-step5b-list-browser.js
+          Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
           Trials tab: trial only cards leave the calendar, labels and the folded undated list|node test/trials-tab-browser.js
+          [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
+          [night] A client scraps a trial card, every view and every case|node test/client-trial-scrap-browser.js
+          A client's answer on a trial card lands on its version, also with the tab closed|CLIENT_TRIALS_QUICK=1 node test/client-trial-answers-browser.js
+          A client scraps a trial card, and none of its versions stays behind|CLIENT_TRIALS_QUICK=1 node test/client-trial-scrap-browser.js
           Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
+          Kasper's answers on a trial card: one press each, shown at once, never lost (slow line, lost answer, reload, Undo, Scrap, Drop)|node test/trial-kasper-answers-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js
           Trial card: another version's thumbnail keeps its shape on the Calendar card|node test/trial-tab-thumb-shape-browser.js
@@ -760,10 +770,15 @@ jobs:
           Kasper board, urgent cards arrive with a draft open|node test/kasper-board-browser.js
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
+          Client link opening: everything asked once and early, each tab's own loading shape, the next post ready, the next part at once|node test/client-opening-browser.js
           The manager's Review tab asks once (no second pop-up, open change requests marked done with Undo, Notes panel opens at the newest message)|node test/review-stage-one-question-browser.js
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js
           Polish audit 18 Nov, Calendar (toolbar order, Month opens on today, view kept, preview)|node test/polish-calendar-browser.js
+          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
+          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
+          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
           Polish audit 18 Nov, Kasper's empty board (the card starts at the top and scrolls)|node test/polish-kasper-empty-board-browser.js
           A new tab opens what its address names however slow the staff check (SyncLinear from a card stays SyncLinear)|node docs/syncview-design/tests/new-tab-slow-staff-check-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
@@ -946,6 +961,7 @@ jobs:
           [night] The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
           Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM|node test/rocio-board-browser.js
           Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
+          An SMM's change request survives another client opened right after it, and a dropped connection (OPEN_REPAIRS 863)|node test/change-request-client-switch-browser.js
           Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js
           A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)|node test/calendar-grip-only-drag-browser.js
           Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)|REVIEW_GAUNTLET_REQUIRE_WEBKIT=1 node test/review-board-gauntlet-browser.js

@@ -39,7 +39,8 @@ async function measure(page, label) {
     const nodes = [...document.querySelectorAll(surfaces)].flatMap(root => [...root.querySelectorAll('button, a[href], [role=button], select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]);
     return {
       width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
-      controls: [...nodes].filter(visible).map(node => {
+      // The status bars of a small Month card only show on a phone: a finger on them opens the post (month-small-card-browser).
+      controls: [...nodes].filter(visible).filter(node => !(node.closest('.cal-tile') && getComputedStyle(node).pointerEvents === 'none')).map(node => {
         const r = node.getBoundingClientRect();
         return { what: node.className || node.tagName, w: r.width, h: r.height };
       }),
@@ -363,6 +364,15 @@ async function review(browser, origin, width, theme) {
           source.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() }));
           return { revealed, restored: folded.every(node => !node.checkVisibility({ checkVisibilityCSS: true })) };
         }, view);
+        // Unscheduled is one folded row above the days; open, its posts are rows as low as the ones in the days.
+        await page.evaluate(row => { calState.posts = [{ ...row }, ...[1, 2, 3].map(i => ({ ...row, id: 'undated-' + i, scheduled_date: '' }))]; _calRenderBody(); }, row);
+        const tray = page.locator('.cal-unscheduled'), line = tray.locator('.cal-notyet-tog');
+        ok(await line.getAttribute('aria-expanded') === 'false' && (await tray.boundingBox()).height <= 48, view + ': Unscheduled must be one folded row');
+        await line.click();
+        ok(await tray.locator('.cal-month-pill').evaluateAll(n => n.length === 3 && n.every(e => e.getBoundingClientRect().height <= 82)), view + ': an unscheduled post must be a low row');
+        await measure(page, name + '-unscheduled-' + suffix);
+        await shot(page, name + '-unscheduled-' + suffix);
+        await line.click();
         ok(dragDays.revealed, view + ': native drag must reveal every folded date target');
         ok(dragDays.restored, view + ': native drag end must restore empty-day grouping');
         await page.locator(view === 'month' ? '.cal-month-cell:not(.out) .cal-month-pill' : '.cal-week-col:visible .cal-week-card').first().click();

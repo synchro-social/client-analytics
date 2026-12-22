@@ -74,6 +74,7 @@ async function pendingMetadataCase(surface) {
   };
   const isCalendar = surface === 'calendar';
   const ctx = isCalendar ? {
+    _isClientLink: false,
     _calPendingEdits: { card: bucket },
     _calSaveInFlight: { card: Promise.resolve() },
     _calAwaitCardSave: async () => 'waiting',
@@ -192,6 +193,7 @@ async function sxrKasperCommentFirstCase() {
   // 290 is a module: it stamps 280's self-echo time through this setter.
   vm.runInContext(extract('_sxrSetLastLocalWriteAt'), ctx);
   vm.runInContext("if (typeof _sxrKasperReadFresh === 'undefined') globalThis._sxrKasperReadFresh = async () => ({}); if (typeof _kasperSetSaveAlert === 'undefined') globalThis._kasperSetSaveAlert = () => {}; if (typeof _kasperPaintReview === 'undefined') globalThis._kasperPaintReview = () => {}; if (typeof SXR_REVIEW_COMPONENTS === 'undefined') globalThis.SXR_REVIEW_COMPONENTS = ['video', 'graphic']; if (typeof computeSampleOverallStatus === 'undefined') globalThis.computeSampleOverallStatus = () => 'In Progress'; if (typeof COMP_LABELS === 'undefined') globalThis.COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };", ctx);
+  ctx._writeUiOnlineFirst = async () => {};   // online
   vm.runInContext(extractUntil('_sxrKasperApplyAndPersist', '_sxrKasperResumeSourceRepairs'), ctx);
   await ctx._sxrKasperApplyAndPersist('card', 'video', value => {
     value.video_status = 'Tweaks Needed';
@@ -298,6 +300,7 @@ async function sxrKasperFreshCompanionExecutesStatusCase() {
   // 290 is a module: it stamps 280's self-echo time through this setter.
   vm.runInContext(extract('_sxrSetLastLocalWriteAt'), ctx);
   vm.runInContext("if (typeof _sxrKasperReadFresh === 'undefined') globalThis._sxrKasperReadFresh = async () => ({}); if (typeof _kasperSetSaveAlert === 'undefined') globalThis._kasperSetSaveAlert = () => {}; if (typeof _kasperPaintReview === 'undefined') globalThis._kasperPaintReview = () => {}; if (typeof SXR_REVIEW_COMPONENTS === 'undefined') globalThis.SXR_REVIEW_COMPONENTS = ['video', 'graphic']; if (typeof computeSampleOverallStatus === 'undefined') globalThis.computeSampleOverallStatus = () => 'In Progress'; if (typeof COMP_LABELS === 'undefined') globalThis.COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };", ctx);
+  ctx._writeUiOnlineFirst = async () => {};   // online
   vm.runInContext(extractUntil('_sxrKasperApplyAndPersist', '_sxrKasperResumeSourceRepairs'), ctx);
   vm.runInContext(extract('_sxrKasperUndecidedComps'), ctx);
 
@@ -385,6 +388,7 @@ async function kasperInvocationIsolationCase() {
   // 290 is a module: it stamps 280's self-echo time through this setter.
   vm.runInContext(extract('_sxrSetLastLocalWriteAt'), ctx);
   vm.runInContext("if (typeof _sxrKasperReadFresh === 'undefined') globalThis._sxrKasperReadFresh = async () => ({}); if (typeof _kasperSetSaveAlert === 'undefined') globalThis._kasperSetSaveAlert = () => {}; if (typeof _kasperPaintReview === 'undefined') globalThis._kasperPaintReview = () => {}; if (typeof SXR_REVIEW_COMPONENTS === 'undefined') globalThis.SXR_REVIEW_COMPONENTS = ['video', 'graphic']; if (typeof computeSampleOverallStatus === 'undefined') globalThis.computeSampleOverallStatus = () => 'In Progress'; if (typeof COMP_LABELS === 'undefined') globalThis.COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };", ctx);
+  ctx._writeUiOnlineFirst = async () => {};   // online
   vm.runInContext(extractUntil('_sxrKasperApplyAndPersist', '_sxrKasperResumeSourceRepairs'), ctx);
 
   const video = ctx._sxrKasperApplyAndPersist('card', 'video', value => {
@@ -417,10 +421,9 @@ async function calendarKasperInvocationIsolationCase() {
       invocations.push(clone(repairContext));
       resolvers.push(resolve);
     }),
-    Promise, Array, window: {}   // the save line counter (_kasperSavesOpen) is declared in the sandbox below
+    Promise, Array, window: {}, _writeUiPrincipalKey: () => 'staff:1:admin', _kasperBusyStart: () => () => {}   // the count of open saves (306) is not what this is about
   };
   vm.createContext(ctx);
-  vm.runInContext('let _kasperSavesOpen = 0;', ctx);
   vm.runInContext(extract('_kasperPersistPost'), ctx);
   const first = ctx._kasperPersistPost(item, { precommitted: true, refs: [firstRef] });
   const second = ctx._kasperPersistPost(item, { precommitted: true, refs: [secondRef] });

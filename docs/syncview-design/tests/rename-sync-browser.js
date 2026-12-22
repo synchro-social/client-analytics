@@ -91,6 +91,8 @@ function mockBackend(page, state) {
       await page.waitForFunction(() => typeof _calTitleRowHtml === 'function' && typeof _calOnFieldInput === 'function');
       const r = await page.evaluate(() => {
         window._calIsCollabOn = () => true; // the mode that used to allow client renames
+        // The existing card, its caption with the client: typing for a post that is not on the calendar is refused (OPEN_REPAIRS 851).
+        calState.posts.push({ id: 'k1', name: 'Stored', caption_status: 'Client Approval' });
         const html = _calTitleRowHtml('k1', { id: 'k1', name: 'Stored' }, true, true);
         const blankHtml = _calTitleRowHtml('__blank__1', { id: '__blank__1', name: '' }, false, true);
         const input = { dataset: { pid: 'k1', fld: 'name' }, value: 'Client rename' };

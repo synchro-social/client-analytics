@@ -317,9 +317,9 @@
             --sv-bg-ffedd5: #ffedd5;
             --sv-bg-fff: #fff;
             --sv-knob: #fff;   /* a switch knob: light in both themes (approved trial reels card pictures) */
-            /* Trial reels colours (kept exactly as they were drawn; named so the hard-coded colour check passes). Same in both themes. */
+            /* Trial reels colours (kept exactly as they were drawn; named so the hard-coded colour check passes). Same in both themes, but for the Trial only ink. */
             --trl-white: #fff; --trl-hover-shadow: 0 8px 24px rgba(0,0,0,.22); --trl-tag-shadow: 0 1px 2px rgba(0,0,0,.25);
-            --trl-only-bg: rgba(148,163,184,.18); --trl-only-ink: #cbd5e1; --trl-line: rgba(148,163,184,.35);
+            --trl-only-bg: rgba(148,163,184,.18); --trl-only-ink: #475569;   /* readable on the light card; the dark theme has its own below */
             --sv-bg-fff5e6: #fff5e6;
             --sv-bg-fff7ea: #fff7ea;
             --sv-bg-fff7ed: #fff7ed;
@@ -721,6 +721,7 @@
             --sv-shadow-rgba-99-102-241-0_22: rgba(99,102,241,0.22);
         }
         html[data-theme="dark"] {
+            --trl-only-ink: #cbd5e1;
             --sv-bg-000: #070809;
             --sv-bg-059669: #0f5643;
             --sv-bg-064e3b: #0f332c;
@@ -1855,7 +1856,31 @@
         .sv-rs-boot-r { display: flex; align-items: center; gap: 10px; }
         .sv-rs-boot-tabs { width: 312px; height: 38px; border-radius: 7px; background: var(--border-light); padding: 4px; box-sizing: border-box; display: flex; align-items: center; }
         .sv-rs-boot-tabs span { display: grid; place-items: center; flex: 1; height: 100%; border-radius: 7px; font-size: .8rem; font-weight: 600; color: var(--text-secondary); }
-        .sv-rs-boot-tabs span:first-child { background: var(--surface-raised); color: var(--text-primary); }
+        html:not([data-rs-tab]) .sv-rs-boot-tabs span:first-child, html[data-rs-tab="organizer"] .sv-rs-boot-tabs span:nth-child(2), html[data-rs-tab="month"] .sv-rs-boot-tabs span:nth-child(3),
+        html[data-rs-tab="week"] .sv-rs-boot-tabs span:nth-child(4), html[data-rs-tab="trials"] .sv-rs-boot-tabs span:nth-child(5) { background: var(--surface-raised); color: var(--text-primary); }
+        .sv-rs-boot-tabs .sv-rs-boot-t5 { display: none; }
+        html.sv-rs-paint-trials .sv-rs-boot-tabs .sv-rs-boot-t5 { display: grid; }
+        /* The strip as it was last time (005): each tab its own width, with room for Review's number. */
+        html[style*="--rs-tabs"] .sv-rs-boot-tabs { width: auto; flex: none; display: grid; grid-template-columns: var(--rs-tabs); }
+        html[style*="--rs-tabs"] .sv-rs-boot-tabs span:first-child { padding-right: var(--rs-badge, 0px); }
+        /* A refresh on Sheet, Month, Week or Trials: that tab's own shape under the header. */
+        .sv-rs-boot-view { display: none; }
+        html[data-rs-tab] .sv-rs-boot-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+        .sv-rs-boot-vbar { height: 32px; flex: none; display: flex; align-items: center; padding-left: 44px; }
+        .sv-rs-boot-vrow { height: 44px; flex: none; border-radius: 10px; background: var(--border-light); }
+        .sv-rs-boot-vgrid { flex: 1 1 auto; min-height: 0; display: flex; gap: 10px; }
+        .sv-rs-boot-vcard { flex: 0 0 322px; height: 480px; box-sizing: border-box; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; border-radius: 12px; background: var(--surface-raised); }
+        .sv-rs-boot-vpic { height: 248px; flex: none; margin: 0 -14px; border-radius: 0; }
+        html[data-rs-tab="organizer"] :is(.sv-rs-boot-vbar, .sv-rs-boot-vrow) { display: none; }
+        html[data-rs-tab="organizer"] .sv-rs-boot-vgrid { padding-top: max(20px, calc((100vh - 660px) / 2)); }
+        html:is([data-rs-tab="month"], [data-rs-tab="week"]) .sv-rs-boot-vgrid { border-radius: 10px; background: linear-gradient(to right, var(--border-light) 1px, transparent 1px) 0 0 / calc(100% / 7) 100%, var(--surface-raised); }
+        html[data-rs-tab="month"] .sv-rs-boot-vgrid { background: linear-gradient(to right, var(--border-light) 1px, transparent 1px) 0 0 / calc(100% / 7) 100%, linear-gradient(to bottom, var(--border-light) 1px, transparent 1px) 0 26px / 100% 206px, var(--surface-raised); }
+        html:is([data-rs-tab="month"], [data-rs-tab="week"]) .sv-rs-boot-vcard { display: none; }
+        html[data-rs-tab="trials"] .sv-rs-boot-vbar { padding-left: 6px; }
+        html[data-rs-tab="trials"] .sv-rs-boot-vrow { display: none; }
+        html[data-rs-tab="trials"] .sv-rs-boot-vgrid { flex-direction: column; gap: 20px; }
+        html[data-rs-tab="trials"] .sv-rs-boot-vcard { flex: 0 0 256px; height: 256px; padding: 18px 16px; }
+        html[data-rs-tab="trials"] :is(.sv-rs-boot-vpic, .sv-rs-boot-vcard:nth-child(n+3)) { display: none; }
         .sv-rs-boot-round { width: 38px; height: 38px; flex: none; border-radius: 7px; background: var(--border-light); display: grid; place-items: center; font-weight: 700; }
         .sv-rs-boot svg, .client-link-verify-mark svg, .cal-sk-viewtoggle svg,
         .cal-skeleton-thumb svg, .cal-sk-kcard-thumb svg, .kasper-skeleton-thumb svg, .cal-skeleton-review-thumb svg { width: 18px; height: 18px; color: var(--text-secondary); }
@@ -1927,6 +1952,18 @@
             .sv-rs-boot-who { height: 38px; align-items: center; }
             .sv-rs-boot-r { width: 100%; height: 50px; }
             .sv-rs-boot-tabs { flex: 1 1 auto; width: auto; min-width: 0; height: 50px; }
+            /* Five names take the whole second row, as on the page (195): "?" and the moon sit beside the client's name. */
+            html.sv-rs-paint-trials .sv-rs-boot-tabs { width: 100%; }
+            html.sv-rs-paint-trials .sv-rs-boot-hdr { position: relative; }
+            html.sv-rs-paint-trials .sv-rs-boot-who { flex-direction: column; align-items: flex-start; gap: 6px; }
+            html.sv-rs-paint-trials .sv-rs-boot-round { position: absolute; top: 0; right: 0; }
+            html.sv-rs-paint-trials .sv-rs-boot-help { right: 54px; }
+            .sv-rs-boot-vgrid { flex-direction: column; }
+            .sv-rs-boot-vcard { flex: 0 0 600px; height: 600px; }
+            html[data-rs-tab="organizer"] .sv-rs-boot-vgrid { padding-top: 4px; }
+            html:is([data-rs-tab="month"], [data-rs-tab="week"]) .sv-rs-boot-vgrid { background: none; }
+            html:is([data-rs-tab="month"], [data-rs-tab="week"]) .sv-rs-boot-vcard { display: flex; flex: 0 0 104px; height: 104px; padding-top: 20px; }
+            html:is([data-rs-tab="month"], [data-rs-tab="week"]) .sv-rs-boot-vpic { display: none; }
             /* Phone controls keep a 44 px hit area on the page (session Pocket), so the placeholders are that size too. */
             .sv-rs-boot-round { width: 44px; height: 44px; }
             .sv-rs-boot-tabs span { min-width: 0; font-size: clamp(.6rem, 3.1vw, .8rem); }
@@ -2065,7 +2102,6 @@
         .cal-sk-cpill.is-b { width: 152px; }
         .cal-sk-cpill.is-c { width: 136px; }
         html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-loader.cal-sheet-skeleton.is-client { padding: 0; align-items: stretch; }
-        html.boot-client #calView:has(.pocket-client-calendar) .cal-skeleton-loader.cal-sheet-skeleton.is-client::before { content: none; }
         html.boot-client #calView:has(.pocket-client-calendar) .is-client .cal-organizer-wrap { padding: 0; }
         html.boot-client #calView:has(.pocket-client-calendar) .is-client .cal-sk-strip { flex-direction: column; align-items: stretch; gap: 20px; padding: 0; min-height: 0; }
         html.boot-client #calView:has(.pocket-client-calendar) .is-client .cal-sk-strip::after { content: none; }
@@ -2087,7 +2123,6 @@
         html.boot-client #calView:has(.pocket-client-calendar) .is-client .cal-sk-cpill.is-b { width: 158px; }
         html.boot-client #calView:has(.pocket-client-calendar) .is-client .cal-sk-cpill.is-c { width: 143px; }
         #calView[data-pocket-staff-phone] .cal-skeleton-loader.cal-sheet-skeleton { padding: 0; }
-        #calView[data-pocket-staff-phone] .cal-skeleton-loader.cal-sheet-skeleton::before { content: none; }
         #calView[data-pocket-staff-phone] .cal-sheet-skeleton .cal-sk-desktop { display: none; }
         #calView[data-pocket-staff-phone] .cal-sheet-skeleton .cal-sk-phone { display: block; }
         .cal-sk-phone-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
@@ -2124,10 +2159,9 @@
         /* The undated strip the skeleton keeps room for (OPEN_REPAIRS 632): blank pills of the loaded pills' size,
            shimmering; and the room closing when the strip turns out empty (160 _calCollapseUndatedReserve). */
         .cal-month-pill-reserve { cursor: default; pointer-events: none; }
-        .cal-month-pill-reserve .cal-month-pill-thumb { position: relative; overflow: hidden; }
         .cal-month-pill-reserve .cal-month-pill-thumb::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, var(--border-light) 50%, transparent 100%); opacity: 0.6; transform: translateX(-100%); animation: sv-shimmer-sweep var(--sv-sheen-dur) var(--sv-sheen-ease) infinite; }
-        .cal-month-pill-reserve .cal-month-pill-name { width: 70%; border-radius: 4px; background: var(--border-light); color: transparent; }
-        .cal-month-pill-reserve .cal-status { width: 46%; background: var(--border-light); color: transparent; }
+        .cal-month-pill-reserve .cal-tile-name { width: 70%; border-radius: 4px; background: var(--border-light); color: transparent; }
+        .cal-month-pill-reserve .cal-tile-all { height: 20px; border-radius: 5px; background: var(--border-light); color: transparent; }
         .cal-undated-collapse { overflow: hidden; transition: height 0.32s cubic-bezier(.2,.7,.2,1); }
         @media (prefers-reduced-motion: reduce) { .cal-month-pill-reserve .cal-month-pill-thumb::after { animation: none; } .cal-undated-collapse { transition: none; } }
         .cal-skeleton-review { display: flex; flex-direction: column; gap: 12px; }

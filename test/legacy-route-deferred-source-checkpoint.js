@@ -183,7 +183,7 @@ function writerContext(surface) {
                             '_writeUiLegacyApprovalClearsValid', '_writeUiLegacyApprovalClearsForReconcile',
                             '_writeUiLegacyItemSignature', '_writeUiLegacyItemMatches', '_writeUiLegacyTweakKey',
                             '_writeUiLegacyGateTargetIdentity', '_writeUiLegacySourceCommentReflected',
-                            '_writeUiLegacyGateStatusMatches', '_writeUiLegacyGateReflected',
+                            '_writeUiLegacyGateKeepsStatus', '_writeUiLegacyGateStatusMatches', '_writeUiLegacyGateReflected',
                             '_writeUiLegacyGateSignature', '_writeUiLegacyTargetPair',
                             '_writeUiLegacySupersededSourceItem', '_writeUiLegacySupersededTeamItem',
                             '_writeUiLegacyTeamDeliveryReceiptItem',

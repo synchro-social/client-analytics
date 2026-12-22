@@ -168,7 +168,9 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             if (!(e.key === '/' || e.code === 'Slash') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
             if (!document.body.classList.contains('sv-shared-client')) return;   // staff only; never on client links
             if (document.getElementById('prodRoot')) return;                     // SyncLinear keeps its own "/"
-            const a = document.activeElement;
+            let a = document.activeElement;
+            // The review page draws in its own shadow tree: seen from here, its note box is a plain element around it.
+            while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
             if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return;
             // Another dialog on screen owns the keyboard.
             const openDialog = [...document.querySelectorAll('[role="dialog"], .confirm-overlay')]

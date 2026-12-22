@@ -5,10 +5,16 @@
     function _calIsoMondayOf(d) { const x = (d instanceof Date) ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : _calParseIso(d); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return _calIsoOf(x); }
     function _calAddDaysISO(iso, n) { const x = _calParseIso(iso); x.setDate(x.getDate() + n); return _calIsoOf(x); }
     function _calAddMonthsISO(iso, n) { const x = _calParseIso(iso); const d = new Date(x.getFullYear(), x.getMonth() + n, 1); return _calIsoOf(d); }
+    // The days Month draws: every whole week, Monday first, that holds a day of this month. Four, five or six weeks.
+    function _calMonthDays(firstISO) {
+        const next = _calAddMonthsISO(firstISO, 1), days = [];
+        for (let day = _calIsoMondayOf(firstISO); day < next || days.length % 7; day = _calAddDaysISO(day, 1)) days.push(day);
+        return days;
+    }
 
     function _calMintId() { return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7); }
 
 export {
   _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMintId,
-  _calParseIso
+  _calMonthDays, _calParseIso
 };

@@ -63,6 +63,9 @@ let _seenMap = {};
 function _kasperGetSeenAt(pid){ return _seenMap[pid] || ''; }
 function _calKasperUrgentActive(){ return false; }   // OPEN_REPAIRS 316: no live ping in these scenarios
 function _calPostPlatforms(){ return []; }   // test posts aren't YouTube → _calComponentsFor = base 3
+function svTrialV2Waits(){ return null; }   // no trial card here
+let _trialSince = Infinity;
+function svTrialWaitsSince(){ return _trialSince; }
 `;
 
 const REAL = [
@@ -85,11 +88,12 @@ const REAL = [
   grabFunc('_kasperLocalFlagLive'),
   grabFunc('_kasperUrgentSupersedes'),
   grabFunc('_kasperIsFinished'),
+  grabConst('_KASPER_PARTS'),
   grabFunc('_kasperIsClosed'),
 ].join('\n\n');
 
 const mod = new Function(HARNESS + '\n' + REAL +
-  ';return { _kasperIsFinished, _kasperIsClosed, _kasperUndecidedComps, _kasperState, _seenMap };')();
+  ';return { _kasperIsFinished, _kasperIsClosed, _kasperUndecidedComps, _kasperState, _seenMap, trialSince: at => { _trialSince = at; } };')();
 const { _kasperIsFinished, _kasperIsClosed, _kasperUndecidedComps } = mod;
 
 let failures = 0;
@@ -259,6 +263,19 @@ check('no stamp, local closed flag → closed (fallback)',
 resetState();
 check('no stamp, no local flag → not closed',
   _kasperIsClosed(buildPost({ id: 'c4', video_status: 'Kasper Approval' })), false);
+
+// A new version sent to him after the close is a fresh ask too; the one he closed is not.
+resetState();
+check('closed stamp + a part sent to him after the close → not closed',
+  _kasperIsClosed(buildPost({ id: 'c6', kasper_closed_at: T.tweak, video_status: 'Kasper Approval', video_status_at: T.later })), false);
+check('closed stamp + the part he closed → still closed',
+  _kasperIsClosed(buildPost({ id: 'c7', kasper_closed_at: T.tweak, video_status: 'Kasper Approval', video_status_at: T.earlier })), true);
+check('closed stamp + a part that moved on after the close → still closed',
+  _kasperIsClosed(buildPost({ id: 'c8', kasper_closed_at: T.tweak, video_status: 'Client Approval', video_status_at: T.later })), true);
+mod.trialSince(Date.parse(T.later));
+check('closed stamp + a trial version sent to him after the close → not closed',
+  _kasperIsClosed(buildPost({ id: 'c9', kasper_closed_at: T.tweak })), false);
+mod.trialSince(Infinity);
 
 console.log('\n— Source-form guards: the write paths persist the stamps globally —');
 

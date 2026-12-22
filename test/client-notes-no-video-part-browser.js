@@ -18,6 +18,9 @@
  *   unlinked a thumbnail with a picture and no work item: the request saves at once as a change request and moves no
  *            status (there is none to move); nothing is refused;
  *   report   a status the server does refuse is reported with its part (identifiers.component and env.part).
+ *   label    (22 Dec 2026) the post's label reads "Changes in progress" as the request is sent, on the Sheet and on
+ *            Month, not 2 or 3 seconds later when the server has answered; a request that is not saved puts "Ready for
+ *            your review" back, with the words kept;
  * picker, request and unlinked fail on main. Engines: chromium and webkit (ENGINES=chromium to run one; an engine
  * that is not installed is named and skipped, never counted as passed). Run one part: --only=request
  */
@@ -164,6 +167,35 @@ async function suite(engineName, browser, origin) {
     }
     expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
+  }
+
+  if (run('label')) {
+    for (const view of ['Sheet', 'Month']) {
+      const today = new Date(); const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+      const t = await openSheet(browser, origin, state(cards => { cards[0].scheduled_date = iso; cards[0].caption_status = 'Approved'; }));
+      const label = () => t.page.evaluate(v => {
+        const el = v === 'Sheet' ? document.querySelector('.cal-card[data-pid="rs1"] [data-comp-pill="graphic"]') : document.querySelector('.cal-month-pill[data-preview-post="rs1"] .cal-status');
+        return el ? el.textContent.trim() : '';
+      }, view);
+      const [ready, asked] = view === 'Sheet' ? ['Thumbnail: Ready for your review', 'Thumbnail: Changes in progress'] : ['Needs your OK', 'In progress'];
+      if (view === 'Month') { await t.page.getByRole('button', { name: 'Month', exact: true }).first().click(); await t.page.locator('.cal-month-pill[data-preview-post="rs1"]').waitFor({ timeout: 15000 }); }
+      expect(await label() === ready, 'label, ' + view + ': before the request it reads "' + ready + '" (' + await label() + ')');
+      if (view === 'Sheet') await openNotes(t, 'rs1');
+      // On Month a client asks in the post's own review window (195 _rsOneSync), wherever the press was.
+      else { await t.page.evaluate(() => openCalComments('rs1')); await t.page.locator('#svReviewStage [data-chg="graphic"]').click(); await t.page.waitForFunction(() => document.getElementById('svReviewStage').shadowRoot.activeElement?.closest('#drow')); }
+      t.state.networkDelay = 2500; t.state.writeDelay = 1500;
+      const n0 = t.state.upserts.length;
+      if (view === 'Sheet') await requestChange(t, 'A calmer picture, please.');
+      else { await t.page.keyboard.type('A calmer picture, please.'); await t.page.keyboard.press('Enter'); }
+      await sleep(250);
+      expect(t.state.upserts.length === n0 && await label() === asked, 'label, ' + view + ': while it is being sent it already reads "' + asked + '" (' + await label() + ')');
+      const seen = new Set();
+      for (let i = 0; i < 120 && t.state.upserts.length === n0; i++) { seen.add(await label()); await sleep(60); }
+      for (let i = 0; i < 15; i++) { seen.add(await label()); await sleep(100); }
+      expect([...seen].join('|') === asked, 'label, ' + view + ': and never changes back on the way (' + [...seen].join(' | ') + ')');
+      expect(!t.errors.length, 'label, ' + view + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
   }
 
   if (run('unlinked')) {

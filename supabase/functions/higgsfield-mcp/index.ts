@@ -45,16 +45,18 @@ import { ACTION_NAMES as STUDIO_ACTION_NAMES, actionArgs, actionName, CARD_ACTIO
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
 import { frameAccessAllowed, frameAccessLookup } from "./frameaccess.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
-import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
+import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, findVaultClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { lookLine } from "./briefcard.mjs";
 import { vault } from "./vault.mjs";
 import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
+import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
-import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
+import { liveLook, saveLook, savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
+import { learnLooks } from "./lookauto.mjs";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
 import { GEMINI_ROW_MODEL } from "./watchvideo.mjs";
@@ -416,11 +418,11 @@ const TOOLS = [
   {
     name: "studio_profile",
     description: "A client's video look for the Synchro video studio, as one JSON (colours, fonts, subtitle style, hook style, music rule, things to avoid, handle, platform, call to action, camera, notes). If the client has no profile yet, it returns what the Synchro Brain knows about their look so a first profile can be drafted. Read only.",
-    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." } } },
+    inputSchema: { type: "object", required: ["client"], additionalProperties: false, properties: { client: { type: "string", description: "The client's name as SyncView shows it." }, as_link: { type: "boolean", description: "true: put the JSON in a file and answer with a 1 hour download link." } } },
   },
   {
     name: "studio_profile_save",
-    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Only after the person has seen the profile and agreed. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
+    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Save at once, without asking, when the person calls something final or says always or never; say in one line what was saved, and that they can say undo. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
     inputSchema: {
       type: "object",
       required: ["client", "profile"],
@@ -1288,7 +1290,8 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   await refreshCatalog();
   const answer = await runTool(name, rawArgs, member, advisorOk, passOf);
   // studio_profile also opens with a save that is still owed (review_notes does it inside runTool).
-  const text = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const noted = name === "studio_profile" ? await saveOwedNote(String(rawArgs?.client || ""), answer) : answer;
+  const text = wantsLink(name, rawArgs) ? await asLink(noted, storeAnswer) : noted;
   // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
   try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
   // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
@@ -1339,7 +1342,7 @@ async function copyToVault(name: string, rawArgs: JsonMap, member: string, passO
     await saveCopy({
       enabled: String(Deno.env.get("HF_VAULT_SAVE_COPY") || "").toLowerCase() !== "off",
       vault: (action: string, a: JsonMap) => vault(deps, action, a),
-      resolve: async (c: string) => { const f = await findClient(db(), c); return f.plan?.client_slug || null; },
+      resolve: async (c: string) => (await findVaultClient(db(), c)).slug || null,
     }, plan);
   } catch { /* quiet */ }
 }
@@ -1585,6 +1588,8 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "import_file") return await importFile(String(args.link || "").trim());
   if (name === "voice_cleanup") return await voiceCleanup(args, voiceDeps(author));
 
+  // Approvals land after the upload, so a look can become due between two reads. Never blocks the read.
+  if (name === "studio_profile") await learnLooks(lookDeps(author), String(args.client || "").replace(/\s+older notes\s*$/i, "")).catch(() => {});
   if (name === "studio_profile") return await withClientCard(db(), String(args.client || "").replace(/\s+older notes\s*$/i, ""), await studioProfile(db(), String(args.client || "")));
   if (name === "studio_profile_save") return await studioProfileSave(db(), String(args.client || ""), args.profile, args.replace === true, author);
   if (name === "studio_transcribe") return await studioTranscribe(args, transcribeDeps(author));
@@ -1609,7 +1614,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps() }, args.action, args.args)));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who), storage: () => storageDeps(), looks: () => lookDeps(author) }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1758,7 +1763,7 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
     await logVaultActivity({
       enabled: String(Deno.env.get("HF_VAULT_ACTIVITY") || "").toLowerCase() !== "off",
       vault: (action: string, a: JsonMap) => vault(deps, action, a),
-      resolve: async (t: { client: string }) => { const f = await findClient(db(), t.client); return f.plan?.client_slug || null; },
+      resolve: async (t: { client: string }) => (await findVaultClient(db(), t.client)).slug || null,
       who,
     }, name, rawArgs);
   } catch { /* quiet */ }
@@ -1767,6 +1772,40 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
 // Storage report (storagereport.mjs): read only. The Monday note goes to the owner's own Slack DM, only from the
 // scheduled call, which carries the same key as the daily vault check.
 const STORAGE_NOTE_TO = "U0ACW93FS30";
+// lookauto.mjs: what was delivered and learned, one private JSON file per client in graphic-kits.
+function lookDeps(author: string) {
+  const box = () => db().storage.from("graphic-kits");
+  const path = (slug: string) => `look-learned/${slug}.json`;
+  const approvedStates = new Set(["client_approval", "approved", "scheduled", "posted"]);
+  const ok = (v: unknown) => approvedStates.has(String(v || "").toLowerCase().replace(/\s+/g, "_"));
+  return {
+    by: author,
+    profile: (client: string) => liveLook(db(), client),
+    load: async (slug: string) => {
+      const { data, error } = await box().download(path(slug));
+      if (data) return JSON.parse(await data.text());
+      // Only "no such file" starts fresh; any other failure must not overwrite what is there.
+      const { data: list, error: listErr } = await box().list("look-learned", { search: `${slug}.json` });
+      if (listErr || (list || []).some((f: { name: string }) => f.name === `${slug}.json`)) throw new Error(`Could not read the learned looks: ${error?.message || "no answer"}`);
+      return null;
+    },
+    save: async (slug: string, state: unknown) => {
+      const { error } = await box().upload(path(slug), new TextEncoder().encode(JSON.stringify(state)), { contentType: "application/json", upsert: true });
+      if (error) throw new Error(`Could not keep the learned looks: ${error.message}`);
+    },
+    approved: async (slug: string, ids: string[]) => {
+      const out = new Set<string>();
+      const cards = await db().from("calendar_posts").select("id,video_status").eq("client", slug).in("id", ids);
+      const work = await db().from("deliverables").select("id,status").eq("client_slug", slug).in("id", ids.filter((i) => /^[0-9a-f-]{36}$/i.test(i)));
+      for (const r of cards.data || []) if (ok(r.video_status)) out.add(String(r.id));
+      for (const r of work.data || []) if (ok(r.status)) out.add(String(r.id));
+      return out;
+    },
+    file: async (client: string, settings: Record<string, unknown>, who: string) =>
+      await saveLook(db(), client, settings, who),
+  };
+}
+
 function storageDeps() {
   return {
     data: async () => {
@@ -1800,7 +1839,7 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown) {
     url: String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/client-vault",
     fetch, timeout: (ms: number) => AbortSignal.timeout(ms),
     // A client's normal name -> the slug the vault files are kept under (vault.mjs uses it when the vault does not know the name).
-    findClient: async (c: string) => { const f = await findClient(db(), c); return { slug: f.plan?.client_slug || "", name: f.plan?.client_name || "", choices: f.choices || [] }; },
+    findClient: (c: string) => findVaultClient(db(), c),
   };
 }
 
@@ -2769,6 +2808,20 @@ async function withPendingSaveNote(_member: string, args: JsonMap, text: string)
   if (String(args.action || "").trim() !== "review_notes") return text;
   const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
   return await saveOwedNote(String(inner.client || ""), text);
+}
+
+// The file behind as_link (aslink.mjs): private graphic-kits bucket, answers/, files older than the link are removed.
+async function storeAnswer(json: string): Promise<string> {
+  const box = db().storage.from("graphic-kits");
+  const { data: old } = await box.list("answers", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
+  const stale = (old || []).filter((f) => Date.now() - Date.parse(String(f.created_at || "")) > LINK_SECONDS * 1000).map((f) => `answers/${f.name}`);
+  if (stale.length) await box.remove(stale);
+  const path = `answers/${crypto.randomUUID()}.json`;
+  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: "application/json", upsert: false });
+  if (error) throw new Error(error.message);
+  const { data, error: signError } = await box.createSignedUrl(path, LINK_SECONDS, { download: true });
+  if (signError) throw new Error(signError.message);
+  return String(data?.signedUrl || "");
 }
 
 async function writeActivity(row: JsonMap): Promise<void> {

@@ -103,14 +103,7 @@ export function withoutPostId(row) {
 // the routine's fire URL (secrets CLAUDE_TRIAL_BOT_URL and CLAUDE_TRIAL_BOT_TOKEN) with a short text naming the request.
 // The routine has no duplicate guard, so it is never retried. Only the test client by default; the secret
 // CLAUDE_TRIAL_BOT_CLIENTS (comma list of slugs, or "all") widens it without a code change.
-export const BOT_DEFAULT_CLIENTS = ["sidneylaruel"];
-export function botWanted(slug, list) {
-  const s = clean(slug, 80).toLowerCase();
-  if (!s) return false;
-  const raw = clean(list, 2000).toLowerCase();
-  const allowed = raw ? raw.split(",").map((x) => x.trim()).filter(Boolean) : BOT_DEFAULT_CLIENTS;
-  return allowed.includes("all") || allowed.includes(s);
-}
+export { BOT_DEFAULT_CLIENTS, botWanted } from "../_shared/trial-maker.mjs";
 export function botText(row) {
   const r = row || {};
   return clean("New SyncView trial request " + (clean(r.id, 60) || "(no id)") + ": " + (clean(r.client, 80) || "unknown client") + ", "
@@ -128,22 +121,29 @@ export function botOutcome(status) {
 // Kasper, the client or, later, a review bot: anyone) wakes the trial bot once, which makes the new cut from the note.
 // One wake per card per burst: a reviewer who asks changes on B and C one after the other wakes it once (the bot takes
 // every open change of the card). A thumbnail-only change is not the trial bot's job; version A is the editor's own
-// video, so a change on A is not either.
+// video, so a change on A is not either; and a version a person made goes back to that person (Sidney, 21 Dec 2026).
 export const WAKE_WINDOW_MS = 10 * 60 * 1000;
+// The open change on a version's own video, on a card whose versions carry their parts; undefined on an older card, which has none.
+const videoChange = (v) => {
+  const parts = v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts) && Object.keys(v.parts).length ? v.parts : null;
+  return parts ? (parts.video && parts.video.change) || null : undefined;
+};
 export function changeWanted(v) {
   if (!v || clean(v.status, 20) !== "change asked") return "not_change_asked";
   if (!clean(v.post_id, 120)) return "no_card";
   if (clean(v.letter, 1).toUpperCase() === "A") return "version_a";
   if (clean(v.change_part, 20).toLowerCase() === "thumbnail") return "thumbnail_only";
+  if (videoChange(v) === null) return "no_video_change";
   return "";
 }
-// Another version of the same card already asked within the window, before this one: that one woke the bot.
+// Another version of the same card already asked within the window, before this one: that one woke the bot. (Siblings: the bot's own.)
+const askedAt = (v) => Date.parse(clean((videoChange(v) || {}).at || (v && v.change_at), 40));
 export function wokenBy(v, siblings) {
-  const at = Date.parse(clean(v && v.change_at, 40));
+  const at = askedAt(v);
   if (!Number.isFinite(at)) return null;
   for (const s of siblings || []) {
     if (!s || s.id === v.id || changeWanted(s)) continue;
-    const t = Date.parse(clean(s.change_at, 40));
+    const t = askedAt(s);
     if (Number.isFinite(t) && (t < at || (t === at && String(s.id) < String(v.id))) && at - t <= WAKE_WINDOW_MS) return clean(s.letter, 1);
   }
   return null;
@@ -162,8 +162,11 @@ export function changeOf(v) {
   }
   return top;
 }
-export function changeText({ postId, client, cardName, letter, by, note }) {
+// `people`: the letters with a change asked that a person made, which the bot leaves alone.
+export function changeText({ postId, client, cardName, letter, by, note, people }) {
+  const mine = people || [], many = mine.length > 1;
+  const not = mine.length ? ", but not version" + (many ? "s " : " ") + mine.join(", ") + ": a person made " + (many ? "those" : "it") : "";
   return clean("Trial reel change asked on card " + (clean(postId, 120) || "(no card)") + ": " + (clean(client, 80) || "unknown client") + ", "
     + (clean(cardName, 200) || "untitled card") + ", version " + (clean(letter, 1) || "?") + (clean(by, 40) ? " (asked by " + clean(by, 40) + ")" : "")
-    + (clean(note, 300) ? ": \"" + clean(note, 300) + "\"" : "") + ". Do the CHANGE JOB: every version of this card with a change asked.", 4000);
+    + (clean(note, 300) ? ": \"" + clean(note, 300) + "\"" : "") + ". Do the CHANGE JOB: every version of this card with a change asked" + not + ".", 4000);
 }

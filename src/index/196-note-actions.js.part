@@ -6,7 +6,7 @@ import {
 import { _calCommentsFor, calState } from './130-calendar-model-cache.js';
 import { _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _writeUiCommentActionFailureHtml, _writeUiPersistCanonicalCommentProjection } from './140-calendar-legacy-outbox.js';
-import { svRsCalOn, svRsCalSync } from './188-review-stage-switch.js';
+import { svRsCalSync, svRsStageOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw } from './189-trial-reels-card.js';
 import { _calNoteOnCard, _calOpenCommentsPid, _calRedrawNotes } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodComments, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
@@ -179,7 +179,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         if (!_noteActPost(e)) return;
         if (e.surface === 'sxr') { _sxrRedrawNotes(e.pid); return; }
         _calRedrawNotes(e.pid);
-        if (svRsCalOn()) svRsCalSync();
+        if (svRsStageOn()) svRsCalSync();
     }
     // One save at a time per card, in click order. Resolves when nothing of this card is on its way any more.
     function _noteActsRun(surface, pid) {

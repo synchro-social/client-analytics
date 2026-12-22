@@ -244,9 +244,9 @@ const B=[
 ['SyncLinear','SyncLinear','Feedback in one place','Each post shows the tweaks from you, Kasper and the client.','subfb'],
 ['Dates','Workload','Two dates per post','Due date is when it posts. Plan date is when it gets worked on. Both are automatic and show as small icons.','workload',[261.7,517.7,1396.4,484.8]],
 ['Dates','Workload','Pin a plan date','Scroll to the Workload calendar to pin a date by hand, and it will not move. A passed plan date shows as carried over.','workcal4'],
-['Trial reels','Calendar','Test the hook first','Versions with different hooks, shown first to people who do not follow the client. The video must be approved first.','trialcard'],
-['Trial reels','Calendar','Make them','Turn trials on from the trial icon on the card, then open the Trial menu and Make trial reels. The bot makes as many versions as you choose and posts in the Trial Reels Slack channel.','trial',[570.2,892.1,808.2,113.6]],
-['Trial reels','Calendar','Run the trial','You upload the versions yourself, then press Start trial in SyncView so you can pick a winner. Goes to the feed posts the winner; Trial only never does.','trial',[570.2,704.7,808.2,68.2]],
+['Trial reels','Calendar','Test the hook first','Versions with different hooks, shown first to people who do not follow the client. The video must be approved first.','trialcard2'],
+['Trial reels','Calendar','Make them','Press the arrow in the card\'s Video row, then Make trial reels. The bot makes as many versions as you choose and posts in the Trial Reels Slack channel.','trial2',[713.6,735.7,433.3,68.8]],
+['Trial reels','Calendar','Run the trial','You upload the versions yourself, then press Start trial in SyncView so you can pick a winner. The winner goes to the feed, unless you tick Trial only.','trial2',[713.6,439.1,433.3,68.8]],
 ['Logins and posting','Slack','Start logins early','Find a time you are both online, because the client sends codes live. Same for every client you take over.','slackD'],
 ['Logins and posting','Post','Connect accounts in Post for Me','Log in with the house email, open Social media accounts, and connect TikTok Business, plus Instagram or Facebook if they want them. Tell Sidney when done.','pfm1'],
 ['Logins and posting','Post for Me','Pick the platform','Connect account, then choose TikTok Business, Instagram, Facebook or another platform.','pfm2'],
@@ -263,7 +263,7 @@ const B=[
 
 const LAY={flow:`<div class="flow">${['Filming plan','→','Filmed','→','Edited','→','You review','→','Kasper','→','Client','→','Posted'].map(x=>`<span>${x}</span>`).join('')}</div>`,
 ppl:`<div class="ppl"><div><b>Kasper</b><span>Founder. Sales calls, filming plans, approves all content</span></div><div><b>Sidney</b><span>All the internal systems</span></div><div><b>You</b><span>Plan, book shoots, review, post, talk to clients</span></div></div>`};
-const V4=['hov','create2','startpg','workcal4','pfm1','pfm2','trialcard'];
+const V4=['hov','create2','startpg','workcal4','pfm1','pfm2','trialcard2','trial2'];
 const pct=r=>`left:${r[0]/19.2}%;top:${r[1]/10.8}%;width:${r[2]/19.2}%;height:${r[3]/10.8}%`;
 const groups=[];B.forEach(b=>{let g=groups[groups.length-1];if(!g||g.t!==b[0]){g={t:b[0],items:[]};groups.push(g)}g.items.push(b)});
 const COL=['#7c3aed','#a63ad6','#d94a9a','#f26b4a','#f59a2c','#e8b923','#a7c43a','#5cb85c','#2fae6a','#1fa35c','#16994f'];

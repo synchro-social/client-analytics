@@ -143,13 +143,14 @@ while ((m = re.exec(code))) {
    with the reason, so a NEW writer is a failure until somebody classifies it
    rather than being silently absorbed. */
 const EXEMPT = {
+  _calRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _calClientApprove: "writes 'Approved' to every component -- an outcome, never a review request",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",
   _calYtTitleRemove: "clears title_status to '' when the YouTube title is taken off the card; clearing is not sending",
   _calFlushCardSave: 'the transport -- it sends edits the writers above already staged and gated, and its own status line is the repair path',
   _calReviewRequestTweak: "writes 'Tweaks Needed', a rejection: the content being absent is frequently the reason for it",
-  _calClientScrapClip: "writes 'N/A' to every part of a clip the client scraps -- never a review request, so no content can be missing",
   _calSendMine: "re-sends a value the person already chose after a two-people notice; statuses go back through _calStatusPick, which holds the gate",
+  _calTextDraftWrite: "keeps unsaved text in this browser and only reads the caption's status, to know later whether the post went out since",
 };
 /* THE ROSTER MUST NOT BE EMPTY. An empty set makes the assertion below pass
    without examining anything -- the exact could-not-fail shape this repository
@@ -256,6 +257,7 @@ while ((sm = sre.exec(code))) {
 }
 const SXR_WRITERS = ['_sxrStatusPick', '_sxrSetAllStatus', '_sxrApplyAutoStatus', '_sxrReviewApplyApprove'];
 const SXR_EXEMPT = {
+  _sxrRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _sxrReviewRequestTweak: "writes 'Tweaks Needed', a rejection",
   _sxrFlushCardSave: 'the transport — it sends edits the writers above already staged and gated',
 };
@@ -411,10 +413,12 @@ const ALL_EXEMPT = {
   _calReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _sxrReviewRequestTweak: "writes Tweaks Needed, a rejection",
   _kasperRequestTweakComp: "writes Tweaks Needed, a rejection",
-  _kasperScrapClip: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
+  _kasperScrapRun: "writes N/A (no work here) to every part of a clip Kasper scraps: never a review request, so there is no content that could be missing",
   _sxrKasperRequestTweakComp: "writes Tweaks Needed, a rejection",
   // Trial reels (OPEN_REPAIRS 587): the last version's answer settles a card holding a change to Tweaks Needed.
   _rsTrialToTweaks: "writes Tweaks Needed, a rejection",
+  // A client's change from the Notes box on a trial card (OPEN_REPAIRS 860): what the server has just recorded.
+  svTrialClientAsk: "writes Tweaks Needed, a rejection, after trial-reels took the change",
   _sxrKasperApproveAfterTweaksComp: "writes Tweaks Needed -- the pre-clear goes to the editor first, not to a review",
   _calSaveSettings: "the settings pseudo-row; every status it writes is ''",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",

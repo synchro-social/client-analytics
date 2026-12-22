@@ -4,7 +4,7 @@
  * seeing and copying each version's caption and thumbnail one tab at a time is awkward). Fully offline, fictional data
  * (test/helpers/trialcheck-lib.js): four versions, B and C with their own caption and picture, D following Version A's
  * caption. At 1440 and 390, light and dark:
- *   - the small Compare icon sits on the trial strip's line (no added card height);
+ *   - Compare versions is a line of the dropdown on the card's Video row, and closing the panel gives the keyboard back to it;
  *   - the panel shows every version side by side with its own picture, caption (D: Version A's) and three status bars;
  *   - Copy caption copies that version's caption (D copies Version A's), the CTA icon copies the call to action;
  *   - Full size opens that version's picture above the panel; Escape closes the picture first, then the panel;
@@ -58,13 +58,14 @@ async function run(width, height, theme) {
   const tag = theme + '-' + (width >= 600 ? 'desktop' : 'phone');
   if (width < 600) { const list = await page.$('[data-thumb-display="list"]'); if (list) { await list.click(); await H.sleep(900); } }
   if (theme === 'dark') { await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await H.sleep(300); }
-  await page.waitForSelector('.cal-card[data-pid="p_t1"] .trl-cmp-open', { timeout: 20000 });
+  await page.waitForSelector('.cal-card[data-pid="p_t1"] .trl-tabs', { timeout: 20000 });
   const card = await page.evaluateHandle(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop());
-  const strip = await page.evaluate((c) => { const t = c.querySelector('.trl-strip-top'); const b = c.querySelector('.trl-cmp-open').getBoundingClientRect(), s = c.querySelector('.trl-setall'); return { oneLine: s ? Math.abs(s.getBoundingClientRect().top - b.top) < 4 : true, h: Math.round(t.getBoundingClientRect().height) }; }, card);
-  ok(strip.oneLine, tag + ': the Compare icon sits on the same line as Set all (strip ' + strip.h + 'px)');
-  if (width >= 600) await shot(card.asElement(), tag + '-1-button.png');
-  else { await page.evaluate((c) => c.querySelector('.trl-cmp-open').scrollIntoView({ block: 'center' }), card); await H.sleep(300); await shot(page, tag + '-1-button.png'); }
-  await page.evaluate((c) => c.querySelector('.trl-cmp-open').click(), card);
+  await page.evaluate((c) => { const b = c.querySelector('.trl-menu-btn'); b.scrollIntoView({ block: 'center' }); b.click(); }, card);
+  await H.sleep(400);
+  const line = page.locator('.trl-dd .trl-dd-i', { hasText: 'Compare versions' });
+  ok(await line.count() === 1, tag + ': the dropdown offers Compare versions');
+  await shot(page, tag + '-1-dropdown.png');
+  await line.click();
   await H.sleep(700);
   await page.evaluate(() => Promise.all([...document.querySelectorAll('#trlCmpOverlay img')].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 3000); })))));
   const info = await page.evaluate(() => {
@@ -111,6 +112,7 @@ async function run(width, height, theme) {
   ok(!st1.lb && st1.p, tag + ': Escape closes the full size picture first, the panel stays');
   await page.keyboard.press('Escape'); await H.sleep(300);
   ok(!(await page.evaluate(() => document.getElementById('trlCmpOverlay').classList.contains('open'))), tag + ': a second Escape closes the panel');
+  ok(await page.evaluate((c) => c.querySelector('.trl-menu-btn') === document.activeElement, card), tag + ': and the keyboard is back on the dropdown\'s button');
   ok(E.errors.length === 0, tag + ': no page errors ' + E.errors.slice(0, 2).join(' | '));
   await E.S.close();
 }

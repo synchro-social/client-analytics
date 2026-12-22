@@ -54,6 +54,8 @@ function ok(cond, label) {
     ok(page.toasts.length === 0, 'a change that is on its way says nothing yet');
     await w.pass(2000);
     ok(page.toasts.join() === 'Status updated' && page.shown('d1').status === 'approved', 'a sent change still toasts "Status updated" and keeps the new value');
+    // Trials: the versions move with the column before the page is drawn, and are read again once the save is in.
+    ok(page.trial.join(' | ') === 'moving d1 approved at draw 0 | moved d1', 'a trial hears of the move before the draw and after the save (' + page.trial.join(' | ') + ')');
   }
 
   // --- a real refusal still goes back, reports and records -----------------------
@@ -67,6 +69,7 @@ function ok(cond, label) {
     ok(page.toasts.join() === 'd1: refused: write_failed', 'a refused change says which issue, with the gateway reason');
     ok(page.recorded.join() === 'due:write_failed', 'and is recorded in the refusal log as before');
     ok(page.shown('d1').due_date === null, 'and the old value is back');
+    ok(!page.trial.length, 'a due date is nothing to a trial');
   }
 
   // --- a selection where one issue is still saving -------------------------------
@@ -95,6 +98,7 @@ function ok(cond, label) {
     ok(page.shown('d1').status === 'todo', 'only the refused card goes back');
     ok(page.shown('d2').status === 'approved', 'the card that was sent keeps its new value');
     ok(page.toasts.length === 1 && /^1 of 2 updated/.test(page.toasts[0]), 'the toast says how many landed');
+    ok(page.trial.map(x => x.replace(/ at draw \d+/, '')).join(' | ') === 'moving d1,d2 approved | moving d1 back | moved d2', 'a trial takes back only the refused card (' + page.trial.join(' | ') + ')');
   }
 
   // --- what may not be changed is never sent, and the rest still is --------------

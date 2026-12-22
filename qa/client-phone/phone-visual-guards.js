@@ -62,9 +62,9 @@ async function check(page) {
     });
     minimum('html.sv-staff-phone .tdy-cl-lab, html.fph-on[data-fph="workload"] :is(.wl-loose-client-name,.wl-loose-parent-ident,.wl-loose-parent-title), html.fph-on[data-fph="production"] :is(.prod-assets-label,.prod-assets-state), html.boot-client [data-analytics-pending]','fontSize',13);
     if (document.querySelector('#calView[data-pocket-staff-phone],#sxrView[data-pocket-staff-samples],.pocket-client-calendar,#sxrView[data-pocket-client-phone="samples"]')) {
-      minimum('.cal-preview-overlay :is(.cal-preview-label,.cal-preview-meta,.cal-client-comp-pill)','fontSize',13);
-      minimum('.cal-preview-val a','height',44);
-      minimum('.cal-preview-val a','fontSize',14);
+      minimum('.cal-preview :is(.cal-preview-day,.cal-date-txt,.cal-client-comp-pill)','fontSize',13);
+      minimum('.cal-preview :is(.cal-preview-btn,.cal-link-pill-open,.cal-date-chip)','height',44);
+      minimum('.cal-preview .cal-link-pill-open','fontSize',13);
     }
     nodes('#calView[data-pocket-staff-phone] .pocket-cal-timeline-loading').forEach(node => {
       if (node.querySelectorAll('.pocket-cal-timeline-loading-row').length !== 3) failures.push('Calendar loading needs three native timeline rows');
@@ -73,7 +73,9 @@ async function check(page) {
     });
     nodes('html.fph-on[data-fph="production"] .prod-detail-skeleton, html.fph-on[data-fph="workload"] .workload-skeleton-grid, html.sv-staff-phone .tdy-skel, html.boot-client [data-pocket-client-phone="analytics"] .analytics-detail-skeleton').forEach(node => {
       const label=getComputedStyle(node,'::before');
-      if (!/Loading/.test(label.content) || parseFloat(label.fontSize)<14) failures.push('Loading shell needs a readable loading label: '+node.className);
+      if (!['none','normal'].includes(label.content)) failures.push('Loading shell must show shapes only, no words: '+node.className);
+      if (!node.closest('[role="status"][aria-label^="Loading"]')) failures.push('Loading shell must name itself to a screen reader: '+node.className);
+      if (!node.querySelector('.sv-skeleton,.prod-skeleton')) failures.push('Loading shell must show its shapes: '+node.className);
     });
     nodes('html.boot-client [data-pocket-client-phone="analytics"] .analytics-skel-metrics').forEach(node => {
       if (getComputedStyle(node).gridTemplateColumns.split(' ').length !== 2) failures.push('Client analytics loading metrics need two columns');

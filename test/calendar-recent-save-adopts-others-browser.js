@@ -74,6 +74,9 @@ async function local(page, pid) { return page.evaluate(id => { const p = (calSta
     await reread(t.page);
     p = await local(t.page, pid);
     expect(p && p.caption === CAP, 'a stale server caption does not overwrite the caption this browser just saved (' + JSON.stringify(p && p.caption) + ')');
+    // That read was stale: the stored caption is the client's. One that really differs is the team's, and then the
+    // client's next caption asks before it goes over it (client-sheet-never-lost-browser).
+    row.caption = CAP;
 
     // Typed but not yet sent: a field queued on this browser keeps its local value too.
     await t.page.evaluate(id => { const q = (_calPendingEdits[id] = _calPendingEdits[id] || {}); q.cta = 'Typed, not sent'; const post = calState.posts.find(x => x.id === id); post.cta = 'Typed, not sent'; }, pid);

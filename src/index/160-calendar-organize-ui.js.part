@@ -3,7 +3,7 @@ import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './04
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
-import { WL_CLIENT_NAMES } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlShortName } from './070-core-client-names.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, THUMBNAIL_FOLDER_RESOLVE_EF_URL,
   THUMBNAIL_REVISION_READ_EF_URL, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
@@ -25,6 +25,7 @@ import {
   calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calAddDaysISO } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
@@ -39,19 +40,21 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
-  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
+  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
-import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
+import { _calClientScrapGoing } from './197-client-scrap.js';
+import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
+import { svNotesStatusSync } from './198-notes-status.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -1098,11 +1101,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const out = document.getElementById('calZoomOut'), inb = document.getElementById('calZoomIn');
         if (out) out.disabled = i <= 0;
         if (inb) inb.disabled = i >= levels.length - 1;
-        // Keep the zoom control always visible across views — hiding it on
-        // non-organizer tabs caused the toolbar to reflow every time the
-        // user switched tabs. Zoom only affects the organizer card sizing,
-        // but the control sitting idle elsewhere is cheaper than a layout
-        // shift on every tab click.
+        // Zoom only sizes the Sheet's cards, so the other views hide it. In
+        // Month, Week and Trials it also gives up its place (020): it is the
+        // last thing in the toolbar, so no tab moves when it comes and goes.
         const ctl = document.getElementById('calZoomCtl');
         if (ctl) {
             ctl.style.display = '';
@@ -1269,7 +1270,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         if (!view || !main || !t) return;
         // Menus and popups are appended to <body>, outside #mainWrap (the Trial and status menus): they still count as the page.
         // A real menu or popup (its container, never a button that merely has "menu" in its name, and never a hover tip).
-        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, .trl-mm, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
+        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
         let menuEl = t.closest(menuSel);
         while (menuEl && (menuEl.tagName === 'BUTTON' || menuEl.matches('[role="tooltip"], .global-tip, .trl-hover'))) menuEl = menuEl.parentElement && menuEl.parentElement.closest(menuSel);
         const menuLike = !!menuEl;
@@ -1743,6 +1744,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             if (JSON.stringify(a[i].graphic_comments || []) !== JSON.stringify(b[i].graphic_comments || [])) return false;
             if (JSON.stringify(a[i].caption_comments || []) !== JSON.stringify(b[i].caption_comments || [])) return false;
             if (JSON.stringify(a[i].title_comments || []) !== JSON.stringify(b[i].title_comments || [])) return false;
+            if (JSON.stringify(a[i].note_reactions || []) !== JSON.stringify(b[i].note_reactions || [])) return false;
         }
         return true;
     }
@@ -2413,8 +2415,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         if (_calPress.wired) return;
         _calPress.wired = true;
         document.addEventListener('pointerdown', (e) => {
-            const b = document.getElementById('calBody');
-            if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+            if (!(e.target instanceof Element) || !e.target.closest('#calBody, #calPreview')) return;
             _calPress.down = true;
             clearTimeout(_calPress.timer);
             _calPress.timer = setTimeout(_calPressEnd, 2500);   // never hold a repaint for a press that never reports its release
@@ -2422,6 +2423,13 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
     }
     function _calRenderBody(opts) {
+        svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
+        const drawn = _calRenderBoard(opts);
+        // A post open in its window (190 openCalPreview) is one more card of the board. A press holds both.
+        if (!calState.previewId || _calPress.down) return drawn;
+        return _calPreviewSync(opts) && drawn;
+    }
+    function _calRenderBoard(opts) {
         const body = document.getElementById('calBody');
         if (!body) return;
         if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
@@ -2432,7 +2440,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const drag = calState.view === 'organizer' ? document.getElementById('calStrip')?._calPreview
             : _calDayDrag?.desktop && _calDayDrag;
         const held = drag && drag.owner === calState.client;
-        if ((_calPress.down || held) && body.isConnected) {
+        // A refresh would stop the days of Week half way. It waits until they rest.
+        const gliding = opts?.preserveScroll && calState.view === 'week' && (_calWeekRaf || _calWeekIdle);
+        if ((_calPress.down || held || gliding) && body.isConnected) {
             if (held) drag.after = _calPressFlush;
             const prev = _calPress.pending, o = opts || {};
             _calPress.pending = {
@@ -2602,7 +2612,11 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         } else if (calState.view === 'trials') {
             body.innerHTML = viewHtml;
         } else if (calState.view === 'month' || calState.view === 'week') {
+            // Dragging a card out of Unscheduled redraws the page. The row stays where it was scrolled to.
+            const tray = () => body.querySelector('.cal-unscheduled-list');
+            const trayX = lastPaint.client === calState.client && tray()?.scrollLeft;
             const fresh = _calPaintDateGrid(body, viewHtml, lastPaint, opts?.dateStep);
+            if (trayX && tray()) tray().scrollLeft = trayX;
             if (calState.view === 'week') _calWireWeekWheel(body);
             else if (fresh === body) _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
             _calWireDayDrag(fresh);
@@ -2642,7 +2656,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const label = body.querySelector('.cal-month-label');
             if (old && fresh && label) {
                 if (pictures) _calKeepGridPictures(old, fresh);
-                label.textContent = next.querySelector('.cal-month-label').textContent;
+                label.innerHTML = next.querySelector('.cal-month-label').innerHTML;
                 old.replaceWith(fresh);
                 return fresh;
             }
@@ -2652,15 +2666,15 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         return body;
     }
     function _calKeepGridPictures(old, fresh) {
-        const selector = 'button[data-preview-post] img';
+        const selector = '[data-preview-post] img';
         const saved = new Map();
         old.querySelectorAll(selector).forEach(img => {
             if (img.complete && !img.naturalWidth) return;
-            saved.set(img.closest('button').dataset.previewPost, img);
+            saved.set(img.closest('[data-preview-post]').dataset.previewPost, img);
         });
         if (!saved.size) return;
         fresh.querySelectorAll(selector).forEach(img => {
-            const id = img.closest('button').dataset.previewPost;
+            const id = img.closest('[data-preview-post]').dataset.previewPost;
             const prev = saved.get(id);
             if (prev?.isEqualNode(img)) {
                 saved.delete(id);
@@ -2750,7 +2764,12 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             // Drag the card itself, without copying an image, a private
             // address or an internal post id into another field or window.
             el.querySelectorAll('img').forEach(img => { img.draggable = false; });
+            // A hand that slips while pressing a status bar is not a drag. mousedown, because WebKit sent no pointerdown for
+            // a press that came after a drag.
+            let onBars = false;
+            el.addEventListener('mousedown', e => { onBars = !!e.target.closest('.cal-tile-bars'); }, true);
             el.addEventListener('dragstart', (e) => {
+                if (onBars) { e.preventDefault(); return; }
                 if (_calDayDrag) _calStopDayDrag();
                 const desktop = matchMedia('(min-width: 1024px)').matches;
                 _calDayDrag = {
@@ -2873,6 +2892,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         if (!el) return;
         el.addEventListener('wheel', (e) => {
             if (e.ctrlKey || e.metaKey || (requireShift && !e.shiftKey)) return;
+            if (e.target.closest('.cal-unscheduled-list')) return; // that row scrolls sideways itself
             const raw = e.deltaY || e.deltaX;
             if (!raw) return;
             e.preventDefault();
@@ -2890,9 +2910,14 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        renderCalWeek draws a whole week of buffer columns on each side, so the
        slide is a pure transform across many days and we only re-render to
        recentre the buffer (carrying the exact sub-day offset, so nothing moves
-       on screen). The strip rests wherever you release it — there is no
-       snap-to-day, which felt like the view "locking back" onto a grid.
+       on screen). When the wheel goes quiet the strip glides on to a whole day,
+       the way it was going, so it never seems to lock back.
+       Up and down is the page's own scroll while a day in view has posts below
+       the window, or the page is scrolled down. Sideways, or with Shift, always
+       slides the days. A gesture keeps what it started as.
        A generation counter retires frames/timers from superseded strips. */
+    let _calWeekWheelSlides = true; // what the running gesture does: slide the days, or leave the page to scroll
+    let _calWeekWheelAt = -Infinity; // when its last wheel event came
     let _calWeekWheelOffset = 0;
     let _calWeekWheelTarget = 0;
     let _calWeekWheelCommitting = false;
@@ -2928,21 +2953,19 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             calState.posts = keep;
         }
     }
-    /* Phone Month and Week load under the timeline skeleton, not the grid. When a strip is remembered, the loaded
-       view's own month header and that strip go above it, where they sit once loaded (on a client phone the strip is
-       the folded "Not scheduled yet" row from PR 2482; on a staff phone, the tray). No memory: the timeline skeleton
-       alone, as before. Inert, like the desktop skeleton. */
+    /* Phone Month and Week load under the timeline skeleton, not the grid. The loaded view's own header goes above it,
+       with the undated strip when one is remembered, where they sit once loaded (on a client phone the strip is the
+       folded "Not scheduled yet" row from PR 2482; on a staff phone, the Unscheduled row). Inert, like the desktop
+       skeleton. */
     function _calPhoneUndatedReserveHtml() {
         if (calState.view !== 'month' && calState.view !== 'week') return '';
         const keep = calState.posts;
         try {
             calState.posts = [];
-            return _calWithUndatedReserve(has => {
-                if (!has) return '';
+            return _calWithUndatedReserve(() => {
                 const tpl = document.createElement('template');
                 tpl.innerHTML = calState.view === 'month' ? renderCalMonth() : renderCalWeek();
                 const strips = [...tpl.content.querySelectorAll('.cal-unscheduled-top')];
-                if (!strips.length) return '';
                 const head = tpl.content.querySelector('.cal-month-header');
                 const wrap = calState.view === 'month' ? 'cal-month-wrap' : 'cal-week-wrap';
                 return `<div class="${wrap} cal-undated-reserve" inert aria-hidden="true">${head ? head.outerHTML : ''}${strips.map(e => e.outerHTML).join('')}</div>`;
@@ -3021,12 +3044,26 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
 
         let target = _calWeekWheelTarget;
         let cur = _calWeekWheelOffset;
+        let way = Math.sign(target - cur); // where the strip is going: 1 later, -1 earlier
         let recentreOnRest = false;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         const columns = grid.children; // a background repaint can replace a day
         let left, right;
+        const week = calState.weekCursor; // the first day this strip was drawn for
+        const label = body.querySelector('.cal-month-label'), drawn = label.innerHTML;
+        let moved = 0;
         const draw = () => {
             const x = baseline + cur;
             grid.style.transform = `translateX(${-x}px)`;
+            // The dates above, and the day an arrow or a refresh starts from,
+            // keep up with the strip. A recentre alone would leave them behind
+            // for as long as the wheel keeps turning.
+            const days = Math.round(cur / stepPx);
+            if (days !== moved) {
+                moved = days;
+                calState.weekCursor = _calAddDaysISO(week, days);
+                label.innerHTML = days ? _calWeekDatesHtml(calState.weekCursor) : drawn;
+            }
             // A clipped week of buttons lives on each side. Exclude those
             // from Tab and the accessibility tree until they slide into view.
             // Use the same geometry as the transform, without a layout read.
@@ -3062,6 +3099,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             _calWeekWheelOffset = cur - days * stepPx;
             _calWeekWheelTarget = target - days * stepPx;
             _calWeekWheelCommitting = true;
+            calState.weekCursor = week; // draw() moved it on already
             calWeekShiftDays(days);
         };
 
@@ -3069,7 +3107,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             if (gen !== _calWeekGen) return;
             if (!current()) { _calStopWeekWheel(); return; }
             cur += (target - cur) * 0.3;
-            if (Math.abs(target - cur) < 0.4) cur = target;
+            if (still || Math.abs(target - cur) < 0.4) cur = target;
             // A quick flick can cross an entire buffer. Move it one buffer
             // at a time and carry the remaining distance to the new grid.
             if (Math.abs(cur) >= limit) {
@@ -3083,15 +3121,31 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
                 _calWeekRaf = requestAnimationFrame(tick);
             } else {
                 _calWeekRaf = 0;
-                if (recentreOnRest) { recentreOnRest = false; recentre(); }
+                if (recentreOnRest) { recentreOnRest = false; recentre(); _calPressFlush(); }
             }
         };
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
 
-        if (carrying && cur !== target) {
+        // The wheel went quiet: go on to a whole day. Once there, silently recentre
+        // the buffer in place (no visible move).
+        const settle = () => {
+            if (gen !== _calWeekGen) return;
+            _calWeekIdle = 0;
+            const days = target / stepPx, near = Math.round(days);
+            target = stepPx * (Math.abs(days - near) < 0.12 ? near : way > 0 ? Math.ceil(days) : Math.floor(days));
             recentreOnRest = true;
             animate();
+        };
+        if (carrying && cur !== target) {
+            animate();
+            _calWeekIdle = setTimeout(settle, 60);
         }
+        const pageScrolls = down => {
+            const page = document.scrollingElement;
+            if (!down) return page.scrollTop > 1;
+            return page.scrollTop + page.clientHeight < page.scrollHeight - 1 && Array.from(columns).some(day => !day.inert
+                && day.querySelector('.cal-week-stack')?.lastElementChild?.getBoundingClientRect().bottom > innerHeight);
+        };
 
         // The translated grid leaves narrow gaps between days where the
         // stationary viewport is the event target, especially mid-flick.
@@ -3101,21 +3155,20 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             // (flex-direction: column); there the wheel must scroll the page,
             // not slide days that are no longer laid out side by side.
             if (getComputedStyle(grid).flexDirection === 'column') return;
-            const raw = e.deltaY || e.deltaX;
+            const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+            const raw = sideways ? e.deltaX : e.deltaY;
             if (!raw) return;
+            // Not cancelable: the browser is still scrolling the page with this gesture, and will not stop for us.
+            if (e.cancelable && e.timeStamp - _calWeekWheelAt > 200) _calWeekWheelSlides = sideways || e.shiftKey || !pageScrolls(raw > 0);
+            _calWeekWheelAt = e.timeStamp;
+            if (!_calWeekWheelSlides || !e.cancelable) return;
             e.preventDefault();
-            if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+            if (_calWeekIdle) clearTimeout(_calWeekIdle);
             recentreOnRest = false; // an active wheel cancels any pending recentre
+            way = Math.sign(raw);
             target += Math.max(-limit, Math.min(limit, raw * _CAL_WEEK_WHEEL_FACTOR));
             animate();
-            // When the wheel goes quiet, silently recentre the buffer in place
-            // (no snap, no visible move) so the cursor/label track what's shown.
-            _calWeekIdle = setTimeout(() => {
-                if (gen !== _calWeekGen) return;
-                _calWeekIdle = 0;
-                if (_calWeekRaf) { recentreOnRest = true; } // wait for the glide to finish
-                else { recentre(); }
-            }, 160);
+            _calWeekIdle = setTimeout(settle, 60);
         }, { passive: false });
     }
 
@@ -3295,34 +3348,38 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        1278px down a 900px page). Once per entry into Month, only if the person
        has not scrolled, and only as far as needed to show today's row; the
        strip above it stays reachable by scrolling back up. It moves on the
-       first grid drawn, the loading skeleton included (the skeleton has the
-       loaded shape), so nothing moves again when the posts land. */
+       first grid drawn, the loading skeleton included, and looks once more
+       when the posts land: a busy day in an earlier week makes that week
+       taller than the skeleton had it. */
     let _calMonthRevealSeq = 0;
     function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
         const month = calState.monthCursor;
         let tries = 0;
+        let left = null; // where the skeleton was left, once it has been moved
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor) return;
+            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor || !document.getElementById('calBody')) return;
             const cell = document.querySelector('#calBody .cal-month-cell.today');
-            if (!cell) {
-                if (++tries < 240) requestAnimationFrame(step);
+            if (!cell || (left !== null && calState.loading)) {
+                if (calState.loading || ++tries < 240) requestAnimationFrame(step);
                 return;
             }
-            if (!requested && (window.scrollY || 0) > 2) return;
+            if (left === null ? !requested && window.scrollY > 2 : Math.abs(window.scrollY - left) > 2) return;
             const r = cell.getBoundingClientRect();
             const over = r.bottom + 12 - window.innerHeight;
             if (window.innerWidth >= 768 && (over > 0 || requested)) {
                 // A busy day can be taller than the window. Keep the date
-                // itself below the fixed bar even when the whole row won't fit.
-                const bar = document.querySelector('body > .header');
-                const period = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-header');
-                const covered = period && getComputedStyle(period).position === 'sticky'
-                    ? period.getBoundingClientRect().bottom : bar?.getBoundingClientRect().height || 0;
+                // itself below the weekday names, the lowest bar that stays
+                // on screen (020), even when the whole row won't fit.
+                const names = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-heads');
+                const covered = names ? parseFloat(getComputedStyle(names).top) + names.offsetHeight : 0;
                 const room = r.top - covered - 12;
                 const shift = Math.min(Math.max(0, over), room);
                 if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
-            } else if (over > 0) window.scrollBy(0, Math.ceil(over));
+            } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
+            if (!calState.loading) return;
+            left = window.scrollY;
+            requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
     }
@@ -3338,6 +3395,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const tools = button.closest('.cal-toolbar');
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
+        if (_isClientLink && v !== calState.view) window.svRsTabHistory?.(v);   // browser Back goes back a tab (195)
         calState.view = v;
         if (!calState.embedded) svUsageOpen('calendar', v);
         // The review→Sheet focus override only applies while you're on the
@@ -3467,8 +3525,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         return '';
     }
     function _calClientFirstName() {
-        const full = String(calState.client || '').trim();
-        return full ? full.split(/\s+/)[0] : 'Client';
+        return wlShortName(calState.client) || 'Client';
     }
     // "Client Approval" is stored verbatim but shown with the client's name.
     function _calStatusLabel(s) {
@@ -3476,7 +3533,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         // Clients never see internal routing vocabulary — the underlying
         // status VALUES are untouched (writes stay raw); this is display-only.
         if (_isClientLink) {
-            if (s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In team review';
+            if (s === 'For SMM Approval' || s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In team review';
             if (s === 'Tweaks Needed') return 'Changes in progress';
             if (s === 'Client Approval') return 'Ready for your review';
             return s;
@@ -3509,22 +3566,25 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
     const _CAL_CLIENT_READY_STATES = new Set(['Approved', 'Scheduled', 'Posted']);
     /* A clip with all three parts N/A (scrapped by the client or by Kasper) is off the client's calendar in Collaborative
        mode too; without that mode it was hidden already (not client-ready). Staff pages keep showing it. A YouTube title
-       still waiting for the client keeps the card, as it keeps it in the review queue. */
+       still waiting for the client keeps the card, as it keeps it in the review queue. A scrap that is still being
+       sent counts from the press (197). */
     function _calClientScrapped(p) {
-        return _isClientLink && !!p && CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A')
-            && !(_calTitleEngaged(p) && _calNormStatus(p.title_status) === 'Client Approval');
+        return _isClientLink && !!p && (_calClientScrapGoing(p) || (CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A')
+            && !(_calTitleEngaged(p) && _calNormStatus(p.title_status) === 'Client Approval')));
     }
     function _calIsClientReady(p) {
         if (!p) return false;
         return CAL_COMPONENTS.every(c => _CAL_CLIENT_READY_STATES.has(_calNormStatus(p[c + '_status'] || 'In Progress')));
     }
     function _calClientCompPillsHtml(p) {
+        p = _calClientAsked(p);
         // In the client view, Collaborative mode gates whether the in-progress
         // status of a component is visible. Finished components (Approved /
         // Scheduled / Posted) are ALWAYS shown — the client should be able to
         // see what's locked in regardless of mode. Only the "what's still
         // being worked on" pills follow the toggle.
         const clientHideInProgress = _isClientLink && !_calIsCollabOn();
+        const out = svTrialOut(p);
         return _calComponentsFor(p).map(c => {
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress');
             /* An unlinked video/graphic slot has no Linear sub-issue behind it,
@@ -3552,7 +3612,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
                 : stored;
             if (clientHideInProgress && !_CAL_CLIENT_READY_STATES.has(cs)) return '';
             const slug = _calStatusSlug(cs);
-            const label = COMP_LABELS[c] + ': ' + _calCompStatusLabel(p, c, cs);
+            const label = COMP_LABELS[c] + ': ' + (out && cs === 'Scheduled' ? 'On trial' : _calCompStatusLabel(p, c, cs));
             return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" data-tip="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
         }).join('');
     }
@@ -3581,7 +3641,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        when a late cover failure arrives just after closing a menu. */
     function _calSetThumbMedia(thumbDiv, mediaHtml) {
         if (!thumbDiv) return;
-        if (thumbDiv.closest?.('#calStrip') && matchMedia('(min-width: 1024px)').matches) {
+        if (thumbDiv.closest?.(CAL_CARD_HOME) && matchMedia('(min-width: 1024px)').matches) {
             for (const node of Array.from(thumbDiv.childNodes)) {
                 if (!node.matches?.(CAL_THUMB_OVERLAY_SEL)) node.remove();
             }
@@ -3755,11 +3815,12 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
     function _calRefreshLinkField(pid, fld, post, sxr) {
         const field = document.querySelector(`.cal-link-field[data-pid-wrap="${pid}"][data-fld-wrap="${fld}"]`);
         if (!field || field.classList.contains('editing')) return;
-        const input = field.querySelector('.cal-link-input');
+        const input = field.querySelector('.cal-link-input:not(.trl-link-input)');
         const placeholder = input ? input.placeholder : (fld === 'thumbnail_url' ? 'Thumbnail URL (Google Drive image)' : 'Video URL (Frame.io / Drive)');
         if (sxr) { field.outerHTML = _sxrLinkFieldHtml(pid, fld, post ? post[fld] : '', placeholder, false, post); return; }
-        // A trial card's versions list is drawn again with its Video row (189), never left behind as a second one;
-        // not while a version's link is being typed in it (its save draws the row again).
+        // Not while a version's link is being typed in the row (its save draws the row again). The versions list of a card
+        // on the old rules is drawn again with its Video row (189), never left behind as a second one.
+        if (field.contains(document.activeElement) && document.activeElement.matches('.trl-link-input')) return;
         const list = field.nextElementSibling;
         if (list && list.classList.contains('trl-list')) { if (list.contains(document.activeElement)) return; list.remove(); }
         field.outerHTML = _calLinkFieldHtml(pid, fld, post ? post[fld] : '', placeholder, false, false, post);
@@ -4593,7 +4654,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         }
         const input = `<input class="cal-link-input" type="url" data-pid="${pid}" data-fld="${fld}" value="${_calEsc(v)}" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnLinkInput(this)" onblur="_calOnLinkBlur(this)" onkeydown="_calOnLinkKey(event,this)">`;
         // Trial reels (189, behind trial_reels_pages): a card whose switch is on draws its own Video row; one whose
-        // switch is off gets the faint switch beside today's link. Nothing at all for any other client.
+        // switch is off gets the small Trial reels arrow beside today's link. Nothing at all for any other client.
         if (!isThumb) {
             const trialRow = svTrialVideoRowHtml(pid, v, post, { extIco, pencil, input });
             if (trialRow) return trialRow;
@@ -4620,6 +4681,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
     }
     function _calOnLinkBlur(input) {
         _calOnFieldBlur(input);
+        // Still the focused box: the person went to another window, often to copy the link, so it stays open for them.
+        // (Redrawing it now took the focus away, which fired this a second time.)
+        if (document.activeElement === input) return;
         _calRefreshMediaWarning(input.dataset.pid);
         // A thumbnail/asset link edit must show the new image immediately —
         // including when the link TEXT is unchanged but the file behind it was
@@ -5180,7 +5244,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const moved = !open.btn.isConnected;
         if (moved) {
             const btn = open.locate?.();
-            if (!btn?.closest('#calStrip')) { _calCloseFilesMenu(); return; }
+            if (!btn?.closest(CAL_CARD_HOME)) { _calCloseFilesMenu(); return; }
             open.btn = btn;
             btn.setAttribute('aria-expanded', 'true');
         }
@@ -5431,7 +5495,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
                 titleSq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
             }
         }
-        return `${titleSq}<div class="cal-title-name-wrap"><input class="cal-fld-name" type="text" data-pid="${pid}" data-fld="name" value="${_calEsc(p.name)}" placeholder="Untitled post" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${nameRo ? ' readonly' : ''}><span class="cal-title-fade" aria-hidden="true"></span></div>${_isClientLink ? svTrialClientTagHtml(p, false) : _calNameSyncSlotHtml(pid)}${_svSaveIndHtml(pid, null, p && p._saveError && !p._writeUiRetrySourceAt ? (typeof p._saveError === 'string' ? p._saveError : 'Save failed') : '')}`;
+        return `${titleSq}<div class="cal-title-name-wrap"><input class="cal-fld-name" type="text" data-pid="${pid}" data-fld="name" value="${_calEsc(p.name)}" placeholder="Untitled post" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${nameRo ? ' readonly' : ''}><span class="cal-title-fade" aria-hidden="true"></span></div>${_isClientLink ? svTrialClientTagHtml(p, false) : _calNameSyncSlotHtml(pid)}${_svSaveIndHtml(pid, null, p && p._saveError && !p._writeUiRetrySourceAt && !_calClientUnsent(p.id)?.network ? (typeof p._saveError === 'string' ? p._saveError : 'Save failed') : '')}`;
     }
     function _calLinearEdit(pid, comp) {
         if (_isClientLink) return;   // Linear linking is internal/SMM-only (never shown to clients)
@@ -5646,7 +5710,7 @@ export {
   _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
-  _calCaptureLiveUi, _calCaptureScroll, _calRestoreLiveUi, _calRestoreScroll,
+  _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calBlankPost,
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo, _calDriveWarnHtml,

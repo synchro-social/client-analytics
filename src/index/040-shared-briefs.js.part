@@ -176,8 +176,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const lazy = self.__svLoad && self.__svLoad.lazy;
         if (!lazy || self.__svLoad.client) return;
         // The new review page (188/195) is not a tab: it loads only when its switch says yes, so nobody else
-        // downloads it.
-        for (const name of Object.keys(lazy)) if (name !== 'reviewstage') svArea(name).catch(() => {});
+        // downloads it. One who left answers on trial versions on their way gets it on any page: it sends them (194).
+        let kept = false;
+        try { kept = Object.keys(localStorage).some(k => k.startsWith('syncview_trial_answer_pending_v1:')); } catch (e) {}
+        for (const name of Object.keys(lazy)) if (name !== 'reviewstage' || kept) svArea(name).catch(() => {});
     }
     window.addEventListener('load', () => {
         const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
@@ -300,13 +302,15 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     _syncviewApplyTheme(_syncviewStoredTheme(), false);
     // ── Confirmation modal ───────────────────────────────────────────────
     let _confirmCb = null;
-    function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner) {
+    // `other`, { label, run }: a second answer in place of Cancel. A click on the dim area still answers nothing.
+    function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOverlay').classList.add('active');
         const yesBtn = document.getElementById('confirmYes');
         yesBtn.textContent = yesLabel || 'Confirm';
-        _confirmResetCancel();
+        const no = _confirmResetCancel();
+        if (other && no) { no.textContent = other.label; no.onclick = () => { dismissConfirm(); other.run(); }; }
         const checkWrap = document.getElementById('confirmCheckWrap');
         const check = document.getElementById('confirmCheck');
         if (checkboxLabel) {
@@ -325,15 +329,37 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* The confirm / notice box is a layer on the staff side: Escape and a click
        on the dim area dismiss it (same as Cancel / OK), and focus goes back to
-       the button that opened it. The client link keeps its own behaviour. */
+       the button that opened it. A client's page has no staff layers: the question takes the focus itself, Escape is Cancel, and Tab stays inside. */
+    let _confirmKeysOff = null;   // taken off with every close, so the next question never answers one key twice
+    function _confirmClientKeys(initial) {
+        if (typeof _confirmKeysOff === 'function') _confirmKeysOff();
+        const box = document.getElementById('confirmOverlay'), from = document.activeElement;
+        if (!box) return;
+        const keys = e => {
+            if (e.key === 'Escape') {
+                e.preventDefault(); e.stopPropagation();
+                dismissConfirm();
+                try { from.focus({ preventScroll: true }); } catch (err) {}
+            } else if (e.key === 'Tab') {
+                const all = [...box.querySelectorAll('button, input')].filter(b => b.offsetWidth), i = all.indexOf(document.activeElement);
+                const to = i < 0 ? 0 : i + (e.shiftKey ? -1 : 1);
+                if (all.length) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
+            }
+        };
+        document.addEventListener('keydown', keys, true);
+        _confirmKeysOff = () => { document.removeEventListener('keydown', keys, true); _confirmKeysOff = null; };
+        document.querySelector(initial)?.focus({ preventScroll: true });
+    }
     function _confirmLayer(initial, opener) {
-        if (typeof svLayerOverlay !== 'function' || _isClientLink) return;
+        if (_isClientLink) { _confirmClientKeys(initial); return; }
+        if (typeof svLayerOverlay !== 'function') return;
         svLayerOverlay('confirm', '#confirmOverlay', '#confirmOverlay .confirm-box', () => dismissConfirm(), {
             openClass: 'active', tabBounds: 'button, input', opener,
         });
         document.querySelector(initial)?.focus({ preventScroll: true });
     }
     function dismissConfirm() {
+        if (typeof _confirmKeysOff === 'function') _confirmKeysOff();
         if (typeof svLayerRelease === 'function') svLayerRelease('confirm', { focus: true });
         document.getElementById('confirmOverlay').classList.remove('active');
         _confirmCb = null;

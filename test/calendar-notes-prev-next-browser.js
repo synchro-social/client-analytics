@@ -8,6 +8,8 @@
  *   - the right arrow opens the next card of the Sheet, the left one the card before, in the Sheet's own order;
  *   - on the first card the left arrow is greyed out, on the last the right one;
  *   - a card without a playable video gets the arrows in the Notes header instead;
+ *   - opened from Month or Week (Sidney, 21 Dec 2026: Month is another way to see the Sheet), the arrows follow the small
+ *     cards on screen, and not the days that wait out of sight beside the week;
  *   - no page errors.
  * SHOTS=<folder> also saves screenshots (desktop and phone, light and dark). Fails on main (no arrows).
  */
@@ -96,6 +98,27 @@ async function shot(page, name) { if (SHOTS) await page.screenshot({ path: path.
       await shot(t.page, label + '-no-video-light');
       await theme(t.page, 'dark'); await shot(t.page, label + '-no-video-dark'); await theme(t.page, 'light');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+    for (const view of ['month', 'week']) {
+      console.log('--- staff ' + view + ' ---');
+      const t = await openSheet(browser, origin, { width: 1440, height: 900, unscheduled: 'approved' });
+      const small = away => t.page.evaluate(away => [...document.querySelectorAll('#calBody [data-preview-post]')].filter(n => !!n.closest('[inert]') === away).map(n => n.dataset.previewPost), away);
+      // The fixture's cards are dated 23, 25 and 28 October 2026: the view opens on their own month and week.
+      await t.page.evaluate(v => { calState.monthCursor = '2026-10-01'; calState.weekCursor = '2026-10-19'; onCalViewChange(v); }, view);
+      await t.page.waitForFunction(() => document.querySelectorAll('#calBody [data-preview-post]').length > 1 && !document.querySelector('#calStrip .cal-card'), null, { timeout: 15000 });
+      const order = await small(false), away = await small(true);
+      expect(order.length >= 2 && (view === 'month' || away.length > 0), view + ': shows ' + order.length + ' cards, with ' + away.length + ' out of sight');
+      await openNotes(t.page, order[0]);
+      const seen = [await openPid(t.page)];
+      expect((await navState(t.page)).prev.disabled, view + ': on the first card the left arrow is greyed out');
+      while (seen.length < 40 && !(await navState(t.page)).next.disabled) {
+        await t.page.locator('.cal-notes-nav-btn[data-notes-step="1"]').click();
+        await t.page.waitForFunction(was => document.getElementById('calCommentsModal').getAttribute('data-feed-pid') !== was, seen[seen.length - 1], { timeout: 8000 });
+        seen.push(await openPid(t.page));
+      }
+      expect(seen.join() === order.join(), view + ': the right arrow walks the cards on screen in their order, and no other (' + seen.join() + ')');
+      expect(t.errors.length === 0, view + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
   } finally {

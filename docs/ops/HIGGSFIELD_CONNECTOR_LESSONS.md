@@ -252,3 +252,19 @@ Found by the AI editor lane.
 - **A video has two numbers when the team's own name carries one.** SyncView numbers a batch itself, so "Video 4 — Video 14, A study" is the 4th video of the batch and the filming plan's Video 14. It is one video, not two. About 108 live work items look like this. `review_notes` knew only the first number, so asking for 14 found nothing and the title dropped the 14. Now both numbers find it, `named_video` gives the second, and when one number fits several videos of a batch all are shown with a line to ask which.
 - **A bot's Frame.io comment looked like a person's.** SyncMate has one Frame.io login, so Frame shows that person's name on everything posted through it. `review_notes` now reads the label `frame_comment` puts in front ([ALFRED], [Edit Bot], [Trial Bot], [Graphics Bot]) and names the bot (`frameAuthor`). A new bot that comments on Frame needs its own label, added to `FRAME_BOTS`. In Frame itself nothing changes.
 Rule to keep: never sort change files by name to find the newest, and never show one of several matching videos without saying so.
+
+## 2026-12-22 · An answer on Frame.io reached nobody
+- **The edit bot asked "what should I change?" on Frame.io, but Frame.io tells SyncView nothing when someone answers**, so the bot only saw it at its next 6 hour check. The database timer `edit-bot-answer-sweep` now calls `edit-bot-wake` every 10 minutes, only while a video it asked about still waits at Tweaks Needed, and wakes the bot once per answer (`answerSweep` in `edit-bot-wake/logic.mjs`).
+Rule to keep: a bot that asks a question needs something that notices the answer.
+
+## Looks that learn by themselves (2026-12-22)
+
+The video studio sends `look` with `frame_upload` (only the lines a video did differently). A line becomes the client's usual look only when the newest two approved videos share it; `look_learned` lists and undoes. Nothing is sent until the studio ships it.
+
+## The newest folder is not this month's folder (2026-12-22)
+
+`frame_upload` put a new client folder in the newest month folder that existed. Nobody had made December's, so December videos went into November, and the plan did not say why. Now the month comes from the date (Costa Rica time) or from the person; a missing month (or year) folder is shown in the plan and made on go; an older month's folder is still used for changes but the plan says it is older. The year was also fixed to 2026 and would have failed in January.
+
+Vault by client name: the name was looked up in the filming plan list only, so an active client without a filming plan was refused by name. Now the roster is asked first.
+
+Rule to keep: "newest that exists" is a guess about the date. Work out the date, then say when the folder for it is missing.

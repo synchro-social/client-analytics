@@ -9,6 +9,9 @@
  *   - "Not scheduled yet" folds behind one row at every width;
  *   - the first paint of a return visit already leaves trial only cards off Month, and a failed trial read keeps that;
  *   - staff: "Open in Sheet" on a trial only card opens it on the Sheet, and the Trials list offers no drag;
+ *   - a trial that is out says "On trial", not "Scheduled", and sits under Posted; the client's "Trial reel" tag opens
+ *     Review only while the card waits for them, and otherwise is a label (with a finger too);
+ *   - the client's calendar reads its trials once for all of it, and hears a change on a trial at once;
  *   at 1440 and 390, on the client link's new page and its old one, no sideways scroll, no page errors.
  * TRIALS_SHOTS=<dir> saves the pictures.
  */
@@ -53,6 +56,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await t.ctx.route('**/functions/v1/trial-reels', async route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
       const b = JSON.parse(route.request().postData() || '{}');
+      if (b.action === 'list') T.lists = (T.lists || 0) + 1;
       if (T.lags && T.lags.length && b.action === 'list') await sleep(T.lags.shift());
       if (T.delay) await sleep(T.delay);
       if (T.fail) return route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: '{"ok":false,"error":"fixture"}' });
@@ -60,6 +64,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
         : b.action === 'list' ? { ok: true, cards: T.cards } : Object.assign({ ok: true }, T.cards[b.post_id] || { enabled: false, versions: [] });
       return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
     });
+    if (opt.live) await t.ctx.route(u => /supabase-js/.test(u.href), route => route.fulfill({ status: 200, contentType: 'application/javascript', headers: CORS, body: opt.live }));
     if (opt.staff) {
       await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
@@ -113,13 +118,14 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     // Clients do not review trials (Sidney, 8 Dec 2026): a Trial only card never asks for an OK, also when its version waits.
     const asked = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials [data-preview-post]')].filter(e => /Needs your OK/i.test((e.querySelector('.cal-status') || {}).textContent || '')).map(e => e.dataset.previewPost).join(','));
     ok(asked === 'p_both' && /^posted$/i.test(await label('p_only_done')), L + ' trials: only the trial that also goes to the feed asks for an OK (' + asked + '; posted card says ' + await label('p_only_done') + ')');
-    // The scrap bin (840) keeps its own rule here: a card running trial versions never has it.
-    const bins = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-mini-scrap')].map(e => e.closest('[data-preview-post]').dataset.previewPost).join(','));
-    ok(!/p_both|p_only_ok|p_only_wait|p_only_done|p_only_undated/.test(bins), L + ' trials: no scrap bin on a running trial (' + bins + ')');
+    // A client may scrap a trial that is still being made (test/client-trial-scrap-browser.js); a posted one and an ended one are over.
+    const bins = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-mini-scrap')].map(e => e.closest('[data-preview-post]').dataset.previewPost).sort().join(','));
+    ok(bins === 'p_both,p_only_ok,p_only_undated,p_only_wait', L + ' trials: the scrap bin is on every trial that is still being made, and on no other (' + bins + ')');
     ok(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials .cal-status')].every(e => e.scrollWidth <= e.clientWidth + 1)), L + ' trials: no label is cut short');
     await shot(t, 'trials-' + width + '-' + flags);
-    await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-month-pill-meta').click(); await sleep(300);
-    ok(await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
+    await t.page.locator('#calBody [data-preview-post="p_only_ok"] .cal-tile-name').click(); await sleep(300);
+    // The new page opens a post in the client's Review page for just that post (OPEN_REPAIRS 851), the old one in the Sheet's card.
+    ok(flags === 'on' ? await t.page.locator('#svReviewStage #oneBar .cal-preview-close').isVisible() : await t.page.locator('#calPreviewOverlay.open').count() === 1, L + ' trials: a trial opens like a post');
     await t.page.evaluate(() => closeCalPreview());
     if (flags === 'on' && width === 1440) {
       // A return visit whose trial read is slow, then fails: the last answer stands from the first paint.
@@ -138,16 +144,75 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await t.ctx.close();
   }
 
-  // Month open while the review page's own read of the trials is the last to arrive: the label follows the versions, not the
-  // card's older status (review of PR 127).
+  // Month open while the trials are still being read: the label follows the versions once they are in, not the card's older
+  // status (review of PR 127). The tags, the Trials tab and the review page share that one read.
   {
-    T.lags = [300, 3000];
+    T.lags = [3000]; T.lists = 0;
     const state = cards(); state.find(c => c.id === 'p_both').video_status = state.find(c => c.id === 'p_both').graphic_status = state.find(c => c.id === 'p_both').caption_status = 'In Progress';
     const t = await visit({ width: 1440, height: 900, flags: 'on', state: { cards: state, upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
     await go(t, 'month'); await sleep(4500);
     const said = await t.page.evaluate(() => { const e = document.querySelector('#calBody [data-preview-post="p_both"] .cal-status'); return e ? e.textContent : ''; });
-    ok(/Needs your OK/i.test(said) && !T.lags.length, 'client month, the review read last: a waiting version says Needs your OK (' + said + ')');
+    ok(/Needs your OK/i.test(said) && !T.lags.length, 'client month, a slow trial read: a waiting version says Needs your OK (' + said + ')');
+    ok(T.lists === 1, 'client: one read of the trials serves the whole page (' + T.lists + ')');
     T.lags = [];
+    await t.ctx.close();
+  }
+
+  // A trial that is out, the tag, and a change heard at once.
+  const outCards = () => cards().concat([card('p_out', 'Out as a trial', 20, 'Scheduled'), card('p_sched', 'Trial with a date', 21, 'Scheduled'), card('p_old', 'Older trial, posted', 8, 'Posted')])
+    .map(c => /_cal_settings$/.test(c.id) ? c : Object.assign(c, { video_deliverable_id: 'v_' + c.id, graphic_deliverable_id: 'g_' + c.id }));
+  const outTrials = () => Object.assign(trials(), { p_out: shape({ scheduled: true, versions: [v('A', 'on trial'), v('B', 'on trial')] }), p_sched: shape({ scheduled: true }),
+    p_old: shape({ rules: 'v1', versions: ['A', 'B', 'C', 'D'].map(l => v(l, 'waiting')) }) });
+  const LIVE = `window.__rt = []; window.supabase = { createClient: () => ({ removeChannel: () => Promise.resolve(), channel: name => { const ch = { name, cbs: [], on: (t, f, cb) => { ch.cbs.push(cb); return ch; }, subscribe: () => { window.__rt.push(ch); return ch; }, unsubscribe() {} }; return ch; } }) };`;
+  const hear = (t, id) => t.page.evaluate(h => window.__rt.filter(c => c.name === 'trial-reels').forEach(c => c.cbs.forEach(cb => cb({ event: 'changed', payload: { h } }))), require('node:crypto').createHash('sha256').update(id).digest('hex').slice(0, 12));
+  for (const [who, width] of [['client', 1440], ['client', 390], ['staff', 1440]]) {
+    const L = who + ' ' + width + ', a trial that is out', client = who === 'client';
+    T.cards = outTrials(); T.lists = 0;
+    const t = await visit(Object.assign({ width, height: 900, flags: client ? 'on' : 'off', live: LIVE, state: { cards: outCards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } },
+      client ? {} : { stage: 'smm', staff: STAFF }, width < 600 ? { context: { hasTouch: true, isMobile: true } } : {}));
+    await sleep(client ? 1500 : 2500);
+    const label = id => t.page.evaluate(x => (document.querySelector('#calBody [data-preview-post="' + x + '"] .cal-status') || {}).textContent || '', id);
+    for (const view of ['month', 'week']) {
+      await go(t, view); if (view === 'week') { await t.page.evaluate(d => { calState.weekCursor = _calIsoMondayOf(d); _calRenderBody(); }, iso(20)); await sleep(400); }
+      ok(await label('p_out') === 'On trial', L + ' ' + view + ': says On trial (' + await label('p_out') + ')');
+      if (view === 'month') ok(await label('p_sched') === 'Scheduled', L + ' ' + view + ': one that is still to go out says Scheduled (' + await label('p_sched') + ')');
+    }
+    await go(t, 'trials');
+    const g = async k => names(t, '[data-trials="' + k + '"]');
+    ok(/p_out/.test(await g('posted')) && /p_old/.test(await g('posted')) && /p_sched/.test(await g('ready')) && !/p_out/.test(await g('ready')), L + ' trials: it is under Posted, not under what is still to be posted (' + await g('posted') + ' | ' + await g('ready') + ')');
+    if (client) {
+      const tag = id => t.page.evaluate(x => { const e = document.querySelector('#calBody .cal-card[data-pid="' + x + '"] .cal-trial-tag, #calBody [data-preview-post="' + x + '"] .cal-trial-tag'); return e ? e.tagName + ' ' + e.textContent + (e.hasAttribute('onclick') ? ' opens' : '') : ''; }, id);
+      ok(await tag('p_old') === 'SPAN Trial reel' && await tag('p_out') === 'SPAN Trial reel' && await tag('p_both') === 'SPAN Trial reel opens' && await tag('p_only_wait') === 'SPAN Trial only',
+        L + ' trials: only the card that waits for them has a tag that opens Review, and a posted one asks nothing (' + [await tag('p_old'), await tag('p_out'), await tag('p_both'), await tag('p_only_wait')].join(' | ') + ')');
+      await go(t, 'organizer');
+      await t.page.evaluate(() => { calState.monthFilter = 'all'; calState.statusFilter = 'all'; _calRenderBody(); });
+      const chips = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-card[data-pid="p_out"] [data-comp-pill]')].map(e => e.textContent).join(', '));
+      ok(chips === 'Video: On trial, Thumbnail: On trial, Caption: On trial', L + ' sheet: every part says On trial (' + chips + ')');
+      ok(await tag('p_both') === 'BUTTON Trial reel opens' && await tag('p_sched') === 'SPAN Trial reel', L + ' sheet: the tag is a button only while the card waits for them (' + await tag('p_both') + ' | ' + await tag('p_sched') + ')');
+      const words = () => t.page.evaluate(() => (document.querySelector('.trl-hover') || {}).textContent || '');
+      const quiet = t.page.locator('#calBody .cal-card[data-pid="p_sched"] .cal-trial-tag');
+      await quiet.scrollIntoViewIfNeeded();
+      await (width < 600 ? quiet.tap() : quiet.hover()); await sleep(300);
+      ok(/^Trial reel.*several versions/.test(await words()) && await t.page.evaluate(() => calState.view) === 'organizer', L + ' sheet: the quiet tag says what a trial reel is, and stays here (' + (await words()).slice(0, 40) + ')');
+      if (width < 600) {
+        await t.page.touchscreen.tap(180, 500); await sleep(200);
+        ok(!(await words()), L + ' sheet: the next touch takes the words away');
+        await go(t, 'month');
+        await t.page.locator('#calBody [data-preview-post="p_both"] .cal-trial-tag').tap(); await sleep(700);
+        ok(await t.page.evaluate(() => calState.view) === 'review' && !(await words()), L + ' month: a tap on a waiting card\'s tag opens Review, with nothing left over it');
+      }
+      // The team takes the dated trial off the feed, puts it out, and makes an ordinary post a trial: heard, not waited for.
+      await go(t, 'month');
+      const n0 = T.lists;
+      T.cards.p_sched = shape({ scheduled: true, versions: [v('A', 'on trial'), v('B', 'on trial')] });
+      T.cards.p_ok = shape();
+      await hear(t, 'p_none'); await sleep(400);
+      ok(T.lists === n0, L + ': a change on another client\'s card reads nothing');
+      const t0 = Date.now(); await hear(t, 'p_ok');
+      await t.page.waitForFunction(() => !!document.querySelector('#calBody [data-preview-post="p_ok"] .cal-trial-tag'), null, { timeout: 5000 }).catch(() => {});
+      ok(await tag('p_ok') === 'SPAN Trial reel' && await label('p_sched') === 'On trial' && T.lists === n0 + 1, L + ' month: a post that became a trial and a trial that went out show at once (' + (Date.now() - t0) + ' ms, ' + (T.lists - n0) + ' read)');
+    }
+    ok(!t.errors.length, L + ': no page errors ' + t.errors.join(' | '));
     await t.ctx.close();
   }
 

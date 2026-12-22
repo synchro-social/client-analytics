@@ -15,7 +15,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        The switch value: { enabled, all: true | staff: [ids], clients: true }. A viewer the switch does not cover sees
        none of it. This file only DECORATES the calendar after it draws (a small observer re-applies it after every
        redraw), so no existing card template changes and a card is no taller: the badge sits over the picture's corner,
-       the day label sits in the date row (on the phone, on its own line under the date, only for days that have one). */
+       the day label sits with the date (on the phone, on its own line above the cards, only for days that have one). */
     const MARKS_URL = CAL_SUPABASE_URL + '/rest/v1/calendar_marks';
     const MARKS_FLAG_URL = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.calendar_marks&limit=1';
     const MARKS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/calendar-placeholder-write';
@@ -95,13 +95,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!M.canPromo) { if (sw) { const row = sw.parentElement; sw.remove(); if (row && row.classList.contains('sv-pm-ctarow') && row.parentElement) { row.parentElement.insertBefore(inp, row); row.remove(); } } return; }
         const on = M.promo.has(id);
         if (!sw) {
-            if (document.activeElement === inp) return;
+            if (document.activeElement?.matches('.cal-fld-cta') && card.contains(document.activeElement)) return;
             let row = inp.parentElement;
             if (!row || !row.classList.contains('sv-pm-ctarow')) {
                 row = document.createElement('div');
                 row.className = 'sv-pm-ctarow';
                 inp.parentElement.insertBefore(row, inp);
                 row.appendChild(inp);
+                // On a trial card the picked version's own call to action stands right after the card's (189 _trlDress).
+                while (row.nextElementSibling?.matches('.trl-cta-in, .trl-cta-note, .trl-cta-row')) row.appendChild(row.nextElementSibling);
             }
             sw = document.createElement('button');
             sw.type = 'button';
@@ -120,7 +122,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const head = cell.querySelector('.cal-month-cellhead, .cal-week-head');
         if (!head) return;
         const label = M.days.get(iso) || '';
-        const phone = getComputedStyle(head).position === 'absolute';   // the phone list: date badge on the left
+        const phone = matchMedia('(max-width: 767px)').matches;   // a list of days: the date on the left, the label above the cards
         let chip = cell.querySelector('[data-sv-mark="day"]');
         const want = !!label || (M.canDay && !phone);
         if (!want) { if (chip) chip.remove(); return; }
@@ -134,7 +136,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         chip.textContent = label || '+ Label';
         chip.setAttribute('data-tip', label ? 'Edit this day’s label' : 'Add a label to this day');
         if (phone) {
-            if (chip.previousElementSibling !== head) head.insertAdjacentElement('afterend', chip);
+            const stack = cell.querySelector('.cal-week-stack');
+            if (stack ? stack.firstElementChild !== chip : chip.previousElementSibling !== head) {
+                if (stack) stack.prepend(chip); else head.after(chip);
+            }
         } else {
             const add = head.querySelector('.cal-ph-add');
             if (chip.parentElement !== head) head.insertBefore(chip, add || null);

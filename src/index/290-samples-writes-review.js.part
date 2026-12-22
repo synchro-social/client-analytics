@@ -1,4 +1,4 @@
-import { _writeUiTrackSave, _prodServerParentRef } from './120-calendar-flags-write-repair.js';
+import { _writeUiTrackSave, _writeUiOnlineFirst, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
 import { _svCaptureFocus, _svRestoreFocus, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { NATIVE_INTAKE_PENDING_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -61,9 +61,10 @@ import {
   _sxrStringifyComments, _sxrThumbIconSvg
 } from './280-samples-cards-notes.js';
 import {
-  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost,
+  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
+import { _kasperCardBusy } from './306-core-kasper-presses.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
     /* RETIRED 2026-09-22 (B1 order row 5, OPEN_REPAIRS 239):
@@ -242,6 +243,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                     nativeId,
                     sourceEditedAt: comment && (comment.updated_at || comment.created_at),
                     requestId: _writeUiIntentId('sxr', 'comment', [nativeCommentId]),
+                    waitOnline: (meta && meta.waitOnline) || false,
                     comment: { body: txt, native_comment_id: nativeCommentId, parent_id: _prodServerParentRef(_prodComments.rows(nativeId), String(meta && meta.parentId || ''), meta && meta.post ? _sxrCommentsFor(meta.post, component) : []), audience: meta && meta.audience === 'client' ? 'client' : 'internal', component, is_tweak: !!(meta && meta.isTweak), round: _writeUiCommentRound(meta && meta.round), ...(clientSurface ? { card_id: clientSurface.card_id } : clientFrontDoorSurface ? { card_id: clientFrontDoorSurface.card_id } : {}) }
                 }, repair);
     }
@@ -385,6 +387,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         payload.reconcile_only = true;
         const response = await fetch(WRITE_UI_PRODUCTION_WRITE_URL, {
             method: 'POST', cache: 'no-store',
+            signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: _syncviewEfHeaders({
                 apikey: CAL_SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -504,6 +507,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const url = CAL_SUPABASE_URL + '/rest/v1/deliverables?select=id,status,status_at,updated_at&id=eq.' + encodeURIComponent(id) + '&limit=2';
         const response = await fetch(url, {
             cache: 'no-store',
+            signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
         });
         const rows = await response.json().catch(() => null);
@@ -512,7 +516,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         }
         return rows[0];
     }
-    async function _writeUiReconcileReplayStatus(group, intent, post) {
+    // `answered`: the status his press answered. The part being back on it (his own Undo, a clock ahead of his) is no newer decision.
+    async function _writeUiReconcileReplayStatus(group, intent, post, answered) {
         const component = intent && intent.component === 'graphic' ? 'graphic' : 'video';
         const intended = _writeUiNativeStatus(intent && intent.status
             || group && group.edits && group.edits[component + '_status']
@@ -526,7 +531,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const clockProvesCurrent = Number.isFinite(sourceClock) && Number.isFinite(currentClock)
             && currentClock >= sourceClock;
         const matches = currentStatus === intended && clockProvesCurrent;
-        const superseded = currentStatus !== intended && clockProvesCurrent;
+        const superseded = currentStatus !== intended && clockProvesCurrent && !(answered && currentStatus === _writeUiNativeStatus(answered));
         if (!matches && !superseded) {
             // A missing/unusable native clock is not permission to overwrite a
             // different current value during recovery. Keep the journal debt.
@@ -562,7 +567,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // localStorage acknowledgement bits are recovery hints, never proof.
             // An attempted intent must be reconciled against the authenticated
             // atomic outbox receipt before any source edit is applied.
-            const receipt = await _writeUiReadRepairReceipt(group, intent, post);
+            const receipt = await _writeUiReadRepairReceipt(group, intent, post).catch(e => {
+                // This person may not ask (a role or team that changed since). Asking again gets the same answer, so
+                // the part's own status decides below, as for a press that has no receipt.
+                if (intent.operation === 'status' && e && e.code === 'operation_forbidden') return null;
+                throw e;
+            });
             if (receipt && receipt.outcome === 'committed_exact') {
                 await _writeUiAdoptRepairReceipt(group, intent, post, receipt);
                 continue;
@@ -627,6 +637,10 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         let item = null;
         if (group.lane === 'kasper-calendar' && typeof _kasperState === 'object') {
             item = (_kasperState.items || []).find(row => row && row.post && row.post.id === group.post_id && row.slug === group.client_slug);
+            // A save of his on this card is running: it finishes first. This holds the card's lock, which that save needs.
+            if (typeof _kasperCardBusy === 'function' && _kasperCardBusy(group.post_id)) return false;
+            // The card can have left his list (a change request committed, its note not on the card yet): read by its id.
+            if (!item && typeof _kasperReadCard === 'function') item = await Promise.resolve(_kasperReadCard(group.client_slug, group.post_id)).catch(() => null);
             post = item && item.post;
         } else if (group.lane === 'kasper-sxr' && typeof _sxrKasperState === 'object') {
             item = (_sxrKasperState.items || []).find(row => row && row.post && row.post.id === group.post_id && row.slug === group.client_slug);
@@ -647,6 +661,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         // and current-native supersession run first; only their reconciled
         // result is eligible for source repair.
         await _writeUiReplayRepairIntents(group, post);
+        if (group.lane === 'kasper-calendar' && typeof _kasperCardBusy === 'function' && _kasperCardBusy(group.post_id)) return false;   // he pressed meanwhile
         // Replay may adopt a newer native status. Rebuild the exact source patch
         // after that read so the stale pre-replay object cannot overwrite it.
         if (Object.keys(group.edits || {}).some(key => /^(video|graphic)_status$/.test(key))) {
@@ -763,6 +778,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // Let that writer finish; replaying it here can consume its receipt before it acknowledges success.
             if (group.surface === 'calendar' && group.lane === 'card'
                 && typeof _calSaveInFlight !== 'undefined' && _calSaveInFlight[group.post_id]) return;
+            if (group.lane === 'kasper-calendar' && typeof _kasperCardBusy === 'function' && _kasperCardBusy(group.post_id)) return;
             tasks.push(_writeUiReplayJournalGroup(group, principal));
         });
         // A display-cache checkpoint without its exact journal receipt can be
@@ -1562,7 +1578,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
     async function _sxrKasperReadFresh(slug, id) {
         try {
             const url = CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=updated_at,status,video_status,graphic_status&client=eq.' + encodeURIComponent(String(slug || '')) + '&id=eq.' + encodeURIComponent(String(id || '')) + '&limit=2';
-            const resp = await fetch(url, { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            const resp = await fetch(url, { cache: 'no-store', signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
             if (!resp.ok) return null;
             const rows = await resp.json().catch(() => null);
             return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
@@ -1607,6 +1623,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         }
         const before = JSON.parse(JSON.stringify(p));
         const patch = mutate(p);
+        const linearMeta = linearComment ? _sxrCommentsFor(p, comp).slice(-1)[0] : null;   // his own note, before a wait in which the card can change
+        // His note waits for the internet before anything is read or sent, so the check below is made on the card as it is then.
+        let online = true;
+        if (draftBody || linearComment) {
+            _sxrKasperState.saving[key] = true;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) _sxrKasperRepaint(pid);
+            online = await _writeUiOnlineFirst(true).then(() => true, () => false);
+        }
         /* NEVER OVERWRITE SOMEONE ELSE'S CHANGE (OPEN_REPAIRS 316). Samples saves carry no
            stale-screen baseline, so nothing on the server stops a decision made on an old
            screen from landing over a newer one. A status decision is therefore checked
@@ -1653,7 +1677,6 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (companionMoved) { p.status = computeSampleOverallStatus(p); patch.status = p.status; }
         }
         p.updated_at = new Date().toISOString();
-        const linearMeta = linearComment ? _sxrCommentsFor(p, comp).slice(-1)[0] : null;
         _sxrKasperState.saving[key] = true;
         _sxrSetLastLocalWriteAt(Date.now());   // self-echo: defer the realtime queue refresh of our own write
         _sxrKasperRepaint(pid);
@@ -1677,6 +1700,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (!_kasperPersistCache()) throw _writeUiGatewayError(507, 'repair_storage_unavailable');
         };
         try {
+            if (!online) throw new TypeError('Failed to fetch');
             const url = _sxrLinearUrlFor(p, comp);
             let companion = null;
             if (linearComment) {
@@ -1690,6 +1714,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                     isTweak: !!(linearMeta && _sxrMsgIsTweak(linearMeta)), round: linearMeta && linearMeta.round,
                     clientSlug: it.slug, repairLane: 'kasper-sxr', repairEdits: patch,
                     reserveStatusIntent: patch[comp + '_status'] ? { status: patch[comp + '_status'] } : null,
+                    waitOnline: true,
                     deferLegacyUntilSourceSave: true
                 });
                 deferredLegacyComment = !!(acknowledgement && (acknowledgement.deferred_until_source_save

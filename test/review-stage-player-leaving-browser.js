@@ -35,7 +35,18 @@ async function ready(t) {
   await t.page.waitForFunction(() => document.getElementById('svReviewStage')?.shadowRoot?.querySelector('.fv-player')?.dataset.state === 'ready', null, { timeout: 30000 });
   await sleep(500);
 }
-function countAddressAsks(t) {
+// Until no address has been asked for 1.5 s.
+async function quiet(t) {
+  let last = Date.now();
+  const on = r => { if (/\/functions\/v1\/frameio-view/.test(r.url())) last = Date.now(); };
+  t.page.on('request', on);
+  while (Date.now() - last < 1500) await sleep(100);
+  t.page.off('request', on);
+}
+// The page also asks, once, for the next waiting video's address (872). That one is over before the counting starts, so
+// every ask counted here is a re-ask.
+async function countAddressAsks(t) {
+  await quiet(t);
   const asks = [];
   t.page.on('request', r => { if (/\/functions\/v1\/frameio-view/.test(r.url()) && r.method() === 'POST') asks.push(r.postData() || ''); });
   return asks;
@@ -52,7 +63,7 @@ const twoErrors = 'for (let i = 0; i < 2; i++) { v.dispatchEvent(new Event("erro
     {
       const t = await openClient(browser, origin, { flags: 'on' });
       await ready(t);
-      const asks = countAddressAsks(t);
+      const asks = await countAddressAsks(t);
       await t.page.evaluate(new Function('return (async () => { const sr = document.getElementById("svReviewStage").shadowRoot; const v = sr.querySelector("video"); const h = sr.getElementById("fvHost") || v.closest(".fv-player").parentElement; h.remove(); ' + twoErrors + ' })()'));
       await sleep(1200);
       expect(asks.length === 0, 'A. a video taken out of the page asks for no new address (' + asks.length + ' asked)');
@@ -62,11 +73,12 @@ const twoErrors = 'for (let i = 0; i < 2; i++) { v.dispatchEvent(new Event("erro
     {
       const t = await openClient(browser, origin, { flags: 'on' });
       await ready(t);
-      const asks = countAddressAsks(t);
+      const asks = await countAddressAsks(t);
       await t.page.evaluate(() => { window.__leaving = document.getElementById('svReviewStage').shadowRoot.querySelector('video'); });
       const moved = await t.page.evaluate(() => { const sr = document.getElementById('svReviewStage').shadowRoot; const chip = Array.from(sr.querySelectorAll('.chipp[data-id]')).find(c => !c.classList.contains('cur')); if (!chip) return ''; chip.click(); return chip.dataset.id; });
       expect(!!moved, 'B. the strip offers another card to move to (' + moved + ')');
       await ready(t);
+      await quiet(t);
       const before = asks.length;
       const same = await t.page.evaluate(() => document.getElementById('svReviewStage').shadowRoot.querySelector('video') === window.__leaving);
       // If the page kept the same element for the new card, B says nothing about leaving: report it plainly.
@@ -80,7 +92,7 @@ const twoErrors = 'for (let i = 0; i < 2; i++) { v.dispatchEvent(new Event("erro
     {
       const t = await openClient(browser, origin, { flags: 'on' });
       await ready(t);
-      const asks = countAddressAsks(t);
+      const asks = await countAddressAsks(t);
       await t.page.evaluate(new Function('return (async () => { const v = document.getElementById("svReviewStage").shadowRoot.querySelector("video"); window.dispatchEvent(new Event("beforeunload")); ' + twoErrors + ' })()'));
       await sleep(1200);
       expect(asks.length === 0, 'D. while the page is leaving, the stage video asks for no new address (' + asks.length + ' asked)');
@@ -90,7 +102,7 @@ const twoErrors = 'for (let i = 0; i < 2; i++) { v.dispatchEvent(new Event("erro
     {
       const t = await openClient(browser, origin, { flags: 'on' });
       await ready(t);
-      const asks = countAddressAsks(t);
+      const asks = await countAddressAsks(t);
       await t.page.evaluate(new Function('return (async () => { const v = document.getElementById("svReviewStage").shadowRoot.querySelector("video"); window.dispatchEvent(new Event("beforeunload")); await new Promise(r => setTimeout(r, 1800)); ' + twoErrors + ' })()'));
       await sleep(1500);
       expect(asks.length === 1, 'E. when the page stays after all, the stage video re-asks once again (' + asks.length + ' asked)');
@@ -100,7 +112,7 @@ const twoErrors = 'for (let i = 0; i < 2; i++) { v.dispatchEvent(new Event("erro
     {
       const t = await openClient(browser, origin, { flags: 'on' });
       await ready(t);
-      const asks = countAddressAsks(t);
+      const asks = await countAddressAsks(t);
       await t.page.evaluate(new Function('return (async () => { const v = document.getElementById("svReviewStage").shadowRoot.querySelector("video"); ' + twoErrors + ' })()'));
       await sleep(1500);
       expect(asks.length === 1, 'C. the video on stage still asks for a new address once after its errors (' + asks.length + ' asked)');

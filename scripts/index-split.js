@@ -216,9 +216,11 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         // the split choice. Download it now, leaving execution to svArea
         // after the core scripts and the usual staff checks.
         try {
-            if (list === PARTS && !isClient && LAZY.reviewstage && document.documentElement.classList.contains('sv-kboot')
-                && self.matchMedia('(min-width: 1024px)').matches) {
-                [LAZY.reviewstage, LAZY.kasper].forEach(function (file) {
+            var page = document.documentElement.classList;
+            var board = !isClient && page.contains('sv-kboot') && self.matchMedia('(min-width: 1024px)').matches;
+            // A client link that opens on the review page needs the same script (the class is the head's, 005).
+            if (list === PARTS && LAZY.reviewstage && (board || (isClient && page.contains('sv-rs-paint')))) {
+                [LAZY.reviewstage, board && LAZY.kasper].forEach(function (file) {
                     if (!file) return;
                     var review = document.createElement('link');
                     review.rel = 'preload';

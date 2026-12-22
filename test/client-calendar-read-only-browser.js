@@ -201,8 +201,9 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
 
     // ---------- a click before the viewer switch has been read ----------
     // The click is held at most 0.7 s for the switch (a link opened later than that can be blocked as a popup):
+    // The switch is asked as the page opens, so the slow one answers long after the cards are in and the click is made.
     // a switch that answers within that opens the viewer; a slower one opens the link at once (Codex review of PR 2209).
-    for (const [delay, wantViewer] of [[300, true], [2500, false]]) {
+    for (const [delay, wantViewer] of [[300, true], [6000, false]]) {
       console.log('--- client Sheet, video door clicked before the switch is read (switch answers in ' + delay + ' ms) ---');
       const t = await openClient(browser, origin, { flags: 'off', collab: true, frameDelay: delay });
       await ready(t, 'organizer');
@@ -343,14 +344,14 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
           const pills = box ? Array.from(box.querySelectorAll('.cal-month-pill')) : [];
           return {
             has: !!box, heading: box ? box.querySelector('.cal-notyet-h').textContent.trim() : '', pills: pills.length,
-            names: pills.map(b => b.textContent), buttons: pills.every(b => b.tagName === 'BUTTON' && b.tabIndex >= 0),
+            names: pills.map(b => b.textContent), buttons: pills.every(b => { const name = b.querySelector('.cal-tile-name'); return name && name.tagName === 'BUTTON' && name.tabIndex >= 0; }),
             drag: box ? box.querySelectorAll('[draggable="true"], [data-cal-move], .cal-move-grip, input, textarea, select, [data-iso]').length : -1,
             dated: document.querySelectorAll('.cal-notyet [data-iso]').length,
           };
         });
         expect(ny.has && /^Not scheduled yet \(1\)$/.test(ny.heading), label + ': the "Not scheduled yet" list shows with one post (' + ny.heading + ')');
         expect(ny.pills === 1 && /An undated idea/.test(ny.names[0]), label + ': the list holds the undated post');
-        expect(ny.buttons, label + ': each post in the list is a button the keyboard can reach');
+        expect(ny.buttons, label + ': the name of each post in the list is a button the keyboard can reach');
         expect(ny.drag === 0, label + ': the list has no drag handle, drop target, date control or input');
         const nyPill = t.page.locator('.cal-notyet .cal-month-pill').first();
         // Since 21 Dec 2026 the list folds behind its row at every width (and stays open for the visit once opened).
@@ -358,14 +359,22 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
           expect(!(await nyPill.isVisible()), label + ': the list starts folded');
           await t.page.locator('.cal-notyet-tog').click();
         }
-        await nyPill.focus();
-        expect(await nyPill.evaluate(e => document.activeElement === e), label + ': the post takes keyboard focus');
+        await nyPill.locator('.cal-tile-name').focus();
+        expect(await nyPill.evaluate(e => e.contains(document.activeElement)), label + ': the post takes keyboard focus');
         const n1 = t.state.upserts.length;
+        // The picture inside the post starts no drag of the browser's own. When it did, the browser tool could miss the
+        // browser's late word about it and then wait for ever (OPEN_REPAIRS 865).
+        const pics = await t.page.evaluate(() => {
+          window.__ownDrags = 0; window.addEventListener('dragstart', e => { if (e.isTrusted) window.__ownDrags++; }, true);
+          return Array.from(document.querySelectorAll('.cal-month-pill img, .cal-week-card img')).map(i => i.draggable);
+        });
+        expect(pics.length > 0 && pics.every(d => d === false), label + ': no picture in a post can be dragged (' + pics.length + ')');
         const pb = await nyPill.boundingBox();
         await t.page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await t.page.mouse.down();
         await t.page.mouse.move(720, 600, { steps: 8 }); await t.page.mouse.up();
         await sleep(1200);
         expect(textWrites(t, n1).length === 0 && !(await t.page.evaluate(() => (calState.posts.find(p => p.id === 'ru1') || {}).scheduled_date)), label + ': dragging the undated post does nothing and saves nothing');
+        expect(await t.page.evaluate(() => window.__ownDrags) === 0, label + ': and the browser starts no drag of its own');
         // The browser's own drag events too (an image inside the post can start a native drag), dropped on a day: still nothing, and no save of ANY kind (a reorder or a status write would not touch the text fields above).
         await t.page.evaluate(() => {
           const pill = document.querySelector('.cal-notyet .cal-month-pill'), cell = document.querySelector('[data-iso]');
@@ -376,7 +385,7 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
         });
         await sleep(800);
         expect(t.state.upserts.length === n1 && t.state.gateway.length === 0 && !(await t.page.evaluate(() => (calState.posts.find(p => p.id === 'ru1') || {}).scheduled_date)), label + ': a drag and drop sent by the browser changes nothing and sends no save at all');
-        await nyPill.press('Enter');
+        await nyPill.locator('.cal-tile-name').press('Enter');
         await t.page.locator('#calPreviewOverlay, .cal-preview-overlay, [id*="calPreview"]').first().waitFor({ timeout: 10000 }).catch(() => {});
         const opened = await t.page.evaluate(() => /An undated idea/.test(document.body.innerText) && !!document.querySelector('[id*="alPreview"], .cal-preview, .cal-preview-card, .cal-pv'));
         expect(opened, label + ': opening the undated post shows it the way a dated post opens');

@@ -1,3 +1,4 @@
+import { svReactAdopt, svReactLive } from './197-note-reactions.js';
 import { svLayerClose, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
@@ -44,8 +45,9 @@ import {
   _calRenderBody, _calStatusFilterLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
   onCalViewChange
 } from './160-calendar-organize-ui.js';
-import { _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
+import { _calClientResumeCaptions, _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
+import { _calCrqAfterLoad } from './185-client-review-queue.js';
 import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryDataRun, _syncviewClientEntryRunCurrent } from './260-production-refresh-boot.js';
 import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
@@ -1052,11 +1054,19 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
        for the member and key it was sent for and within ten seconds of the
        page opening; anything else returns null and the page reads for itself.
        Only a genuine answer is used: a refusal or error is re-asked normally. */
-    function _calTakeEarlyPostsPage(url) {
+    function _calTakeEarlyPostsPage(url, signal) {
         let early = null;
         try { early = window.__svEarlyCalendar; } catch (e) {}
-        if (!early || early.url !== url || !early.response || !(Date.now() - early.at < 10000)) return null;
+        if (!early || early.url !== url || !early.response || !(Date.now() - early.at < (early.link ? 15000 : 10000))) return null;
         try { window.__svEarlyCalendar = null; } catch (e) {}
+        // A client link's own read: it counts only once this visit's link check has passed.
+        // Leaving the Calendar ends it, like the page's own read.
+        if (early.link) {
+            const ours = _isClientLink && _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun);
+            if (!ours) early.stop.abort();
+            else if (signal) signal.addEventListener('abort', () => early.stop.abort(), { once: true });
+            return ours ? early.response : null;
+        }
         const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
         return early.response;
@@ -1090,7 +1100,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 pageUrl += '&or=(id.gt.' + enc(curId) + ',and(id.eq.' + enc(curId) + ',client.gt.' + enc(curClient == null ? '' : curClient) + '))';
             }
             let rows = null;
-            const early = page === 0 ? _calTakeEarlyPostsPage(pageUrl) : null;
+            const early = page === 0 ? _calTakeEarlyPostsPage(pageUrl, signal) : null;
             if (early) {
                 try {
                     const r = await early;
@@ -1411,6 +1421,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (!rearmOnly) {
             const arrivedAt = Date.now();
             const row = payload && payload.new && payload.new.id ? payload.new : null;
+            svReactLive('calendar', row);
             const stamp = row ? Date.parse(row.updated_at || '') : NaN;
             _calV2RtWaiting.push({ arrivedAt, id: row ? String(row.id) : '', stamp: isFinite(stamp) ? stamp : 0 });
             // Only foreign events count towards a storm; the echo of our own
@@ -1822,6 +1833,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // recentSave now considered expired below.
                     }
                     const stillRecent = _calLocalRecentSaves.has(fp.id);
+                    // Everything this browser holds unsaved for the card: typed and
+                    // queued, a failed save awaiting its resend, a source repair.
+                    const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
+                    _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                     // Recent-save protection. Within CAL_CONFLICT_WINDOW_MS
                     // of a successful local upsert, prefer the local copy
                     // unconditionally — even if the server's updated_at is
@@ -1842,10 +1857,6 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // kept local.
                         if (_calV2Enabled()) {
                             const _rsf = _calRecentSaveFields.get(fp.id);
-                            // Everything this browser holds unsaved for the card: typed and
-                            // queued, a failed save awaiting its resend, a source repair.
-                            const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
-                            _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                             const reconciled = _calRecentSaveReconcile(lp, fp, _rsf, _held);
                             // Heal any stale Linear round-trip we just refused to
                             // adopt: re-assert the kept approval onto the Linear
@@ -1864,11 +1875,12 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         && previewRows.has(lp) && previewRows.get(lp) === JSON.stringify(lp)) return fp;
                     // Last-write-wins fallback: keep local if its updated_at
                     // is newer than — or equal to — the server's. On an exact
-                    // tie the two are almost always the same version (so the
-                    // choice is moot), but preferring local guarantees a
-                    // same-second local edit is never silently dropped for an
-                    // equally-stamped server row.
-                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return lp;
+                    // tie the two are almost always the same version. Where they
+                    // differ, this browser saved last and somebody else wrote just
+                    // before it: their fields come in, and what is still unsaved
+                    // here stays. A row still from the cache was not saved here: a
+                    // change made to it while this read was on its way wins.
+                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return (lT === fT && !previewRows?.has(lp) && _calV2Enabled() && _calRecentSaveReconcile(lp, fp, {}, _held)) || lp;
                     // Taking the server copy — but never silently drop edits
                     // the user has queued locally that haven't been written
                     // yet (e.g. a debounced field still waiting on its timer,
@@ -1906,6 +1918,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 }
                 winner = _calAdoptThumbnailFolderMeta(winner, fp);
                 winner = _thumbAdoptPersistedRevision(winner, fp);
+                winner = svReactAdopt(winner, fp);
                 if (_calV2DebugOn() && winner === lp &&
                     (lp.video_status !== fp.video_status || lp.graphic_status !== fp.graphic_status ||
                      lp.caption_status !== fp.caption_status || lp.title_status !== fp.title_status || lp.status !== fp.status)) {
@@ -1990,6 +2003,9 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             // _calParkEditsForClient. calState describes this client now, so
             // the normal engine can have them.
             try { _calRestoreParkedEdits(slug); } catch (e) {}
+            // A client's caption (170) or answer (185) this browser could not send on an earlier visit goes now.
+            try { _calClientResumeCaptions(); } catch (e) {}
+            try { _calCrqAfterLoad(); } catch (e) {}
         } catch (e) {
             if (!_calLoadRunCurrent(loadRun)) return;
             const isAbort = e && (e.name === 'AbortError' || /aborted|timed out/i.test(String(e.message || '')));

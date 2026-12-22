@@ -71,6 +71,7 @@ function harness(opts) {
         calClientSlug: () => 'aclient',
         _calV2LeaseCurrent: () => true,
         _calV2Log() {},
+        svReactLive() {},   // emoji reactions (197), nothing to do with reloads
         _calBgLoadInFlight: false,
         loadCalendarPosts(o) { state.reloads.push({ at: state.t, background: !!(o && o.background) }); },
     };
@@ -314,12 +315,17 @@ ok(STORM_FLOOR >= 8000 && STORM_FLOOR > FLOOR,
 {
     /* A fresher pushed row must never clobber this tab's own just-saved edit.
        The reload merge keeps the local copy while a save is in flight, inside
-       the recent-save window, and whenever its updated_at is newer or equal. */
+       the recent-save window, and whenever its updated_at is newer. An equal
+       stamp is the one the server gave this tab's own save, so that row holds
+       the save and what others wrote just before it: once the save lands it is
+       taken, with every unsaved local field kept (22 Dec 2026; the merge itself
+       is proven in calendar-v2-status-repro.js). A row drawn from this browser's
+       saved copy is not this tab's save and is left out. */
     const load = extractFunction(INDEX, 'loadCalendarPosts');
     ok(/if \(_calSaveInFlight\[fp\.id\]\) return lp;/.test(load),
         'a save in flight keeps the local row over any fetched row');
-    ok(/if \(isFinite\(lT\) && isFinite\(fT\) && lT >= fT\) return lp;/.test(load),
-        'an older or equal server updated_at never replaces the local row');
+    ok(/if \(isFinite\(lT\) && isFinite\(fT\) && lT >= fT\) return \(lT === fT && !previewRows\?\.has\(lp\) && _calV2Enabled\(\) && _calRecentSaveReconcile\(lp, fp, \{\}, _held\)\) \|\| lp;/.test(load),
+        'an older server updated_at never replaces the local row, an equal one only through the merge that keeps unsaved fields');
     ok(/const stillRecent = _calLocalRecentSaves\.has\(fp\.id\);/.test(load),
         'and the recent-save window still protects a just-made edit');
 }

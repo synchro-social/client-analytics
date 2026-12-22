@@ -37,7 +37,7 @@ const ok = (c, m) => { assert.ok(c, m); checks++; console.log('  ok  ' + m); };
   globalThis.__post = async (...a) => { posts.push(a); return { kind: 'sent', messageId: '1788800000.00000' + posts.length }; };
   let src = fs.readFileSync(path.join(fn, 'index.ts'), 'utf8');
   src = src.replace('import { createClient } from "npm:@supabase/supabase-js@2.49.8";', 'const createClient = () => globalThis.__db;')
-    .replace('"../_shared/staff-role-auth.ts"', href(path.join(root, 'supabase/functions/_shared/staff-role-auth.ts')))
+    .replace('"../_shared/staff-role-auth.ts"', href(path.join(root, 'supabase/functions/_shared/staff-role-auth.ts'))).replace('"../_shared/trial-maker.mjs"', href(path.join(root, 'supabase/functions/_shared/trial-maker.mjs')))
     .replace('"./urgent-link.ts"', href(path.join(fn, 'urgent-link.ts'))).replace('"./format.ts"', href(path.join(fn, 'format.ts')))
     .replace('import { postSlackChannelMessage } from "./slack-api.ts";', 'const postSlackChannelMessage=(...a)=>globalThis.__post(...a);')
     .replace('import { postSlackDirectPreview } from "./slack-api.ts";', 'const postSlackDirectPreview=(...a)=>globalThis.__post(...a);')
@@ -71,6 +71,18 @@ const ok = (c, m) => { assert.ok(c, m); checks++; console.log('  ok  ' + m); };
   env.NOTIFY_FORMAT = undefined; reset(); r = await call();
   ok(posts.length === 1 && posts[0].length === 5 && posts[0][2] === 'Version C needs tweaks: Status update: Synthetic Title needs tweaks.', 'plain layout: the version line in front of the SQL text, call shape unchanged');
   env.NOTIFY_FORMAT = 'compact';
+
+  // A video change goes back to who made the version (Sidney, 21 Dec 2026): the trial bot's own is not named to the editor.
+  const byBot = { video: '7', hook: 'Fictional hook' }, ofBot = (o) => ({ studio_trial_versions: [
+    { post_id: 'p_s1', client: 'synthetic-slug', letter: 'B', status: 'change asked', frame_url: 'https://f.io/b', parts: { video: tw }, video: 'card' },
+    { post_id: 'p_s1', client: 'synthetic-slug', letter: 'C', status: 'change asked', frame_url: 'https://f.io/c', parts: { video: tw }, ...byBot }], studio_trial_requests: [{ id: 'r1', post_id: 'p_s1' }], ...o });
+  env.CLAUDE_TRIAL_BOT_CLIENTS = 'synthetic-slug'; reset(ofBot()); await call();
+  ok(JSON.stringify(posts[0]).includes('Version B needs tweaks'), 'a version the trial bot made and is fixing is left out of the editor\'s message');
+  reset(ofBot({ studio_trial_requests: [] })); await call();
+  ok(JSON.stringify(posts[0]).includes('Versions B and C need tweaks'), 'without a trial request on the card a person made it: named');
+  env.CLAUDE_TRIAL_BOT_CLIENTS = 'another-slug'; reset(ofBot()); await call();
+  ok(JSON.stringify(posts[0]).includes('Versions B and C need tweaks'), 'and so it is where the bot does not work');
+  delete env.CLAUDE_TRIAL_BOT_CLIENTS; T.studio_trial_requests = [];
 
   // 2. Stale: the item moved on since the push: recorded skipped, no post.
   reset({ deliverables: [{ id: 'del_s1', title: 'Synthetic Title', client_slug: 'synthetic-slug', origin: 'calendar', card_id: 'p_s1', kind: 'video', status: 'smm_approval' }] });

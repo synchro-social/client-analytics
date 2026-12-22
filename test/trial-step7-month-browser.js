@@ -86,7 +86,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     if (!p || p.hidden) return null;
     const pill = document.querySelector('.cal-month-pill:has(.trl-mk), .cal-week-card:has(.trl-mk)');
     return { rows: [...p.querySelectorAll('tbody tr')].map((r) => r.innerText.replace(/\s+/g, ' ').trim()), buttons: p.querySelectorAll('button').length,
-      described: !!(pill && pill.getAttribute('aria-describedby') === 'trlMkPop'), inView: (() => { const r = p.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && r.top >= 0 && r.bottom <= window.innerHeight + 1; })() };
+      described: !!(pill && pill.querySelector('.cal-tile-name').getAttribute('aria-describedby') === 'trlMkPop'), inView: (() => { const r = p.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && r.top >= 0 && r.bottom <= window.innerHeight + 1; })() };
   });
   const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   const pillSel = '.cal-month-pill:has(.trl-mk), .cal-week-card:has(.trl-mk)';
@@ -98,7 +98,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // A phone's card list may open as a grid of tiles: its List view shows the cards themselves.
     const listBtn = await page.$('[data-thumb-display="list"]');
     if (listBtn) { await listBtn.click(); await sleep(800); }
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-row'), null, { timeout: 15000 }).catch(() => {});
     await sleep(300);
     if (w < 600) {
       // 17 Nov polish (item 4): the card shows no grid and no line of pips on a phone either; the tabs' dots say it.
@@ -135,7 +135,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
         await page.mouse.move(2, 2); await sleep(300);
         ok(!(await pop(page)), `${label} ${v}: moving away closes the popover`);
       }
-      await page.evaluate((sel) => document.querySelector(sel).focus(), pillSel);
+      await page.evaluate((sel) => document.querySelector(sel).querySelector('.cal-tile-name').focus(), pillSel);
       await sleep(300);
       let p = await pop(page);
       ok(p && p.rows.length === 3 && p.described, `${label} ${v}: focusing the pill opens the popover (keyboard)`);

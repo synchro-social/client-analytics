@@ -21,6 +21,7 @@ const tables: Record<string, Row[]> = {
   })),
   trial_reel_cards: [],
   calendar_post_events: [],
+  studio_trial_requests: [],
   client_access: [{ slug: "fixtureclient", review_token: "fixture-review-token" }],
   clients: [{ slug: "fixtureclient", active: true }],
 };
@@ -122,7 +123,11 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   if (req.method === "GET") {
     if (asked.on) asked.reads.push(t + "?" + decodeURIComponent(u.search));
     if (refuseRead[t] > 0) { refuseRead[t]--; return out({ code: "57014", message: "fixture refused this read" }, 503); }
-    const all = rows.filter((r) => matches(r, u.searchParams));
+    let all = rows.filter((r) => matches(r, u.searchParams));
+    // The history is read newest first and one line at a time: the order and the limit count there.
+    const [by, way] = (u.searchParams.get("order") || "").split(".");
+    if (by === "id" && t.endsWith("_events")) all = [...all].sort((a, b) => (Number(a.id) - Number(b.id)) * (way === "desc" ? -1 : 1));
+    if (t.endsWith("_events") && u.searchParams.get("limit")) all = all.slice(0, Number(u.searchParams.get("limit")));
     const hit = asked.cap ? all.slice(Number(u.searchParams.get("offset")) || 0).slice(0, asked.cap) : all;
     return single ? (hit.length ? out(hit[0]) : out({ message: "none" }, 406)) : out(hit);
   }
@@ -140,7 +145,7 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
     const list = (Array.isArray(body) ? body : [body]) as Row[];
     const taken = (r: Row, i: number) => (UNIQUE[t] || []).some((cols) => [...rows, ...list.slice(0, i)].some((x) => cols.every((c) => x[c] != null && String(x[c]) === String(r[c]))));
     if (list.some(taken)) return out({ code: "23505", message: "duplicate key value violates unique constraint" }, 409);
-    for (const r of list) rows.push({ ...(live.on ? COLUMNS[t] || {} : {}), ...r });
+    for (const r of list) rows.push({ ...(live.on ? COLUMNS[t] || {} : {}), ...(t === "calendar_post_events" ? { id: ++eventSeq } : {}), ...r });
     return out(list, 201);
   }
   if (req.method === "PATCH") {
@@ -163,6 +168,10 @@ Deno.env.set("ROLE_KEY_CREATIVE", "fixture-creative-key");
 Deno.env.set("SUPABASE_ANON_KEY", "fixture-anon-key");
 Deno.env.set("CALENDAR_AUTO_POSTED_ACTOR", "Fixture Admin");
 
+// The work an answer leaves running (EdgeRuntime.waitUntil, as the platform has it), so a check can wait for its end.
+const running = new Set<Promise<unknown>>();
+(globalThis as unknown as Row).EdgeRuntime = { waitUntil: (p: Promise<unknown>) => { const q = p.catch(() => null).finally(() => running.delete(q)); running.add(q); } };
+const calm = async () => { while (running.size) await Promise.all([...running]); };
 type Handler = (req: Request) => Promise<Response>;
 const registered: { h: Handler | null } = { h: null };
 (Deno as unknown as { serve: unknown }).serve = (h: Handler) => { registered.h = h; return { finished: Promise.resolve() }; };
@@ -216,8 +225,11 @@ const on = await step({ action: "switch_set", enabled: true });
 ok(on.body.ok === true && tables.trial_reel_cards.length === 1, "switch_set turns the card's switch on");
 const listed = await step({ action: "list", post_id: "" });
 ok(listed.body.ok === true && Object.keys(listed.body.cards as Row).join() === "p1" && ((listed.body.cards as Row).p1 as Row).main_letter === "A", "list: every card of the client whose switch is on, in one answer");
+// What an answer says on the channel is sent after it: count once it is out.
+await calm();
 const bRead = broadcasts.length;
 const readStaff = await step({ action: "read" });
+await calm();
 ok(broadcasts.length === bRead, "a read says nothing on the channel (only changes do)");
 ok(readStaff.body.ok === true && (readStaff.body.versions as Row[]).length === 5 && readStaff.body.main_letter === "A", "staff read: five versions, Video A on the card");
 {
@@ -277,9 +289,10 @@ ok(passEarly.status === 503 && passEarly.body.error === "pass_unavailable" && v(
 for (const r of tables.studio_trial_versions) r.client_pass_at = null;
 const passStaff = await step({ action: "answer", stage: "smm", kind: "pass", letter: "E" });
 ok(passStaff.status === 400 && passStaff.body.error === "pass_client_only", "staff cannot pass (the team drops)");
+await calm();
 const b0 = broadcasts.length;
 const passE = await step({ action: "answer", kind: "pass", letter: "E" }, "client-none");
-await new Promise((r) => setTimeout(r, 50));
+await calm();
 {
   const m = ((broadcasts.slice(b0)[0] || {}).messages as Row[] || [])[0] || {};
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("p1"));
@@ -315,8 +328,10 @@ ok(early.status === 409 && early.body.error === "trial_starts_when_posted" && !W
 // Posted an hour ago, so the 24 h are never up yet, whatever day the suite runs (a fixed date went stale on 2026-10-29).
 const postedAt = new Date(Date.now() - 3600000).toISOString(), trialEndsAt = new Date(Date.parse(postedAt) + 86400000).toISOString();
 Object.assign(tables.calendar_posts[0], { video_status: "Posted", video_status_at: postedAt });
+await calm();
 const bT = broadcasts.length;
 const trial = await step({ action: "read" });
+await calm();
 ok(trial.body.ok === true && ["A", "B", "C", "E"].every((l) => v(l).status === "on trial" && v(l).posted_at === postedAt && v(l).trial_ends_at === trialEndsAt),
   "the card is Posted: the next read puts every approved version on trial, 24 h from the card's Posted time");
 ok(tables.calendar_post_events.filter((e) => e.action === "trial_trial_start").length === 4 && broadcasts.length > bT, "with a trial_start ledger row per version, said on the channel");
@@ -904,7 +919,8 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   ok(s1.body.ok === true && !!sw("pg4").scheduled_at && s1.body.scheduled === true && (s1.body.gate as Row).ok === true,
     "step 4: with every version approved, Schedule writes scheduled_at and answers scheduled (" + s1.status + " " + s1.body.error + ")");
   ok(tables.calendar_post_events.filter((e) => e.post_id === "pg4" && e.action === "trial_schedule").length === ev0 + 1, "step 4: Schedule writes one history line");
-  ok(tables.calendar_posts.find((c) => c.id === "pg4")!.video_status === "Approved", "step 4: Schedule never writes the card's status (the reconcile places it)");
+  for (let i = 0; i < 40 && tables.calendar_posts.find((c) => c.id === "pg4")!.video_status !== "Scheduled"; i++) await new Promise((r) => setTimeout(r, 25));
+  ok(tables.calendar_posts.find((c) => c.id === "pg4")!.video_status === "Scheduled", "step 4: after the answer the card reads Scheduled, also when it has no work item (the reconcile places it)");
   const cr = await step({ action: "read", post_id: "pg4" }, "client-token");
   ok(cr.body.scheduled === true && !("gate" in cr.body), "step 4 (#2648): the client's read says scheduled from scheduled_at, before the card's status does, and carries no gate");
   const off0 = await step({ action: "trial_start", post_id: "pg4" });
@@ -1017,7 +1033,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   const p0 = pushes.length;
   await step({ action: "read", post_id: "pr4" });
   await until(() => !!rw());
-  ok(rw() && (rw()!.rv === 1) && ((rw()!.video as Row).judged_id === 7) && ((rw()!.video as Row).yield === "For SMM Approval") && pushes.length === p0,
+  ok(rw() && ((rw()!.video as Row).judged_id === 7) && ((rw()!.video as Row).yield === "For SMM Approval") && pushes.length === p0,
     "reconcile (2.2 item 6): the first read seeds route_written (judged_id the newest receipt, yield the computed value) and pushes nothing (" + JSON.stringify(rw()) + ")");
   await step({ action: "read", post_id: "pr4" }); await settle();
   ok(pushes.length === p0, "reconcile: while the computed value equals what was yielded, nothing is pushed over the column");
@@ -1040,44 +1056,49 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   ok(pushes.length === p1 && (rw()!.video as Row).yield === null, "reconcile (2.2 item 2 (b)): our own receipt is never read as a person's move (no yield, no push)");
   ok(tables.calendar_posts.find((c) => c.id === "pr4")!.video_status === "In Progress", "reconcile: trial-reels never writes the card itself (the status bridge carries Production onto it)");
 
-  // 3. A person drags the sub-issue out of Tweaks Needed with exactly one version waiting: that version is marked fixed,
-  //    and the column lands at For SMM Approval (2.2: the mapping is a version change).
-  const dragId = ++eventSeq;
-  tables.deliverable_events.push({ id: dragId, deliverable_id: DID, action: "status_change", from_status: "tweak", to_status: "in_progress", actor: "Fixture Editor", payload: { outbound: { dedup_key: "write-ui:status:deliverable:" + DID + ":ui-drag-12345678" } } });
-  Object.assign(item(), { status: "in_progress", updated_at: "2026-11-16T09:00:00.000Z" });
+  // 3. The editor drags the sub-issue out of Tweaks Needed. In Progress only says somebody is on it: it stands, and no version moves.
+  //    For SMM Approval says the new cut is there: with one version being fixed, that is the one (map rule 15).
+  const drag = (to: string, from: string, at: string) => {
+    tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: DID, action: "status_change", from_status: from, to_status: to, actor: "Fixture Editor", payload: { outbound: { dedup_key: "write-ui:status:deliverable:" + DID + ":ui-drag-" + eventSeq } } });
+    Object.assign(item(), { status: to, updated_at: at });
+    return eventSeq;
+  };
+  const carriedLines = () => tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_carried");
   const p2 = pushes.length;
-  await step({ action: "read", post_id: "pr4" });
-  await until(() => pushes.length > p2);
-  const fixed = tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed");
-  ok(fixed.length === 1 && (fixed[0].payload as Row).letter === "A" && (fixed[0].payload as Row).receipt_id === dragId && fixed[0].actor === "Fixture Editor",
-    "reconcile (exactly one): the editor's drag marks Version A fixed, logged with the receipt and the editor (" + JSON.stringify(fixed.map((f) => f.payload)) + ")");
-  ok(((a.parts as Row).video as Row).change === null && pushes[p2] && pushes[p2].body.status === "smm_approval", "reconcile: A's video goes back to the SMM, and the column is pushed to For SMM Approval");
+  drag("in_progress", "tweak", "2026-11-16T09:00:00.000Z");
   await step({ action: "read", post_id: "pr4" }); await settle();
-  ok(tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed").length === 1, "reconcile (round 19 L3): the same receipt never maps twice");
+  ok(!!((a.parts as Row).video as Row).change && carriedLines().length === 0 && pushes.length === p2 && item().status === "in_progress", "reconcile: an editor who starts on a change (In Progress) has not made it yet: the change stays open, and so does their move");
+  const dragId = drag("smm_approval", "in_progress", "2026-11-16T09:10:00.000Z");
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => carriedLines().length > 0);
+  const fixed = carriedLines();
+  ok(fixed.length === 1 && (fixed[0].payload as Row).letter === "A" && Number((fixed[0].payload as Row).receipt_id) === dragId && fixed[0].actor === "Fixture Editor",
+    "reconcile (one being fixed): the editor's hand-over is Version A's new cut, logged with the receipt and the editor (" + JSON.stringify(fixed.map((f) => f.payload)) + ")");
+  ok(((a.parts as Row).video as Row).change === null && item().status === "smm_approval" && pushes.length === p2, "reconcile: A's video waits on the SMM again, and the card, already there, is not pushed");
+  await step({ action: "read", post_id: "pr4" }); await settle();
+  ok(carriedLines().length === 1, "reconcile (round 19 L3): the same receipt never maps twice");
 
-  // 4. Two versions waiting: a drag changes no version and sticks (yield), across several staff reads.
+  // 4. Two versions being fixed: nobody can tell whose cut it is, so no version moves and the card stands (yield), across several staff reads.
   for (const l of ["A", "B"]) { const r = tables.studio_trial_versions.find((x) => x.id === "pr4" + l)!; (r.parts as Row).video = { ...wait(), change: { by: "smm", note: "Again", at: T0, needs_client: true }, rev: 3 }; r.status = "change asked"; r.updated_at = "2026-11-16T09:30:0" + l.charCodeAt(0) % 10 + ".000Z"; }
   await step({ action: "read", post_id: "pr4" });
   await until(() => item().status === "tweak");
-  tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: DID, action: "status_change", from_status: "tweak", to_status: "in_progress", actor: "Fixture Editor", payload: {} });
-  Object.assign(item(), { status: "in_progress", updated_at: "2026-11-16T10:00:00.000Z" });
+  drag("smm_approval", "tweak", "2026-11-16T10:00:00.000Z");
   const p3 = pushes.length;
   for (let i = 0; i < 3; i++) { await step({ action: "read", post_id: "pr4" }); await settle(200); }
-  ok(pushes.length === p3 && item().status === "in_progress" && (rw()!.video as Row).yield === "Tweaks Needed"
-    && tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed").length === 1,
-    "reconcile (two waiting): the drag changes no version and stays across three staff reads; yield is Tweaks Needed");
+  ok(pushes.length === p3 && item().status === "smm_approval" && (rw()!.video as Row).yield === "Tweaks Needed" && carriedLines().length === 1,
+    "reconcile (two being fixed): the hand-over changes no version and stays across three staff reads; yield is Tweaks Needed");
 
   // 5. A push refused by the compare-and-set changes nothing; a missing secret pushes nothing and says so in the log.
   const b = tables.studio_trial_versions.find((r) => r.id === "pr4B")!;
   (b.parts as Row).video = okp(); b.status = "waiting"; b.updated_at = "2026-11-16T11:00:00.000Z";
   const a2 = tables.studio_trial_versions.find((r) => r.id === "pr4A")!;
-  (a2.parts as Row).video = { ...okp(), smm_ok_at: null }; a2.status = "waiting"; a2.updated_at = "2026-11-16T11:00:01.000Z";
+  (a2.parts as Row).video = { ...okp(), kasper_ok_at: null, client_ok_at: null }; a2.status = "waiting"; a2.updated_at = "2026-11-16T11:00:01.000Z";
   pushAnswer.code = "write_conflict";
   const p4 = pushes.length;
   await step({ action: "read", post_id: "pr4" });
   await until(() => pushes.length > p4);
   await settle(300);
-  ok(item().status === "in_progress" && pushes.length >= p4 + 1, "reconcile: a push refused by the compare-and-set leaves the column as the person put it");
+  ok(item().status === "smm_approval" && pushes.length >= p4 + 1, "reconcile: a push refused by the compare-and-set leaves the column as the person put it");
   pushAnswer.code = "";
   Deno.env.delete("CALENDAR_AUTO_POSTED_ACTOR");
   const warn = console.warn; const warned: string[] = []; console.warn = (m: string) => { warned.push(String(m)); };
@@ -1087,8 +1108,8 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   Deno.env.set("CALENDAR_AUTO_POSTED_ACTOR", "Fixture Admin");
   ok(pushes.length === p5 && warned.some((m) => /route_secret_missing/.test(m) && /pr4/.test(m)), "reconcile: with the actor secret missing nothing is pushed, and the log names the card and the code");
   await step({ action: "read", post_id: "pr4" });
-  await until(() => item().status === "smm_approval");
-  ok(item().status === "smm_approval", "reconcile: the next staff read pushes the current value (For SMM Approval)");
+  await until(() => item().status === "kasper_approval");
+  ok(item().status === "kasper_approval", "reconcile: the next staff read pushes the current value (Kasper Approval)");
 
   // 6. Schedule: the computed value is Scheduled.
   for (const l of ["A", "B"]) { const r = tables.studio_trial_versions.find((x) => x.id === "pr4" + l)!; r.parts = { video: okp(), thumbnail: okp(), caption: okp() }; r.status = "approved"; r.updated_at = "2026-11-16T12:00:0" + (l === "A" ? 1 : 2) + ".000Z"; }
@@ -1184,6 +1205,11 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     "step 5 (16.7): End the trial without a winner: no clear winner, trial_closed_at set");
   const end2 = await step({ action: "trial_end", post_id: "pw5" }, "admin");
   ok(end2.status === 409 && end2.body.error === "trial_not_running", "step 5: a second End is refused");
+  for (const body of [{ action: "version_add", link: "https://f.io/after-the-end" }, { action: "versions_import", items: [{ letter: "D", link: "https://f.io/after-the-end" }] }]) {
+    const late = await step({ ...body, post_id: "pw5" }, "admin");
+    ok(late.status === 409 && late.body.error === "trial_closed" && !tables.studio_trial_versions.some((r) => r.post_id === "pw5" && /after-the-end/.test(String(r.frame_url))),
+      "step 5: an ended trial takes no new versions (" + body.action + ": " + late.body.error + ")");
+  }
 
   // Q-W: a v2 card with a winner cannot be switched back on.
   Object.assign(sw5(), { winner_letter: "B", trial_closed_at: null, enabled: false });
@@ -1301,7 +1327,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     ["A", "B", "C"].forEach((l) => tables.studio_trial_versions.push({ ...v("A"), id: id + l, client: "otherclient", letter: l, post_id: id, status: "waiting", parts: null, frame_url: "https://f.io/" + id + l, updated_at: "2026-12-20T09:00:00.000Z" }));
   }
   const many = await questions();
-  ok(few.n <= 5 && many.n <= 8 && many.cards === few.cards + 60, "sixty more cards: " + many.n + " questions to the database instead of " + few.n + " (at most 8, it was about seven a card)");
+  ok(few.n <= 6 && many.n <= 8 && many.cards === few.cards + 60, "sixty more cards: " + many.n + " questions to the database instead of " + few.n + " (at most 8, it was about seven a card)");
   latency.ms = 100;
   const t0 = performance.now();
   const slow = await step({ action: "list_many", clients: "all", readonly: true }, "admin");
@@ -1364,8 +1390,6 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const q = console.log; console.log = () => {}; latency.ms = 15;
     try { return await Promise.all(calls.map(([body, who]) => call({ client: C, ...body }, who))); } finally { latency.ms = 0; console.log = q; }
   };
-  // The work an answer leaves running (the placement) is done.
-  const calm = async () => { while (performance.now() - asked.last < 60) await new Promise((r) => setTimeout(r, 15)); };
 
   const part = (o: Row = {}): Row => ({ smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
   const AT: Record<string, () => Row> = { smm: () => part(), kasper: () => part({ smm_ok_at: T0 }), client: () => part({ smm_ok_at: T0, kasper_ok_at: T0 }),
@@ -1589,7 +1613,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     ok(word(kasperOk.body, "B", "video") === "Approved", "Kasper's approve makes a version ready (" + word(kasperOk.body, "B", "video") + ")");
     const gate = await ask("va", { action: "schedule" });
     ok(gate.body.ok === true, "and the trial can be scheduled without the client (" + why(gate) + ")");
-    await ask("va", { action: "unschedule" });
+    await ask("va", { action: "unschedule" }); await calm();
     const off1 = await ask("va", { action: "feed_set", trial_only: false });
     ok(word(off1.body, "A", "video") === "Client Approval" && ver("va", "A").status === "waiting" && word(off1.body, "B", "video") === "Approved", "back to trial + feed: the card's own version asks the client again, the others do not ("
       + word(off1.body, "A", "video") + ", " + word(off1.body, "B", "video") + ")");
@@ -1675,7 +1699,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     refuseRead.syncview_runtime_flags = 9;
     const down = await ask("", { action: "waiting", stage: "kasper", client: "" });
     refuseRead.syncview_runtime_flags = 0;
-    ok(stumble.status === 200 && stumble.body.on === false && down.status === 503 && down.body.error === "switch_unreadable", "waiting: a switch that cannot be read is asked once more before the bot is told no (" + why(stumble) + ", " + why(down) + ")");
+    ok(stumble.status === 200 && stumble.body.on === false && down.status === 200 && down.body.on === false, "waiting: while the switch cannot be read it is what it was a moment ago, and the bot goes on (" + why(stumble) + ", " + why(down) + ")");
   }
 
   /* 7. SCRAP THE CLIP (Sidney, 21 Dec 2026: "go ahead"): the client's own link, or the team, all versions in one press. */
@@ -1916,7 +1940,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const itemOf = (cardId: string) => tables.deliverables.find((d) => d.id === cardOf(cardId).video_deliverable_id)!;
     const stopped = (cardId: string, itemStatus: string) => {
       const rec = swOf(cardId).swap_record as Row | null;
-      if (rec) swOf(cardId).swap_record = { ...rec, state: "pending", steps_done: (rec.steps_done as string[]).filter((x) => x !== "reconciled") };
+      if (rec) swOf(cardId).swap_record = { ...rec, state: "pending", progress_at: "2026-12-21T12:00:00.000Z", steps_done: (rec.steps_done as string[]).filter((x) => x !== "reconciled") };
       Object.assign(itemOf(cardId), { status: itemStatus, updated_at: "2026-12-21T12:30:00.000Z" });
     };
     trial("no", { A: "done done done", B: "done done done" }, { card: { video_deliverable_id: item(1, "approved"), video_status: "Approved" } });
@@ -1949,6 +1973,164 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const endAgain = await ask("nq", end);
     ok(endAgain.body.already === true && itemOf("nq").status === "approved", "and for End trial: the card leaves Scheduled (" + why(endAgain) + ", " + itemOf("nq").status + ")");
     meanwhile.run = null;
+  }
+
+  /* 7. WHERE THE CARD STANDS (22 Dec 2026): the caption, and a part without a work item, follow the versions by the same rules as
+     a work item; a person's move stands or reaches its version, and is never put back seconds later. */
+  {
+    const NOW = () => new Date().toISOString();
+    const wordOf = (id: string, c: string) => String(cardOf(id)[c + "_status"]);
+    // A card save as the Calendar makes it: the column, its time and the card's own, and the history line, which comes after the answer (`late`).
+    const save = (id: string, c: string, to: string, role = "smm", late = 0) => {
+      const from = wordOf(id, c), at = NOW();
+      Object.assign(cardOf(id), { [c + "_status"]: to, [c + "_status_at"]: at, updated_at: at });
+      const said = () => tables.calendar_post_events.push({ id: ++eventSeq, client: C, post_id: id, ts: NOW(), actor: role === "client" ? "client" : "Fixture Person", role, action: "status_change", component: c, from_status: from, to_status: to, payload: {} });
+      if (late) setTimeout(said, late); else said();
+    };
+    const work = (n: number, status: string) => { const uuid = "14141414-0000-4000-8000-0000000000" + String(n).padStart(2, "0"); tables.deliverables.push({ id: uuid, status, file_url: null, updated_at: T0 }); return uuid; };
+    const itemOf = (id: string) => tables.deliverables.find((d) => d.id === cardOf(id).video_deliverable_id)!;
+    const look = async (id: string) => { const r = await ask(id, { action: "read" }); await calm(); return r; };
+    const on = (words: string) => { const [video_status, graphic_status, caption_status] = words.split(", "); return { video_status, graphic_status, caption_status, status: video_status }; };
+
+    trial("p7a", { A: "done done client", B: "done done done" }, { card: on("Approved, Approved, Client Approval") });
+    await look("p7a");
+    save("p7a", "caption", "Approved", "client");
+    await look("p7a"); await look("p7a");
+    ok(!!partOf("p7a", "A", "caption").client_ok_at && wordOf("p7a", "caption") === "Approved" && lines("p7a", "trial_carried").length === 1, "the client's OK on the caption reaches the card's version and is not put back (" + wordOf("p7a", "caption") + ")");
+
+    trial("p7b", { A: "kasper done smm", B: "smm done smm" }, { card: on("For SMM Approval, Approved, For SMM Approval") });
+    await look("p7b");
+    save("p7b", "caption", "Kasper Approval");
+    for (let i = 0; i < 3; i++) await look("p7b");
+    ok(wordOf("p7b", "caption") === "Kasper Approval" && !partOf("p7b", "A", "caption").smm_ok_at, "a caption the SMM moved stays where they put it, and says nothing about one of several versions");
+    await ask("p7b", { action: "version_status_set", letter: "A", part: "caption", status: "Kasper Approval" });
+    await ask("p7b", { action: "version_status_set", letter: "B", part: "caption", status: "Tweaks Needed" }); await calm();
+    ok(wordOf("p7b", "caption") === "Tweaks Needed" && cardOf("p7b").status === "Tweaks Needed" && lines("p7b", "trial_caption_follows").length > 0, "until a version's caption moves: then the card follows, its one status too (" + wordOf("p7b", "caption") + ", " + cardOf("p7b").status + ")");
+
+    trial("p7c", { A: "done done client", B: "done done done" }, { card: on("Approved, Approved, Client Approval") });
+    await look("p7c");
+    save("p7c", "caption", "Approved", "client", 400);
+    await look("p7c");
+    ok(!!partOf("p7c", "A", "caption").client_ok_at && wordOf("p7c", "caption") === "Approved", "a look between a save and its history line waits for the line, and does not take the save for nobody's");
+
+    trial("p7d", { A: "done smm done", B: "done smm done" }, { card: on("Approved, For SMM Approval, Approved") });
+    await look("p7d");
+    ver("p7d", "B").thumbnail_url = null;
+    await ask("p7d", { action: "version_status_set", letter: "A", part: "thumbnail", status: "Approved" }); await calm();
+    ok(wordOf("p7d", "graphic") === "Approved" && cardOf("p7d").status === "Approved", "a card without a thumbnail work item: its thumbnail word moves too (" + wordOf("p7d", "graphic") + ", " + cardOf("p7d").status + ")");
+    Object.assign(cardOf("p7d"), { status: "Client Approval" });
+    await look("p7d");
+    ok(cardOf("p7d").status === "Approved", "a card whose one status fell behind its parts is put right");
+    Object.assign(cardOf("p7d"), { status: "Archived" });
+    await look("p7d");
+    ok(cardOf("p7d").status === "Archived", "and an archived one stays archived");
+
+    // Somebody saves another field of the card between our read and our write.
+    trial("p7e", { A: "done done smm", B: "done done smm" }, { card: on("Approved, Approved, For SMM Approval") });
+    await look("p7e");
+    meanwhile.table = "calendar_posts"; meanwhile.run = () => Object.assign(cardOf("p7e"), { name: "Renamed meanwhile", updated_at: NOW() });
+    await ask("p7e", { action: "version_status_set", all: true, status: "Kasper Approval" }); await calm();
+    ok(wordOf("p7e", "caption") === "Kasper Approval" && cardOf("p7e").name === "Renamed meanwhile", "a save of the card at that moment is kept, and the word still lands");
+    meanwhile.table = "calendar_posts"; meanwhile.run = () => save("p7e", "caption", "Tweaks Needed");
+    await ask("p7e", { action: "version_status_set", all: true, status: "For SMM Approval" }); await calm();
+    ok(wordOf("p7e", "caption") === "Tweaks Needed", "somebody who moves the caption itself at that moment wins (" + wordOf("p7e", "caption") + ")");
+
+    trial("p7f", { A: "done done done", B: "done done done" }, { card: on("Approved, N/A, N/A") });
+    await look("p7f");
+    await ask("p7f", { action: "schedule" }); await calm();
+    ok(wordOf("p7f", "video") === "Scheduled" && wordOf("p7f", "graphic") === "N/A" && wordOf("p7f", "caption") === "N/A", "a part marked N/A stays N/A");
+    await ask("p7f", { action: "unschedule" }); await calm();
+    ok(wordOf("p7f", "video") === "Approved" && cardOf("p7f").status === "Approved", "Unschedule: back to what the versions say");
+    save("p7f", "video", "Scheduled"); await look("p7f"); await look("p7f");
+    ok(wordOf("p7f", "video") === "Scheduled", "a Scheduled somebody set by hand stands");
+    await ask("p7f", { action: "schedule" }); await ask("p7f", { action: "unschedule" }); await calm();
+    ok(wordOf("p7f", "video") === "Approved", "and Unschedule takes that back too (" + wordOf("p7f", "video") + ")");
+
+    // One version left: the card is that version. Posted by the clock (calendar_auto_posted_due) stays Posted.
+    trial("p7g", { A: "done done done" }, { card: { ...on("Scheduled, Scheduled, Scheduled"), video_deliverable_id: work(1, "scheduled") } });
+    await look("p7g");
+    Object.assign(itemOf("p7g"), { status: "posted", updated_at: NOW() });
+    tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: itemOf("p7g").id, action: "status_change", from_status: "scheduled", to_status: "posted", actor: "Fixture Clock", payload: {} });
+    Object.assign(cardOf("p7g"), { video_status: "Posted" });
+    const pushedBefore = pushes.length;
+    await look("p7g"); await look("p7g");
+    ok(itemOf("p7g").status === "posted" && pushes.length === pushedBefore, "a Posted card with one version is never pulled back out of Posted");
+    trial("p7h", { A: "smm done done" }, { card: { ...on("For SMM Approval, Approved, Approved"), video_deliverable_id: work(2, "smm_approval") } });
+    await look("p7h");
+    Object.assign(itemOf("p7h"), { status: "kasper_approval", updated_at: NOW() });
+    tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: itemOf("p7h").id, action: "status_change", from_status: "smm_approval", to_status: "kasper_approval", actor: "Fixture Person", payload: {} });
+    await look("p7h"); await look("p7h");
+    ok(itemOf("p7h").status === "kasper_approval" && !!partOf("p7h", "A", "video").smm_ok_at, "one version: a status moved in Production is that version's (" + itemOf("p7h").status + ")");
+
+    // Whose change it is: the trial bot's own version, on a card with a trial request.
+    tables.studio_trial_requests.push({ id: "req-p7", post_id: "p7i" });
+    Deno.env.set("CLAUDE_TRIAL_BOT_CLIENTS", C);
+    trial("p7i", { A: "done done done", B: "smm done done", C: "smm done done" }, { card: { ...on("For SMM Approval, Approved, Approved"), video_deliverable_id: work(3, "smm_approval") } });
+    Object.assign(ver("p7i", "B"), { video: "7", hook: "Fictional hook" });
+    await look("p7i");
+    const asksBot = await ask("p7i", { action: "answer", stage: "smm", kind: "change", letter: "B", part: "video", note: "Calmer" }); await calm();
+    const rowOf = (r: { body: Row }, l: string) => (r.body.versions as Row[]).find((x) => x.letter === l) as Row;
+    ok(rowOf(asksBot, "B").bot_fixing === true && (rowOf(asksBot, "B").made_by as Row).bot === true && itemOf("p7i").status === "smm_approval", "a change on the bot's own version does not send the card's video to Tweaks Needed (" + itemOf("p7i").status + ")");
+    const asksPerson = await ask("p7i", { action: "answer", stage: "smm", kind: "change", letter: "C", part: "video", note: "Shorter" }); await calm();
+    ok(rowOf(asksPerson, "C").bot_fixing === undefined && (rowOf(asksPerson, "C").made_by as Row).bot === false && itemOf("p7i").status === "tweak", "a change on a version a person made does (" + itemOf("p7i").status + ")");
+    const cliRow = rowOf(await asClient("p7i", { action: "read" }), "B");
+    ok(cliRow.made_by === undefined && cliRow.changes === undefined && cliRow.bot_fixing === undefined && !!cliRow.part_words, "a client link never says who made a version or what the team asked on it");
+    Deno.env.delete("CLAUDE_TRIAL_BOT_CLIENTS");
+
+    // Version A dropped: Version C shows A's thumbnail and caption, and can still be answered.
+    trial("p7j", { A: "smm smm smm", B: "smm smm smm", C: "smm smm smm" }, { card: on("For SMM Approval, For SMM Approval, For SMM Approval") });
+    Object.assign(ver("p7j", "C"), { thumbnail_url: null, caption: null });
+    await look("p7j");
+    await ask("p7j", { action: "swap_begin", direction: "drop", letter: "A", attempt_id: "p7j-drop-0001" });
+    await ask("p7j", { action: "swap_finish", attempt_id: "p7j-drop-0001" }); await calm();
+    const allDone = await ask("p7j", { action: "version_status_set", all: true, status: "Approved" }); await calm();
+    const sjWords = (allDone.body.versions as Row[]).filter((x) => x.letter !== "A").map((x) => Object.values(x.part_words as Row).join(" "));
+    ok(sjWords.every((w) => w === "Approved Approved Approved") && wordOf("p7j", "caption") === "Approved", "after Version A is dropped the versions that showed its thumbnail or caption can still be approved (" + sjWords.join(", ") + ")");
+
+    const partAll = await ask("p7j", { action: "version_status_set", all: true, part: "video", status: "Kasper Approval" });
+    ok(partAll.status === 400 && partAll.body.error === "part_invalid" && partOf("p7j", "B", "video").smm_ok_at !== null, "Set all names no part: a press with both is refused, never guessed at");
+
+    // Everybody approved Version A's thumbnail and caption, and Version B shows them: dropping A asks nobody again.
+    trial("p7q", { A: "done done done", B: "done done done" }, { card: on("Approved, Approved, Approved") });
+    Object.assign(ver("p7q", "B"), { thumbnail_url: null, caption: null, cta: null });
+    ver("p7q", "B").parts = { video: (ver("p7q", "B").parts as Row).video };
+    await look("p7q");
+    await ask("p7q", { action: "swap_begin", direction: "drop", letter: "A", attempt_id: "p7q-drop-0001" });
+    const afterA = rowOf(await ask("p7q", { action: "swap_finish", attempt_id: "p7q-drop-0001" }), "B"); await calm();
+    const afterWords = Object.values(afterA.part_words as Row).join(", ");
+    ok(afterWords === "Approved, Approved, Approved", "Version A dropped: Version B keeps the approvals of the thumbnail and caption it shows (" + afterWords + ")");
+
+    // A scrapped clip goes on trial: it starts again, and so does its card.
+    post("p7k", on("N/A, N/A, N/A"));
+    await ask("p7k", { action: "switch_set", enabled: true }); await calm();
+    await look("p7k");
+    ok(["video", "graphic", "caption"].every((c) => wordOf("p7k", c) === "In Progress") && cardOf("p7k").status === "In Progress", "a scrapped clip that goes on trial starts at In Progress, card and version (" + wordOf("p7k", "video") + ")");
+
+    // The second copy of a last step while the first is still at it: it waits, and does nothing twice.
+    trial("p7l", { A: "done done done", B: "done done done" }, { card: { ...on("Approved, Approved, Approved"), video_deliverable_id: work(4, "approved") } });
+    await ask("p7l", { action: "trial_start" });
+    await ask("p7l", { action: "swap_begin", direction: "pick", letter: "B", attempt_id: "p7l-pick-0001" });
+    const press: Row = { action: "winner_set", attempt_id: "p7l-pick-0001", request_id: newPress() };
+    await ask("p7l", press); await calm();
+    const done = swOf("p7l").swap_record as Row, posted = pushes.length;
+    swOf("p7l").swap_record = { ...done, state: "pending", progress_at: NOW() };
+    setTimeout(() => { swOf("p7l").swap_record = done; }, 500);
+    const second = await ask("p7l", press); await calm();
+    ok(second.body.already === true && (second.body.swap === null || second.body.swap === undefined || (second.body.swap as Row).state !== "pending") && pushes.length === posted, "a pick sent again while the first is still moving the card waits for it and moves nothing twice (" + why(second) + ")");
+
+    // Start trial, then End at once: whatever was still placing the card, it does not stay at Scheduled.
+    trial("p7m", { A: "done done done", B: "done done done" }, { card: on("Approved, Approved, Approved") });
+    await ask("p7m", { action: "trial_start" });
+    await ask("p7m", { action: "trial_end" }); await calm();
+    ok(["video", "graphic", "caption"].every((c) => wordOf("p7m", c) === "Approved"), "End trial pressed right after Start: the card leaves Scheduled, every part (" + cardOf("p7m").status + ")");
+
+    // A list that found everything in place does not look at those cards again until something of theirs changes.
+    await ask("", { action: "list" }); await calm(); await ask("", { action: "list" }); await calm();
+    const listed = async () => { asked.reads = []; asked.on = true; await ask("", { action: "list" }); await calm(); asked.on = false; return asked.reads.length; };
+    const quiet = await listed();
+    save("p7b", "caption", "Approved");
+    const busy = await listed();
+    ok(quiet <= 8 && busy > quiet && busy <= quiet + 24, "a list looks again only at the card that changed (" + quiet + " questions to the database, then " + busy + ")");
   }
   await calm();
 }

@@ -116,6 +116,8 @@ vm.runInContext([
   extractFunction('_prodStripEphemeralCanonicalState'),
   extractFunction('_prodStripEphemeralCanonicalPosts'),
   extractFunction('_prodCommentProvenanceKey'),
+  extractFunction('_prodCommentInstant'),
+  extractFunction('_prodDeletedInstants'),
   extractFunction('_prodCanonicalCoversLegacy'),
   extractFunction('_prodFetchCrosswalkRows'),
   extractFunction('_prodCardBindingToken'),

@@ -94,9 +94,14 @@ const rs = fs.readFileSync(path.join(DIR, '195-review-stage.js.part'), 'utf8');
 const send = stripNonCode(extractFunction(rs, '_rsSendChange') || '');
 ok(/opts\.aat\s*&&\s*svTrialRouted\(m\.post\)\)\)\s*window\._kasperRequestTweakComp\([^)]*keepStatus:\s*true/.test(send.replace(/\s+/g, ' ')),
   '195: Kasper\'s Approve after tweaks on a v2 trial card takes the keep-status path (the note goes, no status)');
-const edit = stripNonCode(extractFunction(rs, '_rsSaveEdit') || '');
-ok(/const approve = \(\) => \{[^}]*?svTrialRouted\(m\.post\)\) return;/.test(edit.replace(/\s+/g, ' ')),
-  '195: after a client\'s caption edit on a v2 trial card, the caption is saved and no approve is sent');
+const edit = stripNonCode(extractFunction(rs, '_rsSaveEdit') || '').replace(/\s+/g, ' ');
+ok(/if \(!svTrialRouted\(m\.post\)\) \{ _rsApprove\([^;]*; return; \} S\.acted\.add\(key\); _calCrqSendEdit\(m\.id\);/.test(edit) && edit.split('_rsApprove(').length === 2,
+  '195: after a client\'s caption edit on a v2 trial card, the caption is saved and no approve is sent on the card');
+{
+  const queue = stripNonCode(fs.readFileSync(path.join(DIR, '185-client-review-queue.js.part'), 'utf8')), own = stripNonCode(fs.readFileSync(path.join(DIR, '194-review-trial-client.js.part'), 'utf8'));
+  ok(/_crqTrialEdited\(post, entry\.edits\.caption/.test(queue) && /\}, svTrialClientEdited\);/.test(own),
+    '185: once those words are on the card, now or on a later visit, the version gets the OK (194 svTrialClientEdited)');
+}
 const card = fs.readFileSync(path.join(DIR, '189-trial-reels-card.js.part'), 'utf8');
 const gate = (extractFunction(card, 'svTrialRouted') || '').replace(/\s+/g, ' ');
 ok(/svTrialVersionsV2On\(slug\)/.test(gate) && /shape\.rules === 'v2'/.test(gate) && /!shape\.winner_letter/.test(gate),

@@ -1,0 +1,253 @@
+import { showNotify } from './040-shared-briefs.js';
+import { _calNormStatus, _writeRefusalNewId } from './120-calendar-flags-write-repair.js';
+import { calState } from './130-calendar-model-cache.js';
+import { _calReviewState } from './180-calendar-native-post-media.js';
+import { _calCrqBegin, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqResolve, _crqTellChanged, calCrqSetTrial } from './185-client-review-queue.js';
+import { svRsFlagsReady, svTrialReelsOn } from './188-review-stage-switch.js';
+import { svTrialCall, svTrialErrorText, svTrialNoteName, svTrialOffCalendar, svTrialRead } from './189-trial-reels-card.js';
+import { calSetTrialApprove } from './190-calendar-approval-comments.js';
+import { _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook } from './194-review-trial-versions.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* A TRIAL CARD ON THE CLIENT'S REVIEW PAGE (21 Dec 2026).
+
+       A client signs off one version of a trial card, the one on the card (they do not review the others: Sidney, 8 Dec).
+       So to them it is any other card: the same three steps and buttons, the full-size video, no version names. Only
+       where an answer goes differs. On a v2 trial card the versions hold the statuses and trial-reels writes the card's
+       columns from them, so an answer saved on the card alone was put back a second later. That is what happened to every
+       client OK and change on a trial's thumbnail or caption until now (one active client, 18 Dec 2026).
+
+       Here each answer goes to trial-reels, on that version's own part (`answer` with `part`), and each part reads where
+       its version stands. A change's words still go to the team the way they do on any card. An approve is kept by the
+       client's queue (185) and a change by the review page's (194-review-trial-versions), so a lost line loses neither.
+       A trial card that is over (a winner, or ended) or has the older rules does not come here. */
+    const CTC_PART = { video: 'video', graphic: 'thumbnail', caption: 'caption' };
+    const CTC_NAME = { video: 'video', graphic: 'visual', caption: 'caption' };
+    const CTC_TEAM = ['In Progress', 'For SMM Approval', 'Alfred Review', 'Kasper Approval'];
+    // Refusals that say the card is not as this page had it: it is read again, then decided (_ctcLook).
+    const CTC_MOVED = ['conflict', 'version_moved', 'value_changed', 'nothing_waiting', 'stage_order', 'change_open', 'part_inherited',
+        'version_not_found', 'version_dropped', 'version_on_trial', 'card_scheduled', 'winner_picked', 'trial_closed', 'trial_reels_off', 'swap_in_progress'];
+    const CTC_LOOKS = 3;
+    const _ctcEdited = {};   // post id -> the caption the client wrote here: theirs already, never theirs to approve again
+    const _ctcListed = slug => !!(_trv[slug] && _trv[slug].at);
+    const _ctcCard = post => { const e = post && post.id && _trv[_trvSlug(post.client || calState.client)]; return (e && e.cards[post.id]) || null; };
+
+    // The version the client answers for on this card, or null: { slug, v }. `any`: also while another version waits on
+    // them too, which is the one case where the page still shows versions (the switch trial_clients_review).
+    function svTrialClientOwn(post, any) {
+        const shape = _isClientLink ? _ctcCard(post) : null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.winner_letter || shape.trial_closed || !Array.isArray(shape.versions)) return null;
+        const live = shape.versions.filter(_trvLive), v = live.find(x => x.letter === (shape.card_letter || 'A')) || live.find(x => x.on_card);
+        if (!v || v.client_pass_at || (!any && live.some(x => x !== v && x.waits && x.waits.client && !x.client_pass_at))) return null;
+        return { slug: _trvSlug(post.client || calState.client), v };
+    }
+    const _ctcWordOf = (v, part) => (v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '';
+    // What the client did on this part here and the server has not confirmed yet: 'approve', 'change' or ''.
+    function _ctcSending(slug, pid, comp) {
+        const entry = _calCrqEntry(pid, comp);
+        if (entry && entry.kind === 'request') return 'change';
+        const job = _trvPending().filter(j => j.slug === slug && j.pid === pid && j.part === CTC_PART[comp] && !j.held && _trvMine(j)).pop();
+        return job ? (job.kind === 'approve' ? 'approve' : 'change') : entry ? 'approve' : '';
+    }
+    const svTrialClientSending = (post, comp) => !!_ctcSending(_trvSlug(post.client || calState.client), post.id, comp);
+    /* Where a part of the card stands for the client, as the review page writes it ({ st }). null: it is with the team.
+       undefined: not such a card, the caller reads the card as always. */
+    function svTrialClientState(post, comp) {
+        const own = CTC_PART[comp] && svTrialClientOwn(post);
+        if (!own) return undefined;
+        const col = _calNormStatus(post[comp + '_status'] || ''), ok = { st: 'ok', when: '' };
+        if (col === 'N/A') return null;
+        const did = _ctcSending(own.slug, post.id, comp), word = _ctcWordOf(own.v, CTC_PART[comp]);
+        if (did) return did === 'change' ? { st: 'chg' } : ok;
+        if (word === 'Tweaks Needed') return { st: 'chg' };
+        if (col === 'Posted') return ok;
+        if (comp === 'caption' && post.id in _ctcEdited && _ctcEdited[post.id] === String(post.caption || '')) return ok;
+        if (word === 'Client Approval') return { st: 'wait' };
+        if (CTC_TEAM.includes(word)) return null;
+        // Out on trial every part reads that one word. One the team sent back to the client is then asked for on the video.
+        return word !== 'Approved' && comp === 'video' && own.v.waits && own.v.waits.client ? { st: 'wait' } : ok;
+    }
+    // "Change my mind" on a part they approved asks for a change on it (Sidney, 31 Oct 2026). Not on a card marked Trial
+    // only, which they never sign off, nor once it is out: those take their words as a note.
+    function svTrialClientCanReopen(post, comp) {
+        const own = CTC_PART[comp] && !svTrialOffCalendar(post) && svTrialClientOwn(post);
+        return !!own && !_ctcCard(post).scheduled && _calNormStatus(post[comp + '_status'] || '') !== 'Posted'
+            // Their own OK still on its way counts: the change takes its place (185 _calCrqBegin).
+            && (_ctcWordOf(own.v, CTC_PART[comp]) === 'Approved' || _ctcSending(own.slug, post.id, comp) === 'approve');
+    }
+
+    /* APPROVE. 190 asks here first (calSetTrialApprove). The part reads approved from the press; the answer is kept by the
+       client's queue until the server has it. */
+    calSetTrialApprove((post, comp) => {
+        const own = CTC_PART[comp] && svTrialClientOwn(post);
+        if (own) { if (!_calReviewState.saving[post.id + '|' + comp]) _ctcApprove(own, post.id, comp); return true; }
+        // The list of trial cards is not here yet, and most cards are none: this one saves as any other. If it turns out to be
+        // a trial card its version gets the answer too, once that save has landed (`held`); which version, and as the client
+        // saw it, is settled the moment the list is read, for every early press at once.
+        const slug = _trvSlug(post.client || calState.client);
+        if (!CTC_PART[comp] || !svTrialReelsOn(slug) || _ctcListed(slug) || _calReviewState.saving[post.id + '|' + comp]) return null;
+        _ctcEarly(slug, post.id, comp);
+        const job = _ctcKeep(slug, post.id, comp, { kind: 'approve', held: true });
+        return () => { job.held = false; if (_trvPending().includes(job)) { _trvPendingSave(); _trvResend(job); } };
+    });
+    // The answer still held for a press made before the list was read, taken out of the waiting ones: null when there is none.
+    function _ctcEarly(slug, pid, comp) {
+        const all = _trvPending(), i = all.findIndex(j => j.held && j.slug === slug && j.pid === pid && j.part === CTC_PART[comp]);
+        return i < 0 ? null : all.splice(i, 1)[0];
+    }
+    // They ask for a change while their OK is still on its way: the OK is taken back, so the change need not wait for it.
+    // One already with the server is no harm, the change comes after it; one that lands later finds the part moved.
+    const _ctcBack = new Set();
+    function svTrialClientTakeBack(post, comp) {
+        const entry = _calCrqEntry(post.id, comp), t = entry && entry.kind === 'approve' && entry.trial;
+        if (!t || t.to !== undefined) return;
+        _ctcBack.add(t.id);
+        _calCrqResolve(post.id, comp);
+        _calReviewState.saving[post.id + '|' + comp] = false;
+    }
+    // `words`: { from, to }, the caption they rewrote. The server then asks for exactly those: the old ones were theirs to
+    // approve and the card holds the new ones.
+    function _ctcApprove(own, pid, comp, words) {
+        const key = pid + '|' + comp, part = CTC_PART[comp], S = _calReviewState;
+        const whole = !words && _ctcWordOf(own.v, part) !== 'Client Approval';
+        const t = Object.assign({ id: _writeRefusalNewId(), letter: own.v.letter, whole, expect: _trvExpectOf(own.v, whole ? '' : part) }, words);
+        S.saving[key] = true; S.errors[key] = ''; delete S.errorActionIds[key];
+        _ctcEarly(own.slug, pid, comp);
+        _calCrqBegin('approve', pid, comp, { trial: t });
+        _trvDraw();
+        _trvInTurn(pid, () => _ctcSend(own.slug, pid, comp, t, 0)).then(r => _ctcSettle(own.slug, pid, comp, t, r));
+    }
+    // One try. Resolves 'done', 'moved' (the team changed it since), or the error.
+    async function _ctcSend(slug, pid, comp, t, looks) {
+        if (_ctcBack.has(t.id)) return 'done';
+        try {
+            _trvTook(slug, pid, await svTrialCall(Object.assign({ action: 'answer', client: slug, post_id: pid, stage: 'client', kind: 'approve', letter: t.letter, request_id: t.id },
+                t.to === undefined ? { expected_revision: t.expect } : { edited_from: t.from, edited_to: t.to }, t.whole ? {} : { part: CTC_PART[comp] })));
+            return 'done';
+        } catch (e) {
+            const code = String((e && e.code) || '');
+            if ((e && e.transient) || !CTC_MOVED.includes(code)) return e;
+            return t.to !== undefined && !['conflict', 'swap_in_progress'].includes(code) ? 'moved' : _ctcLook(slug, pid, comp, t, looks + 1);
+        }
+    }
+    /* What does the server say now? Answered as the client wanted (an earlier try landed and only its reply was lost): done.
+       Still the same cut, still theirs to answer: it goes again. Anything else is newer work they have not seen. */
+    async function _ctcLook(slug, pid, comp, t, looks) {
+        // Their own words: the server holds them to the card's words by itself, and never answers the same press twice.
+        if (t.to !== undefined) return looks > CTC_LOOKS ? 'moved' : _ctcSend(slug, pid, comp, t, looks);
+        let json;
+        try { json = await svTrialRead({ action: 'read', client: slug, post_id: pid }); } catch (e) { return e; }
+        _trvTook(slug, pid, json);
+        const v = json.enabled !== false && !json.winner_letter && (json.versions || []).find(x => x.letter === t.letter && _trvLive(x));
+        if (!v) return 'moved';
+        const word = _ctcWordOf(v, CTC_PART[comp]), theirs = t.whole ? !!(v.waits && v.waits.client) : word === 'Client Approval';
+        if (!theirs) return word === 'Tweaks Needed' || CTC_TEAM.includes(word) ? 'moved' : 'done';
+        const newer = t.at ? !(Date.parse(v.updated_at) <= t.at) : JSON.stringify(_trvExpectOf(v, t.whole ? '' : CTC_PART[comp])) !== JSON.stringify(t.expect);
+        if (newer || looks > CTC_LOOKS) return 'moved';
+        return _ctcSend(slug, pid, comp, Object.assign({}, t, { expect: _trvExpectOf(v, t.whole ? '' : CTC_PART[comp]) }), looks);
+    }
+    function _ctcSettle(slug, pid, comp, t, r) {
+        const key = pid + '|' + comp, S = _calReviewState, entry = _calCrqEntry(pid, comp);
+        // A change asked on this part meanwhile took the approve's place.
+        if (_ctcBack.has(t.id)) return;
+        if (entry && !(entry.trial && entry.trial.id === t.id)) return;
+        const done = r === 'done', moved = r === 'moved', words = done || moved ? '' : svTrialErrorText(r).replace(/^This did not save\. /, '');
+        // The line was lost: it stays as pressed and goes again by itself (185).
+        if (!done && !moved && _calCrqFailed(pid, comp, r && r.transient ? 'Failed to fetch' : words)) { _trvDraw(); return; }
+        S.saving[key] = false;
+        if (done) _calCrqDone(pid, comp);
+        // Their own words are on the card and the team has the note: the client has nothing left to do about the OK.
+        else if (t.to !== undefined) _calCrqResolve(pid, comp);
+        else if (moved) { _calCrqResolve(pid, comp); _crqTellChanged({ kind: 'approve' }); }
+        else { S.errors[key] = words; _trvLoad(slug, true); }
+        _trvDraw();
+    }
+    /* The client's queue sends a kept approve again (the line is back, the tab is shown, a reload): on such a card that is
+       the version's answer, after a look at what the server has now. false: any other card, 185 goes on as always. */
+    calCrqSetTrial(async entry => {
+        const { pid, comp } = entry, slug = _trvSlug(calState.client);
+        await svRsFlagsReady();
+        if (!CTC_PART[comp] || !svTrialReelsOn(slug)) return false;
+        await _trvLoad(slug, !_ctcListed(slug));   // the line is back: asked now, not after the pause a lost read takes
+        const listed = _ctcListed(slug), early = _ctcEarly(slug, pid, comp);
+        if (!listed && !entry.trial) {
+            // Still no list, so the card's own save goes and its version is asked for it later, as on any early press.
+            const at = early ? early.at : entry.at, sent = _trvPending().some(j => j.kind === 'approve' && j.name && j.pid === pid && j.part === CTC_PART[comp]);
+            if (!sent) _ctcKeep(slug, pid, comp, { kind: 'approve', at });
+        }
+        if (!listed) return entry.trial ? 'wait' : false;
+        let t = entry.trial;
+        if (!t) {
+            // Pressed before this page knew the card has versions: from here on it is its version's answer.
+            const own = svTrialClientOwn({ id: pid, client: slug }, true);
+            if (!own) return false;
+            t = Object.assign({ id: _writeRefusalNewId(), whole: false }, early && early.letter ? { letter: early.letter, expect: early.expect } : { letter: own.v.letter, at: entry.at });
+            _calCrqBegin('approve', pid, comp, { trial: t, at: entry.at });
+        }
+        const r = await _trvInTurn(pid, () => _ctcLook(slug, pid, comp, t, 0));
+        if (r && r.transient) return 'wait';
+        _ctcSettle(slug, pid, comp, t, r);
+        return r === 'done' ? 'done' : 'changed';
+    }, svTrialClientEdited);
+
+    /* ASK FOR A CHANGE, or take an OK back. The version gets it here; the words go to the team as on any card, and come
+       back from this with the version's name in front, which is how the team's pages file them. '' on any other card. */
+    function svTrialClientChange(post, comp, text) {
+        const own = CTC_PART[comp] && svTrialClientOwn(post), slug = _trvSlug(post.client || calState.client);
+        if (own) {
+            const part = CTC_PART[comp], l = own.v.letter;
+            _ctcKeep(slug, post.id, comp, { note: text, letter: l, expect: _trvExpectOf(own.v, part), vat: own.v.updated_at || null });
+            return svTrialNoteName(l, part) + text;
+        }
+        if (CTC_PART[comp] && svTrialReelsOn(slug) && !_ctcListed(slug)) _ctcKeep(slug, post.id, comp, { note: text });
+        return '';
+    }
+    // Kept in this browser until trial-reels has it (194-review-trial-versions sends it, again and again if it must).
+    function _ctcKeep(slug, pid, comp, more) {
+        const job = Object.assign({ slug, pid, stage: 'client', letter: '', note: '', at: Date.now(), who: 'client', part: CTC_PART[comp], rid: _writeRefusalNewId(), name: CTC_NAME[comp] }, more);
+        _trvPending().push(job); _trvPendingSave();
+        _trvResend(job);
+        return job;
+    }
+    // An answer given before the list was read, now that it is: whose is it? false when it is no such card, or its version
+    // has moved since, so the card's own save has said all there is to say.
+    function svTrialClientPlace(job) {
+        const own = svTrialClientOwn({ id: job.pid, client: job.slug }, true);
+        if (!own || _ctcWordOf(own.v, job.part) !== 'Client Approval' || !(Date.parse(own.v.updated_at) <= job.at)) return false;
+        Object.assign(job, { letter: own.v.letter, expect: _trvExpectOf(own.v, job.part), vat: own.v.updated_at || null, was: own.v.status });
+        _trvPendingSave();
+        return true;
+    }
+    // Such an answer was refused for good. Said only when the client has something to do about it.
+    async function svTrialClientDropped(job, why) {
+        if (!why) return;
+        await _trvLoad(job.slug, true);
+        const own = svTrialClientOwn({ id: job.pid, client: job.slug }, true), approve = job.kind === 'approve';
+        // An earlier try landed; only its reply was lost.
+        if (own && _ctcWordOf(own.v, job.part) === (approve ? 'Approved' : 'Tweaks Needed')) return;
+        if (why === 'version_moved') showNotify('The ' + job.name + ' changed a moment ago', 'Your team updated it just before you ' + (approve ? 'approved it.' : 'asked. They have your words.') + ' Please look at the ' + job.name + ' again.');
+        else if (why === 'card_scheduled' && !approve) showNotify('This post is already scheduled', 'Your team has your words, as a note.');
+    }
+    // The client rewrote the caption and the card has it: their own words are their OK too, so nobody asks them again.
+    function svTrialClientEdited(post, caption, was) {
+        const own = svTrialClientOwn(post);
+        _ctcEdited[post.id] = String(caption || '');
+        if (own) _ctcApprove(own, post.id, 'caption', { from: String(was || ''), to: _ctcEdited[post.id] });
+    }
+
+    /* What an earlier visit left here, sent whatever view this one opened on (185 loads this code for it). Each goes the way
+       it goes when the line comes back. */
+    async function svTrialClientResume() {
+        await svRsFlagsReady();
+        await _trvLoad(_trvSlug(calState.client));   // this runs as the posts load: the list says which versions moved since
+        _trvPending().filter(j => !j.inFlight && !j.retryT && _trvMine(j)).forEach(_trvResend);
+    }
+
+    /* The client closes the page right after a press. An answer already on its way is finished by the browser (189 svTrialCall);
+       one still waiting for the card's earlier answer goes now, beside it, and the server takes both. Everything stays written
+       down in this browser until the server has it, so the next visit sends again what did not land. */
+    const _ctcLeaving = () => { if (_isClientLink) _trvAllNow(); };
+    // First in line on this event: 260 forgets the client on it.
+    window.addEventListener('pagehide', _ctcLeaving, true);
+    // A phone may never say more than this before it stops the page.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _ctcLeaving(); });
+export { svTrialClientCanReopen, svTrialClientChange, svTrialClientDropped, svTrialClientOwn, svTrialClientPlace, svTrialClientResume, svTrialClientSending, svTrialClientTakeBack, svTrialClientState };

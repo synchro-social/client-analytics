@@ -82,21 +82,32 @@ const IN_PAGE = ({ pairs, tones }) => {
   requestAnimationFrame(tick);
 };
 
-async function brightness(browser, frames) {
+// Where the player lands, as shares of the screen. The player is dark on purpose until its video has a first picture
+// (020 .fv-poster, owner decision 2026-12-16), and at 390 it is half the screen: a video a moment late took a light
+// page's average under 0.6 on a busy machine. So "no dark frame" measures the page around it.
+const playerBox = page => page.evaluate(() => {
+  const b = document.getElementById('svReviewStage').shadowRoot.querySelector('#fvHost .fv-player').getBoundingClientRect();
+  return [b.left / innerWidth, b.top / innerHeight, b.right / innerWidth, b.bottom / innerHeight];
+});
+async function brightness(browser, frames, skip) {
   const page = await browser.newPage();
-  const out = await page.evaluate(async datas => {
+  const out = await page.evaluate(async ({ datas, skip }) => {
     const c = document.createElement('canvas'); const g = c.getContext('2d', { willReadFrequently: true });
     const res = [];
     for (const d of datas) {
       const img = new Image(); img.src = 'data:image/png;base64,' + d; await img.decode();
       c.width = 96; c.height = Math.max(1, Math.round(96 * img.height / img.width));
       g.drawImage(img, 0, 0, c.width, c.height);
-      const px = g.getImageData(0, 0, c.width, c.height).data; let sum = 0;
-      for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-      res.push(sum / (px.length / 4) / 255);
+      const px = g.getImageData(0, 0, c.width, c.height).data; let sum = 0, n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width);
+        if (skip && x + 1 > skip[0] * c.width && x < skip[2] * c.width && y + 1 > skip[1] * c.height && y < skip[3] * c.height) continue;
+        sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++;
+      }
+      res.push(sum / n / 255);
     }
     return res;
-  }, frames.map(f => f.data));
+  }, { datas: frames.map(f => f.data), skip: skip || null });
   await page.close();
   return out;
 }
@@ -264,7 +275,7 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
         await fx.waitNew(t); await fx.sleep(1000);
         toDark = frames.slice(); toDark.log = await t.page.evaluate(() => window.__fpLog.slice());
       });
-      const lightLum = await brightness(browser, toLight), darkLum = await brightness(browser, toDark);
+      const lightLum = await brightness(browser, toLight, await playerBox(r.t.page)), darkLum = await brightness(browser, toDark);
       expect(lightLum.length >= 3 && !dim(lightLum), 'toggle: after choosing light, no dark frame on the next load (' + dim(lightLum) + ')');
       expect(toLight.log.length && toLight.log.every(f => !f.dark), 'toggle: after choosing light, the page is light on every frame');
       expect(darkLum.length >= 3 && !bright(darkLum), 'toggle: after choosing dark again, no white frame on the next load (' + bright(darkLum) + ')');
@@ -286,7 +297,8 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
       const gap = r.log.slice(Math.max(from, 0)).filter(f => !f.boot && !f.page);
       expect(from >= 0 && !gap.length, name + ': no blank frame between the loading screen and the page (' + gap.length + ' blank frames)');
       expect(r.log.length && r.log.every(f => !f.dark), name + ': light on every frame (nothing says this browser is dark)');
-      expect(!dim(r.lum), name + ': no dark frame (' + dim(r.lum) + ')');
+      const around = dim(await brightness(browser, r.frames, await playerBox(r.t.page)));
+      expect(!around, name + ': no dark frame around the player (' + around + ')');
       expect(r.log[r.log.length - 1].page && !r.log[r.log.length - 1].boot, name + ': it ends on the page, with the loading screen gone');
       await r.t.ctx.close();
     }

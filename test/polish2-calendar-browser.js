@@ -33,7 +33,7 @@ function fixtureCards() {
     video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', caption: '', cta: '', thumbnail_url: '', asset_url: '',
     video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
   }, extra || {});
-  // Twelve cards with no date: two rows of the strip above Month, so the last day of the grid starts off screen.
+  // Twelve cards with no date, in the row above Month. The last day of the grid starts off screen.
   return Array.from({ length: 12 }, (_, i) => base('pd' + i, i + 1));
 }
 const newState = () => ({ cards: fixtureCards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: [] });
@@ -57,7 +57,8 @@ async function carry(t, id, iso, opts = {}) {
   const from = '#calBody [data-cal-move="' + id + '"]', to = '#calBody [data-iso="' + iso + '"]';
   await t.page.locator(from).first().scrollIntoViewIfNeeded();
   await sleep(150);
-  const a = await centre(t, from + (opts.grip ? ' .cal-move-grip' : ''));
+  // By its grip, or by its name: a press on a status bar opens the menu and never carries the card.
+  const a = await centre(t, from + (opts.grip ? ' .cal-move-grip' : ' .cal-tile-name'));
   if (opts.grip) await t.page.evaluate(sel => {
     window.dragJump = null;
     document.addEventListener('dragstart', e => {
@@ -72,11 +73,13 @@ async function carry(t, id, iso, opts = {}) {
   await t.page.mouse.move(a.x, a.y);
   await t.page.mouse.down();
   await t.page.mouse.move(a.x + 8, a.y + 8, { steps: 3 });
-  const height = t.page.viewportSize().height;
+  const { width, height } = t.page.viewportSize();
+  // The hand waits at the edge inside the window: outside it no browser tells the page about a carried card.
+  const wait = Math.min(a.x + 200, width - 20);
   for (let i = 0; i < 80; i++) {
     const b = await centre(t, to);
     if (b && b.top >= 60 && b.bottom <= height - 100) break;
-    await t.page.mouse.move(a.x + 200 + (i % 2), b && b.top < 60 ? 20 : height - 15, { steps: 2 });
+    await t.page.mouse.move(wait + (i % 2), b && b.top < 60 ? 20 : height - 15, { steps: 2 });
     await sleep(100);
   }
   const b = await centre(t, to);
@@ -234,6 +237,9 @@ async function drags(engine, name, origin) {
     await carry(t, 'pd1', other, { grip: true, refresh: true });
     expect(await drawnOn(t, 'pd1') === other && savesOf(state, 'pd1').length === before + 2,
       'a dated Week card still moves once after a refresh during pickup');
+    await carry(t, 'pd11', other);
+    expect(await drawnOn(t, 'pd11') === other && savesOf(state, 'pd11').length === 1 && await t.page.evaluate(() => document.querySelector('.cal-unscheduled-list').scrollLeft > 0),
+      'a card from the far end of the Unscheduled row lands on a day with one save, and the row stays where it was scrolled');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
   } finally { await browser.close(); }

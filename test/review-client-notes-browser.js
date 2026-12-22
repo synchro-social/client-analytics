@@ -134,6 +134,13 @@ async function shots(browser, origin) {
       expect(/^Replying to \S+/.test(box.line) && /^Reply to /.test(box.ph) && box.focus === 'ta', 'the box says whom it answers and takes the typing (' + box.line.trim() + ' / ' + box.ph + ')');
       const n0 = t.state.upserts.length;
       await t.page.keyboard.type('Thank you, that works for us.');
+      const main = await R(t.page, (r) => ({ big: r.querySelector('.csplit > button').innerText.trim(), on: !r.querySelector('.csplit > button').disabled, about: !!r.querySelector('.cl-parts') }));
+      expect(main.big === 'Send reply' && main.on && !main.about, 'the big button sends the reply, and no row asks which part it is about (' + JSON.stringify(main) + ')');
+      await inS(t.page, '#cmtMenuBtn').click();
+      expect((await inS(t.page, '.cmenu').innerText()).trim() === 'Ask for a change', 'the arrow holds "Ask for a change"');
+      await inS(t.page, '.cmenu button').click();
+      expect(await inS(t.page, '#clPick').count() === 1 && t.state.upserts.length === n0, 'which asks what should change, and sends nothing yet');
+      await t.page.keyboard.press('Escape'); await inS(t.page, '#ta').focus();
       await t.page.keyboard.press('Enter');
       let saved = null;
       for (let i = 0; i < 60 && !saved; i++) { await sleep(100); for (const u of t.state.upserts.slice(n0)) for (const col of ['video_tweaks', 'graphic_tweaks', 'caption_tweaks']) { const n = notes(u, col).find(x => /that works for us/.test(x.body)); if (n) saved = { col, n }; } }
