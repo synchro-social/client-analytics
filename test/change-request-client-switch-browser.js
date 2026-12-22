@@ -75,6 +75,20 @@ const strays = t => t.page.evaluate(() => (calState.posts || []).filter(p => p.i
       await t.ctx.close();
     }
     {
+      // The computer's clock runs behind: the part's present status looked newer than the press, so the note arrived and
+      // the status never did, with nothing said (OPEN_REPAIRS 872).
+      const t = await smmReview(browser, origin);
+      for (const k in t.state.nativeRows) t.state.nativeRows[k].status_at = t.state.nativeRows[k].updated_at = new Date(Date.now() - 60000).toISOString();
+      await t.page.evaluate(() => {
+        const D = Date, back = 5 * 60 * 1000;
+        window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() - back); } static now() { return D.now() - back; } };
+      });
+      await t.ask('video');
+      const saved = await t.until(() => t.times('video') === 1 && t.row().video_status === 'Tweaks Needed', 8000);
+      expect(saved, 'a clock that runs behind: the note and the status both arrive (' + t.times('video') + ', ' + t.row().video_status + ')');
+      await t.ctx.close();
+    }
+    {
       const t = await smmReview(browser, origin);
       await t.line(false);
       await t.ask('video'); await sleep(3000);

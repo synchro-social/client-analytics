@@ -201,8 +201,9 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
 
     // ---------- a click before the viewer switch has been read ----------
     // The click is held at most 0.7 s for the switch (a link opened later than that can be blocked as a popup):
+    // The switch is asked as the page opens, so the slow one answers long after the cards are in and the click is made.
     // a switch that answers within that opens the viewer; a slower one opens the link at once (Codex review of PR 2209).
-    for (const [delay, wantViewer] of [[300, true], [2500, false]]) {
+    for (const [delay, wantViewer] of [[300, true], [6000, false]]) {
       console.log('--- client Sheet, video door clicked before the switch is read (switch answers in ' + delay + ' ms) ---');
       const t = await openClient(browser, origin, { flags: 'off', collab: true, frameDelay: delay });
       await ready(t, 'organizer');
