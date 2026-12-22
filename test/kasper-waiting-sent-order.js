@@ -1,17 +1,19 @@
 'use strict';
 /*
- * "Waiting for your review" is ordered oldest hand-off first: by when each card
- * was SENT TO KASPER (its latest Kasper Approval entry in calendar_post_events,
- * per part still waiting on him), not by scheduled date. Urgent pings stay a
- * separate section above, untouched by this order.
+ * "Waiting for your review" is ordered oldest hand-off first: by when each card reached Kasper, not by scheduled date.
+ * Urgent pings stay a separate section above, untouched by this order.
  *
- * Executes the shipped helpers extracted from index.html.
+ * When a card reached him is the time the database stamps on a part whenever its status changes (video_status_at and
+ * its three siblings), so the order needs no read of its own (until 21 Dec 2026 every load read the hand-over log).
+ *
+ * Executes the shipped helpers.
  */
 const fs = require('fs');
 const path = require('path');
-const assert = require('assert');
+const { extractFunction } = require('./helpers/extract-function');
 
-const INDEX = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+const part = name => fs.readFileSync(path.join(__dirname, '../src/index', name), 'utf8');
+const QUEUE = part('330-kasper-review-history.js.part'), SHARED = part('305-core-kasper-shared.js.part'), TRIALS = part('189-trial-reels-card.js.part');
 
 let failures = 0;
 function ok(condition, message) {
@@ -19,82 +21,64 @@ function ok(condition, message) {
   else { failures++; console.error('FAIL  ' + message); }
 }
 
-/* Brace-balanced extraction that understands COMMENTS as well as strings.
- * The plain quote-aware scanner most suites use cannot read this region: the
- * loader is heavily commented and those comments are full of apostrophes
- * ("Kasper's queue", "hasn't yet propagated"), each of which opens a string
- * the scanner never closes. */
-function grabFunc(name) {
-  const at = INDEX.indexOf('function ' + name + '(');
-  if (at < 0) throw new Error('function not found: ' + name);
-  let depth = 0, quote = '', escaped = false, comment = '';
-  for (let j = INDEX.indexOf('{', at); j < INDEX.length; j++) {
-    const c = INDEX[j], next = INDEX[j + 1];
-    if (comment) {
-      if (comment === 'line' && c === '\n') comment = '';
-      else if (comment === 'block' && c === '*' && next === '/') { comment = ''; j++; }
-      continue;
-    }
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (c === '\\') escaped = true;
-      else if (c === quote) quote = '';
-      continue;
-    }
-    if (c === '/' && next === '/') { comment = 'line'; j++; continue; }
-    if (c === '/' && next === '*') { comment = 'block'; j++; continue; }
-    if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
-    if (c === '{') depth++;
-    else if (c === '}') { depth--; if (depth === 0) return INDEX.slice(at, j + 1); }
-  }
-  throw new Error('unbalanced braces: ' + name);
-}
+const world = board => {
+  const window = { __svAlfredBoard: !!board, __svBoardAt: () => board };
+  const cards = {};
+  const api = new Function('window', '_kasperIsFinished', '_calKasperUrgentActive', '_trlSlug', '_trlCards',
+    [QUEUE.match(/const _KASPER_PARTS = .*;/)[0], QUEUE.match(/const _kasperBoardStatus = .*;/)[0],
+      extractFunction(TRIALS, 'svTrialWaitsSince'), extractFunction(QUEUE, '_kasperSentAtMs'),
+      extractFunction(QUEUE, '_kasperSortBySentAt'), extractFunction(SHARED, '_kasperPartitionItems')].join('\n')
+    + '\nreturn { _kasperSortBySentAt, _kasperPartitionItems };')(
+    window, p => !!p.finished, p => !!p.urgent, slug => slug, cards);
+  return Object.assign(api, { cards, order: items => api._kasperSortBySentAt(items).map(it => it.post.id).join() });
+};
 
-const src = ['_kasperSentAtMs', '_kasperSortBySentAt', '_kasperPartitionItems'].map(grabFunc).join('\n');
-const api = new Function('_kasperIsFinished', '_calKasperUrgentActive',
-  "const _KASPER_PARTS = ['video', 'graphic', 'caption', 'title'];\n" + src
-  + '\nreturn { _kasperSentAtMs, _kasperSortBySentAt, _kasperPartitionItems };')(
-  p => !!p.finished, p => !!p.urgent);
-
-const KA = 'Kasper Approval';
-const item = (id, post, client) => ({ client: client || 'Test client', post: Object.assign({ id }, post) });
+const KA = 'Kasper Approval', on = day => '2026-09-' + day + 'T00:00:00Z', at = day => Date.parse(on(day));
+const item = (id, post) => ({ client: 'Test client', post: Object.assign({ id, client: 'test' }, post) });
+const kasper = world('');
 
 // Scheduled dates deliberately run OPPOSITE to hand-off order.
-const A = item('a', { video_status: KA, scheduled_date: '2026-10-01' });           // sent Sep 20
-const B = item('b', { caption_status: KA, scheduled_date: '2026-09-25' });         // sent Sep 22 (caption only)
-const C = item('c', { video_status: KA, graphic_status: KA, scheduled_date: '2026-09-24' }); // graphic Sep 18, video Sep 23
-const D = item('d', { video_status: KA, video_status_at: '2026-09-19T00:00:00Z', scheduled_date: '2026-09-26' }); // no event: stamp fallback
-const E = item('e', { title_status: KA, scheduled_date: '2026-09-20' });           // no record at all -> last
-const U = item('u', { video_status: KA, urgent: true, scheduled_date: '2026-12-01' }); // sent latest, but urgent
-const events = [
-  { post_id: 'a', component: 'video', ts: '2026-09-10T00:00:00Z' },   // earlier round...
-  { post_id: 'a', component: 'video', ts: '2026-09-20T00:00:00Z' },   // ...latest entry wins
-  { post_id: 'b', component: 'caption', ts: '2026-09-22T00:00:00Z' },
-  { post_id: 'c', component: 'video', ts: '2026-09-23T00:00:00Z' },
-  { post_id: 'c', component: 'graphic', ts: '2026-09-18T00:00:00Z' },
-  { post_id: 'c', component: 'caption', ts: '2026-09-01T00:00:00Z' }, // caption no longer at Kasper: ignored
-  { post_id: 'u', component: 'video', ts: '2026-09-23T12:00:00Z' },
-];
+const A = item('a', { video_status: KA, video_status_at: on(20), scheduled_date: '2026-10-01' });
+const B = item('b', { caption_status: KA, caption_status_at: on(22), scheduled_date: '2026-09-25' });
+const C = item('c', { video_status: KA, video_status_at: on(23), graphic_status: KA, graphic_status_at: on(18), scheduled_date: '2026-09-24' });
+const D = item('d', { video_status: KA, video_status_at: on(19), caption_status: 'Client Approval', caption_status_at: on('01'), scheduled_date: '2026-09-26' });
+const E = item('e', { title_status: KA, scheduled_date: '2026-09-20' });   // no stamp at all
+const U = item('u', { video_status: KA, video_status_at: on(24), urgent: true, scheduled_date: '2026-12-01' });
 
 const items = [E, A, U, B, D, C];
-api._kasperSortBySentAt(items, events);
-const { urgent, waiting } = api._kasperPartitionItems(items);
-const order = waiting.map(it => it.post.id).join(',');
+kasper._kasperSortBySentAt(items);
+const { urgent, waiting } = kasper._kasperPartitionItems(items);
+const order = waiting.map(it => it.post.id).join();
 ok(order === 'c,d,a,b,e', 'waiting is oldest hand-off first, not scheduled date (got ' + order + ')');
-ok(urgent.length === 1 && urgent[0].post.id === 'u', 'urgent ping stays in its own section above');
-ok(A.sentAtMs === Date.parse('2026-09-20T00:00:00Z'), 'a returned card is dated by its LATEST entry');
-ok(C.sentAtMs === Date.parse('2026-09-18T00:00:00Z'), 'a multi-part card is dated by its longest-waiting part');
-ok(D.sentAtMs === Date.parse('2026-09-19T00:00:00Z'), 'no event row falls back to the status stamp');
-ok(E.sentAtMs === Infinity, 'a card with no record sorts last');
+ok(urgent.length === 1 && urgent[0].post.id === 'u', 'an urgent ping stays in its own section above');
+ok(C.sentAtMs === at(18), 'a card with two waiting parts is dated by the one that has waited longest');
+ok(D.sentAtMs === at(19), 'a part that is no longer with Kasper does not date the card');
+ok(E.sentAtMs === Infinity, 'a card with no stamp sorts last');
 
-// A failed event read must not break ordering: stamps + scheduled date.
-const F1 = item('f1', { video_status: KA, scheduled_date: '2026-09-30' });
-const F2 = item('f2', { video_status: KA, scheduled_date: '2026-09-28' });
-const fb = api._kasperSortBySentAt([F1, F2], []).map(it => it.post.id).join(',');
-ok(fb === 'f2,f1', 'with no timestamps at all it falls back to scheduled date');
+const dated = kasper.order([item('f1', { video_status: KA, scheduled_date: '2026-09-30' }), item('f2', { video_status: KA, scheduled_date: '2026-09-28' })]);
+ok(dated === 'f2,f1', 'with no stamps at all it falls back to the scheduled date');
 
-ok(/_kasperSortBySentAt\(items, sentEvents\)/.test(INDEX), 'the loader sorts with the sent-at helper');
-ok(!/Stable sort: scheduled date first/.test(INDEX), 'the old scheduled-date sort is gone');
+// A trial card can be with Kasper for one of its versions while its own parts are with the client.
+kasper.cards.test = { cards: { t: { versions: [
+  { waits: { kasper: true }, smm_ok_at: on(21) },
+  { waits: { kasper: true }, updated_at: on(17) },
+  { waits: { kasper: false }, smm_ok_at: on('02') },
+] } } };
+const T = item('t', { video_status: 'Client Approval', video_status_at: on('03') });
+ok(kasper.order([A, T, D]) === 't,d,a' && T.sentAtMs === at(17), 'a card here for its trial versions goes by the version that has waited longest');
+
+// With the editors: the card he sent back first is on top.
+const W1 = item('w1', { finished: true, video_status: 'Tweaks Needed', video_status_at: on(15), graphic_status: 'Client Approval', graphic_status_at: on('04') });
+const W2 = item('w2', { finished: true, video_status: 'Tweaks Needed', video_status_at: on(12) });
+ok(kasper.order([W1, W2]) === 'w2,w1', 'cards with the editors go by when he sent them back');
+
+// A side board goes by its own status.
+const alfred = world('Alfred Review');
+const S1 = item('s1', { video_status: 'Alfred Review', video_status_at: on(16), graphic_status: KA, graphic_status_at: on('05') });
+const S2 = item('s2', { video_status: 'Alfred Review', video_status_at: on(14) });
+ok(alfred.order([S1, S2]) === 's2,s1', 'a side board orders by the parts at its own status');
+
+ok(!/calendar_post_events/.test(QUEUE), 'the queue reads no hand-over log');
 
 if (failures) { console.error('\n' + failures + ' check(s) failed'); process.exit(1); }
 console.log('\nKasper waiting-order checks passed');

@@ -82,7 +82,8 @@ function trialModel({ L, V }, io) {
     const letter = String(b.letter || '').toUpperCase().slice(0, 1);
     const listBody = () => (M.enabled ? { [io.postId]: M.shape(client) } : {});
     if (b.action === 'list') return reply({ ok: true, cards: listBody() });
-    if (b.action === 'list_many') return reply({ ok: true, clients: Object.fromEntries((b.clients || []).map((c) => [c, { cards: c === io.slug ? listBody() : {} }])) });
+    // Kasper's queue asks for every client at once ('all'); other pages name theirs.
+    if (b.action === 'list_many') return reply({ ok: true, clients: Object.fromEntries((b.clients === 'all' ? [io.slug] : b.clients || []).map((c) => [c, { cards: c === io.slug ? listBody() : {} }])) });
     if (V.swapPending(sw) && !['read', 'swap_step', 'swap_putback', 'swap_finish', 'winner_set', 'winner_undo'].includes(b.action)
       && !(b.action === 'switch_set' && b.attempt_id === sw.swap_record.attempt_id)) return refuse(409, 'swap_in_progress');
     if (b.action === 'switch_set') {
