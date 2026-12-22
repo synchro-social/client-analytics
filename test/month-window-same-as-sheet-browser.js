@@ -230,7 +230,7 @@ async function edit(t, box) {
 
     console.log('--- the same saves ---');
     const [a, b] = await Promise.all([visit(browser, origin, staff, 'organizer'), visit(browser, origin, staff, 'month')]);
-    await b.page.locator('#calBody [data-preview-post="w_full"]').click();
+    await b.page.locator('#calBody [data-preview-post="w_full"] .cal-tile-name').click();
     const [fromSheet, fromWindow] = await Promise.all([edit(a, onSheet('w_full')), edit(b, inWindow('w_full'))]);
     for (const name of Object.keys(EDITS)) expect(fromSheet[name].length > 40 && fromWindow[name] === fromSheet[name],
       `${name} sends the same save` + (fromWindow[name] === fromSheet[name] ? '' : '\n        Sheet:  ' + fromSheet[name].slice(0, 900) + '\n        window: ' + fromWindow[name].slice(0, 900)));

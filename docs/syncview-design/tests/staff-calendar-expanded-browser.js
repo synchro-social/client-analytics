@@ -39,7 +39,8 @@ async function measure(page, label) {
     const nodes = [...document.querySelectorAll(surfaces)].flatMap(root => [...root.querySelectorAll('button, a[href], [role=button], select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')]);
     return {
       width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
-      controls: [...nodes].filter(visible).map(node => {
+      // The status bars of a small Month card only show on a phone: a finger on them opens the post (month-small-card-browser).
+      controls: [...nodes].filter(visible).filter(node => !(node.closest('.cal-tile') && getComputedStyle(node).pointerEvents === 'none')).map(node => {
         const r = node.getBoundingClientRect();
         return { what: node.className || node.tagName, w: r.width, h: r.height };
       }),

@@ -2666,15 +2666,15 @@ import { svNotesStatusSync } from './198-notes-status.js';
         return body;
     }
     function _calKeepGridPictures(old, fresh) {
-        const selector = 'button[data-preview-post] img';
+        const selector = '[data-preview-post] img';
         const saved = new Map();
         old.querySelectorAll(selector).forEach(img => {
             if (img.complete && !img.naturalWidth) return;
-            saved.set(img.closest('button').dataset.previewPost, img);
+            saved.set(img.closest('[data-preview-post]').dataset.previewPost, img);
         });
         if (!saved.size) return;
         fresh.querySelectorAll(selector).forEach(img => {
-            const id = img.closest('button').dataset.previewPost;
+            const id = img.closest('[data-preview-post]').dataset.previewPost;
             const prev = saved.get(id);
             if (prev?.isEqualNode(img)) {
                 saved.delete(id);
@@ -2764,7 +2764,12 @@ import { svNotesStatusSync } from './198-notes-status.js';
             // Drag the card itself, without copying an image, a private
             // address or an internal post id into another field or window.
             el.querySelectorAll('img').forEach(img => { img.draggable = false; });
+            // A hand that slips while pressing a status bar is not a drag. mousedown, because WebKit sent no pointerdown for
+            // a press that came after a drag.
+            let onBars = false;
+            el.addEventListener('mousedown', e => { onBars = !!e.target.closest('.cal-tile-bars'); }, true);
             el.addEventListener('dragstart', (e) => {
+                if (onBars) { e.preventDefault(); return; }
                 if (_calDayDrag) _calStopDayDrag();
                 const desktop = matchMedia('(min-width: 1024px)').matches;
                 _calDayDrag = {

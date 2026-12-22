@@ -250,9 +250,9 @@ async function openClientMonth(browser, origin, { width, height }) {
       await setApproved('month');
       const carPill = page.locator('.cal-month-pill', { hasText: 'Carousel shared' });
       await carPill.locator('.sv-car-mini').waitFor({ timeout: 10000 });
-      await carPill.locator('.cal-status-approved').waitFor({ timeout: 10000 });
-      ok(await carPill.locator('.cal-status-approved').count() === 1, 'staff: an approved carousel shows Approved on Month');
-      ok(await page.locator('.cal-month-pill', { hasText: 'Plain picture no video' }).locator('.cal-status').count() === 0, 'staff: a plain card still owing its video shows no badge');
+      await carPill.locator('.cal-tile-all.cal-fld-status-approved').waitFor({ timeout: 10000 });
+      ok(await carPill.locator('.cal-tile-bars button').count() === 1, 'staff: an approved carousel shows one Approved bar on Month');
+      ok((await page.locator('.cal-month-pill', { hasText: 'Plain picture no video' }).locator('.cal-tile-bars .cal-fld-substatus-label').allTextContents()).join(' ') === 'N/A Approved Approved', 'staff: a plain card still owing its video says so, a bar for each part');
       // The fixture cards sit on fixed days of the month, so open Week on the week that holds them (a Week view
       // that opens on today's week finds nothing when today is past the 13th; it failed on 21 Dec 2026).
       const openFixtureWeek = () => page.evaluate(iso => { calState.weekCursor = _calIsoMondayOf(new Date(iso + 'T12:00:00')); _calRenderBody(); }, monthDay(10));
@@ -260,7 +260,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       await openFixtureWeek();
       await page.waitForSelector('.cal-week-card', { timeout: 10000 });
       for (let i = 0; i < 6 && !await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).count(); i++) { await page.locator('.cal-nav-btn').last().click().catch(() => {}); await page.waitForTimeout(200); }
-      await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).locator('.cal-status-approved').waitFor({ timeout: 10000 });
+      await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).locator('.cal-tile-all.cal-fld-status-approved').waitFor({ timeout: 10000 });
       ok(true, 'staff: an approved carousel shows Approved on Week');
       await setView('week');
       await openFixtureWeek();

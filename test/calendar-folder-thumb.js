@@ -171,10 +171,9 @@ const NOSCHEME_FOLDER  = 'drive.google.com/drive/folders/zzz999';
   check('card thumb media passes frameKind to the open card',
         /_calThumbFrameHtml\(info\.frame, info\.frameKind\)/.test(INDEX));
   // Compact surfaces: month pill, week card, collapsed review/Kasper strips.
-  check('month pill mini badge is kind-aware',
-        /_calMiniLinkBadgeHtml\('cal-month-pill-thumb', info\.frameKind(?:, info)?\)/.test(INDEX));
-  check('week card mini badge is kind-aware',
-        /_calMiniLinkBadgeHtml\('cal-week-card-thumb', info\.frameKind(?:, info)?\)/.test(INDEX));
+  // Month and Week are one drawing since 22 Dec 2026 (_calMonthPillHtml), which only picks the class.
+  check('month pill and week card mini badge is kind-aware',
+        /const cls = week \? 'cal-week-card-thumb' : 'cal-month-pill-thumb';/.test(INDEX) && /_calMiniLinkBadgeHtml\(cls, info\.frameKind, info\)/.test(INDEX));
   check('review/Kasper strip mini badge is kind-aware',
         /_calMiniLinkBadgeHtml\('kcard-thumb-fallback', info\.frameKind\)/.test(INDEX) &&
         /_calMiniLinkBadgeHtml\('kcard-thumb-fallback', thumbInfo\.frameKind\)/.test(INDEX));

@@ -99,7 +99,7 @@ async function previewKeys(page, source, label) {
   await page.keyboard.press('Tab');
   expect(await at() === 0, label + ' Tab wraps to the first');
   await page.keyboard.press('Escape');
-  expect(!await box.count() && await source.evaluate(el => el === document.activeElement),
+  expect(!await box.count() && await source.evaluate(el => el.contains(document.activeElement)),
     label + ' Escape returns to the same post');
 }
 
@@ -450,7 +450,7 @@ async function previewKeys(page, source, label) {
     await client.page.waitForFunction(() => document.getElementById('svReviewStage').shadowRoot.activeElement?.classList.contains('cal-preview-close'));
     await client.page.keyboard.press('Escape');
     await client.page.waitForFunction(() => !document.getElementById('calView').inert);   // the window goes on the next frame
-    expect(await post.evaluate(el => el === document.activeElement), 'client Escape returns to the same post');
+    expect(await post.evaluate(el => el.contains(document.activeElement)), 'client Escape returns to the same post');
     await client.page.locator('#rsTabs [data-tab="organizer"]').click();
     await content(client.page, 'Scheduled');
     await jumpAndFilter(client.page, 'client', 'ru1');
