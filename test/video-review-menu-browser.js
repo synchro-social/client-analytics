@@ -38,6 +38,7 @@ const card = (id, over) => Object.assign({ id, client: 'fixtureclient', name: 'C
       await page.locator('.cal-fld-status-item').first().waitFor();
       return words();
     };
+    await menu('person', 'video');   // starts the one read; the bot's menu, opened while it runs, must still get its own answer
     const first = await menu('bot', 'video');
     expect(!first.includes('Video Review'), 'before the answer is in, the menu opens at once without it');
     release();

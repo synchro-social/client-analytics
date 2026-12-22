@@ -5465,7 +5465,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (id && !ids.includes(id)) ids.push(id);
         const key = ids.join(',');
         const fresh = Date.now() - _calWork.at < _CAL_WORK_TTL;
-        if (_calWork.busy) return _calWork.busy;
+        if (_calWork.busy) return _calWork.busy.then(() => _calWork.rows.get(id) || null);   // the shared read, this caller's own row
         if (fresh && (_calWork.rows.has(id) || _calWork.key === key)) return Promise.resolve(_calWork.rows.get(id) || null);
         if (!ids.length) return Promise.resolve(null);
         const url = CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,identifier,title,status,status_at,assignee_id,due_date,updated_at&id=in.(' + ids.map(encodeURIComponent).join(',') + ')';
