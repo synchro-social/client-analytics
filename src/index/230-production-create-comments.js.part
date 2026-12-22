@@ -10,10 +10,10 @@ import {
   _writeUiNativeId, _writeUiPrimeRerouteFlag, _writeUiRecordFailure
 } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsView } from './196-note-actions.js';
-import { _calOpenCommentsPid, _calRenderCommentsModal } from './190-calendar-approval-comments.js';
+import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxStatusHtml, _noteOutboxTry } from './190-calendar-approval-comments.js';
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
@@ -25,7 +25,7 @@ import {
 import {
   _prodAttributionResolved, _prodAvatar, _prodBatch, _prodCanWrite, _prodClearLayer, _prodClient,
   _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateValidDate,
-  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodPersistCreateDraft,
+  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodOpenRowId, _prodPersistCreateDraft,
   _prodPickerEmptyState, _prodReadonlyGuard, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
   _prodRenderCreateModal, _prodRenewCreateIntent, _prodTeamLabel, _prodToast, _prodWriteGateText,
   _prodWriteRequestId, _prodWriteTeam
@@ -1245,7 +1245,7 @@ import {
             setTimeout(() => {
                 const form = document.querySelector('[data-prod-comment-form="' + CSS.escape(String(id || '')) + '"]');
                 const input = form && form.querySelector('[data-prod-comment-input]');
-                if (input) input.focus();
+                if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
             }, 0);
             return false;
         }
@@ -1287,7 +1287,7 @@ import {
                 return '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><button class="prod-composer-box" type="button" data-prod-disabled="composer" onclick="_prodToast(' + _jsAttrArg(gate) + ');return false" aria-description="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '">' + _calEsc(gate) + '</button></div>';
             }
             const draft = _prodCommentDraftFor(issue.id);
-            const pending = _prodWritePending(issue.id, 'comment');
+            const pending = !!draft.saving;   // only an edit holds the box; a new comment is in the thread at once
             const context = draft.action === 'edit' ? 'Editing comment' : draft.parentId ? 'Replying to thread' : '';
             const canOfferClient = _prodIssueClientCommentSurfaceKnown(issue);
             if (!canOfferClient && draft.audience === 'client') draft.audience = 'internal';
@@ -1303,6 +1303,7 @@ import {
                 + (draft.error ? '<span class="prod-write-state is-error" role="alert">' + _calEsc(draft.error) + '</span>' : pending ? '<span class="prod-write-state" role="status">' + svBusyHtml('Saving...') + '</span>' : '<span class="prod-write-state" data-prod-keyboard-hint>Ctrl/Cmd Enter</span>')
                 + '<button class="prod-composer-submit" type="submit"' + (pending ? ' disabled' : '') + '>' + (pending ? svBusyHtml('Saving...') : draft.action === 'edit' ? 'Save edit' : draft.parentId ? 'Reply' : 'Comment') + '</button></div></form></div>';
         }
+        let _prodCommentSentAt = 0;
         function _prodSubmitComment(event, id) {
             if (event) event.preventDefault();
             const issue = _prodIssue(id);
@@ -1313,6 +1314,7 @@ import {
             const draft = _prodCommentDraftFor(id);
             if (input) _prodCommentDraftInput(id, input.value);
             if (!String(draft.body || '').trim()) {
+                if (Date.now() - _prodCommentSentAt < 1500) return false;   // the second press of a double press
                 draft.error = 'Write a comment first.';
                 _prodRender();
                 return false;
@@ -1331,33 +1333,98 @@ import {
                 comment.expected_updated_at = draft.expectedUpdatedAt;
             }
             draft.error = '';
-            _prodGatewayWrite(issue, 'comment', { comment }, draft.requestId).then(result => {
-                if (!result) return;
-                const finishedAction = draft.action;
-                const wasReply = !!draft.parentId;
-                // The server acknowledged it: drop the stored copy of exactly this text.
-                _svDraftClearIf('prod', _prodCommentDraftClient(id), String(id), 'comment', comment.body);
+            if (comment.action === 'add') {
+                /* A new comment or reply: in the thread the moment it is sent, saved behind it (the note outbox, 190).
+                   Until 21 Dec 2026 the box was locked with "Saving..." until the server answered. */
+                const at = new Date().toISOString();
+                const entry = _noteOutboxPut({
+                    id: _calMintCommentId(), request_id: draft.requestId, surface: 'prod', kind: comment.parent_id ? 'reply' : 'note',
+                    pid: String(id), parent_id: comment.parent_id || null, body: comment.body, audience: comment.audience,
+                    author: _prodMyName(), role: 'staff', created_at: at, at: Date.now(), state: 'sending'
+                });
+                _svDraftClear('prod', _prodCommentDraftClient(id), String(id), 'comment');
                 _prodState.commentDrafts.delete(String(id));
+                if (input) input.value = '';   // also when nothing else on the page changes and it is not redrawn
+                _prodCommentSentAt = Date.now();
+                _noteOutboxSend(entry.id);
+                const box = document.activeElement;
+                if (box && box.matches && box.matches('[data-prod-comment-input]')) box.scrollIntoView({ block: 'nearest' });
+                return false;
+            }
+            draft.saving = true;
+            _prodRender();
+            _prodCommentWrite(id, comment, draft.requestId).then(result => {
+                draft.saving = false;
+                if (_prodState.commentDrafts.get(String(id)) === draft) _prodState.commentDrafts.delete(String(id));
                 _prodComments.adopt(id, result.comment);
+                _prodRender();
                 _prodComments.refresh(id);
-                _prodToast(finishedAction === 'edit' ? 'Comment updated' : wasReply ? 'Reply added' : 'Comment added');
+                _prodToast('Comment updated');
             }).catch(async error => {
+                draft.saving = false;
                 _writeUiRecordFailure('production', 'comment', error, { id: String(id) });
                 draft.error = _prodWriteErrorText(error, issue, 'comment');
                 if (error && error.status === 409) {
-                    if (draft.action === 'edit') {
-                        try {
-                            await _prodRebaseCommentEditDraft(id, draft, error);
-                        } catch (refreshError) {
-                            draft.error = 'A newer version exists, but it could not be loaded. Your draft is preserved; refresh before retrying.';
-                        }
-                    } else {
-                        _prodComments.refresh(id);
+                    try {
+                        await _prodRebaseCommentEditDraft(id, draft, error);
+                    } catch (refreshError) {
+                        draft.error = 'A newer version exists, but it could not be loaded. Your draft is preserved; refresh before retrying.';
                     }
                 }
                 _prodRender();
             });
             return false;
+        }
+        function _prodMyName() {
+            const me = (_syncviewStaffIdentityForHeaders() || {}).member;
+            return String(me && me.name || 'Synchro Social');
+        }
+        const _prodPause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        // The shared save takes one comment write per item at a time and answers null to a second one: that one waits.
+        async function _prodCommentWrite(id, comment, requestId, at) {
+            for (;;) {
+                while (_prodWritePending(id, 'comment')) await _prodPause(50);
+                const result = await _prodGatewayWrite(_prodIssue(id), 'comment', { comment }, requestId, at);
+                if (result) return result;
+            }
+        }
+        /* One waiting comment, called by the note outbox (190), in the order they were sent. Every try carries the same
+           request id, from which the server makes the comment's own id, so a retry can never post it twice. */
+        async function _prodSendWaitingComment(entry) {
+            const id = entry.pid;
+            if (!_prodIssue(id)) return null;
+            const comment = { action: 'add', body: entry.body, audience: entry.audience };
+            if (entry.parent_id) comment.parent_id = entry.parent_id;
+            try {
+                const result = await _noteOutboxTry(entry, () => _prodCommentWrite(id, comment, entry.request_id, entry.created_at));
+                if (!result) return null;
+                const savedId = String(result.comment && result.comment.id || '');
+                if (savedId) _noteOutboxSet(entry.id, { server_id: savedId });
+                _prodComments.adopt(id, result.comment);
+                _prodComments.reread(id);
+                return true;
+            } catch (error) {
+                _writeUiRecordFailure('production', 'comment', error, { id: String(id), note_outbox: 1 });
+                if (Number(error && error.status) === 409) _prodComments.refresh(id);
+                throw new Error(_prodWriteErrorText(error, _prodIssue(id), 'comment'));
+            }
+        }
+        // The comments still on their way, at the end of the thread. A saved one stays until the thread itself holds it.
+        function _prodWaitingCommentsHTML(id, items) {
+            const canSend = _prodCanWrite(_prodIssue(id), 'comment');
+            const shown = e => !!e.server_id && items.some(c => String(c.id) === e.server_id);
+            _noteOutboxFor(String(id), e => e.surface === 'prod' && e.state === 'sent' && shown(e)).forEach(e => _noteOutboxDrop(e.id));
+            return _noteOutboxFor(String(id), e => e.surface === 'prod' && !shown(e)).map(e => {
+                if (canSend) e = _noteOutboxResume(e);
+                const c = _noteOutboxAsComment(e);
+                const why = c._outbox === 'failed' && c._outboxError ? '<div class="prod-feedback-context">' + _calEsc(c._outboxError) + '</div>' : '';
+                return '<div class="prod-comment is-outbox is-outbox-' + c._outbox + (e.parent_id ? ' is-reply' : '') + '" data-prod-comment-id="' + _calEscAttr(e.id) + '">'
+                    + _prodAvatar(null, 18)
+                    + '<div class="prod-comment-main"><div class="prod-comment-meta"><span class="prod-comment-author">' + _calEsc(e.author) + '</span>'
+                    + '<span aria-hidden="true">·</span><time>' + _calEsc(_prodCommentTime(e).text) + '</time>'
+                    + '<span class="prod-comment-pill">' + (e.audience === 'client' ? 'Client can see' : 'Team only') + '</span></div>'
+                    + '<div class="prod-comment-body">' + _prodLinkify(e.body) + '</div>' + why + _noteOutboxStatusHtml(c) + '</div></div>';
+            }).join('');
         }
         const PROD_COMMENT_DELETE_ARM_MS = 4000;
         function _prodCommentDeleteArmed(id, commentId) {
@@ -1379,7 +1446,7 @@ import {
                 setTimeout(() => {
                     if (state.deleteArm !== arm) return;
                     state.deleteArm = null;
-                    if (String(_prodState.openId || '') === String(id)) _prodRender();
+                    if (_prodOpenRowId() === String(id)) _prodRender();
                 }, PROD_COMMENT_DELETE_ARM_MS + 30);
                 /* The redraw replaces the button; a keyboard's second Enter must land on the question. */
                 const focused = document.activeElement;
@@ -2196,6 +2263,9 @@ import {
                 if (current && (current.status === 'loading' || current.refreshing)) return;
                 load(id, { force: true, refresh: true });
             }
+            /* After a save. A read already under way left before the comment was there: this one takes its place (the
+               older answer is then dropped), so the comment just saved cannot disappear again. */
+            function reread(id) { load(id, { force: true, refresh: true }); }
             function retry(id) {
                 states.delete(String(id || ''));
                 load(id, { force: true });
@@ -2258,25 +2328,26 @@ import {
             }
             function render(id) {
                 const state = stateFor(id);
-                if (!state || state.status === 'loading') return _prodCommentLoadingHTML();
-                if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>';
-                if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>';
-                if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>';
+                const waiting = _prodWaitingCommentsHTML(id, state && state.items || []);
+                if (!state || state.status === 'loading') return _prodCommentLoadingHTML() + waiting;
+                if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>' + waiting;
+                if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>' + waiting;
+                if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>' + waiting;
                 const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
-                if (!state.items.length && !feedback) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
+                if (!state.items.length && !feedback && !waiting) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
                 const rows = svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).map(_prodCommentHTML).join('');
                 const refreshError = state.refreshError ? '<div class="prod-comment-state is-error">' + _calEsc(state.refreshError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
                 const more = state.hasMore
                     ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled' : '') + '>' + (state.loadingMore ? 'Loading older comments…' : 'Load older comments') + '</button>'
                     : '';
                 const moreError = state.moreError ? '<div class="prod-comment-state is-error">' + _calEsc(state.moreError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
-                return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + '</div>' + moreError + more + feedback;
+                return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + waiting + '</div>' + moreError + more + feedback;
             }
             function rows(id) {
                 const state = stateFor(id);
                 return state && Array.isArray(state.items) ? state.items : [];
             }
-            return { clear, ensure, refresh, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
+            return { clear, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
         })();
         function _prodCanonicalCardComment(row) {
             const c = _prodCommentNormalize(row);
@@ -3048,6 +3119,6 @@ export {
   _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLinkify,
   _prodLoadCreateOptions, _prodMarkDescriptionsStale, _prodNextDescriptionRequestToken,
   _prodProjectCanonicalCardComments, _prodRunPickerWrite, _prodSyncBatchDescriptionRow,
-  _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText,
+  _prodSendWaitingComment, _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText,
   _prodWritePending
 };

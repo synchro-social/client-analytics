@@ -275,7 +275,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const first = String(el.className || '').trim().split(/\s+/)[0] || '';
             const label = String(
                 (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('data-prod-tip')))
-                || el.textContent || ''
+                // A text box's textContent is the text it was drawn with, not what it is: after a few typed
+                // letters the redrawn box never matched, and the person lost the caret mid-sentence.
+                || (el.tagName === 'TEXTAREA' ? '' : el.textContent) || ''
             ).replace(/\s+/g, ' ').trim().slice(0, 40);
             return String(el.tagName || '') + '.' + first + '#' + label;
         }

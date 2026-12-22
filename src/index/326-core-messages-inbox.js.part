@@ -461,6 +461,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 <button type="button" class="msg-b-reply" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)})">Reply</button>
             </div>`;
         }).join('') + _noteOutboxFor(c.post_id, e => {
+            // Cut off by leaving Messages: the rest (the card's own copy) goes on now that the conversation is open.
+            if (e.surface === 'msg' && e.cut && e.state === 'sending') { setTimeout(() => _msgSendQueued(e.id), 0); return !c.messages.some(m => m.id === e.id); }
             if (!c.messages.some(m => m.id === e.id)) return true;
             if (e.state === 'sent' || e.state === 'failed') _noteOutboxDrop(e.id);
             return false;
@@ -827,6 +829,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        first and its thread allowed to finish loading. */
     window._msgSendQueued = _msgSendQueued;
     window._msgBeforeNoteSend = _msgBeforeNoteSend;
+    window._msgIsShowing = pid => _msgState.openId === pid && !!document.getElementById('msgPage');
     async function _msgBeforeNoteSend(entry) {
         const c = _msgState.conversations.find(x => x.post_id === entry.pid);
         if (!c) throw new Error('This conversation is no longer in your inbox.');
