@@ -1700,6 +1700,9 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, changed: changes.map((c) => c.letter), ...answer(await readVersions(supabase, client, postId, sw, on)) });
     }
 
+    // An ended trial takes no new versions: nothing would ever review or run them (it runs again once it is switched off and on).
+    if (v2 && sw.trial_closed_at && (action === "version_add" || action === "versions_import")) throw new Refusal(409, "trial_closed");
+
     if (action === "version_add") {
       for (let again = 2, seen = versions; ; again--) {
         const r = addVersion(seen, body.link, link);

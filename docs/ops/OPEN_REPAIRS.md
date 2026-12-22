@@ -38690,6 +38690,19 @@ Owner, 21 Dec 2026: "nothing should be ever lost, every interaction with the car
 - Not covered: Time Off, the weekly report form and staff sign in still write a loading line of their own, on a computer too.
 - No function, table or live setting changed. Undo: revert the merge.
 
+## 873. [2026-12-22 UTC, branch] Trials on the calendar card: five small things the live click-through found
+
+Found by pressing every staff trial action on the live site, signed in, on the test client (after 868). Nothing was lost.
+
+- An ended trial still had its +, so a version could be added that nothing would ever review or run. The +, Drop, Bring back and Make trial reels are gone there, and `trial-reels` refuses `version_add` and `versions_import` with `trial_closed`. It runs again after trial reels are turned off and on, as before.
+- An ended trial with one version left said "Ready" (the bot's old job) instead of "Ended".
+- Clear winner and Pick the winner say "Saving" from the click, not only once the function has answered.
+- "Version D goes back to the SMM" was also said for a first own caption that starts at In Progress. It is said only when the answer has that part waiting on the SMM.
+- Drop A, then Bring back A: another version that shows A's thumbnail or caption lost its approval, because every part of A started again. A's approved thumbnail and caption now stay approved (`restorePatchV2`); its video starts again, and so does a part with a change open. Versions B to E start again in full, as before.
+
+- Left as it was: dropping a version that is not on the card does not ask first (Bring back undoes it). After Clear winner the green Posted edge can stay about a second longer: the Calendar waits out the echo of its own save before it reads again.
+- Proof: `test/trial-press-kept-browser.js` (end, clear), `test/trialcheck-card-browser.js` (9 again), `test/trial-v2-logic.js` and `test/trial-reels-function-deno.ts`; the page checks fail on the page before this change. No table, switch or migration. Undo: revert the merge.
+
 ## 871. [2026-12-22 UTC, branch] The small card of Month and Week does what the Sheet's card does
 Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. 859 is the page around the cards, 851 the post a card opens; this is the small card itself. A post that was still being worked on showed no status there at all.
 
@@ -38713,11 +38726,12 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - All was missing on a card that came back: the button left out every part Kasper had answered since he opened the tab, so a card sent to him again in the same visit showed only "Approve video" until a reload. Now a part that waits, with nothing saving, counts as not answered (195 `_rsBatchReady`). Seen on the live site with the test client; case 14 of `test/review-stage-kasper-press-kept-browser.js` fails without the fix.
 - When a card has no work item, the refusal said it was "linked to a Linear issue", which was not true. It now says there is no SyncView work item behind the card. Only the text changed.
 - Left as it was, on purpose: Scrap does not move the clip's work items.
-- Proof: case 15 of `test/trial-kasper-answers-browser.js`. The client's requests are the same (`test/client-review-requests-unchanged-browser.js`, one staff-only hash re-pinned). No function, table or live setting changed. Undo: revert the merge.
+- Proof: case 15 of `test/trial-kasper-answers-browser.js`. The client's requests are the same (`test/client-review-requests-unchanged-browser.js`, one staff-only hash re-pinned). These are page files only.
 
-## 875. [2026-12-22 UTC, branch] A staff page that asks "did my change land?" gets its answer after the card has moved on
+A second fault in the same bundle: a staff page that asks "did my change land?" gets its answer after the card has moved on.
 
 - The page keeps a change until the server confirms it, and asks with `reconcile_only`, which writes nothing. For staff the question was judged like a new change: against the status and assignee the card has now. Once the card moved on it was refused (403 `operation_forbidden`) on every refresh. Measured 22 Dec: one designer, one change, about 150 refusals in a morning; the change had landed on 18 Dec. Two changes of that kind, both landed, nothing lost.
 - Now `staffReconcileAllowed` (production-write `policy.mjs`) judges only who asks and what was asked: role, team, status. A real write keeps the full check, and the answer is matched to the asker's own receipt.
 - On the page (290), a refused question about a status is settled by the part's own status, as when there is no receipt. It is never sent again by itself.
-- The client half was fixed on 23 Sep. Proof: `test/staff-reconcile-after-moved-on.js`. `production-write` deploys on merge; no migration. Undo: revert the merge.
+- The client half was fixed on 23 Sep. Proof: `test/staff-reconcile-after-moved-on.js`. `production-write` deploys on merge; no migration.
+- No table or live setting changed. Undo for all of 874: revert the merge.

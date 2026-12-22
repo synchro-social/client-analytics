@@ -899,13 +899,15 @@ export function withdrawPatchV2(versions, { letter, part, note, by, cardLetter }
   return { patch: withStatus(v, versions, parts, { cardLetter }) };
 }
 
-/* Bring back on a v2 version: reviewed again from the start, every part restarted. */
+/* Bring back on a v2 version: reviewed again from the start, every part restarted. Version A's approved thumbnail and caption
+   stay approved: nobody can have changed them while it was away, and the versions that show them must not lose their OK
+   because A came back. */
 export function restorePatchV2(versions, letter, opts) {
   const v = versions.find((x) => x.letter === letter);
   if (!v) return { error: "version_not_found" };
   if (v.status !== STATUS.dropped) return { patch: null };
   let parts = explicitParts(v);
-  for (const p of PARTS) parts = restartPart(parts, p);
+  for (const p of PARTS) if (letter !== "A" || p === "video" || ownPartWord(v, p) !== "Approved") parts = restartPart(parts, p);
   const back = Object.assign({}, v, { status: STATUS.waiting });
   return { patch: Object.assign(withStatus(back, versions, parts, opts), passed(v) ? { client_pass_at: null } : {}) };
 }
