@@ -20,8 +20,8 @@
  * without touching media, so an ordinary status change strands a card where
  * the SMM believes it is with Kasper and Kasper is never told it exists.
  *
- * This suite EXECUTES the shipped extract() loop body against that measured row
- * shape plus its neighbours, and pins the notice renderer's escaping.
+ * This suite EXECUTES the shipped cutter against that measured row shape plus
+ * its neighbours, and pins the notice renderer's escaping.
  */
 const fs = require('fs');
 const path = require('path');
@@ -68,36 +68,27 @@ function grabFunc(name) {
 
 /* ---- 1. The gate itself, executed -------------------------------------- */
 
-/* Slice the extract() body out of _kasperFetchAllRelevantPosts: from the
- * `const extract =` arrow through its closing `};`. Executing the real body is
- * the point -- a paraphrase of a filter is not a test of the filter. */
-const fetchAll = grabFunc('_kasperFetchAllRelevantPosts');
+/* The real cutter of the board (the rows it read, into queue, history, replies and stranded). Executing it is the point --
+ * a paraphrase of a filter is not a test of the filter. */
+const cutter = grabFunc('_kasperCutRows') + '\n' + grabFunc('_kasperCutRow');
 /* The REAL media rule, not a stub: it is the thing this suite is about, and a
    stub would let the gate and the rule drift apart silently. */
 const realReviewable = grabFunc('_kasperCompReviewable');
-const extractAt = fetchAll.indexOf('const extract = (client, json) => {');
-ok(extractAt >= 0, 'the shipped extract() closure is present in the loader');
-let depth = 0, extractEnd = -1;
-for (let i = fetchAll.indexOf('{', extractAt); i < fetchAll.length; i++) {
-  const c = fetchAll[i];
-  if (c === '{') depth++;
-  else if (c === '}' && --depth === 0) { extractEnd = i + 1; break; }
-}
-const extractSrc = fetchAll.slice(extractAt, extractEnd) + ';';
 
 const calls = { kasperVisible: 0 };
-const sandbox = new Function('deps', `
-  const { wlNormalizeClient, _calArchivedRefs, _calDedupeByLinearIssue, _calNormStatus,
+const slugOf = name => String(name || '').toLowerCase().replace(/[^a-z0-9&]+/g, '');
+const sandbox = (client, json) => cutRows(json.posts.map(p => Object.assign({ client: slugOf(client) }, p)), new Map([[slugOf(client), client]]));
+const cutRows = new Function('deps', `
+  const { _calArchivedRefs, _calNormStatus,
           _calCoerceDate, _calLoadComments, _calIsArchivedRef, _calMigratePostShape,
           _kasperPatchSnapshot, _calPostKasperVisible, _kasperHistoryEntryFromPost,
           _kasperHasUnreadReply, _calComponentsFor, _calCompKasperVisible } = deps;
+  const _KASPER_PARTS = ['video', 'graphic', 'caption', 'title'], _kasperBoardStatus = () => 'Kasper Approval';
   ${realReviewable}
-  ${extractSrc}
-  return extract;
+  ${cutter}
+  return _kasperCutRows;
 `)({
-  wlNormalizeClient: name => String(name || '').toLowerCase().replace(/[^a-z0-9&]+/g, ''),
   _calArchivedRefs: () => new Set(),
-  _calDedupeByLinearIssue: rows => rows,
   _calNormStatus: s => String(s || ''),
   _calCoerceDate: d => d,
   _calLoadComments: () => [],
@@ -454,9 +445,9 @@ ok(/if \(stampedAt && _sxrKasperUndecidedComps\(post\)\.length\) return false;/.
   'because what matters is that samples reads ONE set in all three places too, which it does');
 
 
-ok(/body\.innerHTML = (?:_kasper\w+\(\) \+ )*?_kasperRenderUnloadedNotice\(\) \+ _kasperRenderStrandedNotice\(\)/.test(INDEX),
-  'the paint renders the notice above the queue, after the unloaded-clients notice (item 86)');
-ok(/_kasperState\.stranded = Array\.isArray\(fetched\.stranded\)/.test(INDEX),
+ok(/body\.innerHTML = (?:_kasper\w+\(\) \+ )*?_kasperRenderStrandedNotice\(\) \+ (?:_kasper\w+\(\) \+ )*_kasperRenderUrgentSection\(urgent\) \+ waitingHtml/.test(INDEX),
+  'the paint renders the notice above the queue');
+ok(/_kasperState\.stranded = fetched\.stranded;/.test(INDEX),
   'and the load actually fills it from the fetch result');
 
 if (failures) { console.error(`\n${failures} check(s) failed.`); process.exit(1); }
