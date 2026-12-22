@@ -314,7 +314,9 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const wait = () => frame.classList.toggle('is-turning', !here());
         img.onload = wait;
         // The picture before stays for a moment: one that was fetched ahead is there before a skeleton would show.
-        if (here()) wait(); else setTimeout(wait, 120);
+        // Only the newest look at this frame decides: an earlier one waited for a picture that is no longer asked for.
+        clearTimeout(frame._svTurn);
+        if (here()) wait(); else frame._svTurn = setTimeout(wait, 120);
     }
     window.addEventListener('sv-carousel-flip', event => {
         document.querySelectorAll('.sv-car-frame[data-car-url]').forEach(frame => {

@@ -360,6 +360,23 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.keyboard.press('Escape');
       ok(await page.locator('#calNotesStage .cal-thumb-zoom:focus').count() === 1, 'staff: closing returns focus to the recovered picture');
       ok(attempts === 2 && await page.locator('#calCommentComposer').inputValue() === 'Keep these words', 'staff: retrying the image keeps the draft and does not list the folder again');
+      // A press before the list is here, and the list then fails at once: the first picture is back, not a skeleton.
+      await page.locator('.cal-comments-close').click();
+      await page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = function (url, init) {
+          if (!/"list":true/.test(String(init && init.body))) return real.apply(this, arguments);
+          return new Promise((resolve, reject) => { window.__failList = () => { window.fetch = real; reject(new Error('no list')); }; });
+        };
+        svCarouselForget(); openCalComments('p_car_shared');
+      });
+      const next = page.locator('#calNotesStage .sv-car-go.is-next');
+      await next.waitFor({ timeout: 4000 });
+      await page.waitForFunction(() => window.__failList && document.querySelector('#calNotesStage .sv-car-frame > img').complete);
+      await next.evaluate(b => { b.click(); setTimeout(window.__failList, 20); });
+      await next.waitFor({ state: 'detached', timeout: 4000 });
+      await page.waitForTimeout(300);
+      ok(await page.locator('#calNotesStage .sv-car-frame').evaluate(f => !f.classList.contains('is-turning') && getComputedStyle(f.querySelector('img')).opacity === '1'), 'staff: a list that fails right after a press leaves the first picture on show');
       await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
       await ctx.close();
