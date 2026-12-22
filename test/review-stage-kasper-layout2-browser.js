@@ -647,7 +647,7 @@ async function titles(page) { return (await look(page)).heading; }
       await t.ctx.close();
     }
     // One part approved by itself: it says so where its button was, nothing else moves, and All answers the other two.
-    t = await openKasper(browser, origin, { layout2: true, width: 1440, project: true });
+    t = await openKasper(browser, origin, { layout2: true, width: 1440, project: true, linkSecondVideo: true });
     await inS(t.page, '#approveTogether').waitFor({ state: 'visible', timeout: 5000 });
     const was = await look(t.page), allBox = await inS(t.page, '#approveTogether').boundingBox();
     await inS(t.page, '[data-ok="video"]').click();
@@ -661,9 +661,9 @@ async function titles(page) { return (await look(page)).heading; }
     for (let j = 0; j < 130 && t.state.cards[0].caption_status !== 'Client Approval'; j++) await sleep(100);
     expect(['video', 'graphic', 'caption'].every(k => t.state.cards[0][k + '_status'] === 'Client Approval'), 'after a single approval, All answers the rest');
     // Frame tweaks asks first: nothing is sent by opening the box, Cancel or Escape; Yes sends the one change.
-    await inS(t.page, '#qlList [data-id="rs3"]').click();
+    await inS(t.page, '#qlList [data-id="rs2"]').click();
     const frame = inS(t.page, '[data-rpop="frame"]'), yes = inS(t.page, '[data-frame="video"]');
-    const third = t.state.cards.find(c => c.id === 'rs3'), attempts = t.state.writeAttempts;
+    const linked = t.state.cards.find(c => c.id === 'rs2'), attempts = t.state.writeAttempts;
     await frame.click();
     expect(await yes.isVisible() && /Send the video back for changes\?/.test(await inS(t.page, '#rsPop-frame').innerText()), 'Frame tweaks asks before it sends');
     await inS(t.page, '[data-rpop-close]').click();
@@ -671,16 +671,16 @@ async function titles(page) { return (await look(page)).heading; }
     await frame.click();
     await t.page.keyboard.press('Escape');
     await sleep(400);
-    expect(!await yes.isVisible() && third.video_status === 'Kasper Approval' && t.state.writeAttempts === attempts, 'nothing is sent without a yes');
+    expect(!await yes.isVisible() && linked.video_status === 'Kasper Approval' && t.state.writeAttempts === attempts, 'nothing is sent without a yes');
     await frame.click();
     await yes.click();
-    for (let j = 0; j < 130 && third.video_status !== 'Tweaks Needed'; j++) { await answerConfirm(t.page); await sleep(100); }
-    expect(third.video_status === 'Tweaks Needed' && (third.video_tweaks.match(/Tweaks are on Frame\./g) || []).length === 1, 'Yes sends the video back once');
+    for (let j = 0; j < 130 && linked.video_status !== 'Tweaks Needed'; j++) { await answerConfirm(t.page); await sleep(100); }
+    expect(linked.video_status === 'Tweaks Needed' && (linked.video_tweaks.match(/Tweaks are on Frame\./g) || []).length === 1, 'Yes sends the video back once');
     // While the card's trial read is out, the buttons are grey shapes and no loading word is on screen.
     await t.page.evaluate(() => { window.svTrialReviewPending = () => true; });
-    await inS(t.page, '#qlList [data-id="rs2"]').click();
+    await inS(t.page, '#qlList [data-id="rs3"]').click();
     await inS(t.page, '.rv-cols .sk-b').first().waitFor();
-    expect(await inS(t.page, '.rv-cols .sk-b').count() === 4 && (await inS(t.page, '.rv-cols .rs-say').boundingBox()).width <= 1, 'waiting shows a skeleton, not a word');
+    expect(await inS(t.page, '.rv-cols .sk-b').count() === 6 && (await inS(t.page, '.rv-cols .rs-say').boundingBox()).width <= 1, 'waiting shows a skeleton, not a word');
     await t.ctx.close();
     // Failure on the second linked part, before it commits. The successful video stands. The caption waits.
     t = await openKasper(browser, origin, { layout2: true, width: 1360, project: true });

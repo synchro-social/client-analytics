@@ -6,7 +6,7 @@
  *   1. Approve on a slow line: the next version is on screen at once, a double click answers one version, the page does
  *      not move when the message with Undo shows, and Undo puts the version back, on the page and on the server.
  *   2. An answer whose reply is lost is sent again with the same id and counts once. A version of which only the
- *      thumbnail waits opens on its thumbnail.
+ *      thumbnail waits offers just its thumbnail.
  *   3. Three changes in a row (1440 and 390): each stays on its version, with its words once in the card's conversation.
  *   4. The page is reloaded while an answer is on its way: it lands once, and the version does not come back.
  *   5. Words the server refuses stay on the card with a Try again, which sends them once.
@@ -110,7 +110,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     const vis = b => { const q = b.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(b).visibility !== 'hidden'; }, t = b => (b ? b.innerText || b.textContent || '' : '').replace(/\s+/g, ' ').trim();
     const on = [...r.querySelectorAll('.trs-s, [data-trk-go], [data-trv-go]')].filter(vis).find(b => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'true');
     const parts = [...r.querySelectorAll('#l2g, #stepper')].find(vis), toast = [...document.querySelectorAll('.sv-toast')].filter(vis).map(t).join(' / ');
-    return { on: on ? (on.dataset.trkGo || on.dataset.trvGo || t(on)).slice(0, 1) : '', buttons: [...r.querySelectorAll('button')].filter(vis).map(t).filter(Boolean), chat: t([...r.querySelectorAll('#tscroll, #chat')].find(vis)), toast,
+    return { on: on ? (on.dataset.trkGo || on.dataset.trvGo || t(on)).slice(0, 1) : '', buttons: [...r.querySelectorAll('button')].filter(vis).map(b => b.closest('.rv-col') ? b.getAttribute('aria-label') || t(b) : t(b)).filter(Boolean), chat: t([...r.querySelectorAll('#tscroll, #chat')].find(vis)), toast,
       open: (r.querySelector('[data-id][aria-current="true"], [data-id].on') || { dataset: {} }).dataset.id || '', y: parts ? Math.round(parts.getBoundingClientRect().top) : null, wide: document.documentElement.scrollWidth > innerWidth + 1,
       kept: Object.keys(localStorage).filter(k => /trial_answer_pending/.test(k)).length };
   });
@@ -196,7 +196,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(T.words('A') === 'Client Approval, Client Approval, Client Approval', 'one that arrived and was not heard counts once (' + T.words('A') + ')');
       await sleep(800); await press(page, '[data-trk-ok]');
       const c = await until(page, s => s.on === 'C', 3000);
-      ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, opens on its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
+      ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, offers just its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
       await until(page, s => s.kept === 0, 12000);
       ok(T.done.size === moves + 1 && T.words('B') === 'Approved, Approved, Approved', 'after Kasper a version that is not the card\u2019s own is approved (' + T.words('B') + ')');
       await done(t, 'approve');
