@@ -53,7 +53,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/const BRAIN_FILES = \["identity", "voice", "editing", "relationship"\];/.test(brainPart));
   assert.ok(!/money/.test(brainPart.replace(/\/\/.*$/gm, '')), 'money.md is never read');
   assert.ok((info.match(/contents\/inputs\/[a-z-]*/g) || []).every((p) => p === 'contents/inputs/syncview-changes'), 'nothing else under inputs/ is read by the connector');
-  assert.ok(/return parsePendingSave\(changeTexts\.get\(n\), folder\);/.test(info), 'a save is only shown through parsePendingSave');
+  assert.ok(/open\.map\(async \(n\) => parsePendingSave\(await changeText\(n, ref\), folder\)\)/.test(info), 'a save is only shown through parsePendingSave');
+  assert.strictEqual((info.match(/changeText\(/g) || []).length, 2, 'the raw text of a save is read there and nowhere else in this file');
 
   assert.ok(/if \(r\.status === 404\) return "";\s*if \(!r\.ok\) throw/.test(brainPart), 'a failed read is reported, only a 404 reads as empty');
   assert.ok(/has no Synchro Brain folder yet, so a person has to place it/.test(brainPart), 'an unmatched change is not reported as filed');

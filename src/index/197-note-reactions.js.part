@@ -1,0 +1,253 @@
+import { showToast } from './040-shared-briefs.js';
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _writeUiGatewayError, _writeUiRecordFailure, _writeUiReportFailure } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { svRsCalSync, svRsStageOn } from './188-review-stage-switch.js';
+import { _calRedrawNotes } from './190-calendar-approval-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { sxrState } from './270-samples-model.js';
+import { _sxrRedrawNotes } from './280-samples-cards-notes.js';
+import { _msgPaint, _msgState } from './326-core-messages-inbox.js';
+import { svuActive, svuRefresh } from './327-core-unread-badges.js';
+    /* EMOJI REACTIONS ON NOTES (owner, 21 Dec 2026). A staff member puts a ❤️ on a note instead of writing an answer:
+       on a client's plain note it counts as answered for the whole team, and the client sees "❤️ Synchro team".
+
+       They live on the card (note_reactions: one entry per person and emoji, see the migration), so they come with every
+       read of the card and with its live updates. A click shows at once and is saved behind it by `note-reactions`; until
+       a moment after the answer, what the person clicked is laid over whatever older copy a refresh brings.
+
+       `holder` is what carries the list: a Calendar card, a sample, or a conversation in Messages (a Calendar card too).
+       A holder without the list (an older saved copy, or the column is not there yet) offers no emojis. Staff only. */
+    const SV_REACT_QUICK = ['❤️', '👍'];
+    const SV_REACT_ALL = ['❤️', '👍', '🔥', '😂', '🎉', '🙏'];
+    const SV_REACT_NAMES = { '❤️': 'heart', '👍': 'thumbs up', '🔥': 'fire', '😂': 'laughing', '🎉': 'party', '🙏': 'thank you' };
+    const SV_REACT_RETRY_MS = [800, 2500, 6000];
+    const SV_REACT_ANSWER_MS = 15000;
+    const SV_REACT_HOLD_MS = 20000;   // a read that started before the save may still arrive this much later
+    const SV_REACT_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 1 1-8-8.5"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.7v.1M15 9.7v.1M19 2v6M16 5h6"/></svg>';
+    const _svReacts = new Map();
+    const _svReactRuns = new Map();   // one save at a time per card, so an older answer never lands on a newer one
+
+    const _svReactIds = c => [c && c.id, c && c.native_comment_id].map(v => String(v || '')).filter(Boolean);
+    const _svReactHas = (ids, list) => Array.isArray(list) && list.some(id => ids.includes(String(id)));
+    const _svReactCard = holder => String(holder && (holder.post_id || holder.id) || '');
+    function _svReactHolders(surface, card) {
+        if (surface === 'sxr') return (sxrState.posts || []).filter(p => p && String(p.id) === card);
+        return (calState.posts || []).filter(p => p && String(p.id) === card)
+            .concat((_msgState.conversations || []).filter(c => c && String(c.post_id) === card));
+    }
+    /* Everyone's reactions on one note, oldest first, with this person's own clicks laid over them. */
+    function svReactionsOf(surface, holder, c) {
+        const ids = _svReactIds(c);
+        let list = holder && Array.isArray(holder.note_reactions) ? holder.note_reactions.filter(r => r && _svReactHas(ids, r.n)) : [];
+        if (!_svReacts.size || !ids.length) return list;
+        const card = _svReactCard(holder), now = Date.now();
+        _svReacts.forEach((x, key) => {
+            if (x.saved && now - x.saved > SV_REACT_HOLD_MS) { _svReacts.delete(key); return; }
+            if (x.surface !== surface || x.card !== card || !_svReactHas(ids, x.ids)) return;
+            const mine = r => r.e === x.emoji && r.m === x.member;
+            if (!x.on) list = list.filter(r => !mine(r));
+            else if (!list.some(mine)) list = list.concat({ n: x.ids, e: x.emoji, m: x.member, by: x.name });
+        });
+        return list;
+    }
+    /* A client's plain note with an emoji from the team is answered: not new any more, for anyone on the team. `root` is
+       the first note of its thread: a reply under a change request belongs to the change. */
+    function svReactAnswered(surface, holder, c, root) {
+        return !_isClientLink && !!c && String(c.role || '').toLowerCase() === 'client' && !!root && root.is_tweak === false && svReactionsOf(surface, holder, c).length > 0;
+    }
+    const _svReactMe = () => String(((_syncviewStaffIdentityForHeaders() || {}).member || {}).id || '');
+    const _svReactCall = (surface, holder, c, emoji) => _jsAttrArg(surface) + ',' + _jsAttrArg(_svReactCard(holder)) + ',' + _jsAttrArg(String(c.id)) + (emoji ? ',' + _jsAttrArg(emoji) : ',this');
+    /* The row of emojis in a note's actions: the two used most, then the button that opens the rest. */
+    function svReactBtnsHtml(surface, holder, c) {
+        if (_isClientLink || !holder || !Array.isArray(holder.note_reactions) || !c || !c.id || c.deleted || c._outbox) return '';
+        const me = _svReactMe(), mine = svReactionsOf(surface, holder, c).filter(r => r.m === me).map(r => r.e);
+        return '<span class="sv-react-bar">' + SV_REACT_QUICK.map(e => '<button type="button" class="sv-react-e" aria-pressed="' + mine.includes(e) + '" aria-label="React with a ' + SV_REACT_NAMES[e]
+            + '" onclick="svReact(' + _svReactCall(surface, holder, c, e) + ')">' + e + '</button>').join('')
+            + '<button type="button" class="sv-react-e sv-react-more" aria-label="More emojis" aria-haspopup="menu" data-tip="More emojis" onclick="svReactPick(' + _svReactCall(surface, holder, c) + ')">' + SV_REACT_ICO + '</button></span>';
+    }
+    /* Under a note: one chip per emoji. Only the emoji (owner, 21 Dec 2026): who put it there is in the hover, and on a
+       touch screen in a tap. A client reads the team as one, as everywhere on its link.
+       readOnly: the review page (195), where a chip only says it. So it does on a touch screen, where the emojis next to
+       it always show and take it back. */
+    function svReactChipsHtml(surface, holder, c, readOnly) {
+        const client = _isClientLink;
+        readOnly = readOnly || client || matchMedia('(hover: none)').matches;
+        const by = new Map();
+        svReactionsOf(surface, holder, c).forEach(r => { if (!by.has(r.e)) by.set(r.e, []); by.get(r.e).push(r); });
+        if (!by.size) return '';
+        const me = client ? '' : _svReactMe();
+        return '<div class="sv-reacts">' + [...by].map(([e, list]) => {
+            const who = client ? 'Synchro team' : list.map(r => String(r.by || 'Team').trim()).join(', ');
+            const face = '<i aria-hidden="true">' + _calEsc(e) + '</i>', says = ' aria-label="' + _calEscAttr((SV_REACT_NAMES[e] || 'emoji') + ' from ' + who) + '"';
+            if (readOnly) return '<span class="sv-react-chip" role="img" tabindex="0" data-sv-explain data-tip="' + _calEscAttr(who) + '"' + says + '>' + face + '</span>';
+            const mine = list.some(r => r.m === me);
+            return '<button type="button" class="sv-react-chip' + (mine ? ' is-mine' : '') + '" aria-pressed="' + mine + '"' + says + ' data-tip="' + _calEscAttr(who + (mine ? '. Click to take yours back.' : ''))
+                + '" onclick="svReact(' + _svReactCall(surface, holder, c, e) + ')">' + face + '</button>';
+        }).join('') + '</div>';
+    }
+    /* The click: put the emoji on the note, or take it back. */
+    function svReact(surface, card, noteId, emoji) {
+        const clicked = !!(window.event && window.event.detail > 0);
+        svReactPickClose();
+        const holders = _svReactHolders(surface, card);
+        if (_isClientLink || !holders.length || !SV_REACT_ALL.includes(emoji)) return;
+        const member = (_syncviewStaffIdentityForHeaders() || {}).member;
+        if (!member || !member.id) { _writeUiReportFailure(surface, 'reaction', _writeUiGatewayError(401, 'credentials_required'), { card }); return; }
+        const holder = holders.find(h => Array.isArray(h.note_reactions)) || holders[0];
+        const found = _svReactNote(holder, noteId);
+        const on = !svReactionsOf(surface, holder, found).some(r => r.e === emoji && r.m === String(member.id));
+        const ids = _svReactIds(found);
+        // The same note can be known here by its other id: one entry per note, person and emoji.
+        const old = [..._svReacts.values()].find(x => x.surface === surface && x.card === card && x.emoji === emoji && x.member === String(member.id) && _svReactHas(ids, x.ids));
+        const x = old || { key: [surface, card, ids[0], emoji, member.id].join('|'), surface, card, ids, emoji, member: String(member.id), name: String(member.name || '') };
+        Object.assign(x, { on, saved: 0, seq: (x.seq || 0) + 1, client: calClientSlug(holder.client_slug || holder.client || (surface === 'sxr' ? sxrState.client : calState.client)) });
+        _svReacts.set(x.key, x);
+        _svReactRedraw(surface, card, clicked);
+        _svReactRun(x);
+    }
+    // The note itself, for its other id. One that is not in the list on screen is sent by the id it was clicked under.
+    function _svReactNote(holder, noteId) {
+        for (const list of [holder.messages, holder.comments, holder.video_comments, holder.graphic_comments, holder.caption_comments, holder.title_comments]) {
+            const c = Array.isArray(list) && list.find(x => x && String(x.id) === String(noteId));
+            if (c) return c;
+        }
+        return { id: noteId };
+    }
+    function _svReactRun(x) {
+        const lane = x.surface + '|' + x.card;
+        const run = (_svReactRuns.get(lane) || Promise.resolve()).then(() => _svReactSave(x));
+        _svReactRuns.set(lane, run);
+        run.then(() => { if (_svReactRuns.get(lane) === run) _svReactRuns.delete(lane); });
+    }
+    async function _svReactSave(x) {
+        const seq = x.seq;
+        for (let tries = 0; ; tries++) {
+            if (x.seq !== seq) return;   // clicked again: the newer click saves what is wanted now
+            let error = null;
+            try {
+                const list = await _svReactSend(x);
+                if (x.seq !== seq) return;
+                x.saved = Date.now();
+                _svReactHolders(x.surface, x.card).forEach(h => { h.note_reactions = list; });
+                _svReactRedraw(x.surface, x.card);
+                return;
+            } catch (e) { error = e || new Error('write_failed'); }
+            const status = Number(error.status || 0);
+            if ((!status || status === 429 || status >= 500) && tries < SV_REACT_RETRY_MS.length) {
+                await new Promise(ok => setTimeout(ok, SV_REACT_RETRY_MS[tries]));
+                continue;
+            }
+            if (x.seq !== seq) return;
+            _svReacts.delete(x.key);
+            _svReactRedraw(x.surface, x.card);
+            if (status === 401) { _writeUiReportFailure(x.surface, 'reaction', error, { card: x.card, comment: x.ids[0] }); return; }
+            _writeUiRecordFailure(x.surface, 'reaction', error, { card: x.card, comment: x.ids[0] });
+            showToast('Your ' + x.emoji + ' was not saved', { actionLabel: 'Retry', duration: 12000, onAction: () => {
+                Object.assign(x, { seq: x.seq + 1, saved: 0 });
+                _svReacts.set(x.key, x);
+                _svReactRedraw(x.surface, x.card);
+                _svReactRun(x);
+            } });
+            return;
+        }
+    }
+    async function _svReactSend(x) {
+        const ident = _syncviewStaffIdentityForHeaders();
+        // Somebody else signed in here meanwhile: never sent under their name.
+        if (!ident || !ident.key || !ident.member || String(ident.member.id) !== x.member) throw _writeUiGatewayError(401, 'credentials_required');
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), SV_REACT_ANSWER_MS);
+        try {
+            const resp = await fetch(CAL_SUPABASE_URL + '/functions/v1/note-reactions', {
+                method: 'POST', credentials: 'omit', keepalive: true, signal: stop.signal,
+                headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
+                body: JSON.stringify({ surface: x.surface, client: x.client, card_id: x.card, note_ids: x.ids, emoji: x.emoji, on: x.on, member_id: x.member })
+            });
+            const out = await resp.json().catch(() => null);
+            if (!resp.ok || !out || !Array.isArray(out.reactions)) throw _writeUiGatewayError(resp.ok ? 502 : resp.status, out && out.error || 'write_failed');
+            return out.reactions;
+        } finally { clearTimeout(timer); }
+    }
+    function _svReactRedraw(surface, card, clicked) {
+        const had = document.activeElement, typing = /^(TEXTAREA|INPUT)$/.test((had || {}).tagName);
+        const msg = !clicked && had && had.closest('.sv-react-bar, .sv-reacts') && had.closest('[data-msg-id]');
+        try {
+            if (surface === 'sxr') _sxrRedrawNotes(card);
+            else {
+                _calRedrawNotes(card);
+                if (svRsStageOn()) svRsCalSync();
+                if (!_isClientLink) { if (svuActive()) svuRefresh(); else _msgPaint(); }
+            }
+        } catch (e) { try { console.warn('[SyncView] reactions', e); } catch (_) {} }
+        if (msg) {
+            const row = document.querySelector('#msgPage [data-msg-id="' + CSS.escape(msg.getAttribute('data-msg-id')) + '"]');
+            const same = row && ([...row.querySelectorAll('.sv-react-e, button.sv-react-chip')].find(b => b.className === had.className && b.getAttribute('onclick') === had.getAttribute('onclick')) || row.querySelector('.sv-react-e'));
+            if (same) same.focus({ preventScroll: true });
+        }
+        // A redraw never brings up a phone's keyboard, and after a click with the pointer the note's buttons do not stay
+        // open on the focus it left there. The keyboard's own focus is kept.
+        const at = document.activeElement;
+        if (typing || !at || at === document.body) return;
+        if (/^(TEXTAREA|INPUT)$/.test(at.tagName) || (clicked && at.closest('.sv-react-bar, .sv-reacts'))) at.blur();
+    }
+    /* A refresh keeps this browser's copy of a card in many cases (its own newer edit); the reactions are always the
+       server's, so they are taken over by themselves. */
+    function svReactAdopt(post, serverRow) {
+        if (!post || !serverRow || post === serverRow || !Array.isArray(serverRow.note_reactions)) return post;
+        if (JSON.stringify(post.note_reactions) === JSON.stringify(serverRow.note_reactions)) return post;
+        return Object.assign({}, post, { note_reactions: serverRow.note_reactions });
+    }
+    /* A live change of a card. A reaction leaves the card's updated_at alone (it is not an edit of the card), so the
+       Calendar's own listener has already read that version and drops the event: the reactions are taken from it here. */
+    function svReactLive(surface, row) {
+        if (!row || !Array.isArray(row.note_reactions)) return;
+        const card = String(row.id), now = JSON.stringify(row.note_reactions);
+        const changed = _svReactHolders(surface, card).filter(h => JSON.stringify(h.note_reactions) !== now);
+        if (!changed.length) return;
+        changed.forEach(h => { h.note_reactions = row.note_reactions; });
+        _svReactRedraw(surface, card);
+    }
+
+    /* ---------- the picker ---------- */
+    const SV_REACT_LAYER = 'note-reactions';
+    let _svReactPickEl = null, _svReactFeed = null;
+    // A redraw puts the list of notes back where it was, which is a scroll too: a refresh never closes the picker.
+    const _svReactScrolled = e => { if (!_svReactFeed || !e.target || e.target.id !== _svReactFeed.id || Math.abs(e.target.scrollTop - _svReactFeed.top) > 4) svReactPickClose(); };
+    function svReactPickClose() {
+        if (!_svReactPickEl) return;
+        _svReactPickEl.remove();
+        _svReactPickEl = null;
+        window.removeEventListener('scroll', _svReactScrolled, true);
+        window.removeEventListener('resize', svReactPickClose);
+        svLayerRelease(SV_REACT_LAYER, { focus: true });
+    }
+    function svReactPick(surface, card, noteId, btn) {
+        if (_svReactPickEl) { svReactPickClose(); return; }
+        const holder = _svReactHolders(surface, card)[0];
+        if (!holder || !btn) return;
+        const el = document.createElement('div');
+        el.className = 'sv-react-pick';
+        el.setAttribute('role', 'menu');
+        el.setAttribute('aria-label', 'Pick an emoji');
+        const me = _svReactMe(), mine = svReactionsOf(surface, holder, _svReactNote(holder, noteId)).filter(r => r.m === me).map(r => r.e);
+        el.innerHTML = SV_REACT_ALL.map(e => '<button type="button" role="menuitemcheckbox" aria-checked="' + mine.includes(e) + '" class="sv-react-e" aria-label="' + SV_REACT_NAMES[e] + '" onclick="svReact(' + _svReactCall(surface, holder, { id: noteId }, e) + ')">' + e + '</button>').join('');
+        document.body.appendChild(el);
+        const r = btn.getBoundingClientRect();
+        el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - el.offsetWidth / 2, innerWidth - el.offsetWidth - 8)) + 'px';
+        el.style.top = (r.top - el.offsetHeight - 6 > 8 ? r.top - el.offsetHeight - 6 : r.bottom + 6) + 'px';
+        _svReactPickEl = el;
+        const feed = btn.closest('#msgBubbles, #calCommentsFeed, #sxrCommentsFeed');
+        _svReactFeed = feed && { id: feed.id, top: feed.scrollTop };
+        window.addEventListener('scroll', _svReactScrolled, true);
+        window.addEventListener('resize', svReactPickClose);
+        svLayerOpen({ key: SV_REACT_LAYER, region: el, opener: btn, close: svReactPickClose, isOpen: () => _svReactPickEl === el });
+        el.querySelector('button').focus({ preventScroll: true });
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svReact, svReactPick
+    });
+export { svReactAdopt, svReactAnswered, svReactBtnsHtml, svReactChipsHtml, svReactLive };

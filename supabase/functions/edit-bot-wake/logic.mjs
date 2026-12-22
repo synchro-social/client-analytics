@@ -2,6 +2,7 @@
 // and when a video card assigned to it moves to Tweaks Needed (17 Dec 2026, migration 20261217220000).
 // Called only by the database trigger zzz_edit_bot_wake (migration 20261205040000). Plain JavaScript, unit tested
 // (test/edit-bot-wake-logic.js).
+import { isOwnComment, lockLive } from "../higgsfield-mcp/editbot.mjs";
 export const FN = "edit-bot-wake";
 export const EDITOR_BOT_ID = "88bafe14-3567-47f0-97f0-bf1e2ea4fdb1";
 export const DEFAULT_CLIENTS = ["sidneylaruel"];
@@ -35,4 +36,49 @@ export function outcome(status) {
   if (status >= 200 && status < 300) return "sent";
   if (status === 429) return "daily_cap";
   return "status_" + status;
+}
+
+// When did a person last answer the bot's question? Any open Frame.io comment, or reply, written after the question, and
+// any SyncView tweak note after it. "" when nobody has.
+export function newestAnswer(comments, notes, askedAt) {
+  const since = new Date(askedAt || 0).getTime(), found = [];
+  for (const c of comments || []) {
+    if (c.done === true) continue;
+    for (const x of [c, ...(c.replies || [])]) if (clean(x.text, 4000) && !isOwnComment(x.text)) found.push(x.created_at);
+  }
+  for (const n of notes || []) found.push(n.created_at);
+  const newest = Math.max(0, ...found.map((v) => new Date(v || 0).getTime()).filter((t) => Number.isFinite(t) && t > since));
+  return newest ? new Date(newest).toISOString() : "";
+}
+
+// Every 10 minutes (migration 20261222040000): the videos the bot asked about ("what should I change?"), and only those. A
+// person's answer wakes the bot once. The answer is marked before the wake, so two sweeps never wake it twice.
+// deps: asks() -> [{ key, value }], item(id), lock(id), comments(link), notes(id, since), link(d) -> the video's Frame link,
+//       mark(id, value, seen) -> boolean (atomic), wake(d) -> "sent" | "skipped" | "unsent" | another outcome, now()
+export async function answerSweep(deps) {
+  const out = { looked: 0, woken: 0, problems: 0 };
+  for (const { key, value } of await deps.asks()) {
+    try {
+      const d = await deps.item(key);
+      if (!stillBot(d) || d.status !== "tweak" || !value || !value.asked_at) continue;
+      if (new Date(value.asked_for || 0).getTime() !== new Date(d.status_at || 0).getTime()) continue;   // the card moved since
+      if (lockLive(await deps.lock(key), deps.now())) continue;                                        // a run is on it already
+      out.looked++;
+      const notes = await deps.notes(key, value.asked_at);
+      // A tweak note not acted on yet is enough by itself; otherwise Frame.io may hold a newer answer.
+      let answer = newestAnswer([], notes, value.asked_at);
+      if (!answer || (value.woken_for && answer <= value.woken_for)) {
+        const link = await deps.link(d);
+        answer = newestAnswer(link ? await deps.comments(link) : [], notes, value.asked_at);
+      }
+      if (!answer || (value.woken_for && answer <= value.woken_for)) continue;
+      const marked = { ...value, woken_for: answer };
+      if (!(await deps.mark(key, marked, value))) continue;
+      const sent = await deps.wake(d);
+      if (sent === "sent") out.woken++;
+      // A clear refusal (the daily cap, an error) is tried again next time; no answer at all may have landed, so it is not.
+      else { out.problems++; if (sent !== "unsent") await deps.mark(key, value, marked); }
+    } catch (_e) { out.problems++; }   // one video that cannot be read never stops the others
+  }
+  return out;
 }

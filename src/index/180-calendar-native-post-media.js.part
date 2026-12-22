@@ -2,6 +2,7 @@ import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
+import { svReactAnswered } from './197-note-reactions.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { _toastEl, hideToast, showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
@@ -4849,7 +4850,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             for (const m of list) {
                 if (!m || m.deleted || m.role === myRole) continue; // skip my own
                 const t = String(m.updated_at || m.created_at || '');
-                if (t && (!seen || t > seen)) return true;
+                if (t && (!seen || t > seen) && !svReactAnswered('calendar', post, m, m.parent_id ? list.find(x => x && x.id === m.parent_id) : m)) return true;
             }
         }
         return false;

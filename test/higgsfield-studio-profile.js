@@ -150,6 +150,16 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(p.pickPendingProfile([filed('2026-10-28T19:48:07.000Z', first, 'demo-west')], '2026-10-28T19:40:00.000Z', 'demo'), null, 'another client whose folder only contains this one is ignored');
   assert.strictEqual(p.pickPendingProfile([filed('2026-10-28T19:48:07.000Z', first)], '2026-10-28T19:50:00.000Z'), null, 'a save the file already holds is not pending');
   assert.deepStrictEqual(p.pickPendingProfile([filed('2026-10-28T19:30:00.000Z', older), filed('2026-10-28T19:48:07.000Z', first)], '2026-10-28T19:00:00.000Z'), first, 'the newest pending save wins');
+  // A busy day: file names hold the day and a random ending, so the newest save can sort first. Every file of the day is read.
+  {
+    const busy = Array.from({ length: 40 }, (_, i) => `2026-10-28-demo-${(i + 1).toString(16).padStart(8, '0')}.md`);
+    const names = p.pendingChangeNames(['2026-10-27-demo-ffffffff.md', ...busy], '2026-10-28T19:00:00.000Z');
+    assert.deepStrictEqual(names, busy, 'all of that day, nothing from before');
+    const at = (n) => (n === busy[0] ? filed('2026-10-28T19:48:07.000Z', first) : filed('2026-10-28T19:30:00.000Z', older));
+    assert.deepStrictEqual(p.pickPendingProfile(names.map(at), '2026-10-28T19:00:00.000Z', 'demo'), first, 'the newest save wins even when its name sorts first');
+    assert.strictEqual(p.pendingChangeNames(busy, '').length, 40, 'no profile file yet: all of them');
+    assert.ok(/pendingChangeNames\(listed, since\)/.test(ci) && !/slice\(-10\)|-40 : -10/.test(ci), 'studioprofile.ts reads them all');
+  }
   assert.strictEqual(p.pickPendingProfile([{ text: 'not a profile' }, { text: 'VIDEO PROFILE\n- received: 2026-10-28T19:48:07.000Z\n```json\nnope\n```' }], ''), null, 'unreadable changes are ignored');
   assert.deepStrictEqual(p.mergeProfile(p.pickPendingProfile([filed('2026-10-28T19:48:07.000Z', first)], ''), { notes: 'b' }).fonts, { main: 'Roc Grotesk Bold' }, 'the second save keeps the first save fonts');
   assert.ok(/if \(!c\.ok\) return null;/.test(ci) && /await changeFileNames\(folder, ref\)/.test(ci) && /exactly this client[\s\S]{0,140}\?\.\[1\] === folder/.test(fs.readFileSync(path.join(__dirname, '../supabase/functions/higgsfield-mcp/clientinfo.ts'), 'utf8')), 'an unreadable history or a look-alike folder never selects a pending save');
