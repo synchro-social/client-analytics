@@ -699,8 +699,8 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       m = mark();
       await page.click('.trl-prod-v[data-trl-slot="B"] .prod-asset-edit'); await sleep(300);
       await page.keyboard.press('Escape'); await sleep(600);
-      // Today's asset editor does not close on Escape either (240, _prodAssetsPanelHTML): only "nothing written" is asked.
-      await pinv('prod.esc', 'Edit on B, Escape', { editing: true, n0: m.n0, writes: 0 });
+      // Escape closes this link box only: the issue stays open under it (it used to leave the issue).
+      await pinv('prod.esc', 'Edit on B, Escape', { n0: m.n0, writes: 0 });
       m = mark();
       if (await page.$('[data-trl-editor="B"]')) await page.click('[data-trl-editor="B"] .prod-assets-action:not(.prod-assets-save)').catch(() => {});
       await page.click('.trl-prod-v[data-trl-slot="B"] .prod-asset-edit'); await sleep(300);
@@ -720,8 +720,10 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.click('.trl-prod-v[data-trl-slot="C"] .prod-asset-edit').catch(() => {}); await sleep(800);
       await pinv('prod.switch-row', 'Edit on B with a new link, then Edit on C', { editing: true });
       const ed = await page.evaluate(() => [...document.querySelectorAll('[data-trl-editor]')].map(n => n.getAttribute('data-trl-editor')).join(''));
-      ok('prod.switch-row.one', ed.length <= 1, `prod: one editor open at a time (${ed})`);
-      if (await page.$('[data-trl-editor]')) await page.click('[data-trl-editor] .prod-assets-action:not(.prod-assets-save)').catch(() => {});
+      // A link typed in B is never thrown away by opening C (21 Dec 2026): B's box stays open with it.
+      const kept = await page.evaluate(() => (document.querySelector('[data-trl-editor="B"] [data-trl-input]') || {}).value || '');
+      ok('prod.switch-row.kept', ed === 'BC' && kept === LINK('B3'), `prod: the link typed in B is still there when C opens (${ed}, ${kept.slice(-4)})`);
+      for (const l of ed) await page.click(`[data-trl-editor="${l}"] .prod-assets-action:not(.prod-assets-save)`).catch(() => {});
       await sleep(400);
       m = mark();
       await page.click('.trl-prod-v[data-trl-slot="C"] .prod-asset-edit'); await sleep(300);

@@ -2112,11 +2112,6 @@
         /* Trial version card, step 4: On trial reads Trial on the tab, Month and Week (3.4). */
         .trl-tab[data-tone="trial"] .trl-tab-d, .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
         .trl-tab .trl-tab-w { font-size: 10px; font-weight: 700; color: var(--cal-status-scheduled-fg); background: var(--cal-status-scheduled-bg); border-radius: 4px; padding: 0 4px; line-height: 15px; }
-        /* Step 4 (3.5, Q-V): Production's per-version line on a v2 trial card's sub-issue. */
-        .trl-prod-line .trl-prod-words { display: flex; flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
-        .trl-prod-w { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-        .trl-prod-w b { color: var(--text-primary); font-weight: 700; }
-        .trl-prod-w[data-l="Tweaks Needed"] { color: var(--cal-status-tweaks-needed-fg); }
         /* Step 4: the selected version's part pills and the grid (plan 3.1, 4). */
         .trl-v2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; min-width: 0; }
         .trl-strip-pop .trl-sbtn { height: auto; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 0; background: none; white-space: normal; text-align: left; }
@@ -2506,49 +2501,67 @@
         .trl-prod-v .prod-asset-value { display: flex; align-items: center; gap: 8px; }
         /* The link or text gives way (ellipsis); the version's labels stay whole (Probe E10: a long "Not readable
            until…" pushed "on the card" under the state pill). */
-        .trl-prod-v .prod-asset-value > a, .trl-prod-v .prod-asset-value > span:not(.trl-lab):not(.trl-oncard):not(.sv-dropped-note):not(.prod-asset-skeleton) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .trl-prod-v .prod-asset-value > :is(a, span):not(:where(.trl-lab, .trl-oncard, .sv-dropped-note, .prod-asset-skeleton)) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .trl-prod-v .trl-lab { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         .trl-prod-v .trl-oncard { flex: none; font-size: 11px; font-weight: 600; color: var(--prod-strong); }
         @media (max-width: 600px) { .prod-asset-row.trl-prod-v { grid-template-columns: 1fr 136px auto; } }
-        /* Step 5b: a version's own status on its row, its fix action ("New cut ready", "New thumbnail ready") in a column of
-           its own before Edit. */
-        .trl-prod-pw { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
+        /* Step 5b: a version's own status on its row, in the calendar's colours. */
+        .trl-prod-pw { justify-self: start; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
-        .trl-prod-pw[data-l="Approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }
-        .trl-prod-pw[data-l="Tweaks Needed"] { background: var(--wl-tweaks-chip-bg); color: var(--wl-tweaks-chip-fg); }
-        .trl-prod-pw[data-l="Trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
-        .trl-prod-pw[data-l="Winner"] { background: var(--wl-progress-chip-bg); color: var(--wl-progress-chip-fg); }
+        .trl-prod-pw[data-l="In Progress"] { background: var(--cal-status-in-progress-bg); color: var(--cal-status-in-progress-fg); }
         .trl-prod-pw[data-l="For SMM Approval"] { background: var(--cal-status-for-smm-approval-bg); color: var(--cal-status-for-smm-approval-fg); }
+        .trl-prod-pw[data-l="Alfred Review"] { background: var(--cal-status-alfred-review-bg); color: var(--cal-status-alfred-review-fg); }
         .trl-prod-pw[data-l="Kasper Approval"] { background: var(--cal-status-kasper-approval-bg); color: var(--cal-status-kasper-approval-fg); }
-        .prod-asset-row:has(> .trl-prod-fix) { grid-template-columns: minmax(125px, .8fr) minmax(150px, 1.4fr) 112px 150px auto; }
-        .trl-prod-fix { white-space: nowrap; justify-self: end; }
-        /* Step 5b part 2: the list row's and the issue page's version words. */
-        .trl-prod-roww { display: inline-flex; align-items: center; gap: 4px 8px; margin-left: 8px; min-width: 0; overflow: hidden; white-space: nowrap; flex: 0 1 auto; }
-        .trl-prod-rowl { font-size: 11px; font-weight: 700; color: var(--cal-status-scheduled-fg); }
+        .trl-prod-pw[data-l="Client Approval"] { background: var(--cal-status-client-approval-bg); color: var(--cal-status-client-approval-fg); }
+        .trl-prod-pw[data-l="Tweaks Needed"] { background: var(--cal-status-tweaks-needed-bg); color: var(--cal-status-tweaks-needed-fg); }
+        .trl-prod-pw[data-l="Approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }
+        .trl-prod-pw[data-l="Trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
+        .trl-prod-pw[data-l="Posted"] { background: var(--cal-status-posted-bg); color: var(--cal-status-posted-fg); }
+        .trl-prod-pw[data-l="Winner"] { background: var(--wl-progress-chip-bg); color: var(--wl-progress-chip-fg); }
+        /* The list row's and the issue page's version words. */
+        .trl-prod-w { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+        .trl-prod-w b { color: var(--text-primary); font-weight: 700; }
+        .trl-prod-w[data-l="Tweaks Needed"] { color: var(--wl-tweaks-label); font-weight: 600; }
+        .trl-prod-note { font-size: 12px; color: var(--prod-muted); white-space: nowrap; }
+        .trl-prod-props { display: grid; gap: 3px; margin: -2px 0 6px; padding-left: 28px; }
+        .trl-prod-roww { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+        .trl-prod-roww > * + * { margin-left: 8px; }
+        .trl-prod-rowl { font-size: 11px; font-weight: 600; color: var(--prod-muted); }
         .trl-prod-roww .trl-prod-w { font-size: 11px; }
-        .trl-prod-props { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-left: 26px; }
         .trl-prod-more { display: none; font-size: 11px; color: var(--text-secondary); }
         @media (max-width: 600px) { .trl-prod-roww .trl-prod-w-x { display: none; } .trl-prod-roww .trl-prod-more { display: inline; } }
-        .prod-asset-row:has(> .trl-prod-fix) .prod-asset-state { justify-self: start; }
-        @media (max-width: 600px) {
-            /* On a phone the action takes its own line under the link (the state pill and Edit keep the first). */
-            .prod-asset-row:has(> .trl-prod-fix) { grid-template-columns: 1fr auto auto; }
-            .prod-asset-row > .trl-prod-fix { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
-            .prod-asset-row > span.trl-prod-fix { display: none; }
+        /* The item's own name stays readable beside them: in a narrow row the words get short, then the client's chip goes. */
+        :is(.prod-row, .prod-subrow):has(> .trl-prod-roww) { container: trl-row / inline-size; }
+        :is(.prod-row, .prod-subrow):has(> .trl-prod-roww) > .prod-title { min-width: min(120px, 22%); }
+        @media (min-width: 768px) {
+            @container trl-row (max-width: 760px) { .trl-prod-roww .trl-prod-w-x { display: none; } .trl-prod-roww .trl-prod-more { display: inline; } }
+            @container trl-row (max-width: 560px) { .prod-chip-client { display: none; } }
         }
-        /* The Trial block after Assets (Sidney, 18 Nov): one row per version: letter, link, status, then its actions. */
+        /* The Trial block after Assets (Sidney, 18 Nov): one row per version: letter, link, status, what its maker has to
+           do, Edit. The columns belong to the list, so they line up down the rows whatever a row holds. */
         .trl-prod-block { margin-top: -6px; }
         .trl-prod-block .trl-prod-count { color: var(--prod-muted); font-size: 12px; }
-        .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: 84px minmax(0, 1fr) auto auto auto; }
-        .trl-prod-row > .trl-prod-pw { justify-self: start; }
-        .trl-prod-row .prod-asset-label { font-weight: 600; color: var(--prod-strong); }
+        .trl-prod-block .prod-assets-list { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+        .trl-prod-block .prod-assets-list > * { grid-column: 1 / -1; }
+        .prod-asset-row.trl-prod-row { grid-template-columns: subgrid; }
+        .trl-prod-row .prod-asset-label { padding-right: 10px; color: var(--prod-strong); }
+        button.trl-prod-fix { border: 1px solid var(--prod-border); background: var(--prod-surface); color: var(--prod-strong); font-weight: 600; white-space: nowrap; }
         @media (max-width: 600px) {
-            .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: auto minmax(66px, 1fr) auto auto; gap: 8px; }
+            /* On a phone what its maker has to do takes its own line under the link. */
+            .trl-prod-block .prod-assets-list { grid-template-columns: auto minmax(66px, 1fr) auto auto; }
+            .prod-asset-row.trl-prod-row { gap: 8px; }
             .trl-prod-row > .prod-assets-action.prod-asset-edit { padding: 0 4px; }
             .trl-prod-row > .prod-asset-value { grid-column: auto; grid-row: auto; white-space: nowrap; }
-            .prod-asset-row.trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
-            .prod-asset-row.trl-prod-row > span.trl-prod-fix { display: none; }
+            .trl-prod-row > .prod-asset-value > span:first-child { white-space: normal; } /* "Same as Version A" */
+            .trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
+            .trl-prod-row > .trl-prod-fix:empty { display: none; }
+        }
+        @media (max-width: 380px) {
+            .trl-prod-block .prod-assets-list { grid-template-columns: auto minmax(67px, 1fr) minmax(0, auto) auto; }
+            .prod-asset-row.trl-prod-row { gap: 5px; padding-inline: 6px; }
+            .trl-prod-row .prod-asset-label { padding-right: 0; }
+            .trl-prod-row > .trl-prod-pw { max-width: 100%; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
         }
         /* The Notes player (189 and 190): the version switch, beside Open in Frame.io; a slim bar under the player on a phone. */
         .trl-notes-sw { display: flex; align-items: center; gap: 8px; }
