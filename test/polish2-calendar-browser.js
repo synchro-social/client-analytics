@@ -44,8 +44,19 @@ async function calendar(browser, origin, state, size, context) {
   await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
   await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length > 0, null, { timeout: 30000 });
+  // What the hand met on the way, for the message of a carry that fails: WebKit often runs only in GitHub's checks.
+  await t.page.evaluate(() => {
+    window.hand = [];
+    const spot = e => (e.target.closest ? (e.target.closest('[class]') || e.target).className : '') || e.target.nodeName;
+    ['pointerdown', 'mousedown', 'dragstart', 'drop', 'dragend', 'mouseup', 'click'].forEach(kind => window.addEventListener(kind, e => {
+      const at = document.elementFromPoint(e.clientX, e.clientY), row = [kind, spot(e), Math.round(e.clientX) + ',' + Math.round(e.clientY), at ? String(at.className || at.nodeName) : 'nothing'];
+      window.hand.push(row);
+      setTimeout(() => { if (e.defaultPrevented) row.push('stopped'); }, 0);
+    }, true));
+  });
   return t;
 }
+const handOf = t => t.page.evaluate(() => window.hand.map(r => r.join(' ')).join(' > ') + ' | open: ' + Array.from(document.querySelectorAll('.open, .active, [role="menu"], [role="dialog"], .sv-toast')).filter(el => el.offsetWidth && !el.closest('#calBody')).map(el => el.id || el.className).join(', '));
 const centre = (t, selector) => t.page.evaluate(sel => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom }; }, selector);
 const dateOf = (t, id) => t.page.evaluate(card => String((calState.posts.find(p => p.id === card) || {}).scheduled_date || '').slice(0, 10), id);
 const drawnOn = (t, id) => t.page.evaluate(card => { const el = document.querySelector('#calBody [data-cal-move="' + card + '"]'); const day = el && el.closest('[data-iso]'); return day ? day.getAttribute('data-iso') : ''; }, id);
@@ -70,6 +81,7 @@ async function carry(t, id, iso, opts = {}) {
       };
     }, { once: true, capture: true });
   }, from);
+  await t.page.evaluate(() => { window.hand = []; });
   await t.page.mouse.move(a.x, a.y);
   await t.page.mouse.down();
   await t.page.mouse.move(a.x + 8, a.y + 8, { steps: 3 });
@@ -161,15 +173,17 @@ async function drags(engine, name, origin) {
     expect(await dateOf(t, 'pd0') === above && await drawnOn(t, 'pd0') === above, 'a dated card dragged to another day moves there (' + await drawnOn(t, 'pd0') + ')');
     expect(savesOf(state, 'pd0').length === 2 && savesOf(state, 'pd0')[1].scheduled_date === above, 'with one more save');
     await carry(t, 'pd0', above);
+    const ownDay = await handOf(t);
     expect(savesOf(state, 'pd0').length === 2, 'dropping a card on the day it is already on saves nothing');
 
     console.log('--- ' + name + ': a refused save puts the card back ---');
     state.writeRefuse = 5;
-    await carry(t, 'pd0', last);
+    const { lit } = await carry(t, 'pd0', last);
     await t.page.waitForFunction(day => String((calState.posts.find(p => p.id === 'pd0') || {}).scheduled_date || '').slice(0, 10) === day, above, { timeout: 15000 }).catch(() => {});
     state.writeRefuse = 0;
     const said = await confirmText(t.page);
     expect(/Date not saved/.test(said) && /back where it was/.test(said), 'and the page says so ("' + said.replace(/\s+/g, ' ').slice(0, 90) + '")');
+    if (!said) console.log('     (the drop on its own day: ' + ownDay + ')\n     (the refused one: ' + lit + '; ' + await handOf(t) + ')');
     await t.page.keyboard.press('Escape');
     await t.page.waitForFunction(() => !document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 5000 }).catch(() => {});
     expect(await dateOf(t, 'pd0') === above && await drawnOn(t, 'pd0') === above, 'the card is back on the day it had (' + await drawnOn(t, 'pd0') + ')');
