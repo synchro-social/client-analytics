@@ -159,6 +159,17 @@ const told = async (page) => { await page.waitForSelector('#confirmOverlay.activ
       ok(s.seen.some((x) => /goes back to the SMM/.test(x.a)), `${label} 9: a caption change that undoes an approval still says so (${JSON.stringify(s.seen.map((x) => x.a))})`);
       await E.done();
     }
+    // 9 again (live check, 22 Dec 2026): a version added later starts In Progress and shows Version A's approved caption. Its
+    // first own caption starts In Progress too, so nothing says that it goes to the SMM.
+    {
+      const { E, page } = await start(w, (E) => { seed(E, ['A', 'B'], { approved: true }); const b = E.M.versions[1]; b.caption = null; b.status = 'waiting'; b.parts = Object.assign({}, b.parts, { caption: { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, rev: 0, change: null, client_needed: true, held: true } }); });
+      await tab(page, 'B');
+      const cap = vis(page, C + ' .trl-cap-in');
+      await cap.click(); await cap.fill('First B words.'); await page.keyboard.press('Control+Enter'); await sleep(1300);
+      const s = await seen(page);
+      ok(E.M.versions[1].caption === 'First B words.' && !s.seen.some((x) => /goes back to the SMM/.test(x.a)), `${label} 9: a first caption that starts In Progress does not say it goes to the SMM (${JSON.stringify(s.seen.map((x) => x.a))})`);
+      await E.done();
+    }
     // ---- 17 and 6: adding ------------------------------------------------------------------------------------
     {
       const { E, page } = await start(w, (E) => seed(E, ['A']));
