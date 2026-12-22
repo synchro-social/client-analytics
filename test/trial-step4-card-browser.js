@@ -1,17 +1,17 @@
 'use strict';
 /*
  * Trial version card, step 4 (plan docs/plans/2026-11-trial-version-card/plan.md, 3.1, 3.4, section 4) IN A REAL
- * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the card-wide trial strip
- * ("Trial · N versions", Schedule / Unschedule / Start trial with the gate's one reason), the selected version's three
- * part pills (each with its own menu, stopping at Approved) and the grid of every version's parts. Fully offline: the
+ * BROWSER: on a v2 trial card the staff Calendar card shows no card status pills; it shows the versions as letters in its
+ * Video row, one dropdown beside them (Schedule / Unschedule / Start trial with the gate's one reason) and the selected
+ * version's three part pills (each with its own menu, stopping at Approved) under one line for all. Fully offline: the
  * trial-reels function is answered by its own rules (logic.mjs readShape, v2.mjs readShapeV2, gate, statusPatchV2,
  * scheduleCheckV2, trialStartPatchesV2). Proves, at 1440 and 390 wide:
- *   - no card status pill or "Set all to" on the v2 trial card; the strip, the pills and the grid are there;
- *   - Version B's caption waits on the SMM: Schedule is greyed and says so; the grid's B row reads SMM in Caption;
- *   - a grid row picks that version's tab; B's Caption pill opens a menu that stops at Approved, and Approved there sends
+ *   - no card status pill or "Set all to" on the v2 trial card; the letters, the pills and the line for all are there;
+ *   - Version B's caption waits on the SMM: Schedule is greyed and says so, and so does B's letter;
+ *   - a letter picks that version; B's Caption pill opens a menu that stops at Approved, and Approved there sends
  *     version_status_set for B's caption only; the gate then passes;
- *   - Schedule asks for the date, sends schedule, and the strip reads Scheduled with Unschedule and Start trial;
- *   - Start trial asks first, then sends trial_start; the strip reads Trial and every tab says Trial; no card status pill appears;
+ *   - Schedule asks for the date, sends schedule, and the pills read Scheduled, with Unschedule and Start trial;
+ *   - Start trial asks first, then sends trial_start; the pills and every letter say Trial; no card status pill appears;
  *   - nothing scrolls sideways, no page errors.
  * TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -109,39 +109,39 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1800);
     return page;
   };
-  // 17 Nov polish (items 3 and 4): the card has no grid (a version is picked on its tab) and the strip's actions are in
-  // the menu its one line opens; these helpers read and press them there.
+  // A version is picked on its letter, and the trial's steps are in the dropdown on the Video row (Sidney, 21 Dec); these
+  // helpers read and press them there.
   const pickRow = async (page, l) => {
     await page.evaluate((x) => { const t = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab:not(.trl-tab-add)')].filter((b) => b.getClientRects().length).find((b) => b.textContent.trim().replace(/Trial$/, '') === x); if (t) t.click(); }, l);
     await sleep(300);
   };
-  const stripMenu = async (page) => {
+  const menuOpen = async (page) => {
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    // A scroll closes an open menu (as every house menu does), so the line is brought into view first.
-    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
+    // A scroll closes an open menu (as every house menu does), so the arrow is brought into view first.
+    const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; });
     if (!has) return false;
     await sleep(250);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
     await sleep(350);
     return has;
   };
-  const stripRead = async (page) => {
-    if (!(await stripMenu(page))) return { btns: [], note: '' };
+  const menuRead = async (page) => {
+    if (!(await menuOpen(page))) return { btns: [], note: '' };
     const r = await page.evaluate(() => ({
-      btns: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => ({ t: (b.querySelector('.trl-sbtn-t') || b).textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })),
-      note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim() }));
+      btns: [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => ({ t: b.textContent.trim(), on: !b.disabled, say: b.getAttribute('aria-label') || '' })),
+      note: [...document.querySelectorAll('.trl-dd .trl-dd-note')].map((n) => n.textContent.trim()).join(' ') }));
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     return r;
   };
-  const stripClick = async (page, re) => {
-    await stripMenu(page);
-    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: re }).last().click();
+  const menuClick = async (page, re) => {
+    await menuOpen(page);
+    await page.locator('.trl-dd .trl-dd-i', { hasText: re }).last().click();
   };
   const view = async (page) => {
     const v = await viewNow(page);
     if (!v) return v;
-    const r = await stripRead(page);
-    v.btns = r.btns; v.line = v.line || r.note;
+    const r = await menuRead(page);
+    v.btns = r.btns; v.line = r.note;
     return v;
   };
   // What the visible copy of the card shows.
@@ -150,18 +150,12 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const c = cards[cards.length - 1];
     if (!c) return null;
     const vis = (el) => !!el && el.getClientRects().length > 0;
-    const strip = c.querySelector('.trl-strip');
-    const btns = strip ? [...strip.querySelectorAll('.trl-sbtn')].filter(vis).map((b) => ({ t: b.textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })) : [];
+    const text = (sel) => [...c.querySelectorAll(sel)].filter(vis).map((x) => x.textContent.trim()).join();
     const pills = [...c.querySelectorAll('.trl-parts .cal-fld-substatus-trigger')].filter(vis).map((b) => b.getAttribute('aria-label') || '');
-    const grid = [...c.querySelectorAll('.trl-grid tbody tr')].map((tr) => [...tr.querySelectorAll('th,td')].map((x) => x.textContent.trim()).join('|'));
     return {
       cardPills: [...c.querySelectorAll('.cal-fld-substatus-wrap[class*="cal-comp-"]')].filter(vis).length,
-      setAll: vis(c.querySelector('.cal-fld-setall')),
-      stripLbl: strip ? (strip.querySelector('.trl-strip-lbl') || {}).textContent : '',
-      stripPill: strip && strip.querySelector('.trl-spill') ? strip.querySelector('.trl-spill').textContent.trim() : '',
-      line: strip && strip.querySelector('.trl-strip-line') ? strip.querySelector('.trl-strip-line').textContent.trim() : '',
-      btns, pills, grid,
-      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.textContent.trim()),
+      top: text('.cal-fld-setall'), bars: text('.cal-card-status-row .cal-fld-substatus-label'), won: text('.trl-won'), pills,
+      tabs: [...c.querySelectorAll('.trl-tabs .trl-tab')].filter(vis).map((t) => t.getAttribute('aria-label')),
       wide: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
@@ -172,18 +166,15 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     fresh();
     const page = await open(w, h);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     let v = await view(page);
-    ok(v && v.stripLbl === 'Trial · 3 versions', `${label}: the card-wide strip reads "Trial · 3 versions" (${v && v.stripLbl})`);
-    ok(v && v.cardPills === 0 && !v.setAll, `${label}: no card status pill and no "Set all to" on a v2 trial card (${v && v.cardPills} card pills)`);
+    ok(v && v.tabs.join() === 'Version A, approved,Version B, with SMM,Version C, approved,Add Version D', `${label}: the Video row carries the versions and the + (${v && v.tabs.join(' | ')})`);
+    ok(v && v.cardPills === 0 && v.top === 'Set all versions to…', `${label}: no card status pill, and the line over the pills is for all versions (${v && v.cardPills} card pills, "${v && v.top}")`);
     const sched = v && v.btns.find((b) => b.t === 'Schedule');
-    ok(sched && !sched.on && /Version B's caption/.test(sched.tip), `${label}: Schedule is greyed and says why: Version B's caption (${sched && sched.tip})`);
-    // 17 Nov polish (item 4): no grid on the card; each version's state is its tab's dot (B waits on the SMM).
-    ok(v && v.grid.length === 0 && /Version B, with SMM/.test(await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tab')].map((t) => t.getAttribute('aria-label')).join(' | '))),
-      `${label}: no grid on the card; B's tab says it waits on the SMM`);
+    ok(sched && !sched.on && /Version B's caption/.test(sched.say), `${label}: Schedule is greyed and says why: Version B's caption (${sched && sched.say})`);
     ok(v && v.pills.length === 3 && /^Version A Video: Approved$/.test(v.pills[0]), `${label}: the pills are the selected version's (A) three parts (${v && v.pills.join(' / ')})`);
 
-    // A grid row picks that version; B's Caption pill opens its own menu, which stops at Approved.
+    // A letter picks that version; B's Caption pill opens its own menu, which stops at Approved.
     await pickRow(page, 'B');
     await sleep(400);
     v = await view(page);
@@ -201,8 +192,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const sched2 = v && v.btns.find((b) => b.t === 'Schedule');
     ok(sched2 && sched2.on, `${label}: with every version approved, Schedule is offered`);
 
-    // Schedule confirms the card's date, then the strip reads Scheduled with Unschedule and Start trial.
-    await stripClick(page, /^Schedule$/);
+    // Schedule confirms the card's date, then the pills read Scheduled, with Unschedule and Start trial.
+    await menuClick(page, /^Schedule$/);
     await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
     const askTitle = await page.evaluate(() => (document.getElementById('confirmTitle') || {}).textContent || '');
     ok(/^Schedule the trial for /.test(askTitle), `${label}: Schedule asks first, naming the date ("${askTitle}")`);
@@ -211,12 +202,12 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(900);
     ok(T.calls.slice(n1).some((c) => c.action === 'schedule'), `${label}: confirming sends schedule`);
     v = await view(page);
-    ok(v && v.stripPill === 'Scheduled' && v.btns.some((b) => b.t === 'Unschedule' && b.on) && v.btns.some((b) => b.t === 'Start trial' && b.on) && /Goes on trial on the morning of/.test(v.line),
-      `${label}: the strip reads Scheduled, with Unschedule and Start trial, and when it starts (${v && [v.stripPill, v.btns.map((b) => b.t).join('+'), v.line].join(' | ')})`);
+    ok(v && v.bars === 'Scheduled,Scheduled,Scheduled' && v.btns.some((b) => b.t === 'Unschedule' && b.on) && v.btns.some((b) => b.t === 'Start trial' && b.on) && /Goes on trial on the morning of/.test(v.line),
+      `${label}: the pills read Scheduled, with Unschedule and Start trial, and when it starts (${v && [v.bars, v.btns.map((b) => b.t).join('+'), v.line].join(' | ')})`);
 
-    // Start trial: every version goes on trial; the strip reads Trial and every tab says Trial.
+    // Start trial: every version goes on trial; the pills and every letter say Trial.
     const n2 = T.calls.length;
-    await stripClick(page, /^Start trial$/);
+    await menuClick(page, /^Start trial$/);
     // Trialcheck 4 (19 Nov): Start asks first, as Schedule does; nothing is sent until the answer.
     await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
     const startAsk = await page.evaluate(() => (document.getElementById('confirmTitle') || {}).textContent || '');
@@ -225,7 +216,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(1000);
     ok(T.calls.slice(n2).some((c) => c.action === 'trial_start'), `${label}: Start trial sends trial_start`);
     v = await view(page);
-    ok(v && v.stripPill === 'Trial' && v.tabs.length === 3 && v.tabs.every((t) => /Trial$/.test(t)), `${label}: the strip reads Trial and every tab says Trial (${v && [v.stripPill, v.tabs.join(',')].join(' | ')})`);
+    ok(v && v.bars === 'Trial,Trial,Trial' && v.top === 'Pick the winner…' && v.tabs.length === 3 && v.tabs.every((t) => /Trial$/.test(t)), `${label}: the pills and every letter say Trial, and the line over the pills is Pick the winner (${v && [v.bars, v.top, v.tabs.join(',')].join(' | ')})`);
     ok(v && v.cardPills === 0 && v.pills.length === 3, `${label}: still no card status pill; the version's part pills stay`);
     if (process.env.TRIAL_STEP4_SHOTS) await page.locator('.cal-card[data-pid="p_t1"]').last().screenshot({ path: path.join(process.env.TRIAL_STEP4_SHOTS, 'step4-card-' + ENGINE + '-' + w + '.png') }).catch(() => {});
     ok(v && !v.wide, `${label}: the page never scrolls sideways`);

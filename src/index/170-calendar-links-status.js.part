@@ -55,7 +55,7 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -267,15 +267,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             <span class="cal-fld-setall-label">Set all to…</span>
             <svg class="cal-fld-setall-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
         </button>`;
-        // Trial version card, step 4 (189 svTrialCardStatusHtml): a v2 trial card has no status of its own; its trial strip,
-        // the selected version's part pills and the grid stand where the card's pills would.
+        // Trial version card, step 4 (189 svTrialCardStatusHtml): a v2 trial card has no status of its own; the line over the
+        // bars and the selected version's part pills stand where the card's would, in the same boxes. A card with one live
+        // version, or an ended trial, keeps its own.
         const trialStatus = (ro || _isClientLink || isBlank) ? null : svTrialCardStatusHtml(p);
-        // Step 5: after a winner the card is ordinary; the strip (Posted, Clear winner) sits above its own pills.
-        const winnerStrip = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
+        // Step 5: after a winner the card is ordinary; only a Clear that stopped half way takes Set all's place.
+        const winnerFix = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
         const statusHtml = ro
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
-            : trialStatus !== null ? (svTrialOneVersionOn(p) ? `${trialStatus}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}` : trialStatus)
-            : `${winnerStrip}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
+            : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
+            : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
@@ -300,7 +301,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                         : p._saveError
                         ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
                         : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`}
-                    ${(ro || _isClientLink || isBlank) ? '' : svTrialMakeHtml(p)}
                 </div>
                 <div class="cal-card-status-row">${statusHtml}</div>
             </div>
@@ -371,7 +371,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // The menu lives at the end of the document, away from its button.
         // Enter and Space should take the keyboard straight into the choices.
         if (value.keyboard) {
-            const choice = value.el.querySelector('.cal-fld-status-item.active:enabled') || value.el.querySelector('.cal-fld-status-item:enabled');
+            const choice = value.el.querySelector('.cal-fld-status-item.active:not(:disabled)') || value.el.querySelector('.cal-fld-status-item:not(:disabled)');
             if (choice) choice.focus();
         }
     }
@@ -382,7 +382,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
         // A trial dialog can share the same layer but contain editable fields.
         if (menu.el.querySelector('input, textarea, [contenteditable]')) return;
-        const choices = Array.from(menu.el.querySelectorAll('button.cal-fld-status-item:enabled'));
+        const choices = Array.from(menu.el.querySelectorAll('.cal-fld-status-item:not(:disabled)'));
         if (!choices.length) return;
         if (e.key === 'Tab') {
             // Return to the opener before the browser chooses its next (or previous) tab stop.
@@ -4575,14 +4575,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calCaptionWrapClick, _calClientApprove, _calCloseNativePost, _calConflictResolve,
-        _calConflictRestore, _calMarkPostedSelected, _calMoveLinkConfirm, _calNativeBatchFilter,
-        _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick, _calOnCaptionBlur,
-        _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
-        _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
-        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostDesigner,
-        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
-        _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption, closeCalLightbox
+        _calCaptionWrapClick, _calClientApprove, _calCloseNativePost, _calCloseStatusMenu,
+        _calConflictResolve, _calConflictRestore, _calMarkPostedSelected, _calMoveLinkConfirm,
+        _calNativeBatchFilter, _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick,
+        _calOnCaptionBlur, _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange,
+        _calOnFieldBlur, _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave,
+        _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
+        _calSetNativePostDesigner, _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName,
+        _calStatusPick, _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption,
+        closeCalLightbox
     });
 export {
   _calTextChoiceOpen, _calNoteEditBase,

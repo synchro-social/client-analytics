@@ -1,5 +1,5 @@
 'use strict';
-const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-dd [onclick^="svTrialMenuToggle"]'); }; // Turn on or off, in the Video row's one trial dropdown
 
 /*
  * Trialcheck (audit of 19 Nov 2026, docs/qa/trialcheck-2026-11-19 on branch trialcheck-audit): the staff card's
@@ -7,8 +7,9 @@ const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseSta
  * trial card, at 1440 and 390:
  *   1. the Call to action typed on Version B's tab saves to Version B (version_fields_set), never to the card; the
  *      card's own field and its Alt caption button are not on another version's tab;
- *   2. a card with a winner shows "Trial · Version B won" (and Clear winner) on a fresh page load, without a view change;
- *   3. and 5. a card with a winner has no pencil offering "Version D", no versions list and no Trial reels switch;
+ *   2. a card with a winner says "B won" in its Video row (and Clear winner in its dropdown) on a fresh page load,
+ *      without a view change;
+ *   3. and 5. a card with a winner has no pencil offering "Version D", no versions list and no way to turn trials off;
  *   4. Start trial asks first; nothing is sent until the answer;
  *   6. the folder import offers letters A to E only;
  *   9. a first own caption on a version nobody reviewed says nothing about going back to the SMM; one that undoes an
@@ -29,8 +30,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 const C = '.cal-card[data-pid="p_t1"]';
 const vis = (page, sel) => page.locator(sel).locator('visible=true').last();
 const tab = async (page, l) => { await page.locator(C + ' .trl-tabs .trl-tab:not(.trl-tab-add)').locator('visible=true').filter({ hasText: new RegExp('^' + l + '(Trial)?$') }).last().click(); await sleep(600); };
-const strip = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.scrollIntoView({ block: 'center' }); }); await sleep(300); await vis(page, C + ' .trl-strip-menu').click(); await sleep(450); };
-const stripItems = (page) => page.evaluate(() => [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => (b.querySelector('.trl-sbtn-t') || b).textContent.trim() + (b.disabled ? ' (off)' : '')));
+// The Video row's one trial dropdown (Sidney, 21 Dec): open it, its lines, press one.
+const menu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.scrollIntoView({ block: 'center' }); }); await sleep(300); await vis(page, C + ' .trl-menu-btn').click(); await sleep(450); };
+const menuItems = (page) => page.evaluate(() => [...document.querySelectorAll('.trl-dd .trl-dd-i')].map((b) => b.querySelector('.trl-dd-t').textContent.trim() + (b.disabled ? ' (off)' : '')));
+const menuPick = (page, label) => page.locator('.trl-dd .trl-dd-i', { hasText: new RegExp('^' + label + '$') }).last().click();
 const dismiss = async (page, yes) => { if (await page.locator('#confirmOverlay.active').count()) { if (yes === false) await page.evaluate(() => dismissConfirm()); else await page.click('#confirmYes').catch(() => {}); await sleep(500); } };
 const acts = (E, n) => E.M.calls.slice(n).map((c) => c.action);
 const winnerSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.versions.forEach((v) => { v.status = v.letter === 'B' ? 'winner' : 'lost'; });
@@ -71,7 +74,7 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       await page.keyboard.press('Tab');
       const plus = vis(page, C + ' .trl-tab-add');
       ok(await holdsFocus(plus), label + ': Tab goes to Add after the active version');
-      for (const selector of ['.trl-tab-add', '.trl-strip-menu', '.trl-setall', '.trl-vmenu']) {
+      for (const selector of ['.trl-tab-add', '.trl-setall', '.trl-menu-btn']) {
         const opener = vis(page, C + ' ' + selector);
         await opener.press('Enter');
         const first = page.locator('.cal-fld-status-menu .cal-fld-status-item:enabled').first();
@@ -171,18 +174,18 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       ok(letters === 'ABCDE', `${label} 6: the folder import offers Version A to E on a v2 card (${letters})`);
       await E.done();
     }
-    // ---- 4, 14: the strip ------------------------------------------------------------------------------------
+    // ---- 4, 14: the trial's steps ------------------------------------------------------------------------------------
     {
       const { E, page } = await start(w, (E) => seed(E, ['A', 'B', 'C'], { approved: true }));
       E.M.refuse = (b) => (b.action === 'schedule' ? { status: 409, error: 'some_new_code' } : null);
-      await strip(page); await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Schedule$/ }).last().click(); await sleep(700); await dismiss(page); await sleep(1200);
+      await menu(page); await menuPick(page, 'Schedule'); await sleep(700); await dismiss(page); await sleep(1200);
       let s = await seen(page);
       ok(s.modal && !/some_new_code|server answered/.test(s.modal.text) && /nothing was changed/i.test(s.modal.text), `${label} 14: an unknown refusal is said without its code (${s.modal && s.modal.text})`);
       await dismiss(page);
       E.M.refuse = null;
       let cut = true;
       await E.S.ctx.route('**/functions/v1/trial-reels', (route) => { let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} return cut && b.action === 'schedule' ? route.abort('internetdisconnected') : route.fallback(); });
-      await strip(page); await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Schedule$/ }).last().click(); await sleep(700); await dismiss(page); await sleep(2500);
+      await menu(page); await menuPick(page, 'Schedule'); await sleep(700); await dismiss(page); await sleep(2500);
       s = await seen(page);
       ok(s.modal && /connection/i.test(s.modal.text) && !/Failed to fetch|Load failed|NetworkError/.test(s.modal.text), `${label} 14: a lost connection is said in plain words (${s.modal && s.modal.text})`);
       await dismiss(page); await sleep(400);
@@ -190,26 +193,26 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       cut = false;
       // 4: Start trial asks first.
       const n = E.M.calls.length;
-      await strip(page); await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Start trial$/ }).last().click(); await sleep(800);
+      await menu(page); await menuPick(page, 'Start trial'); await sleep(800);
       s = await seen(page);
       ok(s.modal && /Start the trial/.test(s.modal.title) && !acts(E, n).includes('trial_start'), `${label} 4: Start trial asks first and sends nothing yet (${s.modal && s.modal.title}; ${acts(E, n).join()})`);
       await dismiss(page, false); await sleep(600);
       ok(!acts(E, n).includes('trial_start') && !/Trial$/.test((await cardText(page)).split(' Sun ')[0]), `${label} 4: Cancel starts nothing`);
-      await strip(page); await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Start trial$/ }).last().click(); await sleep(800); await dismiss(page); await sleep(1500);
+      await menu(page); await menuPick(page, 'Start trial'); await sleep(800); await dismiss(page); await sleep(1500);
       ok(acts(E, n).includes('trial_start') && E.M.versions.every((v) => v.status === 'on trial'), `${label} 4: the answer starts it (${acts(E, n).join()})`);
       await E.done();
     }
     // ---- 2, 3, 5: a card with a winner, on a fresh page load --------------------------------------------------
     {
       const { E, page } = await start(w, winnerSeed);
-      await page.waitForFunction(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip')].some((x) => x.getClientRects().length && /Version B won/.test(x.textContent)), null, { timeout: 8000 }).catch(() => {});
-      const line = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip')].filter((x) => x.getClientRects().length).map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' | '));
-      ok(/Trial · Version B won/.test(line), `${label} 2: a fresh page load shows the winner's line (${line || 'none'})`);
-      if (/Version B won/.test(line)) { await strip(page); const items = await stripItems(page); ok(items.join() === 'Clear winner', `${label} 2: and its menu offers Clear winner (${items.join()})`); await page.keyboard.press('Escape'); await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); }
+      await page.waitForFunction(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-won')].some((x) => x.getClientRects().length), null, { timeout: 8000 }).catch(() => {});
+      const won = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-main .trl-won')].filter((x) => x.getClientRects().length).map((x) => x.innerText.trim()).join(' | '));
+      ok(won === 'B won', `${label} 2: a fresh page load says the winner in the Video row (${won || 'none'})`);
+      if (won) { await menu(page); const items = await menuItems(page); ok(items.join('|') === 'Compare versions|Clear winner|Turn off trial reels', `${label} 2, 5: its dropdown offers Compare, Clear winner and turning trial reels off, no step of a trial (${items.join('|')})`); await page.keyboard.press('Escape'); await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); }
       const row = await page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const v = (s) => [...c.querySelectorAll(s)].filter((x) => x.getClientRects().length);
-        return { pencil: v('.trl-main .cal-link-edit').map((b) => b.getAttribute('aria-label') || b.dataset.tip).join(), sw: v('.trl-menu-btn').length, chev: v('.trl-main .trl-chev').length, list: v('.trl-list').length, name: (v('.trl-main .trl-main-label')[0] || {}).textContent }; });
+        return { pencil: v('.trl-main .cal-link-edit').map((b) => b.getAttribute('aria-label') || b.dataset.tip).join(), chev: v('.trl-main .trl-chev').length, list: v('.trl-list').length, tabs: v('.trl-tab').length, name: v('.trl-main .cal-link-label')[0].textContent }; });
       ok(!/Version D/.test(row.pencil) && row.pencil === '' && row.chev === 0 && row.list === 0, `${label} 3: the won card's Video row offers no pencil for a Version D and no versions list (${JSON.stringify(row)})`);
-      ok(row.sw === 0 && row.name === 'Version B', `${label} 5: the won card has no Trial reels switch; the row still reads Version B`);
+      ok(row.tabs === 0 && row.name === 'Video', `${label} 5: the won card has no letters to pick; its row reads Video, as any card's`);
       await E.done();
     }
     // ---- 13: a pick whose card save fails ---------------------------------------------------------------------
@@ -217,16 +220,19 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       const { E, page } = await start(w, (E) => { runningSeed(E); E.M.versions[1].caption = 'B words'; });
       let fail = true;
       await E.S.ctx.route('**/functions/v1/production-write{,?*}', (route) => { let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} return fail && b.operation === 'attachment' ? route.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: false, error: 'native_write_failed' }) }) : route.fallback(); });
-      await strip(page); await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Pick the winner$/ }).last().click(); await sleep(500);
+      await vis(page, C + ' .trl-setall').filter({ hasText: 'Pick the winner' }).click(); await sleep(500);
       await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Version B$/ }).last().click(); await sleep(700); await dismiss(page); await sleep(3500);
       const s = await seen(page);
       ok(s.modal && !/native_write_failed|\(/.test(s.modal.text) && /Finish/.test(s.modal.text), `${label} 13: the half-done pick is said without a code (${s.modal && s.modal.text})`);
       await dismiss(page);
-      await strip(page).catch(() => {});
-      const items = await stripItems(page);
-      ok(items.join() === 'Finish,Put back', `${label} 13: Finish and Put back are offered at once (${items.join() || 'none'})`);
+      const items = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-fixbtn')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()));
+      ok(items.join() === 'Finish,Put back', `${label} 13: Finish and Put back stand on the card at once (${items.join() || 'none'})`);
+      await menu(page);
+      const grey = await menuItems(page);
+      ok(grey.join('|') === 'Compare versions|Trial only, not on the feed (off)|Drop Version A (off)|Turn off trial reels (off)', `${label} 13: what the server refuses until then is grey in the dropdown (${grey.join('|')})`);
+      await page.keyboard.press('Escape');
       fail = false;
-      if (items.includes('Finish')) { await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Finish$/ }).last().click(); await sleep(3500); ok(E.M.sw.winner_letter === 'B', `${label} 13: Finish then makes Version B the winner`); }
+      if (items.includes('Finish')) { await vis(page, C + ' .trl-fixbtn.primary').click(); await sleep(3500); ok(E.M.sw.winner_letter === 'B', `${label} 13: Finish then makes Version B the winner`); }
       await E.done();
     }
     // ---- 12: a trial card opened from Month --------------------------------------------------------------------
@@ -235,7 +241,7 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       await page.evaluate(() => openCalPreview('p_t1')); await sleep(900);
       const letters = await page.locator('#calPreview .trl-tabs .trl-tab:not(.trl-tab-add)').locator('visible=true').allTextContents();
       ok(letters.join('') === 'ABC', `${label} 12: a trial card opened from Month has a tab for every version (${letters.join(', ')})`);
-      const parts = () => page.locator('#calPreview .cal-card-substatus-row').locator('visible=true').evaluateAll((rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim().toLowerCase()).join(' / '));
+      const parts = () => page.locator('#calPreview .trl-part').locator('visible=true').evaluateAll((bars) => bars.map((b) => b.innerText.replace(/\s+/g, ' ').trim().toLowerCase()).join(' '));
       const a = await parts();
       await tab(page, 'C');
       const c = await parts();
