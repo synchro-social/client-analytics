@@ -150,6 +150,23 @@ async function few(browser, origin) {
   expect(r.few && Math.abs(r.left - r.right) < 80 && r.left > 300, 'three cards stand in the middle (' + r.left + ' and ' + r.right + ')');
   expect(!(await page.evaluate(() => { const s = document.getElementById('calStrip'); return s.scrollWidth > s.clientWidth; })), 'and nothing slides sideways');
   await ctx.close();
+  // A status filter that leaves a few cards of the same height puts them in the middle in the same picture, and clearing it back.
+  const rows = cards(16);
+  rows.forEach((c, i) => { for (const f of ['status', 'video_status', 'graphic_status', 'caption_status']) c[f] = i < 3 ? 'Approved' : 'In Progress'; });
+  const f = await openSheet(browser, origin, 16, { width: 2560, height: 1300, zoom: 'm', cards: rows, flags: FIT });
+  await f.page.locator('#calOrganizeBtn').click();
+  await f.page.locator('#calCardStatusBtn').click();
+  const after = sel => f.page.evaluate(async s => {
+    document.querySelector(s).click();
+    await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    const all = document.querySelectorAll('#calStrip .cal-card');
+    return { n: all.length, few: document.getElementById('calView').hasAttribute('data-fit-few'), left: Math.round(all[0].getBoundingClientRect().left) };
+  }, sel);
+  const only = await after('#calCardStatusMenu [data-status="Approved"]');
+  expect(only.n === 3 && only.few && only.left > 600, 'a filter that leaves three cards puts them in the middle at once (' + JSON.stringify(only) + ')');
+  const all = await after('#calCardStatusClearX');
+  expect(all.n === 16 && !all.few && all.left === 48, 'and clearing it brings the full row back at once (' + JSON.stringify(all) + ')');
+  await f.ctx.close();
   const off = await openSheet(browser, origin, 3, { width: 1900, height: 1000, zoom: 's' });
   const o = await off.page.evaluate(look);
   expect(!o.few && o.left === 48, 'with the switch off they stay at the left');
