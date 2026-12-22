@@ -2662,6 +2662,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 if (calState.view === 'organizer') {
                     if (calState.selectMode) _calSyncSheetSelection();
                     _calSelectionFollowsTheSheet();
+                    if (_calSheetFitGrows()) _calSheetFitSchedule();
                 }
                 _calRestoreLiveUi(body, liveSnap);
                 _calRestoreScroll(body, scrollSnap);
@@ -2713,6 +2714,9 @@ import { svNotesStatusSync } from './198-notes-status.js';
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
             _calWatchSheet(body, sheetParts, arranged?.hidden);
+            // Other cards can stand in a Sheet of the same height (a filter), which the size watcher does not see.
+            // Before the next picture on screen; nothing is measured while the cards are the same.
+            if (_calSheetFitGrows()) _calSheetFitSchedule();
         } else if (calState.view === 'trials') {
             body.innerHTML = viewHtml;
         } else if (calState.view === 'month' || calState.view === 'week') {
