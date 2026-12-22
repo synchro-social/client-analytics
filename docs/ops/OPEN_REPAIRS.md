@@ -38698,6 +38698,7 @@ Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for st
 - A status changed with no repaint of the board (170 `_calPaintStatusNow`, 190 `_calUpdateCardStatusDisplay`) redraws those bars through `_calTileBarsSync`, so the small card and the open post always say the same, before the save is back.
 - A failed save shows on the small card with Retry; it could be seen only on the Sheet. A press on a bar never moves the card.
 - Gone: the corner triangles, the green ring of a posted card and the version dots without letters. The bars say it in words.
+- A trial card with several versions shows their letters, as on the Sheet, and once it is approved, scheduled, out on trial or posted that word too.
 - On a phone the bars only show and a finger on them opens the post. An approved part is only its sign, so the parts that wait on someone get the room.
 - For a client: the same card with the label it had. No status to change.
 - `staff-calendar-expanded-browser.js` measures the 44px targets of what a finger can press, so it leaves out the bars that only show.
