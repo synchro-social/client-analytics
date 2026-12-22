@@ -32,7 +32,7 @@ import { _sxrKasperLoadQueue, _sxrKasperState, _sxrKasperV2EnsureSubscribed, _sx
 import {
   CC_ICON_CHECK, CC_ICON_CHEV, CC_ICON_EYE, CC_ICON_EYE_OFF, KASPER_CACHE_KEY,
   KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect, _ccEsc, _ccEscAttr,
-  _ccOpenSelectId, _ccSelectHtml, _kasperFallbackToReview, _kasperGotoTab, _kasperOnboardingStamp,
+  _ccOpenSelectId, _ccSelectHtml, _kasperCalCachePrune, _kasperFallbackToReview, _kasperGotoTab, _kasperOnboardingStamp,
   _kasperOnboardingSubs, _kasperResolveSubtab, _kasperSamplesEnabled, _kasperSetTabCount,
   _kasperState, _kasperSyncMoreNotificationCount
 } from './305-core-kasper-shared.js';
@@ -44,6 +44,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { _caRender, _kasperEnsureAllTabCounts, _kasperRenderReplies } from './323-kasper-dashboard-tail.js';
 import { _kasperLoadReview, _kasperRenderEditors, _kasperRenderReview } from './330-kasper-review-history.js';
 import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svTrialOnChange } from './189-trial-reels-card.js';
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
@@ -485,11 +486,12 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
        window focus, re-read the whole card table (about 1,900 rows) and redrew the board. On a busy morning that was
        one full read and redraw every 30 to 40 seconds while the reviewer worked: the page froze for seconds at a time,
        the save switch reads ran past their limit though the server answered in 30 ms ("took too long", "Failed to
-       fetch", 25 to 60 s saves), and the redraw moved the board mid-review. Now a background reload runs at most once
-       per KASPER_BG_MIN_GAP_MS, and not while the reviewer is working (KASPER_RT_ACTIVE_MS after his last press, a save
+       fetch", 25 to 60 s saves), and the redraw moved the board mid-review. Now only a change to this board's cards
+       counts (_kasperChangeIsOurs), a reload reads only those cards (330), it runs at most once per
+       KASPER_BG_MIN_GAP_MS, and not while the reviewer is working (KASPER_RT_ACTIVE_MS after his last press, a save
        in flight, or typing). A skipped reload is not lost: one catch-up runs when the gap or his pause ends. His own
        presses repaint their card at once as before; the Refresh button and opening the tab still read at once. */
-    const KASPER_BG_MIN_GAP_MS = 45000;
+    const KASPER_BG_MIN_GAP_MS = 10000;
     let _kasperBgLastAt = 0;
     let _kasperBgTimer = null;
     function _kasperMaybeBackgroundRefresh() {
@@ -528,11 +530,10 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         // background paint doesn't yank focus out of the draft mid-keystroke.
         const a = document.activeElement;
         if (a && a.tagName === 'TEXTAREA' && a.closest && a.closest('#kasperContent')) return;
-        // Force a real refetch — the per-client cache otherwise returns up
-        // to 5 minutes of stale data, so a tab-switch refresh wouldn't see
-        // anything new the SMM did in the meantime.
-        _kasperLoadReview(true);
+        _kasperLoadReview();
     }
+    // Back from the browser's back-forward cache. A page's own opening fires pageshow too, and read everything twice.
+    const _kasperPageBack = e => { if (e.persisted) _kasperMaybeBackgroundRefresh(); };
     function _kasperEnsureAutoRefresh() {
         // No periodic poll — visibility/focus/pageshow events are the
         // only refresh triggers, matching the SMM calendar's behaviour.
@@ -542,7 +543,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         if (!_kasperWiredVisibility) {
             document.addEventListener('visibilitychange', _kasperMaybeBackgroundRefresh);
             window.addEventListener('focus', _kasperMaybeBackgroundRefresh);
-            window.addEventListener('pageshow', _kasperMaybeBackgroundRefresh);
+            window.addEventListener('pageshow', _kasperPageBack);
             // Click-eaten-by-re-render guard (see _kasperPointerHeld): track a
             // pressed pointer on a queue control so a background repaint can't tear
             // the button out mid-click. Capture phase, so we see the press first.
@@ -571,7 +572,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         if (_kasperWiredVisibility) {
             document.removeEventListener('visibilitychange', _kasperMaybeBackgroundRefresh);
             window.removeEventListener('focus', _kasperMaybeBackgroundRefresh);
-            window.removeEventListener('pageshow', _kasperMaybeBackgroundRefresh);
+            window.removeEventListener('pageshow', _kasperPageBack);
             document.removeEventListener('pointerdown', _kasperOnPointerDown, true);
             document.removeEventListener('pointerup', _kasperReleasePointer, true);
             document.removeEventListener('pointercancel', _kasperReleasePointer, true);
@@ -590,7 +591,8 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
        loading, and force-refreshes from Supabase — cheap, no n8n). Debounced so
        a burst of row changes (a reorder, a Linear sync) coalesces into one
        refresh. Reuses the shared supabase-js client. Scoped to the Kasper view:
-       opened from _kasperEnsureAutoRefresh, torn down in _kasperTeardown. A
+       opened from _kasperEnsureAutoRefresh, torn down in _kasperTeardown. Most
+       changes are to cards that are not on this board and do nothing here. A
        backgrounded tab whose socket suspends and misses events self-heals via
        the existing focus/visibility refresh on return. No-op unless v2 is fully
        configured, so v1 makes zero Supabase calls. */
@@ -619,6 +621,26 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         if (a && a.tagName === 'TEXTAREA' && a.closest && a.closest('#kasperContent')) return true;
         return false;
     }
+    // Can this change move the board? A card on it, a card that now waits at one of its statuses (003), or a delete,
+    // which carries no card. The old replies view follows every card.
+    function _kasperChangeIsOurs(change) {
+        const card = change && change.new;
+        return !card || !card.id || !_msgInboxLive() || window.__svQueueHas(card)
+            || _kasperState.items.some(it => it.post.id === card.id);
+    }
+    // Something that can move the board has changed: read it again once the burst is over and he has paused. A reload
+    // rebuilds the queue (thumbnails load again, the box loses its caret), and his own actions echo here too.
+    function _kasperReadSoon() {
+        clearTimeout(_kasperV2RtTimer);
+        _kasperV2RtTimer = setTimeout(function tick() {
+            _kasperV2RtTimer = null;
+            if (_kasperViewBusy()) { _kasperV2RtTimer = setTimeout(tick, 2000); return; }
+            _kasperMaybeBackgroundRefresh();
+        }, 1500);
+    }
+    // A trial version can wait on him while its card's own status says nothing, and then no card change is heard for it.
+    // The trial broadcast (189) does not say whose card it is, so every one counts.
+    function _kasperTrialChanged() { if (_kasperV2Channel) _kasperReadSoon(); }
     async function _kasperV2EnsureSubscribed() {
         if (!_calV2Ready() || _kasperV2Channel) return;
         const client = await _calV2Client();
@@ -626,19 +648,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         try {
             _kasperV2Channel = client
                 .channel('kasper-cal')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, () => {
-                    if (_kasperV2RtTimer) clearTimeout(_kasperV2RtTimer);
-                    _kasperV2RtTimer = setTimeout(function tick() {
-                        _kasperV2RtTimer = null;
-                        // Don't rebuild the queue (reloads thumbnails + drops the
-                        // textarea caret) on Kasper's OWN action echoes or while
-                        // he's mid-review. Re-arm until he's settled; a teammate's
-                        // change while he's idle still comes through.
-                        if (_kasperViewBusy()) { _kasperV2RtTimer = setTimeout(tick, 2000); return; }
-                        _kasperMaybeBackgroundRefresh();
-                    }, 1500);
-                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, change => { if (_kasperChangeIsOurs(change)) _kasperReadSoon(); })
                 .subscribe();
+            if (!window.__svRocioBoard) svTrialOnChange(_kasperTrialChanged);   // Rocio's board lists graphics only
         } catch (e) {
             console.warn('[Kasper v2] realtime subscribe failed', e);
             _kasperV2Channel = null;
@@ -656,6 +668,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     }
 
     function _kasperHydrateCache() {
+        _kasperCalCachePrune();
         try {
             const raw = localStorage.getItem(KASPER_CACHE_KEY);
             if (!raw) return;
@@ -2929,7 +2942,7 @@ export {
   KASPER_HISTORY_KEY, _ccCloseModal, _ccEnsureIdentity, _ccExpanded, _ccOpenModalNow,
   _ccRevTeardown, _ccRevealed, _ccState, _kasperCloseLightbox, _kasperFallbackToReviewNow,
   _kasperGotoTabNow, _kasperInvalidateInFlightLoad, _kasperIsReviewMounted, _kasperLoadFilming,
-  _kasperLoadGen, _kasperOpenLightboxNow, _kasperPointerHeld, _kasperRenderOnboarding,
+  _kasperLoadGen, _kasperMaybeBackgroundRefresh, _kasperOpenLightboxNow, _kasperPointerHeld, _kasperRenderOnboarding,
   _kasperRenderSalesIntake, _kasperRenderTab, _kasperRestorePendingSubtab, _kasperSetLoadGen,
   _kasperTeardown, _kasperUpdateReplyCount, _svStaffPageRender, _svStaffPageShell, mountKasperView,
   renderKasperView

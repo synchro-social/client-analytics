@@ -4,12 +4,15 @@
  *
  * Found live 2026-10-29: the queue was read while the client list was still the
  * seed, so it came back short (4 cards, then 12 on the next load) under a red
- * notice that named client slugs. With every backend answer local and the
- * Clients Info read held back, this proves:
- *   - while the list is loading, the page shows the card skeleton, never a
- *     short queue and never the "not shown" notice;
- *   - once the list is in, every card at Kasper Approval is drawn at once;
- *   - a client that really is not on the list is reported as a count in plain
+ * notice that named client slugs. Since 2026-12-21 the queue asks the clients
+ * table itself instead of waiting for the page's own list (the Clients Info
+ * read). With every backend answer local and that list held back, this proves:
+ *   - the clients table names every client, so the whole queue is drawn before
+ *     the page's own list is in;
+ *   - when the table does not answer, the page shows the card skeleton, never a
+ *     short queue and never the "not shown" notice, and draws every card at
+ *     Kasper Approval at once when the page's own list is in;
+ *   - a client that neither of them knows is reported as a count in plain
  *     words, and the notice carries no client name or slug;
  *   - nothing writes.
  * All data is fictional; the clients are invented names.
@@ -37,7 +40,7 @@ function serve() {
 }
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const ROSTER_DELAY_MS = 4000;
-// Two invented clients that only the Clients Info sheet knows (not the seed list),
+// Two invented clients the page does not start with (only the clients table and the Clients Info sheet know them),
 // and the main test client, which the seed list already has.
 const SHEET_ONLY = ['Example Studio', 'Sample Workshop'];
 const UNLISTED = 'Nowhere Example';
@@ -50,7 +53,7 @@ const row = (id, client) => ({
 });
 const slug = s => s.toLowerCase().replace(/[^a-z0-9&]+/g, '');
 
-async function open(browser, origin, { withUnlisted }) {
+async function open(browser, origin, { withUnlisted, table = true }) {
   const rows = [
     row('p_race_1', 'sidneylaruel'),
     row('p_race_2', slug(SHEET_ONLY[0])), row('p_race_3', slug(SHEET_ONLY[0])),
@@ -75,7 +78,13 @@ async function open(browser, origin, { withUnlisted }) {
       return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '"client_name"\n' });
     }
     if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: { id: 'qa_admin', name: 'QA admin', role: 'admin', team: null } });
-    if (r.method() !== 'GET' && !/functions\/v1\/(key-verify|write-diagnostics|analytics-read)/.test(u.pathname)) writes.push(r.method() + ' ' + u.pathname);
+    // The trial list is a read sent as a POST; any other action of that function would be a write.
+    const trialList = u.pathname === '/functions/v1/trial-reels' && /^list/.test(String((r.postDataJSON() || {}).action));
+    if (r.method() !== 'GET' && !trialList && !/functions\/v1\/(key-verify|write-diagnostics|analytics-read)/.test(u.pathname)) writes.push(r.method() + ' ' + u.pathname);
+    if (u.pathname === '/rest/v1/clients') {
+      if (!table) return route.fulfill({ status: 503, headers: CORS, contentType: 'application/json', body: '{}' });
+      return json(['sidneylaruel', ...SHEET_ONLY].map(n => ({ slug: slug(n), display_name: n })));
+    }
     if (u.pathname === '/rest/v1/calendar_posts') {
       const eq = (u.searchParams.get('client') || '').replace(/^eq\./, '');
       const after = u.searchParams.getAll('or').some(v => /id\.gt\./.test(v));
@@ -125,9 +134,25 @@ async function open(browser, origin, { withUnlisted }) {
   const browser = await chromium.launch({ headless: true });
   const failures = [];
   try {
-    // 1. The race: list held back 4 s. The queue must wait, then draw all four.
+    // 1. The clients table answers: the whole queue at once, without the page's own list.
     {
       const s = await open(browser, origin, { withUnlisted: false });
+      await s.page.waitForFunction(() => window.__raceCards() >= 4, null, { timeout: 20000 })
+        .catch(() => failures.push('table: the four cards never appeared'));
+      if (s.rosterAt()) failures.push('table: the queue waited for the page\'s own client list');
+      await s.page.waitForTimeout(ROSTER_DELAY_MS + 800);
+      const seen = await s.page.evaluate(() => window.__raceSeen);
+      const shortDraw = seen.find(f => f.cards > 0 && f.cards < 4);
+      if (shortDraw) failures.push(`table: a short queue of ${shortDraw.cards} card(s) was drawn`);
+      if (seen.some(f => f.notice)) failures.push('table: the "not shown" notice appeared although the table knows every client');
+      if ((seen[seen.length - 1] || {}).cards !== 4) failures.push('table: the queue changed when the page\'s own list came in');
+      if (s.writes.length) failures.push('table: writes were sent: ' + s.writes.join(', '));
+      if (s.errors.length) failures.push('table: page errors: ' + s.errors.join(' | '));
+      await s.ctx.close();
+    }
+    // 2. The race: the table does not answer and the list is held back 4 s. The queue must wait, then draw all four.
+    {
+      const s = await open(browser, origin, { withUnlisted: false, table: false });
       await s.page.waitForFunction(() => document.getElementById('kasperReviewBody'), null, { timeout: 20000 })
         .catch(() => failures.push('race: the review body never rendered'));
       await s.page.waitForTimeout(1500);
@@ -150,11 +175,14 @@ async function open(browser, origin, { withUnlisted }) {
       if (process.env.RACE_SHOTS) await s.page.screenshot({ path: path.join(process.env.RACE_SHOTS, 'kasper-roster-race.png') });
       await s.ctx.close();
     }
-    // 2. A client that really is not on the list: a count in plain words, no slug.
+    // 3. A client that really is on no list: a count in plain words, no slug. While the page's own list is still on its
+    // way it may yet name the client, and the notice says so.
     {
       const s = await open(browser, origin, { withUnlisted: true });
       await s.page.waitForSelector('[data-kasper-unlisted]', { timeout: 25000 })
         .catch(() => failures.push('unlisted: no notice for a client missing from the list'));
+      await s.page.waitForFunction(() => !/still loading/i.test((document.querySelector('[data-kasper-unlisted]') || {}).innerText || 'still loading'), null, { timeout: 15000 })
+        .catch(() => {});
       const notice = await s.page.$eval('[data-kasper-unlisted]', e => e.innerText).catch(() => '');
       const cards = await s.page.evaluate(() => window.__raceCards()).catch(() => 0);
       if (cards !== 4) failures.push(`unlisted: ${cards} cards drawn, wanted the 4 listed ones`);
@@ -172,5 +200,5 @@ async function open(browser, origin, { withUnlisted }) {
     server.close();
   }
   if (failures.length) { console.error('kasper-roster-race-browser FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
-  console.log('kasper-roster-race-browser: the queue waits for the client list, draws whole, and the notice names no client');
+  console.log('kasper-roster-race-browser: the queue is drawn whole, by the clients table or once the client list is in, and the notice names no client');
 })().catch(e => { console.error(e); process.exit(1); });

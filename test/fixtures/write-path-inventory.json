@@ -9,6 +9,10 @@
       "status": "read",
       "note": "Client link's early link check (client-token-verify), started while the page parses; the same read _syncviewPreflightClientEntry sends. It answers \"is this link valid\", it saves nothing."
     },
+    "005-head-boot.html.part|(top level)|kqBase|POST": {
+      "status": "read",
+      "note": "A review board's early read of every client's trial cards (trial-reels list_many), started while the page parses; the app takes the answer (_trlTakeEarlyList). It saves nothing."
+    },
     "040-shared-briefs.js.part|abortForClientEntry|TAB_SUMMARY_WEBHOOK|POST": {
       "status": "read",
       "note": "Reads the tab summary by POST."
@@ -563,7 +567,7 @@
     "189-trial-reels-card.js.part|svTrialCall|TRIAL_REELS_EF_URL|POST": {
       "status": "reports",
       "within": [
-        "svTrialCall"
+        "_trlAnswer"
       ],
       "note": "Trial reels (trial-reels function): the switch, a version link (from the card or from Production's Assets), a drop, the trial, the winner and its Undo. A refused write is recorded as trial_reels_<action> on the calendar or production surface; list and read are reads."
     },
