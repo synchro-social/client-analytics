@@ -62,7 +62,7 @@ async function jumpAndFilter(page, label, id) {
   await page.locator('.cal-view-btn[data-cal-view="month"]:visible, #rsTabs [data-tab="month"]:visible').click();
   const tray = page.locator('.cal-unscheduled-top [data-preview-post="' + id + '"]');
   await tray.locator('.cal-month-pill-name').click();
-  await page.locator('#calPreview').getByRole('button', { name: 'Open in Sheet' }).click();
+  await page.locator(label === 'client' ? '#svReviewStage #oneBar' : '#calPreview').getByRole('button', { name: 'Open in Sheet' }).click();
   await card.waitFor({ state: 'visible' });
   expect(await page.evaluate(() => calState.statusFilter === 'scheduled'),
     label + ' jump reveals the undated card without clearing the saved Scheduled filter');
