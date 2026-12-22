@@ -38405,6 +38405,16 @@ A client was renamed on purpose, a person who became a brand. The owner, 21 Dec 
 - Found because `comments-instant-send-browser.js` (846) failed on GitHub: its made-up backend did not hold the card the test puts on screen, so that needless read emptied the page and closed Notes. Reproduced on main (3 of 6 tries) and on the branch of 848 (4 of 6), which makes it more likely because its staff check answers sooner. The made-up backend holds the card now, as in `notes-mark-done-instant-browser.js`.
 - Proof: section 9 of `test/samples-realtime-status-propagation.js` (fails on the code before). No function, table or live setting changed. Undo: revert the merge.
 
+## 855. [2026-12-22 UTC, branch] The review gauntlet broke off on Kasper's page now and then; the page was fine
+
+- Seen on 21 and 22 Dec in six runs of `review-gauntlet-pr`: one to three checks of 162 stopped with "Execution context was destroyed, most likely because of a navigation". Always Kasper's page, always where the test has the cards read again (no video, new version, status moved). It held up merges that had nothing to do with it.
+- **The page does not load itself again on a person who is reviewing.** Watched on GitHub in all 24 tries that broke off: the same page before and after, a mark left on it still there, the list already read, and no navigation.
+- **What it was.** The test handed the page's own promise of the read to the browser tool to wait on. The Chromium that the checks run on (141) dropped that wait while it cleaned its memory ("Promise was collected"), and Playwright 1.56 words every error of that kind as a navigation. A wait that nobody can ever answer, made on purpose in the same browser, gives the same words three times out of three.
+- **Now** the page keeps the promise and the test asks it whether the read is over. Side by side on GitHub, same machine and browser: 24 of 786 tries broke off the old way, 0 of 786 the new way. A page that really loads itself again fails by that name, and so does a read that never ends.
+- Not known: why that browser lets go of a promise the page still holds. Chromium 159 never did in 246 tries.
+- Six other browser tests have Kasper's list read the same way, a few times each. They get the same wait next, in a change of their own: it goes in the fixture they share, and a shared fixture takes every check.
+- One test only: no page, function, table or live setting changed. Undo: revert the merge.
+
 ## 858. [2026-12-22 UTC, branch] Trials on Kasper's tab: every press shows at once, lands once and is never lost
 
 Owner, 21 Dec 2026: every aspect of trials thought about, tested and polished. This is Kasper's side: his Review Session, and the SMM's Review tab, which draws the same trial page. Page files only. No function, table, migration or live switch changes; it stands on 849.
