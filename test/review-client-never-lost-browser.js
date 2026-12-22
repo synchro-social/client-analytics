@@ -11,6 +11,7 @@
  *            land on the only part that is left;
  *   box      after a change is sent under one part, the next part has its message box, and an approval there moves on;
  *            words typed and not sent under a part go on in the message box, still about that part;
+ *   refused  a refused approval on one part never makes the next part's approval, which is saved, read as "Not saved";
  *   finish   "Finish reviewing" with words still in the box asks first: they are sent, or left out on purpose;
  *   hidden   the page only hidden (all a phone tells before it stops one): the change still waiting its turn goes now;
  *   words    Cancel or Escape in the caption editor offers the typed words back ("Edit discarded", Undo); a change box
@@ -180,6 +181,20 @@ async function change(t, part, words) {
       await sleep(1200);
       expect(!['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(c => times(t, c, 'Never mind.') || notes(t, c, second).some(n => n.body === 'Never mind.')) && !await inS(t.page, '#ta').inputValue(),
         'finish: and nothing is sent, nor carried to the next post');
+    }, { linkSecondVideo: true });
+
+    await part('refused', async t => {
+      const id = 'rs2';   // its video has no work item, so the server refuses an approval on it
+      await inS(t.page, '#skList .chipp[data-id="' + id + '"]').click();
+      await until(async () => (await at(t)).post === id); await sleep(500);
+      await inS(t.page, '#dec [data-ok="video"]').click();
+      expect(await until(async () => /Not saved\. This post is not ready for approval yet/.test(await text(t)), 6000), 'refused: (control) the video approval is refused, and the page says so');
+      await goStep(t, 'caption');
+      await inS(t.page, '#dec [data-ok="caption"]').click();
+      expect(await until(() => card(t, id).caption_status === 'Approved', 6000), 'refused: the caption approval lands');
+      await sleep(1500);
+      const now = await R(t, r => ({ caption: r.querySelector('[data-step="caption"]').className + ' ' + r.querySelector('[data-step="caption"]').textContent, issues: Array.from(r.querySelectorAll('.err')).map(e => e.textContent.trim()) }));
+      expect(!/Not saved yet/.test(now.issues.join()) && now.issues.length === 1 && / ok/.test(now.caption), 'refused: and shows as approved, with only the video called not saved (' + JSON.stringify(now) + ')');
     });
 
     await part('hidden', async t => {

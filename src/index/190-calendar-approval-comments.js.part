@@ -41,7 +41,7 @@ import {
   _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
-  _calForgetUnsent,
+  _calForgetUnsent, _calSaveFailure,
   _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
@@ -1026,11 +1026,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             current._saveError = _writeUiFailureSentence(e);
         }).then(() => {
             _calReviewState.saving[key] = false;
-            const current = calState.posts.find(p => p.id === pid) || post;
-            if (current._saveError) {
-                if (mode === 'client' && _calCrqFailed(pid, comp, current._saveError)) return;
+            const current = calState.posts.find(p => p.id === pid) || post, failed = _calSaveFailure(current);
+            if (failed) {
+                if (mode === 'client' && _calCrqFailed(pid, comp, failed)) return;
                 if (!current._writeUiRetrySourceAt) Object.assign(current, prev);
-                _calReviewState.errors[key] = current._saveError || 'Save failed';
+                _calReviewState.errors[key] = failed;
                 // A full render, not a repaint: the failed save's own render
                 // can have dropped this card from the list already, and a
                 // repaint only replaces a card that is still on screen.
@@ -1569,7 +1569,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                             : 'Change request already saved')));
                 return;
             }
-            if (current._saveError) {
+            const failed = _calSaveFailure(current);
+            if (failed) {
                 const confirmed = _writeUiLegacyCommittedTweak(
                     'calendar', _legacySlug, pid, comp, current
                 );
@@ -1595,10 +1596,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                     action.rollbackApplied = true;
                 }
                 _calReviewState.drafts[key] = rawDraft;
-                _calReviewState.errors[key] = current._saveError || 'Save failed';
+                _calReviewState.errors[key] = failed;
                 _calReviewState.draftActionIds[key] = String(action && action.comment_id || attemptId);
                 _calReviewState.errorActionIds[key] = String(action && action.comment_id || attemptId);
-                if (_isClientLink) _calCrqFailed(pid, comp, current._saveError);
+                if (_isClientLink) _calCrqFailed(pid, comp, failed);
                 _calRenderBody({ preserveScroll: true });
                 return;
             }
@@ -1643,8 +1644,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             }
             if (action && action.clearsCard) _calReviewRemoveCard(pid);
             else _calReviewRepaintCard(pid);
-            if (_isClientLink && !current._saveError && _calCrqDone(pid, comp)) return;
-            if (_calCommentRole() === 'client' && !current._saveError) {
+            if (_isClientLink && _calCrqDone(pid, comp)) return;
+            if (_calCommentRole() === 'client') {
                 showToast(deferredLegacySourceOnly
                     ? (deliveryPending
                         ? 'Change request saved — confirmation is still pending'

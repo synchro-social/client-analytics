@@ -1034,8 +1034,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 post._saveError = _writeUiFailureSentence(e);
             }).then(() => {
                 const current = calState.posts.find(p => p.id === pid) || post;
-                if (!current._saveError) { _calCrqDone(pid, 'all'); return; }
-                if (_calCrqFailed(pid, 'all', current._saveError)) return;
+                const failed = _calSaveFailure(current);
+                if (!failed) { _calCrqDone(pid, 'all'); return; }
+                if (_calCrqFailed(pid, 'all', failed)) return;
                 _calRenderBody({ preserveScroll: true });
             });
             _calRenderBody({ preserveScroll: true });
@@ -3463,6 +3464,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!Object.keys(it.edits).length) { delete post._calFailedIntent; delete post._calFailedIntentLabel; }
         else post._calFailedIntentLabel = _calIntentLabel(it.edits);
     }
+    /* Why the save that just ended failed, or ''. "Not saved yet: ..." is an older change that still waits on the card,
+       put back by a save that worked: the answer that save carried is stored. */
+    function _calSaveFailure(post) {
+        const error = post && post._saveError;
+        return error && !/^Not saved yet: /.test(String(error)) ? error : '';
+    }
     function _calRestoreFailedIntentChip(post) {
         if (post && post._calFailedIntent && Object.keys(post._calFailedIntent.edits || {}).length) {
             post._saveError = 'Not saved yet: ' + post._calFailedIntentLabel + '.';
@@ -4755,7 +4762,7 @@ export {
   _calNativeReceiptHtml, _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calOnCaptionInput,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientOwnNew, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
-  _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree,
+  _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml

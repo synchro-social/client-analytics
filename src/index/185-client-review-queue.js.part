@@ -12,7 +12,7 @@ import {
 import { _svDraftRead } from './131-core-html.js';
 import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase } from './170-calendar-links-status.js';
+import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
 import {
@@ -572,7 +572,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { await _calFlushCardSave(entry.pid); }
         catch (e) { post._saveError = _writeUiFailureSentence(e); }
         _crqSaving(entry, false);
-        const current = _crqPost(entry) || post, error = current._saveError;
+        const current = _crqPost(entry) || post, error = _calSaveFailure(current);
         if (!error) _calCrqDone(entry.pid, entry.comp);
         else if (_calCrqFailed(entry.pid, entry.comp, error)) return '';
         else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });
