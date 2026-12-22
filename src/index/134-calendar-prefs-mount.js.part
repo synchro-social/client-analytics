@@ -599,12 +599,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.view = focusNeedsSheet ? 'organizer' : _calResolveInitialView(prefs.view);
         svUsageOpen('calendar', calState.view);
         calState.zoom = _calNormZoom(prefs.zoom);
-        if (calState.view === 'month') _calMonthRevealToday();
         _calLoadClientFilters(initial);
         const today = new Date();
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
         _calRestoreClientCursors(initial);
+        if (calState.view === 'month') _calMonthRevealToday();
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;

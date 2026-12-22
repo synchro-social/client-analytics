@@ -1097,11 +1097,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         const out = document.getElementById('calZoomOut'), inb = document.getElementById('calZoomIn');
         if (out) out.disabled = i <= 0;
         if (inb) inb.disabled = i >= levels.length - 1;
-        // Keep the zoom control always visible across views — hiding it on
-        // non-organizer tabs caused the toolbar to reflow every time the
-        // user switched tabs. Zoom only affects the organizer card sizing,
-        // but the control sitting idle elsewhere is cheaper than a layout
-        // shift on every tab click.
+        // Zoom only sizes the Sheet's cards, so the other views hide it. In
+        // Month, Week and Trials it also gives up its place (020): it is the
+        // last thing in the toolbar, so no tab moves when it comes and goes.
         const ctl = document.getElementById('calZoomCtl');
         if (ctl) {
             ctl.style.display = '';
@@ -2601,7 +2599,11 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         } else if (calState.view === 'trials') {
             body.innerHTML = viewHtml;
         } else if (calState.view === 'month' || calState.view === 'week') {
+            // Dragging a card out of Unscheduled redraws the page. The row stays where it was scrolled to.
+            const tray = () => body.querySelector('.cal-unscheduled-list');
+            const trayX = lastPaint.client === calState.client && tray()?.scrollLeft;
             const fresh = _calPaintDateGrid(body, viewHtml, lastPaint, opts?.dateStep);
+            if (trayX && tray()) tray().scrollLeft = trayX;
             if (calState.view === 'week') _calWireWeekWheel(body);
             else if (fresh === body) _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
             _calWireDayDrag(fresh);
@@ -2641,7 +2643,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const label = body.querySelector('.cal-month-label');
             if (old && fresh && label) {
                 if (pictures) _calKeepGridPictures(old, fresh);
-                label.textContent = next.querySelector('.cal-month-label').textContent;
+                label.innerHTML = next.querySelector('.cal-month-label').innerHTML;
                 old.replaceWith(fresh);
                 return fresh;
             }
@@ -2872,6 +2874,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         if (!el) return;
         el.addEventListener('wheel', (e) => {
             if (e.ctrlKey || e.metaKey || (requireShift && !e.shiftKey)) return;
+            if (e.target.closest('.cal-unscheduled-list')) return; // that row scrolls sideways itself
             const raw = e.deltaY || e.deltaX;
             if (!raw) return;
             e.preventDefault();
@@ -2889,9 +2892,14 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
        renderCalWeek draws a whole week of buffer columns on each side, so the
        slide is a pure transform across many days and we only re-render to
        recentre the buffer (carrying the exact sub-day offset, so nothing moves
-       on screen). The strip rests wherever you release it — there is no
-       snap-to-day, which felt like the view "locking back" onto a grid.
+       on screen). When the wheel goes quiet the strip glides on to a whole day,
+       the way it was going, so it never seems to lock back.
+       Up and down is the page's own scroll while a day in view has posts below
+       the window, or the page is scrolled down. Sideways, or with Shift, always
+       slides the days. A gesture keeps what it started as.
        A generation counter retires frames/timers from superseded strips. */
+    let _calWeekWheelSlides = true; // what the running gesture does: slide the days, or leave the page to scroll
+    let _calWeekWheelAt = -Infinity; // when its last wheel event came
     let _calWeekWheelOffset = 0;
     let _calWeekWheelTarget = 0;
     let _calWeekWheelCommitting = false;
@@ -2927,21 +2935,19 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             calState.posts = keep;
         }
     }
-    /* Phone Month and Week load under the timeline skeleton, not the grid. When a strip is remembered, the loaded
-       view's own month header and that strip go above it, where they sit once loaded (on a client phone the strip is
-       the folded "Not scheduled yet" row from PR 2482; on a staff phone, the tray). No memory: the timeline skeleton
-       alone, as before. Inert, like the desktop skeleton. */
+    /* Phone Month and Week load under the timeline skeleton, not the grid. The loaded view's own header goes above it,
+       with the undated strip when one is remembered, where they sit once loaded (on a client phone the strip is the
+       folded "Not scheduled yet" row from PR 2482; on a staff phone, the Unscheduled row). Inert, like the desktop
+       skeleton. */
     function _calPhoneUndatedReserveHtml() {
         if (calState.view !== 'month' && calState.view !== 'week') return '';
         const keep = calState.posts;
         try {
             calState.posts = [];
-            return _calWithUndatedReserve(has => {
-                if (!has) return '';
+            return _calWithUndatedReserve(() => {
                 const tpl = document.createElement('template');
                 tpl.innerHTML = calState.view === 'month' ? renderCalMonth() : renderCalWeek();
                 const strips = [...tpl.content.querySelectorAll('.cal-unscheduled-top')];
-                if (!strips.length) return '';
                 const head = tpl.content.querySelector('.cal-month-header');
                 const wrap = calState.view === 'month' ? 'cal-month-wrap' : 'cal-week-wrap';
                 return `<div class="${wrap} cal-undated-reserve" inert aria-hidden="true">${head ? head.outerHTML : ''}${strips.map(e => e.outerHTML).join('')}</div>`;
@@ -3020,7 +3026,9 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
 
         let target = _calWeekWheelTarget;
         let cur = _calWeekWheelOffset;
+        let way = Math.sign(target - cur); // where the strip is going: 1 later, -1 earlier
         let recentreOnRest = false;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         const columns = grid.children; // a background repaint can replace a day
         let left, right;
         const draw = () => {
@@ -3068,7 +3076,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             if (gen !== _calWeekGen) return;
             if (!current()) { _calStopWeekWheel(); return; }
             cur += (target - cur) * 0.3;
-            if (Math.abs(target - cur) < 0.4) cur = target;
+            if (still || Math.abs(target - cur) < 0.4) cur = target;
             // A quick flick can cross an entire buffer. Move it one buffer
             // at a time and carry the remaining distance to the new grid.
             if (Math.abs(cur) >= limit) {
@@ -3087,10 +3095,26 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
         };
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
 
-        if (carrying && cur !== target) {
+        // The wheel went quiet: go on to a whole day. Once there, silently recentre
+        // the buffer in place (no visible move) so the cursor/label track what's shown.
+        const settle = () => {
+            if (gen !== _calWeekGen) return;
+            _calWeekIdle = 0;
+            const days = target / stepPx, near = Math.round(days);
+            target = stepPx * (Math.abs(days - near) < 0.12 ? near : way > 0 ? Math.ceil(days) : Math.floor(days));
             recentreOnRest = true;
             animate();
+        };
+        if (carrying && cur !== target) {
+            animate();
+            _calWeekIdle = setTimeout(settle, 60);
         }
+        const pageScrolls = down => {
+            const page = document.scrollingElement;
+            if (!down) return page.scrollTop > 1;
+            return page.scrollTop + page.clientHeight < page.scrollHeight - 1 && Array.from(columns).some(day => !day.inert
+                && day.querySelector('.cal-week-stack')?.lastElementChild?.getBoundingClientRect().bottom > innerHeight);
+        };
 
         // The translated grid leaves narrow gaps between days where the
         // stationary viewport is the event target, especially mid-flick.
@@ -3100,21 +3124,19 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             // (flex-direction: column); there the wheel must scroll the page,
             // not slide days that are no longer laid out side by side.
             if (getComputedStyle(grid).flexDirection === 'column') return;
-            const raw = e.deltaY || e.deltaX;
+            const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+            const raw = sideways ? e.deltaX : e.deltaY;
             if (!raw) return;
+            if (e.timeStamp - _calWeekWheelAt > 200) _calWeekWheelSlides = sideways || e.shiftKey || !pageScrolls(raw > 0);
+            _calWeekWheelAt = e.timeStamp;
+            if (!_calWeekWheelSlides) return;
             e.preventDefault();
-            if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+            if (_calWeekIdle) clearTimeout(_calWeekIdle);
             recentreOnRest = false; // an active wheel cancels any pending recentre
+            way = Math.sign(raw);
             target += Math.max(-limit, Math.min(limit, raw * _CAL_WEEK_WHEEL_FACTOR));
             animate();
-            // When the wheel goes quiet, silently recentre the buffer in place
-            // (no snap, no visible move) so the cursor/label track what's shown.
-            _calWeekIdle = setTimeout(() => {
-                if (gen !== _calWeekGen) return;
-                _calWeekIdle = 0;
-                if (_calWeekRaf) { recentreOnRest = true; } // wait for the glide to finish
-                else { recentre(); }
-            }, 160);
+            _calWeekIdle = setTimeout(settle, 60);
         }, { passive: false });
     }
 
@@ -3313,15 +3335,14 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialsTabShown, svTrialsTab
             const over = r.bottom + 12 - window.innerHeight;
             if (window.innerWidth >= 768 && (over > 0 || requested)) {
                 // A busy day can be taller than the window. Keep the date
-                // itself below the fixed bar even when the whole row won't fit.
-                const bar = document.querySelector('body > .header');
-                const period = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-header');
-                const covered = period && getComputedStyle(period).position === 'sticky'
-                    ? period.getBoundingClientRect().bottom : bar?.getBoundingClientRect().height || 0;
+                // itself below the weekday names, the lowest bar that stays
+                // on screen (020), even when the whole row won't fit.
+                const names = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-heads');
+                const covered = names ? parseFloat(getComputedStyle(names).top) + names.offsetHeight : 0;
                 const room = r.top - covered - 12;
                 const shift = Math.min(Math.max(0, over), room);
                 if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
-            } else if (over > 0) window.scrollBy(0, Math.ceil(over));
+            } else if (over > 0) cell.scrollIntoView(); // a phone's day list opens at today, in the page or in its own box (staff)
         };
         requestAnimationFrame(step);
     }

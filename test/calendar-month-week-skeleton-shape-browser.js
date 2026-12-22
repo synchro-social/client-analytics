@@ -7,23 +7,25 @@
  * Before: Month drew a narrow grid in the middle of the page with no month
  * name or day labels, under a gap; Week drew pills in seven columns of another
  * size. After: both draw the loaded view's own header, day labels and grid,
- * with no posts, so the posts land in place.
+ * with no posts, so the posts land in place. The shape drawn before the
+ * Calendar's own code can draw that one (133) has its days in the same places.
  *
  * How: fixture cards, every backend call answered locally; the cards' read is
  * held back, the skeleton measured, then released and the loaded view measured
- * at the same size. Checked on desktop, light and dark: the header (previous,
- * title, next, Today), the day-name row and every day cell in Month (1440,
+ * at the same size. Checked on desktop, light and dark: the header (Today,
+ * previous, next, title), the day-name row and every day cell in Month (1440,
  * plus 1280 and 1920 in light), the seven visible columns in Week, on two
  * pinned days: 15 Oct 2026 (five weeks) and 1 Nov 2026 (six weeks, posts in
- * the first rows). Tolerance 1px, except a Month row holding a post may grow
- * by up to 4px.
+ * the first rows), and Month alone on 15 Feb 2027 (four weeks). Tolerance 1px,
+ * except a Month row holding a post may grow by up to 4px. Month draws only
+ * the weeks that hold a day of the month (22 Dec 2026).
  *
  * The undated strip (OPEN_REPAIRS 632): the staff "Unscheduled" tray and the
  * client link's "Not scheduled yet" list sit above the grid and used to appear
  * only once the posts landed, dropping the whole grid by their height (249px on
  * the client link at 1440). Now the skeleton draws them from the count the last
  * visit remembered for that client. Checked for staff and the client link at
- * 1440 and 390 (on a client phone the strip is the folded row): with no memory
+ * 1440 and 390 (on a phone the strip is a folded row): with no memory
  * there is no strip in the skeleton; with memory the strip and the month header
  * are where they land and, at 1440, every day cell too; a strip that turns out
  * empty closes without the grid ever moving down, and at once with reduced
@@ -53,8 +55,8 @@ function expect(value, message) { if (!value) { failures.push(message); console.
 // the posts in its middle rows) and 1 Nov 2026 (a six-week month, a Sunday, the posts in its first two rows).
 // Until 1 Nov this test measured only the first two weeks, which in mid-October held no post, so it never saw that
 // a day with one post is taller than an empty day (main red from 1 Nov; OPEN_REPAIRS 625).
-const DAYS = [['oct', new Date(2026, 9, 15, 12, 0, 0)], ['nov', new Date(2026, 10, 1, 12, 0, 0)]];
-let TODAY = DAYS[0][1];
+const DAYS = [['oct', new Date(2026, 9, 15, 12, 0, 0), 5], ['nov', new Date(2026, 10, 1, 12, 0, 0), 6], ['feb', new Date(2027, 1, 15, 12, 0, 0), 4]];
+let TODAY = DAYS[0][1], WEEKS = DAYS[0][2];
 const isoFromToday = days => { const d = new Date(TODAY); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + days);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const card = (id, order) => ({
@@ -141,6 +143,11 @@ async function view(browser, origin, label, which, theme, viewport, zoom) {
   await page.waitForTimeout(900);
   const skel = await page.evaluate(measure);
   await shot(page, `${label}-skeleton`);
+  const own = await page.evaluate(() => { const b = document.getElementById('calBody'), html = b.innerHTML; b.innerHTML = _calLoaderHtml(); return html; });
+  // Week's loading grid also has the days on each side, cut off by its frame. The first shape draws only the seven shown.
+  const first = (await page.evaluate(measure)).cells;
+  compare(`${label} first shape`, first, skel.cells.filter(b => b.x >= first[0].x).slice(0, first.length));
+  await page.evaluate(html => { document.getElementById('calBody').innerHTML = html; }, own);
   backend.release();
   const loaded = await page.waitForSelector(which === 'month' ? '#calBody .cal-month-pill' : '#calBody .cal-week-col .cal-month-pill, #calBody .cal-week-col [onclick*="openCalPreview"]', { timeout: 20000 }).then(() => true, () => false);
   expect(loaded, `${label}: the posts load`);
@@ -149,6 +156,10 @@ async function view(browser, origin, label, which, theme, viewport, zoom) {
   await shot(page, `${label}-loaded`);
   expect(real.header.length === 4 && real.cells.length >= 7, `${label}: the loaded view has its header and grid (${real.header.length} header items, ${real.cells.length} cells)`);
   compare(`${label} header`, skel.header, real.header);
+  if (which === 'month') {
+    const weeks = await page.evaluate(() => { const own = [...document.querySelectorAll('#calBody .cal-month-cell')].map(c => !c.classList.contains('out')); return Array.from({ length: own.length / 7 }, (_, i) => own.slice(i * 7, i * 7 + 7).some(Boolean)); });
+    expect(weeks.length === WEEKS && weeks.every(Boolean), `${label}: ${WEEKS} weeks, each with a day of this month (${weeks})`);
+  }
   expect(skel.cells.length === real.cells.length, `${label}: ${skel.cells.length} skeleton cells for ${real.cells.length} loaded cells`);
   real.cells.forEach((b, i) => {
     const s = skel.cells[i];
@@ -170,7 +181,7 @@ function stripMeasure() {
     skeleton: !!(b && b.querySelector('.cal-grid-skeleton, .cal-skeleton-loader')),
     header: b ? [...b.querySelectorAll('.cal-month-header > *')].map(box) : [],
     strips: strips.map(box),
-    folded: strips.map(e => e.classList.contains('cal-notyet') && getComputedStyle(e.querySelector('.cal-notyet-tog')).display !== 'none'),
+    folded: strips.map(e => !e.classList.contains('is-open')),
     cells: b ? [...b.querySelectorAll('.cal-month-head, .cal-month-cell')].map(box) : [],
     grid: box(below),
   };
@@ -261,6 +272,7 @@ async function staffUndated(browser, origin, width) {
   const real = await b.page.evaluate(stripMeasure);
   await shot(b.page, `${label.replace(/ /g, '-')}-loaded`);
   expect(skel.skeleton && skel.strips.length === 1, `${label}: the skeleton draws the remembered strip (${skel.strips.length})`);
+  expect(real.folded[0] === phone, `${label}: Unscheduled is ${phone ? 'one folded row on a phone, so the days come first' : 'open on a desktop'}`);
   compareStrips(label, skel, real, !phone);
   await b.page.close();
   // 3. Everything got a date since: the strip in the skeleton closes, smoothly, then with reduced motion at once.
@@ -364,8 +376,9 @@ async function storageRefuses(browser, origin) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    for (const [day, today] of process.env.SKELETON_ONLY_UNDATED ? [] : DAYS) {
-      TODAY = today; CARDS = cards();
+    for (const [day, today, weeks] of process.env.SKELETON_ONLY_UNDATED ? [] : DAYS) {
+      TODAY = today; WEEKS = weeks; CARDS = cards();
+      if (weeks === 4) { await view(browser, origin, `${day} month-light`, 'month', 'light'); continue; }
       for (const which of ['month', 'week']) for (const theme of ['light', 'dark']) await view(browser, origin, `${day} ${which}-${theme}`, which, theme);
       // Month at the other desktop sizes: its tile is as wide as a day, so a day's height follows the window width.
       for (const vp of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) await view(browser, origin, `${day} month-light ${vp.width}`, 'month', 'light', vp);

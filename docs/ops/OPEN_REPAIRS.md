@@ -38355,3 +38355,16 @@ On 21 Dec two Create Post tries were refused with 409 `write_conflict` (19:48:52
 - **Found on the way, also on the live site:** the page's own client list can be a copy from an earlier visit. A client added since was unknown to it, and that client's cards stayed off the board until a later refresh. A card of an unknown client now has its client looked up in the `clients` table. `kasper-fast-boot-browser.js` failed about seven times in ten in one container for this reason, on main too.
 - Removed with the old list: the read of the hand-over log behind "moved past you without your decision". Only the old page showed it, and it left the screen on 15 Dec 2026.
 - Test copy with 2,000 cards and the live site's delays, median of three, until Approve can be pressed: first visit 2.6 s before, 1.1 s now; hard refresh 2.7 s, 1.0 s; refresh over a list two hours old 2.6 s, 0.8 s. No table, function or live setting changed. Undo: revert the merge.
+
+## 854. [2026-12-22 UTC, branch] Month and Week: a calmer page around the cards
+Sidney asked on 21 Dec 2026 for Month to be another way to see the Sheet, for staff and clients. This entry is the page around the cards. The cards themselves, the window a card opens in and the client's own rules ship separately.
+
+- The header stands together on the left: Today, the two arrows, then the month or week. A month or week with nothing in it says so there. The gap where the Sheet's zoom stands is gone.
+- Month names the weekdays once, in a row that stays in view, and draws only the weeks that hold a day of the month (four to six, `_calMonthDays` in 132). It always drew six.
+- Unscheduled is one row that scrolls sideways and folds behind its own line. The browser remembers open or folded (`syncview_cal_tray`). Until someone chooses it is open, and folded on a phone.
+- Week: the wheel comes to rest on whole days, and scrolls the page first while a day in view has posts below the window. Every day keeps room for its label, so a label that arrives late moves nothing.
+- On a phone a day's label stands above its posts and "+" is a small square inside the day. A refresh opens Month at today; it opened at the first of the month.
+- On a phone, the team's and the client's, a placeholder is a row as tall as a post; it was two to four times taller. On a client's phone a day that held only a placeholder drew its date at the top of the page, over the date buttons, and said "Nothing scheduled" beside the placeholder. A month with nothing in it said so twice.
+- The loading shapes (133 and 160) have the loaded page's header, weekday names, weeks and sizes, and no longer show the word "Loading" on a phone.
+- Known limit, as before: on a phone, days without posts fold into one line, so a label on such a day is not seen there. No function, table or live setting changed. Undo: revert the merge.
+- Proof: `polish-calendar-browser.js`, `calendar-month-week-skeleton-shape-browser.js` (a four week month joined the five and six week ones), `calendar-marks-browser.js`, `calendar-placeholders-browser.js`, `staff-calendar-expanded-browser.js`.

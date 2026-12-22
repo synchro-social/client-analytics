@@ -32,7 +32,7 @@ import {
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
 import { svCaptionHistoryOn } from './188-review-stage-switch.js';
 import {
-  _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calParseIso
+  _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMonthDays, _calParseIso
 } from './132-calendar-dates-ids.js';
 import {
   _calArchivedAdd, _calArchivedRemove, _calGetSavedScroll, _calRefsForPost, _calSaveScroll, _calSaveClientFilters
@@ -4375,12 +4375,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ? new Intl.DateTimeFormat('en-US', opts).format
             : date => date.toLocaleDateString('en-US', opts);
     }
+    /* Beside the month or the week shown, when it holds no post and no placeholder. Not while the posts are loading. */
+    function _calNothingHereHtml(days, byDate, phByDate, word) {
+        if (calState.loading || days.some(iso => byDate.has(iso) || phByDate.has(iso))) return '';
+        return ` <span class="cal-month-none">${_calCardStatusLive() ? 'No posts match the status filter' : 'Nothing scheduled'} this ${word}</span>`;
+    }
     function renderCalMonth() {
         const cursor = _calParseIso(calState.monthCursor);
         const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
         const firstISO = _calIsoFirstOfMonth(cursor);
-        const startMonday = _calIsoMondayOf(_calParseIso(firstISO));
-        const cells = Array.from({ length: 42 }, (_, i) => _calAddDaysISO(startMonday, i));
+        const cells = _calMonthDays(firstISO);
+        const inMonth = iso => iso.slice(0,7) === firstISO.slice(0,7);
         const byDate = new Map();
         // Client view + Collaborative mode off: same ready-only filter the
         // Sheet tab uses, so the Month grid doesn't leak unfinished posts the
@@ -4404,24 +4409,23 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
-        const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
+        const monthRuns = _calPhoneEmptyRuns(cells, iso => inMonth(iso) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
-                <div class="cal-month-label">${_calEsc(monthLabel)}</div>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
+                <div class="cal-month-label">${_calEsc(monthLabel)}${_calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
+            <div class="cal-month-heads" aria-hidden="true">${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}</div>
             <div class="cal-month-grid">
-                ${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}
                 ${cells.map(iso => {
-                    const inMonth = iso.slice(0,7) === firstISO.slice(0,7);
                     const list = byDate.get(iso) || [];
                     const today = iso === todayISO;
                     const dow = weekday(_calParseIso(iso));
                     const run = monthRuns.get(iso);
-                    return `<div class="cal-month-cell${inMonth ? '' : ' out'}${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
+                    return `<div class="cal-month-cell${inMonth(iso) ? '' : ' out'}${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
                         ${_calPhoneRunLabel(run)}
                         <div class="cal-month-cellhead">
                             <span class="cal-month-dow">${dow}</span>
@@ -4509,23 +4513,43 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function _calWithUndatedReserve(draw) {
         const memo = _calUndatedMemoRead();
         _calUndatedReserve = memo;
-        try { return draw(!!memo); } finally { _calUndatedReserve = null; }
+        try { return draw(); } finally { _calUndatedReserve = null; }
     }
     // A blank pill of a loaded pill's size: the square picture, then one line per remembered text line.
     function _calReservePillHtml(p) {
         const extra = Math.max(0, Math.min(2, (p.lines || 1) - 1));
         return `<span class="cal-month-pill cal-month-pill-reserve" aria-hidden="true"><span class="cal-month-pill-thumb"></span><span class="cal-month-pill-meta"><span class="cal-month-pill-name">&nbsp;</span>${'<span class="cal-status">&nbsp;</span>'.repeat(extra)}</span></span>`;
     }
-    /* Reserve-content tray that rides above the Month and Week grids. Pills are
-       draggable onto any day cell to schedule (or reschedule) them. */
+    const _CAL_FOLD_CHEV = '<svg class="cal-notyet-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    /* Reserve-content tray that rides above the Month and Week grids: one row that scrolls sideways. Pills are
+       draggable onto any day cell to schedule (or reschedule) them. It folds behind its own line, and this browser
+       remembers open or closed. Until somebody chooses, it is open, and folded on a phone so the days come first. */
+    const _CAL_TRAY_KEY = 'syncview_cal_tray';
+    let _calTrayOpen = null;
+    function _calTrayIsOpen() {
+        if (_calTrayOpen === null) {
+            let kept = null;
+            try { kept = localStorage.getItem(_CAL_TRAY_KEY); } catch (e) {}
+            if (!kept) return !matchMedia('(max-width: 767px)').matches;
+            _calTrayOpen = kept === 'open';
+        }
+        return _calTrayOpen;
+    }
+    function _calTrayToggle(btn) {
+        _calTrayOpen = !_calTrayIsOpen();
+        try { localStorage.setItem(_CAL_TRAY_KEY, _calTrayOpen ? 'open' : 'closed'); } catch (e) {}
+        btn.closest('.cal-unscheduled').classList.toggle('is-open', _calTrayOpen);
+        btn.setAttribute('aria-expanded', String(_calTrayOpen));
+    }
     function _calUnscheduledTrayHtml(unsched) {
         if (!unsched || !unsched.length) return '';
-        return `<div class="cal-unscheduled cal-unscheduled-top">
-            <div class="cal-unscheduled-h">Unscheduled (${unsched.length}) · drag onto a day to schedule</div>
-            <div class="cal-unscheduled-list">
+        const open = _calTrayIsOpen();
+        return `<section class="cal-unscheduled cal-unscheduled-top${open ? ' is-open' : ''}" aria-label="Unscheduled">
+            <button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Unscheduled <span class="cal-notyet-n">${unsched.length}</span><span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>
+            <div class="cal-unscheduled-list" id="calTrayList">
                 ${unsched.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
-        </div>`;
+        </section>`;
     }
     /* Client link only: posts with no date, shown as a read-only list under the heading "Not scheduled yet". The same
        pills as the staff tray, so a post opens the way a dated one does (openCalPreview, thumbnail door), but this list
@@ -4550,7 +4574,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!list || !list.length) return '';
         return `<section class="cal-notyet cal-unscheduled-top${_calNotYetOpen ? ' is-open' : ''}" aria-labelledby="calNotYetH">
             <h3 class="cal-notyet-h" id="calNotYetH">Not scheduled yet (${list.length})</h3>
-            <button type="button" class="cal-notyet-tog" aria-expanded="${_calNotYetOpen}" aria-controls="calNotYetList" onclick="_calNotYetToggle(this)"><span>Not scheduled yet <span class="cal-notyet-n">${list.length}</span></span><svg class="cal-notyet-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button type="button" class="cal-notyet-tog" aria-expanded="${_calNotYetOpen}" aria-controls="calNotYetList" onclick="_calNotYetToggle(this)"><span>Not scheduled yet <span class="cal-notyet-n">${list.length}</span></span>${_CAL_FOLD_CHEV}</button>
             <div class="cal-notyet-list" id="calNotYetList">
                 ${list.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
@@ -4575,7 +4599,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function calMonthToday() {
         calState.monthCursor = _calIsoFirstOfMonth(new Date());
         _calDrawPeriod();
-        if (window.innerWidth >= 768) _calMonthRevealToday(true);
+        _calMonthRevealToday(true);
     }
 
     /* ── Trials view (read-only) ────────────────────────────────────────
@@ -4638,20 +4662,21 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         const startDate = _calParseIso(start);
         const endDate = _calParseIso(_calAddDaysISO(start, 6));
-        const rangeLabel = `${startDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${endDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+        const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
-        const weekRuns = _calPhoneEmptyRuns(days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7), iso => iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
+        const shown = days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7);
+        const weekRuns = _calPhoneEmptyRuns(shown, iso => iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         // Same reserve-content tray as the Month tab: SMM always, client when
         // Collaborative mode is on. Drag a pill onto a day column to schedule it.
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
-                <div class="cal-month-label">${_calEsc(rangeLabel)}</div>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
+                <div class="cal-month-label">${_calEsc(`${dayMonth(startDate)} – ${dayMonth(endDate)}`)}<span class="cal-week-year"> ${endDate.getFullYear()}</span>${_calNothingHereHtml(shown, byDate, phByDate, 'week')}</div>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-week-viewport">
@@ -5263,8 +5288,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calRedoKey, _calResetCaptionPromptToDefault, _calResetThumbTitlePromptToDefault,
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
-        _calToggleSelectMode, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard, archiveCalPost,
-        calMonthShift, calMonthToday, calWeekShift, calWeekToday
+        _calToggleSelectMode, _calTrayToggle, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard,
+        archiveCalPost, calMonthShift, calMonthToday, calWeekShift, calWeekToday
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
