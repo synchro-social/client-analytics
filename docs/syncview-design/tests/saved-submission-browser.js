@@ -270,8 +270,9 @@ async function getStuck(page, net, port) {
       await page.waitForSelector('#calNativePostCreate', { timeout: 10000 });
     };
     const createPost = async page => { await page.click('#calNativePostCreate'); await page.waitForTimeout(1200); };
-    const stuckPost = async (page, net) => {
+    const stuckPost = async (page, net, choose) => {
       await openCreatePost(page);
+      if (choose) await choose();
       net.drop = true;
       await createPost(page);                       // saved, connection dropped
       await page.evaluate(() => { _calNativePostState.postCount = 2; _calRenderNativePostChoice(); });
@@ -281,18 +282,27 @@ async function getStuck(page, net, port) {
     const postBox = page => page.evaluate(() => { const b = document.getElementById('calNativeSavedBox'); return b ? b.innerText : ''; });
     {
       const { context, page, net, errors } = await harness(browser, port, { staff: true });
-      await stuckPost(page, net);
+      // Who does the work must come back with the post (2026-12-23), not fall back to an editor.
+      await stuckPost(page, net, async () => {
+        await page.check('input[name="calNativeWho-video"][value="self"]');
+        await page.check('input[name="calNativeWho-graphics"][value="none"]');
+      });
       const text = await postBox(page);
       check(/saved in this browser/.test(text) && /Restore it/.test(text) && /Send it as it was/.test(text) && /Discard it/.test(text), 'Create Post: the stuck state is shown with the three ways out');
       check(/box at the top/.test(await page.evaluate(() => document.getElementById('calNativePostError').textContent)), 'Create Post: the refusal points at the box');
       const rid = (await saved(page)).rid;
+      await page.check('input[name="calNativeWho-video"][value="team"]');
       await page.click('#calNativeSavedBox >> text=Restore it');
       await page.waitForTimeout(300);
       check(await page.evaluate(() => _calNativePostState.postCount) === 1, 'Create Post: Restore it puts the saved post back in the window');
+      check(await page.isChecked('input[name="calNativeWho-video"][value="self"]') && await page.isChecked('input[name="calNativeWho-graphics"][value="none"]'),
+        'Create Post: Restore it brings back who does the work');
       await page.evaluate(() => { _calNativePostState.postCount = 3; _calRenderNativePostChoice(); });
       await createPost(page);
       check(net.intake.length === 2 && net.intake[1].request_id === rid && new Set(net.intake.map(b => b.request_id)).size === 1,
         'Create Post: the edited post replaces the saved one under the same request id (one batch)');
+      check(net.intake[1].items.every(item => item.team === 'video' ? item.self_edit === true : item.unassigned === true && !item.self_edit),
+        'Create Post: and the edited post is sent with it');
       check(!(await saved(page)), 'Create Post: nothing is left saved afterwards');
       check(!errors.length, 'no page errors: ' + errors.join(' | '));
       await context.close();

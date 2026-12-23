@@ -34,7 +34,7 @@ import { _srpState } from './112-smm-weekly-reports.js';
 import { _writeUiRefreshAuthority } from './120-calendar-flags-write-repair.js';
 import { _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender } from './125-title-name-rule.js';
 import { _calSetFocusRequest, _calSetPendingDeepLink, calState } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, svAssigneeWords } from './131-core-html.js';
 import { _prodListSkeletonHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
 import {
   _calFlushAllPending, _calResolvePendingDeepLink, _calSetClient, _calSetLinearOutboxFlushTimer,
@@ -1310,11 +1310,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const childCount = sub ? sub.total : 0;
             const selected = _prodState.selected && _prodState.selected.has(d.id);
             const focused = _prodState.focusRow === d.id;
-            const assigneeTip = assignee ? ('Assignee: ' + assignee.name) : 'Unassigned';
+            const assigneeTip = assignee ? ('Assignee: ' + _prodAssigneeWords(assignee, d)) : 'Unassigned';
             const dueWriteAttrs = _prodWriteGateAttrs(d, 'due', d.due
                 ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d), tip: 'Change due date · ⇧D' }
                 : { tip: 'Set due date|⇧D' });
-            const assigneeWriteAttrs = _prodWriteGateAttrs(d, 'assignee', { title: assignee ? assignee.name : 'Unassigned', info: assigneeTip, tip: 'Assign · A' });
+            const assigneeWriteAttrs = _prodWriteGateAttrs(d, 'assignee', { title: assignee ? _prodAssigneeWords(assignee, d) : 'Unassigned', info: assigneeTip, tip: 'Assign · A' });
             return '<div class="prod-row' + (_prodState.openId === d.id ? ' active' : '') + (selected ? ' selected' : '') + (focused ? ' kfocus' : '') + '" data-prod-row="' + _calEscAttr(d.id) + '" data-prod-team="' + _calEscAttr(d.team || '') + '" data-prod-status="' + _calEscAttr(d.status || '') + '" data-prod-client="' + _calEscAttr(d.project || '') + '" data-prod-attribution-state="' + _calEscAttr(d.attribution && d.attribution.state || '') + '" data-prod-hierarchy-parent="' + (isHierarchyParent ? '1' : '0') + '" data-prod-child-count="' + childCount + '" onclick="return _prodRowClick(event,' + _jsAttrArg(d.id) + ')" onmousemove="_prodSetFocusRow(' + _jsAttrArg(d.id) + ',false)" oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('issue') + ',' + _jsAttrArg(d.id) + ')">'
                 + '<span class="prod-check' + (selected ? ' on' : '') + '" data-prod-row-check="' + _calEscAttr(d.id) + '" onclick="event.stopPropagation(); _prodToggleRowSelection(' + _jsAttrArg(d.id) + ', false, event)" aria-hidden="true"></span>'
                 + _prodIssueIdHTML(d)
@@ -1498,7 +1498,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const title = k.title || 'Untitled sub-issue';
             const parent = _prodIssue(k.parent);
             const selected = _prodState.selected && _prodState.selected.has(k.id);
-            const assigneeTip = ka ? ('Assignee: ' + ka.name) : 'Unassigned';
+            const assigneeTip = ka ? ('Assignee: ' + _prodAssigneeWords(ka, k)) : 'Unassigned';
             const dueWriteAttrs = _prodWriteGateAttrs(k, 'due', k.due
                 ? { info: 'Due ' + _prodFmtDateFull(k.dueRaw) + _prodRowOverdueText(k) }
                 : { tip: 'Set due date' });
@@ -1547,7 +1547,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const parent = d.parent ? _prodIssue(d.parent) : null;
             const title = d.title || 'Untitled issue';
             const selected = _prodState.selected && _prodState.selected.has(d.id);
-            const assigneeTip = assignee ? ('Assignee: ' + assignee.name) : 'Unassigned';
+            const assigneeTip = assignee ? ('Assignee: ' + _prodAssigneeWords(assignee, d)) : 'Unassigned';
             const dueWriteAttrs = _prodWriteGateAttrs(d, 'due', d.due
                 ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d) }
                 : { tip: 'Add due date' });
@@ -1960,13 +1960,14 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // Trial version card step 5b (2.2, 3.5): on a v2 trial card the Status names no overall status ("Trial · 3
         // versions") and each version's own status sits under it; the menu still moves the work item (3.6).
         function _prodTrialWords(d) { return svTrialProdStatusWords(d, /graph/i.test(String(d.team || ''))); }
+        function _prodAssigneeWords(member, d) { return svAssigneeWords(member.name, member.raw && member.raw.role, d.createdRaw); }
         // Status, person and due date: in the side column, and under the title where there is no room for that column.
         function _prodFactButtons(d, assignee) {
             const statusHistory = _prodStatusBreakdown((_prodState.events && _prodState.events.get ? _prodState.events.get(d.id) : null) || [], d.createdRaw);
             const trl = _prodTrialWords(d);
             return [
                 '<button type="button" class="prod-prop-btn" data-prod-prop="status"' + _prodWriteGateAttrs(d, 'status', { info: (statusHistory ? statusHistory : 'Status: ' + _prodStatusLabel(d.status) + (_prodStatusAge(d) ? ' ' + _prodStatusAge(d) : '')) }) + ' onclick="return _prodOpenStatusMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodStatusIcon(d.status) + '<span>' + _calEsc(trl ? trl.label : _prodStatusLabel(d.status)) + '</span></button>',
-                '<button type="button" class="prod-prop-btn" data-prod-prop="assignee"' + _prodWriteGateAttrs(d, 'assignee', { info: assignee ? ('Assignee: ' + assignee.name) : 'Unassigned' }) + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '<span>' + _calEsc(assignee ? assignee.name : 'No assignee') + '</span></button>',
+                '<button type="button" class="prod-prop-btn" data-prod-prop="assignee"' + _prodWriteGateAttrs(d, 'assignee', { info: assignee ? ('Assignee: ' + _prodAssigneeWords(assignee, d)) : 'Unassigned' }) + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '<span>' + _calEsc(assignee ? _prodAssigneeWords(assignee, d) : 'No assignee') + '</span></button>',
                 '<button type="button" class="prod-prop-btn" data-prod-prop="due"' + _prodWriteGateAttrs(d, 'due', d.due ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d) } : { tip: 'Set due date' }) + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '<span>' + (d.due ? _calEsc(d.due) : '<span class="muted">Add due date</span>') + '</span></button>'
             ];
         }
