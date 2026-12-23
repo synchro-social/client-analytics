@@ -375,6 +375,7 @@ const result = {
         return draft;
       },
       _linearIntakeRead: () => null,
+      _isIntake: false,
       crypto: { randomUUID: () => 'hold-request' },
       fetch: async () => { throw new Error('network must not run'); },
       console,

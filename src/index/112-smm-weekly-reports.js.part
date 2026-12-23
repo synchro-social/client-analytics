@@ -9,7 +9,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SRP_MOOD = ['Great', 'Fine', 'Cooling', 'Concerned'];
     const SRP_SCHEDULE = ['Ahead', 'On track', 'Slightly behind', 'At risk'];
     const SRP_PERFORMANCE = ['Numbers up', 'Flat', 'Down', 'Too early to tell'];
-    const _srpState = { managers: [], managersLoaded: false, currentWeek: '', lastSubmitted: null, reports: [], weeks: [], filters: { week: '', smm: '', client: '', status: '' }, loadError: '' };
+    /* THE FORM IS SWITCHED OFF (Sidney, 22 Dec 2026: "just switch it off in case we need it"). Nobody had sent a report since
+       the week of 21 September. Its address says so in one line; the reports already sent stay on /smm-weekly-reports,
+       and an answer somebody had typed stays in their browser. To bring it back: formOff: false. */
+    const _srpState = { formOff: true, managers: [], managersLoaded: false, currentWeek: '', lastSubmitted: null, reports: [], weeks: [], filters: { week: '', smm: '', client: '', status: '' }, loadError: '' };
     const SRP_ICON_CHEV = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>';
     const SRP_ICON_CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.7 9.5 3.5"/></svg>';
     let _srpOpenSelectId = null;
@@ -205,13 +208,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ${fields}
         </div></div>`;
     }
+    function _srpFormOffHtml() {
+        return `<div class="srp-card srp-done"><h1 class="srp-title">The weekly report is switched off</h1><p class="srp-sub" style="margin-left:auto;margin-right:auto;">There is nothing to fill in here any more.</p><div class="srp-actions" style="justify-content:center;"><a class="srp-btn secondary" href="/today">Go to Today</a></div></div>`;
+    }
     function renderSmmWeeklyReportFormView() {
+        if (_srpState.formOff) return `<main class="srp-wrap form" id="smmWeeklyReportMount">${_srpFormOffHtml()}</main>`;
         return `<main class="srp-wrap form" id="smmWeeklyReportMount">
             <div class="srp-head"><div><div class="srp-kicker">SyncView</div><h1 class="srp-title">Weekly client report</h1><p class="srp-sub">Submit one report per client for the current Monday-Sunday week.</p></div></div>
             ${_srpSkeletonHtml('form')}
         </main>`;
     }
     async function mountSmmWeeklyReportFormView() {
+        if (_srpState.formOff) return;
         _srpState.lastSubmitted = null;
         _srpState.loadError = '';
         _srpPaintFormShell();

@@ -10,7 +10,7 @@
  *   P  Post: a caption for Instagram, YouTube or LinkedIn is there again after a refresh, for its own client only; one
  *      that was posted is not.
  *   S  Submit: Shift pastes the last link into an empty box only, and only when it was pressed on its own.
- *   W  Weekly report and Time off request: what was filled in is there after a refresh, and gone once it is sent.
+ *   W  Weekly report (switched off since 23 Dec 2026, switched on here) and Time off request: what was filled in is there after a refresh, and gone once it is sent.
  *
  * One page for each letter, a few at a time (ONLY=T,F picks). Every backend answer is local; fixture names only.
  */
@@ -285,12 +285,16 @@ const RUNS = {
   },
   async W(start) {
     const t = await start('/index.html'), { page } = t, value = sel => page.inputValue(sel);
+    const formOn = () => page.evaluate(() => { _srpState.formOff = false; });
+    await t.go('smm-weekly-report', '#smmWeeklyReportMount');
+    expect(/switched off/i.test(await page.innerText('#smmWeeklyReportMount')) && !(await page.locator('#srpForm').count()), 'W: the weekly report form is switched off, and its address says so');
+    await formOn();
     await t.go('smm-weekly-report', '#srpWhatDone');
     await page.click('#srpSmmBtn'); await page.click('#srpSmmMenu [data-srp-select-option]');
     await page.fill('#srpClientSearch', 'beta'); await page.click('#srpClientResults [data-client-name]');
     await page.fill('#srpWhatDone', 'Filmed three reels'); await page.click('[data-srp-count-step="1"]');
     await page.check('input[name="client_mood"][value="Great"]', { force: true });
-    await t.refresh();
+    await t.refresh(); await formOn();
     await t.go('smm-weekly-report', '#srpWhatDone');
     const now = () => page.evaluate(() => Object.fromEntries(new FormData(document.getElementById('srpForm'))));
     const back = await now();
@@ -299,7 +303,7 @@ const RUNS = {
     for (const id of ['BiggestWin', 'BiggestObstacle', 'ClientRequests', 'AnythingElse']) await page.fill('#srp' + id, 'None');
     await page.click('#srpForm button[type="submit"]');
     await page.waitForSelector('#srpAnother');
-    await t.refresh();
+    await t.refresh(); await formOn();
     await t.go('smm-weekly-report', '#srpWhatDone');
     expect(!(await now()).what_done, 'W: once submitted, the next one opens empty');
     await page.waitForFunction(() => _ptoEnabled());

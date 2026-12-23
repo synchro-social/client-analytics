@@ -45,7 +45,7 @@ const LOCK = 'syncview-source-repair-flight:calendar|fixtureclient|p_t1';
     });
     const setAll = status => a.evaluate(s => _calStatusPick('p_t1', s), status);
     const saved = (word, slug) => { const c = S.card('p_t1'); return c.video_status === word && c.graphic_status === word && c.caption_status === word && item('video').status === slug && item('graphics').status === slug; };
-    const idle = () => a.evaluate(async () => !_calSaveInFlight.p_t1 && !_calPendingEdits.p_t1 && !(await navigator.locks.query()).held.length && !JSON.parse(localStorage.getItem('syncview_write_ui_source_repairs_v1') || '[]').length);
+    const idle = () => a.evaluate(async () => !_calSaveInFlight.p_t1 && !_calPendingEdits.p_t1 && !(await navigator.locks.query()).held.some(l => /flight/.test(l.name)) && !JSON.parse(localStorage.getItem('syncview_write_ui_source_repairs_v1') || '[]').length);
 
     await setAll('Client Approval');
     await until(() => landed.size === 2, 5000);

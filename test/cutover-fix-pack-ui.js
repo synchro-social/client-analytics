@@ -491,6 +491,7 @@ for (const name of ['copyShareLink', 'calCopyShareLink', '_sxrCopyShareLink']) {
     LINEAR_RECEIPTS_KEY: 'linear-receipts',
     localStorage: { getItem: () => null },
     _linearIntakeRead: () => null,
+    _isIntake: false,
     _writeUiRerouteUseGatewayWhenReady: () => submitRoute,
     _submitLinearFormLegacy: () => submitRaceCalls.push('legacy'),
     linearClientRows: [{ slug: 'sidneylaruel' }],

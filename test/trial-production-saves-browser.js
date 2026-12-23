@@ -258,7 +258,7 @@ const T0 = '2026-12-10T10:00:00.000Z';
   ok(!(await leave(page)), 'with everything saved, the tab closes without a question');
 
   // ---- 4. The sub-issue's own status.
-  start({ A: 'In Progress', B: 'In Progress', C: 'Tweaks Needed', D: 'Tweaks Needed' });
+  start({ A: 'In Progress', B: 'In Progress', C: 'Kasper Approval', D: 'Approved' });
   page = await open();
   await page.locator('[data-prod-prop="status"]').click();
   r = await page.evaluate(() => document.querySelector('#prodLayer').innerText.replace(/\s+/g, ' '));
@@ -267,10 +267,10 @@ const T0 = '2026-12-10T10:00:00.000Z';
   S.behave['gw:status'] = { delay: 800 };
   await pick(page, 'For SMM approval');
   r = await words(page);
-  ok(r === 'A For SMM Approval, B For SMM Approval, C Tweaks Needed, D Tweaks Needed' && word('A') === 'In Progress', `handing over: the versions still In Progress move at the click (${r})`);
+  ok(r === 'A For SMM Approval, B For SMM Approval, C Kasper Approval, D Approved' && word('A') === 'In Progress', `handing over: the versions still In Progress move at the click (${r})`);
   await until(() => T.calls.some((c) => c.action === 'read' && c.settle)); await sleep(400);
   r = await words(page);
-  ok(vid.status === 'smm_approval' && word('B') === 'For SMM Approval' && r === 'A For SMM Approval, B For SMM Approval, C Tweaks Needed, D Tweaks Needed', `and it is saved so (${r}; sub-issue ${vid.status})`);
+  ok(vid.status === 'smm_approval' && word('B') === 'For SMM Approval' && r === 'A For SMM Approval, B For SMM Approval, C Kasper Approval, D Approved', `and it is saved so (${r}; sub-issue ${vid.status})`);
   // A version added now cannot go with the column any more: it is at For SMM approval already.
   T.rows.push(row('E', 'In Progress'));
   await tell(page);
@@ -280,6 +280,44 @@ const T0 = '2026-12-10T10:00:00.000Z';
   await until(async () => /Version E is ready/.test(await said(page)));
   ok(word('E') === 'For SMM Approval' && await said(page) === 'Version E is ready: it goes to the SMM.', `and it goes to the SMM (${await said(page)})`);
   await page.close();
+
+  // Changes asked on two versions: the move cannot say which cut is done, so the page asks (22 Dec 2026; it sent nothing
+  // and said nothing). The ticked ones go as their own row's button sends them; the sub-issue is not moved by itself.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    start({ A: 'Tweaks Needed', B: 'Approved', C: 'Tweaks Needed', D: 'In Progress' }, 'tweak');
+    at('A').parts.video.change.note = 'Please cut the first two seconds'; at('C').parts.video.change.note = 'The music is too loud at the end';
+    page = await open('del_vid_1', { width: w, height: h });
+    const box = () => page.evaluate(() => { const o = document.getElementById('confirmOverlay'), y = document.getElementById('confirmYes');
+      return !o.classList.contains('active') ? null : { t: document.getElementById('confirmTitle').textContent, m: document.getElementById('confirmMsg').textContent, yes: y.textContent, off: y.disabled, no: y.previousElementSibling.textContent,
+        rows: [...o.querySelectorAll('.confirm-box-pick')].map((l) => (l.querySelector('input').checked ? 'x ' : '- ') + l.querySelector('b').textContent + ': ' + l.querySelector('span').textContent) }; });
+    if (w > 600) {
+      await page.locator('[data-prod-prop="status"]').click();
+      r = await page.evaluate(() => document.querySelector('#prodLayer').innerText.replace(/\s+/g, ' '));
+      ok(r.includes('For SMM approval asks which new cuts are ready.'), `the status menu says that it will ask (${(/Moves.{0,90}/.exec(r) || [''])[0]})`);
+      await page.keyboard.press('Escape');
+    }
+    const choose = () => page.evaluate(() => _prodRunPickerWrite('status', ['del_vid_1'], 'smm'));
+    await choose(); s = await until(box);
+    ok(s && s.t === 'Which new cuts are ready?' && s.m === 'Changes were asked on Versions A and C. The ones you tick go to the SMM to look at.' && s.yes === 'Send 3 to the SMM' && s.no === 'Not yet'
+      && s.rows.join() === 'x Version A: Please cut the first two seconds,x Version C: The music is too loud at the end,x Version D: First cut', `${w}: it asks, with what was asked on each (${JSON.stringify(s)})`);
+    if (process.env.TRIALS_SHOTS) await page.screenshot({ path: process.env.TRIALS_SHOTS + '/which-cuts-' + w + '.png' });
+    await page.locator('#confirmOverlay button', { hasText: 'Not yet' }).click();
+    ok(!(await box()) && !T.calls.length && vid.status === 'tweak' && word('A') === 'Tweaks Needed', `${w}: Not yet sends nothing`);
+    await choose(); await until(box);
+    for (const l of ['A', 'C', 'D']) await page.locator('.confirm-box-pick', { hasText: 'Version ' + l }).click();
+    s = await box();
+    ok(s.off && s.yes === 'Send to the SMM', `${w}: with nothing ticked there is nothing to send (${s.yes})`);
+    await page.locator('.confirm-box-pick', { hasText: 'Version A' }).click(); await page.locator('.confirm-box-pick', { hasText: 'Version D' }).click();
+    await page.locator('#confirmYes').click();
+    r = await words(page);
+    ok(r === 'A For SMM Approval, B Approved, C Tweaks Needed, D For SMM Approval', `${w}: the ticked ones move at the click (${r})`);
+    await until(async () => /go to the SMM/.test(await said(page)));
+    ok(cuts().map((c) => c.letter).join() === 'A,D' && word('A') === 'For SMM Approval' && word('C') === 'Tweaks Needed' && word('D') === 'For SMM Approval' && vid.status === 'tweak'
+      && await said(page) === 'Versions A and D go to the SMM.', `${w}: only those are sent, and it says so (${cuts().map((c) => c.letter)}; ${await said(page)})`);
+    await page.evaluate(() => showConfirm('Another question?', 'x', () => {})); s = await box();
+    ok(!s.rows.length && !s.off, `${w}: the next question has no list left over`);
+    await page.close();
+  }
 
   // The read that applies the move is lost, and somebody else's change makes the page read again before its next try.
   start({ A: 'In Progress', B: 'In Progress' });

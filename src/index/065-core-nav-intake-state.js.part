@@ -1,6 +1,6 @@
 import { _setLinearClientRows, _setLinearProjects, linearClientRows } from './040-shared-briefs.js';
 import {
-  renderLinearSearchResults, saveLinearForm, updateLinearFilmingPlan, updateLinearSearchGhost,
+  _linearResolveClientRow, renderLinearSearchResults, saveLinearForm, updateLinearFilmingPlan, updateLinearSearchGhost,
   updateLinearTitle
 } from './092-core-submit-form-navigation.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
@@ -8,6 +8,7 @@ import { _writeUiRerouteClients, _writeUiRerouteFlagFailed, _writeUiRerouteRoste
 import { _writeUiPrimeRerouteFlag, _writeUiRerouteUseGateway } from './120-calendar-flags-write-repair.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
 import { _linearIntakeRead } from './200-intake-data-startup.js';
+import { _isIntake } from './260-production-refresh-boot.js';
     const LOG_SUBMISSION_WEBHOOK = 'https://synchrosocial.app.n8n.cloud/webhook/log-linear-submission';
     /*
      * The gateway's own cap on ONE credential-less submission, mirrored here so
@@ -155,7 +156,34 @@ import { _linearIntakeRead } from './200-intake-data-startup.js';
         return fetchLinearProjects();
     }
 
+    /* THE PUBLIC UPLOAD LINK NEVER LISTS THE CLIENTS (Sidney, 22 Dec 2026). Anyone can open that link, and its Client box
+       showed every client's name. There a client is found by typing at least three letters of the name: the database does
+       the matching and answers with a few names, and what is sent stays the same. Submit keeps the whole list. */
+    const LINK_SEARCH_MIN = 3, LINK_SEARCH_ROWS = 5;
+    let _linkSearchTimer = 0;
+    // What is searched for, without the characters that match anything.
+    function _linearLinkQuery() {
+        return String(document.getElementById('linearClientSearch')?.value || '').replace(/[%_*\\]/g, '').trim();
+    }
+    function _linearLinkQueryShort() { return _linearLinkQuery().length < LINK_SEARCH_MIN; }
+    function _linearLinkSearch() {
+        clearTimeout(_linkSearchTimer);
+        linearProjectsLoadGeneration++;   // an answer for the letters before this one is not wanted any more
+        linearProjectsLoading = !_linearLinkQueryShort();
+        if (linearProjectsLoading) _linkSearchTimer = setTimeout(fetchLinearProjects, 250);
+    }
+    // The name typed in full counts as picked, as it does in Submit, where the list is there before the typing.
+    function _linearLinkAnswered() {
+        const input = document.getElementById('linearClientSearch');
+        if (!input) return;
+        const row = _linearResolveClientRow(input.value, input.dataset.clientSlug || '');
+        if (row && input.dataset.clientSlug !== row.slug) { input.dataset.clientSlug = row.slug; saveLinearForm(); }
+        if (document.activeElement === input) updateLinearSearchGhost(input.value);
+    }
+
+    // Answers whether the client names could be read.
     async function fetchLinearProjects() {
+        clearTimeout(_linkSearchTimer);
         const generation = ++linearProjectsLoadGeneration;
         linearProjectsLoading = true;
         let legacyProjects = linearLegacyProjects.slice();
@@ -172,8 +200,10 @@ import { _linearIntakeRead } from './200-intake-data-startup.js';
             // The visible native source is cohort-only. A de-enrolled client may
             // still need its registry row to resume an already-checkpointed native
             // intake, but that recovery exception never changes dropdown names.
-            if (_writeUiRerouteClients.size || pendingNativeClientSlug || _linearRosterFailsNative()) {
-                const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,display_name,kind,active&active=eq.true&order=display_name.asc';
+            if (_isIntake && _linearLinkQueryShort()) nativeRows = [];
+            else if (_writeUiRerouteClients.size || pendingNativeClientSlug || _linearRosterFailsNative()) {
+                const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,display_name,kind,active&active=eq.true&order=display_name.asc'
+                    + (_isIntake ? '&display_name=ilike.' + encodeURIComponent('*' + _linearLinkQuery() + '*') + '&limit=' + LINK_SEARCH_ROWS : '');
                 const resp = await fetch(url, { headers: {
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -192,6 +222,7 @@ import { _linearIntakeRead } from './200-intake-data-startup.js';
                 _linearRebuildProjectSource();
                 linearProjectsLoaded = true;
                 linearProjectsLoading = false;
+                if (_isIntake) _linearLinkAnswered();
                 _linearRenderProjectSource();
                 if (nativeError) {
                     // A registry failure must never replace or blank the legacy
@@ -200,12 +231,13 @@ import { _linearIntakeRead } from './200-intake-data-startup.js';
                 }
             }
         }
+        return !nativeError;
     }
 export {
   FP_SAVED_KEY, LAST_LINK_KEY, LINEAR_DEFAULT_VIDEO_COUNT, LINEAR_FORM_KEY, LINEAR_INTAKE_HOLD_KEY,
   LINEAR_INTAKE_LOAD_ID, LINEAR_INTAKE_MAX_ITEMS, LINEAR_RECEIPTS_KEY, LOG_SUBMISSION_WEBHOOK,
   NATIVE_INTAKE_PENDING_KEY, NAV_KEY, _isSmmWeeklyRoute, _linearIntakeItemsPerVideo,
-  _linearIntakeTooLargeMessage, _linearRefreshProjectsForRerouteChange,
+  _linearIntakeTooLargeMessage, _linearLinkQueryShort, _linearLinkSearch, _linearRefreshProjectsForRerouteChange,
   _linearSetJustCreated, _linearSetSubmitInFlight, _linearSetVideoCount, _syncviewNavEpoch,
   _syncviewNextNavEpoch, _syncviewSetCurrentNav, currentNav, fetchLinearProjects, getLastLink,
   linearJustCreated, linearProjectsLoading, linearSubmitInFlight, linearVideoCount, saveLastLink

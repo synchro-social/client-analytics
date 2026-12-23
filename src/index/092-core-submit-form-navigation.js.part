@@ -6,7 +6,7 @@ import {
 import { _templatesActiveTab, _templatesSelected, highlightMatch, render } from './050-market-briefs.js';
 import {
   LINEAR_FORM_KEY, NAV_KEY, _isSmmWeeklyRoute, _syncviewNextNavEpoch, _syncviewSetCurrentNav,
-  fetchLinearProjects, linearProjectsLoading
+  _linearLinkQueryShort, _linearLinkSearch, fetchLinearProjects, linearProjectsLoading
 } from './065-core-nav-intake-state.js';
 import { _wlV2Enabled } from './066-core-workload-state.js';
 import { wlCanonicalClient } from './070-core-client-names.js';
@@ -23,7 +23,7 @@ import { _calV2Enabled, _calV2Teardown } from './150-calendar-hydration-import.j
 import { _kasperApplyAccess, _linearIntakeBatchTitle, _linearSubmissionHoldRead, renderLinearView } from './200-intake-data-startup.js';
 import { _prodAccessAllowed, _prodCacheEnabled } from './210-production-state-writes.js';
 import { mountProductionView, renderProductionView } from './250-production-controls-data.js';
-import { _isClientLink, _syncviewClientEntryCapability, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
+import { _isClientLink, _isIntake, _syncviewClientEntryCapability, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
 import { _sxrEnabled, mountSxrView, renderSxrView } from './270-samples-model.js';
 import { mountSxrClientView } from './280-samples-cards-notes.js';
 import { _sxrV2Teardown } from './290-samples-writes-review.js';
@@ -36,6 +36,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             const selected = _linearResolveClientRow(q, input.dataset.clientSlug || '');
             input.dataset.clientSlug = selected ? selected.slug : '';
         }
+        if (_isIntake) _linearLinkSearch();
         renderLinearSearchResults(q);
         updateLinearSearchGhost(q);
         openLinearSearchDropdown();
@@ -101,7 +102,9 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     function renderLinearSearchResults(q) {
         const el = document.getElementById('linearSearchResults');
         if (!el) return;
+        if (_isIntake && _linearLinkQueryShort()) { el.innerHTML = '<div class="linear-search-empty">Type at least three letters of the client’s name</div>'; return; }
         if (linearProjectsLoading) { el.innerHTML = _svLoadingSkeletonHtml('linear-search'); return; }
+        if (_isIntake && !linearProjects.length) { el.innerHTML = '<div class="linear-search-empty">No client with that name. Check the spelling.</div>'; return; }
         if (!linearProjects.length) { el.innerHTML = '<div class="linear-search-empty">No projects loaded</div>'; return; }
         const q2 = q.trim().toLowerCase();
         if (!q2) {

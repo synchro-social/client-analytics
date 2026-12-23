@@ -234,6 +234,7 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
       _prodLinkRefused: (item, why) => self.linkCalls.push(['refused', Object.assign({}, item), why]),
       _prodDescriptionSaved: item => self.textCalls.push(['saved', Object.assign({}, item)]),
       _prodDescriptionRefused: (item, why) => self.textCalls.push(['refused', Object.assign({}, item), why]),
+      svTrialProdAskCuts: rows => rows,   // asks only about a trial with several open changes (245)
       svTrialProdMoved: (id, status) => self.trial.push('moved ' + id + ' ' + status),
       _prodCanWrite: () => true, _prodWriteGateText: () => 'not yours', _prodWriteTeam: team => team,
       _prodSmmArtifactGate: () => ({ ok: true }), _prodEnsureAssets: () => {}, _prodVideoFileMissing: async () => false,

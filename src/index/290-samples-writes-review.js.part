@@ -1,4 +1,4 @@
-import { _writeUiTrackSave, _writeUiOnlineFirst, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
+import { _writeUiTrackSave, _writeUiOnlineFirst, _writeUiOtherTabSaving, _writeUiSourceEditsOnly, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
 import { _svCaptureFocus, _svRestoreFocus, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { NATIVE_INTAKE_PENDING_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -299,6 +299,16 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         });
         return { groups: Array.from(groups.values()), unknown: state.unknown };
     }
+    /* OPEN_REPAIRS 912. The card still says an earlier save is being finished, and that save's note is gone: it is done. What this
+       person changed since is theirs and new, so it goes as a save of its own. Only a Retry with nothing new in it
+       stays held, and everything does while the notes cannot be read. */
+    function _writeUiNewSinceRepair(post, edits) {
+        const old = Object.assign({}, post._writeUiRetryEdits || {}, post._writeUiHeldSourceEdits || {});
+        const fresh = Object.keys(_writeUiSourceEditsOnly(edits)).filter(key => key !== 'status' && edits[key] !== old[key]);
+        if (!fresh.length || _writeUiRepairJournalRead().unknown) return false;
+        _writeUiClearSupersededSourceRepair(post);
+        return true;
+    }
     function _writeUiJournalHasRepair(surface, lane, slug, postId, principal) {
         const state = _writeUiRepairJournalRead();
         return state.rows.some(row => row.surface === surface && (row.lane || 'card') === lane
@@ -313,10 +323,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             && row.client_slug === slug && row.post_id === postId && row.principal === principal && !_writeUiNotLanded.has(row.token));
     }
     function _writeUiJournalCoversRepairRefs(post, surface, lane, slug, principal) {
-        const refs = _writeUiSnapshotRepairRefs(post);
-        if (!refs.length) return false;
         const state = _writeUiRepairJournalRead();
         if (state.unknown) return false;
+        /* A note is taken away once its save is done, here or in another tab. A copy of the card can still point at it,
+           and one such pointer held back every later save of the card without a word (912). */
+        const all = _writeUiSnapshotRepairRefs(post);
+        const refs = all.filter(ref => state.rows.some(row => row.key === ref.key && row.token === ref.token));
+        if (!refs.length) return false;
+        if (refs.length < all.length) post._writeUiRepairRefs = refs;
         return refs.every(ref => state.rows.some(row => row.key === ref.key && row.token === ref.token
             && row.surface === surface && (row.lane || 'card') === lane
             && row.client_slug === slug && row.post_id === String(post && post.id || '')
@@ -472,7 +486,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             const native = _writeUiNativeStatus(receipt.row.status);
             if (!native) throw _writeUiGatewayError(503, 'native_replay_status_unavailable');
             const status = _calMapNativeStatusStrict(native, _writeUiCardOrigin(intent));
-            if (status) {
+            // (a status this person has set on this page since is newer than the save being finished: 912)
+            if (status && !(group._newerHere && group._newerHere(component + '_status'))) {
                 post[component + '_status'] = status;
                 group.edits[component + '_status'] = status;
             }
@@ -558,7 +573,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // scheduled/posted on the samples surface) leaves the card as it
             // is; the repair still resolves as 'newer_native_status'.
             const display = _calMapNativeStatusStrict(currentStatus, _writeUiCardOrigin(intent));
-            if (display) {
+            if (display && !(group._newerHere && group._newerHere(component + '_status'))) {
                 post[component + '_status'] = display;
                 group.edits[component + '_status'] = display;
             }
@@ -627,6 +642,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
     }
     async function _writeUiReplayJournalGroup(group, principal) {
         let recovered = null;
+        if (typeof _writeUiOtherTabSaving === 'function' && await _writeUiOtherTabSaving(group)) return false;
         const result = await _writeUiWithRepairFlight(group, async owner => {
             // Groups are snapshots made before async work. Another tab may
             // have completed this one while we waited for the browser lock.
@@ -675,6 +691,15 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         // Do not project unverified journal data into the card. Receipt proof
         // and current-native supersession run first; only their reconciled
         // result is eligible for source repair.
+        const samples = group.surface === 'sxr', card = group.lane === 'card';
+        const queue = !card ? null : samples ? _sxrPendingEdits : _calPendingEdits;
+        const flight = !card ? null : samples ? (typeof _sxrSaveInFlight === 'undefined' ? null : _sxrSaveInFlight)
+            : typeof _calSaveInFlight === 'undefined' ? null : _calSaveInFlight;
+        /* A status pressed on this page while the older save is finished: it waits, or its own save has it. It stays on the
+           card, and the older one is not written over it. */
+        const noted = Object.assign({}, group.edits);
+        const newerHere = key => !!queue && [queue[group.post_id], flight?.[group.post_id]?.edits].some(edits => edits && key in edits && edits[key] !== noted[key]);
+        Object.defineProperty(group, '_newerHere', { value: newerHere });
         await _writeUiReplayRepairIntents(group, post);
         /* OPEN_REPAIRS 904: the list can be read again while the server answers, and `post` is then no longer the card on
            the page. Marking that old copy as committed left the save below on a card that looked untouched: it sent the
@@ -685,6 +710,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             post = (rows || []).find(row => row && row.id === group.post_id);
             if (!post) return false;
             // Its proof goes with it: without these the save below takes the card for an old copy and holds the edits back.
+            const settled = Object.keys(group.edits || {}).filter(key => /_status$/.test(key) && newerHere(key));
+            if (settled.length) {
+                settled.forEach(key => { delete group.edits[key]; });
+                // Nothing left of the older save but the overall word, which the newer one derives again: its note is done.
+                if (Object.keys(group.edits).every(key => key === 'status')) return true;
+            }
             group.refs.forEach(ref => _writeUiAdoptRepairAck(post, { native_committed: true, source_repair: ref }));
         }
         const settledStatus = {};
@@ -2100,7 +2131,7 @@ export {
   _sxrKasperRenderHistorySection, _sxrKasperRenderQueue, _sxrKasperState,
   _sxrKasperV2EnsureSubscribed, _sxrKasperV2Teardown, _sxrPostLinearComment,
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing,
+  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
   _writeUiSourceRepairSuperseded
 };

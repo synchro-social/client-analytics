@@ -153,11 +153,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        preview (staff and client link). They are always drawn (so a later flip of the switch needs no repaint) but do
        nothing new unless the switch allows their card's client: the icon and the button carry the hidden attribute,
        and the preview stays a plain link to the video, exactly as before the viewer existed. With the switch on, each
-       one opens the card's Notes view with the player (svOpenCardNotes, 326). Pointing at one (hover, focus, press,
+       one opens the card's Notes view with the player (svOpenCardNotes, 326); in Month, Week and Trials play runs in
+       the post's own window instead (svFrameOpen). Pointing at one (hover, focus, press,
        touch) starts the slow part at once: the function's answer and the first bytes of the video are fetched while
        the click is still on its way (svFrameIntent). */
     // No hover tooltip on a door (owner, 2026-10-17: no "Watch the video with its notes" over the player); the play
-    // icon keeps that sentence as its spoken name, and "Watch here" says what it does on its face.
+    // icon has a spoken name, and "Watch here" says what it does on its face.
     function _fvOpenerHtml(rawLink, title, cls, client, inner, label, cardId) {
         if (_isClientLink) return '';
         const link = _fvLinkOf(rawLink);
@@ -172,7 +173,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // The Sheet's thumbnail: a small play icon, top centre, shown on hover (always on a phone).
     function svFramePlayIconHtml(rawLink, title, client, cardId) {
-        return _fvOpenerHtml(rawLink, title, 'cal-thumb-play', client, FV_PLAY_ICO, 'Watch the video with its notes', cardId);
+        return _fvOpenerHtml(rawLink, title, 'cal-thumb-play', client, FV_PLAY_ICO, 'Play the video', cardId);
     }
     // A card's link can change while its thumbnail stays on screen: keep the icon pointing at the card's current video.
     function svFrameSyncPlayIcon(thumbDiv, post) {
@@ -195,14 +196,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_isClientLink || !btn || !btn.getAttribute) return;
         const pid = btn.getAttribute('data-fv-card') || '';
         if (!pid || !_fvLinkOf(btn.getAttribute('data-fv-link'))) return;
-        const inWindow = !!btn.closest('#calPreview');   // asked now: a repaint can swap the button while the switch is read
+        // Asked now: a repaint can swap the button while the switch is read.
+        const inWindow = !!btn.closest('#calPreview'), onTile = !!btn.closest('.cal-tile');
         _fvMarkAutoplay(pid);
         // A click can land before the switch has been read: wait for that one read (bounded), then decide.
         _fvPrimeFlag();
         if (_fvFlagPromise) { try { await _fvFlagPromise; } catch (e) {} }
         if (!_fvEnabledFor(btn.getAttribute('data-fv-client'))) return;
-        // In the window a post opens in from Month, Week or Trials, the video plays where its picture is (190).
-        if (inWindow) { window.svCalPreviewPlay(pid); return; }
+        // Month, Week and Trials: the video plays in the post's own window, where its picture is (190). Play on a small
+        // card opens that window first.
+        if (onTile) window.openCalPreview(pid);
+        if (onTile || inWindow) { window.svCalPreviewPlay(pid); return; }
         if (typeof window.svOpenCardNotes !== 'function') return;
         btn.setAttribute('aria-busy', 'true');
         try { await window.svOpenCardNotes(btn.getAttribute('data-fv-client') || '', pid); }
@@ -551,6 +555,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         FV_PRE.set(key, rec);
         return rec;
     }
+    /* A SMALL PLAYER (Compare versions, 189): a bare video element on Frame's small copy, for a place that shows several next
+       to each other and draws its own buttons. Answers { ok, video } or { ok: false, message }. */
+    const svFrameSmallCan = (link, client) => !_isClientLink && !!_fvLinkOf(link) && _fvEnabledFor(client);
+    async function svFrameSmallVideo(link) {
+        const res = await _fvFetchVideo(_fvLinkOf(link), '');
+        if (!res.ok) return res;
+        const pick = svFramePickRendition(res.video), video = _fvNewVideo();
+        // One player is one address; a small copy that will not play gives way to the full one.
+        const use = url => _fvStart(video, { url, renditions: {} }, 0);
+        if (pick.small) video.addEventListener('error', () => { if (video._fvCtl && !video._fvCtl.got) use(pick.full); }, { once: true });
+        return { ok: true, video: use(pick.small || pick.full) };
+    }
     // Pointing at a door. Hover waits 120 ms so a mouse passing over does not fetch; focus, press and touch start at once.
     function svFrameIntent(el, delay) {
         if (!el || !el.getAttribute || svLayerReturningFocus()) return;
@@ -652,10 +668,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (auto && !(FV_STAGE.video && !FV_STAGE.video.paused)) { FV_STAGE.autoplay = true; svFrameTogglePlay(); }
             return true;
         }
-        // The same video goes from one place to another (from a post's window to its Notes): it carries on from its second.
-        const at = FV_STAGE.pid === post.id && FV_STAGE.link === link && FV_STAGE.video ? FV_STAGE.video.currentTime : 0;
+        // The same video goes from one place to another (from a post's window to its Notes, and back): it carries on from
+        // its second, playing or paused, with the sound and the speed it had.
+        const same = FV_STAGE.pid === post.id && FV_STAGE.link === link, was = same ? FV_STAGE.video : null;
+        const go = auto || (was ? !was.paused && !was.ended : same && FV_STAGE.wantPlay);
+        const carry = { resumeAt: was ? was.currentTime : 0, rate: same ? FV_STAGE.rate : 1, quiet: !!was && was.muted, askSound: !!_fvSp('.fv-player[data-automuted]') };
         svFrameStageUnmount();
-        Object.assign(FV_STAGE, { host, pid: post.id, link, ask: !!post._trvAskLink, client: post.client || (calState && calState.client) || '', rec: null, frio: null, video: null, retried: false, wantPlay: auto, autoplay: auto, resumeAt: at, seekTo: null, scrubbing: false, rate: 1 });
+        Object.assign(FV_STAGE, { host, pid: post.id, link, ask: !!post._trvAskLink, client: post.client || (calState && calState.client) || '', rec: null, frio: null, video: null, retried: false, wantPlay: go, autoplay: go, seekTo: null, scrubbing: false }, carry);
         const posterSafe = String(poster || '');
         host.hidden = false;
         host.setAttribute('data-orient', 'landscape');
@@ -705,7 +724,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _fvSp('.fv-play').addEventListener('click', svFrameTogglePlay);
         _fvSp('.fv-mute').addEventListener('click', () => { const v = FV_STAGE.video; if (v) v.muted = !v.muted; else _fvMuteIcon(); });
         _fvSp('.fv-unmute').addEventListener('click', (e) => { e.stopPropagation(); const v = FV_STAGE.video; if (v) v.muted = false; _fvAutoMuted(false); });
-        if (auto) { const b = _fvSp('.fv-play'); if (b) b.setAttribute('data-pending', ''); }
+        if (go) { const b = _fvSp('.fv-play'); if (b) b.setAttribute('data-pending', ''); }
         _fvSp('.fv-full').addEventListener('click', _fvFullscreen);
         _fvSp('.fv-back').addEventListener('click', () => svFrameSkip(-FV_SKIP_S));
         _fvSp('.fv-fwd').addEventListener('click', () => svFrameSkip(FV_SKIP_S));
@@ -956,8 +975,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (rec && rec.warm && !rec.adopted) { v = rec.warm; rec.adopted = true; rec.warm = null; }
         const fresh = !v;
         if (!v) v = _fvNewVideo();
-        // The warmed copy was loaded silently; here it gets its sound back. It is still paused.
-        v.muted = false;
+        // The warmed copy was loaded silently; here it gets its sound back, unless the person had it off where this video
+        // was a moment ago. It is still paused.
+        v.muted = !!FV_STAGE.quiet;
+        if (FV_STAGE.quiet && FV_STAGE.askSound) _fvAutoMuted(true);
+        FV_STAGE.quiet = false;
         v.className = 'fv-video'; v.controls = false;
         // No poster on the video itself: a paused video shows its own first frame, not the thumbnail (Sidney,
         // 2026-12-16: clients thought they were reviewing the thumbnail). The thumbnail <img> covers only the load,
@@ -1108,6 +1130,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svFrameThumbOpen, svFrameTileOpen
     });
 export {
-  FV_PLAY_ICO, _fvFetchVideo, _fvLinkOf, svFrameExitFullscreen,
+  FV_MUTED_ICO, FV_PAUSE_ICO, FV_PLAY_ICO, FV_SOUND_ICO, _fvFetchVideo, _fvLinkOf, _fvStop, svFrameExitFullscreen, svFrameSmallCan, svFrameSmallVideo,
   svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
 };

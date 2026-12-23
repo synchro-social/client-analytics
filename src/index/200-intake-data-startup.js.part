@@ -177,7 +177,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                     <div class="linear-search-wrap" id="linearSearchWrap">
                         <div class="linear-search-pill">
                             <input class="linear-search-input" id="linearClientSearch" type="text"
-                                placeholder="Search clients…"
+                                placeholder="${isLink ? 'Type the client’s name…' : 'Search clients…'}"
                                 value="${savedClient.replace(/"/g, '&quot;')}"
                                 data-client-slug="${String(savedClientSlug).replace(/"/g, '&quot;')}"
                                 oninput="onLinearSearchInput()" onkeydown="onLinearSearchKey(event)"
@@ -1326,6 +1326,16 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         const input = document.getElementById('linearClientSearch');
         const status = document.getElementById('linearStatus');
         const clientName = input?.value?.trim() || '';
+        // The upload link knows only the names that were searched for, so the name is settled first: an unknown one would
+        // look like a client who is not set up yet, and be kept for a later send that never comes.
+        if (_isIntake && !pendingNativeIntake && !_linearResolveClientRow(clientName, input?.dataset.clientSlug)) {
+            const read = await fetchLinearProjects();
+            if (!_linearResolveClientRow(document.getElementById('linearClientSearch')?.value, '')) {
+                if (status) status.textContent = read ? 'Type the client’s name and pick it from the list.'
+                    : 'The client’s name could not be checked. Everything you filled in is still here, please try again.';
+                return;
+            }
+        }
         const selectedClientSlug = String(input?.dataset.clientSlug || '').trim();
         const selectionStillCurrent = () => {
             const current = document.getElementById('linearClientSearch');
@@ -1343,7 +1353,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         if (!useGateway) {
             return _linearHoldSubmission(mode, 'native_routing_unavailable');
         }
-        if (!linearClientRows.length) await fetchLinearProjects();
+        if (!linearClientRows.length || (_isIntake && !_linearResolveClientRow(clientName, selectedClientSlug))) await fetchLinearProjects();
         if (!selectionStillCurrent()) {
             if (status) status.textContent = 'The client selection changed. Review it and submit again.';
             return;

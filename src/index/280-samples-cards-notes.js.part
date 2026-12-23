@@ -62,7 +62,7 @@ import {
 } from './270-samples-model.js';
 import {
   _sxrEnsureFreshnessWiring, _sxrPostLinearComment, _sxrPushStatusToLinear, _sxrV2Teardown,
-  _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus
+  _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
     /* A redraw takes the box somebody is typing in away and puts it back, and the browser calls that leaving it. It is not:
        the words wait for their own save. A save that failed redraws the card, so without this a box left open with no
@@ -394,7 +394,8 @@ import {
             return;
         }
         if (retryPost && retryPost._writeUiRetrySourceAt
-            && !_writeUiJournalCoversRepairRefs(retryPost, 'sxr', 'card', _saveSlug, retryPrincipal)) {
+            && !_writeUiJournalCoversRepairRefs(retryPost, 'sxr', 'card', _saveSlug, retryPrincipal)
+            && !(typeof _writeUiNewSinceRepair === 'function' && _writeUiNewSinceRepair(retryPost, edits))) {
             retryPost._writeUiHeldSourceEdits = Object.assign({}, retryPost._writeUiHeldSourceEdits || {},
                 _writeUiSourceEditsOnly(retryPost._writeUiRetryEdits), _writeUiSourceEditsOnly(edits));
             retryPost._saveError = 'Source repair receipt missing; explicit review required';
@@ -423,7 +424,7 @@ import {
         delete _sxrPendingEdits[pid];
         svTypedSending('sxr', _saveSlug, pid, edits);
         let _releaseSave;
-        _sxrSaveInFlight[pid] = new Promise(res => { _releaseSave = res; });
+        _sxrSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
         let realId = pid;
         try {
             const isBlank = _sxrIsBlankId(pid);
@@ -588,7 +589,10 @@ import {
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const json = await resp.json();
                 if (!json.ok) throw new Error(json.error || 'save failed');
-                if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefsForWrite)) _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefsForWrite);
+                if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefsForWrite)) {
+                    _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefsForWrite);
+                    _writeUiRemoveCompletedRepairRefs(sxrState.posts.find(p => p.id === realId), sourceRepairRefsForWrite);
+                }
                 const saved = json.sample || post;
                 const i2 = sxrState.posts.findIndex(p => p.id === realId);
                 if (i2 >= 0) {

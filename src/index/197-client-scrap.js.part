@@ -20,8 +20,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             svTrialScrap), so no version of a scrapped clip can still go out;
          2. the plain note "Client scrapped this clip." on the video (on the thumbnail when only that part has a work
             item, as on a carousel), which is what pings the team in Slack;
-         3. ONE row save: video, thumbnail and caption N/A, with the note. A work item has no N/A, so its own status does
-            not move (the same as any N/A today, OPEN_REPAIRS 789).
+         3. ONE row save: video, thumbnail and caption N/A, with the note. The database closes the clip's open work items
+            on that save, whoever scraps it (OPEN_REPAIRS 911); a work item has no N/A of its own.
        Not offered once a part is Scheduled or Posted, or a trial version is out: N/A would not take it off the platform.
        Every other card the client can see can go, also one still in progress in Collaborative mode.
 

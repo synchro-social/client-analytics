@@ -779,6 +779,9 @@ jobs:
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
           Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           A status pressed with the same client open in a second tab is saved, and a tab in the way is named|node test/two-tabs-status-save-browser.js
+          A status pressed on a card that still says Saved, syncing is never lost (one tab, two tabs, a closed tab)|node test/status-on-syncing-card-browser.js
+          Notes ask who reads the answer when the client wrote last|node test/notes-who-reads-it-browser.js
+          The public upload page does not list the clients|node test/upload-link-client-search-browser.js
           Client link opening: everything asked once and early, each tab's own loading shape, the next post ready, the next part at once|node test/client-opening-browser.js
           The manager's Review tab asks once (no second pop-up, open change requests marked done with Undo, Notes panel opens at the newest message)|node test/review-stage-one-question-browser.js
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js

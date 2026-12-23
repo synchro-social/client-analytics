@@ -218,6 +218,36 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(r2.some((b) => b.t === 'Post it' && b.on) && !r2.some((b) => b.t === 'Approve all versions'), 'set all: Post it is on and Approve all versions is gone now that every version is approved');
     await page.close();
   }
+  // 5b. Approve all asks first when the client has an open change (22 Dec 2026: it closed one sent a minute before, and counted it as
+  //     the client's OK). Without one it asks nothing (5, above).
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const label = 'approve all over a client change ' + w + 'px';
+    fresh();
+    const vs = T.by.p_t2.versions, at = new Date(Date.now() - 60000).toISOString();
+    const ctx = { cardLetter: 'A', card: cardF('p_t2'), mainLink: mainLink('p_t2') };
+    Object.assign(vs[0], V.statusPatchV2(vs, { letter: 'A', status: 'Tweaks Needed', part: 'video', by: 'client', ...ctx }, at).patch);
+    vs[0].parts.video.change.note = 'Please cut the first two seconds.';
+    Object.assign(vs[1], V.statusPatchV2(vs, { letter: 'B', status: 'For SMM Approval', part: 'video', ...ctx }, at).patch || {});
+    const page = await open(w, h);
+    page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    await page.waitForFunction(() => typeof svTrialSetAllPick === 'function' && !!_trlPost('p_t2') && !!_trlShape(_trlPost('p_t2')), null, { timeout: 15000 });
+    const press = () => page.evaluate(() => { svTrialSetAllPick('p_t2', 'Approved'); });
+    const box = () => page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return !o.classList.contains('active') ? null
+      : { t: document.getElementById('confirmTitle').textContent, m: document.getElementById('confirmMsg').textContent, b: [...o.querySelectorAll('button')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()) }; });
+    const sent = () => T.calls.filter((c) => c.action === 'version_status_set').length;
+    await press(); await sleep(300);
+    const q = await box();
+    ok(q && q.t === 'Approve every version?' && q.b.join('|') === 'Keep waiting|Approve all anyway', label + ': it asks (' + JSON.stringify(q) + ')');
+    ok(q && q.m === 'The client asked for a change on Version A\'s video 1 minute ago: "Please cut the first two seconds." Approving closes it and counts as their OK. Nobody has approved Version B\'s video yet.', label + ': in the client\'s words, and names the video nobody approved');
+    ok(!sent(), label + ': nothing is sent yet');
+    if (process.env.TRIALS_SHOTS) await page.screenshot({ path: process.env.TRIALS_SHOTS + '/approve-all-asks-' + w + '.png' });
+    await page.click('#confirmOverlay button:has-text("Keep waiting")'); await sleep(300);
+    ok(!(await box()) && !sent() && !!vs[0].parts.video.change, label + ': Keep waiting changes nothing');
+    await press(); await sleep(300);
+    await page.click('#confirmYes'); await sleep(1200);
+    ok(sent() === 1 && T.by.p_t2.versions.every((v) => v.status === 'approved'), label + ': Approve all anyway approves them, once');
+    await page.close();
+  }
   // 6. A version out on trial reads "Trial" in a colour of its own where its parts read Approved (Juan, 25 Nov 2026).
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const label = 'trial pill ' + w + 'px';

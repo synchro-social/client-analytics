@@ -39055,3 +39055,61 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Another client**: words a person typed (or an older draft brought back, which did not know where they came from) stay on a client change, and the line under the box says "These words were written for ..." the client before, with "Clear", until they are edited; it is still said after a refresh (299 `svTitleKeptNote`). Why this matters: one public post of 7 Dec carried the caption of a card of a different client; whether this fault was the cause is not proven.
 - Known and left: a card with a running trial still opens with "Trial reel" off, and nothing says it is a trial.
 - Guard: `test/post-from-card-browser.js` (part 10, both sides; fails on 2f3c060). Page files only. Undo: revert the merge.
+
+## 911. [2026-12-23 UTC, branch] A scrapped clip left its tasks open in SyncLinear
+
+- Scrapping a clip marks its three parts N/A on the calendar card. A task has no N/A, so its video and thumbnail tasks stayed on the editors' lists (25 in 30 days). Owner's decision, 22 Dec: close them by themselves.
+- `supabase/migrations/20261223020000_scrapped_clip_closes_tasks.sql`: the save that makes all three parts N/A closes the card's open tasks (Canceled), whoever scraps it; a part used again opens the task this rule closed, at the card's word. A finished task, or one a person closed or moved, is left alone. A task that cannot be closed never stops the scrap. No Slack message goes out.
+- The migration touches nothing from before. The old open ones are listed first and closed after it is live, without any clip that is in use again.
+- **To apply:** the migration, by the supervisor. The page and the functions cope without it.
+- Guard: `test/scrapped-clip-closes-tasks-postgres.js` (real PostgreSQL). Undo: the rollback block in the migration.
+
+## 912. [2026-12-23 UTC, branch] A status pressed while an earlier save of the card was still being finished could be lost without a word
+
+- Found on the real site after 904 went live, on the test client: lost for good three times (twice with two tabs, once with one), and once stuck for 53 seconds until a refresh. Each time the card said "Saved, syncing".
+- **Every new press was set aside.** A save leaves a note in the browser until its card is saved. A copy of the card (after a refresh, or in a second tab) could still point at a note that was already taken away, and the card's save then held back everything, the new press too, and said nothing. A pointer to a finished note no longer counts (290 `_writeUiJournalCoversRepairRefs`), and what a person changed since goes as a save of its own (290 `_writeUiNewSinceRepair`). A Retry with nothing new in it is still held, and everything is while the notes cannot be read.
+- **The older status came back over the newer one.** A tab that came to the front finished the other tab's save again, also while that tab was still at it. A note now names its tab, and while that tab is open its save is its own for two minutes (120 `_writeUiTab`, `_writeUiOtherTabSaving`; a closed tab lets go at once). A status pressed while an older save is being finished stays on the card and is not written over (290 `_writeUiReplayJournalGroupOwned`).
+- **Finished notes came back.** The notes are one stored list, and a tab could write back the list as it was a moment earlier. With more than one tab open the list's lock is held 40 ms longer; the save itself does not wait for that.
+- **A question about the person's own press.** When a status had landed and the card's save had not, the next press was asked about as if somebody else had changed the card. It now starts from what the server has (170).
+- A duplicated tab took over the name of the tab it was copied from. It gets its own (137 uses the same name).
+- Two tabs that press different things within a second or two: the second one is saved, or the card asks which to keep. That question is as before.
+- `test/two-tabs-status-save-browser.js` counted every lock as left behind; each tab now holds one that carries its name, so it counts the locks of saves.
+- Known and left: notes of cards that are not in the open list stay in the browser until that client is opened. A tab still open on the version from before this one works as before until it is refreshed.
+- Guards: `test/status-on-syncing-card-browser.js`, `test/two-tabs-status-save-browser.js`. Page files only. Undo: revert the merge.
+
+## 913. [2026-12-23 UTC, branch] Client Credentials: a note typed by hand with a backup code in it was shown in the open
+
+- 896 hid the client's own words and any note with the saved password. A note that speaks of a code or a password and has a number of four digits or more is now behind the eye too, and showing it is recorded.
+- Guard: `test/credentials-notes-hidden-browser.js`. Page files only.
+
+## 914. [2026-12-23 UTC, branch] Notes: an answer meant for the client stayed inside the team
+
+- The box starts as team only, and a small lock was all that said so; on a card with work items the client could not be picked at all. When the client wrote last, the box now asks "Who reads it?" with the client first, and Send waits for the answer. Otherwise the box is as it was. Owner's pick, 22 Dec.
+- Guard: `test/notes-who-reads-it-browser.js`. Page files only.
+
+## 915. [2026-12-23 UTC, branch] The weekly report form is switched off, not removed
+
+- Unused since September. Owner's decision, 22 Dec: "just switch it off in case we need it". Its address says so in one line; its code and every past report stay (112 `formOff`). `test/words-stay-in-forms-browser.js` (W) switches it on for its own check.
+- Page files only.
+
+## 916. [2026-12-23 UTC, branch] The public upload page showed the name of every client
+
+- `/intake` is open to anyone. Its Client box now shows nothing until three letters are typed and then at most five names; a name typed in full works too. The team's own Submit is unchanged.
+- **Not closed by this:** the names can still be read by somebody who knows how, through the public key and the public code. Closing that is its own job.
+- Guard: `test/upload-link-client-search-browser.js`. Page files only.
+
+## 917. [2026-12-23 UTC, branch] Play on a small card opens the post with its video playing
+
+- Play on a small card in Month, Week and Trials opened the notes window. It opens the post with its video playing in it (187 `svFrameOpen`). The Sheet's play is unchanged. Decided by the coordinator, 23 Dec.
+- One video that moves between the post's window and Notes keeps its second, playing or paused, sound and speed (187 `svFrameStageMount`), and closing Notes gives it back (190 `_calPreviewTakeBack`). It used to start from 0:00.
+- Guards: `test/month-small-card-browser.js`, `test/month-window-same-as-sheet-browser.js`. Page files only.
+
+## 918. [2026-12-23 UTC, branch] Trials: the six pictures the owner picked
+
+- **Trials tab**: on trial now comes first, and trials that ended have their own place. A trial that ended is called the same everywhere.
+- **Approve all versions** asks first when the client has an open change on one of them.
+- **SyncLinear** asks which new cuts are ready when a change is open on more than one version. `test/trial-production-saves-browser.js` now has its older hand-over case on versions C and D, since that press asks first on two open changes.
+- **Compare** plays the versions next to each other, started, stopped and moved together.
+- **Post** knows a card on trial: it says so in the list, switches Trial reel on by itself and shows the versions right under the card. Before, such a card went to the feed as an ordinary Reel unless somebody remembered the switch (left open in 908). Post waits until the trial list is read, and says so when it cannot be. `test/post-trial-versions-browser.js` now switches Trial reel off by hand where it used to start off.
+- **The client's phone**: calmer trial cards.
+- Guards: `test/trials-tab-browser.js`, `test/trial-compare-browser.js`, `test/trial-post-it-browser.js`, `test/trial-production-saves-browser.js`, `test/post-trial-versions-browser.js`. Page files only.

@@ -1526,9 +1526,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
         }
         function _prodStatusBreakdown(events, createdAtRaw, nowMs) {
             const now = isFinite(nowMs) ? nowMs : Date.now();
-            // Native writes log action=status_change; Linear-synced changes log action=mirror_in_status_change.
+            // Native writes log action=status_change; Linear-synced changes log action=mirror_in_status_change; a scrapped clip
+            // closes its tasks with scrap_closed and opens them again with scrap_reopened (OPEN_REPAIRS 911).
+            const moves = ['status_change', 'mirror_in_status_change', 'scrap_closed', 'scrap_reopened'];
             const changes = (events || [])
-                .filter(e => e && (e.action === 'status_change' || e.action === 'mirror_in_status_change') && e.ts && e.to_status && e.from_status !== e.to_status)
+                .filter(e => e && moves.includes(e.action) && e.ts && e.to_status && e.from_status !== e.to_status)
                 .map(e => ({ ts: Date.parse(e.ts), from: e.from_status, to: e.to_status }))
                 .filter(e => isFinite(e.ts))
                 .sort((a, b) => a.ts - b.ts);
