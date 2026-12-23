@@ -789,3 +789,12 @@ Changed: one new step, "Experts Page Booking", and "Decide Send" reads it. For a
 Why: without it Meta never hears about calls booked from this page.
 Tested: with sample data before publishing, and the two versions compared step by step. No real booking has gone through it since: the page is in test mode, and tests are not sent to Meta.
 Undo: restore the "before" version in n8n's workflow history and publish.
+
+## 2026-12-23, the experts landing page: "What do you teach?" may be empty
+
+The page no longer requires that answer (owner's phone feedback, 23 Dec), so two sentences would have been wrong without it.
+
+- Experts page: form and follow-up (`wul7vHEPSmZqhkoC`): before `aac51604-ffed-4593-b2ad-6bf6fb9154bc`, after `96f2f09c-b7f8-4571-ba1f-417ab1a2289f` (published 23 Dec, about 04:17 UTC). "Send Text" and "Send Email": when the answer is empty, the first message says "Thanks for filling in the form." instead of thanking them for telling us what they teach.
+- Experts page: after booking (`uoy85AtPwqjLR3A5`): before `64f85634-905f-4c10-93f9-b6750d4e6504`, after `83a16833-848d-44fb-91ff-e224e49e259f` (published at the same time). "Shorten Brief": the evening message says "Teaches: they left it empty" instead of "They booked without our form".
+Tested: one live test form without the answer (run 734889). The first email arrived with the new sentence and its link still opens the calendar with the other answers. The text message and the evening message use the same change but were not sent in this test.
+Undo: restore the "before" versions in n8n's workflow history and publish.
