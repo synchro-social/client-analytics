@@ -389,6 +389,14 @@ async function openProd(S, page) {
     await A.evaluate((s) => _prodToggleFilterValue('status', s), status);
     const B = await S.newPage(); await S.openProduction(B);
     check(await B.locator('[data-prod-filter-pill]').count() === 0 && await rows(B) === all, 'F1: a new tab starts with the whole list');
+    // Signing out with no Workload board on screen forgets both pages' filters.
+    const left = await A.evaluate(() => {
+      sessionStorage.setItem('syncview_workloadFilters_v1', JSON.stringify({ team: 'all', editor: 'all', client: 'Fixture' }));
+      const before = !!sessionStorage.getItem('syncview_prod_filters_v1');
+      _syncviewStaffPurgeSensitiveState();
+      return [before, sessionStorage.getItem('syncview_workloadFilters_v1'), sessionStorage.getItem('syncview_prod_filters_v1')].join();
+    });
+    check(left === 'true,,', 'F1: signing out forgets the filters of both pages, with no Workload board on screen (' + left + ')');
     check(A.errors.length === 0 && B.errors.length === 0, 'F1: no page errors ' + JSON.stringify(A.errors.concat(B.errors)));
     await S.close();
   });

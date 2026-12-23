@@ -30,6 +30,7 @@ import {
   CA_RECENT_KEY, CC_ICON_EYE, KASPER_FILMING_CACHE_KEY, _ccCloseSelect, _ccOpenSelectId,
   _ccSelectHtml, _ccTogglePasswordField, _kasperFallbackToReview, _kasperState
 } from './305-core-kasper-shared.js';
+import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     /* ============================================================
        CLIENT ONBOARDING MODULE  (standalone, private-link page)
        Reachable ONLY via ?onboarding=<token>. Mirrors ?intake=1: bypasses the
@@ -1683,6 +1684,8 @@ import {
     }
     function _syncviewStaffPurgeSensitiveState() {
         try { const wl = svAreaApi('workload'); if (wl) wl.purgePlanSensitiveState(); } catch (e) {}   // in-memory only; nothing loaded before Workload runs
+        // Workload's filters name a client and an editor. They are kept for the tab, so they go here, also when Workload never opened.
+        try { sessionStorage.removeItem(WL_FILTERS_KEY); wlState.client = 'all'; wlState.editor = 'all'; wlState.team = 'all'; } catch (e) {}
         try { if (typeof _linearIntakePurgeSensitiveState === 'function') _linearIntakePurgeSensitiveState(); } catch (e) {}
         try {
             const tpl = svAreaApi('templates');
