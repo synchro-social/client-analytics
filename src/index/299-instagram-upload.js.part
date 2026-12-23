@@ -69,6 +69,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         items: [],                   // carousel only: [{ file, objectUrl, isVideo }], carousel order = array order
         title: '',
         titleFromCard: '',           // the caption a Calendar card filled in, while unedited
+        captionKept: null,           // { cardId, name, text }: a card was picked while the box held other words (svPostCardCaption)
         captionFill: null,           // { name, text, from? }: the caption a file name or a folder's text filled in, while it can be undone
         // A dropped folder (post_sources_v1): its pick list while it needs a person ({ sorted, seq }), and its line.
         drop: null,
@@ -842,19 +843,53 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         return `<div style="margin-bottom:${body ? '12px' : '0'}">${pick}</div>${body}`;
     }
-    // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onMode }.
+    /* A card's copy is in, on either side: its caption goes into an empty box. Words already there stay, and a line
+       under the box says whose they are not, with a button that takes this card's. */
+    function svPostCardCaption(state, card, text, max) {
+        state.captionKept = null;
+        const mine = String(text || '').slice(0, max);
+        if (state.title.trim()) {
+            if (state.title !== mine) state.captionKept = { cardId: card.id, name: card.name, text: mine };
+            return;
+        }
+        if (!mine) return;
+        state.title = mine;
+        state.captionFill = { name: card.name, text: mine };
+    }
+    // That line, for as long as this card is the one being posted.
+    function svCaptionKeptHtml(id, state, src) {
+        const k = state.captionKept;
+        if (!k || !src || src.mode !== 'card' || src.cardId !== k.cardId || !state.title.trim() || state.title === k.text) return '';
+        const name = `<strong>${_igEsc(k.name)}</strong>`;
+        return `<div class="tk-cap-fill" id="${id}" role="status">${k.text
+            ? `These words were here before you picked ${name}. <button type="button" class="tk-cap-undo" id="${id}Use">Use its own caption</button>`
+            : `These words were here before you picked ${name}, which has no caption of its own.`}</div>`;
+    }
+    function svCaptionKeptUse(state) {
+        const k = state.captionKept;
+        if (!k) return;
+        state.title = k.text;
+        state.captionFill = { name: k.name, text: k.text };
+        state.captionKept = null;
+    }
+    // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onLeave, onFiles }. onLeave: another card,
+    // no card or another source is chosen, so what the one before it filled in goes with it (OPEN_REPAIRS 908).
     function svPostSourceBind(prefix, src, ctx) {
         document.querySelectorAll(`input[name="${prefix}SrcMode"]`).forEach(r => r.addEventListener('change', (e) => {
             src.mode = e.target.value === 'card' ? 'card' : 'files';
             // Back to files: a copy still on its way is dropped, so it can never fill the form later.
             if (src.mode === 'files' && src.state === 'copying') svPostSourceClear(src);
-            if (typeof ctx.onMode === 'function') ctx.onMode(src.mode);
+            ctx.onLeave();
+            // Back to a card whose copy is still here, or to a file still here: its own caption again.
+            const card = src.mode === 'card' && svPostSourceReady(src) && _igCalendarCards(ctx.client).find(c => c.id === src.cardId);
+            if (card) ctx.onDone(card, src.data);
+            else if (src.mode === 'files') ctx.onFiles();
             ctx.rerender();
         }));
-        const pick = (id) => svPostSourcePick(src, { client: ctx.client, cardId: id, side: ctx.side, rerender: ctx.rerender, onDone: ctx.onDone });
+        const pick = (id) => { ctx.onLeave(); svPostSourcePick(src, { client: ctx.client, cardId: id, side: ctx.side, rerender: ctx.rerender, onDone: ctx.onDone }); };
         document.getElementById(prefix + 'SrcCard')?.addEventListener('change', (e) => { pick(e.target.value); });
         document.getElementById(prefix + 'SrcRetry')?.addEventListener('click', () => { pick(src.cardId); });
-        document.getElementById(prefix + 'SrcRemove')?.addEventListener('click', () => { svPostSourceClear(src); ctx.rerender(); });
+        document.getElementById(prefix + 'SrcRemove')?.addEventListener('click', () => { ctx.onLeave(); svPostSourceClear(src); ctx.rerender(); });
     }
     /* ---- Caption from the Calendar (both sides of the Post tab) --------------------------------
        When the chosen video's file name names one of the client's Calendar cards, that card's caption
@@ -983,7 +1018,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         igState.error = null; igState.notice = null;
         igState.facebookOff = false;
         igState.yt = { title: '', edited: false, format: 'short', fromCard: '' };
-        if (igState.cover.source === 'calendar') _igCoverClear(true);
+        if (igState.cover.source === 'calendar' || igState.cover.remoteUrl) _igCoverClear(true);
         igState.cover.cardId = ''; igState.cover.note = '';
         if (igState.titleFromCard && igState.title === igState.titleFromCard) igState.title = '';
         igState.titleFromCard = '';
@@ -1408,6 +1443,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 <h3>Caption <span class="tk-card-hint" id="igCount">${igState.title.length} / ${IG_MAX_CAPTION}</span></h3>
                 <textarea class="tpl-input" id="igTitle" rows="5" placeholder="Write the caption…" ${igState.submitting ? 'disabled' : ''}>${_igEsc(igState.title)}</textarea>
                 ${igState.captionFill ? svCaptionFillHtml('igCapFill', igState.captionFill.name, igState.captionFill.from) : ''}
+                ${svCaptionKeptHtml('igCapKept', igState, _igSrc())}
                 ${trialVersions ? '<div class="tk-step-note" id="igTrialCapNote">Each version posts with its own caption. This box is used only for a version that has none.</div>' : ''}
 
             </div>
@@ -1519,7 +1555,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied });
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onFiles: () => _igTryCaptionFill(igState.file) });
+        $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', _igSubmit);
         $('igAbort')?.addEventListener('click', () => { if (_igAbort) _igAbort.abort(); if (_igActiveXhr) _igActiveXhr.abort(); });
         const drop = $('igDrop');
@@ -1619,7 +1656,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (igState.kind !== 'reel') _igSetKind('reel');
             // The dropped video is the source now, not a card chosen earlier (Codex on #2566).
             const src = _igSrc();
-            if (src.mode === 'card') { src.mode = 'files'; if (src.state === 'copying') svPostSourceClear(src); }
+            if (src.mode === 'card') { src.mode = 'files'; if (src.state === 'copying') svPostSourceClear(src); _igCardLeaves(); }
             _igHandleFile(sorted.video.file);
         } else if (sorted.images.length >= IG_CAROUSEL_MIN) {
             if (igState.kind !== 'carousel') _igSetKind('carousel');
@@ -1641,15 +1678,23 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (sorted.video && sorted.cover && !sorted.ask) _igSetCoverImage(sorted.cover.file, sorted.cover.file.name, 'upload');
     }
 
+    /* The card (or the file) before this one is left: its caption, its YouTube title, its thumbnail and the moment
+       picked in its video go with it. Until 23 Dec 2026 the caption stayed, so the next card's video could be posted
+       with it (OPEN_REPAIRS 908). What a person typed, or a cover they chose, stays. */
+    function _igCardLeaves() {
+        _igDropCaptionFill();
+        igState.captionKept = null;
+        const yt = igState.yt, c = _igCover();
+        if (yt.fromCard && yt.title === yt.fromCard) Object.assign(yt, { title: '', fromCard: '', edited: false });
+        if (c.remoteUrl || c.source === 'calendar') _igCoverClear(true);
+        Object.assign(_igCover(), { frameMs: 0, frameUrl: '', duration: 0 });
+        igState.videoDims = null;
+    }
     // A card's copy is in: its caption fills an EMPTY caption box (with Undo), and its thumbnail, already in Post for
     // Me storage, becomes the cover unless one is already chosen.
     function _igCardCopied(card, data) {
-        const text = svPostSourceCaption(card, _igNet());
-        if (text && !igState.title.trim()) {
-            igState.title = text.slice(0, IG_MAX_CAPTION);
-            igState.titleFromCard = igState.title;
-            igState.captionFill = { name: card.name, text: igState.title };
-        }
+        svPostCardCaption(igState, card, svPostSourceCaption(card, _igNet()), IG_MAX_CAPTION);
+        if (igState.captionFill) igState.titleFromCard = igState.captionFill.text;
         const c = _igCover();
         if (data && data.thumb_url && !c.blob && !(c.mode === 'frame' && c.frameMs > 0)) {
             _igCoverClear(true);
@@ -2185,7 +2230,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svPlatformLogo, svPostButtonLabel, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus

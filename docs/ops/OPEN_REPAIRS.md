@@ -39017,3 +39017,12 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - The caption, title, time and switches of the Instagram side are kept in this browser until the post is made, as TikTok's side already did. The video file cannot be kept by a browser and has to be picked again. Pressed again after no answer, it is the same post and not a second one.
 - Guard: `test/words-stay-in-forms-browser.js` (P). Page files only.
+
+## 908. [2026-12-23 UTC, branch] Post: picking another calendar card kept the caption of the card before it
+
+- Seen live on the test client on 22 Dec, nothing posted: with "From Content Calendar", a second card brought its own video, thumbnail and name, while the caption box and the preview kept the first card's words (Instagram 4 of 4, TikTok 1 of 1). A video could go out in public with another video's caption. It has been so since "From a card" was built (651, 3 Nov): a card's caption only ever filled an empty box, and nothing took away what the card before had filled in.
+- **Now**, on both sides (299 `_igCardLeaves`, 300 `_tkCardLeaves`): another card, Remove or From files takes along what the card before filled in, at the press and before the new copy is in: its caption, its thumbnail as the cover, its YouTube title and the moment picked in its video. The new card then fills in its own. A card without a caption or a thumbnail leaves the box and the cover empty.
+- **Words a person typed or changed stay**, and a line under the box now says that they were there before this card was picked, with "Use its own caption".
+- TikTok's kept draft remembers that a caption came from a card, so the next card replaces it after a refresh too. A client change takes a card's thumbnail along as well.
+- Known and left: a card with a running trial still opens with "Trial reel" off, and nothing says it is a trial.
+- Guard: `test/post-from-card-browser.js` (part 10, both sides; fails on 2f3c060). Page files only. Undo: revert the merge.

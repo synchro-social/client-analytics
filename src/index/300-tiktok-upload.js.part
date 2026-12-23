@@ -13,7 +13,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
@@ -82,6 +82,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         photos: [],                 // photo mode only: [{file, objectUrl}], carousel order = array order
         photosMeta: null,           // [{name,size,type}] — persisted so we can warn after reload (mirrors fileMeta)
         title: '',
+        captionKept: null,          // { cardId, name, text }: a card was picked while the box held other words (svPostCardCaption, 299)
         captionFill: null,          // { name, text, from? }: the caption a file name (the Calendar) or a folder's text filled, while it can be undone
         // A dropped folder (post_sources_v1): its pick list while several videos need a person ({ sorted, seq }), and its line.
         drop: null,
@@ -683,6 +684,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const d = JSON.parse(raw);
             if (d.client && WL_CLIENT_NAMES.includes(d.client)) tkState.client = d.client;
             if (typeof d.title === 'string') tkState.title = d.title;
+            // Still known as a card's (or a file's) own caption, so it leaves with it after a refresh too.
+            if (d.captionFill && d.captionFill.text === tkState.title) tkState.captionFill = d.captionFill;
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
             if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule);
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
@@ -731,7 +734,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _tkSaveDraft() {
         try {
             const payload = {
-                client: tkState.client, title: tkState.title,
+                client: tkState.client, title: tkState.title, captionFill: tkState.captionFill,
                 options: tkState.options, schedule: tkState.schedule,
                 fileMeta: tkState.file ? { name: tkState.file.name, size: tkState.file.size, type: tkState.file.type } : tkState.fileMeta,
                 mediaType: tkState.mediaType,
@@ -1062,6 +1065,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
                     <div class="tk-help" id="tkCapLines"${_tkCaptionLinesNote() ? '' : ' hidden'}>${_tkEscape(TK_CAPTION_LINES_NOTE)}</div>
                     ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
+                    ${svCaptionKeptHtml('tkCapKept', tkState, _tkSrc())}
                 </div>
             </div>
 
@@ -1289,7 +1293,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const $ = (id) => document.getElementById(id);
 
         _tkWireClientSearch();
-        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied });
+        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onFiles: () => _tkTryCaptionFill(tkState.file) });
+        $('tkCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(tkState); _tkSaveDraft(); _tkRenderForm(); _tkRenderPreview(); });
 
         if (tkState.client) svAcctBind('tiktok', tkState.client, 'tkAcct', _tkRenderForm);
         document.querySelectorAll('input[name=tkMediaType]').forEach(el => el.addEventListener('change', (e) => {
@@ -1425,10 +1430,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     // A caption the file name filled, still as it was filled, leaves with the video (or the client) it came from.
     // A card's copy is in: its caption fills an EMPTY caption box, with Undo, as a file name's match does.
     function _tkCardCopied(card) {
-        const text = svPostSourceCaption(card, 'tiktok');
-        if (!text || tkState.title.trim()) return;
-        tkState.title = text.slice(0, 2200);
-        tkState.captionFill = { name: card.name, text: tkState.title };
+        svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'), 2200);
+        _tkSaveDraftSoon();
+    }
+    // The card (or the file) before this one is left: its caption goes with it, as on the Instagram side.
+    function _tkCardLeaves() {
+        _tkDropCaptionFill();
+        tkState.captionKept = null;
         _tkSaveDraftSoon();
     }
     function _tkDropCaptionFill() {

@@ -17,6 +17,9 @@
 //      when the cards land keeps the caret in the caption box;
 //   8. (session Postsrcstaff, 9 Nov) { "staff": [...] }: a listed staff member (by name or id) gets "From a card" on a
 //      client the switch does not list; a staff member not listed does not; "clients" alone and { "all": true } as before;
+//  10. (OPEN_REPAIRS 908, 23 Dec) another card, no card or From files: the caption, thumbnail and YouTube title the card
+//      before filled in leave with it at the press, on both sides and after a refresh; words a person typed stay, and
+//      a line says so with the new card's own caption one press away; what is posted is the second card's;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -50,6 +53,11 @@ const POSTS = [
   { id: 'p_card_wip', name: 'Video 16', scheduled_date: iso(4), order_index: 3, asset_url: 'https://f.io/wip', caption: 'wip', video_status: 'In Progress', graphic_status: 'Approved', caption_status: 'Approved' },
 ];
 
+// Three cards that can go out: two with their own words, one with neither caption nor thumbnail.
+const THREE = [POSTS[0],
+  Object.assign({ id: 'p_card_b', name: 'Video 20', scheduled_date: iso(5), order_index: 4, asset_url: 'https://f.io/cardB', caption: 'Words of the second card', youtube_title: '' }, approved),
+  Object.assign({ id: 'p_card_c', name: 'Video 21', scheduled_date: iso(6), order_index: 5, asset_url: 'https://f.io/cardC', caption: '' }, approved)];
+
 async function newPage(browser, opts) {
   const o = Object.assign({ flag: true, viewport: { width: 1440, height: 1000 }, copyFails: 0 }, opts || {});
   const context = await browser.newContext({ viewport: o.viewport });
@@ -76,7 +84,7 @@ async function newPage(browser, opts) {
       if (o.copyDelayMs) await new Promise((r) => setTimeout(r, o.copyDelayMs));
       if (copyNo++ < o.copyFails) return reply(409, { ok: false, error: 'no_link', message: 'This card has no Frame link yet.' });
       return reply(200, { ok: true, media_url: 'https://data.postforme.dev/v/' + copyNo, file_name: 'video_15_final.mp4', rendition: 'original', fell_back_from_original: false,
-        bytes: 28291416, width: 1080, height: 1920, duration_seconds: 57.28, thumb_url: 'https://data.postforme.dev/t/' + copyNo, thumb_note: '', metadata_fields: [], took_ms: 4875 });
+        bytes: 28291416, width: 1080, height: 1920, duration_seconds: 57.28, thumb_url: body.post_id === 'p_card_c' ? '' : 'https://data.postforme.dev/t/' + copyNo, thumb_note: '', metadata_fields: [], took_ms: 4875 });
     }
     if (/functions\/v1\/frameio-view\b/.test(url)) {
       log.previews.push(JSON.parse(req.postData() || '{}'));
@@ -120,7 +128,7 @@ async function openTikTok(page, base, opts) {
   await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
   // The client's Calendar, as if it had been open: the cards come from the page's own copy (nothing is fetched).
   // coldCalendar: the Calendar was never opened in this browser (the Post tab opened first, or on a phone).
-  if (!(opts && opts.coldCalendar)) await page.evaluate(({ client, posts }) => { calState.client = client; calState.posts = posts; }, { client: TEST_CLIENT, posts: POSTS });
+  if (!(opts && opts.coldCalendar)) await page.evaluate(({ client, posts }) => { calState.client = client; calState.posts = posts; }, { client: TEST_CLIENT, posts: (opts && opts.posts) || POSTS });
   await page.fill('#tkClientInput', TEST_CLIENT);
   await page.press('#tkClientInput', 'Enter');
   await page.waitForSelector('[data-tk-picked-client]');
@@ -194,6 +202,88 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       const c = log.creates[0];
       ok(c && c.fn === 'instagram' && c.mediaUrl === 'https://data.postforme.dev/v/1' && c.coverUrl === 'https://data.postforme.dev/t/1', 'the Instagram post carries the copied video and thumbnail');
       ok(log.mints === 0 && log.puts.length === 0, 'Instagram: no storage address asked for, nothing uploaded from the browser');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 10. another card: what the first one filled in leaves with it (both sides)
+    for (const side of ['ig', 'tk']) {
+      const ig = side === 'ig', title = ig ? '#igTitle' : '#tkTitle', first = ig ? 'The Instagram caption' : 'The TikTok caption';
+      const { context, page, log, errors } = await newPage(browser, { copyDelayMs: 500 });
+      await openTikTok(page, base, { posts: THREE });
+      if (ig) {
+        await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igFormCol:not([hidden])');
+        if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      }
+      await page.waitForSelector(`#${side}SrcCardBtn`);
+      const ready = name => page.waitForFunction(([s, n]) => { const src = (s === 'ig' ? igState : tkState).source; return src.state === 'ready' && src.cardName === n; }, [side, name]);
+      const words = () => page.inputValue(title);
+      const say = (what, got, want) => { assert.equal(got, want, `${side}: ${what}`); checks++; };
+      const cover = () => page.evaluate(() => igState.cover.remoteUrl);
+
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      say('the first card fills its caption', await words(), first);
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      say('the second card is picked: the first one\'s caption is gone at once, before the copy is in', await words(), '');
+      if (ig) say('and so is its thumbnail', await cover(), '');
+      await ready('Video 20');
+      say('then the second card\'s own caption', await words(), 'Words of the second card');
+      ok((await textOf(page, `#${side}CapFill`)).includes('Video 20'), side + ': the line names the second card');
+      if (ig) ok((await page.textContent('#igPreviewCol, .ig-preview, body')).includes('Words of the second card') && await cover(), 'ig: the preview has the second card\'s words, and its thumbnail is the cover');
+
+      // A card with neither: nothing of the one before stays.
+      await pickSv(page, side + 'SrcCard', 'p_card_c');
+      await ready('Video 21');
+      say('a card without a caption leaves the box empty', await words(), '');
+      if (ig) say('and without a thumbnail there is no cover', await cover(), '');
+
+      // Remove, and From files, take the caption along; back on the card it is there again.
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      await page.click(`label:has(input[name="${side}SrcMode"][value="files"])`);
+      say('From files: the card\'s caption leaves', await words(), '');
+      await page.click(`label:has(input[name="${side}SrcMode"][value="card"])`);
+      say('back on the card: its caption again', await words(), first);
+      await page.click(`#${side}SrcRemove`);
+      say('Remove: the caption leaves with the card', await words(), '');
+
+      // Typed or changed words are the person's: they stay, and the line offers the new card's own.
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      await page.fill(title, 'My own words');
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      await ready('Video 20');
+      say('typed words stay', await words(), 'My own words');
+      ok(/These words were here before you picked Video 20/.test(await textOf(page, `#${side}CapKept`)), side + ': and a line says so');
+      await page.click(`#${side}CapKeptUse`);
+      say('one press takes the card\'s own', await words(), 'Words of the second card');
+      ok(await page.locator(`#${side}CapKept`).count() === 0, side + ': the line is gone');
+      await pickSv(page, side + 'SrcCard', 'p_card_c');
+      await ready('Video 21');
+      say('and it leaves with that card like any other', await words(), '');
+
+      if (!ig) {
+        // TikTok's draft keeps the caption over a refresh: still known as the card's, so the next card replaces it.
+        await pickSv(page, 'tkSrcCard', 'p_card_a');
+        await ready('Video 15');
+        await page.waitForTimeout(600);
+        await openTikTok(page, base, { posts: THREE });
+        say('after a refresh the draft is back', await words(), first);
+      } else {
+        // A title the first card gave the YouTube side leaves too.
+        await page.evaluate(() => { Object.assign(igState.yt, { title: 'First card title', fromCard: 'First card title', edited: true }); });
+      }
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      await ready('Video 20');
+      say('the second card\'s caption', await words(), 'Words of the second card');
+      if (ig) say('no YouTube title of another card', await page.evaluate(() => igState.yt.title), '');
+      await page.click(`#${side}Submit`);
+      for (let i = 0; i < 50 && !log.creates.length; i++) await page.waitForTimeout(100);
+      const sent = log.creates[0] || {};
+      say('what is posted is the second card\'s caption', sent.caption || sent.title, 'Words of the second card');
+      ok(!JSON.stringify(sent).includes(first), side + ': and nothing of the first one');
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

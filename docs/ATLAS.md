@@ -820,7 +820,7 @@ Switch values below are the live values read on 2026-10-28.
 - **Instagram only, server allow-list:** Instagram posting works only for clients on a server allow-list that the owner manages. Which clients are on it is not published (unconfirmed). TikTok has no such client list, but it does check that the account on file is a TikTok account.
 - **Live switch `tiktok_upload_source` = supabase:** TikTok uploads and the queue run through SyncView's own server, not the old n8n and Sheet route. You do nothing differently because of it.
 
-- **From Content Calendar (behind the switch `post_sources_v1`; every side, a single video only):** under the media type, a small **Video from** row offers **From Content Calendar** (the default) or **From files**. It is a smaller control than the Video / Carousel one above it, so the two never read as the same choice.
+- **From Content Calendar (behind the switch `post_sources_v1`; every side, a single video only):** under the media type, a small **Video from** row offers **From Content Calendar** (the default) or **From files**. It is a smaller control than the Video / Carousel one above it, so the two never read as the same choice. Picking another card replaces what the card before filled in; words a person typed stay, with a line that offers the new card's own caption.
   - Pick one of the client's Approved or Scheduled cards from today on.
   - SyncView copies the card's video from Frame.io into Post for Me on its server ("Copying… from Frame"). Nothing is downloaded to your device, so this works on a phone.
   - You then see Frame's small copy playing and one line with the file name, its size, length and which Frame file goes (its original file, or its full-size copy).
