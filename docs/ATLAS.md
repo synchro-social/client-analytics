@@ -293,6 +293,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - On the desktop Sheet, staff can open the **colour dot** on a thumbnail with Enter or Space. The current colour has a ring. Move with the arrows, Home or End. Enter applies the colour. Choose **No color** to clear it. Escape goes back to the dot and Tab moves on without changing the colour.
 - In **Files**, Up and Down move through available links. On desktop, Home and End take you to the first and last link. Tab and Shift+Tab leave the menu from the folder button. If the selected file disappears while the list updates, focus goes back to the folder button.
 - **Grip** (drag to reorder on the Sheet, press Escape or release outside the strip to cancel), **link icon** ("Copy a link to this card") and **x** ("Archive"). The link icon and x are staff only. The link icon asks who the link is for: **For the team** (opens this card in SyncView) or **For the client** (their private link, opening on this one post). The same choice is on the card's window, on Samples and on the phone. A post the client cannot see yet offers no client link and says why.
+- **Clock icon** ("History", staff only, beside the link icon): who did what to this card, newest first: statuses, notes, dates, titles, links, captions, trials and posts. Also in the card's window, on Samples and in **Card actions** on a phone. A change without a name was made before SyncView kept one.
   - Keep moving cards while a save finishes. **Undo** after confirmation reverses the last move. If the server refuses a change, the affected cards go back, including later moves that needed those same cards. Separate moves can still finish. If confirmation is missing after 20 seconds, check the refreshed order before moving the same cards again.
 - **Title (name):** type to rename the card. If the card is linked to work items, the new name is copied to its sub-issue titles automatically: "Video 2 — old" becomes "Video 2 — new". While this happens the card shows "Name syncing…". If it fails it shows "Name didn't sync · **Retry**". This also works the other way: renaming the sub-issue renames the card. **Switch:** `rename_propagation` (card to sub-issue and sub-issue to card both on). Clients cannot rename cards.
 - **YouTube title square:** a small coloured square on the **YouTube title** tab of the caption box, on YouTube cards. It shows when the title was added to the card with **+**, the title already has a review status, or **YouTube title review** is on for the client.
@@ -603,6 +604,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a status menu per part, plus **Set all to…**;
   - Notes;
   - **Copy a link to this card** (for the team, or for the client);
+  - **History** (who did what to this card, staff only);
   - **Archive**. It asks "Archive this sample?". Archiving also parks its work items in Backlog;
   - a drag grip to reorder;
   - **URGENT** pings: to the editor when the Video is at Tweaks Needed, and to Kasper when a part is at Kasper Approval (`kasper_urgent_ping_enabled` is on).
