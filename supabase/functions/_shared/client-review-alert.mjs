@@ -22,6 +22,15 @@
 //                       a channel the bot is not a member of, and with no
 //                       linked Slack person to tag.
 //
+// The reminder that lists the posts (owner, 2026-12-23; Calendar only): status
+// also answers `waiting`, the cards with a part at Client Approval, and send
+// takes `cards`, the ids the person ticked. The ids are only ever a choice from
+// that list: every card is read again here for this client, and every word of
+// the message is written here, so a caller still cannot put text in a client's
+// channel. A ticked card that no longer waits stops the send (list_changed),
+// because the client would get another message than the one on screen. With no
+// ids the general alert goes out as before.
+//
 // Needs migration 20261014120000_client_review_alerts.sql applied first. Until
 // it is, "send" answers log_unavailable and posts nothing.
 //
@@ -100,6 +109,67 @@ export function buildMessage(surface, link, mentionUserId) {
   };
 }
 
+export const MAX_CARDS = 40;
+const WAITS = 'client approval';
+const PARTS = Object.freeze([['video', 'video', ['asset_url']], ['graphic', 'thumbnail', ['thumbnail_url']], ['caption', 'caption', ['caption', 'caption_alt']]]);
+const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+// The cards that wait on this client's yes, the next to go out first, then the
+// longest waiting. A part with no file or no words has nothing to approve yet.
+export function waitingCards(rows, now) {
+  const today = day(now), soon = day(now + 86400000);
+  const out = [];
+  for (const r of rows || []) {
+    if (!r || /^(archived|posted|n\/?a)$/i.test(clean(r.status))) continue;
+    const at = PARTS.filter(([key, , files]) => clean(r[key + '_status']).toLowerCase() === WAITS && files.some((f) => clean(r[f])));
+    if (!at.length) continue;
+    const since = at.map(([key]) => Date.parse(clean(r[key + '_status_at']))).filter(Number.isFinite).sort((a, b) => a - b)[0];
+    const date = /^\d{4}-\d{2}-\d{2}/.test(clean(r.scheduled_date)) ? clean(r.scheduled_date).slice(0, 10) : '';
+    out.push({
+      id: clean(r.id), name: clean(r.name).replace(/\s+/g, ' ').slice(0, 80) || 'Untitled post',
+      parts: at.map(([, word]) => word), date, since: since ? new Date(since).toISOString() : null,
+    });
+  }
+  const rank = (c) => (c.date === today ? 0 : c.date === soon ? 1 : 2);
+  return out.sort((a, b) => rank(a) - rank(b) || clean(a.since || '9').localeCompare(clean(b.since || '9')) || a.name.localeCompare(b.name)).slice(0, MAX_CARDS);
+}
+
+// The reminder's words. The page shows the same ones while cards are ticked
+// (_notifyClientWords in 160-calendar-organize-ui); test/client-review-alert-handler.js
+// holds the two together.
+export function reminderWords(cards, now) {
+    const today = day(now), tomorrow = day(now + 86400000);
+    const soonDay = c => c.date && c.date === today ? 'today' : c.date && c.date === tomorrow ? 'tomorrow' : '';
+    const n = cards.length, soon = cards.filter(soonDay), days = [...new Set(soon.map(soonDay))];
+    const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+    const lead = n === 1 ? '1 post is waiting for your yes' + (soon.length ? ', and it goes out ' + days[0] : '') + ':' : n + ' posts are waiting for your yes' + (soon.length ? '.' : ':');
+    const first = n > 1 && soon.length
+      ? (soon.length > 3 || days.length > 1 ? soon.length + ' of them go out by tomorrow' : and(soon.map(c => c.name)) + (soon.length === 1 ? ' goes' : ' go') + ' out ' + days[0]) + ', so ' + (soon.length === 1 ? 'that one' : 'those') + ' first:'
+      : '';
+    return { lead, first, items: cards.map(c => ({ name: c.name, parts: '(' + and(c.parts) + ')' })) };
+}
+
+const slackText = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// "Hey <@person>! 2 posts are waiting for your yes: ..." and the one review link.
+// Card names are escaped, so a name can never tag anyone or carry a link.
+export function buildReminder(cards, link, mentionUserId, now) {
+  const w = reminderWords(cards, now), id = mentionIdOf(mentionUserId);
+  const hey = 'Hey' + (id ? ' <@' + id + '>' : '') + '! ';
+  const lines = w.items.map((i) => '\u2022 ' + slackText(i.name) + ' ' + i.parts);
+  const head = '*' + slackText(w.lead + (w.first ? ' ' + w.first : '')) + '*';
+  // Slack takes 3,000 characters a section; 40 short lines can pass that.
+  const chunks = [hey + head];
+  for (const line of lines) {
+    if ((chunks[chunks.length - 1] + '\n' + line).length > 2500) chunks.push(line); else chunks[chunks.length - 1] += '\n' + line;
+  }
+  chunks.push('<' + slackText(link) + '|' + BUTTON_LABEL + '>');
+  if (chunks.length === 2) chunks.splice(0, 2, chunks.join('\n'));
+  return {
+    text: hey + slackText(w.lead + (w.first ? ' ' + w.first : '')) + ' ' + lines.join(' ') + ' ' + BUTTON_LABEL + ': ' + link,
+    blocks: chunks.map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } })),
+  };
+}
+
 // The words the confirm box shows. Same headline and link label as the
 // message above, with no address in it (the link carries the client's token).
 export function previewWords(surface) {
@@ -158,6 +228,17 @@ export function buildHandler(deps) {
     return res.data || [];
   }
 
+  // null = could not be read. Only Calendar has the list.
+  async function waitingFor(db, slug, surface) {
+    if (surface !== 'calendar') return [];
+    try {
+      const res = await db.from('calendar_posts')
+        .select('id,name,scheduled_date,status,video_status,graphic_status,caption_status,video_status_at,graphic_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt')
+        .eq('client', slug).or('video_status.eq."Client Approval",graphic_status.eq."Client Approval",caption_status.eq."Client Approval"').limit(500);
+      return res.error ? null : waitingCards(res.data || [], now());
+    } catch (_e) { return null; }
+  }
+
   return async function handle(req) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);
@@ -201,7 +282,7 @@ export function buildHandler(deps) {
       const canPreview = role === 'admin' && /^[UW][A-Z0-9]{8,}$/.test(previewTarget);
 
       if (action === 'status') {
-        const rows = await history(db, slug, surface);
+        const [rows, waiting] = await Promise.all([history(db, slug, surface), waitingFor(db, slug, surface)]);
         const { last, recent } = rows ? lastCounted(rows, now()) : { last: null, recent: false };
         let channel = { name: null, bot_member: null };
         if (ctx.channelId && slackToken) {
@@ -223,6 +304,7 @@ export function buildHandler(deps) {
         return json({
           ok: true, client: slug, surface, ...previewWords(surface),
           has_channel: !!ctx.channelId, channel, link_ready: !!ctx.token, mention,
+          waiting: waiting || [],
           last, recent, recent_hours: RECENT_MS / 3600000,
           log_available: rows !== null, sending_enabled: deps.sendingEnabled() === true, can_preview: canPreview,
         });
@@ -230,7 +312,16 @@ export function buildHandler(deps) {
 
       if (!ctx.token) return json({ ok: false, error: 'review_token_missing' }, 409);
       const link = buildReviewLink({ origin: deps.origin() || DEFAULT_ORIGIN, displayName: ctx.displayName, surface, token: ctx.token });
-      const message = buildMessage(surface, link, ctx.mentionId);
+      const asked = Array.isArray(body.cards) ? [...new Set(body.cards.map(clean).filter(Boolean))] : [];
+      if (asked.length > MAX_CARDS || (asked.length && surface !== 'calendar')) return json({ ok: false, error: 'invalid_cards' }, 400);
+      let message = buildMessage(surface, link, ctx.mentionId);
+      if (asked.length) {
+        const waiting = await waitingFor(db, slug, surface);
+        if (!waiting) return json({ ok: false, error: 'lookup_unavailable' }, 503);
+        const cards = waiting.filter((c) => asked.includes(c.id));
+        if (cards.length !== asked.length) return json({ ok: false, error: 'list_changed', waiting }, 409);
+        message = buildReminder(cards, link, ctx.mentionId, now());
+      }
       if (!slackToken) return json({ ok: false, error: 'slack_not_configured' }, 503);
 
       if (action === 'preview') {
@@ -264,7 +355,7 @@ export function buildHandler(deps) {
       }).eq('id', id);
       // The post already happened (or is unknown). A receipt that will not save
       // is reported, never retried into a second post.
-      if (out.kind === 'sent') return json({ ok: true, sent: true, tagged: !!ctx.mentionId, receipt_saved: !finished.error });
+      if (out.kind === 'sent') return json({ ok: true, sent: true, tagged: !!ctx.mentionId, cards: asked.length, receipt_saved: !finished.error });
       return json({ ok: false, error: out.code, unconfirmed: out.kind === 'unknown' }, 502);
     } catch (_e) {
       return json({ ok: false, error: 'request_failed' }, 500);

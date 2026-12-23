@@ -152,7 +152,11 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
     'instagram-upload: the Page must be the one on file AND Post For Me must call it Facebook');
   ok(IG_HANDLER.indexOf('platformMismatch(fbAcct.data') < IG_HANDLER.indexOf('.insert(row)'), 'both checks run before anything is written');
   ok(IG_HANDLER.indexOf('clientAllowed(row.client') < IG_HANDLER.indexOf('expectedFacebookAccountId('), 'INSTAGRAM_UPLOAD_ALLOWED_CLIENTS still governs first');
-  ok(/if \(facebookPart\(row\)\) patch\.options = next\.options/.test(IG_HANDLER), 'the status poll saves Facebook\'s result');
+  const { settleInstagramRow } = await import('../supabase/functions/_shared/instagram-settle.mjs');
+  let saved = null;
+  await settleInstagramRow({ id: 'r1', post_id: 'sp_f', account_id: 'spc_a', status: 'posted', options: { facebook: { status: 'processing', account_id: 'spc_f' } } },
+    { results: async () => ({ ok: true, data: [{ post_id: 'sp_f', social_account_id: 'spc_f', success: false, error: 'no' }] }), save: async (_id, patch) => { saved = patch; return {}; } }, '2026-12-24T12:00:00.000Z');
+  ok(saved && saved.options.facebook.status === 'failed' && /settleInstagramRow\(row/.test(IG_HANDLER), 'the status poll saves Facebook\'s result');
   ok(/markCancelled\(row/.test(IG_HANDLER), 'cancel marks both');
   // checkAccounts(norm.changes) replaced checkExtraAccounts(split.extra) on 2026-11-02 (OPEN_REPAIRS 666): every account field, columns too.
   ok(/checkAccounts\(norm\.changes/.test(CPW_HANDLER) && CPW_HANDLER.indexOf('checkAccounts(norm.changes') < CPW_HANDLER.indexOf('rpc("client_profile_admin_edit"'),

@@ -80,7 +80,7 @@ async function bar(browser, origin) {
   expect(rows.slice(0, 3).map(r => r.trim()).join('|') === 'Share with client|Select cards|Caption prompt' && !rows.some(r => /import/i.test(r)), 'More options: Share with client, Select cards, Caption prompt, and no Import (' + rows.map(r => r.trim()).join(', ') + ')');
   await page.locator('#calKebabMenu [data-select-action="archive"]').click();
   expect(await page.locator('#calSelectBar').isVisible(), 'Select starts picking cards');
-  expect(await page.locator('#calSelectBar button:not([data-bulk-color])').allInnerTexts().then(t => t.join('|')) === 'Write captions|Mark posted|Archive|Done', 'the bar for picked cards offers Write captions');
+  expect(await page.locator('#calSelectBar button:not([data-bulk-color])').allInnerTexts().then(t => t.join('|')) === 'Write captions|Set status|Set days|Archive|Done', 'the bar for picked cards offers Write captions, Set status and Set days');
   await page.keyboard.press('Escape');
   await page.locator('#calOrganizeBtn').click();
   await page.locator('#calCardStatusBtn').click();

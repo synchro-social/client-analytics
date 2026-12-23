@@ -57,6 +57,7 @@ import { SV_EDITOR_BOT_ID, svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt,
 import { _calClientScrapGoing } from './197-client-scrap.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
+import { _pickButtonsHtml } from './198-pick-several.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -905,9 +906,11 @@ import { svNotesStatusSync } from './198-notes-status.js';
     }
 
     /* ── Notify client ────────────────────────────────────────────────────────
-       One general Slack alert to the client's PRIVATE channel: new content (or
-       new samples) is ready for review, with a button to their review page.
-       The page sends only { action, client, surface }; the Edge Function looks
+       A Slack message to the client's PRIVATE channel, with a link to their review page. On the Calendar it lists the
+       posts that wait on the client's yes, ticked here (owner, 2026-12-23); with nothing waiting, or nothing ticked, and
+       always on Samples, it is the general alert (new content, or new samples, ready for review).
+       The page sends only { action, client, surface } and the ids of the ticked cards; the Edge Function reads those cards
+       itself, writes every word, and looks
        up the channel and the link itself (supabase/functions/client-review-alert),
        so nothing here can aim a message anywhere. Staff only (admin and SMM).
        The box always shows the exact words, the channel name and when an alert
@@ -918,7 +921,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
        message goes untagged. The page never sees or sends the member id. */
     const CLIENT_REVIEW_ALERT_URL = CAL_SUPABASE_URL + '/functions/v1/client-review-alert';
     const NOTIFY_CLIENT_SURFACES = { calendar: 'Calendar', samples: 'Samples' };
-    const _notifyClient = { surface: '', client: '', status: null, busy: false, error: '', loading: false, run: 0 };
+    const _notifyClient = { surface: '', client: '', status: null, busy: false, error: '', loading: false, run: 0, picked: new Set() };
 
     function _notifyClientBtnHtml(surface) {
         if (_isClientLink) return '';
@@ -945,6 +948,8 @@ import { svNotesStatusSync } from './198-notes-status.js';
                 return 'Sending to clients is not switched on yet.';
             case 'log_unavailable':
                 return 'Could not save a record of this alert, so it was not sent. Try again in a moment.';
+            case 'list_changed':
+                return 'A post in this list was just answered or moved. Check the list, then send again.';
             case 'recently_sent':
                 return 'An alert for this client was sent a moment ago. Open the box again to see it.';
             case 'slack_rate_limited':
@@ -1003,14 +1008,57 @@ import { svNotesStatusSync } from './198-notes-status.js';
             if (what === 'close') dlg.close();
             else if (what === 'send') _notifyClientSend();
         });
+        dlg.addEventListener('change', ev => {
+            const id = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-nc-card');
+            if (!id || _notifyClient.busy) return;
+            if (ev.target.checked) _notifyClient.picked.add(id); else _notifyClient.picked.delete(id);
+            _notifyClientRender();
+            const again = [...dlg.querySelectorAll('[data-nc-card]')].find(b => b.getAttribute('data-nc-card') === id);
+            if (again) again.focus({ preventScroll: true });
+        });
         dlg.addEventListener('cancel', ev => { if (_notifyClient.busy) ev.preventDefault(); });
-        dlg.addEventListener('close', () => { _notifyClient.run++; });
+        // The event comes a moment late: a box opened again meanwhile must keep waiting for its own answer.
+        dlg.addEventListener('close', () => { if (!dlg.open) _notifyClient.run++; });
         document.body.appendChild(dlg);
         return dlg;
+    }
+    // Days as the client's posts count them (New York), the same as the server's.
+    const _notifyClientDay = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    /* The reminder's words, the same as reminderWords in _shared/client-review-alert.mjs, so the box shows what goes out
+       while posts are ticked and unticked. The server writes the message that is sent; test/client-review-alert-handler.js
+       holds the two together. */
+    function _notifyClientWords(cards, now) {
+        const today = _notifyClientDay(now), tomorrow = _notifyClientDay(now + 86400000);
+        const soonDay = c => c.date && c.date === today ? 'today' : c.date && c.date === tomorrow ? 'tomorrow' : '';
+        const n = cards.length, soon = cards.filter(soonDay), days = [...new Set(soon.map(soonDay))];
+        const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+        const lead = n === 1 ? '1 post is waiting for your yes' + (soon.length ? ', and it goes out ' + days[0] : '') + ':' : n + ' posts are waiting for your yes' + (soon.length ? '.' : ':');
+        const first = n > 1 && soon.length
+          ? (soon.length > 3 || days.length > 1 ? soon.length + ' of them go out by tomorrow' : and(soon.map(c => c.name)) + (soon.length === 1 ? ' goes' : ' go') + ' out ' + days[0]) + ', so ' + (soon.length === 1 ? 'that one' : 'those') + ' first:'
+          : '';
+        return { lead, first, items: cards.map(c => ({ name: c.name, parts: '(' + and(c.parts) + ')' })) };
+    }
+    const _notifyClientWaiting = () => { const l = _notifyClient.status && _notifyClient.status.waiting; return Array.isArray(l) ? l : []; };
+    const _notifyClientTicked = () => _notifyClientWaiting().filter(c => _notifyClient.picked.has(c.id));
+    // "waiting 4 days, goes out tomorrow", and whether that is worth red.
+    function _notifyClientWaitText(c, now) {
+        const t = Date.parse(c.since || ''), h = Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 3600000)) : -1;
+        const n = (k, w) => 'waiting ' + k + ' ' + w + (k === 1 ? '' : 's');
+        const wait = h < 0 ? '' : h < 1 ? 'since just now' : h < 24 ? n(h, 'hour') : n(Math.floor(h / 24), 'day');
+        const today = _notifyClientDay(now), when = !c.date ? '' : c.date < today ? 'its day has passed' : c.date === today ? 'goes out today' : c.date === _notifyClientDay(now + 86400000) ? 'goes out tomorrow' : '';
+        return { text: [wait, when].filter(Boolean).join(', '), late: !!when };
+    }
+    // Ticked to begin with: what has waited a day or goes out by tomorrow; all of them when that leaves none. Asked for one post (Today), just that one.
+    function _notifyClientPick(card) {
+        const list = _notifyClientWaiting(), now = Date.now();
+        const asked = card ? list.filter(c => c.id === card) : [];
+        const due = asked.length ? asked : list.filter(c => _notifyClientWaitText(c, now).late || now - Date.parse(c.since || '') >= 86400000);
+        _notifyClient.picked = new Set((due.length ? due : list).map(c => c.id));
     }
     function _notifyClientRender() {
         const dlg = document.getElementById('notifyClientDialog');
         if (!dlg) return;
+        const listTop = (dlg.querySelector('.nc-list') || {}).scrollTop || 0;
         const st = _notifyClient.status;
         const busy = _notifyClient.busy;
         const who = _calEsc(_notifyClient.client);
@@ -1040,52 +1088,69 @@ import { svNotesStatusSync } from './198-notes-status.js';
             } else if (m) {
                 tagLine = '<p class="nc-tag" data-nc-tag="none">Nobody is tagged: this client has no linked Slack person. An admin can add one in Kasper, Clients, "Slack person to tag".</p>';
             }
-            body = `<div class="nc-msg" aria-label="The message">
-                    <div class="nc-msg-line">${tagName ? '<span class="nc-msg-mention">@' + _calEsc(tagName) + '</span> ' : ''}${_calEsc(st.headline)}</div>
+            const now = Date.now(), waiting = _notifyClientWaiting(), ticked = _notifyClientTicked();
+            const list = waiting.length ? `<div class="nc-list" role="group" aria-label="Posts waiting for the client">${waiting.map(c => {
+                const w = _notifyClientWaitText(c, now);
+                return `<label class="nc-card${w.late ? ' late' : ''}"><input type="checkbox" data-nc-card="${_calEscAttr(c.id)}"${_notifyClient.picked.has(c.id) ? ' checked' : ''}${busy ? ' disabled' : ''}><span class="nc-card-n">${_calEsc(c.name)}</span><span class="nc-card-w">${_calEsc(w.text)}</span></label>`;
+            }).join('')}</div>` : '';
+            const at = tagName ? '<span class="nc-msg-mention">@' + _calEsc(tagName) + '</span>' : '';
+            const words = ticked.length ? _notifyClientWords(ticked, now) : null;
+            const line = words
+                ? `<div class="nc-msg-line">Hey${at ? ' ' + at : ''}! ${_calEsc(words.lead + (words.first ? ' ' + words.first : ''))}</div><ul class="nc-msg-items">${words.items.map(i => `<li>${_calEsc(i.name)} ${_calEsc(i.parts)}</li>`).join('')}</ul>`
+                : `<div class="nc-msg-line">${at ? at + ' ' : ''}${_calEsc(st.headline)}</div>`;
+            body = `${list}<div class="nc-msg" aria-label="The message">
+                    ${line}
                     <div class="nc-msg-link">${_calEsc(st.link_label || st.button || 'Review now')}</div>
                 </div>${tagLine}${last}`
                 + (blocked || memberWarn ? '<p class="nc-alert" role="alert">' + _calEsc(_notifyClientErrorText(blocked || memberWarn)) + '</p>' : '');
         }
         if (_notifyClient.error) body += '<p class="nc-alert" role="alert">' + _calEsc(_notifyClient.error) + '</p>';
         const canSend = !!st && !_notifyClient.loading && st.has_channel && st.link_ready && st.sending_enabled;
-        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : 'Send alert');
+        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : _notifyClientTicked().length ? 'Send reminder' : 'Send alert');
         dlg.innerHTML = `<h2 id="notifyClientTitle">Notify ${who}</h2>
             ${body}
             <div class="nc-actions">
                 <button type="button" class="nc-cancel" data-nc-act="close"${busy ? ' disabled' : ''}>Cancel</button>
                 <button type="button" class="nc-send" data-nc-act="send"${canSend && !busy ? '' : ' disabled'}>${sendLabel}</button>
             </div>`;
+        const list = dlg.querySelector('.nc-list');
+        if (list && listTop) list.scrollTop = listTop;
     }
-    async function notifyClientOpen(surface) {
-        const client = surface === 'samples' ? sxrState.client : calState.client;
+    // `opts` is for a page with no Calendar open (Today): { client, card }, the client's name and the one post to tick.
+    async function notifyClientOpen(surface, opts) {
+        const client = opts && opts.client ? opts.client : surface === 'samples' ? sxrState.client : calState.client;
         if (!client || !NOTIFY_CLIENT_SURFACES[surface]) return;
         if (!_syncviewStaffCan('notify-client')) { showToast('Only staff accounts can notify clients.'); return; }
         const dlg = _notifyClientDialog();
         const run = ++_notifyClient.run;
-        Object.assign(_notifyClient, { surface, client, status: null, busy: false, error: '', loading: true });
+        Object.assign(_notifyClient, { surface, client, status: null, busy: false, error: '', loading: true, picked: new Set() });
         _notifyClientRender();
         if (!dlg.open) dlg.showModal();
         const res = await _notifyClientCall({ action: 'status', client, surface });
         if (run !== _notifyClient.run) return;
         _notifyClient.loading = false;
-        if (res.ok) _notifyClient.status = res.json;
+        if (res.ok) { _notifyClient.status = res.json; _notifyClientPick(opts && opts.card); }
         else _notifyClient.error = _notifyClientErrorText(res.code, res.status);
         _notifyClientRender();
     }
     async function _notifyClientSend() {
         const st = _notifyClient.status;
         if (!st || _notifyClient.busy) return;
-        const run = _notifyClient.run;
+        const run = _notifyClient.run, cards = _notifyClientTicked().map(c => c.id);
         Object.assign(_notifyClient, { busy: 'send', error: '' });
         _notifyClientRender();
-        const res = await _notifyClientCall({ action: 'send', client: _notifyClient.client, surface: _notifyClient.surface, confirm_recent: st.recent === true });
+        const res = await _notifyClientCall({ action: 'send', client: _notifyClient.client, surface: _notifyClient.surface, confirm_recent: st.recent === true, ...(cards.length ? { cards } : {}) });
         if (run !== _notifyClient.run) return;
         _notifyClient.busy = false;
         if (res.ok) {
             const dlg = document.getElementById('notifyClientDialog');
             if (dlg && dlg.open) dlg.close();
-            showToast('Alert sent');
+            showToast(cards.length ? 'Reminder sent' : 'Alert sent');
             return;
+        } else if (res.code === 'list_changed') {
+            // Answered or moved while this box was open: show the list as it is now, keep the ticks that still count.
+            _notifyClient.status = Object.assign({}, st, { waiting: res.json.waiting || [] });
+            _notifyClient.error = _notifyClientErrorText(res.code, res.status);
         } else if (res.code === 'recently_sent') {
             // Someone else sent while this box was open: show their time, ask again.
             _notifyClient.status = Object.assign({}, st, { recent: true, last: res.json.last || st.last });
@@ -3352,8 +3417,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (count) count.textContent = n + ' selected';
         const action = document.getElementById('calSelectArchive');
         if (action) action.disabled = n === 0;
-        const posted = document.getElementById('calSelectPosted');
-        if (posted) posted.disabled = n === 0;
+        document.querySelectorAll('#calSelectBar .pick-btn').forEach(b => { b.disabled = n === 0; });
         const captions = document.getElementById('calSelectCaptions');
         if (captions) captions.disabled = n === 0;
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
@@ -3370,7 +3434,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // together, so one selection can be color-tagged or archived.
         const actionBtn = isCaptionAction
                 ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
-                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span>${_calUsesSheetSelection() ? '<button type="button" class="cal-select-posted" id="calSelectCaptions" onclick="_calBulkGenerateCaptions()" data-tip="Write a caption for each selected card that has a video and no caption yet" disabled>Write captions</button>' : ''}<button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
+                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span>${_calUsesSheetSelection() ? '<button type="button" class="cal-select-posted" id="calSelectCaptions" onclick="_calBulkGenerateCaptions()" data-tip="Write a caption for each selected card that has a video and no caption yet" disabled>Write captions</button>' : ''}${_pickButtonsHtml()}<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
         return (calState.selectMode && !_isClientLink)
             ? `<div class="cal-select-bar" id="calSelectBar">
                     <span class="cal-select-count" id="calSelectCount" role="status">0 selected</span>
@@ -5863,6 +5927,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         onCalTabRemove, onCalViewChange
     });
 export {
+  notifyClientOpen,
   _calDayWords, _calAgo, _calClientFirstName, _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,

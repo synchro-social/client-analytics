@@ -7,7 +7,7 @@
  *      value list; Eastern dates across both daylight-saving changes; the per-card decision; a whole
  *      run against fakes (work item first, then the card with a conflict base, a refusal stops
  *      the card, a dry run writes nothing, a "ui" source stops the run); static wiring (the
- *      function writes no table directly (its move record goes through the claim and release functions), the switch defaults off, the four roles are revoked, the
+ *      function writes no card or work item directly (its move record goes through the claim and release functions), the switch defaults off, the four roles are revoked, the
  *      migration writes no status); the calendar-upsert live delta script.
  *   2. With PostgreSQL 16 (required with CAL_AUTO_POSTED_REQUIRE_POSTGRES=1): runs the migration in
  *      a throwaway cluster with stand-ins for the tables it reads and for vault/cron, and proves
@@ -137,7 +137,7 @@ function grabLine(source, re) {
       calls, cards,
       now: () => new Date(clock),
       sleep: async (ms) => { clock += ms; },
-      due: async () => rows,
+      due: async (n) => rows.slice(0, n),
       pushWorkItem: async (push, ctx) => {
         calls.push(['push', ctx.id, push.component, push.expected_status]);
         if (opts.refusePush) return { ok: false, error: 'write_conflict' };
@@ -159,6 +159,7 @@ function grabLine(source, re) {
         return { ok: true };
       },
       sourceOf: async () => opts.source || 'auto-posted',
+      uploadHold: async (_client, id) => { if (opts.uploadUnread) throw new Error('x'); return (opts.held || {})[id] || ''; },
       movedBefore: async (_client, id) => (opts.movedBefore || []).includes(id),
       claims: opts.claims || new Map((opts.claimedBefore || []).map(id => [id, 'moved'])),
       claim: async function (_client, id) {
@@ -277,6 +278,20 @@ function grabLine(source, re) {
   ok('ping reports ready:false unless the actor is exactly one active admin',
     read('supabase/functions/calendar-auto-posted/index.ts').includes('const actorOk = rosterRead && actorMatchesAdmins === 1;'));
   {
+    const f = fakes([card(), card({ id: 'p_test_2' })], { held: { p_test_1: 'failed' } });
+    const r = await L.runTick(f, {});
+    ok('run: a card whose post did not go out is not called Posted, the next one is',
+      r.skipped.upload_failed === 1 && !f.calls.some(c => c[1] === 'p_test_1' && (c[0] === 'push' || c[0] === 'save')) && r.flipped_ids.join() === 'p_test_2');
+    const w = fakes([card()], { held: { p_test_1: 'waiting' } }), wr = await L.runTick(w, {});
+    ok('run: nor is a card whose post has not gone out yet', wr.skipped.upload_waiting === 1 && wr.flipped === 0 && !w.calls.some(c => c[0] === 'claim'));
+    const many = Array.from({ length: 45 }, (_, i) => card({ id: 'p_' + i })), held = Object.fromEntries(many.slice(0, 22).map(c => [c.id, 'failed']));
+    const m = await L.runTick(fakes(many, { held }), {});
+    ok('run: 22 held cards at the front do not block the ones behind them, and a run still moves at most 20',
+      m.skipped.upload_failed === 22 && m.flipped === 20 && m.stopped === 'limit');
+    const g = fakes([card()], { uploadUnread: true }), q = await L.runTick(g, {});
+    ok('run: an upload queue that cannot be read waits for the next run', q.failed.upload_read_failed === 1 && q.flipped === 0);
+  }
+  {
     const f = fakes([card(), card({ id: 'p_test_2' })], { movedBefore: ['p_test_1'] });
     const r = await L.runTick(f, {});
     ok('run: a card the job moved once is never moved again (a person\'s undo wins)',
@@ -303,7 +318,9 @@ function grabLine(source, re) {
   /* ---- static wiring ---- */
   const fn = read('supabase/functions/calendar-auto-posted/index.ts');
   const logic = read('supabase/functions/calendar-auto-posted/logic.mjs');
-  ok('function writes no table directly (no insert/update/upsert/delete; its move record goes through claim and release)', !/\.(insert|update|upsert|delete)\(/.test(fn + logic));
+  const settles = 'db.from("instagram_uploads").update(patch).eq("id", id)';
+  ok('function writes no card or work item directly (its move record goes through claim and release; the one direct write is how a due Instagram post went)',
+    fn.split(settles).length === 2 && !/\.(insert|update|upsert|delete)\(/.test(fn.replace(settles, '') + logic));
   ok('function moves work items through production-write and cards through calendar-upsert',
     fn.includes('/functions/v1/production-write') && fn.includes('/functions/v1/calendar-upsert'));
   ok('production-write body is the Calendar status pick with a compare-and-set',

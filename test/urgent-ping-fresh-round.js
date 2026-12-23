@@ -28,7 +28,7 @@ let passed = 0;
 async function check(label, fn) { await fn(); passed += 1; console.log('PASS ' + label); }
 
 /* ---- the dispatch, with a card row the test controls ---------------------- */
-const names = ['_calUrgentSlackDispatch', '_calCheckQueuedUrgent', '_calSendUrgentSlack', '_writeUiNativeId',
+const names = ['_urgentIdleWord', '_calUrgentSlackDispatch', '_calCheckQueuedUrgent', '_calSendUrgentSlack', '_writeUiNativeId',
   '_writeUiComponentHasWorkItem', '_syncviewEfHeaders', '_urgentWaitForSave', '_urgentHooksFor', '_urgentFreshenRound',
   '_urgentCardChangedAction', '_urgentAdoptRoundColumns', '_urgentLivePost', '_urgentAdoptStampsAfterSave', '_calBuildUrgentPatch'];
 const asyncNames = new Set(['_calCheckQueuedUrgent', '_urgentWaitForSave', '_urgentFreshenRound', '_urgentAdoptStampsAfterSave']);

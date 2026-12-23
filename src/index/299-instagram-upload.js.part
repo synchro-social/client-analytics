@@ -9,6 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -781,7 +782,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     thumb: (function () { try { return _calDeriveThumb(p); } catch (e) { return ''; } })(),
                 };
             })
-            .filter(c => !c.date || c.date >= today);
+            .filter(c => !c.date || c.date >= today || c.id === svCardPostWanted(client));   // "Try again" on a card whose day is over
         const dated = cards.filter(c => c.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byManual(a, b));
         const undated = cards.filter(c => !c.date).sort(byManual);
         return dated.concat(undated).slice(0, 80).map(c => Object.assign(c, { label: c.name }));
@@ -998,6 +999,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ctx.rerender();
         }));
         const pick = (id) => { ctx.onLeave(); svPostSourcePick(src, { client: ctx.client, cardId: id, side: ctx.side, rerender: ctx.rerender, onDone: ctx.onDone }); };
+        svCardPostPickWanted(ctx, src, _igCalendarCards(ctx.client), pick);
         document.getElementById(prefix + 'SrcCard')?.addEventListener('change', (e) => { pick(e.target.value); });
         document.getElementById(prefix + 'SrcRetry')?.addEventListener('click', () => { pick(src.cardId); });
         document.getElementById(prefix + 'SrcRemove')?.addEventListener('click', () => { ctx.onLeave(); svPostSourceClear(src); ctx.rerender(); });
@@ -1672,7 +1674,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onFiles: () => _igTryCaptionFill(igState.file) });
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onFiles: () => _igTryCaptionFill(igState.file),
+            free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', _igSubmit);
         $('igAbort')?.addEventListener('click', () => { if (_igAbort) _igAbort.abort(); if (_igActiveXhr) _igActiveXhr.abort(); });
@@ -1922,6 +1925,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 ...(instagramOn ? {} : { instagram: false }),
                 ...(youtube ? { youtube } : {}),
                 ...(linkedin ? { linkedin } : {}),
+                ...(fromCard && !trial ? { cardId: src.cardId, cardClient: calClientSlug(igState.client) } : {}),   // the card knows it was posted (198)
             }, 'instagram_create');
             if (!created.ok) {
                 // An answer that says no (4xx) is final. A server error or an unreadable answer leaves the outcome unknown.
@@ -1942,6 +1946,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (row) igState.uploads = [row].concat(igState.uploads.filter(r => r.id !== row.id));
             igState.submitting = false; igState.progress = 0; igState.phase = ''; _igAbort = null;
             igState.file = null; if (igState.objectUrl) URL.revokeObjectURL(igState.objectUrl); igState.objectUrl = null;
+            if (fromCard && !trial && row) svCardPostSent(igState.client, 'instagram', row.id);
             if (fromCard) svPostSourceClear(src);
             igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = ''; _igDropForget();
             _igCoverClear(false); igState.cover.frameMs = 0; igState.cover.duration = 0;

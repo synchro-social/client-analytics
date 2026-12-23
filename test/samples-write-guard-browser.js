@@ -277,7 +277,7 @@ function ok(cond, msg) {
     const outSrc = fs.readFileSync(path.join(ROOT, 'src/index/140-calendar-legacy-outbox.js.part'), 'utf8');
     const preflights = ['140-calendar-legacy-outbox', '270-samples-model', '290-samples-writes-review', '330-kasper-review-history']
       .map(f => (fs.readFileSync(path.join(ROOT, 'src/index/' + f + '.js.part'), 'utf8').match(/preflight: \(\) => _(?:cal|sxr)AssertSavingOn\(/g) || []).length);
-    ok(preflights.join(',') === '2,2,1,1' && /opts\.preflight\(\)[\s\S]{0,700}let resp;/.test(outSrc), 'all six urgent dispatch callers pass a preflight, and it runs before the first side effect: ' + preflights.join(','));
+    ok(preflights.join(',') === '3,2,1,1' && /opts\.preflight\(\)[\s\S]{0,700}let resp;/.test(outSrc), 'all seven urgent dispatch callers pass a preflight, and it runs before the first side effect: ' + preflights.join(','));
 
     // 9b. PostgREST answers 400 to any parameter it does not know (a cache-buster
     // did exactly that to the Filming flag read in PR 1b), so the EXACT query of

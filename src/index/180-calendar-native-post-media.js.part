@@ -1536,8 +1536,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (count) count.textContent = n + ' selected';
         const archive = document.getElementById('calSelectArchive');
         if (archive) archive.disabled = n === 0;
-        const markPosted = document.getElementById('calSelectPosted');
-        if (markPosted) markPosted.disabled = n === 0;
+        document.querySelectorAll('#calSelectBar .pick-btn').forEach(b => { b.disabled = n === 0; });
         const captions = document.getElementById('calSelectCaptions');
         if (captions) captions.disabled = n === 0;
         // Bulk-colour swatches share the same empty-selection guard.

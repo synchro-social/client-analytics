@@ -121,7 +121,11 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
       && HANDLER.indexOf('checkNetworkAccounts(row, profile') < HANDLER.indexOf('"/social-posts", postBody'), 'the handler checks them before it writes the row or creates the post');
     ok(HANDLER.indexOf('applyProfileSettings(row, postBody, profile)') > HANDLER.indexOf('checkNetworkAccounts(row, profile') && HANDLER.indexOf('applyProfileSettings(') < HANDLER.indexOf('.insert(row)'), 'made for kids is set from the profile before the row is written');
     ok(/if \(existing && existing\.post_id\) return json/.test(HANDLER) && HANDLER.indexOf('existing.post_id') < HANDLER.indexOf('checkNetworkAccounts('), 'the same key returns the same post');
-    ok(/if \(networkParts\(row\)\.length\) patch\.options = next\.options/.test(HANDLER), 'the status poll saves YouTube\'s and LinkedIn\'s results');
+    const { settleInstagramRow } = await import('../supabase/functions/_shared/instagram-settle.mjs');
+    let saved = null;
+    await settleInstagramRow({ id: 'r1', post_id: 'sp_n', account_id: 'spc_a', status: 'posted', options: { networks: { youtube: { status: 'processing', account_id: 'spc_y' } } } },
+      { results: async () => ({ ok: true, data: [{ post_id: 'sp_n', social_account_id: 'spc_y', success: true, platform_data: { url: 'https://youtu.be/x' } }] }), save: async (_id, patch) => { saved = patch; return {}; } }, '2026-12-24T12:00:00.000Z');
+    ok(saved && saved.options.networks.youtube.status === 'posted' && /settleInstagramRow\(row/.test(HANDLER), 'the status poll saves YouTube\'s and LinkedIn\'s results');
   }
 
   // ---- 6. each network's result apart

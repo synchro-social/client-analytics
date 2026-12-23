@@ -1846,6 +1846,13 @@
         .notify-client-dialog h2 { margin: 0 0 14px; font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; }
         .notify-client-dialog p { margin: 0; }
         .notify-client-dialog .nc-msg { padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--notify-bg); border-radius: 8px; background: var(--surface-subtle); }
+        .notify-client-dialog .nc-list { max-height: 232px; overflow-y: auto; margin: 0 0 14px; }
+        .notify-client-dialog .nc-card { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 2px; font-size: 0.86rem; cursor: pointer; }
+        .notify-client-dialog .nc-card input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--notify-bg); }
+        .notify-client-dialog .nc-card-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .notify-client-dialog .nc-card-w { flex: none; font-size: 0.8rem; color: var(--text-secondary); }
+        .notify-client-dialog .nc-card.late .nc-card-w { color: var(--sv-fg-b91c1c); font-weight: 600; }
+        .notify-client-dialog .nc-msg-items { margin: 6px 0 0; padding: 0 0 0 18px; font-size: 0.86rem; line-height: 1.55; }
         .notify-client-dialog .nc-msg-line { font-size: 0.9rem; font-weight: 800; line-height: 1.35; }
         .notify-client-dialog .nc-msg-link { margin-top: 4px; font-size: 0.86rem; font-weight: 600; color: var(--notify-bg); text-decoration: underline; }
         .notify-client-dialog .nc-note, .notify-client-dialog .nc-last { margin-top: 12px; font-size: 0.78rem; color: var(--text-secondary); line-height: 1.45; }
@@ -1868,6 +1875,7 @@
             .notify-client-btn { min-height: 44px; padding: 0 16px; font-size: 0.86rem; }
             .notify-client-dialog { padding: 20px 18px 16px; }
             .notify-client-dialog .nc-actions { flex-direction: column-reverse; }
+            .notify-client-dialog .nc-card { min-height: 44px; }
             .notify-client-dialog .nc-actions button { min-height: 44px; width: 100%; }
         }
         .cal-card-select-overlay { position: absolute; inset: 0; z-index: 7; cursor: pointer; background: transparent;
@@ -1904,6 +1912,16 @@
         .cal-select-posted { background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); }
         .cal-select-posted:hover:not(:disabled) { background: var(--sv-bg-rgba-255-255-255-0_26); }
         .cal-select-posted:disabled { opacity: 0.4; cursor: default; }
+        /* Set status and Set days on several cards (198-pick-several). */
+        .pick-btn { display: inline-flex; align-items: center; gap: 7px; }
+        .pick-menu { width: 230px; box-sizing: border-box; }
+        .pick-menu:has(.pick-first) { width: 316px; }
+        .pick-first { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 8px 11px; color: var(--text-primary); font-size: 0.8rem; font-weight: 600; }
+        .pick-first .sv-date { width: 160px; }
+        .cal-fld-status-item.pick-row { justify-content: space-between; gap: 14px; color: var(--text-primary); font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+        .cal-fld-status-item.pick-row:is(:hover, :focus-visible) { background: var(--field-bg); filter: none; }
+        .pick-when { color: var(--text-secondary); font-weight: 500; font-size: 0.75rem; white-space: nowrap; }
+        .pick-note { padding: 7px 11px 6px; color: var(--text-secondary); font-size: 0.72rem; line-height: 1.4; }
         .cal-select-cancel { background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); }
         .cal-select-cancel:hover { background: var(--sv-bg-rgba-255-255-255-0_26); }
         /* Bulk colour-tag swatches shown in the select bar when colour mode is
@@ -2007,6 +2025,17 @@
         .cal-fld-date-input[hidden] { display: none; }
         .cal-fld-date-wrap .cal-date-chip { cursor: pointer; }
         .cal-fld-date-wrap.is-readonly .cal-date-chip { cursor: default; }
+        /* What the Post page did with the card (198-card-posts), on the date line itself: the card gets no taller. */
+        .cp-line { display: flex; align-items: stretch; background: var(--field-bg); border-radius: 8px; transition: background 0.12s; }
+        .cp-line:hover { background: var(--field-bg-hover); }
+        .cp-line .cal-date-chip, .cp-line:hover .cal-date-chip { flex: 1; width: auto; min-width: 0; background: none; }
+        .cp-nets { display: flex; align-items: center; gap: 6px; padding-right: 9px; color: var(--text-primary); }
+        .cp-nets svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .cp-failed .cal-date-txt { color: var(--sv-fg-b91c1c); }
+        .cp-again { border: 0; background: none; padding: 0 9px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.73rem;
+            font-weight: 600; color: var(--sv-fg-b91c1c); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+        .cp-again:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+        .cal-card.cal-card-notout { border-color: var(--sv-border-dc2626); box-shadow: 0 0 0 1px var(--sv-border-dc2626); }
         /* Modern custom date picker — replaces the OS-rendered native popup
            so the calendar looks the same on every machine and inherits the
            app's styled tooltip + typography. Portaled to <body>; one
@@ -6928,6 +6957,9 @@
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-who { grid-column: 2; grid-row: 1; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-tw { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-urg { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
+            body:has(.pocket-staff-bar) .tdy-go { align-items: center; }
+            body:has(.pocket-staff-bar) .tdy-rw > .tdy-go-s { grid-column: 3; grid-row: 1; max-width: 150px; }
+            body:has(.pocket-staff-bar) .tdy-rw.tdy-go > .tdy-b { display: none; }
             body:has(.pocket-staff-bar) .tdy-tt { white-space: normal; overflow: visible; text-overflow: clip; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
             body:has(.pocket-staff-bar) .tdy-cn { font-size: 12px; line-height: 1.6; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-b { grid-column: 3; flex: none; width: 44px; min-width: 44px; min-height: 44px; padding: 0; gap: 0; font-size: 0; justify-content: center; border-radius: 12px; }
@@ -6938,10 +6970,8 @@
             body:has(.pocket-staff-bar) .tdy-chip { width: 100%; box-sizing: border-box; flex-wrap: wrap; row-gap: 2px; padding: 12px 2px; font-size: 13px; }
             body:has(.pocket-staff-bar) .tdy-chip time { margin-left: auto; }
             body:has(.pocket-staff-bar) .tdy-win { padding: 40px 20px; border-radius: 22px; }
-            body:has(.pocket-staff-bar) .tdy-focus, body:has(.pocket-staff-bar) .tdy-cd.c1 { padding: 22px 18px 20px; border-radius: 22px; text-align: left; }
-            body:has(.pocket-staff-bar) .tdy-focus h2, body:has(.pocket-staff-bar) .tdy-cd.c1 h2 { font-size: 22px; line-height: 1.35; }
-            body:has(.pocket-staff-bar) .tdy-steps { max-width: none; margin: 0 0 20px; }
-            body:has(.pocket-staff-bar) .tdy-steps div { min-height: 44px; font-size: 14px; }
+            body:has(.pocket-staff-bar) .tdy-cd.c1 { padding: 22px 18px 20px; border-radius: 22px; text-align: left; }
+            body:has(.pocket-staff-bar) .tdy-cd.c1 h2 { font-size: 22px; line-height: 1.35; }
             body:has(.pocket-staff-bar) .tdy-acts { flex-wrap: wrap; gap: 8px; justify-content: stretch; }
             body:has(.pocket-staff-bar) .tdy-acts .tdy-b { flex: 1 1 calc(50% - 8px); justify-content: center; min-height: 48px; font-size: 13px; padding: 0 12px; }
             body:has(.pocket-staff-bar) .tdy-acts .tdy-b.p { flex-basis: 100%; }
@@ -7231,6 +7261,18 @@
         .tdy-b.p { background: var(--text-primary); color: var(--white); border-color: var(--text-primary); font-size: 0.84rem; padding: 10px 15px; }
         .tdy-b:focus-visible, .tdy-vw button:focus-visible, .tdy-rg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .tdy-ic { width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; flex: none; }
+        /* Going out: the next three days, one row a post, who has it now on the right. */
+        .tdy-go-day { font-size: 0.8rem; font-weight: 700; margin: 22px 0 6px; }
+        .tdy-go-day span { margin-left: 8px; font-weight: 600; color: var(--text-secondary); }
+        .tdy-go-t { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+        .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
+        .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+        .tdy-go-s { flex: none; max-width: 46%; text-align: right; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); }
+        .tdy-go-s small { display: block; font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); }
+        .tdy-go-s.r { color: var(--sv-fg-b91c1c); }
+        .tdy-go-s.a { color: var(--sv-fg-854d0e); }
+        .tdy-go-s.g { color: var(--up); }
+        .tdy-go .tdy-b { min-width: 128px; justify-content: center; }
         .tdy-more { padding: 11px 16px; border-top: 1px solid var(--border-light); font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; }
         /* My clients, under the greeting: own clients as solid chips, the ones
            only also seen as quieter dashed chips under their own label. */
@@ -7266,25 +7308,16 @@
         .tdy-chip time { color: var(--text-muted); font-weight: 500; margin-left: auto; white-space: nowrap; }
         .tdy-chips .tdy-more { padding: 9px 4px; }
         .tdy-tk, .tdy-ok { width: 16px; height: 16px; border-radius: 50%; background: var(--up); display: inline-grid; place-items: center; flex: none; }
-        .tdy-tk::after, .tdy-ok::after, .tdy-steps .ok .tdy-ck::after { content: ''; width: 6px; height: 3px; border: 2px solid var(--text-inverse); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+        .tdy-tk::after, .tdy-ok::after { content: ''; width: 6px; height: 3px; border: 2px solid var(--text-inverse); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
         .tdy-win { background: var(--white); border: 1px solid var(--border-light); border-radius: 20px; padding: 48px 28px; text-align: center; }
         .tdy-win .tdy-ok { width: 56px; height: 56px; margin: 0 auto 16px; }
         .tdy-win .tdy-ok::after { width: 18px; height: 9px; border-width: 4px; }
         .tdy-win h2 { font-size: 1.7rem; letter-spacing: -0.02em; margin: 0 0 6px; }
         .tdy-win p { color: var(--text-secondary); margin: 0 0 14px; }
-        .tdy-focus, .tdy-cd.c1 { background: var(--white); border: 1px solid var(--border-light); border-radius: 20px; padding: 30px 28px 26px; text-align: center; }
-        .tdy-focus .tdy-av, .tdy-cd.c1 .tdy-av { width: 46px; height: 46px; font-size: 0.9rem; margin-bottom: 12px; }
-        .tdy-focus h2, .tdy-cd.c1 h2 { font-size: 1.7rem; letter-spacing: -0.02em; margin: 0 0 4px; }
-        .tdy-focus .tdy-cn, .tdy-cd.c1 .tdy-cn { font-size: 0.88rem; margin-bottom: 16px; }
-        .tdy-n { font-size: 0.78rem; font-weight: 700; color: var(--chart-spend); margin-bottom: 14px; }
-        .tdy-steps { text-align: left; max-width: 380px; margin: 0 auto 22px; border: 1px solid var(--border-light); border-radius: 12px; }
-        .tdy-steps div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 0.88rem; font-weight: 600; }
-        .tdy-steps div + div { border-top: 1px solid var(--border-light); }
-        .tdy-ck { width: 18px; height: 18px; border-radius: 50%; border: 1.8px solid var(--border); display: grid; place-items: center; flex: none; }
-        .tdy-steps .ok { color: var(--text-secondary); }
-        .tdy-steps .ok .tdy-ck { background: var(--up); border-color: var(--up); }
-        .tdy-steps .bad { color: var(--wl-tweaks-label); }
-        .tdy-steps .bad .tdy-ck { border-color: var(--wl-tweaks-accent); }
+        .tdy-cd.c1 { background: var(--white); border: 1px solid var(--border-light); border-radius: 20px; padding: 30px 28px 26px; text-align: center; }
+        .tdy-cd.c1 .tdy-av { width: 46px; height: 46px; font-size: 0.9rem; margin-bottom: 12px; }
+        .tdy-cd.c1 h2 { font-size: 1.7rem; letter-spacing: -0.02em; margin: 0 0 4px; }
+        .tdy-cd.c1 .tdy-cn { font-size: 0.88rem; margin-bottom: 16px; }
         .tdy-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
         .tdy-cd.c1 .tdy-pipe { width: 180px; margin: 12px auto 20px; }
         .tdy-cd.c1 .tdy-pipe i { height: 6px; }
@@ -7307,7 +7340,9 @@
             .tdy-rw { padding: 10px 12px; gap: 10px; }
             .tdy-rw .tdy-b { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; font-size: 0; gap: 0; }
             .tdy-vw button, .tdy-rg, .tdy-b.p, .tdy-acts .tdy-b { min-height: 44px; }
-            /* Walk-through and Deck actions stay on one line at phone width
+            .tdy-go .tdy-b { display: none; }   /* the title opens the card; its button is for a wide screen */
+            .tdy-go-t { min-height: 32px; }
+            /* Deck actions stay on one line at phone width
                (owner, 2026-09-28). Each button is as wide as its label, never
                clipped (Codex on PR 1800); the small icons give way so all
                three fit at 360px. */
@@ -7317,8 +7352,8 @@
             .tdy-ic { width: 16px; height: 16px; }
             .tdy-chip { overflow: hidden; }
             .tdy-win { padding: 36px 20px; }
-            .tdy-win h2, .tdy-focus h2, .tdy-cd.c1 h2 { font-size: 1.4rem; }
-            .tdy-focus, .tdy-cd.c1 { padding: 24px 18px 20px; }
+            .tdy-win h2, .tdy-cd.c1 h2 { font-size: 1.4rem; }
+            .tdy-cd.c1 { padding: 24px 18px 20px; }
             .tdy-deck { grid-template-columns: 1fr 1fr; }
             .tdy-deck .tdy-cd { grid-column: 1 / -1 !important; grid-row: 2 !important; }
             .tdy-left { grid-column: 2; }

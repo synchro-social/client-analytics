@@ -35,7 +35,7 @@ function fakeDb(state) {
     const api = {
       select(cols) { q.cols = cols; return api; },
       eq(col, val) { q.filters.push([col, val]); return api; },
-      order() { return api; }, limit() { return api; },
+      order() { return api; }, limit() { return api; }, or(text) { q.or = text; return api; },
       maybeSingle() { q.single = true; return api; },
       insert(row) {
         calls.inserts.push({ table, row });
@@ -45,7 +45,7 @@ function fakeDb(state) {
       },
       update(patch) { q.patch = patch; return { eq(col, val) { calls.updates.push({ table, patch, col, val }); return Promise.resolve({ error: null }); } }; },
       then(resolve, reject) {
-        calls.selects.push({ table, cols: q.cols, filters: q.filters });
+        calls.selects.push({ table, cols: q.cols, filters: q.filters, or: q.or });
         let rows = (state.tables[table] || []).slice();
         for (const [c, v] of q.filters) rows = rows.filter((r) => r[c] === v);
         rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
@@ -314,6 +314,53 @@ async function call(mod, deps, body, headers = { 'x-syncview-key': 'smm-key', 'x
   {
     const s = setup(); const r = await call(mod, s.deps, { action: 'status', client: 'Fixture Client', surface: 'calendar' });
     ok(r.json.mention.available === true && r.json.mention.linked === false && s.slack.log.users.length === 0, 'status: not linked, and Slack is not asked about anybody');
+  }
+
+  // ── The reminder that lists the posts (Calendar).
+  {
+    const DAY = 86400000;
+    const card = (id, name, over = {}) => ({ client: 'fixtureclient', id, name, status: 'Client Approval', scheduled_date: '2026-10-20', video_status: 'Client Approval', graphic_status: 'Approved', caption_status: 'Approved',
+      video_status_at: new Date(NOW - 2 * DAY).toISOString(), asset_url: 'v', thumbnail_url: 't', caption: 'words', ...over });
+    const posts = [
+      card('p1', 'Video 10'),
+      card('p2', 'Video 16', { scheduled_date: '2026-10-15', graphic_status: 'Client Approval', video_status_at: new Date(NOW - 4 * DAY).toISOString() }),
+      card('p3', 'Tag <!channel> & <@U0CLIENTP01>', { video_status_at: new Date(NOW - 3600000).toISOString() }),
+      card('no-file', 'No file', { asset_url: '' }), card('gone', 'Posted one', { status: 'Posted' }),
+      card('kasper', 'With Kasper', { video_status: 'Kasper Approval' }), card('other', 'Other client', { client: 'someoneelse' }),
+    ];
+    const tables = { calendar_posts: posts, ...linked(CLIENT_PERSON).tables };
+    const st = await call(mod, setup({ tables }).deps, { action: 'status', client: 'Fixture Client', surface: 'calendar' });
+    ok(st.json.waiting.map((c) => c.id).join() === 'p2,p1,p3', 'status lists this client\'s waiting posts: tomorrow\'s first, then the longest waiting (got ' + st.json.waiting.map((c) => c.id) + ')');
+    ok(st.json.waiting[0].parts.join() === 'video,thumbnail' && st.json.waiting[0].date === '2026-10-15', 'with the parts that wait and the day it goes out');
+    ok((await call(mod, setup({ tables }).deps, { action: 'status', client: 'Fixture Client', surface: 'samples' })).json.waiting.length === 0, 'samples have no list');
+    const s = setup({ tables }); const r = await call(mod, s.deps, { ...SEND, cards: ['p1', 'p2'] });
+    const m = s.slack.log.channel[0].message, t = m.blocks.map((b) => b.text.text).join('\n');
+    ok(r.json.sent && r.json.cards === 2 && t.startsWith('Hey <@' + CLIENT_PERSON + '>! *2 posts are waiting for your yes. Video 16 goes out tomorrow, so that one first:*\n\u2022 Video 16 (video and thumbnail)\n\u2022 Video 10 (video)\n<https://'), 'the reminder names the ticked posts, tomorrow\'s first: ' + t.slice(0, 200));
+    ok(t.endsWith('|Review now>') && !t.includes('Tag '), 'one review link, and nothing that was not ticked');
+    const s2 = setup({ tables: { ...tables, client_profiles: undefined, ...{ client_profiles: [{ slug: 'fixtureclient', slack_channel_id: PRIVATE, archived_at: null }] } } });
+    await call(mod, s2.deps, { ...SEND, cards: ['p3'], text: 'made up words' }); const t2 = JSON.stringify(s2.slack.log.channel[0].message);
+    ok(!/<!|<@/.test(t2) && t2.includes('&lt;!channel&gt; &amp;') && !t2.includes('made up') && t2.includes('Hey! '), 'a card name can never tag anyone, and no words come from the caller');
+    for (const [cards, why] of [[['p1', 'kasper'], 'one that is no longer with the client'], [['other'], 'another client\'s card'], [['nope'], 'an unknown id']]) {
+      const x = setup({ tables }); const res = await call(mod, x.deps, { ...SEND, cards });
+      ok(res.status === 409 && res.json.error === 'list_changed' && res.json.waiting.length === 3 && !x.slack.log.channel.length && !x.db.calls.inserts.length, why + ': nothing is sent and the fresh list comes back');
+    }
+    { const x = setup({ tables }); const res = await call(mod, x.deps, { ...SEND, surface: 'samples', cards: ['p1'] }); ok(res.status === 400 && !x.slack.log.channel.length, 'no list on samples'); }
+    { const x = setup({ tables }); const res = await call(mod, x.deps, { ...SEND, cards: [] }); ok(res.json.sent && /New content is ready/.test(x.slack.log.channel[0].message.text), 'nothing ticked: the general alert'); }
+    { const x = setup({ tables, failTable: 'calendar_posts' }); const a = await call(mod, x.deps, { action: 'status', client: 'Fixture Client', surface: 'calendar' }), b = await call(mod, x.deps, { ...SEND, cards: ['p1'] });
+      ok(a.json.ok && a.json.waiting.length === 0 && b.status === 503 && !x.slack.log.channel.length, 'cards unreadable: the box still opens, a listed send is refused'); }
+    const waitsOn = (over) => mod.waitingCards([card('c', 'Alt', { video_status: 'Approved', caption_status: 'Client Approval', caption: '', ...over })], NOW);
+    ok(waitsOn({ caption_alt: 'other words' })[0].parts.join() === 'caption' && !waitsOn({}).length, 'a second caption alone is a caption to approve; no words at all is not');
+    const long = Array.from({ length: 40 }, (_, i) => ({ id: 'l' + i, name: 'N'.repeat(80), parts: ['video', 'thumbnail', 'caption'], date: '', since: null }));
+    const big = mod.buildReminder(long, 'https://a.test/?a=1&b=2', '', NOW);
+    ok(big.blocks.length > 1 && big.blocks.every((b) => b.text.text.length < 3000), 'forty long names stay inside what Slack takes a block');
+
+    // The page shows the same words the server sends.
+    const page = fs.readFileSync(path.join(ROOT, 'src/index/160-calendar-organize-ui.js.part'), 'utf8');
+    const from = page.indexOf('    const _notifyClientDay ='), to = page.indexOf('    const _notifyClientWaiting =');
+    const words = new Function(page.slice(from, to) + '; return _notifyClientWords;')();
+    const c = (name, date) => ({ id: name, name, parts: ['video'], date, since: null });
+    const sets = [[c('A', '')], [c('A', '2026-10-14')], [c('A', '2026-10-15'), c('B', '')], [c('A', '2026-10-14'), c('B', '2026-10-14')], [c('A', '2026-10-14'), c('B', '2026-10-15'), c('C', '')], [c('A', '2026-10-15'), c('B', '2026-10-15'), c('C', '2026-10-15'), c('D', '2026-10-15')], [c('A', '2026-10-01'), c('B', '')]];
+    ok(sets.every((l) => JSON.stringify(words(l, NOW)) === JSON.stringify(mod.reminderWords(l, NOW))), 'the box and the message say the same words');
   }
 
   // ── The Slack adapter.

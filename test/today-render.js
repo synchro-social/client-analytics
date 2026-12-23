@@ -21,10 +21,10 @@ const sandbox = {
   CAL_SUPABASE_URL: 'https://fixture.example', CAL_SUPABASE_ANON_KEY: 'fixture-key', SMM_WEEKLY_REPORTS_URL: 'https://fixture.example/functions/v1/smm-weekly-reports',
   _syncviewStaffIdentityForHeaders: () => identity, svCurrentClients: () => new Map(), svClientKey: x => x, svScopeMode: () => 'all', svSmmCurrentClients: () => [], svRosterEntryFor: () => null,
   _calEsc: esc, _calEscAttr: esc, _calSmmMediaGap: p => (p.asset_url ? null : { video: true }), _svSkel: c => `<div class="sv-skeleton ${c || ''}"></div>`,
-  _srpState: {}, console,
+  _srpState: {}, console, _syncviewStaffCan: () => true,
 };
 vm.createContext(sandbox);
-vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, _tdyWalkList, tdyState, _tdyDropOldDay, _tdyTakeEarly };', sandbox);
+vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, _tdyGoList, _tdyGoState, tdyState, _tdyDropOldDay, _tdyTakeEarly };', sandbox);
 const api = sandbox.api;
 
 let failed = 0;
@@ -43,20 +43,43 @@ paints(() => api._tdyEditorHtml(me, { ...ed, open: [] }, 'List'), 'editor empty 
 const post = { id: 'p1', client: 'fixture', name: 'Post', scheduled_date: soon, status: 'Draft', caption: '' };
 const smm = { names: { fixture: 'Fixture Client' }, notListed: false, open: [row('d', 'smm_approval')], done: [], posts: [post] };
 paints(() => api._tdySmmHtml(me, smm, 'Rings'), 'SMM Rings view paints');
-paints(() => api._tdySmmHtml(me, smm, 'Walk-through'), 'SMM Walk-through view paints');
+paints(() => api._tdySmmHtml(me, smm, 'Going out'), 'SMM Going out view paints');
+ok(!/Walk-through/.test(src), 'the walk-through is gone (owner, 2026-12-23)');
 const note = paints(() => api._tdySmmHtml(me, { ...smm, notListed: true, open: [], posts: [] }, 'Rings'), 'SMM with no listed clients paints');
 ok(note.indexOf('tdy-note') >= 0 && note.indexOf('tdy-note') < note.indexOf('tdy-big'), 'the "no clients listed" note sits above the count');
 ok(/role="status"/.test(api._tdySkeletonHtml()), 'the skeleton announces itself as loading');
 ok(!/Loading your day/.test(src), 'the old text loader is gone');
 ok(!/syncview_today_scope|_tdySetScope/.test(src), 'the My / All switch and its saved setting are gone');
 
-// A caption marked N/A is done: no "Captions to write" row, no walk-through stop (Juan, 2026-11-27).
+// A caption marked N/A is done: no "Captions to write" row, and Going out never asks for it (Juan, 2026-11-27).
 const capPost = (id, cs) => ({ id, client: 'fixture', name: 'Cap ' + id, scheduled_date: soon, status: 'Draft', caption: '', caption_status: cs, asset_url: 'x' });
 const capJobs = api._tdyJobs({ open: [], posts: [capPost('c1', 'N/A'), capPost('c2', 'n/a'), capPost('c3', 'In Progress'), capPost('c4', '')], capTweaks: [] });
 const capIds = capJobs.find(j => j.key === 'captions').rows.map(x => x.p.id).sort();
 ok(capIds.join(',') === 'c3,c4', 'Captions to write skips cards whose caption is N/A (got ' + capIds.join(',') + ')');
-const walkIds = api._tdyWalkList({ posts: [capPost('c1', 'N/A'), capPost('c3', 'In Progress')] }).map(x => x.id);
-ok(walkIds.join(',') === 'c3', 'the walk-through skips a post whose only gap is an N/A caption (got ' + walkIds.join(',') + ')');
+
+// GOING OUT: the next three days, and who has each post now.
+{
+  const day = n => api._tdyIso(api._tdyDays(n)), ago = h => new Date(Date.now() - h * 3600e3 - 60e3).toISOString();
+  const go = (id, n, v, g, c, over) => ({ id, client: 'fixture', name: 'Post ' + id, scheduled_date: day(n), status: v, video_status: v, graphic_status: g, caption_status: c, caption: 'words', asset_url: 'x', video_deliverable_id: 'v' + id, graphic_deliverable_id: 'g' + id, ...over });
+  const A = 'Approved', T = 'Tweaks Needed', C = 'Client Approval', K = 'Kasper Approval';
+  const said = (p, w) => { const s = api._tdyGoState(p, w); return [s.head, s.sub, s.tone, s.act].join('|'); };
+  const is = (p, w, want, msg) => { const got = said(p, w); ok(got === want, msg + ' (got ' + got + ')'); };
+  is(go('a', 0, C, A, A), { video: ago(75) }, 'With the client|Video · 3 days|r|remind', 'today, with the client for three days: red, and the button reminds them');
+  is(go('b', 1, C, T, A), { graphic: ago(30), designer: 'Robin' }, 'With Robin, designer|Thumbnail changes since 1 day ago|a|open', 'the part furthest from done speaks: a thumbnail in changes beats a video with the client');
+  is(go('c', 1, T, A, A), { video: ago(3), editor: 'Leo' }, 'With Leo, editor|Changes since 3 hours ago|a|ping', 'a video in changes can be pinged');
+  is(go('c', 1, T, A, A), { video: ago(3), editor: 'Leo', pinged: true }, 'With Leo, editor|Changes since 3 hours ago|a|open', 'but not a second time for the same round');
+  is(go('d', 2, K, A, A), { video: ago(2) }, 'With Kasper|Video · 2 hours||open', 'with Kasper');
+  is(go('e', 2, 'For SMM Approval', A, A), {}, 'Waiting on you|Video · To approve|a|open', 'at SMM approval it is their own; an unknown time is never made up');
+  is(go('f', 1, A, A, 'In Progress', { caption: '' }), {}, 'No caption|Rest is approved|a|caption', 'only the caption is left');
+  is(go('g', 0, A, A, 'N/A', { caption: '' }), {}, 'Not scheduled yet|Approved|a|schedule', 'a caption marked N/A is not asked for');
+  is(go('h', 0, 'Scheduled', 'Scheduled', 'Scheduled'), {}, 'Scheduled||g|open', 'scheduled is ready');
+  is(go('i', 0, A, A, A, { asset_url: '' }), {}, 'Video link missing|Marked approved|r|open', 'approved with no video link is said');
+  const posts = [go('late', 3, C, A, A), go('h', 0, 'Scheduled', 'Scheduled', 'Scheduled'), go('a', 0, C, A, A), go('cut', 0, 'N/A', 'N/A', 'N/A'), go('f', 1, A, A, A)];
+  ok(api._tdyGoList({ names: {}, posts }).map(x => x.p.id).join() === 'a,h,f', 'three days, day by day, what is not ready first; a scrapped card is left out');
+  const html = api._tdySmmHtml(me, { ...smm, posts }, 'Going out');
+  ok(/3 posts in 3 days, 2 not ready\./.test(html) && /Today<span>1 of 2 ready/.test(html) && /Tomorrow<span>0 of 1 ready/.test(html), 'the head line and each day count what is ready');
+  ok(/Nothing goes out in the next 3 days/.test(api._tdySmmHtml(me, { ...smm, posts: [] }, 'Going out')), 'an empty stretch says so');
+}
 
 // Dates to move counts only To Do work with a past due date.
 const past = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);

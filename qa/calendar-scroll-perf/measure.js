@@ -81,6 +81,7 @@ async function openSheet(browser, origin, n, opts) {
   page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
   await seedStaffGate(page);
   await routeBackend(page, origin, o.cards || cards(n), o.flags);
+  if (o.before) await o.before(page);   // a check's own answers, on top of these
   await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
   await page.evaluate(nm => { _syncviewStaffIdentityVerified = true; _calSavePins([nm]); calState.client = nm; navTo('calendar'); }, NAME);

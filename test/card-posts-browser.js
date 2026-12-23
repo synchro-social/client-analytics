@@ -1,0 +1,123 @@
+'use strict';
+/*
+ * A card knows what the Post page did with it (Sidney, 23 Dec 2026; src/index/198-card-posts.js.part).
+ *
+ *  - Scheduled, posted and failed posts show on the card's own date line, with the networks; the card gets no taller.
+ *  - A card the Post page never sent looks exactly as before, and nothing is said about a post made by hand.
+ *  - Red only for a failure, gone once the card is Posted. A post on another day keeps the card's day on the line.
+ *  - "Try again" is checked where the Post page is: test/post-from-card-browser.js, section 11.
+ *  - A failed or old answer changes nothing.
+ *
+ * Fully offline, fictional cards, the page's clock pinned. CARD_POSTS_SHOT_DIR saves screenshots.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
+
+const SHOTS = process.env.CARD_POSTS_SHOT_DIR || '';
+let checks = 0;
+const failures = [];
+const expect = (value, message) => { if (value) { checks++; console.log('  ok  ' + message); } else { failures.push(message); console.error('FAIL  ' + message); } };
+const NOW = new Date('2026-12-23T18:00:00Z');   // noon in the time zone the posts were scheduled in
+const TZ = 'America/Costa_Rica';
+const net = (name, status, due, more) => Object.assign({ name, side: name === 'tiktok' ? 'tiktok' : 'instagram', status, due, tz: TZ, posted: '', error: '', made: '2026-12-20T10:00:00.000Z' }, more);
+const DAYS = ['2026-12-21', '2026-12-23', '2026-12-23', '2026-12-24', '2026-12-22', '2026-12-22', '2026-12-28', '2026-12-23'];
+const ANSWER = {
+  c1: [net('instagram', 'posted', '2026-12-21T15:00:00Z', { posted: '2026-12-21T15:01:00Z' }), net('tiktok', 'posted', '2026-12-21T15:00:00Z', { posted: '2026-12-21T15:01:00Z' })],
+  c2: [net('instagram', 'scheduled', '2026-12-24T00:00:00Z'), net('tiktok', 'scheduled', '2026-12-24T00:00:00Z')],   // 6 PM on the 23rd there
+  c3: [net('instagram', 'failed', '2026-12-23T15:00:00Z', { error: 'The video is too long <b>' })],
+  c5: [net('instagram', 'posted', '2026-12-22T15:00:00Z', { posted: '2026-12-22T15:01:00Z' }), net('tiktok', 'failed', '2026-12-22T15:00:00Z')],
+  c6: [net('tiktok', 'failed', '2026-12-22T15:00:00Z')],
+  c7: [net('instagram', 'scheduled', '2026-12-26T15:00:00Z')],
+};
+
+const line = (page, id) => page.evaluate(pid => {
+  const card = document.querySelector(`#calStrip .cal-card[data-pid="${pid}"]`), wrap = card.querySelector('.cal-fld-date-wrap'), chip = wrap.querySelector('.cal-date-chip');
+  return { text: chip.querySelector('.cal-date-txt').textContent, cut: chip.querySelector('.cal-date-txt').scrollWidth > chip.querySelector('.cal-date-txt').clientWidth, icons: wrap.querySelectorAll('.cp-nets svg').length,
+    again: !!wrap.querySelector('.cp-again'), chevron: !!wrap.querySelector('.cal-chev'), red: card.classList.contains('cal-card-notout'), tip: chip.dataset.tip || '',
+    height: Math.round(wrap.getBoundingClientRect().height * 10) / 10, card: Math.round(card.getBoundingClientRect().height) };
+}, id);
+
+async function open(browser, origin, o) {
+  const T = { answer: { ok: true, cards: ANSWER }, asked: 0 }, list = cards(8);
+  list.forEach((c, i) => { c.scheduled_date = DAYS[i]; if (i === 0 || i === 5) Object.assign(c, { status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted' });
+    if (i === 1 || i === 2 || i === 4 || i === 6) Object.assign(c, { status: 'Scheduled', video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled' }); });
+  const out = await openSheet(browser, origin, 8, Object.assign({ width: 1440, height: 900, zoom: 's', cards: list, before: async page => {
+    await page.clock.setFixedTime(NOW);
+    await page.route('**/functions/v1/instagram-upload', route => {
+      const b = JSON.parse(route.request().postData() || '{}');
+      if (b.action !== 'card_posts') return route.fallback();
+      T.asked++; T.slug = b.cardClient;
+      return route.fulfill({ status: T.status || 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(T.answer) });
+    });
+  } }, o));
+  return Object.assign(out, { T });
+}
+
+(async () => {
+  const server = await serveStatic(), origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    {
+      const { ctx, page, errors, T } = await open(browser, origin);
+      await page.waitForSelector('.cp-nets', { timeout: 10000 });
+      const L = {};
+      for (const id of ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']) L[id] = await line(page, id);
+      expect(T.asked === 1 && T.slug, 'the queues are asked once for the client, not on every draw (' + T.asked + ')');
+      expect(L.c1.text === 'Posted Mon 12/21, 9:01 AM' && L.c1.icons === 2 && !L.c1.red, 'posted: when, and on which networks (' + L.c1.text + ')');
+      expect(L.c2.text === 'Goes out today, 6:00 PM' && L.c2.icons === 2, 'scheduled: the time where it was scheduled, not here (' + L.c2.text + ')');
+      expect(L.c3.text === "Didn't go out, 9:00 AM" && L.c3.again && L.c3.red && !L.c3.icons, 'failed: red, with a way back (' + L.c3.text + ')');
+      expect(L.c3.tip.includes('The video is too long <b>'), 'and the reason in the tip, as text');
+      expect(!/Posted|Goes|go out/.test(L.c4.text) && L.c4.chevron && !L.c4.icons && !L.c4.red && !L.c4.tip, 'a card the Post page never sent is as it was (' + L.c4.text + ')');
+      expect(L.c5.text === "TikTok didn't go out" && L.c5.again && L.c5.red && /Instagram: Posted/.test(L.c5.tip), 'one network failed: it is named, the tip has the rest (' + L.c5.text + ')');
+      expect(!L.c6.red && !L.c6.again && L.c6.chevron && !L.c6.icons, 'marked Posted by hand: no red, no guess (' + L.c6.text + ')');
+      expect(!/Goes/.test(L.c7.text) && /28/.test(L.c7.text) && L.c7.icons === 1 && /Goes out Sat 12\/26/.test(L.c7.tip), "a post on another day: the card keeps its own day, the tip has the post's (" + L.c7.text + ')');
+      expect(new Set(Object.values(L).map(x => x.height)).size === 1 && new Set(Object.values(L).map(x => x.card)).size === 1, 'no line and no card got taller (' + [...new Set(Object.values(L).map(x => x.height + '/' + x.card))] + ')');
+      expect(!Object.values(L).some(x => x.cut), 'no line is cut off (' + Object.entries(L).filter(([, x]) => x.cut).map(([k]) => k) + ')');
+
+      // The line still opens the day picker, by mouse, and Try again does not.
+      await page.click('#calStrip .cal-card[data-pid="c2"] .cal-date-chip');
+      expect(await page.locator('.dp-popup').isVisible(), 'the line still opens the day picker');
+      await page.keyboard.press('Escape');
+
+      // A read that fails leaves the lines; the next good one updates them.
+      T.status = 500; T.answer = { ok: false };
+      await page.clock.setFixedTime(new Date(NOW.getTime() + 4 * 60000));
+      await page.evaluate(() => loadCalendarPosts({ background: true, quiet: true }));
+      await page.waitForTimeout(400);
+      expect(T.asked === 2 && (await line(page, 'c2')).text === 'Goes out today, 6:00 PM', 'a failed read changes nothing (' + T.asked + ')');
+      T.status = 200; T.answer = { ok: true, cards: Object.assign({}, ANSWER, { c3: [net('instagram', 'posted', '2026-12-23T15:00:00Z', { posted: '2026-12-23T17:30:00Z' })] }) };
+      await page.clock.setFixedTime(new Date(NOW.getTime() + 8 * 60000));
+      await page.evaluate(() => loadCalendarPosts({ background: true, quiet: true }));
+      await page.waitForFunction(() => !document.querySelector('#calStrip .cal-card[data-pid="c3"].cal-card-notout'), null, { timeout: 5000 });
+      expect((await line(page, 'c3')).text === 'Posted today, 11:30 AM', 'after a retry the red is gone by itself');
+
+      expect(!errors.length, 'no page errors (' + errors.join(' | ') + ')');
+      await ctx.close();
+    }
+    // A phone: the Sheet is small tiles there, and the card opens from one.
+    {
+      const { ctx, page, errors } = await open(browser, origin, { width: 390, height: 844, hasTouch: true });
+      await page.getByText('Test card 5', { exact: true }).first().click();
+      await page.waitForSelector('.cp-again', { timeout: 10000 });
+      const at = await page.evaluate(() => { const b = document.querySelector('.cp-again'), w = b.closest('.cal-fld-date-wrap'), t = w.querySelector('.cal-date-txt'); return { text: t.textContent, cut: t.scrollWidth > t.clientWidth, right: b.getBoundingClientRect().right, tall: b.getBoundingClientRect().height }; });
+      expect(at.text === "TikTok didn't go out" && !at.cut && at.right <= 390 && at.tall >= 28, 'phone: the opened card says it, uncut, with the button in reach (' + JSON.stringify(at) + ')');
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'phone.png') }); }
+      expect(!errors.length, 'phone: no page errors (' + errors.join(' | ') + ')');
+      await ctx.close();
+    }
+    if (SHOTS) for (const [name, dark] of [['desk', 0], ['desk-dark', 1]]) {
+      const { ctx, page } = await open(browser, origin);
+      await page.waitForSelector('.cp-nets', { timeout: 10000 });
+      if (dark) await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 0; });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(SHOTS, name + '.png') });
+      await ctx.close();
+    }
+  } finally { await browser.close(); server.close(); }
+  console.log(failures.length ? `\ncard-posts-browser: ${failures.length} FAILED` : `\ncard-posts-browser: ${checks} checks passed`);
+  process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

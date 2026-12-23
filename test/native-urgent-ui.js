@@ -1,7 +1,7 @@
 ﻿'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),{extractFunction}=require('./helpers/extract-function');
-const names=['_calUrgentSlackDispatch','_calCheckQueuedUrgent','_calSendUrgentSlack','_sxrSendUrgentSlack','_sxrKasperSendUrgentSlack','_kasperSendUrgentSlack','_calShowUrgent','_sxrShowUrgent','_writeUiComponentHasWorkItem','_writeUiNativeId','_syncviewEfHeaders','_urgentWaitForSave','_urgentHooksFor','_urgentFreshenRound','_urgentCardChangedAction'];
+const names=['_urgentIdleWord','_calUrgentSlackDispatch','_calCheckQueuedUrgent','_calSendUrgentSlack','_sxrSendUrgentSlack','_sxrKasperSendUrgentSlack','_kasperSendUrgentSlack','_calShowUrgent','_sxrShowUrgent','_writeUiComponentHasWorkItem','_writeUiNativeId','_syncviewEfHeaders','_urgentWaitForSave','_urgentHooksFor','_urgentFreshenRound','_urgentCardChangedAction'];
 const gatewayDeclaration=html.match(/^\s*const WRITE_UI_PRODUCTION_WRITE_URL = [^;]+;/m);
 assert.ok(gatewayDeclaration, 'actual shared gateway URL declaration exists');
 const failureTables=html.slice(html.indexOf('const WRITE_UI_FAILURE_CLASS_TEXT'),html.indexOf('function _writeUiReportFailure('));

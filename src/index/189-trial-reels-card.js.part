@@ -2391,7 +2391,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         const run = { schedule: () => svTrialSchedule(pid, true), unschedule: () => svTrialSchedule(pid, false), start: () => svTrialStart(pid),
             end: () => svTrialEnd(pid), clear: () => svTrialClear(pid),
-            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted([pid]),
+            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted(pid),
             approveall: () => svTrialSetAllPick(pid, 'Approved') }[a.key];
         if (run) run();
     }

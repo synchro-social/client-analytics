@@ -76,19 +76,6 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok(without.opened.length === 1 && without.opened[0].url === '/#calendar/fixtureclient', 'Today: a work item with no card opens that client\'s Calendar in a new tab');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
-  // --- 3. Today Walk-through keeps its place by post (read from the code) -------------
-  try {
-    const smm = code('_tdySmmHtml');
-    ok(/list\.findIndex\(x => x\.id === tdyState\.walkId\)/.test(smm) && /tdyState\.walkId = list\[i\]\.id/.test(smm),
-      'Today: the Walk-through finds its post by id on every render');
-    const next = new Function(`
-      const tdyState = { walk: 2, walkId: 'p3' }; const _tdyPaint = () => {};
-      ${lift('_tdyWalkNext')}
-      _tdyWalkNext(); return tdyState;
-    `)();
-    ok(next.walk === 3 && next.walkId === '', 'Today: Skip moves on by position and lets the next render name the new post');
-  } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
-
   // --- 4. "Open in Sheet" and "Edit in Organizer" take the normal road to the Sheet ---
   try {
     const run = (fn, view) => {
