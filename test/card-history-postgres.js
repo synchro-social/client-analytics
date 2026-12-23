@@ -4,7 +4,8 @@
 //   - it holds only the asked client's card, and nobody but service_role may ask;
 //   - a problem report gets a name only from the team list, and a retry of a named report still counts as a retry;
 //   - the problem list shows stuck saves, failed posts and unsent notices, and leaves test robots out;
-//   - the migration applies twice.
+//   - cleaning up old journal rows keeps every line of the history and never touches a newer row;
+//   - the migrations apply twice.
 // Needs WRITE_REFUSAL_TEST_PG=<psql connection args> naming a THROWAWAY server.
 const assert = require('assert/strict');
 const cp = require('child_process');
@@ -16,6 +17,7 @@ const args = conn.split(/\s+/).filter(Boolean), db = 'card_history_' + process.p
 const run = (extra, database = db) => cp.execFileSync('psql', [...args, '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-d', database, ...extra], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const psql = (sql, database) => run(['-c', sql], database), file = f => run(['-f', path.join(root, f)]);
 const MIGRATION = 'supabase/migrations/20261223180000_card_history_and_site_problems.sql';
+const CLEANUP = 'supabase/migrations/20261223190000_card_change_journal_cleanup.sql';
 const rows = sql => JSON.parse(psql(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${sql}) x`));
 const history = (client = 'clienta', card = 'card1', surface = 'calendar') => rows(`select * from public.card_history_v1('${surface}', '${client}', '${card}')`);
 
@@ -41,7 +43,8 @@ try {
     create table public.tiktok_uploads (id text, client text, title text, options_json jsonb, status text, error text, created_by text, posted_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.instagram_uploads (id text, client text, title text, options jsonb, status text, error text, created_by text, posted_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.production_notification_intents (kind text, state text, client_slug text, deliverable_id text, intended_member_id uuid, last_failure_code text, created_at timestamptz);`);
-  file(MIGRATION); file(MIGRATION);
+  psql(`create function public.card_change_journal_immutable() returns trigger language plpgsql set search_path to 'pg_catalog' as $f$begin raise exception using errcode = '55000', message = 'card_change_journal_immutable'; end$f$`);
+  for (const f of [MIGRATION, MIGRATION, CLEANUP, CLEANUP]) file(f);
 
   const T = m => `now() - interval '${m} minutes'`;
   psql(`
@@ -122,5 +125,24 @@ try {
   assert(p.some(r => /Slack/.test(r.problem) && r.who === 'Dana Designer'));
   psql(`insert into deliverable_events (deliverable_id,ts,action) values ('del_v',now(),'status_change')`);
   assert(rows('select * from public.site_problems_v1(7)').find(r => /save/.test(r.problem)).changed_since, 'a later change says it moved on');
+
+  // Cleaning up journal rows older than 90 days (20261223190000): the card's history reads the same before and after.
+  psql(`create trigger card_change_journal_immutable_rows before update or delete on public.card_change_journal for each row execute function public.card_change_journal_immutable();
+    insert into card_change_journal (relation_name,operation,entity_key_after,row_before,row_after,changed_columns,recorded_at) values
+      ('calendar_posts','UPDATE','{"id":"card1","client":"clienta"}','{"name":"Older","cta":""}','{"name":"Old","cta":"Go"}','{name,cta}',now() - interval '91 days'),
+      ('calendar_posts','UPDATE','{"id":"card1","client":"clienta"}','{"status":"a"}','{"status":"b"}','{status}',now() - interval '92 days'),
+      ('deliverables','UPDATE','{"id":"del_v"}','{"name":"a"}','{"name":"b"}','{name}',now() - interval '95 days')`);
+  const all = JSON.stringify([history(), history('clientb')]), left = () => Number(psql('select count(*) from card_change_journal'));
+  assert.equal(left(), 7);
+  assert.equal(history().filter(r => ['Old', 'Go'].includes(r.now)).length, 2);
+  for (const sql of ['delete from card_change_journal', `delete from card_change_journal where recorded_at < now() - interval '90 days'`, 'update card_change_journal set operation = operation',
+    `set syncview.journal_cleanup = 'on'; delete from card_change_journal`, `set syncview.journal_cleanup = 'on'; update card_change_journal set operation = operation`]) assert.throws(() => psql(sql), /card_change_journal_immutable/);
+  for (const role of ['anon', 'authenticated', 'service_role']) assert.throws(() => psql(`set role ${role}; select public.card_change_journal_cleanup_v1(10)`), /permission denied/);
+  assert.equal(psql('select public.card_change_journal_cleanup_v1(2)'), '2', 'in small steps');
+  assert.equal(psql('select public.card_change_journal_cleanup_v1(100)'), '1');
+  assert.equal(psql('select public.card_change_journal_cleanup_v1(100)'), '0');
+  assert.equal(left(), 4, 'nothing newer than 90 days is touched');
+  assert.equal(JSON.stringify([history(), history('clientb')]), all, 'not one line of a card is lost');
+  assert.throws(() => psql('select public.card_change_journal_cleanup_v1(100); delete from card_change_journal'), /card_change_journal_immutable/, 'closed again after each step');
   console.log('card-history-postgres: OK');
 } finally { psql(`drop database if exists ${db}`, 'postgres'); }

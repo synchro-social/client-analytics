@@ -2198,6 +2198,8 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261218000000_youtube_title_prompts.sql -->[`supabase/migrations/20261218000000_youtube_title_prompts.sql`](../supabase/migrations/20261218000000_youtube_title_prompts.sql) | `public.youtube_title_prompts` (each client's YouTube title prompt, read and saved by caption-generate) |
 | <!-- atlas:migration supabase/migrations/20261221230000_syncmate_changes.sql -->[`supabase/migrations/20261221230000_syncmate_changes.sql`](../supabase/migrations/20261221230000_syncmate_changes.sql) | `public.syncmate_changes` (who changed which card or calendar entry through SyncMate, with the undo; service role only) |
 | <!-- atlas:migration supabase/migrations/20261221233000_staff_usage.sql -->[`supabase/migrations/20261221233000_staff_usage.sql`](../supabase/migrations/20261221233000_staff_usage.sql) | `public.staff_usage_events` (staff usage log, kept 180 days) |
+| <!-- atlas:migration supabase/migrations/20261223180000_card_history_and_site_problems.sql -->[`supabase/migrations/20261223180000_card_history_and_site_problems.sql`](../supabase/migrations/20261223180000_card_history_and_site_problems.sql) | `card_history_v1` (who did what to a card), `site_problems_v1` (what went wrong lately), names on problem reports; `docs/ops/SITE_LOGGING.md` |
+| <!-- atlas:migration supabase/migrations/20261223190000_card_change_journal_cleanup.sql -->[`supabase/migrations/20261223190000_card_change_journal_cleanup.sql`](../supabase/migrations/20261223190000_card_change_journal_cleanup.sql) | `card_change_journal_cleanup_v1`: old rows of the change journal, run by hand; deletes nothing by itself |
 
 ## Verification limits and keeping this map true
 

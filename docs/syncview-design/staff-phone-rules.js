@@ -74,7 +74,7 @@
                     if (el.parentNode === body) return;
                     move(el, body);
                     const label = document.createElement('span'); label.className = 'sv-phone-action-label';
-                    label.textContent = el.matches('.cal-card-del') ? 'Archive card' : 'Copy card link'; el.append(label);
+                    label.textContent = el.matches('.cal-card-del') ? 'Archive card' : el.matches('.cal-card-hist') ? 'History' : 'Copy card link'; el.append(label);
                     const close = () => menu.close(); el.addEventListener('click', close, true); actionListeners.push([el, close]);
                 });
                 more.hidden = !body.childElementCount;

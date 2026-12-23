@@ -20,7 +20,8 @@ record names the person. It is not "nobody": say so, and do not guess from the r
 | Kind | Where it comes from | Named since |
 |---|---|---|
 | status, approvals, created, archived | `calendar_post_events`, `sample_review_events`, `deliverable_events` | July 2026 |
-| date, title, video and thumbnail link, CTA, platforms, YouTube title, creative direction | the same ledgers, action `field_change` (`payload.field`, `from`, `to`) | when this went live; before it the value is known (`card_change_journal`, from 17 Sep 2026) and the person is not |
+| date, title, video and thumbnail link, CTA, platforms, YouTube title | `calendar_post_events`, action `field_change` (`payload.field`, `from`, `to`) | when this went live; before it the value is known (`card_change_journal`, from 17 Sep 2026) and the person is not |
+| the same on a sample, and its creative direction | `card_change_journal` only | never: the Samples save (`sample-review-upsert`) is frozen, so its ledger names status, notes and approvals only |
 | notes and replies | `production_comments`, and the notes kept on the card | always |
 | caption | `caption_versions` (the words of every version too) | 23 Oct 2026 |
 | trial versions | the card ledger, `trial_*` | the newer rows (`payload.by`) |
@@ -55,5 +56,19 @@ list, only when the staff key verified). A client link's report says "client" an
 - Never write a password, a key or Client Credentials into any of these.
 - The browser never reads these functions or tables. Only `service_role` may run them; `caption-generate?action=card_history`
   answers signed-in staff.
-- Nothing here deletes anything. `card_change_journal` is about half of the database and is never cleaned: that needs the
-  owner's yes.
+- `card_change_journal` (every value before and after, about half of the database) may be cleaned of rows older than 90
+  days: the owner's yes of 2026-12-23. Only through `card_change_journal_cleanup_v1(rows)`, below. It can't be undone.
+
+## Cleaning the change journal
+
+Migration `20261223190000_card_change_journal_cleanup.sql` deletes nothing by itself. After `card_history_v1` is live and a
+card's history has been looked at, the supervisor runs this until it answers 0 (about 85,000 rows on 2026-12-23):
+
+```sql
+select public.card_change_journal_cleanup_v1(5000);
+```
+
+Each step first copies the lines that a card's history needs to `card_history_kept_v1` (578 lines on 203 cards), then
+deletes. Newer rows are refused by the journal's own guard. The space is reused by the database, not given back at once.
+What is gone for good: the full before and after of those rows (statuses, notes, captions and work items). Statuses, notes
+and captions have their own records.

@@ -14,8 +14,19 @@
 -- Until this is applied the history answers "not available" and problem reports are kept without the name.
 -- Undo: drop function public.site_problems_v1(integer), public.card_history_v1(text,text,text,integer),
 --       public.production_write_refusal_name_v1(uuid,text); drop table write_refusal_diagnostics.staff_names_v1;
+--       public.card_history_kept_v1 only while it is empty: after a clean-up it is the only copy of what it holds.
 
 -- 1. THE HISTORY ------------------------------------------------------------------------------------------------------
+-- What the history needs from old journal rows, kept when those are cleaned up (20261223190000). Empty until then.
+create table if not exists public.card_history_kept_v1 (
+  journal_id bigint not null, field text not null, at timestamptz not null, relation_name text not null,
+  client text not null, card_id text not null, was text, now text,
+  primary key (journal_id, field)
+);
+create index if not exists card_history_kept_card_idx on public.card_history_kept_v1 (client, card_id);
+alter table public.card_history_kept_v1 enable row level security;
+revoke all on public.card_history_kept_v1 from public, anon, authenticated, service_role;
+
 -- A work item's status word as the calendar shows it. Unlike production_native_calendar_status_map it names every status.
 create or replace function public.card_history_status_word_v1(p_status text)
 returns text language sql immutable set search_path to 'pg_catalog' as $function$
@@ -176,6 +187,12 @@ raw as (
     and md5(j.entity_key_after::text) = md5(jsonb_build_object('id', p_card, 'client', p_client)::text)
     and j.operation = 'UPDATE' and f.k = any (j.changed_columns)
     and coalesce(j.row_before ->> f.k, '') <> coalesce(j.row_after ->> f.k, '')
+  union all
+  -- the same, from journal rows that were cleaned up (20261223190000)
+  select k.at, null, null, 'field', k.field, k.was, k.now, null, 'journal', 3
+  from public.card_history_kept_v1 k
+  where k.relation_name = case when p_surface = 'sxr' then 'sample_reviews' else 'calendar_posts' end
+    and k.client = p_client and k.card_id = p_card
   union all
   -- posts made from this card on the Post page
   select u.at, nullif(btrim(u.by_name), ''), null, 'post', u.place, null, u.status, nullif(u.error, ''), 'post', 1
