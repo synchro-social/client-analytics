@@ -27,26 +27,27 @@ export const cardSlug = (v) => (SLUG_RE.test(clean(v)) ? clean(v) : "");
 const optionsOf = (row) => (row && (row.options || row.options_json)) || {};
 const iso = (v) => { const t = Date.parse(clean(v)); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 
-/** One queue row as one line per network it was sent to. No account id, no caption. */
-function rowNets(row, side) {
+/** One queue row as one line per network it was sent to. No account id, no caption. `out`: Instagram accounts that are signed out. */
+function rowNets(row, side, out) {
   const o = optionsOf(row), made = iso(row.created_at);
   const net = (name, p) => ({ name, side, status: clean(p.status), due: iso(row.scheduled_for), tz: clean(row.timezone), posted: iso(p.posted_at), error: clean(p.error).slice(0, 200), made });
   const nets = [net(side === "tiktok" ? "tiktok" : clean(o.network) || "instagram", row)];
   if (side !== "tiktok") {
+    if (nets[0].name === "instagram" && nets[0].status === "scheduled" && out && out.has(clean(row.account_id))) nets[0].signed_out = true;
     if (o.facebook) nets.push(net("facebook", o.facebook));
     for (const [name, part] of Object.entries(o.networks || {})) if (part) nets.push(net(name, part));
   }
   return nets;
 }
 /** What the Calendar shows: { card_id: [how the newest try on each network went] }. A cancelled try never counts. */
-export function cardPosts(instagramRows, tiktokRows) {
+export function cardPosts(instagramRows, tiktokRows, signedOut) {
   const out = {};
   for (const [side, rows] of [["instagram", instagramRows], ["tiktok", tiktokRows]]) {
     for (const row of rows || []) {
       const id = clean(optionsOf(row).card_id);
       if (!CARD_ID_RE.test(id)) continue;
       const list = Object.hasOwn(out, id) ? out[id] : (out[id] = []);
-      for (const net of rowNets(row, side)) {
+      for (const net of rowNets(row, side, signedOut)) {
         if (net.status === "cancelled" || net.status === "canceled") continue;
         const at = list.findIndex((n) => n.name === net.name);
         if (at < 0) list.push(net); else if (list[at].made < net.made) list[at] = net;
