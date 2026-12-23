@@ -760,3 +760,13 @@ Workflows, before and after (all published unless it says draft):
 Why: the new page has its own calendar and wording. Every other page keeps its messages.
 Tested: each draft compared with the live version (only the changes above); pretend runs of the Meta step for the new and an old calendar (734480, 734481) and of the morning list (734482); one pretend lead on the live page (734489, 734490, 734493), first follow-up email arrived after 10 minutes. Not tested: a real booking.
 Undo: restore the "before" versions in n8n's workflow history and publish; unpublish the two new workflows.
+
+## 2026-12-23, the experts landing page: new wording and a shorter message for the seller (owner's asks, 23 Dec 00:13 and 00:31 UTC)
+
+- Experts page: after booking (`uoy85AtPwqjLR3A5`): before `bd114262`, then `cefe81be`, after `64f85634-905f-4c10-93f9-b6750d4e6504` (published).
+  - "Plan Emails" and "Write Message": up to six emails, spread at 9 AM and 5 PM their time until the call, in the look of our other booking emails. No prices.
+  - New step "Shorten Brief" between "The Brief?" and "Test Booking?": takes three things out of the evening message for the seller.
+- Experts page: form and follow-up (`wul7vHEPSmZqhkoC`): before `d02013d7`, after `ee8c7813-f383-4d56-92aa-f9d46e3b0c81` (published). Only the words and look in "Decide".
+Why: the first wording did not look like our usual emails and spoke about money.
+Tested: three real test bookings on the live page (734540, 734577 and one for the short message). The confirmation email arrived, the follow-up stopped for people who booked (734534), nothing went to Meta. Two were cancelled and the cancellations are recorded; that the later emails stay away shows on 23 Dec 14:00 UTC.
+Undo: restore the "before" versions in n8n's workflow history and publish.
