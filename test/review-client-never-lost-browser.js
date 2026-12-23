@@ -225,14 +225,16 @@ async function change(t, part, words) {
         let n; const ok = await until(async () => { n = await now(); return n.words === words && !n.inChat && /Cancel/.test(n.buttons); }, 4000);
         expect(ok, name + ': ' + why + ' the box is open under the part, with the words and Cancel (' + JSON.stringify(n) + ')');
       };
+      // A phone has no strip of posts: the arrows beside the post's name turn to the next one and back.
+      const turn = (id, right) => inS(t.page, o.width ? '.pl-go >> nth=' + right : '#skList .chipp[data-id="' + id + '"]').click();
       await inS(t.page, '[data-chg="video"]:visible').first().click();
       await inS(t.page, '#ta:visible').fill(words);
       await sleep(300);
       await again(t, origin); await sleep(600);
       await open('after a refresh');
-      await inS(t.page, '#skList .chipp[data-id="rs2"]').click(); await until(async () => (await at(t)).post === 'rs2'); await sleep(400);
+      await turn('rs2', 1); await until(async () => (await at(t)).post === 'rs2'); await sleep(400);
       expect(!(await now()).words, name + ': another post does not get the words');
-      await inS(t.page, '#skList .chipp[data-id="rs1"]').click(); await until(async () => (await at(t)).post === 'rs1'); await sleep(400);
+      await turn('rs1', 0); await until(async () => (await at(t)).post === 'rs1'); await sleep(400);
       await open('back from another post');
       if (!o.width) {
         await goStep(t, 'graphic');
