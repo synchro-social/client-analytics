@@ -98,6 +98,7 @@ async function scenario(browser, origin, name, flag, efMode) {
       return json(answer);
     }
     if (u.pathname === '/rest/v1/syncview_runtime_flags') {
+      if (flag === 'unreadable' && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) return json({}, 500);
       const rows = [];
       if (flag && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) rows.push({ key: 'analytics_mirror_read_enabled', value: flag });
       return json(rows);
@@ -168,6 +169,7 @@ async function staffScenario(browser, origin, name, flag, efMode, opts = {}) {
       return json({ ok: true, managers: [{ slug: 'fixture-manager', name: 'Fixture Manager', active: true, source_clients: [CLIENT] }], also_sees: [] });
     }
     if (u.pathname === '/rest/v1/syncview_runtime_flags') {
+      if (flag === 'unreadable' && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) return json({}, 500);
       const rows = [];
       if (flag && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) rows.push({ key: 'analytics_mirror_read_enabled', value: flag });
       return json(rows);
@@ -287,6 +289,9 @@ async function staffScenario(browser, origin, name, flag, efMode, opts = {}) {
       'roster on, numbers read off: Metrics from the Sheet as before, Clients Info never (got ' + rOnly.seen.sheets.join(',') + ')');
     expect(rOnly.got.followers === SHEET_FOLLOWERS && rOnly.got.desc === 'Database description',
       'roster on, numbers read off: the numbers stay the Sheet ones, the client row is the database one');
+    const rUnread = await scenario(browser, origin, 'switch unreadable', 'unreadable', 'full');
+    expect(rUnread.seen.sheets.length === 0 && rUnread.got.desc === 'Database description',
+      'the switch cannot be read: the database is asked, never the old Clients Info tab (got ' + rUnread.seen.sheets.join(',') + ')');
     const rOff = await scenario(browser, origin, 'roster key absent', { enabled: true }, 'nocopy');
     expect(rOff.seen.sheets.includes('Clients Info'), 'without the roster key the client link fallback is unchanged');
 
@@ -304,7 +309,7 @@ async function staffScenario(browser, origin, name, flag, efMode, opts = {}) {
     expect(rsSheet.seen.allSheets.includes('Social Media Managers') && rsSheet.got.managers && rsSheet.got.managers.size === 0,
       'without the roster key the manager map still reads the Sheet tab (Today asks the door on its own, so its calls are not counted here)');
 
-    for (const s of [rNo, rFail, rOnly, rOff]) {
+    for (const s of [rNo, rFail, rOnly, rUnread, rOff]) {
       console.log(`  ${s.name.padEnd(28)} analytics-read=${s.seen.ef} sheets=[${s.seen.sheets.join(', ')}] followers=${s.got.followers || '-'}`);
       if (s.errors.length) failures.push(`${s.name}: page error ${s.errors[0]}`);
     }

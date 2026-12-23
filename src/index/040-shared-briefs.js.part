@@ -1675,7 +1675,9 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     let _analyticsMirrorFlagPromise = null;
     function _analyticsMirrorFlagShared(){
         if (!_analyticsMirrorFlagPromise) {
-            _analyticsMirrorFlagPromise = _analyticsMirrorFlagValue().catch(() => null);
+            // The switch could not be read: ask the database, as the live switch says. The Sheet's
+            // client list is no longer kept up to date (OPEN_REPAIRS 926).
+            _analyticsMirrorFlagPromise = _analyticsMirrorFlagValue().catch(() => ({ enabled: true, roster: 'database' }));
         }
         return _analyticsMirrorFlagPromise;
     }
@@ -1684,13 +1686,15 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     }
     /* THE ROSTER SWITCH (Sheets move, slice 1: docs/plans/2026-10-03-sheets-remaining-map.md).
        Since 2026-10-02 the database is the main copy of Clients Info and Social
-       Media Managers; the two Sheet tabs are a mirror the database keeps. With
+       Media Managers; the two Sheet tabs were a mirror until 2026-12-23 and are now
+       an old copy (OPEN_REPAIRS 926). With
        "roster": "database" in the analytics read switch, the page never reads
        those two tabs: the client list comes from analytics-read (staff: every
        client; a client link: its own row) or this browser's saved copy, and the
        review queue's manager map from smm-weekly-reports. Missing or anything
        else: exactly as before. One switch row, read once per load (it is
-       already in the boot batch). Way back: remove the "roster" key. */
+       already in the boot batch). Way back: start the Sheet copy again first (926),
+       then remove the "roster" key. */
     function _analyticsRosterOn(value){
         return !!value && typeof value === 'object' && value.roster === 'database';
     }

@@ -233,8 +233,7 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
   const m = wdb.calls.rpc[1].args;
   assert.deepEqual([wdb.calls.rpc[1].name, m.p_manager_slug, m.p_manager_name, m.p_slack_profile_url], ['smm_assign_client', 'mgrone', 'Mgr One', 'U77']);
   assert.equal(r.json.client.created, true);
-  assert.equal(r.json.sheet_copy.configured, false, 'no Google configured: the copy stays queued, the write stands');
-  assert.equal(r.json.sheet_copy.pending, 2);
+  assert.equal(r.json.sheet_copy.retired, true, 'the Sheet copy is retired: the write stands and nothing is sent');
   assert.equal(wdb.t.roster_sheet_outbox.every(o => o.status === 'pending'), true);
 
   // set_client_fields with a compare-and-set
@@ -398,7 +397,7 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
   enqueue('Clients Info', 'gammaclient', 'Gamma Client');
   enqueue('Social Media Managers', 'alphaclient', 'Alpha Client');
 
-  let s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  let s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.configured, s.done, s.failed, s.pending], [true, 3, 0, 0], JSON.stringify(s));
   assert.deepEqual(tabs['Clients Info'][1], ['Alpha Client', 'new@x.test', 'k', 'C42', 'pf9'], 'changed cells written, the rest as it was');
   assert.deepEqual(tabs['Clients Info'][2], ['Gamma Client', 'g@x.test', '', '', ''], 'a client not on the Sheet is appended');
@@ -411,29 +410,29 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
 
   // nothing left: no Google call at all
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.done, s.failed, log.length], [0, 0, 0]);
 
   // a failing write stays queued, is retried, and is given up after 10 tries
   cdb.t.client_profiles[0].email = 'newer@x.test';
   enqueue('Clients Info', 'alphaclient', 'Alpha Client');
   failWrites = 1;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.done, s.failed], [0, 1]);
   const row = cdb.t.roster_sheet_outbox.at(-1);
   assert.deepEqual([row.status, row.attempts, row.last_error], ['pending', 1, 'sheet_write_failed']);
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(s.done, 1, 'retried and succeeded');
   assert.equal(tabs['Clients Info'][1][1], 'newer@x.test');
   enqueue('Clients Info', 'alphaclient', 'Alpha Client');
   cdb.t.roster_sheet_outbox.at(-1).attempts = copyMod.MAX_ATTEMPTS - 1;
   failWrites = 99;
   cdb.t.client_profiles[0].email = 'newest@x.test';
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(cdb.t.roster_sheet_outbox.at(-1).status, 'failed', 'given up after the last try');
   failWrites = 0;
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.done, log.length], [0, 0], 'a given-up row is not retried');
 
   // a change queued while another copy is in flight is never lost to the older values
@@ -446,11 +445,11 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
     if (String(url).endsWith('/values:batchUpdate')) enqueue('Clients Info', 'alphaclient', 'Alpha Client'); // a newer change lands mid-copy
     return inner(url, init);
   };
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: racing });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: racing });
   assert.equal(s.done, 1);
   const open = cdb.t.roster_sheet_outbox.filter(o => o.status === 'pending');
   assert(open.length >= 1 && open.every(o => o.id > racedId), 'a repair copy stays queued so the newest state is written last');
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(cdb.t.roster_sheet_outbox.filter(o => o.status === 'pending').length, 0, 'and it drains');
   void sizeBefore;
 
@@ -458,13 +457,17 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
   enqueue('Clients Info', 'alphaclient', 'Alpha Client');
   cdb.t.syncview_runtime_flags[0].value = { source: 'sheet' };
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.refused, s.done, log.length], ['authority_not_syncview', 0, 0], 'no Google call at all');
   assert.equal(cdb.t.roster_sheet_outbox.at(-1).status, 'pending', 'the row stays queued');
   const viaDoor = await call(handlers.handleRosterWrite, { env: gEnv2(), fetchFn: fakeGoogle, getSupabase: () => cdb.client }, { action: 'copy_to_sheet' });
-  assert.equal(viaDoor.json.sheet_copy.refused, 'authority_not_syncview', 'the copy_to_sheet door is gated too');
+  assert.equal(viaDoor.json.sheet_copy.retired, true, 'the copy_to_sheet door is retired too');
   cdb.t.syncview_runtime_flags[0].value = { source: 'syncview' };
+  // Retired (what every deployed caller gets): Google configured, a change queued, and still not one Google call.
   s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  assert.deepEqual([s.retired, s.done, s.failed, log.length], [true, 0, 0, 0], 'retired: no Google call');
+  assert.equal(cdb.t.roster_sheet_outbox.at(-1).status, 'pending', 'retired: the change stays queued for the way back');
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(s.done, 1, 'once the database is main again, the queued row drains');
 
   // an archived client's row leaves the Sheet (highest row first); one not on the Sheet is just marked done
@@ -477,7 +480,7 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
   enqueue('Clients Info', 'deltaclient', 'Delta Client');
   enqueue('Clients Info', 'notonsheet', 'Not On Sheet');
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.done, s.failed], [3, 0]);
   assert.deepEqual(tabs['Clients Info'].map(r => r[0]), ['client_name', 'Alpha Client'], 'archived clients are gone from the mirror, nobody else');
   assert.deepEqual(deleted, [3, 2], 'rows removed highest first, so earlier row numbers stay valid');
@@ -486,27 +489,27 @@ const call = async (handler, deps, body, headers = { 'x-roster-key': KEY }) => {
   // archived and absent: nothing to remove, no write at all
   enqueue('Clients Info', 'notonsheet', 'Not On Sheet');
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(s.done, 1);
   assert.equal(log.filter(l => l.method === 'POST' && !l.url.includes('oauth2')).length, 0, 'no write when the row is not there');
   // a removal that Google refuses stays queued
   tabs['Clients Info'].push(['Delta Client', '', '', '', '']);
   enqueue('Clients Info', 'deltaclient', 'Delta Client');
   failWrites = 1;
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.deepEqual([s.done, s.failed], [0, 1]);
   assert.equal(cdb.t.roster_sheet_outbox.at(-1).status, 'pending', 'a refused removal stays queued');
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: fakeGoogle });
   assert.equal(s.done, 1, 'and is retried');
   assert.deepEqual(tabs['Clients Info'].map(r => r[0]), ['client_name', 'Alpha Client']);
 
   // not configured: nothing is attempted, everything stays queued
   enqueue('Clients Info', 'alphaclient', 'Alpha Client');
   log.length = 0;
-  s = await copyMod.copyToSheet({ store: cstore, env: envOf({}), fetchFn: fakeGoogle });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: envOf({}), fetchFn: fakeGoogle });
   assert.deepEqual([s.configured, s.pending, log.length], [false, 1, 0]);
   // bad credentials: reported, not thrown
-  s = await copyMod.copyToSheet({ store: cstore, env: gEnv, fetchFn: async () => new Response('{}', { status: 401 }) });
+  s = await copyMod.copyToSheet({ retired: false, store: cstore, env: gEnv, fetchFn: async () => new Response('{}', { status: 401 }) });
   assert.equal(s.error, 'sheet_auth_failed');
   console.log('  sheet copy: changed cells only, RAW, append, retries, give-up, archived, unconfigured: ok');
 
