@@ -3791,7 +3791,10 @@ import { svCalAddress } from './199-card-links.js';
     }
     function _calIsClientReady(p) {
         if (!p) return false;
-        return CAL_COMPONENTS.every(c => _CAL_CLIENT_READY_STATES.has(_calNormStatus(p[c + '_status'] || 'In Progress')));
+        // A part marked N/A is not coming (a carousel has no video), so it does not hold the card back; it hid posts that
+        // were already out (repairs/2026-12-23-hidden-posts-old-files-warnings.md). With all three N/A the clip was scrapped, and stays hidden.
+        const words = CAL_COMPONENTS.map(c => _calNormStatus(p[c + '_status'] || 'In Progress'));
+        return words.every(w => w === 'N/A' || _CAL_CLIENT_READY_STATES.has(w)) && words.some(w => w !== 'N/A');
     }
     /* What a client sees on Month and Week with Collaborative mode off (Sidney, 23 Dec 2026): the finished posts, and the
        ones that wait for the client's own OK. A post seen waiting stays for the visit, so it does not vanish from its day,

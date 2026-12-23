@@ -86,6 +86,7 @@ async function answering(browser, origin) {
 
   await tap(t, '[data-ok="video"]');
   m = await until(t, x => x.step === 'graphic');
+  for (let i = 0; i < 80 && t.state.cards[0].video_status !== 'Approved'; i++) await sleep(100);
   expect(!m.late && t.state.cards[0].video_status === 'Approved', 'Approve in the bar saves and moves to the visual');
   await sleep(500);
   await tap(t, '[data-ok="graphic"]'); await until(t, x => x.step === 'caption'); await sleep(500);
@@ -107,6 +108,8 @@ async function answering(browser, origin) {
   await inS(t.page, '#ta').fill('Please cut the pause');
   await tap(t, '.compose button:has-text("Ask for change")');
   m = await until(t, x => x.next || !x.compose);
+  // The page answers at once; the save lands after it, later still on a busy machine.
+  for (let i = 0; i < 80 && !/Tweaks Needed/.test(t.state.cards[1].video_status); i++) await sleep(100);
   expect(!m.late && /Tweaks Needed/.test(t.state.cards[1].video_status), 'the change is sent (' + t.state.cards[1].video_status + ')');
   expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
   await t.ctx.close();

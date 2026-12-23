@@ -17,6 +17,7 @@
 //   POST { action: "list", client? }                 { ok, rows: [...] }    newest first, refreshed from Post For Me
 //   POST { action: "status", id }                    { ok, row }
 //   POST { action: "cancel", id }                    { ok, row }            only a still-scheduled post
+//   POST { action: "account_check", clientName }     { ok, account, state, at }  is that client's Instagram signed out?
 //   POST { action: "card_posts", cardClient }        { ok, cards: { id: [...] } }  for the Calendar: how the newest
 //                                                    post from each of this client's cards went, per network, both queues
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
@@ -37,6 +38,7 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import { CARD_FIELDS, cardPosts, cardRef, cardSlug, moveToScheduled } from "../_shared/card-upload.mjs";
+import { accountHealth, DISCONNECTED_MSG } from "../_shared/account-health.mjs";
 import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
 
 const PFM = "https://api.postforme.dev/v1";
@@ -97,6 +99,17 @@ Deno.serve(async (req) => {
     save: (id: string, patch: Record<string, unknown>) => db.from("instagram_uploads").update(patch).eq("id", id),
   }, new Date().toISOString())).row;
 
+  // Whether posts to one Instagram account can go out. A Post For Me that does not answer is no reason to warn.
+  const health = async (accountId: string) => {
+    const [acct, past] = await Promise.all([
+      pfm(pfmKey, "GET", "/social-accounts/" + encodeURIComponent(accountId)),
+      db.from("instagram_uploads").select("status,error,scheduled_for,created_at").eq("account_id", accountId)
+        .in("status", ["posted", "failed"]).order("created_at", { ascending: false }).limit(20),
+    ]);
+    if (past.error) throw past.error;
+    return accountHealth(acct.ok ? acct.data : null, past.data || []);
+  };
+
   try {
     if (action === "mint") {
       const r = await pfm(pfmKey, "POST", "/media/create-upload-url");
@@ -136,6 +149,7 @@ Deno.serve(async (req) => {
       }
       const mismatch = platformMismatch(acct.data);
       if (mismatch) return json({ ok: false, error: mismatch }, 400);
+      if (accountHealth(acct.data, []).state === "disconnected") return json({ ok: false, error: DISCONNECTED_MSG, code: "account_disconnected" }, 409);
       }
 
       // Also to Facebook: the Page must be the one on this client's profile, and Post For Me must say it is a
@@ -198,6 +212,14 @@ Deno.serve(async (req) => {
       return json({ ok: true, rows: rows.map((r: any) => publicRow(fresh.get(r.id) || r)) });
     }
 
+    if (action === "account_check") {
+      const { data: profiles, error } = await db.from("client_profiles").select("slug,display_name,extra").is("archived_at", null);
+      if (error) throw error;
+      const account = expectedAccountId(findClientProfile(profiles || [], clean(body.clientName)));
+      if (!account) return json({ ok: true, account: "", state: "", at: "" });
+      return json({ ok: true, account, ...(await health(account)) });
+    }
+
     if (action === "card_posts") {
       const slug = cardSlug(body.cardClient);
       if (!slug) return json({ ok: false, error: "cardClient required" }, 400);
@@ -212,7 +234,12 @@ Deno.serve(async (req) => {
       // Instagram's queue is settled when somebody reads it, so it is here too; TikTok's has its own timer.
       const fresh = new Map<string, any>();
       await Promise.all(refreshCandidates(ig, Date.now(), REFRESH_PER_LIST).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }));
-      return json({ ok: true, cards: cardPosts(ig.map((r: any) => fresh.get(r.id) || r), tk) });
+      const rows = ig.map((r: any) => fresh.get(r.id) || r);
+      // Posts still to go out to an Instagram that is signed out: the card says so before the day comes.
+      const waiting = [...new Set(rows.filter((r: any) => r.status === "scheduled" && !r.options?.network).map((r: any) => clean(r.account_id)))].slice(0, 3) as string[];
+      const out = new Set<string>();
+      await Promise.all(waiting.map(async (id) => { if ((await health(id)).state) out.add(id); }));
+      return json({ ok: true, cards: cardPosts(rows, tk, out) });
     }
 
     if (action === "card_scheduled") {
