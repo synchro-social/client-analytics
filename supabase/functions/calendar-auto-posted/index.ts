@@ -31,13 +31,14 @@
 //   CALENDAR_AUTO_POSTED_ACTOR     the exact roster name of one ACTIVE admin. The
 //                                  gateway only accepts a roster member, so the
 //                                  Production history names this person.
+// Optional: POST_FOR_ME_API_KEY    asks how a due Instagram post went; without it such a card waits.
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { ACTOR_LABEL, actorMatches, CARD_FIELDS, DEFAULT_LIMIT, requestIdFor, runTick, SOURCE } from "./logic.mjs";
-import { cardFailed } from "../_shared/card-upload.mjs";
+import { cardHold, isPastDue } from "../_shared/card-upload.mjs";
+import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
 
-// A failed post holds its card this long; after that the old rule applies, so a forgotten card never blocks the queue.
-const UPLOAD_HOLD_DAYS = 14;
+const PFM_TIMEOUT_MS = 8000;
 
 type Json = Record<string, unknown>;
 
@@ -49,7 +50,26 @@ function clean(v: unknown): string {
   return v == null ? "" : String(v).trim();
 }
 
-function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string, actor: string) {
+function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string, actor: string, pfmKey: string) {
+  // One silent answer from Post For Me ends the asking for this run: the cards stay held and the next run asks again,
+  // so an outage there cannot eat the time the other cards need.
+  let pfmSilent = !pfmKey;
+  const settle = async (row: Json) => {
+    if (pfmSilent) return row;
+    const out = await settleInstagramRow(row, {
+      results: async (postId: string) => {
+        try {
+          const r = await fetch("https://api.postforme.dev/v1/social-post-results?post_id=" + encodeURIComponent(postId), {
+            headers: { Authorization: "Bearer " + pfmKey, Accept: "application/json" }, signal: AbortSignal.timeout(PFM_TIMEOUT_MS),
+          });
+          return { ok: r.ok, data: await r.json() };
+        } catch (_e) { return { ok: false, data: {} }; }
+      },
+      save: (id: string, patch: Json) => db.from("instagram_uploads").update(patch).eq("id", id),
+    }, new Date().toISOString());
+    if (!out.asked) pfmSilent = true;
+    return out.row as Json;
+  };
   const fnHeaders = (extra: Record<string, string>) => ({
     "Content-Type": "application/json",
     apikey: anonKey,
@@ -121,16 +141,19 @@ function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string
         return { ok: false, error: "calendar_unreachable" };
       }
     },
-    uploadFailed: async (client: string, id: string) => {
-      const since = new Date(Date.now() - UPLOAD_HOLD_DAYS * 86400000).toISOString();
+    uploadHold: async (client: string, id: string) => {
       const read = async (table: string, options: string) => {
         const { data, error } = await db.from(table).select("*").eq(`${options}->>card_client`, client).eq(`${options}->>card_id`, id)
-          .gte("created_at", since).order("created_at", { ascending: false }).limit(20);
+          .order("created_at", { ascending: false }).limit(20);
         if (error || !Array.isArray(data)) throw new Error("upload_read_failed");
-        return data;
+        return data as Json[];
       };
       const [ig, tk] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
-      return cardFailed(ig, tk);
+      // Only a card that is held anyway is worth asking about. TikTok rows are settled by their own webhook.
+      if (cardHold(ig, tk, Date.now())) {
+        for (let i = 0; i < ig.length; i++) if (isPastDue(ig[i], Date.now())) ig[i] = await settle(ig[i]);
+      }
+      return cardHold(ig, tk, Date.now());
     },
     movedBefore: async (client: string, id: string) => {
       const { data, error } = await db.from("calendar_post_events").select("id")
@@ -199,7 +222,7 @@ Deno.serve(async (req) => {
   if (action !== "tick" && action !== "dry_run") return json({ ok: false, error: "unknown action" }, 400);
   if (action === "tick" && missing.length) return json({ ok: false, error: "not_configured", missing }, 500);
 
-  const result = await runTick(deps(db, url, anonKey, adminKey, actor), {
+  const result = await runTick(deps(db, url, anonKey, adminKey, actor, clean(Deno.env.get("POST_FOR_ME_API_KEY"))), {
     dryRun: action === "dry_run",
     limit: Number(body.limit) || DEFAULT_LIMIT,
   });

@@ -9,7 +9,7 @@
 // server calls a person's own click makes: production-write for a part with a work item (compare-and-set), then
 // calendar-upsert for the rest (with the card's fresh change time as the conflict base). A part at any other status
 // stays, and so does a card somebody changes meanwhile. Posted is not set here: calendar-auto-posted does that once the
-// scheduled day has ended, exactly as for a card scheduled by hand, and not while a post from the card failed.
+// scheduled day has ended, exactly as for a card scheduled by hand, and not while a post from the card failed or has not gone out yet.
 
 import { COMPONENTS, normStatus, overallStatus } from "../calendar-auto-posted/logic.mjs";
 
@@ -56,9 +56,19 @@ export function cardPosts(instagramRows, tiktokRows) {
   for (const id of Object.keys(out)) if (!out[id].length) delete out[id];
   return out;
 }
-/** True while the newest try on some network failed: calendar-auto-posted must not call that card Posted. */
-export const cardFailed = (instagramRows, tiktokRows) =>
-  Object.values(cardPosts(instagramRows, tiktokRows)).some((nets) => nets.some((n) => n.status === "failed"));
+/** How long an unfinished or failed post holds its card, counted from the moment it was due. After that the old rule
+ *  applies, so a forgotten card is not held for good. */
+export const HOLD_DAYS = 14;
+const dueAt = (n) => Math.max(Date.parse(n.due) || 0, Date.parse(n.made) || 0);
+/** Why calendar-auto-posted must not call this card Posted yet: "failed" or "waiting" (the newest try on some network
+ *  has not gone out, or nobody knows yet), else "". A card with no post of its own is never held. */
+export function cardHold(instagramRows, tiktokRows, nowMs) {
+  const open = Object.values(cardPosts(instagramRows, tiktokRows)).flat()
+    .filter((n) => n.status !== "posted" && dueAt(n) + HOLD_DAYS * 86400000 > nowMs);
+  return open.some((n) => n.status === "failed") ? "failed" : open.length ? "waiting" : "";
+}
+/** An Instagram row whose time has come: how it went is worth asking before the card is judged. */
+export const isPastDue = (row, nowMs) => dueAt({ due: iso(row && row.scheduled_for), made: iso(row && row.created_at) }) <= nowMs;
 
 const GONE = new Set(["failed", "cancelled"]);
 const LINKS = { video: ["video_deliverable_id", "linear_issue_id"], graphic: ["graphic_deliverable_id", "graphic_linear_issue_id"] };

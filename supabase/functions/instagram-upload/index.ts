@@ -37,6 +37,7 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import { CARD_FIELDS, cardPosts, cardRef, cardSlug, moveToScheduled } from "../_shared/card-upload.mjs";
+import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
 
 const PFM = "https://api.postforme.dev/v1";
 const LIST_LIMIT = 100;
@@ -91,21 +92,10 @@ Deno.serve(async (req) => {
   const actor = clean(req.headers.get("x-syncview-actor")) || auth.role || "staff";
 
   // Asks Post For Me how a not-yet-finished post went and saves the answer.
-  const refresh = async (row: any) => {
-    if (!needsRefresh(row)) return row;
-    const r = await pfm(pfmKey, "GET", "/social-post-results?post_id=" + encodeURIComponent(row.post_id));
-    const nowIso = new Date().toISOString();
-    if (!r.ok) return row;
-    const next = applyResults(row, r.data, nowIso);
-    const patch: Record<string, unknown> = {
-      status: next.status, instagram_url: next.instagram_url, error: next.error, posted_at: next.posted_at,
-      updated_at: next === row ? row.updated_at : next.updated_at, last_checked_at: nowIso,
-    };
-    if (facebookPart(row)) patch.options = next.options;
-    if (networkParts(row).length) patch.options = next.options;
-    const { error } = await db.from("instagram_uploads").update(patch).eq("id", row.id);
-    return error || next === row ? row : next;
-  };
+  const refresh = async (row: any) => (await settleInstagramRow(row, {
+    results: (postId: string) => pfm(pfmKey, "GET", "/social-post-results?post_id=" + encodeURIComponent(postId)),
+    save: (id: string, patch: Record<string, unknown>) => db.from("instagram_uploads").update(patch).eq("id", id),
+  }, new Date().toISOString())).row;
 
   try {
     if (action === "mint") {

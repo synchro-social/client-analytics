@@ -29,6 +29,9 @@ export const ACTOR_LABEL = "SyncView auto-post";
 export const EASTERN = "America/New_York";
 export const QUIET_MS = 60 * 60 * 1000;
 export const DEFAULT_LIMIT = 20;
+// Rows read per run, more than a run moves: a card whose post failed or has not gone out keeps its place at the front of
+// the oldest-first list for up to 14 days, and must not push the others off the page.
+export const PAGE = 50;
 export const TIME_BUDGET_MS = 100 * 1000;
 
 // The overall status, exactly as the page computes it (`_calNormStatus` and
@@ -200,6 +203,7 @@ function bump(map, key) {
 //                                   card's calendar history rows written since sinceIso
 //   movedBefore(client, id)         true when the card already has an "auto-posted" status
 //                                   history row: a person's undo wins, never move it again
+//   uploadHold(client, id)          "" | "failed" | "waiting": how the posts made from this card went
 //   claim(client, id, version)      the job's own record, before anything changes: true =
 //                                   go ahead, false = moved before (calendar_auto_posted_claim)
 //   release(client, id)             hand a claim back after a fresh read showed the attempt
@@ -214,13 +218,14 @@ export async function runTick(deps, opts = {}) {
   const out = { ok: true, dry_run: !!opts.dryRun, considered: 0, flipped: 0, would_flip: 0, skipped: {}, failed: {}, flipped_ids: [], would_flip_ids: [] };
   let rows;
   try {
-    rows = await deps.due(limit);
+    rows = await deps.due(PAGE);
   } catch (_e) {
     return { ok: false, error: "due_read_failed" };
   }
   let sourceChecked = false;
   for (const row of rows || []) {
     if (deps.now().getTime() - started.getTime() > TIME_BUDGET_MS) { out.stopped = "time_budget"; break; }
+    if (out.flipped + out.would_flip >= limit) { out.stopped = "limit"; break; }
     out.considered++;
     const plan = planCard(row, deps.now());
     if (plan.skip) { bump(out.skipped, plan.skip); continue; }
@@ -234,11 +239,11 @@ export async function runTick(deps, opts = {}) {
     try { before = await deps.readCard(client, id); } catch (_e) { before = null; }
     if (!before) { bump(out.failed, "card_read_failed"); continue; }
     if (!unchangedSinceDue(row, before)) { bump(out.skipped, "changed_while_running"); continue; }
-    // A post made from this card on the Post page did not go out: the card says so until somebody retries it or marks
-    // it Posted by hand, so it is not called Posted here (owner, 2026-12-23). An unreadable queue waits for the next run.
-    let uploadFailed;
-    try { uploadFailed = await deps.uploadFailed(client, id); } catch (_e) { uploadFailed = null; }
-    if (uploadFailed !== false) { bump(uploadFailed === true ? out.skipped : out.failed, uploadFailed === true ? "upload_failed" : "upload_read_failed"); continue; }
+    // A post made from this card on the Post page failed, or has not gone out yet: the card is not called Posted until it
+    // did, or a person says so (owner, 2026-12-23). An unreadable queue waits for the next run.
+    let hold;
+    try { hold = await deps.uploadHold(client, id); } catch (_e) { hold = "unread"; }
+    if (hold) { bump(hold === "unread" ? out.failed : out.skipped, hold === "unread" ? "upload_read_failed" : "upload_" + hold); continue; }
     let moved;
     try { moved = await deps.movedBefore(client, id); } catch (_e) { moved = null; }
     if (moved !== false) { bump(moved === true ? out.skipped : out.failed, moved === true ? "already_auto_posted" : "history_read_failed"); continue; }

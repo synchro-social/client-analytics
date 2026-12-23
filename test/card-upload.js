@@ -21,7 +21,25 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
   ok(U.cardPosts([older, newer]).c1[0].status === 'posted' && U.cardPosts([newer, older]).c1[0].status === 'posted', 'a retry that went out replaces the try that failed, in any order');
   same(U.cardPosts([row({ status: 'cancelled' })]), {}, 'a cancelled post is not shown');
   same(U.cardPosts([row({ options: {} }), row({ options: { card_id: '__proto__' } })]), {}, 'a post with no card is not shown');
-  ok(U.cardFailed([older]) && !U.cardFailed([older, newer]) && !U.cardFailed([], []), 'a card counts as failed only while its newest try did');
+  const at = (t) => Date.parse(t), DAY = '2026-12-24T12:00:00Z';
+  ok(U.cardHold([older], [], at(DAY)) === 'failed' && !U.cardHold([older, newer], [], at(DAY)) && !U.cardHold([], [], at(DAY)), 'a failed post holds its card until a newer try went out; a card with no post is never held');
+  const later = row({ scheduled_for: '2026-12-26T18:00:00Z', created_at: '2026-12-22T10:00:00Z' });
+  ok(U.cardHold([later], [], at(DAY)) === 'waiting' && U.cardHold([older, later], [], at(DAY)) === 'waiting', 'a post, or a retry, set for a later day holds the card');
+  ok(U.cardHold([row({ status: 'posted', options: { card_id: 'c1', facebook: { status: 'processing' } } })], [], at(DAY)) === 'waiting', 'one network still going holds it too');
+  ok(U.cardHold([], [{ status: 'scheduled', options_json: { card_id: 'c1' }, scheduled_for: '2027-01-20T10:00:00Z', created_at: '2026-12-01T10:00:00Z' }], at('2027-01-21T10:00:00Z')) === 'waiting', 'a post made weeks before its day still counts on that day');
+  ok(U.cardHold([older], [], at('2027-01-07T00:59:00Z')) === 'failed' && !U.cardHold([older], [], at('2027-01-07T01:01:00Z')), 'the hold ends 14 days after the post was due');
+
+  // Past due, and nobody has asked yet: the row still says "scheduled" while Post For Me knows it failed.
+  const S = await import(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'instagram-settle.mjs'));
+  const NOW = '2026-12-24T12:00:00.000Z', due = row({ post_id: 'sp_1' }), saves = [];
+  const io = (r) => ({ results: async () => r, save: async (id, patch) => { saves.push([id, patch.status]); return {}; } });
+  ok(U.isPastDue(due, at(NOW)) && !U.isPastDue(later, at(NOW)), 'only a post whose time has come is asked about');
+  let got = await S.settleInstagramRow(due, io({ ok: true, data: { data: [{ post_id: 'sp_1', success: false, error: 'expired' }] } }), NOW);
+  ok(got.row.status === 'failed' && got.asked && saves.join() === 'ig_1,failed' && U.cardHold([got.row], [], at(NOW)) === 'failed', 'a failure nobody had read is read, saved, and holds the card');
+  got = await S.settleInstagramRow(due, io({ ok: true, data: { data: [{ post_id: 'sp_1', success: true, platform_data: { url: 'u' } }] } }), NOW);
+  ok(got.row.status === 'posted' && !U.cardHold([got.row], [], at(NOW)), 'one that went out lets the card go');
+  got = await S.settleInstagramRow(due, io({ ok: false }), NOW);
+  ok(!got.asked && U.cardHold([got.row], [], at(NOW)) === 'waiting' && saves.length === 2, 'no answer: nothing is saved and the card waits');
   ok(U.dayOf(row()) === '2026-12-23', 'the day is the one in the time zone it was scheduled in (' + U.dayOf(row()) + ')');
 
   // One card and its work items, with the two write functions as they behave: the bridge moves the card's part itself.
