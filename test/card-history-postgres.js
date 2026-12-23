@@ -40,6 +40,7 @@ try {
     create table public.caption_versions (id bigint generated always as identity, client text, post_id text, field text, text text, kind text, note text, actor text, actor_role text, created_at timestamptz);
     create table public.card_change_journal (id bigint generated always as identity, relation_name text, operation text, entity_key_after jsonb, row_before jsonb, row_after jsonb, changed_columns text[], recorded_at timestamptz);
     create table public.team_members (id uuid, name text);
+    create table public.clients (slug text);
     create table public.tiktok_uploads (id text, client text, title text, options_json jsonb, status text, error text, created_by text, posted_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.instagram_uploads (id text, client text, title text, options jsonb, status text, error text, created_by text, posted_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.production_notification_intents (kind text, state text, client_slug text, deliverable_id text, intended_member_id uuid, last_failure_code text, created_at timestamptz);`);
@@ -79,6 +80,9 @@ try {
       ('calendar_posts','UPDATE','{"id":"card1","client":"clienta"}','{"scheduled_date":"2026-01-01"}','{"scheduled_date":"2026-01-05"}','{scheduled_date}',${T(90)}),
       ('calendar_posts','UPDATE','{"id":"card1","client":"clientb"}','{"cta":"a"}','{"cta":"b"}','{cta}',${T(1)});
     insert into tiktok_uploads values ('t1','clienta','Card one','{"card_id":"card1","card_client":"clienta"}','failed','Media failed to process','Sam',null,${T(3)},${T(3)}), ('t2','clienta','Fine','{}','posted',null,'Sam',${T(3)},${T(3)},${T(3)});
+    insert into clients values ('clienta'), ('clientb');
+    insert into sample_reviews values ('sam1','clienta','Sample one'), ('card1','clienta','A sample with the same id');
+    insert into instagram_uploads values ('i2','clienta','Card one','{"card_id":"card1","card_client":"clienta","network":"linkedin","networks":{"youtube":{"account_id":"y","status":"failed","error":"Title too long"}}}','posted',null,'Sam',${T(1)},${T(4)},${T(1)});
     insert into instagram_uploads values ('i1','clienta','Card one','{"card_id":"card1","card_client":"clienta","facebook":{"status":"failed","error":"No page"}}','posted',null,'Sam',${T(2)},${T(4)},${T(2)});`);
 
   const h = history(), of = (kind, part) => h.filter(r => r.kind === kind && (part === undefined || r.part === part));
@@ -93,10 +97,10 @@ try {
   assert.deepEqual(of('trial').map(r => [r.who, r.now, r.note]), [['Alex', 'version_add', 'Video B']]);
   assert.deepEqual(of('note').map(r => [r.who, r.part, r.note]), [['Cleo Client', 'caption', 'Shorter please'], ['Sam', 'video', 'kept twice']], 'a note kept in two places is one line, and broken notes break nothing');
   assert.deepEqual(of('caption').map(r => [r.who, r.now]), [['Sam', 'typed']]);
-  assert.deepEqual(of('post').map(r => [r.part, r.now, r.note]).sort(), [['facebook', 'failed', 'No page'], ['instagram', 'posted', null], ['tiktok', 'failed', 'Media failed to process']]);
+  assert.deepEqual(of('post').map(r => [r.part, r.now, r.note]).sort(), [['facebook', 'failed', 'No page'], ['instagram', 'posted', null], ['linkedin', 'posted', null], ['tiktok', 'failed', 'Media failed to process'], ['youtube', 'failed', 'Title too long']], 'each network by its own name');
   assert.equal(of('created').length, 1);
   assert.equal(of('status', 'caption').length, 0, 'a new card is one line');
-  assert.equal(h.length, 15);
+  assert.equal(h.length, 17);
   assert(!h.some(r => r.who === 'Bea'), 'only the asked client');
   assert.deepEqual(h.map(r => r.at), h.map(r => r.at).sort().reverse(), 'newest first');
   assert.deepEqual(history('clientb').map(r => r.kind).sort(), ['archived', 'field']);
@@ -105,7 +109,7 @@ try {
   for (const role of ['anon', 'authenticated']) for (const call of [`card_history_v1('calendar','clienta','card1')`, 'site_problems_v1(7)', `production_write_refusal_name_v1(null,null)`]) {
     assert.throws(() => psql(`set role ${role}; select * from public.${call}`), /permission denied/);
   }
-  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /15$/);
+  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /17$/);
 
   // Problem reports.
   const id = n => `0f8fad5b-d9cb-469f-a165-7086772895${n}`, sha = v => require('crypto').createHash('sha256').update(v).digest('hex');
@@ -119,7 +123,9 @@ try {
   rec('02', { traffic: 'automation' });
   psql(`insert into production_notification_intents values ('status_tweak','blocked','clienta','del_v','00000000-0000-4000-8000-000000000001',null,${T(9)})`);
   const p = rows('select * from public.site_problems_v1(7)');
-  assert.equal(p.length, 4, 'the robot is left out');
+  assert.equal(p.length, 5, 'the robot is left out');
+  assert(p.some(r => /did not go out \(YouTube\)/.test(r.problem) && r.reason === 'Title too long'), 'a second network that failed');
+  assert(!p.some(r => /Instagram|LinkedIn/.test(r.problem)));
   const save = p.find(r => /save/.test(r.problem));
   assert.deepEqual([save.who, save.times, save.client, save.card, save.card_id, save.changed_since], ['Dana Designer', 2, 'clienta', 'Card one', 'card1', null]);
   assert(p.some(r => /TikTok/.test(r.problem) && r.reason === 'Media failed to process' && r.card_id === 'card1'));
@@ -127,6 +133,19 @@ try {
   assert(p.some(r => /Slack/.test(r.problem) && r.who === 'Dana Designer'));
   psql(`insert into deliverable_events (deliverable_id,ts,action) values ('del_v',now(),'status_change')`);
   assert(rows('select * from public.site_problems_v1(7)').find(r => /save/.test(r.problem)).changed_since, 'a later change says it moved on');
+  // A refused save is told on its own surface and for its own client.
+  const saves = person => rows(`select * from public.site_problems_v1(7) where problem like 'A save%' and who = '${person}'`).map(r => [r.client, r.card, r.card_id, !!r.changed_since]);
+  rec('11', { surface: 'sxr', member_id: null, identifiers: { card: sha('sam1'), client_slug: sha('clienta') } });
+  psql(`insert into write_refusal_diagnostics.staff_names_v1 values ('${id('11')}', 'editor')`);
+  assert.deepEqual(saves('editor'), [['clienta', 'Sample one', 'sam1', false]], 'a sample is found among the samples');
+  psql(`insert into sample_review_events (client,sample_id,ts,action) values ('clienta','sam1',now() + interval '1 second','status_change')`);
+  assert.equal(saves('editor')[0][3], true, 'and moves on by its own ledger');
+  rec('12', { identifiers: { card: sha('card1'), client_slug: sha('clientb') } });
+  psql(`insert into write_refusal_diagnostics.staff_names_v1 values ('${id('12')}', 'designer')`);
+  assert.deepEqual(saves('designer').map(r => r.slice(0, 3)), [['clientb', 'Other card', 'card1']]);
+  rec('13', { identifiers: {} });
+  psql(`insert into write_refusal_diagnostics.staff_names_v1 values ('${id('13')}', 'copywriter'); update write_refusal_diagnostics.receipts_v1 set card_ref = 'card1' where attempt_id = '${id('13')}'`);
+  assert.deepEqual(saves('copywriter'), [[null, null, 'card1', false]], 'two clients have this card id: it guesses neither');
 
   // Cleaning up journal rows older than 90 days (20261223190000): the card's history reads the same before and after.
   psql(`create trigger card_change_journal_immutable_rows before update or delete on public.card_change_journal for each row execute function public.card_change_journal_immutable();

@@ -13,7 +13,7 @@
 --
 -- Until this is applied the history answers "not available" and problem reports are kept without the name.
 -- Undo: drop function public.site_problems_v1(integer), public.card_history_v1(text,text,text,integer),
---       public.production_write_refusal_name_v1(uuid,text); drop table write_refusal_diagnostics.staff_names_v1;
+--       public.production_write_refusal_name_v1(uuid,text), public.site_post_parts_v1(); drop table write_refusal_diagnostics.staff_names_v1;
 --       public.card_history_kept_v1 only while it is empty: after a clean-up it is the only copy of what it holds.
 
 -- 1. THE HISTORY ------------------------------------------------------------------------------------------------------
@@ -71,6 +71,28 @@ begin
 exception when others then
   return null;
 end
+$function$;
+
+-- One line per network of a post made on the Post page. instagram_uploads holds the first network ticked (options.network
+-- when it is not Instagram), Facebook in options.facebook and the others in options.networks.
+create or replace function public.site_post_parts_v1()
+returns table (at timestamptz, updated_at timestamptz, by_name text, place text, status text, error text, client text, title text, card_id text, card_client text)
+language sql stable set search_path to 'pg_catalog' as $function$
+  select coalesce(t.posted_at, t.updated_at, t.created_at), t.updated_at, t.created_by, 'tiktok', t.status, t.error, t.client, t.title,
+    t.options_json ->> 'card_id', t.options_json ->> 'card_client'
+  from public.tiktok_uploads t
+  union all
+  select coalesce(g.posted_at, g.updated_at, g.created_at), g.updated_at, g.created_by, p.place, p.status, p.error, g.client, g.title,
+    g.options ->> 'card_id', g.options ->> 'card_client'
+  from public.instagram_uploads g, lateral (
+    select coalesce(nullif(g.options ->> 'network', ''), 'instagram') as place, g.status, g.error
+    union all
+    select 'facebook', g.options #>> '{facebook,status}', g.options #>> '{facebook,error}' where jsonb_typeof(g.options -> 'facebook') = 'object'
+    union all
+    select n.key, n.value ->> 'status', n.value ->> 'error'
+    from jsonb_each(case when jsonb_typeof(g.options -> 'networks') = 'object' then g.options -> 'networks' else '{}'::jsonb end) n
+    where jsonb_typeof(n.value) = 'object') p
+  where p.status is not null
 $function$;
 
 create or replace function public.card_history_v1(p_surface text, p_client text, p_card text, p_limit integer default 400)
@@ -213,18 +235,8 @@ raw as (
   union all
   -- posts made from this card on the Post page
   select u.at, nullif(btrim(u.by_name), ''), null, 'post', u.place, null, u.status, nullif(u.error, ''), 'post', 1
-  from (
-    select coalesce(t.posted_at, t.updated_at, t.created_at) as at, t.created_by as by_name, 'tiktok' as place, t.status, t.error
-    from public.tiktok_uploads t where t.options_json ->> 'card_id' = p_card and t.options_json ->> 'card_client' = p_client
-    union all
-    select coalesce(g.posted_at, g.updated_at, g.created_at), g.created_by, 'instagram', g.status, g.error
-    from public.instagram_uploads g where g.options ->> 'card_id' = p_card and g.options ->> 'card_client' = p_client
-    union all
-    select coalesce(g.posted_at, g.updated_at, g.created_at), g.created_by, 'facebook', g.options #>> '{facebook,status}', g.options #>> '{facebook,error}'
-    from public.instagram_uploads g where g.options ->> 'card_id' = p_card and g.options ->> 'card_client' = p_client
-      and g.options #>> '{facebook,status}' is not null
-  ) u
-  where p_surface = 'calendar'
+  from public.site_post_parts_v1() u
+  where p_surface = 'calendar' and u.card_id = p_card and u.card_client = p_client
 ),
 keyed as (
   select x.*, row_number() over (order by x.at, x.rnk, x.kind, x.part, x.now) as rn,
@@ -296,7 +308,7 @@ begin
   with r as (
     select x.recorded_at, coalesce(x.attempts, 1) as n, x.surface, coalesce(x.ui_action, x.operation) as act, x.code, x.detail,
       coalesce(m.name, s.staff_name, x.staff_role, case when x.claimed_page = 'client_link' or x.principal_kind = 'client' then 'client' end, 'unknown') as person,
-      x.card_ref, x.identifiers ->> 'id' as id_hash
+      x.card_ref, x.identifiers ->> 'id' as id_hash, x.identifiers ->> 'card' as card_hash, x.identifiers ->> 'client_slug' as client_hash
     from write_refusal_diagnostics.receipts_v1 x left join public.team_members m on m.id = x.member_id
       left join write_refusal_diagnostics.staff_names_v1 s on s.attempt_id = x.attempt_id
     where x.recorded_at >= v_from and x.traffic is distinct from 'automation'
@@ -304,38 +316,42 @@ begin
       and coalesce(x.ui_action, '') !~ '(reload_mid_save|double_click)$'
   ),
   h as (
-    select encode(sha256(convert_to(d.id, 'UTF8')), 'hex') as hash, d.id, d.client_slug, d.title, d.card_id
+    select encode(sha256(convert_to(d.id, 'UTF8')), 'hex') as hash, d.id, d.client_slug, d.title, d.card_id, d.origin
     from public.deliverables d where exists (select 1 from r where r.id_hash is not null)
   ),
+  k as (select encode(sha256(convert_to(c.slug, 'UTF8')), 'hex') as hash, c.slug from public.clients c),
   g as (
     select max(r.recorded_at) as l, min(r.recorded_at) as f, sum(r.n)::bigint as n, r.surface, r.act, r.code, max(r.detail) as detail, r.person,
-      coalesce(h.id, r.card_ref) as ref, max(h.client_slug) as cl, max(h.title) as title, max(h.card_id) as cid
-    from r left join h on h.hash = r.id_hash or h.id = r.card_ref
-    group by r.surface, r.act, r.code, r.person, coalesce(h.id, r.card_ref)
+      coalesce(h.id, r.card_ref) as ref, r.card_hash, coalesce(h.client_slug, k.slug) as cl, max(h.title) as title, max(h.card_id) as cid,
+      case when r.surface = 'sxr' or h.origin = 'samples' then 'sxr' else 'calendar' end as kind
+    from r left join h on h.hash = r.id_hash or h.id = r.card_ref left join k on k.hash = r.client_hash
+    group by r.surface, r.act, r.code, r.person, coalesce(h.id, r.card_ref), r.card_hash, coalesce(h.client_slug, k.slug), 14
   )
   select g.l, g.f, g.n, 'A save did not land (' || g.surface || ', ' || g.act || ')',
     case when g.detail is null or g.detail = g.code then g.code else g.code || ': ' || g.detail end, g.person,
     coalesce(g.cl, c.client), coalesce(c.name, g.title), coalesce(g.cid, c.id, g.ref),
     greatest((select max(e.ts) from public.deliverable_events e where e.deliverable_id = g.ref and e.ts > g.l),
-      (select max(e.ts) from public.calendar_post_events e where e.client = c.client and e.post_id = c.id and e.ts > g.l))
-  from g left join lateral (select p.client, p.id, p.name from public.calendar_posts p
-    where p.id = coalesce(g.cid, g.ref) and (g.cl is null or p.client = g.cl) limit 1) c on true;
+      (select max(e.ts) from public.calendar_post_events e where g.kind = 'calendar' and e.client = c.client and e.post_id = c.id and e.ts > g.l),
+      (select max(e.ts) from public.sample_review_events e where g.kind = 'sxr' and e.client = c.client and e.sample_id = c.id and e.ts > g.l))
+  from g left join lateral (
+    -- The card, on its own surface and for its own client. Two clients can have the same card id: without a client, a card
+    -- is named only when one card alone has that id.
+    select min(p.client) as client, min(p.id) as id, min(p.name) as name from (
+      select x.client, x.id, x.name from public.calendar_posts x where g.kind = 'calendar' and (g.cl is null or x.client = g.cl)
+        and (x.id = coalesce(g.cid, g.ref) or (g.cl is not null and coalesce(g.cid, g.ref) is null and encode(sha256(convert_to(x.id, 'UTF8')), 'hex') = g.card_hash))
+      union all
+      select x.client, x.id, x.name from public.sample_reviews x where g.kind = 'sxr' and (g.cl is null or x.client = g.cl)
+        and (x.id = coalesce(g.cid, g.ref) or (g.cl is not null and coalesce(g.cid, g.ref) is null and encode(sha256(convert_to(x.id, 'UTF8')), 'hex') = g.card_hash))
+    ) p having count(*) = 1) c on true;
 
   -- Posts that did not go out, or have been on their way for more than an hour.
   return query
-  select u.at, u.at, 1::bigint, case when u.status = 'failed' then 'A post did not go out (' else 'A post is stuck on its way (' end || u.place || ')',
-    coalesce(nullif(u.error, ''), u.status), u.by_name, u.client, u.title, u.cid, null::timestamptz
-  from (
-    select t.updated_at as at, 'TikTok' as place, t.status, t.error, t.created_by as by_name, t.client, t.title, t.options_json ->> 'card_id' as cid
-      from public.tiktok_uploads t where t.updated_at >= v_from
-    union all
-    select i.updated_at, 'Instagram', i.status, i.error, i.created_by, i.client, i.title, i.options ->> 'card_id'
-      from public.instagram_uploads i where i.updated_at >= v_from
-    union all
-    select i.updated_at, 'Facebook', i.options #>> '{facebook,status}', i.options #>> '{facebook,error}', i.created_by, i.client, i.title, i.options ->> 'card_id'
-      from public.instagram_uploads i where i.updated_at >= v_from
-  ) u
-  where u.status = 'failed' or (u.status in ('queued', 'uploading', 'processing') and u.at < now() - interval '1 hour');
+  select u.updated_at, u.updated_at, 1::bigint, case when u.status = 'failed' then 'A post did not go out (' else 'A post is stuck on its way (' end
+      || coalesce(('{"tiktok":"TikTok","instagram":"Instagram","facebook":"Facebook","youtube":"YouTube","linkedin":"LinkedIn"}'::jsonb) ->> u.place, u.place) || ')',
+    coalesce(nullif(u.error, ''), u.status), u.by_name, u.client, u.title, u.card_id, null::timestamptz
+  from public.site_post_parts_v1() u
+  where u.updated_at >= v_from
+    and (u.status = 'failed' or (u.status in ('queued', 'uploading', 'processing') and u.updated_at < now() - interval '1 hour'));
 
   -- Slack notices that were not sent.
   return query
@@ -359,7 +375,7 @@ begin
 end
 $function$;
 
-revoke all on function public.card_history_status_word_v1(text), public.card_history_notes_v1(text), public.card_history_time_v1(text),
+revoke all on function public.card_history_status_word_v1(text), public.card_history_notes_v1(text), public.card_history_time_v1(text), public.site_post_parts_v1(),
   public.card_history_v1(text, text, text, integer), public.production_write_refusal_name_v1(uuid, text), public.site_problems_v1(integer)
   from public, anon, authenticated, service_role;
 grant execute on function public.card_history_v1(text, text, text, integer), public.production_write_refusal_name_v1(uuid, text),

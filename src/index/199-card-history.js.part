@@ -118,7 +118,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
                 return say(`changed the ${c}${see}`, `The ${c} was changed${see}`);
             }
             case 'post': {
-                const at = { instagram: 'Instagram', facebook: 'Facebook' }[r.part] || 'TikTok';
+                const at = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn', tiktok: 'TikTok' }[r.part] || 'the network';
                 if (r.now === 'posted') return say(`posted it on ${at}`, `It was posted on ${at}`);
                 if (r.now === 'failed') return say(`tried to post it on ${at}, and ${at} refused it`, `${at} refused the post`);
                 if (r.now === 'scheduled') return say(`scheduled it for ${at}`, `It was scheduled for ${at}`);

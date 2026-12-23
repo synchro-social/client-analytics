@@ -25,7 +25,7 @@ record names the person. It is not "nobody": say so, and do not guess from the r
 | notes and replies | `production_comments`, and the notes kept on the card | always |
 | caption | `caption_versions` (the words of every version too) | 23 Oct 2026 |
 | trial versions | the card ledger, `trial_*` | the newer rows (`payload.by`) |
-| posts made from the card | `tiktok_uploads`, `instagram_uploads` | posts from the Post page, from 23 Dec 2026 |
+| posts made from the card, one line per network | `tiktok_uploads`, `instagram_uploads` | posts from the Post page, from 23 Dec 2026 |
 
 One change is often in two ledgers, once with the name and once without. Within 15 seconds they are one row, and the one
 with the name is kept. Never read `calendar_post_events` alone to answer "who": its `native-bridge` rows have no name.
