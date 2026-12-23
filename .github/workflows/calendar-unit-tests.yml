@@ -535,6 +535,8 @@ jobs:
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           Every pop-up closes the same way (Escape, outside click, focus return, kept text, refresh)|node docs/syncview-design/tests/popup-behaviour-browser.js
           Typed captions, notes, comments and descriptions survive a closed tab or a failed save (mocked)|node docs/syncview-design/tests/lost-work-drafts-browser.js
+          Words and statuses on the Calendar and Samples survive a refresh right after them (mocked)|node test/typed-words-survive-refresh-browser.js
+          Templates, Filming plans, Post, Submit, Time off and the weekly report keep what was typed over a refresh (mocked)|node test/words-stay-in-forms-browser.js
           A background Calendar refresh keeps the card in view in place on every view|node docs/syncview-design/tests/calendar-refresh-scroll-browser.js
           Kasper Clients "New client" previews, creates and stays admin-only|node docs/syncview-design/tests/clients-create-browser.js
           Leads page: pipeline, drag, person panel, refused saves logged (mocked)|node docs/syncview-design/tests/crm-leads-browser.js
@@ -601,6 +603,7 @@ jobs:
           Phone picture grid reaches the Review bar (no empty band, last row not cut off)|node docs/syncview-design/tests/phone-collection-bottom-gap-browser.js
           Calendar card writes route to calendar-card-write only for clients on its switch (calendar-upsert otherwise)|node test/calendar-card-write-routing-browser.js
           Client credentials dialog shows and edits only its own client|node test/credentials-modal-client-switch-browser.js
+          Client Credentials: notes are hidden until somebody shows them, and showing them is recorded|node test/credentials-notes-hidden-browser.js
           LANES
       - name: Entry link and client browser checks, three side by side (part 4 of 5)
         if: ${{ matrix.part == 4 }}
@@ -614,6 +617,7 @@ jobs:
           Thumbnail zoom: a click on the thumbnail opens it full screen on the client link, the SMM Review tab and Kasper's Review Session (Esc, outside, X; carousel Open in Drive; phone)|node test/thumbzoom-browser.js
           Trial reels in the Notes view: a version switch under the player, its Frame.io comments, notes that name it|node test/trial-reels-notes-browser.js
           Trial reels in the Notes view: the status is the picked version's, also when it cannot play there|node test/trial-notes-status-browser.js
+          Trial cards: a change asked in the video window reaches the version on screen, and a new cut moves only its version|node test/trial-notes-change-browser.js
           Trial reels: two staff picking a winner at once never leave the card on another version's link|node test/trial-reels-race-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -774,6 +778,7 @@ jobs:
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
           Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
+          A status pressed with the same client open in a second tab is saved, and a tab in the way is named|node test/two-tabs-status-save-browser.js
           Client link opening: everything asked once and early, each tab's own loading shape, the next post ready, the next part at once|node test/client-opening-browser.js
           The manager's Review tab asks once (no second pop-up, open change requests marked done with Undo, Notes panel opens at the newest message)|node test/review-stage-one-question-browser.js
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js

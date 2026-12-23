@@ -23,6 +23,9 @@
  * OPEN_REPAIRS 874 (2026-12-22): only the _calReviewRequestTweak hash was re-pinned. The change is staff-only (it asks for
  * no client link): their words on a trial part with no work item are saved with the card. The client requests are unchanged.
  *
+ * OPEN_REPAIRS 906 (2026-12-22): only the _sxrUpsertFetchGuarded hash was re-pinned. It is the staff save path (a client
+ * link goes to _sxrUpsertFetchClientLink and never reaches it): a save made while the page is going away leaves at once.
+ *
  * Step K (2026-10-01): the golden was re-recorded on purpose. A client link now always sends to the
  * function with its token; the two route lines and the four transport hashes are the only changes.
  *

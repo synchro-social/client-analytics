@@ -38934,3 +38934,86 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Not changed: play on the Sheet's own card, and on the client's Sheet card, still opens the notes window.
 - Guards: `test/month-window-same-as-sheet-browser.js` (plays in place for staff on computer and phone, nothing over the player, trial versions, Notes above it), `test/polish-calendar-browser.js` and `test/month-small-card-browser.js` (folded, then remembered).
 - Page files only: no function, table or setting. Undo: revert the merge.
+
+## 904. [2026-12-23 UTC, branch] A status pressed with the same client open in a second tab was never saved, and said nothing
+
+- Seen live on the test client on 22 Dec: "Set all" in one tab, again some seconds later, and the second press stayed on the page and never reached the server. 2 of 2 with a second staff tab open, 0 of 1 with it closed. The next press in either tab waited too, until the other tab was closed.
+- **Cause:** a save writes itself down in the browser (the repair journal) until its card is saved. A second tab that read its list meanwhile found that note and took the card's lock (`syncview-source-repair-flight:...`) to finish the save (290 `_writeUiReplayJournalGroupOwned`). Its list was read again while the server answered, so the card it marked as committed was no longer the card on its page. The save it then started saw an untouched card, sent the statuses once more, and asked for the lock the recovery was holding. Same family as 691 and 724. On Samples that save never skipped a proven status at all.
+- **Fix:** the recovery looks the card up again after the server answered, and tells the save which statuses are proven and whose lock it runs in (170 `_calFlushCardSave`, 280 `_sxrFlushCardSave`). A proven status is not sent again; a newer one goes under the lock already held.
+- **A tab still open on an older version** can hold a card's lock until it is closed. A save that waits a minute for another tab now ends as not saved and says to close or refresh the other SyncView tabs (`repair_lock_held`, 120); Retry sends it. A page's own earlier saves of the card are waited for as long as they take.
+- Guards: `test/two-tabs-status-save-browser.js` (two real tabs; the second press never lands on 2f3c060), `test/write-ui-repair-races.js` (list replaced in the middle, Calendar and Samples), `test/samples-legacy-save-order.js`.
+- Page files only. Undo: revert the merge.
+
+## 906. [2026-12-23 UTC, branch] Words and links typed just before a refresh were lost on Samples, on the Calendar's link boxes, in Templates and in Samples Review
+
+- Found by the full check of 22 Dec. These boxes save a moment after the last letter, and a staff save first asks whether saving is on; a page that went away in that time took the words with it, without a sign.
+- **Now** (new file 137): what is typed waits in this browser from the first letter until a save of it is confirmed. After the next fresh read it is let go when the server has it, sent again when the box still says what this person started from, and asked about when somebody else changed the box. Per person, seven days. A save made while the page is leaving goes at once (`keepalive`) and does not wait for that read.
+- A note on the Samples Review tab waits the same way until it is on the card. In Templates, the spec form ("Add" text style) keeps its values over a redraw, a failed save and another client.
+- **Known and left:** a brand new sample card is only covered by the send on leaving; the old fallback review panels keep no notes.
+- Guards: `test/typed-words-survive-refresh-browser.js`, `test/words-stay-in-forms-browser.js` (L, T, E). Fail on 2f3c060. Page files only. Undo: revert the merge.
+
+## 897. [2026-12-23 UTC, branch] A status set just before a refresh was lost
+
+- Calendar and Samples: the press shows at once, but the save first reads the card and the switches, and a refresh in that second lost it. It now waits in the browser as in 906 and is set again after the page has its fresh list. A status older than ten minutes is asked about, one the server refused is not tried again, and one that landed and has moved on since is dropped in silence.
+- Known and left: date, colour and platform icons on a card have the same short window.
+- Guard: `test/typed-words-survive-refresh-browser.js` (T9). Page files only. Undo: revert the merge.
+
+## 892. [2026-12-23 UTC, branch] Samples stayed on its waiting shapes when the client list came late
+
+- Opened by its address before the client list had arrived, Samples (and Templates) waited for good until a refresh on another page. It now waits for the read that is on its way, or asks for a new one (040 `svEssentialsNow`).
+- Guard: `test/words-stay-in-forms-browser.js` (E). Page files only.
+
+## 894. [2026-12-23 UTC, branch] Submit: Shift swapped the link in a box for the last one pasted
+
+- Shift in any link box replaced what it held, so Shift+Tab or a capital letter lost a link. It now pastes only into an empty box and only when Shift was pressed and let go on its own; the line over the list says so.
+- Guard: `test/words-stay-in-forms-browser.js` (S). Page files only.
+
+## 895. [2026-12-23 UTC, branch] Messages: a reply being typed was lost by opening another conversation or by a refresh
+
+- One draft per conversation and person, kept in this browser until it is sent or emptied, with the message it answers (326).
+- Guard: `docs/syncview-design/tests/messages-inbox-browser.js` (Q). Page files only.
+
+## 896. [2026-12-23 UTC, branch] Client Credentials: notes that hold a secret wait behind the eye, and nothing is assigned to a client by accident
+
+- A note with the client's own words from the onboarding form, or with the saved password in it, is dots until the eye is pressed, in the list, in Edit and in History; showing it is recorded like showing a password. Notes are not changed or removed, and saving without looking keeps them as they are.
+- "Assign to client" and Add start with no client chosen and refuse without one. Before, the first client of the alphabet was already picked.
+- What the function sends to an admin's browser is unchanged; this is what stands on the screen.
+- Guard: `test/credentials-notes-hidden-browser.js`. Page files only.
+
+## 898. [2026-12-23 UTC, branch] SyncLinear: a due date typed without a year could land in last January
+
+- "jan 5" typed on 22 December was saved as 5 January of the year that is ending. A day and month without a year is now the coming one, with a day of the last weeks still read as just passed (250).
+- Guard: `test/prod-due-typed-date.js`. Page files only.
+
+## 899. [2026-12-23 UTC, branch] Client link: a half written change took the Approve button away after a refresh
+
+- Words left in the change box came back in the conversation under the part, which then had no Approve and no way to finish the change. The box they were typed in is remembered: the change box opens again with the words and its Cancel, and "Write it here" brings words from the conversation back to the part (195).
+- The requests a client link sends are byte for byte the same (`test/client-review-requests-unchanged-browser.js`; only a staff-only function was re-pinned, for 906).
+- Guard: `test/review-client-never-lost-browser.js` (`half`, computer and phone).
+
+## 900. [2026-12-23 UTC, branch] Filming plans: a search letter or a failed save emptied the form
+
+- What is typed in Add and Edit stays over every redraw, and a failed save keeps the form open with its words and says why in plain words. Not kept over a refresh.
+- Guard: `test/words-stay-in-forms-browser.js` (F). Page files only.
+
+## 901. [2026-12-23 UTC, branch] Trials: a change the team asked in the video window never reached the version
+
+- On a trial card each version carries its own statuses. "Request change" on Version B or C put the words on the card's work item and moved the card, while the version stayed For SMM Approval, so its old cut could still be approved. The change is now asked of the version on screen first (189 `svTrialStaffChange`, `svTrialStaffAsk`) and then filed as a note that names it; "Whole post" is the version on the card, and a shared caption or thumbnail goes to the version whose it is. Refused, the words go back in the box.
+- An editor's sign-in may not answer for a version, so there the words still go to the team as before. Trials with one version and trials on the older rules are unchanged.
+- Guard: `test/trial-notes-change-browser.js`. Page files only.
+
+## 902. [2026-12-23 UTC, branch] Time off request and weekly report: what was filled in was lost by a refresh
+
+- The note of a time off request (110) and every answer of the weekly report (112) stay in this browser for the person signed in, until they are sent.
+- Guard: `test/words-stay-in-forms-browser.js` (W). Page files only.
+
+## 903. [2026-12-23 UTC, branch] Trials: "Someone else changed this" came up over the person's own approvals
+
+- "New cut of Version A is ready" moved the version, and the page then moved the card's own status as well. trial-reels already does that where the versions carry the statuses. The page's extra move could stay behind as unsaved (904 is one way), and the next save of the card asked about it; "Keep mine" put the card back to For SMM Approval under versions that were all approved. The page no longer makes that second move (189 `_trlBackToReview`).
+- The false question itself was seen on the live page and not repeated offline; what is proven here is that the second move is gone.
+- Guard: `test/trial-notes-change-browser.js` (last part). Page files only.
+
+## 907. [2026-12-23 UTC, branch] Post: the post being written was lost by a refresh or by looking at another tab
+
+- The caption, title, time and switches of the Instagram side are kept in this browser until the post is made, as TikTok's side already did. The video file cannot be kept by a browser and has to be picked again. Pressed again after no answer, it is the same post and not a second one.
+- Guard: `test/words-stay-in-forms-browser.js` (P). Page files only.
