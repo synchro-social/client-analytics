@@ -265,18 +265,18 @@ async function createEnv(opts = {}) {
           }
           if (body.operation === 'status') {
             d.status = body.status; d.status_at = iso(Date.now());
-            if (d.team === 'video' && d.card_id) {   // the native -> calendar bridge (migrations/2026-09-18-native-calendar-status-bridge.sql)
-              const c = card(d.card_id); const cs = SLUG_STATUS[body.status];
-              if (c && cs && c.video_status !== cs) S.setCardField(c.id, { video_status: cs }, 'status-bridge');
+            if (d.card_id) {   // the native -> calendar bridge (migrations/2026-09-18-native-calendar-status-bridge.sql)
+              const c = card(d.card_id); const cs = SLUG_STATUS[body.status]; const field = d.team === 'video' ? 'video_status' : 'graphic_status';
+              if (c && cs && c[field] !== cs) S.setCardField(c.id, { [field]: cs }, 'status-bridge');
             }
           }
           if (body.operation === 'description') d.brief = body.description;
           if (body.operation === 'due') d.due_date = body.due_date || null;
           if (body.operation === 'assignee') d.assignee_id = body.assignee_id || null;
           d.updated_at = iso(Date.now());
-          // Like production-write: one comment per native_comment_id; a repeat
-          // of the same id is answered with the comment already saved.
-          const sentNative = body.operation === 'comment' && body.comment ? String(body.comment.native_comment_id || '') : '';
+          // Like production-write: one comment per native_comment_id, or per request when it names none; a repeat
+          // is answered with the comment already saved.
+          const sentNative = body.operation === 'comment' && body.comment ? String(body.comment.native_comment_id || body.request_id || '') : '';
           const already = sentNative && S.comments.find(c => c._sent_native === sentNative);
           if (already) return { status: 200, body: { ok: true, native_committed: true, mirror_pending: true, row: deliverableOut(d), comment: already } };
           if (body.operation === 'comment') {

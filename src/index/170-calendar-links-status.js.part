@@ -1968,7 +1968,8 @@ import { svDatesFollow } from './199-dates-follow.js';
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
-            words: (value, field) => field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10)) : value,
+            words: (value, field) => field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
+                : field === 'platforms' ? String(value).split(',').map(k => CAL_PLATFORM_BY_KEY[k]?.label || k).join(', ') : value,
             send: (pid, fields) => {
                 const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {
