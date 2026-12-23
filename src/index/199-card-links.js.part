@@ -221,7 +221,8 @@ import { _sxrIsClientReady } from './280-samples-cards-notes.js';
     }
 
     /* COPY A LINK: for the team, or for the client. One menu for every link button (Sidney: "available everywhere"). */
-    const _clScrapped = p => CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A');
+    // Every part N/A, unless the YouTube title still waits for the client (160 _calClientScrapped makes the same exception).
+    const _clScrapped = p => CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A') && !_calWaitsOn(p, 'client');
     const _clHidden = p => _clScrapped(p) || !(_calIsCollabOn() || _calIsClientReady(p) || _calWaitsOn(p, 'client'));
     function _clClientWhy(kind, id) {
         const p = (kind === 'sxr' ? sxrState : calState).posts.find(x => String(x.id) === String(id));

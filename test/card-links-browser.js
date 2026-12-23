@@ -33,7 +33,8 @@ const card = (slug, i, status, extra) => Object.assign({
 }, extra);
 const board = slug => Array.from({ length: 24 }, (_, n) => card(slug, n + 1, n === 13 || n === 14 ? 'Client Approval' : n < 6 ? 'Posted' : 'In Progress'))
   .concat(card(slug, 40, 'In Progress', { scheduled_date: day(62), name: 'Two months away' }), card(slug, 41, 'In Progress', { scheduled_date: '', name: 'No date yet' }),
-    card(slug, 42, 'Archived', { name: 'Put away' }));
+    card(slug, 42, 'Archived', { name: 'Put away' }),
+    card(slug, 43, 'N/A', { name: 'Only the title waits', platforms: 'youtube', title: 'A title', title_status: 'Client Approval' }), card(slug, 44, 'N/A', { name: 'Scrapped' }));
 const sample = (slug, i, status) => ({ id: 'sr_' + i, client: slug, name: 'Sample ' + i, status, order_index: i, updated_at: '2026-10-20T12:00:00.000Z', asset_url: FRAME,
   thumbnail_url: 'https://media.fixture.test/poster-p.png', video_status: status, graphic_status: status, caption_status: status, caption: 'A caption.', comments: [], graphic_comments: [], caption_comments: [] });
 const state = cards => ({ cards, upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 });
@@ -156,6 +157,14 @@ async function copyMenus(browser, origin) {
   await t.page.locator('#calBody .cal-card[data-pid="k17"] .cal-card-link').click();
   const no = t.page.locator('#cardLinkMenu [data-link-for="client"]');
   expect(await no.getAttribute('aria-disabled') === 'true' && /see it yet/.test(await no.innerText()), 'a post the client cannot see yet offers no client link, and says why');
+  const offer = id => t.page.evaluate(pid => {
+    const b = document.querySelector('#calBody .cal-card[data-pid="' + pid + '"] .cal-card-link'); b.click();
+    const el = document.querySelector('#cardLinkMenu [data-link-for="client"]'), was = [el.getAttribute('aria-disabled') || '', el.textContent]; b.click(); return was.join(' ');
+  }, id);
+  await t.page.keyboard.press('Escape');
+  const scrapped = await offer('k44'), title = await offer('k43');
+  expect(/^true .*Scrapped/.test(scrapped), 'a scrapped post offers no client link: ' + scrapped);
+  expect(!/true|Scrapped/.test(title), 'a post whose title alone waits for the client does offer one: ' + title);
   expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
   await t.ctx.close();
 }
