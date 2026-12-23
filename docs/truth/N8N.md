@@ -300,7 +300,8 @@ This is the complete current live workflow ID set. The [Atlas](../ATLAS.md#n8n) 
   `0204ff3b-6af9-483b-9aac-754c0cbee4c8`); 4 runs each verified in the following 15 minutes. The earlier line
   above saying `su5afuhg17V2xhgh` "remains inactive" and `hiring_invites_enabled` "remains exactly false" is
   history as of 2026-08-25: both dispatchers are active for the editor hire and both hiring flags read
-  `{"enabled": true}` (read-only 2026-09-21). Owner intent: switch both off and clear the Hiring Raw Log
+  `{"enabled": true}` (read-only 2026-09-21). **Since 2026-12-23 neither polls:** the Supabase timer
+  `hiring-dispatch-wake` starts them only when an email waits (OPEN_REPAIRS 927). Owner intent: switch both off and clear the Hiring Raw Log
   table once the editor hire closes.
 - Monitoring Pager + Reconciler Trigger `qllIDZPkdNAPRj0b` — **DEACTIVATED by the owner 2026-09-20 at about 20:12Z** (Linear cutoff runbook STEP 6; verified read-only `active: false`). Its dispatch targets are unscheduled as of #1449. History below is kept as written. It **was** active: on 2026-08-03, after a
   private pre-edit export, only the `Trigger Reconciler V2` edge moved from the unchanged shared

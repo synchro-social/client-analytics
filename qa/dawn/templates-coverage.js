@@ -7,8 +7,9 @@
 // with a missing row (docs/syncview-design/tests/templates-no-row-browser.js);
 // this check makes the gap visible every weekday morning so it is never missed.
 //
-// "Current clients" is the same list the site uses: every client_name row in the
-// SYNCVIEW "Clients Info" sheet, minus accounts whose `clients.kind` is 'test'
+// "Current clients" is the same list the staff pages use: every client profile
+// that is not archived, from SyncView's database (analytics-read, staff role
+// key), minus accounts whose `clients.kind` is 'test'
 // or 'internal' (our own accounts are not clients and need no Templates page).
 // A client is matched to its row by the client's slug in the `clients` table
 // (found by its display name), falling back to the name run through the same
@@ -19,9 +20,6 @@
 // Read-only. Returns COUNTS only: the dawn report is public (dawn-report.js), so
 // no client name ever leaves this module.
 'use strict';
-
-const SHEET_ID = '10QQnWOQY73Aj44R8AumYJzFpxMd_bZZiCMXkZ6QqAU8';
-const CLIENTS_INFO_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Clients%20Info`;
 
 // Fallback name key, used only when the writer's own normalizer is not passed
 // in. readCoverage always passes normalizeWriteClient (the exact rule
@@ -45,40 +43,13 @@ function hasThumbnailLink(data) {
   return links.some(v => /^https?:\/\//i.test(v.trim()));
 }
 
-// Minimal RFC-4180 reader: quoted fields, doubled quotes, commas and newlines inside quotes.
-function parseCsv(text) {
-  const rows = [];
-  let row = [], field = '', q = false;
-  const s = String(text || '');
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) {
-      if (c === '"' && s[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') q = false;
-      else field += c;
-    } else if (c === '"') q = true;
-    else if (c === ',') { row.push(field); field = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(field); field = '';
-      if (row.some(f => f.trim() !== '')) rows.push(row);
-      row = [];
-    } else field += c;
-  }
-  row.push(field);
-  if (row.some(f => f.trim() !== '')) rows.push(row);
-  return rows;
+// The names in an analytics-read staff overview answer (data.client_profiles).
+function clientNamesFromOverview(answer) {
+  const rows = answer && answer.ok === true && answer.data && answer.data.client_profiles;
+  return Array.isArray(rows) ? rows.map(p => String(p && p.display_name || '').trim()).filter(Boolean) : [];
 }
 
-function clientNamesFromCsv(text) {
-  const rows = parseCsv(text);
-  if (!rows.length) return [];
-  const col = rows[0].map(h => h.trim().toLowerCase()).indexOf('client_name');
-  if (col < 0) return [];
-  return rows.slice(1).map(r => String(r[col] || '').trim()).filter(Boolean);
-}
-
-// clientNames: Clients Info client_name values. clients: rows { slug, display_name, kind }.
+// clientNames: the current clients' display names. clients: rows { slug, display_name, kind }.
 // templates: rows { client_slug, data }. Returns { current, noRow, noLink }.
 function coverage({ clientNames, clients, templates, normalize }) {
   const key = typeof normalize === 'function' ? (v) => normalize(v) : plainKey;
@@ -110,21 +81,26 @@ function coverage({ clientNames, clients, templates, normalize }) {
   return { current: current.size, noRow, noLink };
 }
 
-// Live read (public sheet + the browser publishable key). Throws on any read failure.
-async function readCoverage({ supa, key: apiKey, fetchImpl = fetch, timeoutMs = READ_TIMEOUT_MS }) {
+// Live read (a staff role key for the client list, the browser publishable key for the rest). Throws on any read failure.
+async function readCoverage({ supa, key: apiKey, staffKey, fetchImpl = fetch, timeoutMs = READ_TIMEOUT_MS }) {
   const h = { apikey: apiKey, authorization: 'Bearer ' + apiKey };
   const { normalizeWriteClient } = await import('../../supabase/functions/_shared/browser-write-auth-policy.mjs');
   // Every read has a deadline, so a stalled response degrades to "not
   // measured" and never holds up the dawn check's cleanup.
   const sig = () => (AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined);
-  const [csv, clients, templates] = await Promise.all([
-    fetchImpl(CLIENTS_INFO_URL, { signal: sig() }).then(r => { if (!r.ok) throw new Error('clients-info'); return r.text(); }),
+  const [overview, clients, templates] = await Promise.all([
+    fetchImpl(`${supa}/functions/v1/analytics-read`, {
+      method: 'POST',
+      headers: { apikey: apiKey, 'content-type': 'application/json', 'x-syncview-key': String(staffKey || '') },
+      body: JSON.stringify({ scope: 'overview' }),
+      signal: sig(),
+    }).then(r => { if (!r.ok) throw new Error('client-list'); return r.json(); }),
     fetchImpl(`${supa}/rest/v1/clients?select=slug,display_name,kind`, { headers: h, signal: sig() }).then(r => { if (!r.ok) throw new Error('clients'); return r.json(); }),
     fetchImpl(`${supa}/rest/v1/templates?select=client_slug,data`, { headers: h, signal: sig() }).then(r => { if (!r.ok) throw new Error('templates'); return r.json(); }),
   ]);
-  const clientNames = clientNamesFromCsv(csv);
-  if (!clientNames.length) throw new Error('clients-info-empty');
+  const clientNames = clientNamesFromOverview(overview);
+  if (!clientNames.length) throw new Error('client-list-empty');
   return coverage({ clientNames, clients, templates, normalize: normalizeWriteClient });
 }
 
-module.exports = { coverage, hasThumbnailLink, clientNamesFromCsv, parseCsv, readCoverage, CLIENTS_INFO_URL };
+module.exports = { coverage, hasThumbnailLink, clientNamesFromOverview, readCoverage };

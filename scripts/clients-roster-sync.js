@@ -25,6 +25,8 @@ const SHEET_ID = (fs.readFileSync(path.join(__dirname, '..', 'src/index/040-shar
 if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://uzltbbrjidmjwwfakwve.supabase.co';
 const APPLY = process.argv.includes('--apply');
+// The tab is an old copy since 2026-12-23 (OPEN_REPAIRS 926): applying it would switch the wrong clients on and off.
+if (APPLY) throw new Error('retired: the Clients Info tab is no longer kept up to date');
 
 async function download(sheet) {
   const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheet)}`;

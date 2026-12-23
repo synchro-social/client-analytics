@@ -2011,7 +2011,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         }
     }
     /* The reader or the part picked after the words were typed is kept with them. It was saved with the next key only,
-       so after a refresh a note addressed to the client came back as team only (OPEN_REPAIRS 926). */
+       so after a refresh a note addressed to the client came back as team only (OPEN_REPAIRS 928). */
     function _calNoteDraftPicked() {
         if (_isClientLink || _calReplyTarget || _calEditTarget || _calRestoredRequest) return;
         _calCaptureModalDrafts();
@@ -3702,7 +3702,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             if (feed.__calFollows) toEnd();
         });
         // Only a reader moves the list while its sizes stay the same. The browser also moves it up when the box below
-        // gets shorter, which was taken for a reader: a note just sent then stayed under the edge (OPEN_REPAIRS 926).
+        // gets shorter, which was taken for a reader: a note just sent then stayed under the edge (OPEN_REPAIRS 928).
         feed.__calFollows = true;
         feed.addEventListener('scroll', () => {
             const now = [feed.scrollTop, feed.scrollHeight, feed.clientHeight];

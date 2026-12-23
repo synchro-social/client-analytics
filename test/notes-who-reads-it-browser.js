@@ -12,8 +12,8 @@
  *   - Team only picked: the note is a change request as always, and the client's link never shows it;
  *   - answered, and on a card where the team wrote last, the box is as it was: the lock, and no question;
  *   - the client's link itself never asks;
- *   - the reader picked for words that wait comes back with them after a refresh (OPEN_REPAIRS 926), the part too;
- *   - the list stays on the newest note: on opening, and after each send, whatever changes size (926).
+ *   - the reader picked for words that wait comes back with them after a refresh (OPEN_REPAIRS 928), the part too;
+ *   - the list stays on the newest note: on opening, and after each send, whatever changes size (928).
  */
 const path = require('node:path');
 const { chromium } = require('playwright');

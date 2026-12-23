@@ -124,7 +124,7 @@ async function run(width, height, theme) {
   const until = async (fn, ms = 9000) => { const end = Date.now() + ms; for (;;) { const x = await play(); if (fn(x) || Date.now() > end) return x; await H.sleep(60); } };
   let q = await play();
   ok(q.all === 'Play all' && q.v.every((x) => !x.on && /^Play Version/.test(x.say)) && !E.asked.length, tag + ': nothing plays, and Frame.io is not asked, until somebody presses play');
-  // The card's own video plays in the window behind: it stops, or two voices are heard at once (OPEN_REPAIRS 926).
+  // The card's own video plays in the window behind: it stops, or two voices are heard at once (OPEN_REPAIRS 928).
   await page.evaluate(() => { const v = document.createElement('video'); v.id = 'behind'; let on = true; Object.defineProperty(v, 'paused', { get: () => !on }); v.pause = () => { on = false; }; document.body.appendChild(v); });
   await page.click('.trl-cmp-all');
   ok(await page.evaluate(() => { const v = document.getElementById('behind'), was = v.paused; v.remove(); return was; }), tag + ': Play all stops the video playing behind the window');
