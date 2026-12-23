@@ -10,7 +10,7 @@
  * Compared: buildIncoming, mergeCell, applyGuards (rows, conflicts and the phantom-row refusal), the update
  * payload, the comment-merge RPC arguments, and the event ledger. The one intended ledger difference is the live
  * writer's role override (an approval is the client's, a Kasper approve, finish or close is Kasper's), which the
- * repo copy of calendar-upsert never received; it is checked on its own below. Since 2026-12-23 the new writer also
+ * repo copy of calendar-upsert never received; it is checked on its own below. Since 23 Dec 2026 the new writer also
  * names who changed a date, title, link, CTA or platform (field_change rows), which calendar-upsert, frozen, does not:
  * those rows are compared with the saved row itself. The one intended difference in the
  * stored row: a blank urgent time is stored as no time (null), where calendar-upsert sends "" and Postgres refuses
