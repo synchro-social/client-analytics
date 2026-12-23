@@ -780,3 +780,12 @@ Undo: restore the "before" versions in n8n's workflow history and publish.
 Why: the calendar asked for a different price than the page, the text opened an empty calendar, and every visitor counted as coming from an ad.
 Tested: live form and one test booking (734722, 734723, 734729), cancelled again; the calendar opened straight on the times and received the price answer. The text message was only built with sample data, not sent.
 Undo: restore the "before" version in n8n's workflow history and publish.
+
+## 2026-12-23, bookings from the experts landing page are told to Meta
+
+Workflow: Booked Call to Meta (`s8lsPpKqWYhscLPV`)
+Version before: `eadf6395-70b6-4da1-8f28-1d31c28fb22c`      Version after: `426662fe-9f84-41f7-b151-e25195ff4fd4` (published 23 Dec, about 03:10 UTC, on the owner's yes)
+Changed: one new step, "Experts Page Booking", and "Decide Send" reads it. For a booking from this page the price answer comes from the lead check's own row, because its calendar no longer asks the shared price question. Bookings from every other page take the same path as before.
+Why: without it Meta never hears about calls booked from this page.
+Tested: with sample data before publishing, and the two versions compared step by step. No real booking has gone through it since: the page is in test mode, and tests are not sent to Meta.
+Undo: restore the "before" version in n8n's workflow history and publish.
