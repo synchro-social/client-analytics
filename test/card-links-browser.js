@@ -102,6 +102,11 @@ async function staffPlaces(browser, origin) {
   t = await page(browser, origin, LINK + 'k41');
   s = await until(t, x => x.open === 'k41' && x.ring.length);
   expect(s.open === 'k41' && s.ring.join() === 'k41', 'a card with no date: the unscheduled row is open and the card is marked: ' + JSON.stringify(s));
+  await t.page.evaluate(() => closeCalPreview());
+  const before = (await look(t)).saved;
+  await t.page.locator('.cal-view-btn.active[data-cal-view="month"]').click();
+  const after = (await look(t)).saved;
+  expect(before !== 'month' && after === 'month', 'pressing Month during a visit makes it their view: ' + before + ' to ' + after);
   await t.ctx.close();
   t = await page(browser, origin, LINK + 'k42');
   s = await until(t, x => x.notice);

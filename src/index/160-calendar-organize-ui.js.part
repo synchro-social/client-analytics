@@ -3598,7 +3598,11 @@ import { svCalAddress } from './199-card-links.js';
         // Keep intentional jumps to a card. Clicking an already selected
         // desktop grid leaves the current dates, scroll and pictures in place.
         if (button && v === calState.view && button.classList.contains('active')
-            && (v === 'organizer' || ((v === 'month' || v === 'week') && matchMedia('(min-width: 1024px)').matches))) return;
+            && (v === 'organizer' || ((v === 'month' || v === 'week') && matchMedia('(min-width: 1024px)').matches))) {
+            // Picked by hand while a link had them here (199): from now on it is their view.
+            if (calState.visitView) { calState.visitView = null; _calSavePrefs(); }
+            return;
+        }
         // A pinned view button can be used far down the date grid.
         // Open the next view from its start, including its undated tray.
         if (button && calState.view !== v && window.scrollY > 0 && (calState.view === 'month' || calState.view === 'week')) {
