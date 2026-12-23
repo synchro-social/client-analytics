@@ -709,7 +709,8 @@ jobs:
     # Two parts, three suites side by side in each (2026-10-19, session Express). As one serial job the guards
     # took 19 to 26 minutes and were cancelled at the old 20 and 35 minute limits as suites were added; a part
     # now takes about 5 minutes. Add a new guard as a line in the shorter part. On 23 Dec 2026 part 1 had
-    # reached 875 to 894 of its 900 seconds and was cancelled once: six suites moved to part 2 (OPEN_REPAIRS 930).
+    # reached 875 to 894 of its 900 seconds and was cancelled once: four suites moved to part 2, and the slowest of each part start first
+    # (OPEN_REPAIRS 930).
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -732,6 +733,8 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           [night] Kasper's second review layout behind review_stage_kasper_layout2 (list on the left, every part on stage, Finish at the top right, vertical and wide videos, today's page when off or narrow)|node test/review-stage-kasper-layout2-browser.js
           [night] Kasper's tab boots fast behind kasper_fast_boot (no Refreshing pill, the review page's code and the player's switch start at page start, the first video is asked for before the card paints, a loader instead of the old page on a second visit; off, someone else and wrong shape change nothing)|node test/kasper-fast-boot-browser.js
           Kasper's tab has no header and boots behind one still screen (hard refresh at 1440 and 1280 sampled every frame, empty queue, side panel open and close, phone and client link unchanged)|node test/kasper-page-shell-browser.js
@@ -811,6 +814,8 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] A refresh paints the right skeleton and keeps the tab|node test/refresh-skeleton-browser.js
+          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
           [night] Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
           Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
           Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
@@ -822,7 +827,6 @@ jobs:
           The client review page, gauntlet 2 (a post that left the list, words kept per post, a long caption, Escape, arrow keys)|node test/review-stage-gauntlet2-browser.js
           Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
           The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
-          [night] A refresh paints the right skeleton and keeps the tab|node test/refresh-skeleton-browser.js
           The review stage's play button has its final look from the first frame (frame by frame, light and dark, 1440 and 390)|node test/review-stage-first-frame-browser.js
           The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
           A post answered elsewhere stays on the review stage, marked, and typed words go to the team as a note|node test/review-stage-elsewhere-browser.js
@@ -844,7 +848,6 @@ jobs:
           Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
           Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
           Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
-          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
           Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
           Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
           Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
@@ -883,8 +886,6 @@ jobs:
           The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
           A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
           Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
-          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
-          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           LANES
 
 
