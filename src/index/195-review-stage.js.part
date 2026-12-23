@@ -6598,7 +6598,7 @@ ${RS_CORNERS}
         const all = _rsAll();
         const m = all.find(x => x.id === id);
         if (!m) return;
-        if (R.S.curId !== id) _rsRoundStays(_rsCur());
+        if (R.S.curId !== id) _rsRoundStays(all.find(x => x.id === R.S.curId));   // the list is worked out once a press
         _rsSwap(() => { _rsStashDraft(); _rsPutOn(m); });
     }
     function _rsPutOn(m) {
