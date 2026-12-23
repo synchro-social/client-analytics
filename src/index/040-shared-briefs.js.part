@@ -489,14 +489,16 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         txt.className = 'sv-toast-msg';
         txt.textContent = msg;
         el.appendChild(txt);
-        if (opts.actionLabel && typeof opts.onAction === 'function') {
+        // `also` is a second, quieter button after the first (199-dates-follow: move the due date too, or Undo).
+        [{ label: opts.actionLabel, onAction: opts.onAction }, opts.also].forEach((act, i) => {
+            if (!act || !act.label || typeof act.onAction !== 'function') return;
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'sv-toast-action';
-            btn.textContent = opts.actionLabel;
-            btn.onclick = () => { hideToast(); try { opts.onAction(); } catch (e) { console.warn('[SyncView] toast action failed:', e); } };
+            btn.className = 'sv-toast-action' + (i ? ' is-quiet' : '');
+            btn.textContent = act.label;
+            btn.onclick = () => { hideToast(); try { act.onAction(); } catch (e) { console.warn('[SyncView] toast action failed:', e); } };
             el.appendChild(btn);
-        }
+        });
         document.body.appendChild(el);
         _toastEl = el;
         requestAnimationFrame(() => { if (el === _toastEl) el.classList.add('show'); });

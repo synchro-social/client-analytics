@@ -5072,13 +5072,16 @@
            would turn its label to mush: show "off" as a quiet fill instead. */
         html.pocket-admin-phone[data-theme="dark"] #kasperContent :is(.si-btn, .cc-btn, .pto-submit, .hp-btn.primary):disabled { opacity: 1; background: var(--field-bg-hover); border-color: var(--border); color: var(--disabled-fg); }
         /* Toast (Undo + confirmations) */
-        .sv-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--toast-bg); color: var(--toast-color); border-radius: 12px; padding: 11px 16px; display: flex; align-items: center; gap: 14px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 10px 32px var(--sv-shadow-rgba-0-0-0-0_28); z-index: 3000; opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; max-width: min(92vw, 480px); }
+        .sv-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--toast-bg); color: var(--toast-color); border-radius: 12px; padding: 11px 16px; display: flex; align-items: center; gap: 14px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 10px 32px var(--sv-shadow-rgba-0-0-0-0_28); z-index: 3000; opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; width: max-content; max-width: min(92vw, 480px); }
+        .sv-toast:has(.is-quiet) { max-width: min(92vw, 560px); }
         .sv-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
         /* Reserve the review controls' room even before the optional header chrome has mounted. */
         body:has(> .sv-toast) #svReviewStage { --rs-toast: 96px; }
-        .sv-toast-msg { line-height: 1.35; }
+        .sv-toast-msg { line-height: 1.35; text-wrap: pretty; }
         .sv-toast-action { background: var(--sv-bg-rgba-255-255-255-0_16); border: none; color: var(--sv-fg-fff); font-family: inherit; font-size: 0.8rem; font-weight: 800; border-radius: 8px; padding: 6px 13px; cursor: pointer; flex-shrink: 0; transition: background 0.13s; }
         .sv-toast-action:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
+        .sv-toast-action.is-quiet { background: none; padding: 6px 4px; margin-left: -4px; }
+        .sv-toast-action.is-quiet:hover { text-decoration: underline; }
         /* Kasper queue: which components still need his decision (collapsed card) */
         .kcard-comp-pills { display: inline-flex; gap: 4px; align-items: center; }
         .kcard-comp-pill { font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; background: var(--sv-bg-fff7ed); color: var(--sv-fg-9a3412); border: 1px solid var(--sv-border-fed7aa); border-radius: 99px; padding: 1px 8px; line-height: 1.5; }

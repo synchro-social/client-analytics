@@ -63,6 +63,7 @@ import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
 import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
+import { svDatesFollow } from './199-dates-follow.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -1499,7 +1500,9 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (txt) txt.textContent = fmt || 'Add date';
             chip.classList.toggle('is-empty', !fmt);
         }
-        _calOnFieldBlur(el);
+        const post = calState.posts.find(p => p.id === pid), from = String(post && post.scheduled_date || '').slice(0, 10), to = el.value;
+        const saved = _calOnFieldBlur(el);
+        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, (String(post.name || '').trim() || 'The post') + ' moved to ' + _calDayWords(to));
         // The Sheet strip is filtered by scheduled month (default: the current
         // month). Scheduling a card for a different month would drop it out of
         // that filter on the next re-render — so it looks like the card you just
@@ -1724,7 +1727,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
         if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; }
-        _calFlushCardSave(pid);
+        return _calFlushCardSave(pid);
     }
 
     /* A client's caption edit on the review page (195, owner 2026-10-17): the caption itself changes, also when
