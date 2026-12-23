@@ -32,7 +32,7 @@ import { planRouteAnswer } from "./planroute.mjs";
 import { matchPerson } from "./changelog.mjs";
 import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, withSaveOwed, SAVE_OWED_HOURS, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
-import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
+import { cleanTopic, findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
@@ -53,6 +53,7 @@ import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
 import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
+import { withScriptLinks } from "./syncexplain.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { liveLook, saveLook, savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -1404,7 +1405,15 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
 
   if (name === "guide") {
     try {
-      return guideReply(await readGuides(), args.topic);
+      const rows = await readGuides();
+      return await withScriptLinks(findGuide(latestGuides(rows), cleanTopic(args.topic))?.topic, guideReply(rows, args.topic), {
+        read: async (path: string) => {
+          const r = await gh(`contents/${path}?ref=${encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main")}`, true);
+          if (!r.ok) throw new Error("the Brain answered " + r.status);
+          return await r.text();
+        },
+        store: (body: string) => storeAnswer(body, "js"),
+      });
     } catch (e) {
       return "Could not read the team guides (" + (e as Error).message + "). Carry on with start_here and the connector's own instructions.";
     }
@@ -2811,13 +2820,13 @@ async function withPendingSaveNote(_member: string, args: JsonMap, text: string)
 }
 
 // The file behind as_link (aslink.mjs): private graphic-kits bucket, answers/, files older than the link are removed.
-async function storeAnswer(json: string): Promise<string> {
+async function storeAnswer(json: string, ext = "json"): Promise<string> {
   const box = db().storage.from("graphic-kits");
   const { data: old } = await box.list("answers", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
   const stale = (old || []).filter((f) => Date.now() - Date.parse(String(f.created_at || "")) > LINK_SECONDS * 1000).map((f) => `answers/${f.name}`);
   if (stale.length) await box.remove(stale);
-  const path = `answers/${crypto.randomUUID()}.json`;
-  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: "application/json", upsert: false });
+  const path = `answers/${crypto.randomUUID()}.${ext}`;
+  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: ext === "js" ? "text/javascript" : "application/json", upsert: false });
   if (error) throw new Error(error.message);
   const { data, error: signError } = await box.createSignedUrl(path, LINK_SECONDS, { download: true });
   if (signError) throw new Error(signError.message);
