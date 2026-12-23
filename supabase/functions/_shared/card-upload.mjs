@@ -137,7 +137,7 @@ export async function moveToScheduled(deps, row) {
   plan.lanes = plan.lanes.filter((c) => !refused.includes(c));
   for (let round = 0; round < 2; round++) {
     const fresh = await deps.card(client, id);
-    if (!fresh) return { moved: false, why: "no_card" };
+    if (!fresh || clean(fresh.status).toLowerCase() === "archived") return { moved: false, why: "no_card" };   // archived meanwhile stays archived
     const patch = scheduledPatch(plan, fresh, dayOf(row));
     if (!Object.keys(patch).length) return { moved: plan.lanes.length > 0, refused };
     const saved = await deps.save(client, id, patch, clean(fresh.updated_at));

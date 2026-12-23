@@ -70,6 +70,13 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
 
   w = world(); w.conflict = 1; out = await U.moveToScheduled(w.deps, row());
   ok(out.moved && w.card.caption_status === 'Scheduled', 'a save somebody got in between is judged again on a fresh read');
+  w = world(); 
+  w.deps.push = async (x) => { w.card[x.component + '_status'] = 'Scheduled'; w.card.status = 'Archived'; w.card.updated_at += '+'; return { ok: true }; };
+  out = await U.moveToScheduled(w.deps, row());
+  ok(w.card.status === 'Archived' && !w.calls.length && !out.moved, 'a card archived meanwhile stays archived');
+  w = world(); w.deps.save = async () => { w.card.status = 'Archived'; w.card.updated_at += '!'; return { ok: false, conflict: true }; };
+  out = await U.moveToScheduled(w.deps, row());
+  ok(w.card.status === 'Archived' && !out.moved, 'also when it was archived between the read and the save');
   w = world(); w.conflict = 9; out = await U.moveToScheduled(w.deps, row());
   ok(!out.moved && out.why === 'changed_meanwhile', 'and given up after the second time, never forced');
 

@@ -318,7 +318,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const reads = Promise.all([
                 _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_OPEN)),
                 _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_PAST_SMM) + '&status_at=gte.' + encodeURIComponent(monday)),
-                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_alt,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
                     + '&scheduled_date=gte.' + today + '&scheduled_date=lte.' + _tdyIso(_tdyDays(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc'),
                 /* Captions the client or Kasper sent back. Not limited to the
                    14-day window: a caption waiting on tweaks stays here until
@@ -710,7 +710,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const stage = s => /^tweaks? needed$/.test(s) ? 0 : s === 'smm approval' ? 2 : /^(kasper|alfred)/.test(s) ? 3 : s === 'client approval' ? 4 : /^(approved|scheduled|posted)$/.test(s) ? 5 : 1;
         const parts = ['video', 'graphic', 'caption'].filter(k => !/^n\/?a$/.test(norm(p[k + '_status'])))
             .map(k => ({ k, st: stage(norm(p[k + '_status'])), at: w[k] || '' }));
-        const noWords = !String(p.caption || '').trim() && !_tdyCapNA(p);
+        const noWords = !String(p.caption || '').trim() && !String(p.caption_alt || '').trim() && !_tdyCapNA(p);
         // An unwritten caption is the account manager's own job: it only speaks once the pictures are done.
         const made = parts.filter(x => x.k !== 'caption'), low = made.length ? Math.min(...made.map(x => x.st)) : 5;
         if (low < 5) {

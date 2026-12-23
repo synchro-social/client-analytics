@@ -111,7 +111,7 @@ export function buildMessage(surface, link, mentionUserId) {
 
 export const MAX_CARDS = 40;
 const WAITS = 'client approval';
-const PARTS = Object.freeze([['video', 'video', 'asset_url'], ['graphic', 'thumbnail', 'thumbnail_url'], ['caption', 'caption', 'caption']]);
+const PARTS = Object.freeze([['video', 'video', ['asset_url']], ['graphic', 'thumbnail', ['thumbnail_url']], ['caption', 'caption', ['caption', 'caption_alt']]]);
 const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
 // The cards that wait on this client's yes, the next to go out first, then the
@@ -121,7 +121,7 @@ export function waitingCards(rows, now) {
   const out = [];
   for (const r of rows || []) {
     if (!r || /^(archived|posted|n\/?a)$/i.test(clean(r.status))) continue;
-    const at = PARTS.filter(([key, , file]) => clean(r[key + '_status']).toLowerCase() === WAITS && clean(r[file]));
+    const at = PARTS.filter(([key, , files]) => clean(r[key + '_status']).toLowerCase() === WAITS && files.some((f) => clean(r[f])));
     if (!at.length) continue;
     const since = at.map(([key]) => Date.parse(clean(r[key + '_status_at']))).filter(Number.isFinite).sort((a, b) => a - b)[0];
     const date = /^\d{4}-\d{2}-\d{2}/.test(clean(r.scheduled_date)) ? clean(r.scheduled_date).slice(0, 10) : '';
@@ -233,7 +233,7 @@ export function buildHandler(deps) {
     if (surface !== 'calendar') return [];
     try {
       const res = await db.from('calendar_posts')
-        .select('id,name,scheduled_date,status,video_status,graphic_status,caption_status,video_status_at,graphic_status_at,caption_status_at,asset_url,thumbnail_url,caption')
+        .select('id,name,scheduled_date,status,video_status,graphic_status,caption_status,video_status_at,graphic_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt')
         .eq('client', slug).or('video_status.eq."Client Approval",graphic_status.eq."Client Approval",caption_status.eq."Client Approval"').limit(500);
       return res.error ? null : waitingCards(res.data || [], now());
     } catch (_e) { return null; }
