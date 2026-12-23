@@ -29,7 +29,7 @@ const N = 40;
 // One rule that ends in "* + *" (or "* ~ *") makes the browser restyle everything after any card that is swapped: a status
 // press on 120 cards went from about 50 ms to 95 (OPEN_REPAIRS 919).
 for (const f of require('fs').readdirSync(__dirname + '/../src/index').filter(f => /\.css\.part$/.test(f))) {
-  const css = require('fs').readFileSync(__dirname + '/../src/index/' + f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = require('./helpers/strip-comments.js').stripBlockComments(require('fs').readFileSync(__dirname + '/../src/index/' + f, 'utf8'));
   expect(!/\*\s*[+~]\s*\*/.test(css), f + ': no "* + *" rule');
 }
 
