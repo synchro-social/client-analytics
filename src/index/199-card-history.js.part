@@ -190,7 +190,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
         const face = auto ? `<span class="svh-av svh-av-ico">${_svhIco('auto', 1.6)}</span>`
             : !who ? `<span class="svh-av svh-av-ico">${_svhIco('clock')}</span>`
             : _svuAvatar({ author: who, role: r.role, author_role: r.role }, 'svh-av', _svh.slug);
-        const pic = client && face.includes('svu-initial') ? `<span class="svh-av svu-initial" style="background:hsl(172,52%,var(--svu-initial-lightness,46%))" aria-hidden="true">${_calEsc(_svClientInitials(who))}</span>` : face;
+        const pic = client && face.includes('svu-initial') ? `<span class="svh-av svu-initial" style="background:hsl(var(--svh-client-hue),52%,var(--svu-initial-lightness,46%))" aria-hidden="true">${_calEsc(_svClientInitials(who))}</span>` : face;
         const quote = (r.kind === 'note' || r.kind === 'reply' || (r.kind === 'caption' && r.now === 'redo') || (r.kind === 'post' && r.now === 'failed') || r.kind === 'note_deleted') && r.note
             ? `<div class="svh-q">${_calEsc(r.note)}</div>` : '';
         const gone = (r.kind === 'note' || r.kind === 'reply') && r.was === 'deleted' ? ' <span class="svh-w">(deleted since)</span>' : '';
