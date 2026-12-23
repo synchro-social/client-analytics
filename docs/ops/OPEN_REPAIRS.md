@@ -39170,6 +39170,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - SyncView stops writing the Clients Info and Social Media Managers tabs (owner's go, 21 Dec). The database has been the main copy since 2 Oct (331). `SHEET_COPY_RETIRED` in `_shared/roster-sheet-copy.mjs` stops it for all callers: roster-write, client-profile-write (its hourly account link too) and client-onboarding.
 - Checked first: no active n8n workflow reads the two tabs (all four active ones with a Sheets step use other tabs), no database timer, no Edge Function; the Brain and Filming plan lanes answered no live reader.
+- One reader was found in review (Codex on PR 216): the weekday dawn check took its client list from the Clients Info tab for its "has a Templates page" count. It now reads the database list through `analytics-read` with its staff role key.
 - The page fell back to the Sheet's client list when it could not read its switch. It now asks the database.
 - **Way back:** revert the merge. Changes keep queueing in `roster_sheet_outbox`, so the Sheet catches up on the next saves (50 at a time, or `copy_to_sheet`).
 - **Known and left:** the other tabs of that Sheet are still in use. The page's Sheet reader stays behind its switch, and the copy code stays, until the tabs are archived. `scripts/clients-roster-sync.js --apply` now refuses: it would switch clients on and off from the old copy.

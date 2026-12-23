@@ -4,15 +4,14 @@
  * Templates page" count (qa/dawn/templates-coverage.js). Offline, fixture names.
  */
 const assert = require('assert');
-const { coverage, hasThumbnailLink, clientNamesFromCsv, parseCsv } = require('../qa/dawn/templates-coverage.js');
+const { coverage, hasThumbnailLink, clientNamesFromOverview, readCoverage } = require('../qa/dawn/templates-coverage.js');
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-const csv = 'client_name,email\n"Alpha Fixture","a@example.invalid"\n"Beta Fixture, Two",b@example.invalid\n"Gamma ""G"" Fixture",\nDelta Fixture,\n,\nTest Fixture,\n';
-const names = clientNamesFromCsv(csv);
-ok(names.length === 5 && names[1] === 'Beta Fixture, Two' && names[2] === 'Gamma "G" Fixture', 'Clients Info names are read, quotes and commas included');
-ok(parseCsv('a,"b\nc"\r\nd,e').length === 2, 'a newline inside quotes stays in its field');
-ok(clientNamesFromCsv('email\nx@example.invalid\n').length === 0, 'no client_name column reads as no clients');
+const overview = { ok: true, data: { client_profiles: ['Alpha Fixture', 'Beta Fixture, Two', ' Gamma "G" Fixture ', 'Delta Fixture', '', 'Test Fixture'].map(display_name => ({ display_name })) } };
+const names = clientNamesFromOverview(overview);
+ok(names.length === 5 && names[1] === 'Beta Fixture, Two' && names[2] === 'Gamma "G" Fixture', 'the database client list gives the names, blanks left out');
+ok(clientNamesFromOverview({ ok: false, error: 'unauthorized' }).length === 0, 'a refused read reads as no clients');
 
 const clients = [{ slug: 'testfixture', display_name: 'Test Fixture', kind: 'test' }, { slug: 'alphafixture', display_name: 'Alpha Fixture', kind: 'client' }];
 const templates = [
@@ -50,5 +49,19 @@ ok(!hasThumbnailLink({ thumbnails_canva_link_list: '["  "]', thumbnails_canva_li
   const src = require('fs').readFileSync(require('path').join(__dirname, '../qa/dawn/templates-coverage.js'), 'utf8');
   ok(/normalize: normalizeWriteClient/.test(src), 'the live read passes the writer normalizer');
   ok((src.match(/signal: sig\(\)/g) || []).length === 3, 'all three live reads carry a deadline');
+
+  // The client list comes from the database, never from the old Google Sheet copy.
+  const calls = [];
+  const fake = (answers) => async (url, opts) => { calls.push({ url, opts }); const a = answers(url); return { ok: a !== null, json: async () => a }; };
+  const live = await readCoverage({ supa: 'https://db.invalid', key: 'pub', staffKey: 'role-key-fixture',
+    fetchImpl: fake(u => /analytics-read/.test(u) ? overview : /rest\/v1\/clients/.test(u) ? clients : templates) });
+  ok(JSON.stringify(live) === JSON.stringify({ current: 4, noRow: 2, noLink: 1 }), 'the live read counts clients from the database list');
+  const list = calls.find(c => /analytics-read/.test(c.url));
+  ok(list.opts.headers['x-syncview-key'] === 'role-key-fixture' && JSON.parse(list.opts.body).scope === 'overview', 'the client list read carries the staff role key');
+  ok(calls.every(c => c.url.startsWith('https://db.invalid/')), 'nothing is read from Google');
+  for (const bad of [null, { ok: true, data: { client_profiles: [] } }]) {
+    await assert.rejects(readCoverage({ supa: 'https://db.invalid', key: 'pub', staffKey: 'x', fetchImpl: fake(u => /analytics-read/.test(u) ? bad : []) }), 'an unread or empty list is not measured, never "all fine"');
+    n++;
+  }
   console.log(`templates-coverage: ${n} checks passed ✅`);
 })().catch(e => { console.error(e); process.exit(1); });
