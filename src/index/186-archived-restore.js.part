@@ -116,7 +116,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const isOwn = e => String((e.payload && e.payload.surface) || '').toLowerCase() === surface && Date.parse(e.ts) >= (archivedAtMs || 0) - 60000;
         if (!isOwn(latest)) return { action: 'left', reason: 'moved', text: 'left alone, it moved since' };
         /* The server parks the task with the card, and a page opened before it learned that parks it a second time, Backlog
-           to Backlog. The archive's first line has the answer. The same rules: card_archive_moves_tasks (migration 20261224020000). */
+           to Backlog. The archive's first line has the answer. The same rules: card_archive_moves_tasks (migration 20261224040000). */
         const real = events.find(e => isOwn(e) && String(e.from_status || '').toLowerCase() !== 'backlog');
         const from = String((real || latest).from_status || '').toLowerCase();
         if (!from || from === 'backlog' || from === 'triage') return { action: 'to', target: 'todo', reason: 'was_backlog', text: 'to ' + _arxLabel('todo') };

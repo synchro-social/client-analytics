@@ -1529,7 +1529,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const now = isFinite(nowMs) ? nowMs : Date.now();
             // Native writes log action=status_change; Linear-synced changes log action=mirror_in_status_change; a scrapped clip
             // closes its tasks with scrap_closed and opens them again with scrap_reopened (OPEN_REPAIRS 911); archiving a card
-            // and bringing it back move them with card_archived and card_restored (migration 20261224020000).
+            // and bringing it back move them with card_archived and card_restored (migration 20261224040000).
             const moves = ['status_change', 'mirror_in_status_change', 'scrap_closed', 'scrap_reopened', 'card_archived', 'card_restored'];
             const changes = (events || [])
                 .filter(e => e && moves.includes(e.action) && e.ts && e.to_status && e.from_status !== e.to_status)

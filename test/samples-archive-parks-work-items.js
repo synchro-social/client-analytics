@@ -131,7 +131,7 @@ function world(opts) {
   try { await w.archiveOne('sx_fixture_1', 'fixture'); } catch (e) { threw = true; }
   ok(threw && w.pushes.length === 0, 'a failed archive throws and parks nothing');
 
-  // The server parks both in the sample's own save (migration 20261224020000): only what it left open is sent from here.
+  // The server parks both in the sample's own save (migration 20261224040000): only what it left open is sent from here.
   w = world({ serverParked: ['del_fixture_v', 'del_fixture_g'] });
   await w.archiveOne('sx_fixture_1', 'fixture');
   ok(w.pushes.length === 0 && w.notices.length === 0, 'work items the server already parked are not pushed again');

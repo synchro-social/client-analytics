@@ -1,7 +1,7 @@
 'use strict';
 /*
  * ARCHIVING OR RESTORING A CARD MOVES ITS TASKS IN THE SAME SAVE (docs/ops/repairs/2026-12-23-calendar-and-client-link-faults.md),
- * on a real, disposable PostgreSQL: supabase/migrations/20261224030000_archive_moves_tasks_with_card.sql together with the live
+ * on a real, disposable PostgreSQL: supabase/migrations/20261224040000_archive_moves_tasks_with_card.sql together with the live
  * status bridges. All ids are invented. Every check is the card's one save and nothing after it: that is a page closed at once.
  *
  * Calendar cards and samples alike. The rules of a restore are the approved ones (docs/plans/2026-09-29-calendar-unarchive.md, 3.4).
@@ -58,7 +58,7 @@ try {
     insert into public.batches(id, client_slug, team, name, status, purpose)
     values ('batch-v', 'fixture-client', 'video', 'Fixture batch', 'active', 'calendar'), ('batch-g', 'fixture-client', 'graphics', 'Fixture batch', 'active', 'calendar');`);
   for (const file of ['2026-09-18-native-calendar-status-bridge.sql', '2026-10-01-native-sample-status-bridge.sql', '2026-10-01-calendar-overall-status-bridge.sql']) cluster.runFile(path.join(MIGRATIONS, file));
-  if (!process.env.ARCHIVE_WITHOUT_FIX) for (let i = 0; i < 2; i += 1) cluster.runFile(path.join(LIVE, '20261224030000_archive_moves_tasks_with_card.sql'));   // safe to run twice
+  if (!process.env.ARCHIVE_WITHOUT_FIX) for (let i = 0; i < 2; i += 1) cluster.runFile(path.join(LIVE, '20261224040000_archive_moves_tasks_with_card.sql'));   // safe to run twice
 
   for (const [name, k] of Object.entries(KINDS)) {
     let id = card(k, 'client_approval', 'tweak');

@@ -156,7 +156,7 @@ function world(opts) {
   ok(bare.parked === 0 && bare.failed === 0 && !bare.unresolved,
     'a card with no links is a no-op, NOT an unresolved-card alarm');
 
-  // 7. The server parks both in the card's own save (migration 20261224020000): nothing is sent a second time, and a task it
+  // 7. The server parks both in the card's own save (migration 20261224040000): nothing is sent a second time, and a task it
   //    could not move is still moved from here.
   w = world({ serverParked: ['del_v', 'del_g'] });
   await w.archiveOne('p_card_1', 'clientx');
