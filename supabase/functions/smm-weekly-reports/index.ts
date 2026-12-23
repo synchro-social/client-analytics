@@ -15,6 +15,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { coverToday, loadCoverGrants, shiftDay } from "../_shared/time-off-cover.mjs";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -173,11 +174,15 @@ async function loadOptions(): Promise<Response> {
     loadAlsoSees(supabase),
   ]);
   if (error) return json({ ok: false, error: error.message }, 500);
+  // Who covers for whom, also for the days just ahead: the page checks the day itself, so one left open overnight is right.
+  const today = coverToday();
+  const covers = await loadCoverGrants(supabase, data || [], shiftDay(today, -1), shiftDay(today, 7));
   return json({
     ok: true,
     current_week_start: weekStartISO(null),
     managers: (data || []).map(serializeManager),
     also_sees: alsoSees,
+    covers,
   });
 }
 

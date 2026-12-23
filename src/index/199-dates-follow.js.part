@@ -1,0 +1,122 @@
+import { _toastEl, showToast, svArea } from './040-shared-briefs.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calAddDaysISO, _calIsoOf } from './132-calendar-dates-ids.js';
+import { _calDayWords, _calWork } from './160-calendar-organize-ui.js';
+import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* THE DUE DATE FOLLOWS A MOVED POST (Sidney, 23 Dec 2026: "For the fifth, yes, I like that").
+       When a post changes day and its video or thumbnail is still being made with a due date of its own, the message
+       about the move also says that date, and one press moves it by the same number of days. Nothing moves by itself:
+       a message that is ignored leaves the due date as it was.
+         - Only work that is still being made. Once it is with a reviewer, its due date has done its job.
+         - Only a due date on or before the old day: one after it was never tied to this post's day.
+         - Never a day that is already over: a post moved closer gives today at the earliest. */
+    const DF_MAKING = new Set(['backlog', 'todo', 'in_progress', 'tweak']);
+    const DF_MS = 10000;
+    const DF_PARTS = [['video_deliverable_id', 'video'], ['graphic_deliverable_id', 'thumbnail']];
+    const _dfDay = v => String(v || '').slice(0, 10);
+    const _dfPost = id => calState.posts.find(p => p.id === id);
+    const _dfKey = () => ({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' });
+    const _dfShift = (from, to) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
+    function _dfMayWrite() {
+        const id = _isClientLink ? null : _syncviewStaffIdentityForHeaders();
+        return ['admin', 'smm'].includes(String(id && id.role || '').toLowerCase());
+    }
+    function _dfNewDue(due, from, to, today) {
+        if (!due || !from || !to || from === to || due > from) return '';
+        const next = _calAddDaysISO(due, _dfShift(from, to));
+        const day = next < today ? today : next;
+        return day === due ? '' : day;
+    }
+    // moves: [{ id, from, to }]. Answers the parts whose due date stayed behind.
+    async function _dfLeftBehind(moves) {
+        const wanted = [];
+        moves.forEach(m => {
+            const post = _dfPost(m.id);
+            if (!post || _dfDay(post.scheduled_date) !== m.to) return;   // not saved, or moved again since
+            DF_PARTS.forEach(([key, part]) => { const id = String(post[key] || '').trim(); if (id) wanted.push({ id, part, move: m }); });
+        });
+        if (!wanted.length) return [];
+        const r = await fetch(CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,status,due_date,updated_at&id=in.('
+            + wanted.map(w => encodeURIComponent(w.id)).join(',') + ')', { cache: 'no-store', headers: _dfKey() });
+        if (!r.ok) throw new Error('due_read_' + r.status);
+        const rows = new Map((await r.json()).map(row => [String(row.id), row])), today = _calIsoOf(new Date());
+        return wanted.map(w => {
+            const row = rows.get(w.id), was = _dfDay(row && row.due_date);
+            const due = row && DF_MAKING.has(String(row.status || '').toLowerCase()) ? _dfNewDue(was, w.move.from, w.move.to, today) : '';
+            return due ? { id: w.id, part: w.part, postId: w.move.id, was, due, seen: row.updated_at } : null;
+        }).filter(Boolean);
+    }
+    // What the message adds, and what its button says.
+    function _dfWords(left, several) {
+        if (several) return [left.length + (left.length === 1 ? ' due date has' : ' due dates have') + ' not moved.', left.length === 1 ? 'Move it too' : 'Move them too'];
+        const [a, b] = left;
+        if (!b) return ['Its ' + a.part + ' is still due ' + _calDayWords(a.was) + '.', 'Make it ' + _calDayWords(a.due)];
+        if (a.was === b.was) return ['Its video and thumbnail are still due ' + _calDayWords(a.was) + '.', 'Make it ' + _calDayWords(a.due)];
+        return ['Its ' + a.part + ' is still due ' + _calDayWords(a.was) + ' and its ' + b.part + ' ' + _calDayWords(b.was) + '.', 'Move them too'];
+    }
+    async function _dfWrite(slug, part, due, retried) {
+        const response = await fetch(PROD_WRITE_EF_URL, {
+            method: 'POST', cache: 'no-store',
+            headers: _syncviewEfHeaders(Object.assign(_dfKey(), { 'Content-Type': 'application/json' }), PROD_WRITE_EF_URL),
+            body: JSON.stringify({ operation: 'due', surface: 'production', entity: 'deliverable', id: part.id, client_slug: slug,
+                request_id: 'calendar:due:' + crypto.randomUUID(), source_edited_at: new Date().toISOString(), expected_updated_at: part.seen, due_date: due })
+        });
+        const body = await response.json().catch(() => ({})), row = body && body.row;
+        const conflict = response.status === 409 && body.error === 'write_conflict' && row && row.updated_at;
+        // Something else on the work item changed since it was read (its status, a label). The due date did not: go on from there.
+        if (!retried && conflict && _dfDay(row.due_date) === part.now) {
+            part.seen = row.updated_at;
+            return _dfWrite(slug, part, due, true);
+        }
+        // Already on the wanted day: an earlier press was saved and only its answer got lost.
+        const saved = conflict && _dfDay(row.due_date) === due;
+        if (!saved && (!response.ok || body.ok !== true || body.native_committed !== true || !row || _dfDay(row.due_date) !== due)) {
+            throw Object.assign(new Error(String(body.error || 'write_failed')), { code: String(body.error || 'write_failed'), status: response.status });
+        }
+        part.seen = row.updated_at;
+        part.now = due;
+        const known = _calWork.rows.get(part.id);   // the work item card on hover (160)
+        if (known) Object.assign(known, { due_date: row.due_date, updated_at: row.updated_at });
+        svArea('workload').then(wl => wl.publishNativeDueReceipt(row), () => {});   // boards open in other tabs
+    }
+    // back: true puts the old due dates back.
+    async function _dfSet(slug, parts, back) {
+        const failed = [];
+        for (const part of parts) {
+            const due = back ? part.was : part.due;
+            if (part.now === due) continue;
+            try { await _dfWrite(slug, part, due); }
+            catch (error) { failed.push(part); _writeUiRecordFailure('calendar', 'due', error, { deliverable: part.id }); }
+        }
+        const done = parts.filter(p => !failed.includes(p)), one = parts.length === 1;
+        if (failed.length) {
+            showToast((one ? 'The due date did not save.' : failed.length + ' of ' + parts.length + ' due dates did not save.'),
+                { duration: DF_MS, actionLabel: 'Try again', onAction: () => _dfSet(slug, parts, back) });
+            return;
+        }
+        const days = new Set(done.map(p => back ? p.was : p.due)), day = days.size === 1 ? _calDayWords([...days][0]) : '';
+        const what = one ? 'The ' + parts[0].part + ' is' : parts.length === 2 && parts[0].postId === parts[1].postId ? 'The video and thumbnail are' : parts.length + ' due dates are';
+        const words = back ? what + (day ? ' due ' + day + ' again.' : ' back as they were.')
+            : /dates are$/.test(what) ? parts.length + ' due dates moved too.' : what + (day ? ' now due ' + day + '.' : ' due on their new days.');
+        showToast(words, back ? {} : { duration: DF_MS, actionLabel: 'Undo', onAction: () => _dfSet(slug, parts, true) });
+    }
+    /* After a move is painted: `saved` is its save, `words` what its message says, `undo` that message's Undo (none on
+       the card's own date box, which says nothing when no due date is left behind). */
+    async function svDatesFollow(moves, saved, words, undo) {
+        const slug = calClientSlug(calState.client), toast = undo ? _toastEl : null;
+        const real = moves.filter(m => m.from && m.to && m.from !== m.to);
+        if (!real.length || !_dfMayWrite()) return;
+        let left = [];
+        try { await saved; if (calClientSlug(calState.client) === slug) left = await _dfLeftBehind(real); } catch (e) { return; }
+        // Undone, moved again, or another client since: nothing to say. Nor over a newer message.
+        left = left.filter(p => { const post = _dfPost(p.postId), m = real.find(x => x.id === p.postId); return post && _dfDay(post.scheduled_date) === m.to; });
+        if (!left.length || calClientSlug(calState.client) !== slug || (_toastEl && _toastEl !== toast)) return;
+        left.forEach(p => { p.now = p.was; });
+        const [more, label] = _dfWords(left, moves.length > 1);
+        showToast(words.replace(/\.?$/, '. ') + more, { duration: DF_MS, actionLabel: label, onAction: () => _dfSet(slug, left),
+            also: undo ? { label: 'Undo', onAction: undo } : null });
+    }
+export { svDatesFollow };
