@@ -77,7 +77,7 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
 --ok-soft:#f0fdf4; --ok-soft-2:#dcfce7; --ok-ink:#166534; --ok-line:#c5efd5;
 --rv-chg:#c2410c; --rv-chg-fg:#ffffff; --warn-solid-bg:#f97316; --warn-solid-bg-hover:#ea580c; --warn-solid-fg:#ffffff; --warn-soft:#fff7ed; --warn-ink:#9a3412;
 --tab-fg:#7d7d78; --tab-on-bg:#ffffff; --tab-on-shadow:0 1px 4px rgba(0,0,0,.06); --count-bg:#e4e4e0; --count-fg:#55554f;
---media-bg:#e9e9e6; --scroll-thumb:rgba(17,17,16,.16); --scroll-thumb-hover:rgba(17,17,16,.32);
+--media-bg:#e9e9e6; --on-video-bg:rgba(0,0,0,.55); --on-video-ink:#fff; --scroll-thumb:rgba(17,17,16,.16); --scroll-thumb-hover:rgba(17,17,16,.32);
 --fill:#ebebe8; --fill-hover:#e4e4e0; --label:#8f8f8a; --hair:#e4e4e0;
 --deck:#ffffff; --deck-line:#e6e6e1; --well:#ecece8; --well-line:#e1e1dc;
 --okb:#dcfce7; --okb-fg:#14532d; --okb-line:#86efac; --okb-h:#bbf7d0;
@@ -1584,7 +1584,7 @@ ${RS_CORNERS}
 .rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link svg{width:16px;height:16px;color:inherit}
 /* No room beside a tall video, or on the narrowest phone: the link goes back on its corner, still a small icon. */
 @container (max-aspect-ratio:4/5) or (max-width:288px){.rs.client.cp .rs-fv[data-orient="portrait"] .fv-stage-foot{top:4px;right:4px}
-.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link{background:rgba(0,0,0,.55);color:#fff}}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link{background:var(--on-video-bg);color:var(--on-video-ink)}}
 .rs.client.cp .skm{width:calc(var(--ph) * .5625);inset-inline:0;margin-inline:auto}
 .rs.client.cp .skm.land{width:100%}
 /* The bar: the two answers, or, once this part is answered, the one button that goes on (the next part, or Finish).
@@ -5437,7 +5437,8 @@ ${RS_CORNERS}
             // its Finish still follows the saves. It stayed greyed until the box lost its caret, so on a phone Kasper
             // had no Finish to press after his last change (session Permafive, 2026-10-29). Its glow's delay changes
             // on every draw, so only a change of state draws it again.
-            const fin = dr.querySelector('.dfin');
+            // A post opened by itself (Month, Week) has no Finish: its row holds "Next to review" and is left alone.
+            const fin = S.one ? null : dr.querySelector('.dfin');
             if (fin) {
                 const h = _rsFinishHtml(m), key = h.replace(/animation-delay:-?\d+ms/, '');
                 if (fin.__cpKey !== key) { fin.__cpKey = key; fin.innerHTML = h; _rsBindFinish(m, fin); }

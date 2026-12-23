@@ -155,6 +155,11 @@ async function month(browser, origin) {
     await until(t, m => m.ok);
     await inS(t.page, '[data-chg="video"]').first().click(); await sleep(400);
     await inS(t.page, '#ta').fill('Please cut the pause');
+    // The calendar reads again while they type: a post opened by itself never gets the queue's Finish.
+    t.state.cards.find(c => c.id === 'm_done').name = 'Renamed meanwhile';
+    await t.page.evaluate(() => loadCalendarPosts({ background: true, quiet: true })); await sleep(1500);
+    const typing = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; return { finish: !!r.getElementById('finishBtn'), box: r.activeElement && r.activeElement.id, words: r.getElementById('ta').value }; });
+    expect(!typing.finish && typing.box === 'ta' && typing.words === 'Please cut the pause', at + ': a refresh while a change is typed adds no Finish and keeps the words (' + JSON.stringify(typing) + ')');
     await inS(t.page, '.compose button:has-text("Ask for change")').first().click();
     await sleep(1500);
     await t.page.keyboard.press('Escape'); await sleep(200); await t.page.keyboard.press('Escape'); await sleep(600);
