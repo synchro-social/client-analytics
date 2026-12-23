@@ -245,6 +245,20 @@ async function pickDate(page, iso) {
     await p.waitForTimeout(900);
     console.log('--- phone');
     expect(await p.evaluate(() => document.querySelector('.workload-view').classList.contains('wl-calm')), 'the phone page is calm too');
+    // Needs assignment: the client and the batch use the whole line (they broke over two lines in 45 px).
+    const loose = await p.evaluate(() => {
+      const saved = wlState.unassigned;
+      wlState.unassigned = [2, 3, 4, 5, 8, 10, 11, 12, 13, 14, 15].map(n => ({ id: 'l' + n, identifier: 'x-' + n, title: 'Video ' + n, clientName: 'Client With A Name', parentId: 'b', parentIdentifier: 'Client With A Name \u00b7 9 Sep 2026',
+        workloadSource: 'native', nativeId: 'l' + n, teamKey: 'VID', teamName: 'Video' }));
+      renderUnassignedStrip();
+      const box = document.querySelector('#wlUnassigned .wl-loose-clients'), was = box.hidden; box.hidden = false;
+      const lines = [...document.querySelectorAll('#wlUnassigned .wl-calm-loose-row:first-child > :is(.wl-calm-loose-client, .wl-calm-loose-batch)')]
+        .map(c => { const r = document.createRange(); r.selectNodeContents(c); return [Math.round(c.getBoundingClientRect().width), r.getClientRects().length]; });
+      return { lines, was, saved: !!(window.__loose = saved) };
+    });
+    if (process.env.WL_SHOT_PHONE) { await p.locator('#wlUnassigned').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.WL_SHOT_PHONE }); }
+    expect(loose.lines.length === 2 && loose.lines.every(([w, n]) => w > 200 && n === 1), 'Needs assignment on a phone: client and batch each on one line (' + JSON.stringify(loose.lines) + ')');
+    await p.evaluate(was => { wlState.unassigned = window.__loose; renderUnassignedStrip(); document.querySelector('#wlUnassigned .wl-loose-clients')?.toggleAttribute('hidden', was); }, loose.was);
     await p.locator('[data-thumb-wl-person]').first().click();
     await settle(p);
     await p.locator('.thumb-wl-item').first().click();

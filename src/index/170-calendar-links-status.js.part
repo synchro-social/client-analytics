@@ -3493,7 +3493,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                    here; and with nothing of this card left to save, the next read brings in the rest. */
                 const waits = f => f in edits || f in (_calPendingEdits[pid] || {}) || _calUnsentFields(pid).includes(f) || (rec.fields[f] && !rec.fields[f].resolved);
                 if (shown) CAL_COMPONENTS.forEach(c => { if (!waits(c + '_status')) post[c + '_status'] = shown[c + '_status']; });
-                if (!edits.status) post.status = computeOverallStatus(post);
+                // The card's own word is the server's, unless a part here still differs.
+                if (!edits.status) post.status = shown && CAL_COMPONENTS.every(c => post[c + '_status'] === shown[c + '_status']) ? shown.status : computeOverallStatus(post);
                 if (post._baseAt && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt;
             }
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}

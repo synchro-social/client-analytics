@@ -137,6 +137,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       }
       await page.evaluate((sel) => document.querySelector(sel).querySelector('.cal-tile-name').focus(), pillSel);
       await sleep(300);
+      ok(!(await pop(page)), `${label} ${v}: focus handed back by a closing window opens nothing`);
+      await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+      await sleep(300);
       let p = await pop(page);
       ok(p && p.rows.length === 3 && p.described, `${label} ${v}: focusing the pill opens the popover (keyboard)`);
       await page.keyboard.press('Escape'); await sleep(200);

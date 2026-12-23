@@ -18,7 +18,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        reads the card and the switches, and a refresh in that second lost it. Two things differ from words. One that had
        left and is something else by now has landed and moved on, so nothing is asked. And one older than ten minutes is
        not set by itself: the card may have changed under it, so the page asks. A day a post was moved to is the same
-       (OPEN_REPAIRS 924): dragged to one day and then another, a refresh kept only the first. */
+       (OPEN_REPAIRS 919): dragged to one day and then another, a refresh kept only the first. */
     const SV_TYPED_PREFIX = 'sv_typed_boxes_v1:';
     const SV_TYPED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
     const SV_TYPED_OTHER_TAB_MS = 30 * 1000;
@@ -112,7 +112,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return !!row && row.owner === _writeUiPrincipalKey() && row.sent.some(v => _svDraftNorm(v) === _svDraftNorm(theirs));
     }
     /* Somebody else changed it first, so this one waits for an answer on the card. It never left: after a refresh the
-       page asks again, instead of taking it for one that had landed (OPEN_REPAIRS 924). */
+       page asks again, instead of taking it for one that had landed (OPEN_REPAIRS 919). */
     function svTypedHeld(surface, slug, pid, field, mine) {
         const all = _svTypedRead(surface, slug), row = all[pid]?.[field];
         if (!row) return;
@@ -130,17 +130,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        `view.words(value)`, if there: the value as a person reads it. `view.repairing(id)`, if there: a status of that
        card that had left is being finished by the repair journal (290), so it waits for that. Once the server says it
        never arrived, it is sent again like any other. */
-    function svTypedResume(surface, slug, view) {
+    function svTypedResume(surface, slug, view, tries = 0) {
         const posts = !_isClientLink && slug && view.posts(), me = _writeUiPrincipalKey();
         if (!posts || !me) return;
         const all = _svTypedRead(surface, slug), asks = [];
+        // Asked again after 2 s, then 4, 8 and so on: a save can stay unfinished until the person presses Retry.
+        const later = SV_TYPED_REPAIR_WAIT_MS * 2 ** Math.min(tries, 5);
         let wait = 0, back = false, statusBack = '';
         for (const pid of Object.keys(all)) {
             const post = posts.find(p => p && p.id === pid);
             if (!post) continue;
             if (view.busy(pid)) {
                 // An older press is just being finished: this one goes after it, not after the next read (OPEN_REPAIRS 919).
-                if (Object.keys(all[pid]).some(f => all[pid][f].owner === me && !_svTypedHere.has(_svTypedKey(surface, slug, pid, f)) && !_svTypedAsked.has(_svTypedKey(surface, slug, pid, f)))) wait = Math.max(wait, SV_TYPED_REPAIR_WAIT_MS);
+                if (Object.keys(all[pid]).some(f => all[pid][f].owner === me && !_svTypedHere.has(_svTypedKey(surface, slug, pid, f)) && !_svTypedAsked.has(_svTypedKey(surface, slug, pid, f)))) wait = Math.max(wait, later);
                 continue;
             }
             const again = {}, repairing = Object.keys(all[pid]).some(_svTypedIsStatus) && !!view.repairing?.(pid);
@@ -153,7 +155,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const theirs = _svDraftNorm(post[field]), status = _svTypedIsStatus(field);
                 const started = [row.base, ...row.sent].some(v => _svDraftNorm(v) === theirs);
                 if (theirs === _svDraftNorm(row.t)) svTypedDrop(surface, slug, pid, field);
-                else if (status && repairing) wait = Math.max(wait, SV_TYPED_REPAIR_WAIT_MS);
+                else if (status && repairing) wait = Math.max(wait, later);
                 else if (status && !started && row.sent.includes(row.t)) svTypedDrop(surface, slug, pid, field);
                 else if (started && !(status && Date.now() - row.at > SV_TYPED_STATUS_FRESH_MS)) {
                     again[field] = row.t;
@@ -166,7 +168,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (statusBack) showToast('A ' + statusBack + ' you set earlier was not saved. It is set now.');
         if (back) showToast('Words you typed earlier were not saved. They are back now.');
         clearTimeout(_svTypedTimers[surface]);
-        if (wait) _svTypedTimers[surface] = setTimeout(() => svTypedResume(surface, slug, view), wait + 500);
+        if (wait) _svTypedTimers[surface] = setTimeout(() => svTypedResume(surface, slug, view, tries + 1), wait + 500);
         _svTypedAsk(surface, slug, view, asks);
     }
     const _svTypedShort = v => { const s = _svDraftNorm(v); return !s ? '(empty)' : '“' + (s.length > 180 ? s.slice(0, 180) + '…' : s) + '”'; };

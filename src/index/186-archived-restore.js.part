@@ -498,6 +498,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     async function svArxUndo(slug, id) {
         const fresh = await _arxFreshRow('cal', slug, id);
         if (!fresh || String(fresh.status || '').toLowerCase() !== 'archived') return '';
+        if (_arxOnBoard('cal', slug) && _arxDuplicateOwner(fresh, _arxLive('cal'))) throw new Error('another card uses its tasks');   // Restore in the list says which
         const items = await _arxItems('cal', fresh, Date.parse(fresh.updated_at));
         await _arxSaveCard('cal', slug, id, _arxRestoreStatus('cal', fresh));
         const { positionPending, lines } = await _arxSettle('cal', slug, fresh, items);

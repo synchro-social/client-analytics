@@ -1311,7 +1311,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     // The day and hour of a call that is over: "Thu, Dec 17, 2:30 PM".
     function _crmCallDay(iso) {
         const d = new Date(iso || NaN);
-        return isNaN(d.getTime()) ? 'No date' : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        return isNaN(d.getTime()) ? 'No date' : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
     }
     function _crmStepWhen(st) {
         const day = 'Day ' + st.day_offset;

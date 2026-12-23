@@ -39139,7 +39139,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - **SyncLinear:** a calmer list, Projects as one line per client in place of six columns, a tidier page for one piece of work on a phone, Undo and Redo in both description boxes, X and J on the keyboard, and words that wait unsaved say so. Delete asks once, also after a double click.
 - **Workload:** Needs assignment and the load strips are one line per batch; a person with days of work for others no longer reads "Free"; Month opens on today on a phone.
-- **Today:** "All clear" only when it is, and the due date box takes a typed date.
+- **Today:** "All clear" only when it is, and the due date box takes a typed date ("1/5", "friday", "next friday", "in 3 days"), and says so when it cannot read one.
 - The column board is gone from the code. `test/production-multiselect-hitbox.js` lost its two checks of the board's own checkbox, and `pixel-wired` describes the list. These by-hand suites still describe the old board and are not run by any check: prod-structure-subset, prod-readonly-smoke, behav-wired, prod-layout-polish, prod-review-packet, prod-interaction-inventory, `scripts/prod-parity-screenshots.js`.
 - Guards: `test/synclinear-big-check-browser.js` (new), `docs/syncview-design/tests/workload-calm-browser.js`, `test/prod-due-typed-date.js`. Page files only.
 - **Known and left:** a description open in two tabs shows the old text in the second for some seconds; a video that is not a trial says "Trial versions: Could not be read" while offline; after changing the due date of several picked rows, they move out of view while still picked.
@@ -39151,7 +39151,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 ## 923. [2026-12-23 UTC, branch] Trials: a press just before a refresh was lost
 
-- Start, End and the version answers on a trial card are written down in the browser before they are sent, and sent again after a refresh if they never landed (189). A press the server has already is not sent twice.
+- A status pressed on a trial version or one of its parts, and Set all, are written down in the browser before they are sent, and sent again after a refresh if they never landed (189). A press the server has already is not sent twice. Start, End and picking the winner are not kept: pressed again by hand.
 - **Known and left:** the trial list is up to 90 seconds old on a page that stays open, by design.
 - Guard: `test/trial-press-kept-browser.js`. Page files only.
 

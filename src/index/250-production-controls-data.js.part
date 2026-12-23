@@ -687,6 +687,13 @@ import {
             let m;
             if (s === 'today') return todayIso;
             if (s === 'tomorrow') return _prodIsoFromDate(_prodAddDays(today, 1));
+            // "friday" is the coming one, "next friday" the one in the week after this one.
+            if (m = s.match(/^(next\s+)?(sun|mon|tue|tues|wed|thu|thurs|fri|sat|(?:sun|mon|tues|wednes|thurs|fri|satur)day)$/)) {
+                const want = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[2].slice(0, 3)), fromMonday = d => (d + 6) % 7;
+                return _prodIsoFromDate(_prodAddDays(today, m[1] ? 7 + fromMonday(want) - fromMonday(today.getDay()) : (want - today.getDay() + 7) % 7 || 7));
+            }
+            s = s.replace(/^in\s+(?=\d)/, '');
+            if (m = s.match(/^(\d{1,3})\s*(?:w|wk|wks|week|weeks)$/)) return _prodIsoFromDate(_prodAddDays(today, 7 * m[1]));
             if (m = s.match(/^(\d+)\s*(d|day|days|h|hr|hrs|hour|hours)$/)) {
                 const n = +m[1];
                 return _prodIsoFromDate(_prodAddDays(today, /^h/.test(m[2]) ? Math.max(1, Math.round(n / 24)) : n));
@@ -694,6 +701,7 @@ import {
             if (m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)) {
                 return _prodIsoFromParts(+m[3], +m[1], +m[2]);
             }
+            if (m = s.match(/^(\d{1,2})\/(\d{1,2})$/)) return +m[1] >= 1 && +m[1] <= 12 ? comingDay(+m[1] - 1, +m[2]) : '';
             if (m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2})(?:,\s*|\s+)(\d{4})$/)) {
                 const mo = M[m[1].slice(0, 3)];
                 return mo == null ? '' : _prodIsoFromParts(+m[3], mo + 1, +m[2]);
@@ -855,7 +863,7 @@ import {
                         const typed = String(inp.value || '').trim();
                         const selected = typed ? _prodParseDue(typed) : (view === 'calendar' ? focusDay : '');
                         if (selected) apply(selected);
-                        else if (typed && view === 'calendar') _prodToast('That is not a date SyncView can read. Try Jul 20 2027 or 2027-07-20.');
+                        else if (typed) _prodToast('That is not a date SyncView can read. Try Jul 20 2027 or 2027-07-20.');
                     }
                 });
                     try { inp.focus(); } catch (e) {}

@@ -304,11 +304,12 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     let _confirmCb = null;
     // `other`, { label, run }: a second answer in place of Cancel. A click on the dim area still answers nothing.
     /* A double click on the answer: the second press lands where the box was, and it opened or edited what stood behind
-       it (a client's "Yes, scrap it" opened another post's picture). For a moment that one spot takes no press. */
+       it (a client's "Yes, scrap it" opened another post's picture). For a moment that one spot takes no press. A box that
+       is up by then (what came of the answer) stays up through a double click, and takes a press of its own at once. */
     function _confirmOnce(e) {
         if (!e || !e.isTrusted || !(e.clientX || e.clientY)) return;
         const kinds = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick'];
-        const stop = n => { if (Math.hypot(n.clientX - e.clientX, n.clientY - e.clientY) < 24) { n.preventDefault(); n.stopImmediatePropagation(); } };
+        const stop = n => { if (n.detail < 2 && n.target.closest?.('#confirmOverlay.active')) return; if (Math.hypot(n.clientX - e.clientX, n.clientY - e.clientY) < 24) { n.preventDefault(); n.stopImmediatePropagation(); } };
         // From the next moment on: this press is still on its way.
         setTimeout(() => kinds.forEach(k => window.addEventListener(k, stop, true)), 0);
         setTimeout(() => kinds.forEach(k => window.removeEventListener(k, stop, true)), 450);

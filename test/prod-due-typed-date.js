@@ -81,6 +81,9 @@ function open(cur, today) {
 for (const [today, typed, saved] of [
   ['2026-12-22', 'jan 5', '2027-01-05'], ['2026-12-22', '5 jan', '2027-01-05'], ['2026-12-22', 'Dec 30', '2026-12-30'],
   ['2026-12-22', 'dec 20', '2026-12-20'], ['2026-10-08', 'nov 3', '2026-11-03'], ['2027-12-22', 'feb 29', '2028-02-29'],
+  // 23 December 2026 is a Wednesday. The words the second tester typed (OPEN_REPAIRS 921).
+  ['2026-12-23', '1/5', '2027-01-05'], ['2026-12-23', '12/30', '2026-12-30'], ['2026-12-23', 'friday', '2026-12-25'], ['2026-12-23', 'wed', '2026-12-30'],
+  ['2026-12-23', 'next friday', '2027-01-01'], ['2026-12-23', 'next monday', '2026-12-28'], ['2026-12-27', 'next monday', '2026-12-28'], ['2026-12-23', 'in 3 days', '2026-12-26'], ['2026-12-23', 'in 2 weeks', '2027-01-06'],
 ]) {
   const env = open({ dueRaw: '2026-10-12', due: 'Oct 12' });
   env.today = today;
@@ -108,6 +111,14 @@ for (const [today, typed, saved] of [
   env.key('Enter');
   ok(env.writes.length === 1 && env.writes[0][2] === '2026-10-13',
     'arrow keys then Enter with an empty box still saves the highlighted day');
+}
+
+// --- the first view says so too -----------------------------------------------
+for (const typed of ['not a date', '13/5', '2/31']) {
+  const env = open(null);
+  env.input.value = typed;
+  env.key('Enter');
+  ok(env.writes.length === 0 && env.toasts.length === 1, `"${typed}" in the first view saves nothing and says so`);
 }
 
 // --- quick view is unchanged ---------------------------------------------------
