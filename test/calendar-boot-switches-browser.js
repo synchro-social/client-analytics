@@ -139,6 +139,8 @@ async function open(browser, origin, o) {
       let release, reads = 0;
       const hold = new Promise(resolve => { release = resolve; });
       await t.page.route('**/rest/v1/calendar_posts*', r => { reads++; return r.fallback(); });
+      // Only the new page counts: the page being left can still send a last background read as the reload starts.
+      t.page.on('framenavigated', f => { if (f === t.page.mainFrame()) reads = 0; });
       await t.page.route('**/functions/v1/key-verify', async r => {
         if (r.request().method() === 'POST') {
           await hold;
