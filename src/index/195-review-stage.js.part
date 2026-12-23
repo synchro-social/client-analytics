@@ -78,7 +78,7 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
 --ok-soft:#f0fdf4; --ok-soft-2:#dcfce7; --ok-ink:#166534; --ok-line:#c5efd5;
 --rv-chg:#c2410c; --rv-chg-fg:#ffffff; --warn-solid-bg:#f97316; --warn-solid-bg-hover:#ea580c; --warn-solid-fg:#ffffff; --warn-soft:#fff7ed; --warn-ink:#9a3412;
 --tab-fg:#7d7d78; --tab-on-bg:#ffffff; --tab-on-shadow:0 1px 4px rgba(0,0,0,.06); --count-bg:#e4e4e0; --count-fg:#55554f;
---media-bg:#e9e9e6; --scroll-thumb:rgba(17,17,16,.16); --scroll-thumb-hover:rgba(17,17,16,.32);
+--media-bg:#e9e9e6; --on-video-bg:rgba(0,0,0,.55); --on-video-ink:#fff; --scroll-thumb:rgba(17,17,16,.16); --scroll-thumb-hover:rgba(17,17,16,.32);
 --fill:#ebebe8; --fill-hover:#e4e4e0; --label:#8f8f8a; --hair:#e4e4e0;
 --deck:#ffffff; --deck-line:#e6e6e1; --well:#ecece8; --well-line:#e1e1dc;
 --okb:#dcfce7; --okb-fg:#14532d; --okb-line:#86efac; --okb-h:#bbf7d0;
@@ -725,6 +725,7 @@ svg{display:block;flex-shrink:0}
 @keyframes stpHint{0%{box-shadow:inset 0 0 0 1px var(--hair),0 0 0 0 color-mix(in srgb,var(--pc) 0%,transparent)}35%{box-shadow:inset 0 0 0 1px var(--pc),0 0 0 6px color-mix(in srgb,var(--pc) 22%,transparent)}100%{box-shadow:inset 0 0 0 1px var(--hair),0 0 0 10px color-mix(in srgb,var(--pc) 0%,transparent)}}
 .stp.hint{animation:stpHint 1.6s var(--ease) .7s 1 both}
 .sk-list{scroll-behavior:auto}
+.pline{display:none}
 .rs-fv{position:relative;width:min(100%,calc(var(--fv-h,480px) * var(--fv-ar,.5625)));max-width:100%}
 .rs-fv .fv-player{width:100%;aspect-ratio:var(--fv-ar,.5625)}
 .rs-fv .fv-player[data-state="error"] .fv-state{padding-top:44px}
@@ -1537,19 +1538,88 @@ ${RS_CORNERS}
 .cl-re .x{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text-secondary)}
 .cl-re .x:hover{background:var(--fill);color:var(--text-primary)}
 .cl-re .x svg{width:10px;height:10px}
-/* Phone polish (session Grip, 2026-10-25), the client page only, at phone width: the video or thumbnail is a little
-   shorter, so Approve and Ask for a change are on the first screen (Approve was 840 px down on a 390 x 844 phone);
+/* Phone polish (session Grip, 2026-10-25), the client page only, at phone width:
    the cross that deletes one's own note is a full 44 px to tap (it was 37);
    a waiting post's name shows on two lines instead of being cut after a few letters; no character count under the
    caption (the "Expand the caption" button stays). */
 @media (max-width:767px){
-.rs.client.cp .view:not(.k-text):not(.shape-l){height:clamp(220px,calc(100svh - 480px),480px)}
 .rs.client.cp .cp-x{width:44px;height:44px;top:-18px;right:-16px}
 @media (hover:none){.rs.client.cp .cp-x{opacity:.7;transform:none;pointer-events:auto}}
 .rs.client.cp .chipp .cn{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .rs.client.cp .tc-foot.num:not(:has(button)){display:none}
 .rs.client.cp .tc-foot.num > span{display:none}
 }
+/* THE PHONE REVIEW (Sidney, 23 Dec 2026), the client page only: one post fills the screen. The page's name and the strip of
+   posts give way to one line (#pLine, _rsPline: the post, its day, how many wait, and the posts before and after), the
+   video or picture takes the height that is left, at its own shape, and the answer is a bar at the bottom of the window.
+   Under it, on scroll: Finish while parts still wait, Scrap clip and the conversation. --pv is everything that is not the
+   video: the header, the line, the steps and the bar. While a change is written the bar is gone and the box stands under
+   the video; while any words are typed the bar steps aside for the keyboard. */
+@media (max-width:767px){
+.rs.client.cp .app{--pv:270px}
+.rs.client.cp .app:not(.bar){padding-top:8px;gap:8px;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.rs.client.cp .app:not(.bar)>.hdr{margin:0;padding:0}
+.rs.client.cp .app:not(.bar)>.pline:not([hidden]){display:flex;align-items:center;gap:8px;height:54px;padding:0 4px}
+.rs.client.cp .app:not(.bar):has(>.pline:not([hidden]))>.strip{display:none}
+.pl-t{flex:1;min-width:0}
+.pl-t b{display:block;font-size:1.06rem;line-height:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-t b.long{font-size:.92rem;line-height:18px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.pl-t span{display:block;font-size:.82rem;line-height:17px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-go{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:9px;background:var(--fill);color:var(--text-primary)}
+.pl-go svg{width:18px;height:18px}
+/* The name of the page shares its row with the round buttons when all five tabs show, or under 360: there it stays. */
+@media (min-width:361px){.rs.client.cp .app:not(.bar)>.hdr:not(:has([data-tab="trials"]:not([hidden])))>.hdr-who{display:none}
+.rs.client.cp .app:not(.bar)>.hdr:not(:has([data-tab="trials"]:not([hidden]))){row-gap:0}}
+.rs.client.cp .app:has(>.hdr [data-tab="trials"]:not([hidden])){--pv:332px}
+.rs.client.cp .app:not(.bar)>.stage{gap:12px}
+.rs.client.cp .app:not(.bar) .side{display:none}
+.rs.client.cp .theatre>.card{padding:8px;gap:8px}
+.rs.client.cp .card>.sdate{display:none!important}
+.rs.client.cp .app.one .card>.sdate:has(.sdn){display:flex!important}
+.rs.client.cp .card>.stepper{order:-3;justify-content:safe center;padding-block:2px;scroll-margin-top:72px}
+.rs.client.cp .card>.flash{order:-2}
+.rs.client.cp .card>.cscrap{position:static;align-self:center}
+.rs.client.cp .drow{display:contents}
+.rs.client.cp .drow>:is(.elsew,.err,.trv-sent){order:-1;margin:0}
+.rs.client.cp .view:not(.k-text){--ph:clamp(230px,calc(100svh - var(--pv) - env(safe-area-inset-bottom,0px)),calc((100vw - 50px) * 16 / 9));--fh:min(var(--ph),calc((100vw - 50px) / var(--fv-ar,.5625)));height:var(--ph)}
+.rs.client.cp .theatre:has(>.card>.trv-under-host) .view:not(.k-text){--ph:clamp(230px,calc(100svh - var(--pv) - 44px - env(safe-area-inset-bottom,0px)),calc((100vw - 50px) * 16 / 9))}
+.rs.client.cp .app:not(.skel) .view:is(.k-thumb,.k-video:not(.novid)){height:var(--fh)}
+.rs.client.cp .rs-fv{width:max(200px,calc(var(--fh) * var(--fv-ar,.5625)));height:var(--fh);max-width:100%;margin-inline:auto}
+.rs.client.cp .view .mpill{display:none}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-stage-foot{top:0;right:-50px}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link{width:44px;padding:0;justify-content:center;background:none;color:var(--text-secondary);backdrop-filter:none;-webkit-backdrop-filter:none}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link svg{width:16px;height:16px;color:inherit}
+/* No room beside a tall video, or on the narrowest phone: the link goes back on its corner, still a small icon. */
+@container (max-aspect-ratio:4/5) or (max-width:288px){.rs.client.cp .rs-fv[data-orient="portrait"] .fv-stage-foot{top:4px;right:4px}
+.rs.client.cp .rs-fv[data-orient="portrait"] .fv-open-link{background:var(--on-video-bg);color:var(--on-video-ink)}}
+.rs.client.cp .skm{width:calc(var(--ph) * .5625);inset-inline:0;margin-inline:auto}
+.rs.client.cp .skm.land{width:100%}
+/* The bar: the two answers, or, once this part is answered, the one button that goes on (the next part, or Finish).
+   A phone on its side is too low for a bar: there the buttons stay under the video. */
+@media (min-height:431px){
+.rs.client.cp .drow:not(:has(.nextp,.finish:not(:disabled)))>.dwrap:has(>.dec:not(.none)),
+.rs.client.cp .drow:has(.nextp,.finish:not(:disabled)):not(:has(.compose)) .dfin{position:fixed;z-index:25;left:0;right:0;bottom:calc(var(--rs-bar,0px) * 2.2);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface-raised);border-top:1px solid var(--border)}
+.rs.client.cp .app:has(textarea:focus) .drow:not(:has(.compose)) :is(.dwrap,.dfin){visibility:hidden}
+}
+.rs.client.cp .drow:has(.nextp,.finish:not(:disabled)):not(:has(.compose)) .drow2{padding:0;border:0}
+
+.rs.client.cp .dfin:has(.nextp) .finish:disabled{display:none}
+.rs.client.cp .dfin :is(.nextp,.finish){height:48px;font-size:.94rem}
+.rs.client.cp .dwrap>.dec{width:100%;gap:8px;min-height:48px;animation:none}
+.rs.client.cp .dec>:is(.b-ok,.b-ask){flex:1 1 0;justify-content:center;height:48px;padding:0 10px;font-size:.92rem;white-space:nowrap}
+.rs.client.cp .dec>.b-ok{flex-grow:1.2;order:1}
+.rs.client.cp .dec:has(>:is(.b-pass,.b-edr))>.b-ok{flex-basis:100%}
+.rs.client.cp .app:has(.dec>:is(.b-pass,.b-edr)){--pv:326px;padding-bottom:calc(144px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.rs.client.cp .dec>.b-ok~.ap-note{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
+/* "Done. … Undo" shows over the tabs: at the bottom it covered Approve, and above the bar it would cover Play. */
+.rs.client.cp .toast{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px))}
+.rs.client.cp .toast button{flex:none;padding:0 14px}
+.rs.client.cp .app:not(.bar) :is(button,a,input,textarea):not(.dwrap *,.dfin *){scroll-margin-bottom:calc(88px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+}
+@media (max-width:360px){.rs.client.cp .app{--pv:332px}}
+@media (max-width:340px){.rs.client.cp .dec>.b-ask>svg{display:none}}
+@media (max-width:374px){.rs.client.cp .dec>:is(.b-ok,.b-ask){font-size:.86rem;padding:0 6px;gap:5px}}
 @media (prefers-reduced-motion:reduce){.cp-spin{animation:rsBreathe 1.6s ease-in-out infinite!important;border-right-color:currentColor}.b-ok.cp-morph,.cp-ck,.dec.cp-settle{animation:none}}
 `;
     const RS_CSSKEY = { video: 'video', graphic: 'thumbnail', caption: 'caption', title: 'youtube' };
@@ -2628,7 +2698,7 @@ ${RS_CORNERS}
         return '<div class="rs' + (R.mode === 'kasper' ? ' in-kasper' : R.mode === 'client' ? ' client' : ' smm') + (R.cp ? ' cp' : '') + '"><div class="app" id="rsApp">' + _rsHeaderHtml()
             + '<nav class="strip" id="strip" aria-label="Posts waiting for review"><div class="sk-head" id="skHead"></div><div class="sk-list" id="skList"></div>'
             + (R.mode === 'kasper' ? '<div class="qp" id="qPanel" role="dialog" aria-label="Your review list" hidden></div>' : '') + '</nav>'
-            + (R.mode === 'client' ? '<div class="one-back" id="oneBack"></div>' : '')
+            + (R.mode === 'client' ? '<div class="pline" id="pLine" role="group" aria-label="The post on screen" hidden></div><div class="one-back" id="oneBack"></div>' : '')
             + '<main class="stage" id="stage">'
             + (R.mode === 'client' ? '<div class="one-bar" id="oneBar"></div>' : '')
             + '<aside class="side" id="side" aria-label="This post"></aside>'
@@ -2808,6 +2878,8 @@ ${RS_CORNERS}
         // it there could change #view itself in the same frame, which WebKit reports as a ResizeObserver loop
         // (OPEN_REPAIRS 633).
         R.ro = new ResizeObserver(_rsFitSoon);
+        // A video or a picture that has just told its shape (neither event bubbles, so they are caught on the way down).
+        if (R.mode === 'client') ['loadedmetadata', 'load'].forEach(ev => R.root.addEventListener(ev, _rsFitSoon, true));
         if (_rsQ('view')) R.ro.observe(_rsQ('view'));
         if (!R.mo) {
             const release = () => { R.pressing = false; if (R.pending && !_rsTyping()) _rsRender(); };
@@ -2891,6 +2963,11 @@ ${RS_CORNERS}
         if (!v || !h) return;
         const fv = Math.max(160, v.clientHeight - 2) + 'px';
         if (h.style.getPropertyValue('--fv-h') !== fv) h.style.setProperty('--fv-h', fv);
+        // The shape of what is shown on the box around it too: on a client's phone the box is as tall as the video or the
+        // picture (RS_CSS_CP). A carousel keeps one height for all its pictures.
+        const bt = _rsQ('bigthumb'), aw = bt && !bt.__carUrl ? parseFloat(bt.style.getPropertyValue('--aw')) / parseFloat(bt.style.getPropertyValue('--ah')) : 0;
+        const ar = v.classList.contains('k-video') ? h.style.getPropertyValue('--fv-ar') : aw > 0 ? aw.toFixed(4) : '';
+        if (v.style.getPropertyValue('--fv-ar') !== ar) v.style.setProperty('--fv-ar', ar);
         _rsDateFit();
     }
     /* The date sits at the card's top left and the step pills are centred across the whole card, so on a narrow card
@@ -2943,6 +3020,8 @@ ${RS_CORNERS}
         _rsQ('skList').innerHTML = Array.from({ length: 6 }, () => '<span class="chipp skc" aria-hidden="true"><span class="sl"><span class="si"><span class="si-art sk-b">' + RI.picture + '</span></span></span><span class="cx">' + B('120px') + B('34px', '6px') + '</span></span>').join('');
         _rsQ('side').innerHTML = '<div class="sd-t"><h2>' + B('340px', '.8em', '8px', ';display:inline-block;vertical-align:middle;max-width:70vw') + '</h2></div>';
         const d = _rsQ('sdate'); d.hidden = false; d.innerHTML = RI.cal + '<span>' + T('64px') + '</span>';
+        const pl = _rsQ('pLine');
+        if (pl) { pl.hidden = false; pl.__rsHtml = null; pl.innerHTML = '<div class="pl-t"><b>' + T('190px') + '</b><span>' + T('150px') + '</span></div>' + B('44px', '44px', '9px') + B('44px', '44px', '9px'); }
         // The client's card keeps the row Scrap clip will take, so nothing moves when the card arrives.
         if (R.mode === 'client') d.closest('.card').classList.add('cs-on');
         _rsQ('stepper').innerHTML = [0, 1, 2].map(i => (i ? '<li class="ln" aria-hidden="true"></li>' : '') + '<li><span class="stp skp" aria-hidden="true"><span class="sd"></span>' + B('28px', '9px') + '</span></li>').join('');
@@ -3276,6 +3355,7 @@ ${RS_CORNERS}
                 const ch = m.parts.some(x => x.st === 'chg');
                 return '<button class="chipp done" type="button" data-reopen="' + _re(m.id) + '" data-tip="Open it again" aria-label="' + _re(m.title) + ', done. Open it again">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + _rsDots(m) + '</span><span class="dk' + (ch ? ' chg' : '') + '">' + (ch ? RI.back : RI.check) + '</span></button>';
             }).join('') : ''), cur);
+            _rsPline(cur, q, fin);
         } else {
             const k = _rsKasperModels();
             const open = _rsKasperRemaining(k);
@@ -3313,6 +3393,31 @@ ${RS_CORNERS}
             if (l < sl.scrollLeft || r > sl.scrollLeft + sl.clientWidth) sl.scrollLeft = Math.max(0, l - 40);
         }
         _rsStripEdge();
+    }
+    /* A phone's strip on the client page, in one line: the post on screen, its day, how many wait, and the posts before and
+       after it in the strip's own order, round and round. An arrow does what a tap on that post in the strip does. */
+    function _rsPline(m, q, fin) {
+        const el = _rsQ('pLine');
+        if (!el) return;
+        el.hidden = !m;
+        if (!m) { _rsPut(el, ''); return; }
+        const all = q.concat(fin.filter(x => !q.some(y => y.id === x.id))), at = all.findIndex(x => x.id === m.id);
+        const open = q.filter(x => !_rsAnswered(x)), n = open.findIndex(x => x.id === m.id);
+        const trial = m.sample || m.trial ? null : TRL_HOVER[svTrialKind(m.post)];
+        const meta = [m.date, trial && trial[0], n < 0 ? 'Reviewed' : open.length === 1 ? '1 waiting for you' : (n + 1) + ' of ' + open.length + ' waiting for you'].filter(Boolean);
+        const go = (step, word, d) => '<button class="pl-go" type="button" data-pl="' + step + '" aria-label="' + word + ' post"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg></button>';
+        const had = el.contains(R.root.activeElement) ? R.root.activeElement.dataset.pl : '';
+        if (!_rsPut(el, '<div class="pl-t"><b' + (m.title.length > 25 ? ' class="long"' : '') + '>' + _re(m.title) + '</b><span>' + _re(meta.join(' · ')) + '</span></div>'
+            + (all.length > 1 && at >= 0 ? go(-1, 'Previous', 'm15 5-7 7 7 7') + go(1, 'Next', 'm9 5 7 7-7 7') : ''))) { el.__plAll = all.map(x => x.id); return; }
+        el.__plAll = all.map(x => x.id);
+        el.querySelectorAll('[data-pl]').forEach(b => {
+            b.addEventListener('click', () => {
+                const ids = el.__plAll, i = ids.indexOf(R.S.curId), id = ids[(Math.max(i, 0) + Number(b.dataset.pl) + ids.length) % ids.length];
+                R.S.finished.delete(id);
+                _rsGo(id);
+            });
+            if (had && b.dataset.pl === had) b.focus({ preventScroll: true });
+        });
     }
     function _rsStripEdge() {
         const sl = _rsQ('skList');
@@ -4792,7 +4897,7 @@ ${RS_CORNERS}
         d = ad.d;
         if (!_rsCalm(el, note + '<div class="dwrap">' + (d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '" id="dec">' + d + '</div>') + '</div>'
             + _rsSaveIssues(m, x.key)
-            + (S.one ? svTrialReviewAllHtml(m, R.mode) + _rsNextHtml(m) : '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>'), m)) return;
+            + (S.one ? svTrialReviewAllHtml(m, R.mode) + '<div class="dfin">' + _rsNextHtml(m) + '</div>' : '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>'), m)) return;
         _rsBindDecide(m, el);
         _rsBindFinish(m, el);
         if (d === null) _rsBindComposer(el);
@@ -5483,7 +5588,8 @@ ${RS_CORNERS}
             // its Finish still follows the saves. It stayed greyed until the box lost its caret, so on a phone Kasper
             // had no Finish to press after his last change (session Permafive, 2026-10-29). Its glow's delay changes
             // on every draw, so only a change of state draws it again.
-            const fin = dr.querySelector('.dfin');
+            // A post opened by itself (Month, Week) has no Finish: its row holds "Next to review" and is left alone.
+            const fin = S.one ? null : dr.querySelector('.dfin');
             if (fin) {
                 const h = _rsFinishHtml(m), key = h.replace(/animation-delay:-?\d+ms/, '');
                 if (fin.__cpKey !== key) { fin.__cpKey = key; fin.innerHTML = h; _rsBindFinish(m, fin); }

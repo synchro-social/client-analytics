@@ -2524,6 +2524,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-phone-review-bar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's phone, seven sizes from 320 wide: the whole video stands between the steps and the bar, both answers are on screen without scrolling and nothing sticks out sideways; the bar gives way to a change being written and to the keyboard, and carries Next or Finish. In Month with Collaborative mode off: posts waiting for the client show, posts being made do not, a part still being made is covered, and one line counts the month.",
+      "reproduce": "node test/client-phone-review-bar-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "month-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -1614,14 +1614,17 @@ import { svDatesFollow } from './199-dates-follow.js';
        not open full screen, its video has no link or player, and its caption reads CAL_CLIENT_LOCKED_WORD. A part can
        be seen once it reaches the client: Client Approval, Approved, Scheduled or Posted. Every earlier state, Tweaks
        Needed and N/A included, is the team's. Page only: the owner does not mind the page source. Off Collaborative
-       mode a client sees finished cards only (_calIsClientReady), so nothing changes there; staff pages never lock. A
-       card the client began in this visit is theirs. */
+       mode a client also sees the posts that wait for their OK (160 _calClientSees), whose other parts may still be the
+       team's, so those lock the same way on Month and Week (the Review tab stays as it was); there N/A is no part at all
+       and locks nothing. Staff pages never lock. A card the client began in this visit is theirs. */
     const _CAL_CLIENT_SEE_STATES = new Set(['Client Approval', 'Approved', 'Scheduled', 'Posted']);
     const CAL_CLIENT_LOCKED_WORD = 'In production';
     function _calClientPartLocked(p, comp) {
-        if (!_isClientLink || !p || !_calIsCollabOn()) return false;
+        if (!_isClientLink || !p) return false;
         if (_calIsBlankId(p.id) || _calClientOwnNew.has(p.id)) return false;
-        return !_CAL_CLIENT_SEE_STATES.has(_calNormStatus(p[comp + '_status'] || 'In Progress'));
+        const s = _calNormStatus(p[comp + '_status'] || 'In Progress');
+        if (_CAL_CLIENT_SEE_STATES.has(s)) return false;
+        return _calIsCollabOn() || (s !== 'N/A' && calState.view !== 'review');
     }
     // The card's picture: the thumbnail part's, or, on a card with no thumbnail of its own, a picture taken from the video.
     function _calClientThumbLocked(p) {
