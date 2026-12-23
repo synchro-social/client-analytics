@@ -1083,7 +1083,7 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
                401/403, is answered exactly as before. */
             const memo = wlState.snapshotMemo && wlState.snapshotMemo.owner === owner ? wlState.snapshotMemo : null;
             const post = body => fetch(WORKLOAD_PLAN_URL, {
-                method: 'POST', cache: 'no-store', signal: controller.signal,
+                method: 'POST', signal: controller.signal,
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
                 body: JSON.stringify(body)
             });
@@ -1346,7 +1346,7 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
         try { localStorage.setItem(WL_WARM_SHARED_KEY, String(Date.now())); } catch {}
         try {
             const response = await _wlWarm.fetch.call(window, WORKLOAD_PLAN_URL, {
-                method: 'POST', cache: 'no-store', keepalive: true,
+                method: 'POST', keepalive: true,
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
                 body: JSON.stringify({ action: 'warm_snapshot' })
             });
@@ -1536,7 +1536,6 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
         try {
             const resp = await fetch(WORKLOAD_PLAN_URL, {
                 method: 'POST',
-                cache: 'no-store',
                 signal: controller.signal,
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
                 body: JSON.stringify({ action: 'list' })
@@ -1587,7 +1586,7 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
     async function wlFetchProductionAuthority() {
         const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.prod_authority&limit=2';
         const response = await fetch(url, {
-            cache: 'no-store',
+            cache: window.__svReadCache(),
             headers: {
                 apikey: CAL_SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -1650,7 +1649,6 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
                     try {
                         const resp = await fetch(WORKLOAD_LINEAR_URL, {
                             method: 'POST',
-                            cache: 'no-store',
                             signal: controller.signal,
                             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_LINEAR_URL),
                             body: JSON.stringify({ action: 'metadata', issue_ids: chunk })

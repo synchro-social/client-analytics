@@ -51,6 +51,7 @@ const sandbox = new Function('fetchRef', `
   const WRITE_UI_AUTHORITY_URL = 'about:authority';
   const CAL_SUPABASE_ANON_KEY = 'anon';
   const fetch = (...args) => fetchRef.impl(...args);
+  const window = { __svReadCache: () => 'default' };
   ${src.slice(start, end)}
   return { _writeUiAuthoritySnapshot, _writeUiRefreshAuthority, _writeUiTeam,
            _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice, _writeUiRecentAuthority };

@@ -24,7 +24,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _cpKept = new Map();        // slug -> { at, cards, busy }
     let _cpWant = null;               // "Try again": the card the Post page should pick, { client, cardId, side }
     const _cpAsk = (body) => fetch(CAL_SUPABASE_URL + '/functions/v1/instagram-upload', {
-        method: 'POST', cache: 'no-store', keepalive: body.action === 'card_scheduled',
+        method: 'POST', keepalive: body.action === 'card_scheduled',
         headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, CAL_SUPABASE_URL + '/functions/v1/instagram-upload'),
         body: JSON.stringify(body),
     }).then(r => r.json().then(j => (r.ok && j && j.ok ? j : null)));

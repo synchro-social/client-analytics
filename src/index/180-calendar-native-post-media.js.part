@@ -1718,7 +1718,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* n8n exit, PR 3: the prompts are read from the caption_prompts table, the
        one source (it already holds every prompt the n8n Sheet held). The read is
        a plain REST read: never a cache-buster (PostgREST answers 400 to any
-       parameter it does not know), freshness comes from cache: 'no-store'.
+       parameter it does not know). The answer is never kept: PostgREST sends nothing a browser may keep it by.
 
        An ERROR-ONLY fallback keeps a failed read from making Generate send an
        empty prompt (which would use the generic default, not the client's
@@ -1737,7 +1737,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const timer = ctrl ? setTimeout(() => ctrl.abort(), CAL_CAPTION_PROMPTS_READ_MS) : null;
         let rows;
         try {
-            const resp = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            const resp = await fetch(url, { cache: window.__svReadCache(), signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             rows = await resp.json();
         } finally { if (timer) clearTimeout(timer); }
@@ -3215,7 +3215,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const url = CAPTION_GENERATE_EF_URL + '?action=caption_history_index&client=' + encodeURIComponent(slug) + '&ids=' + encodeURIComponent(ids.join(','));
         let j = null;
         try {
-            const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CAPH_READ_MS) });
+            const r = await fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CAPH_READ_MS) });
             j = await r.json().catch(() => null);
         } catch (e) { j = null; }
         if (!j || j.ok !== true) { ids.forEach(id => _calCapHistAsked.delete(slug + '|' + id)); return; }   // a failed read is asked again later
@@ -3305,7 +3305,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const url = CAPTION_GENERATE_EF_URL + '?action=caption_history&client=' + encodeURIComponent(st.slug) + '&post=' + encodeURIComponent(st.pid);
         let j = null;
         try {
-            const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CAPH_READ_MS) });
+            const r = await fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CAPH_READ_MS) });
             j = await r.json().catch(() => null);
         } catch (e) { j = null; }
         if (_calCapHist !== st) return;   // closed, or another card's history opened meanwhile
@@ -3414,7 +3414,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (_calCtaCache.has(slug)) return _calCtaCache.get(slug);
         // A plain GET: opening the box sends nothing that writes.
         const url = CAPTION_GENERATE_EF_URL + '?action=cta_get&client=' + encodeURIComponent(slug);
-        const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CTA_READ_MS) });
+        const r = await fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(CAL_CTA_READ_MS) });
         const j = await r.json().catch(() => null);
         if (!r.ok || !j || !j.ok || !Array.isArray(j.options)) throw new Error('cta read failed');
         _calCtaCache.set(slug, j.options.map(String));
@@ -5351,7 +5351,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         let j;
         try {
             const url = CAPTION_GENERATE_EF_URL + '?action=yt_prompt_get&client=' + encodeURIComponent(calClientSlug(client));
-            const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL) });
+            const r = await fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL) });
             j = await r.json().catch(() => null);
             if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
         } catch (e) {

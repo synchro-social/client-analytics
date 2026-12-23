@@ -58,8 +58,8 @@ check('availability is one bounded ID-only batch, never a signed-image prefetch'
 check('a stale availability response cannot reveal an icon for newer card state',
   /requestedVersion = candidates\.get\(pid\)[\s\S]*_thumbCompareVersion\(post\) !== requestedVersion[\s\S]*return/.test(discover) &&
   /completed = true[\s\S]*if \(completed\) _thumbCompareScheduleAvailability\(surface\)/.test(discover));
-check('exact comparison request remains click-only, scoped, and cache bypassed',
-  /cache: 'no-store'[\s\S]*JSON\.stringify\(\{ surface: state\.surface, client: state\.client, source_id: state\.pid \}\)/.test(grabFunc('_thumbCompareLoad')));
+check('exact comparison request remains click-only, scoped, and never kept (a POST)',
+  /method: 'POST'[\s\S]*JSON\.stringify\(\{ surface: state\.surface, client: state\.client, source_id: state\.pid \}\)/.test(grabFunc('_thumbCompareLoad')));
 check('staff without a verified identity is prompted before an exact history read',
   /if \(!_isClientLink && !_syncviewStaffIdentityForHeaders\(\)\)[\s\S]*_syncviewOpenStaffIdentity\(\{ reason: 'required' \}\)/.test(grabFunc('_thumbCompareOpen')));
 check('Calendar and Samples put history beside the thumbnail folder action',
