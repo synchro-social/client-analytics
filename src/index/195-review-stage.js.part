@@ -2659,7 +2659,7 @@ ${RS_CORNERS}
     }
     function _rsMount(container, mode, key) {
         const fresh = !R.host || !R.host.isConnected || R.mode !== mode || R.key !== key;
-        if (R.mode !== mode || R.key !== key) { R.S = _rsFreshState(); R.chatKey = null; R.listCur = R.stripCur = undefined; }
+        if (R.mode !== mode || R.key !== key) { R.S = _rsFreshState(); R.chatKey = null; R.listCur = R.listAt = R.stripCur = undefined; }
         R.mode = mode; R.key = key;
         /* What the client sees each part called, by its format (Sidney, 2026-12-10: "Thumbnail" is wrong for a carousel).
            The team keeps Video and Thumbnail. */
@@ -6715,15 +6715,16 @@ ${RS_CORNERS}
             if (hadFocus && !(R.root.activeElement && R.root.activeElement.closest && R.root.activeElement.closest('#qlList'))) { const c = list.querySelector('[data-id][aria-current="true"]') || list.querySelector('[data-id]'); if (c) c.focus({ preventScroll: true }); }
         }
         const c = list.querySelector('[aria-current="true"]');
-        // Brought into view only when the card on stage is a different one (or the first draw): a refresh that finds the
-        // same card on stage must not pull a list the person scrolled back to it.
-        const curId = cur ? cur.id : null, moved = R.listCur !== curId;
-        if (!still) R.listCur = curId;
-        if (c && !still && moved) {
-            const t = c.offsetTop - list.offsetTop, b = t + c.offsetHeight;
-            if (t < list.scrollTop + 4) list.scrollTop = Math.max(0, t - 8);
-            else if (b > list.scrollTop + list.clientHeight - 4) list.scrollTop = b - list.clientHeight + 8;
+        // Brought into view when the card on stage is a different one, and kept there while the list still stands where that
+        // left it: the first draws come before the list is full or laid out. A list the person scrolled is left alone.
+        const curId = cur ? cur.id : null, at = R.listAt;
+        if (c && !still && (R.listCur !== curId || !at || at.list !== list || Math.abs(at.top - list.scrollTop) < 2)) {
+            const box = list.getBoundingClientRect(), row = c.getBoundingClientRect();
+            if (row.top < box.top + 4) list.scrollTop -= box.top + 8 - row.top;
+            else if (row.bottom > box.bottom - 4) list.scrollTop += row.bottom - box.bottom + 8;
+            R.listAt = { list, top: list.scrollTop };
         }
+        if (!still) R.listCur = curId;
     }
     // Up and Down in the list open the card above or below; Home and End the first and the last.
     function _rsL2ListKey(e) {

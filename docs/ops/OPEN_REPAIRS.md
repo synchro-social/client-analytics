@@ -39217,6 +39217,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **A link to an archived card says so** and offers the archived list to those who may restore (186 `svArxMissing`).
 - Guards: `test/card-links-browser.js`, `test/calendar-deep-link-focus.js`, `test/clean-urls-browser.js`, `test/client-entry-preflight.js`. Page files only, no migration, no function. Undo: revert the merge.
 - **The browser guards run in three parts instead of two.** A part stood at 875 to 894 of its 900 seconds on other pull requests and was cancelled on this one. The same lines, placed by their measured times, about 9 minutes a part. Nothing dropped, no limit raised.
+- **After the signed-in look (23 Dec, second pull request):** Kasper's list stayed at the top when the ping's card was far down. It scrolled once, on a first draw that held only part of the list, and it measured the row 100 px short. It now follows the open card until the person scrolls the list (195 `_rsL2List`, `R.listAt`). The reason under a greyed client link is dark enough to read. Both guarded in `test/card-links-browser.js`.
 
 ## 931. [2026-12-23 UTC, branch] Create Post: who does the work is four choices in view
 
