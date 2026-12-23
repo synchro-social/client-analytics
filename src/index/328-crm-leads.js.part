@@ -273,6 +273,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmMergeCard(person) {
         const i = _crmState.people.findIndex(p => p.id === person.id);
         if (i < 0) return;
+        _crmNameMaps.delete(_crmState.people);
         const prev = _crmState.people[i];
         _crmState.people[i] = Object.assign({}, prev, {
             stage: person.stage, owner: person.owner || '', next_step: person.next_step || '',
@@ -282,8 +283,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             client_slug: person.client_slug || ''
         });
     }
-    /* One change. Returns true when it saved. On a lost race (409) the newer
-       copy replaces ours, so the person sees what is really stored. */
+    /* One change. Returns the saved person, or false. On a lost race (409) the
+       newer copy replaces ours, so the person sees what is really stored; fields
+       still being typed stay, with a line that says what each one is now. */
     async function _crmSave(id, patch, note, operation) {
         const card = _crmState.people.find(p => p.id === id);
         const current = _crmState.person && _crmState.person.id === id ? _crmState.person : card;
@@ -295,13 +297,19 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 _crmState.person = data.person;
                 if (!data.unchanged) _crmRefreshTimeline(id);
             }
-            return true;
+            return data.person;
         } catch (e) {
             _writeUiRecordFailure('leads', operation || 'update', e, { id: String(id) });
             if (e.status === 409 && e.current) {
                 _crmMergeCard(e.current);
-                if (_crmState.person && _crmState.person.id === id) { _crmState.person = e.current; if (_crmState.editing) _crmKeepEdits(id, {}); }
-                showToast('Someone else changed this person first. Their version is showing now; make your change again if it still applies.');
+                if (_crmState.person && _crmState.person.id === id) _crmState.person = e.current;
+                const kept = {};
+                Object.entries(_crmEdits(id)).forEach(([f, v]) => { if (v[0] !== _crmSavedField(e.current, f)) kept[f] = v; });
+                _crmKeepEdits(id, kept);
+                const typed = Object.keys(kept).length > 0;
+                if (typed) _crmState.restored[id + ':edit'] = true;
+                showToast(typed ? 'Someone else changed this person first. Nothing was saved, and what you typed is still here: check it and save again.'
+                    : 'Someone else changed this person first. Their version is showing now; make your change again if it still applies.');
             } else {
                 showToast('Not saved. ' + _crmErrorText(e));
             }
@@ -1346,6 +1354,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmPanelLayer = null;
         return true;
     }
+    /* The fields changed while a save was on its way, as edits of the person that came back.
+       One put back to its old value meanwhile counts too: the server now holds the other one. */
+    function _crmTypedSince(before, saved, sent) {
+        const now = _crmEdits(before.id), later = {};
+        new Set(Object.keys(sent).concat(Object.keys(now))).forEach(f => {
+            const was = sent[f] ? sent[f][0] : _crmSavedField(before, f), is = now[f] ? now[f][0] : _crmSavedField(before, f);
+            const stored = _crmSavedField(saved, f);
+            if (is !== was && is !== stored) later[f] = [is, stored];
+        });
+        return later;
+    }
     async function _crmSavePanel() {
         const p = _crmState.person;
         if (!p || _crmState.saving) return;
@@ -1361,12 +1380,18 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (deal.error) { showToast(deal.error); return; }
             Object.assign(patch, deal.patch);
         }
+        const sent = Object.assign({}, _crmEdits(p.id));
         _crmState.saving = true; _crmPaintPanel();
-        const ok = await _crmSave(p.id, patch, '', 'update');
+        const saved = await _crmSave(p.id, patch, '', 'update');
         _crmState.saving = false;
-        if (ok) { _crmState.editing = false; _crmKeepEdits(p.id, {}); }   // a lost race keeps the fields open on the newer copy
+        if (saved) {   // a lost race keeps the fields open on the newer copy
+            const later = _crmTypedSince(p, saved, sent);
+            _crmKeepEdits(p.id, later);
+            delete _crmState.restored[p.id + ':edit'];
+            if (_crmState.openId === p.id) _crmState.editing = Object.keys(later).length > 0;
+        }
         _crmPaintPanel();
-        if (ok) showToast('Saved');
+        if (saved) showToast(Object.keys(_crmEdits(p.id)).length ? 'Saved. What you typed since is not saved yet.' : 'Saved');
     }
     async function _crmAddNote() {
         const p = _crmState.person;
@@ -2073,10 +2098,21 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* Same person twice: two entries with the same full name. Email, phone
        and Instagram are already unique, so the name is what is left. */
     function _crmNameKey(v) { return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+    // The names, worked out once per loaded list: every row asks, on every redraw. A changed card drops its list's names.
+    const _crmNameMaps = new WeakMap();
+    function _crmByName(people) {
+        let map = _crmNameMaps.get(people);
+        if (!map) {
+            map = new Map();
+            people.forEach(o => { const k = _crmNameKey(o.display_name); if (map.has(k)) map.get(k).push(o); else map.set(k, [o]); });
+            _crmNameMaps.set(people, map);
+        }
+        return map;
+    }
     function _crmSamePerson(p) {
         const k = _crmNameKey(p.display_name);
         if (k.length < 4 || k.indexOf(' ') < 0) return [];
-        return (_crmState.people || []).filter(o => o.id !== p.id && _crmNameKey(o.display_name) === k);
+        return (_crmByName(_crmState.people || []).get(k) || []).filter(o => o.id !== p.id);
     }
     function _crmSamePersonHtml(p) {
         const others = _crmSamePerson(p);
