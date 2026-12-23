@@ -629,6 +629,13 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       ok(await page.isDisabled('#igSubmit'), 'signed out: nothing can be scheduled');
       if (process.env.POST_HEALTH_SHOT_DIR) { await page.locator('#igHealth').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: path.join(process.env.POST_HEALTH_SHOT_DIR, 'post-' + width + '.png') }); }
       if (width === 390) {   // the person says it is done
+        // More than five minutes later the form asks again by itself: the same answer must leave the button working.
+        const asked = log.checks;
+        await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 6 * 60000; });
+        await page.click('#tkPlatTiktok'); await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igHealthFixed');
+        await page.waitForFunction(() => !document.getElementById('igHealthFixed').disabled, null, { timeout: 5000 });
+        ok(log.checks > asked, 'asked again after a while, and the button still works (' + asked + ' then ' + log.checks + ')');
         await page.click('#igHealthFixed');
         await page.waitForFunction(() => !document.getElementById('igHealth'));
         ok(await page.isEnabled('#igSubmit'), 'the person reconnected it and says so: the form is open again');

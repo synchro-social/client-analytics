@@ -171,7 +171,8 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
             return !!j && was !== h.state + h.at;
         }).catch(() => false).then(changed => {
             h.busy = false;
-            if ((changed || force) && _igMounted && !igState.submitting) svRedrawKeepingFocus('igFormCol', _igRenderForm);
+            // An unchanged answer is drawn too while the warning is up: its button waits for the answer.
+            if ((changed || force || h.state) && _igMounted && !igState.submitting) svRedrawKeepingFocus('igFormCol', _igRenderForm);
         });
     }
     // The chosen client's answer, and igState.accountStop with it.
