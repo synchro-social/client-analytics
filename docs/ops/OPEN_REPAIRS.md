@@ -39165,3 +39165,10 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - Leads' Today, the Subtitles form, the reasons a post failed, and Hiring: the pictures the owner picked. Lines in place of boxes in boxes; nothing was taken away.
 - Guard: `test/plain-lists-browser.js` (new). Page files only.
+
+## 926. [2026-12-23 UTC, live] Hiring emails: Supabase looks for waiting work, n8n only sends
+
+- The two hiring senders in n8n asked every 5 minutes whether an email was waiting: about 17,280 runs a month, 12 emails since August. The timer `hiring-dispatch-wake` (`migrations/2026-12-23-hiring-dispatch-wake.sql`, applied) asks every minute instead and wakes a sender only when there is work. The claim, the one-time send authorization and the result are unchanged, so an email still goes out once at most.
+- The timer also wakes a sender for a send stuck over 30 minutes: only a claim call marks it "Delivery needs confirmation". Without that, a stuck send would stay hidden until the next email.
+- **Known and left, as before:** an uncertain send is never sent again by itself; a person checks the Sent folder.
+- n8n versions, tests and undo: `docs/ops/N8N_EDIT_LOG.md`, 2026-12-23.
