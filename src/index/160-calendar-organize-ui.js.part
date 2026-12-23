@@ -24,7 +24,7 @@ import {
   _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calSaveInFlight, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
   calState
 } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, svAssigneeWords } from './131-core-html.js';
 import { _calAddDaysISO, _calParseIso } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.js';
 import { svTypedKeep } from './137-core-typed-boxes.js';
@@ -5551,16 +5551,16 @@ import { _pickButtonsHtml } from './198-pick-several.js';
         if (_calWork.busy) return _calWork.busy.then(() => _calWork.rows.get(id) || null);   // the shared read, this caller's own row
         if (fresh && (_calWork.rows.has(id) || _calWork.key === key)) return Promise.resolve(_calWork.rows.get(id) || null);
         if (!ids.length) return Promise.resolve(null);
-        const url = CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,identifier,title,status,status_at,assignee_id,due_date,updated_at&id=in.(' + ids.map(encodeURIComponent).join(',') + ')';
+        const url = CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,identifier,title,status,status_at,assignee_id,due_date,created_at,updated_at&id=in.(' + ids.map(encodeURIComponent).join(',') + ')';
         const roster = (typeof _syncviewStaffRoster === 'function') ? _syncviewStaffRoster().catch(() => []) : Promise.resolve([]);
         _calWork.busy = Promise.all([
             fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } })
                 .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))),
             roster
         ]).then(([rows, staff]) => {
-            const names = new Map((staff || []).map(m => [String(m.id), m.name]));
+            const people = new Map((staff || []).map(m => [String(m.id), m]));
             _calWork.rows = new Map();
-            for (const r of (Array.isArray(rows) ? rows : [])) _calWork.rows.set(String(r.id), Object.assign({}, r, { assignee_name: names.get(String(r.assignee_id || '')) || '' }));
+            for (const r of (Array.isArray(rows) ? rows : [])) _calWork.rows.set(String(r.id), Object.assign({}, r, { assignee_name: (people.get(String(r.assignee_id || '')) || {}).name || '', assignee_role: (people.get(String(r.assignee_id || '')) || {}).role || '' }));
             _calWork.at = Date.now(); _calWork.key = key;
             return _calWork.rows.get(id) || null;
         }).catch(() => null).finally(() => { _calWork.busy = null; });
@@ -5605,7 +5605,7 @@ import { _pickButtonsHtml } from './198-pick-several.js';
             }
         }
         const updated = _calAgo(row.updated_at, now);
-        const who = row.assignee_name || (row.assignee_id ? 'Someone not on the roster' : 'Unassigned');
+        const who = svAssigneeWords(row.assignee_name, row.assignee_role, row.created_at) || (row.assignee_id ? 'Someone not on the roster' : 'Unassigned');
         const initials = row.assignee_name ? row.assignee_name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() : '';
         return `<div class="cal-wc-id">${_calEsc(row.identifier || (which === 'graphic' ? 'Thumbnail' : 'Video'))}</div>
             <div class="cal-wc-title">${_calEsc(row.title || 'Untitled')}</div>

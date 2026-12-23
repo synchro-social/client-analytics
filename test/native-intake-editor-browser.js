@@ -303,6 +303,10 @@ for(const line of [
  assert.equal(intakeWithoutNaming.split(line).length,2,'card-link line must appear exactly once: '+line.trim());
  intakeWithoutNaming=intakeWithoutNaming.replace(line,'');
 }
+const selfEditChanges=[
+ ['  const selfByTeam = intakeSelfEditTeams(items, principal);\n',''],
+ ['      : selfByTeam[team]\n        ? selfByTeam[team]\n',''],
+];
 // "Not assigned" (owner 2026-10-23): a video item may ask for nobody with
 // `unassigned: true`. Account for exactly these four bounded changes, each
 // present once, and keep whole-handler equality for every other byte.
@@ -321,6 +325,8 @@ for(const [now,was] of [
  [gateway.slice(gateway.indexOf('  /*\n   * NOBODY IS A CHOICE TOO'),gateway.indexOf('  // The lane is the one resolved above for this request')),''],
  ['      : unassignedByTeam[team]\n        ? ""\n',''],
  ['      assignee_id: assigneeId || null,\n','      assignee_id: assigneeId,\n'],
+ // "Me, with Claude" (owner 2026-12-23): the check lives in intakeSelfEditTeams; the handler gains these two changes.
+ ...selfEditChanges,
 ]) {
  assert.ok(now.length>20,'accounted "Not assigned" block is empty');
  assert.equal(intakeWithoutNaming.split(now).length,2,'"Not assigned" block must appear exactly once: '+now.slice(0,60));
@@ -336,7 +342,11 @@ else{
   +'            || (normalizeTeam(item.team) !== "video" && normalizeTeam(item.team) !== "graphics"))) {\n';
  const graphicsWas='    if (item.unassigned !== undefined\n'
   +'        && (item.unassigned !== true || normalizeTeam(item.team) !== "video")) {\n';
- const cur=extractFunction(gateway,'handleIntakeCreate');
+ let cur=extractFunction(gateway,'handleIntakeCreate');
+ for(const [now,was] of selfEditChanges){
+  assert.equal(cur.split(now).length,2,'the "Me, with Claude" change must appear exactly once');
+  cur=cur.replace(now,was);
+ }
  assert.equal(cur.split(graphicsNow).length,2,'the graphics Not assigned change must appear exactly once');
  assert.equal(cur.replace(graphicsNow,graphicsWas),extractFunction(snapshotGateway,'handleIntakeCreate'),'handleIntakeCreate equals the GitLab snapshot exactly (less the one accounted change)');
 }

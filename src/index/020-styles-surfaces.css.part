@@ -784,6 +784,20 @@
            listbox semantics -- only the row, its label and its hint live here. */
         .cal-native-editor-row { margin-top: 14px; }
         .cal-native-editor-label { display: block; margin-bottom: 6px; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
+        .cal-native-who { display: grid; grid-template-columns: repeat(var(--who), 1fr); gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+        .cal-native-who + .sv-select, .cal-native-who + .sr-only + .sv-select { margin-top: 8px; }
+        .cal-native-who label { position: relative; display: block; }
+        .cal-native-who input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+        .cal-native-who span { display: flex; justify-content: center; align-items: center; height: 100%; box-sizing: border-box; padding: 8px 4px; border-radius: 7px; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-align: center; }
+        .cal-native-who input:checked + span { background: var(--white); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+        .cal-native-who input:disabled { cursor: default; }
+        .cal-native-who input:disabled + span { opacity: 0.5; }
+        .cal-native-who input:focus-visible + span { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        .cal-native-who-line { margin: 8px 2px 0; font-size: 0.76rem; line-height: 1.45; color: var(--text-secondary); }
+        @media (max-width: 600px) {
+            .cal-native-who[style*="4"] { grid-template-columns: 1fr 1fr; }
+            .cal-native-who span { min-height: 44px; }
+        }
         .cal-native-editor-hint { margin: 6px 0 0; font-size: 0.74rem; line-height: 1.45; color: var(--text-muted); }
         /* POST NAMES (owner request 2026-09-07: "they should be able to name
            that sub-issue also"). One field per post, because a single press can
@@ -930,7 +944,7 @@
         .cal-native-batch-panel { margin-top: 10px; display: grid; gap: 8px; }
         @media (min-width: 1024px) {
             #calNativePostOverlay :is(.cal-import-x, .cal-import-btn-primary, .cal-import-btn-ghost,
-                .sv-stepper, .sv-select-trigger, .sv-select-menu, .sv-select-option, .cal-native-mode-toggle,
+                .sv-stepper, .sv-select-trigger, .sv-select-menu, .sv-select-option, .cal-native-mode-toggle, .cal-native-who,
                 .cal-native-batch-tabs, .cal-native-name-input, .cal-native-batch-filter, .cal-native-batch-name,
                 .cal-native-desc-box, .cal-native-desc-bar, .cal-native-desc-bar button, .cal-native-receipt) {
                 border-radius: 7px;
