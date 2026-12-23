@@ -2739,7 +2739,9 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const apply = (dontAskAgain) => {
             if (dontAskAgain) { try { localStorage.setItem(_sxrSetAllSkipKey(status), '1'); } catch {} }
             const picks = {};
-            for (const c of settable) if (_sxrNormStatus(post[c + '_status'] || '') !== status) picks[c + '_status'] = status;
+            for (const c of settable) {
+                if (_sxrNormStatus(post[c + '_status'] || '') !== status) picks[c + '_status'] = status;
+            }
             if (!_sxrStageStatuses(post, pid, picks)) return;
             _sxrRenderBody({ preserveScroll: true });
             _sxrFlushCardSave(pid);

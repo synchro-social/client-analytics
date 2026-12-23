@@ -2141,12 +2141,12 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
 
             if (!_isClientLink && _prodEnabled()) {
                 setTimeout(function () { try { if (_bootOwnsNav()) navTo('production', false); } catch (e) { console.error('[Production] mount failed', e); } }, 0);
-                _prodFirstLoadSettled.then(() => loadTemplates());   // or Templates, opened from here, waits for good
                 _prodFirstLoadSettled.then(() => fetchEssentials().then(() => {
                     _applyAllDataDependentChrome();
                 }, err => {
                     console.warn('[SyncView] Production preview background essentials failed', err);
                 }));
+                _prodFirstLoadSettled.then(() => loadTemplates());   // or Templates, opened from here, waits for good
                 return;
             }
 

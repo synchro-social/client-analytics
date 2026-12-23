@@ -13,7 +13,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
@@ -82,6 +82,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         photos: [],                 // photo mode only: [{file, objectUrl}], carousel order = array order
         photosMeta: null,           // [{name,size,type}] — persisted so we can warn after reload (mirrors fileMeta)
         title: '',
+        titleFor: null,             // { client, text }: words written while another client was chosen (svTitleKeptNote, 299)
         captionKept: null,          // { cardId, name, text }: a card was picked while the box held other words (svPostCardCaption, 299)
         captionFill: null,          // { name, text, from? }: the caption a file name (the Calendar) or a folder's text filled, while it can be undone
         // A dropped folder (post_sources_v1): its pick list while several videos need a person ({ sorted, seq }), and its line.
@@ -686,6 +687,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (typeof d.title === 'string') tkState.title = d.title;
             // Still known as a card's (or a file's) own caption, so it leaves with it after a refresh too.
             if (d.captionFill && d.captionFill.text === tkState.title) tkState.captionFill = d.captionFill;
+            tkState.titleFor = d.titleFor || null;
+            if (d.client !== tkState.client) svTitleKeptNote(tkState, d.client);
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
             if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule);
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
@@ -734,7 +737,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _tkSaveDraft() {
         try {
             const payload = {
-                client: tkState.client, title: tkState.title, captionFill: tkState.captionFill,
+                client: tkState.client, title: tkState.title, captionFill: tkState.captionFill, titleFor: tkState.titleFor,
                 options: tkState.options, schedule: tkState.schedule,
                 fileMeta: tkState.file ? { name: tkState.file.name, size: tkState.file.size, type: tkState.file.type } : tkState.fileMeta,
                 mediaType: tkState.mediaType,
@@ -1206,7 +1209,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return [...WL_CLIENT_NAMES].sort((a, b) => a.localeCompare(b));
     }
     function _tkPickClient(name) {
-        if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); svPostSourceClear(_tkSrc()); }
+        if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); svPostSourceClear(_tkSrc()); svTitleKeptNote(tkState, tkState.client); }
         tkState.client = name || null;
         if (tkState.client) svSharedClientNote(tkState.client);
         const r = _tkResolveProfile(tkState.client);
@@ -1333,6 +1336,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         $('tkTitle')?.addEventListener('input', (e) => {
             tkState.title = e.target.value;
             if (tkState.captionFill && tkState.title !== tkState.captionFill.text) { tkState.captionFill = null; $('tkCapFill')?.remove(); }
+            if (tkState.titleFor && tkState.title !== tkState.titleFor.text) $('tkCapKept')?.remove();
             const c = document.querySelector('.tk-counter');
             if (c) { c.textContent = `${tkState.title.length} / 2200`; c.classList.toggle('over', tkState.title.length > 2200); }
             const btn = $('tkSubmit');

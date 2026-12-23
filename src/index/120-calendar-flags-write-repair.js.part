@@ -2209,7 +2209,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             'reconcile_receipt_unavailable', 'reconcile_comment_unavailable',
             'reconcile_current_row_unavailable', 'native_replay_status_unavailable',
             'native_replay_read_unavailable', 'native_replay_clock_unavailable',
-            'repair_lock_unavailable', 'repair_lock_held', 'legacy_outbox_lock_unavailable',
+            'repair_lock_unavailable', 'legacy_outbox_lock_unavailable',
             'legacy_tweak_target_lock_unavailable', 'legacy_tweak_confirmation_pending',
             'legacy_outbox_finalize_failed', 'legacy_outbox_finalize_unverified',
             'legacy_committed_tweak_retire_failed', 'legacy_committed_tweak_retire_unverified',
@@ -2278,7 +2278,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        the messages this notification already carried; they stay word for word,
        and only gain the code suffix every other message now carries. */
     const WRITE_UI_FAILURE_CODE_TEXT = {
-        repair_lock_held: { title: 'Not saved yet', text: 'Another SyncView tab is still busy with this card. Close or refresh your other SyncView tabs, then try again.' },
+        repair_lock_unavailable: { title: 'Not saved yet', text: 'Another SyncView tab is still busy with this card. Close or refresh your other SyncView tabs, then try again.' },
         /* THE THREE REFUSALS THAT STOP BEING TRANSIENT ON 2026-09-15.
            WRITE_UI_FAILURE_CODE_CLASS files all three under `wait` -- correct
            today, because each one means a dependency was unreachable and
@@ -3290,7 +3290,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             try { return await callback(owner); }
             finally { _writeUiFlightsHere.delete(name); if (recovering) _writeUiRepairReplayOwners.delete(owner); }
         }).catch(error => {
-            if (stop && stop.signal.aborted && error === stop.signal.reason) throw _writeUiGatewayError(503, 'repair_lock_held');
+            if (stop && stop.signal.aborted && error === stop.signal.reason) throw _writeUiGatewayError(503, 'repair_lock_unavailable');
             throw error;
         });
     }

@@ -288,6 +288,84 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- 10b. another client: a card's caption never goes along, typed words say for whom they were (both sides,
+    //      over a refresh, and from a draft written before captions were remembered)
+    for (const side of ['ig', 'tk']) {
+      const ig = side === 'ig', title = ig ? '#igTitle' : '#tkTitle', kept = `#${side}CapKept`;
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base, { posts: THREE });
+      const other = await page.evaluate(mine => WL_CLIENT_NAMES.find(n => n !== mine), TEST_CLIENT);   // read, never written here
+      const client = async name => {
+        if (ig) await pickSv(page, 'igClient', name);
+        else await page.evaluate(n => _tkPickClient(n), name);
+        await page.waitForFunction(([s, n]) => (s === 'ig' ? igState : tkState).client === n, [side, name]);
+      };
+      const words = () => page.inputValue(title);
+      const say = (what, got, want) => { assert.equal(got, want, `${side}: ${what}`); checks++; };
+      const toSide = async () => {
+        if (!ig) return;
+        await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igFormCol:not([hidden])');
+      };
+      await toSide();
+      await client(TEST_CLIENT);
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await page.waitForSelector(`#${side}SrcReady`);
+      ok((await words()).length > 0, side + ': the card\'s caption is in');
+      await client(other);
+      say('another client: the card\'s caption does not go along', await words(), '');
+      ok(await page.locator(kept).count() === 0, side + ': and there is nothing to say about it');
+
+      await client(TEST_CLIENT);
+      await page.fill(title, 'Typed for the first client');
+      ok(await page.locator(kept).count() === 0, side + ': no line while the client is the same');
+      await client(other);
+      say('typed words stay', await words(), 'Typed for the first client');
+      say('and the line says for whom they were', (await textOf(page, kept)).startsWith(`These words were written for ${TEST_CLIENT}.`), true);
+      await client(TEST_CLIENT);
+      ok(await page.locator(kept).count() === 0, side + ': back on their own client there is no line');
+      await client(other);
+      await page.waitForTimeout(600);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      if (ig) { await page.waitForSelector('.tk-page'); if (!(await page.locator('#igFormCol:not([hidden])').count())) await toSide(); }
+      await page.waitForSelector(kept);
+      say('after a refresh the words are back', await words(), 'Typed for the first client');
+      ok((await textOf(page, kept)).includes(TEST_CLIENT), side + ': and the line still says for whom they were');
+      await page.click(kept + 'Use');
+      say('Clear empties the box', await words(), '');
+      ok(await page.locator(kept).count() === 0, side + ': and the line is gone');
+      await client(TEST_CLIENT);
+      await page.fill(title, 'More words');
+      await client(other);
+      await page.waitForSelector(kept);
+      await page.type(title, '!');
+      ok(await page.locator(kept).count() === 0, side + ': edited words are this client\'s, the line goes');
+
+      if (!ig) {
+        // A card's caption in the kept draft, then a refresh, then another client: gone too.
+        await page.fill(title, '');
+        await client(TEST_CLIENT);
+        await page.evaluate(({ c, posts }) => { calState.client = c; calState.posts = posts; _tkRenderForm(); }, { c: TEST_CLIENT, posts: THREE });
+        await pickSv(page, 'tkSrcCard', 'p_card_a');
+        await page.waitForSelector('#tkSrcReady');
+        await page.waitForTimeout(600);
+        const again = async () => { await page.goto(base + '/post', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#tkTitle', { timeout: 20000 }); };
+        await again();
+        ok((await words()).length > 0, 'tk: the draft brings the card\'s caption back');
+        await client(other);
+        say('kept draft, another client: the card\'s caption is gone', await words(), '');
+        // A draft from before this fix knows only the words and the client: the line says whose they were.
+        await page.evaluate(c => { clearTimeout(_tkSaveTimer); localStorage.setItem(TIKTOK_FORM_KEY, JSON.stringify({ client: c, title: 'An old caption' })); }, TEST_CLIENT);
+        await again();
+        say('an older draft: its words are back', await words(), 'An old caption');
+        await client(other);
+        ok((await textOf(page, kept)).includes(TEST_CLIENT), 'tk: an older draft\'s words say for whom they were');
+      }
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- 3. a failed copy, then Try again
     {
       const { context, page, log, errors } = await newPage(browser, { copyFails: 1 });

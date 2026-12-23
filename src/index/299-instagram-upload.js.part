@@ -69,6 +69,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         items: [],                   // carousel only: [{ file, objectUrl, isVideo }], carousel order = array order
         title: '',
         titleFromCard: '',           // the caption a Calendar card filled in, while unedited
+        titleFor: null,              // { client, text }: words written while another client was chosen (svTitleKeptNote)
         captionKept: null,           // { cardId, name, text }: a card was picked while the box held other words (svPostCardCaption)
         captionFill: null,           // { name, text, from? }: the caption a file name or a folder's text filled in, while it can be undone
         // A dropped folder (post_sources_v1): its pick list while it needs a person ({ sorted, seq }), and its line.
@@ -853,12 +854,20 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         if (!mine) return;
-        state.title = mine;
-        state.captionFill = { name: card.name, text: mine };
+        Object.assign(state, { title: mine, captionFill: { name: card.name, text: mine } });
     }
-    // That line, for as long as this card is the one being posted.
+    /* The client changes (from: the one before): words still in the box, or in a kept draft, were written for the one
+       before. They stay, and the line under the box says for whom they were until they are edited or cleared. */
+    function svTitleKeptNote(state, from) {
+        const t = state.titleFor;
+        if (from && state.title.trim() && !(t && t.text === state.title)) state.titleFor = { client: from, text: state.title };
+    }
+    // That line: for as long as this card is the one being posted, or another client's words are in the box.
     function svCaptionKeptHtml(id, state, src) {
-        const k = state.captionKept;
+        const k = state.captionKept, t = state.titleFor;
+        if (!(k && src && src.mode === 'card' && src.cardId === k.cardId) && t && state.title.trim() && t.text === state.title && state.client && t.client !== state.client) {
+            return `<div class="tk-cap-fill" id="${id}" role="status">These words were written for <strong>${_igEsc(t.client)}</strong>. <button type="button" class="tk-cap-undo" id="${id}Use">Clear</button></div>`;
+        }
         if (!k || !src || src.mode !== 'card' || src.cardId !== k.cardId || !state.title.trim() || state.title === k.text) return '';
         const name = `<strong>${_igEsc(k.name)}</strong>`;
         return `<div class="tk-cap-fill" id="${id}" role="status">${k.text
@@ -867,10 +876,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     function svCaptionKeptUse(state) {
         const k = state.captionKept;
-        if (!k) return;
-        state.title = k.text;
-        state.captionFill = { name: k.name, text: k.text };
-        state.captionKept = null;
+        if (!k) { Object.assign(state, { title: '', captionFill: null, titleFor: null }); return; }
+        Object.assign(state, { title: k.text, captionFill: { name: k.name, text: k.text }, captionKept: null });
     }
     // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onLeave, onFiles }. onLeave: another card,
     // no card or another source is chosen, so what the one before it filled in goes with it (OPEN_REPAIRS 908).
@@ -1352,7 +1359,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (words && _igDraftClient !== client) delete all[_igDraftClient];      // the words moved to another client
         _igDraftClient = client;
         if (words || (!s.schedule.postNow && s.schedule.date)) {
-            all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
+            all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, titleFor: s.titleFor, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
                 kind: s.kind, trial: s.trial, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
         } else delete all[client];
         try {
@@ -1370,7 +1377,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!d) return;
         const insta = igState.network === 'instagram';
         igState.client = client || null;
-        igState.title = String(d.title || '');
+        Object.assign(igState, { title: String(d.title || ''), titleFor: d.titleFor || null });
         if (d.ytTitle) igState.yt = { title: String(d.ytTitle), edited: true, format: 'short', fromCard: '' };
         igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
         igState.schedule = Object.assign({}, igState.schedule, d.schedule);
@@ -1498,10 +1505,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // Only the parts that change the submit button re-render the whole form; typing never does.
         // A trial card's versions are checked by their own rule (their captions are their own; Codex on PR 2573).
         const syncSubmit = () => { const b = $('igSubmit'); if (b) b.disabled = _igTrialVersionsOn() ? !!_igTrialVersionsProblem() : !!_igValidateSoft(); };
-        $('igClient')?.addEventListener('change', (e) => { igState.client = e.target.value || null; if (igState.client) { try { svSharedClientNote(igState.client); } catch (err) {} } _igLeaveClient(); _igDraftBack(); _igRenderForm(); if (igState.file) _igTryCaptionFill(igState.file); });
+        $('igClient')?.addEventListener('change', (e) => { const from = igState.client; igState.client = e.target.value || null; if (igState.client) { try { svSharedClientNote(igState.client); } catch (err) {} } _igLeaveClient(); svTitleKeptNote(igState, from); _igDraftBack(); _igRenderForm(); if (igState.file) _igTryCaptionFill(igState.file); });
         $('igTitle')?.addEventListener('input', (e) => {
             igState.title = e.target.value;
             if (igState.captionFill && igState.title !== igState.captionFill.text) { igState.captionFill = null; $('igCapFill')?.remove(); }
+            if (igState.titleFor && igState.title !== igState.titleFor.text) $('igCapKept')?.remove();
             const c = $('igCount'); if (c) c.textContent = igState.title.length + ' / ' + IG_MAX_CAPTION;
             const yt = $('igYtTitle');
             if (yt && !igState.yt.edited) { const t = _igYtTitle(); yt.value = t; const n = $('igYtCount'); if (n) n.textContent = t.length + ' / ' + IG_YT_TITLE_MAX; }
@@ -2230,7 +2238,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus
