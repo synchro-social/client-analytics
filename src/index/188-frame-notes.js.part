@@ -1,0 +1,250 @@
+import { showToast } from './040-shared-briefs.js';
+import { CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _writeUiGatewayError, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _fvLinkOf, svFrameSeek, svFrameTime } from './187-frame-viewer.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* NOTES ON THE VIDEO, CUT AFTER CUT (Sidney, 23 Dec 2026). Staff only.
+
+       Frame.io keeps a note on the version it was written on, so with every new cut the notes that asked for it went out
+       of sight in SyncView. `frame-notes` reads the version on screen and the newest older one that has notes, with the
+       editor's ticks ("Done", or "Not done" and why):
+         the review page (195)       what was asked last time, over the conversation, next to the new cut
+         the task in SyncLinear (260) what to change, to tick
+
+       Kasper's timed notes (195) are kept here as he writes them, by person and card, until he sends them. Sending is one
+       change request in SyncView, saved the way every change is; then each note goes on Frame.io at its second from a
+       queue kept in this browser, because Frame.io may be down and the change must not wait for it. */
+    const SV_FN_URL = CAL_SUPABASE_URL + '/functions/v1/frame-notes';
+    const SV_FN_TTL_MS = 2 * 60 * 1000;
+    const SV_FN_WAIT_MS = 45000;
+    const _svFnMe = () => ((_syncviewStaffIdentityForHeaders() || {}).member) || {};
+    const _svFnFirst = name => String(name || '').trim().split(/\s+/)[0].toLowerCase();
+
+    async function _svFnAsk(body) {
+        const ident = _syncviewStaffIdentityForHeaders();
+        if (_isClientLink || !ident || !ident.key || !ident.member) throw _writeUiGatewayError(401, 'credentials_required');
+        // Kept words are sent under the name they were written with, or not at all.
+        if (body.member_id && body.member_id !== String(ident.member.id)) throw _writeUiGatewayError(401, 'credentials_required');
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), SV_FN_WAIT_MS);
+        try {
+            const resp = await fetch(SV_FN_URL, { method: 'POST', credentials: 'omit', signal: stop.signal,
+                headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key }, body: JSON.stringify(body) });
+            const out = await resp.json().catch(() => null);
+            if (!resp.ok || !out || !out.ok) throw _writeUiGatewayError(resp.ok ? 502 : resp.status, out && out.error || 'write_failed');
+            return out;
+        } finally { clearTimeout(timer); }
+    }
+
+    /* ---------- what was asked ---------- */
+    const SV_FN_SETTLE_MS = 600;   // a card flipped past is not worth asking Frame.io about
+    let _svFnWant = '';
+    const _svFnReads = new Map();   // link -> { at, data (null while it loads or when it could not be read), busy }
+    const _svFnTell = link => window.dispatchEvent(new CustomEvent('sv-frame-asked', { detail: { link } }));
+    /* The notes behind a card's link, or null while they are not known. The first ask starts the read; `sv-frame-asked`
+       says when it is in. A read that failed shows nothing: the notes are a help, never in the way. */
+    function svFnAsked(url, fresh) {
+        const link = _isClientLink ? '' : _fvLinkOf(url);
+        if (!link || !_svFnMe().id) return null;
+        let r = _svFnReads.get(link);
+        if (!r) { r = { at: 0, data: null, busy: false }; _svFnReads.set(link, r); if (_svFnReads.size > 40) _svFnReads.delete(_svFnReads.keys().next().value); }
+        _svFnWant = link;
+        if (!r.busy && (fresh || Date.now() - r.at > SV_FN_TTL_MS)) {
+            r.busy = true;
+            setTimeout(() => {
+                if (_svFnWant !== link && !fresh) { r.busy = false; return; }
+                _svFnAsk({ action: 'asked', link }).then(d => { r.data = d; }, () => {}).then(() => { r.busy = false; r.at = Date.now(); _svFnTell(link); });
+            }, fresh ? 0 : SV_FN_SETTLE_MS);
+        }
+        return r.data;
+    }
+    function _svFnRow(c, tick, opt) {
+        const t = c.time_seconds == null ? null : Math.max(0, c.time_seconds), state = tick ? tick.state : c.done ? 'done' : '';
+        const when = t == null ? '<span class="fv-ask-t">All</span>' : opt.play
+            ? '<button type="button" class="fv-ask-t" aria-label="Show ' + svFrameTime(t) + ' in the video">' + svFrameTime(t) + '</button>' : '<span class="fv-ask-t">' + svFrameTime(t) + '</span>';
+        const who = opt.names && c.author ? '<b>' + _calEsc(c.author) + '</b> ' : '';
+        const why = state === 'not_done' && tick.reason ? '<span class="fv-ask-why">Not done: ' + _calEsc(tick.reason) + '</span>' : '';
+        const id = _jsAttrArg(c.id), link = _jsAttrArg(opt.link);
+        const mark = state === 'done' ? '<span class="fv-ask-m is-done" role="img" aria-label="Done">' + SV_FN_CHECK + '</span>' : state === 'not_done' ? '<span class="fv-ask-m is-not" role="img" aria-label="Not done">' + SV_FN_DASH + '</span>' : '<span class="fv-ask-m"></span>';
+        const act = !opt.tick ? mark : '<span class="fv-ask-acts"><button type="button" class="fv-ask-b' + (state === 'done' ? ' is-done' : '') + '" aria-pressed="' + (state === 'done') + '" onclick="svFnTick(' + link + ',' + id + ',' + (state === 'done' ? "''" : "'done'") + ')">' + SV_FN_CHECK + 'Done</button>'
+            + '<button type="button" class="fv-ask-b' + (state === 'not_done' ? ' is-not' : '') + '" aria-pressed="' + (state === 'not_done') + '" aria-expanded="' + (_svFnAsking.id === c.id) + '" onclick="svFnWhy(' + link + ',' + id + ')">Can’t do it</button></span>';
+        return '<li class="fv-ask-r" data-fn-note="' + _calEscAttr(c.id) + '"' + (opt.play && t != null ? ' data-fn-at="' + t + '" onclick="svFnGo(this)"' : '') + '>' + when + '<span class="fv-ask-w">' + who + _calEsc(c.text) + why + '</span>' + act + (opt.tick ? _svFnWhyHtml(opt.link, c.id, tick) : '') + '</li>';
+    }
+    /* The list, '' when there is nothing to show. opt: { title, version (one of the answer's two), play (rows move the
+       player), tick (Done / Can't do it) } */
+    function svFnListHtml(url, d, opt) {
+        const v = opt.version, ticks = d.ticks || {}, list = v ? v.comments : [];
+        if (!list.length) return '';
+        const mine = _svFnFirst(_svFnMe().name), names = list.some(c => _svFnFirst(c.author) !== mine);
+        const state = c => ticks[c.id] ? ticks[c.id].state : c.done ? 'done' : '';
+        const done = list.filter(c => state(c) === 'done').length, any = list.some(c => state(c));
+        const by = [...new Set(list.map(c => ticks[c.id] && ticks[c.id].by).filter(Boolean))];
+        const n = list.length, sub = opt.tick ? done + ' of ' + n + ' done. The reviewer sees these ticks.'
+            : any ? done + ' of ' + n + ' done' + (by.length === 1 ? ', ticked by ' + _calEsc(by[0].split(/\s+/)[0]) : '')
+            : (n === 1 ? '1 note' : n + ' notes') + ' on version ' + v.version + (v === d.previous ? '. This is version ' + d.current.version + '.' : '.');
+        const link = _fvLinkOf(url);
+        return '<section class="fv-ask" aria-label="' + _calEscAttr(opt.title) + '"><h4 class="fv-ask-h">' + _calEsc(opt.title) + '</h4><p class="fv-ask-s">' + sub + '</p><ul class="fv-ask-l">'
+            + list.map(c => _svFnRow(c, ticks[c.id], { play: opt.play, tick: opt.tick && d.can_tick, names, link })).join('') + '</ul></section>';
+    }
+    // The review page: what was asked last time, then what is on this version already.
+    function svFnReviewHtml(url) {
+        const d = svFnAsked(url);
+        if (!d) return '';
+        const mine = _svFnFirst(_svFnMe().name), p = d.previous;
+        const own = p && p.comments.every(c => _svFnFirst(c.author) === mine);
+        return svFnListHtml(url, d, { version: p, play: true, title: 'What ' + (own ? 'you' : 'was') + ' asked last time' })
+            + svFnListHtml(url, d, { version: d.current, play: true, title: 'On this version' });
+    }
+    // The editor's task: the newest version that has notes is what there is to change.
+    function svFnTaskHtml(url) {
+        const d = svFnAsked(url), v = d && (d.current.comments.length ? d.current : d.previous);
+        return v ? svFnListHtml(url, d, { version: v, tick: true, title: 'What to change in the video' }) : '';
+    }
+    // The seconds that get a mark on the player's track (187 draws the ones on this version itself).
+    function svFnMarks(url) {
+        const d = svFnAsked(url);
+        return d && d.previous ? d.previous.comments.map(c => c.time_seconds).filter(t => t != null) : [];
+    }
+    function svFnGo(row) {
+        svFrameSeek(Number(row.dataset.fnAt));
+        row.parentNode.querySelectorAll('.is-now').forEach(x => x.classList.remove('is-now'));
+        row.classList.add('is-now');
+    }
+
+    /* ---------- the editor's tick ---------- */
+    async function svFnTick(link, id, state, reason) {
+        const r = _svFnReads.get(link);
+        if (!r || !r.data) return false;
+        const was = r.data.ticks[id] || null, me = _svFnMe(), now = { state, reason: reason || '', by: me.name || '', at: '' };
+        const put = t => { r.data.ticks = Object.assign({}, r.data.ticks); if (t) r.data.ticks[id] = t; else delete r.data.ticks[id]; _svFnTell(link); };
+        put(state ? now : null);
+        for (let tries = 0; ; tries++) {
+            try { await _svFnAsk({ action: 'tick', member_id: String(me.id), comment_id: id, state, reason: reason || '' }); return true; } catch (e) {
+                const status = Number(e && e.status || 0);
+                if (r.data.ticks[id] !== (state ? now : undefined)) return false;   // pressed again: the newer press saves
+                if ((!status || status === 429 || status >= 500) && tries < 2) { await new Promise(ok => setTimeout(ok, 1000 * (tries + 1) * (tries + 1))); continue; }
+                put(was);
+                _writeUiRecordFailure('production', 'frame_note_tick', e, { comment: id });
+                showToast('That tick was not saved', { actionLabel: 'Retry', duration: 12000, onAction: () => svFnTick(link, id, state, reason) });
+                return false;
+            }
+        }
+    }
+    /* "Can't do it" asks why in the row itself; the reviewer reads it under the note. The question is part of the list, with
+       what is typed so far, so a redraw of the task keeps both. */
+    let _svFnAsking = { id: '', text: '' };
+    function _svFnWhyHtml(link, id, tick) {
+        if (_svFnAsking.id !== id) return '';
+        const args = _jsAttrArg(link) + ',' + _jsAttrArg(id);
+        return '<form class="fv-ask-f" onsubmit="event.preventDefault();svFnWhySave(' + args + ')" onkeydown="svFnWhyKey(event,' + args + ')"><input type="text" maxlength="300" aria-label="Why not?" placeholder="Why not? One line is enough." value="' + _calEscAttr(_svFnAsking.text) + '" oninput="svFnWhyText(this.value)"><button type="submit" class="fv-ask-b is-not">Save</button>'
+            + (tick && tick.state === 'not_done' ? '<button type="button" class="fv-ask-b" onclick="svFnWhyDrop(' + args + ')">Take it back</button>' : '') + '</form>';
+    }
+    function svFnWhy(link, id) {
+        const r = _svFnReads.get(link), tick = r && r.data && r.data.ticks[id];
+        _svFnAsking = _svFnAsking.id === id ? { id: '', text: '' } : { id, text: tick && tick.state === 'not_done' ? tick.reason : '' };
+        _svFnTell(link);
+        const box = _svFnAsking.id && document.querySelector('.fv-ask-f input');
+        if (box) box.focus();
+    }
+    const svFnWhyText = v => { _svFnAsking.text = v; };
+    function svFnWhySave(link, id) {
+        const why = _svFnAsking.text.trim();
+        if (!why) return;
+        _svFnAsking = { id: '', text: '' };
+        svFnTick(link, id, 'not_done', why);
+    }
+    function svFnWhyDrop(link, id) { _svFnAsking = { id: '', text: '' }; svFnTick(link, id, ''); }
+    function svFnWhyKey(e, link, id) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); svFnWhy(link, id); } }
+
+    /* ---------- the notes of a round, before they are sent ---------- */
+    const SV_FN_KEEP_MS = 14 * 864e5;
+    const _svFnKey = card => 'syncview_frame_round_v1:' + JSON.stringify([String(_svFnMe().id || ''), String(card)]);
+    const _svFnMem = new Map();   // a browser that keeps nothing still has the round until the page closes
+    function svFnRound(card) {
+        const key = _svFnKey(card);
+        if (_svFnMem.has(key)) return _svFnMem.get(key);
+        let list = [];
+        try { const k = JSON.parse(localStorage.getItem(key) || 'null'); if (k && Date.now() - k.at < SV_FN_KEEP_MS && Array.isArray(k.notes)) list = k.notes; } catch (e) {}
+        _svFnMem.set(key, list);
+        return list;
+    }
+    function svFnRoundSet(card, notes) {
+        const key = _svFnKey(card), list = notes.slice().sort((a, b) => (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t));
+        _svFnMem.set(key, list);
+        try { if (list.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), notes: list })); else localStorage.removeItem(key); } catch (e) {}
+        return list;
+    }
+    const _svFnX = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
+    // His notes so far, over the box (195 answers the presses: data-fn-edit, data-fn-drop).
+    const svFnRoundHtml = notes => !notes.length ? '' : '<section class="fv-ask fv-ask-round" aria-label="Your notes this round"><h4 class="fv-ask-h">Your notes this round</h4><p class="fv-ask-s">Sent together, here and on Frame.io.</p><ul class="fv-ask-l">'
+        + notes.map((n, i) => '<li class="fv-ask-r">' + (n.t == null ? '<span class="fv-ask-t">All</span>' : '<button type="button" class="fv-ask-t" onclick="svFrameSeek(' + n.t + ')" aria-label="Show ' + svFrameTime(n.t) + ' in the video">' + svFrameTime(n.t) + '</button>')
+            + '<button type="button" class="fv-ask-w" data-fn-edit="' + i + '" data-tip="Change this note">' + _calEsc(n.text) + '</button><button type="button" class="fv-ask-x" data-fn-drop="' + i + '" aria-label="Remove this note">' + _svFnX + '</button></li>').join('') + '</ul></section>';
+    // The round as the words of one change request: "0:05 Cut this pause", a line for each.
+    // One note on the whole video is just its words.
+    const svFnRoundText = notes => notes.length === 1 && notes[0].t == null ? notes[0].text : notes.map(n => (n.t == null ? 'Whole video: ' : svFrameTime(n.t) + ' ') + n.text).join('\n');
+    // And back: lines that start with their own second are notes of their own; anything else is one note at `t`.
+    const SV_FN_LINE = /^\s*(?:(\d{1,3}):([0-5]\d)(?!\d)|(whole video)\s*:)[\s:.,-]*(.*)$/i;
+    function svFnSplit(text, t, file) {
+        const out = [];
+        String(text || '').split('\n').forEach(line => {
+            const at = line.match(SV_FN_LINE);
+            if (at && at[4].trim()) out.push({ t: at[3] ? null : at[1] * 60 + Number(at[2]), text: at[4], file });
+            else if (out.length) out[out.length - 1].text += '\n' + line;
+            else if (line.trim()) out.push({ t, text: line, file });
+        });
+        return out.map(n => Object.assign(n, { text: n.text.trim() }));
+    }
+
+    /* ---------- and on to Frame.io ---------- */
+    const SV_FN_OUT = 'syncview_frame_out_v1';
+    const SV_FN_OUT_MS = 3 * 864e5;
+    const SV_FN_AGAIN_MS = [5000, 30000, 120000, 600000];
+    let _svFnTimer = 0, _svFnBusy = false, _svFnFails = 0;
+    const _svFnOutRead = () => { try { const l = JSON.parse(localStorage.getItem(SV_FN_OUT) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+    const _svFnOutWrite = l => { try { if (l.length) localStorage.setItem(SV_FN_OUT, JSON.stringify(l)); else localStorage.removeItem(SV_FN_OUT); return true; } catch (e) { return false; } };
+    // Each note goes on the exact version it was written on. The change request in SyncView already has every word.
+    function svFnToFrame(url, notes) {
+        const link = _fvLinkOf(url), me = String(_svFnMe().id || '');
+        if (!link || !me) return;
+        [...new Set(notes.map(n => n.file).filter(Boolean))].forEach(file => {
+            const job = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at: Date.now(), me, link, file,
+                notes: notes.filter(n => n.file === file).map(n => ({ text: n.text, seconds: n.t == null ? null : n.t })) };
+            if (!_svFnOutWrite(_svFnOutRead().concat(job))) _svFnSend(job).catch(() => {});
+        });
+        _svFnFails = 0;
+        _svFnDrain();
+    }
+    const _svFnSend = job => _svFnAsk({ action: 'post', member_id: job.me, link: job.link, file_id: job.file, notes: job.notes }).then(() => { svFnAsked(job.link, true); });
+    async function _svFnDrain() {
+        clearTimeout(_svFnTimer);
+        const me = String(_svFnMe().id || '');
+        if (_svFnBusy || _isClientLink || !me || !_svFnOutRead().some(j => j.me === me)) return;
+        _svFnBusy = true;
+        const run = async () => {
+            const drop = id => _svFnOutWrite(_svFnOutRead().filter(j => j.id !== id));
+            for (const job of _svFnOutRead().filter(j => j.me === me)) {
+                try { await _svFnSend(job); drop(job.id); _svFnFails = 0; } catch (e) {
+                    const status = Number(e && e.status || 0), later = !status || status === 401 || status === 429 || status >= 500;
+                    if (later && Date.now() - job.at < SV_FN_OUT_MS) { _svFnFails++; break; }
+                    drop(job.id);
+                    _writeUiRecordFailure('calendar', 'frame_notes_post', e, {});
+                    showToast('Your notes are in SyncView, but Frame.io did not take them.', { duration: 9000 });
+                }
+            }
+        };
+        // Two SyncView tabs share the queue: one of them sends.
+        try { if (navigator.locks) await navigator.locks.request(SV_FN_OUT, { ifAvailable: true }, async l => { if (l) await run(); }); else await run(); } catch (e) {}
+        _svFnBusy = false;
+        if (_svFnOutRead().some(j => j.me === me)) _svFnTimer = setTimeout(_svFnDrain, SV_FN_AGAIN_MS[Math.min(Math.max(_svFnFails - 1, 0), SV_FN_AGAIN_MS.length - 1)]);
+    }
+    window.addEventListener('online', () => { _svFnFails = 0; _svFnDrain(); });
+    setTimeout(_svFnDrain, 8000);   // what an earlier visit could not send
+
+    const SV_FN_CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>';
+    const SV_FN_DASH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h8"/></svg>';
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svFnGo, svFnTick, svFnWhy, svFnWhyDrop, svFnWhyKey, svFnWhySave, svFnWhyText
+    });
+export { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHtml, svFnToFrame };

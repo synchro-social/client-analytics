@@ -48,6 +48,7 @@ async function openKasper(browser, origin, o) {
 const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.getElementById('svReviewStage').shadowRoot; return (0, eval)('(' + src + ')')(r, a); }, [fn.toString(), arg]);
 const notes = (row, col) => { try { return JSON.parse(String(row[col] || '[]')); } catch (e) { return []; } };
 const video = '[data-pd="video"]';
+const thumb = '[data-pd="graphic"]';
 
 // Click Approve on the video (a hand's 100 ms press) and time the first check, the first "Approved" word and Undo.
 async function timeApprove(t) {
@@ -139,23 +140,23 @@ async function shots(browser, origin) {
       await t.ctx.close();
     }
 
-    console.log('--- 2. Two change requests in a row: "Sent" at once, the box stays open, both arrive in order ---');
+    console.log('--- 2. Two change requests in a row (a part without the video notes): "Sent" at once, the box stays open, both arrive in order ---');
     {
       const t = await openKasper(browser, origin, {});
-      await inS(t.page, video + ' [data-chg]').first().click(); await sleep(300);
+      await inS(t.page, thumb + ' [data-chg]').first().click(); await sleep(300);
       await inS(t.page, '#ta').first().fill('Cut the pause after the hook.');
       await R(t.page, () => { window.__t0 = performance.now(); });
       await inS(t.page, '#ta').first().press('Enter');
       await t.page.waitForFunction(() => /Sent/.test((document.getElementById('svReviewStage').shadowRoot.getElementById('cpSt') || {}).innerText || ''), null, { timeout: 5000 });
       const sentAt = await t.page.evaluate(() => Math.round(performance.now() - window.__t0));
       expect(sentAt < 400, '"Sent" shows at once (' + sentAt + ' ms)');
-      expect(await inS(t.page, '#ta').count() === 1, 'the box stays open on the video');
+      expect(await inS(t.page, '#ta').count() === 1, 'the box stays open on the thumbnail');
       await inS(t.page, '#ta').first().fill('And end on the logo.');
       await inS(t.page, '#ta').first().press('Enter'); await sleep(200);
       const two = await R(t.page, (r) => (r.getElementById('cpSt') || {}).innerText || '');
       expect(/2 changes sent/.test(two), 'the box counts both (' + two.replace(/\s+/g, ' ') + ')');
       let got = [];
-      for (let i = 0; i < 100; i++) { got = notes(t.state.cards[0], 'video_tweaks').filter(n => n.is_tweak && n.role === 'kasper').map(n => n.body); if (got.length >= 2) break; await sleep(150); }
+      for (let i = 0; i < 100; i++) { got = notes(t.state.cards[0], 'graphic_tweaks').filter(n => n.is_tweak && n.role === 'kasper').map(n => n.body); if (got.length >= 2) break; await sleep(150); }
       expect(got.join(' | ') === 'Cut the pause after the hook. | And end on the logo.', 'both changes saved, in order (' + got.join(' | ') + ')');
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
@@ -165,7 +166,7 @@ async function shots(browser, origin) {
     {
       const t = await openKasper(browser, origin, {});
       t.state.gatewayDelay = 8000;   // the first change's save hangs
-      await inS(t.page, video + ' [data-chg]').first().click(); await sleep(300);
+      await inS(t.page, thumb + ' [data-chg]').first().click(); await sleep(300);
       await inS(t.page, '#ta').first().fill('Cut the pause after the hook.');
       await inS(t.page, '#ta').first().press('Enter'); await sleep(200);
       await inS(t.page, '#ta').first().fill('And end on the logo.');
@@ -177,7 +178,7 @@ async function shots(browser, origin) {
       await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
       await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
       await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; return !!(r && r.querySelectorAll('#l2g .pn').length); }, null, { timeout: 30000 });
-      const sent = () => notes(t.state.cards[0], 'video_tweaks').filter(n => n.is_tweak && n.role === 'kasper').map(n => n.body);
+      const sent = () => notes(t.state.cards[0], 'graphic_tweaks').filter(n => n.is_tweak && n.role === 'kasper').map(n => n.body);
       for (let i = 0; i < 100 && sent().length < 2; i++) await sleep(150);
       await sleep(1500);
       expect(sent().join(' | ') === 'Cut the pause after the hook. | And end on the logo.', 'after the reload both changes go by themselves, in order, once each (' + sent().join(' | ') + ')');
@@ -224,10 +225,10 @@ async function shots(browser, origin) {
     {
       const t = await openKasper(browser, origin, { unread: false, question: true });
       expect(await inS(t.page, '.rs.cp').count() === 1 && await inS(t.page, '[data-cp-reply]').count() > 0, 'the polish and Reply, with no switch row');
-      await inS(t.page, video + ' [data-chg]').first().click(); await sleep(300);
+      await inS(t.page, thumb + ' [data-chg]').first().click(); await sleep(300);
       await inS(t.page, '#ta').first().fill('A change with no switch row.');
       await inS(t.page, '#ta').first().press('Enter'); await sleep(400);
-      expect(await inS(t.page, video + ' #ta').count() === 1, 'a sent change keeps its box open, as with the polish');
+      expect(await inS(t.page, thumb + ' #ta').count() === 1, 'a sent change keeps its box open, as with the polish');
       await t.ctx.close();
     }
   } finally {

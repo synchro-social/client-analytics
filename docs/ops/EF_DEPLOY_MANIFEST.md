@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 88 |
-| Main-push plus manual-dispatch paths | 83 |
+| Deployable function slugs | 89 |
+| Main-push plus manual-dispatch paths | 84 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -56,6 +56,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `edit-bot-wake` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `edit-bot-wake/logic.mjs`<br>`frameio-view/logic.mjs`<br>`higgsfield-mcp/editbot.mjs` |
 | `filming-plan-tabs` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/staff-role-auth.ts` | `filming-plan-tabs/tabs.mjs` |
 | `filming-plans` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
+| `frame-notes` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | `frame-notes/logic.mjs`<br>`frameio-view/logic.mjs`<br>`note-reactions/logic.mjs` |
 | `frameio-token` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/staff-role-auth.ts` | `frameio-token/logic.mjs` |
 | `frameio-view` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/staff-role-auth.ts` | `frameio-view/client-card.mjs`<br>`frameio-view/logic.mjs` |
 | `graphic-bot-wake` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `graphic-bot-wake/logic.mjs` |

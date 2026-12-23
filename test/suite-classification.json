@@ -2,6 +2,7 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "frame-notes.js",
     "note-reactions.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "staff-usage.js",
@@ -2900,6 +2901,14 @@
       "required_for_release": true,
       "required_inputs": "Repository Playwright and Chromium. Local desktop fixtures hold the identity, full list and ordering replies. No credentials.",
       "reproduce": "node test/review-first-card-browser.js",
+      "ci": "representative"
+    },
+    {
+      "file": "review-stage-frame-notes-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Repository Playwright and Chromium with local review fixtures. Checks what was asked on a video in Frame.io and a round of timed notes: add, change, keep through a refresh, send, retry and refusal.",
+      "reproduce": "node test/review-stage-frame-notes-browser.js",
       "ci": "representative"
     },
     {
