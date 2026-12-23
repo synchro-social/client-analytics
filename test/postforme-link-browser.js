@@ -44,7 +44,7 @@ async function newPage(browser, withAccounts, opts) {
     }
     if (/functions\/v1\/(instagram-upload|tiktok-upload)\b/.test(url)) {
       const body = JSON.parse(req.postData() || '{}');
-      if (body.action && !/^(list|status)$/.test(body.action)) writes.push(body.action);
+      if (body.action && !/^(list|status|account_check)$/.test(body.action)) writes.push(body.action);
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, rows: [] }) });
     }
     if (/write-diagnostics/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
