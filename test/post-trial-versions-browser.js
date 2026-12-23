@@ -13,6 +13,9 @@
 //      and the ones that went are not sent again;
 //   5. a version with no caption, and an empty caption box, keeps Post off until a caption is written;
 //   6. a card that is not on trial posts as one Reel, as before; Trial reel off posts the card as before;
+//   6b. (big check, 22 Dec, B4) picking a card that is a trial switches Trial reel on by itself, the picker tags it
+//      (Trial, On trial, Trial ended), its versions sit under the picker with their pictures, and Post waits while the
+//      trial list is on its way; a switch off by hand stays off;
 //   7. at 390 wide the version rows fit with no sideways scroll;
 //   8. (Codex on #2573) a change of ticks after a partial failure never sends a version that went, a dropped connection
 //      gives the form back and keeps that version's key, and clearing the fallback caption keeps Post on.
@@ -65,6 +68,8 @@ async function newPage(browser, opts) {
     }
     if (/functions\/v1\/trial-reels\b/.test(url)) {
       const body = JSON.parse(req.postData() || '{}');
+      if (o.listFails) return reply(500, { ok: false, error: 'down' });
+      if (o.listDelay) await new Promise(r => setTimeout(r, o.listDelay));
       if (body.action === 'list') { log.lists++; return reply(200, { ok: true, cards: o.cards }); }
       if (body.action === 'list_many') return reply(200, { ok: true, clients: { sidneylaruel: { cards: o.cards } } });
       return reply(200, { ok: true, cards: {} });
@@ -117,7 +122,8 @@ async function openCard(page, base, cardId) {
   await pickSv(page, 'igSrcCard', cardId);
   await page.waitForSelector('#igSrcReady');
 }
-const trialOn = (page) => page.click('label:has(#igTrial)');
+// Picking a card that is a trial switches Trial reel on by itself (B4); on any other card it is switched on by hand.
+const trialOn = async (page) => { if (!(await page.isChecked('#igTrial'))) await page.click('label:has(#igTrial)'); };
 const textOf = (page, sel) => page.$eval(sel, el => el.textContent.replace(/\s+/g, ' ').trim());
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('#igFormCol .tk-submit-bar')?.textContent || ''), re.source);
@@ -133,8 +139,13 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
     {
       const { context, page, log, errors } = await newPage(browser, { failCreate: { D: 1 } });
       await openCard(page, base, 'p_trial');
-      ok(await page.locator('#igCoverCard, #igCoverDrop, #igCoverRemote').count() >= 1, 'before Trial reel: the cover card is there');
-      await trialOn(page);
+      // A card that is a trial says so in the picker and lists its versions right under it, with nothing to switch on.
+      ok(await page.isChecked('#igTrial'), 'a card that is a trial switches Trial reel on by itself');
+      ok(await textOf(page, '#igSrcCardBtn .sv-option-tag') === 'Trial', 'the picked card carries the tag Trial');
+      ok(await page.locator('#igSrcCardMenu .sv-option-tag').count() === 1, 'in the list only the trial has a tag, the ordinary card has none');
+      ok(/This card is a trial\. Each version below posts as its own trial reel, not to the feed\./.test(await textOf(page, '#igTrialVersions')), 'one line says what the press does');
+      ok(await page.evaluate(() => !!(document.getElementById('igTrialVersions').compareDocumentPosition(document.getElementById('igSrcReady')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'the versions sit between the picker and the video');
+      ok((await page.$$eval('.ig-trv-thumb', els => els.map(e => e.getAttribute('src')))).every(s => /^https:/.test(s || '')), 'every version shows its own small picture');
       await page.waitForSelector('#igTrialVersions [data-ig-trv-row]');
       assert.deepEqual(await page.$$eval('[data-ig-trv-row]', els => els.map(e => e.getAttribute('data-ig-trv-row'))), ['A', 'B', 'D']); checks++;
       ok(await page.$$eval('[data-ig-trv]', els => els.every(e => e.checked)), 'every approved version starts ticked');
@@ -230,7 +241,7 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
       ok(await page.isDisabled('#igSubmit'), 'a version with no caption and an empty box keeps Post off');
       ok(/No caption/.test(await textOf(page, '[data-ig-trv-row="B"]')), 'the row says it has no caption');
       await page.fill('#igTitle', 'Fallback caption');
-      await page.click('[data-ig-trv-row="B"]'); await page.click('[data-ig-trv-row="B"]');
+      ok(/Fallback caption/.test(await textOf(page, '[data-ig-trv-row="B"]')), 'the row follows the box as it is typed');
       await page.waitForFunction(() => !document.getElementById('igSubmit').disabled);
       ok(true, 'a caption in the box lets the bare version go');
       ok(!errors.length, 'no caption: no page errors');
@@ -293,12 +304,67 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
     {
       const { context, page, log, errors } = await newPage(browser);
       await openCard(page, base, 'p_trial');
+      await page.click('label:has(#igTrial)');
       ok(await page.locator('[data-ig-trv-row]').count() === 0, 'Trial reel off: no version rows');
+      ok(/would go to the feed/.test(await textOf(page, '#igTrialOff')), 'switched off by hand on a trial: a line says it would go to the feed');
+      await page.evaluate(() => window.dispatchEvent(new Event('sv-post-cards')));
+      ok(!(await page.isChecked('#igTrial')), 'a switch off by hand stays off when the form is drawn again');
+      // Another card: the switch follows it.
+      await pickSv(page, 'igSrcCard', 'p_plain');
+      await page.waitForSelector('#igSrcReady');
+      ok(!(await page.isChecked('#igTrial')) && await page.locator('#igSrcCardBtn .sv-option-tag').count() === 0, 'an ordinary card: no tag, Trial reel off');
+      await pickSv(page, 'igSrcCard', 'p_trial');
+      await page.waitForSelector('#igSrcReady');
+      ok(await page.isChecked('#igTrial'), 'back on the trial: on again');
+      await pickSv(page, 'igSrcCard', 'p_plain');
+      await page.waitForSelector('#igSrcReady');
+      ok(!(await page.isChecked('#igTrial')), 'what the trial switched on goes with it');
+      await pickSv(page, 'igSrcCard', 'p_trial');
+      await page.waitForSelector('#igSrcReady');
+      await page.click('label:has(#igTrial)');
       await page.click('#igSubmit');
       await page.waitForFunction(() => /Sent to Instagram and Facebook/.test(document.querySelector('#igFormCol .tk-submit-bar')?.textContent || ''));
       ok(log.creates.length === 1 && !log.creates[0].options.trial_reel_type, 'Trial reel off: the card posts as an ordinary Reel');
       ok(!errors.length, 'trial off: no page errors');
       await context.close();
+    }
+    // ---- 6b. Trial only with one version, a trial that is out, one that already ran, and a list that is slow or lost
+    {
+      const only = (extra, status) => Object.assign({ enabled: true, trial_only: true, versions: [v('A', status || 'approved', { on_card: true })] }, extra || {});
+      let t = await newPage(browser, { cards: { p_trial: only() } });
+      await openCard(t.page, base, 'p_trial');
+      assert.equal(await textOf(t.page, '#igSubmit'), 'Post 1 trial reel'); checks++;
+      await t.page.click('#igSubmit');
+      await notice(t.page, /Sent 1 trial reel\b/);
+      ok(t.log.creates.length === 1 && t.log.creates[0].options.trial_reel_type === 'manual', 'Trial only with one version: one trial reel, never the feed');
+      ok(!(await t.page.isChecked('#igTrial')), 'after it went, the switch is off for the next card');
+      ok(!t.errors.length, 'trial only: no page errors (' + t.errors.join(' | ') + ')');
+      await t.context.close();
+
+      t = await newPage(browser, { cards: { p_trial: { enabled: true, versions: [v('A', 'on trial', { on_card: true }), v('B', 'approved')] } } });
+      await openCard(t.page, base, 'p_trial');
+      ok(await textOf(t.page, '#igSrcCardBtn .sv-option-tag') === 'On trial' && /^This card is on trial\./.test(await textOf(t.page, '#igTrialVersions')), 'a trial that is out: On trial');
+      await t.context.close();
+
+      t = await newPage(browser, { cards: { p_trial: only({ trial_closed: true }) } });
+      await openCard(t.page, base, 'p_trial');
+      ok(await textOf(t.page, '#igSrcCardBtn .sv-option-tag') === 'Trial ended' && /already ran/.test(await textOf(t.page, '#igTrialVersions')), 'a Trial only card that already ran says so');
+      ok(!(await t.page.isChecked('[data-ig-trv="A"]')) && await t.page.isDisabled('#igSubmit'), 'and nothing is ticked, so it does not go out twice by itself');
+      await t.context.close();
+
+      t = await newPage(browser, { listDelay: 2500 });
+      await openCard(t.page, base, 'p_trial');
+      ok(await t.page.isDisabled('#igSubmit') && !(await t.page.isChecked('#igTrial')), 'while the trial list is on its way Post waits');
+      await t.page.waitForSelector('[data-ig-trv-row="D"]');
+      ok(await t.page.isChecked('#igTrial') && /Post 3 trial reels/.test(await textOf(t.page, '#igSubmit')), 'once it is in, the trial is recognised');
+      await t.context.close();
+
+      t = await newPage(browser, { listFails: true });
+      await openCard(t.page, base, 'p_trial');
+      await t.page.waitForSelector('#igTrialUnread');
+      ok(/could not check if this card is on trial/.test(await textOf(t.page, '#igTrialUnread')) && !(await t.page.isDisabled('#igSubmit')), 'the list could not be read: it says so, and Post is not blocked');
+      ok(!t.errors.length, 'unread list: no page errors (' + t.errors.join(' | ') + ')');
+      await t.context.close();
     }
     // ---- 7. 390 wide
     {

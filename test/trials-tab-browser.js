@@ -9,7 +9,8 @@
  *   - "Not scheduled yet" folds behind one row at every width;
  *   - the first paint of a return visit already leaves trial only cards off Month, and a failed trial read keeps that;
  *   - staff: "Open in Sheet" on a trial only card opens it on the Sheet, and the Trials list offers no drag;
- *   - a trial that is out says "On trial", not "Scheduled", and sits under Posted; the client's "Trial reel" tag opens
+ *   - a trial that is out says "On trial", not "Scheduled", and sits under On trial now; one that ran and ended sits under
+ *     Trial ended; the client's "Trial reel" tag opens
  *     Review only while the card waits for them, and otherwise is a label (with a finger too);
  *   - the client's calendar reads its trials once for all of it, and hears a change on a trial at once;
  *   at 1440 and 390, on the client link's new page and its old one, no sideways scroll, no page errors.
@@ -111,8 +112,8 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await tab.click(); await sleep(600);
     ok(await t.page.evaluate(() => calState.view) === 'trials', L + ': the tab opens the Trials view');
     const g = async k => names(t, '[data-trials="' + k + '"]');
-    ok(await g('wait') === 'p_both' && await g('work') === 'p_only_undated,p_only_wait' && await g('ready') === 'p_only_end,p_only_ok' && await g('posted') === 'p_only_done',
-      L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted')].join(' | ') + ')');
+    ok(await g('wait') === 'p_both' && await g('work') === 'p_only_undated,p_only_wait' && await g('ready') === 'p_only_ok' && await g('posted') === 'p_only_done' && await g('ended') === 'p_only_end',
+      L + ' trials: grouped by what happens next (' + [await g('wait'), await g('work'), await g('ready'), await g('posted'), await g('ended')].join(' | ') + ')');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
     ok(await t.page.evaluate(() => { const a = [...document.querySelectorAll('#calBody .cal-trials .cal-status')]; return a.length > 0 && a.every(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) <= e.offsetHeight / 3); }), L + ' trials: no label is a pill shape');
     // Clients do not review trials (Sidney, 8 Dec 2026): a Trial only card never asks for an OK, also when its version waits.
@@ -159,9 +160,10 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
   }
 
   // A trial that is out, the tag, and a change heard at once.
-  const outCards = () => cards().concat([card('p_out', 'Out as a trial', 20, 'Scheduled'), card('p_sched', 'Trial with a date', 21, 'Scheduled'), card('p_old', 'Older trial, posted', 8, 'Posted')])
+  const outCards = () => cards().concat([card('p_out', 'Out as a trial', 20, 'Scheduled'), card('p_sched', 'Trial with a date', 21, 'Scheduled'), card('p_last', 'Out, one left', 19, 'Scheduled'), card('p_old', 'Older trial, posted', 8, 'Posted')])
     .map(c => /_cal_settings$/.test(c.id) ? c : Object.assign(c, { video_deliverable_id: 'v_' + c.id, graphic_deliverable_id: 'g_' + c.id }));
-  const outTrials = () => Object.assign(trials(), { p_out: shape({ scheduled: true, versions: [v('A', 'on trial'), v('B', 'on trial')] }), p_sched: shape({ scheduled: true }),
+  const out = letter => Object.assign(v(letter, 'on trial'), { posted_at: new Date(Date.now() - 2 * 86400000).toISOString() });
+  const outTrials = () => Object.assign(trials(), { p_out: shape({ scheduled: true, versions: [out('A'), out('B')] }), p_last: shape({ scheduled: true, versions: [v('A', 'dropped'), out('B')] }), p_sched: shape({ scheduled: true }),
     p_old: shape({ rules: 'v1', versions: ['A', 'B', 'C', 'D'].map(l => v(l, 'waiting')) }) });
   const LIVE = `window.__rt = []; window.supabase = { createClient: () => ({ removeChannel: () => Promise.resolve(), channel: name => { const ch = { name, cbs: [], on: (t, f, cb) => { ch.cbs.push(cb); return ch; }, subscribe: () => { window.__rt.push(ch); return ch; }, unsubscribe() {} }; return ch; } }) };`;
   const hear = (t, id) => t.page.evaluate(h => window.__rt.filter(c => c.name === 'trial-reels').forEach(c => c.cbs.forEach(cb => cb({ event: 'changed', payload: { h } }))), require('node:crypto').createHash('sha256').update(id).digest('hex').slice(0, 12));
@@ -179,7 +181,14 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     }
     await go(t, 'trials');
     const g = async k => names(t, '[data-trials="' + k + '"]');
-    ok(/p_out/.test(await g('posted')) && /p_old/.test(await g('posted')) && /p_sched/.test(await g('ready')) && !/p_out/.test(await g('ready')), L + ' trials: it is under Posted, not under what is still to be posted (' + await g('posted') + ' | ' + await g('ready') + ')');
+    ok(await g('out') === 'p_last,p_out' && /p_old/.test(await g('posted')) && /p_sched/.test(await g('ready')), L + ' trials: it is under On trial now, also with one version left, not under what is still to be posted (' + await g('out') + ' | ' + await g('posted') + ' | ' + await g('ready') + ')');
+    const order = await t.page.evaluate(() => [...document.querySelectorAll('#calBody [data-trials]')].map(e => e.dataset.trials).join(','));
+    ok(order === (client ? 'wait,out,work,ready,posted,ended' : 'out,wait,work,ready,posted,ended'), L + ' trials: ' + (client ? 'what needs their OK comes first, then ' : '') + 'what is out now comes first (' + order + ')');
+    ok(await label('p_out') === (client ? 'On trial' : 'On trial, day 3'), L + ' trials: ' + (client ? 'it says On trial' : 'and says which day it is on') + ' (' + await label('p_out') + ')');
+    ok(await label('p_last') === (client ? 'On trial' : 'On trial, day 3'), L + ' trials: one with a single version left says it too (' + await label('p_last') + ')');
+    const ended = await t.page.evaluate(() => document.querySelector('#calBody [data-preview-post="p_only_end"] .cal-tile-bars').textContent);
+    ok(/Trial ended$/.test(ended.replace(/Trial only$/, '')) && !/Approved/.test(ended), L + ' trials: an ended one says so, not Approved (' + ended + ')');
+    await shot(t, 'trials-out-' + who + '-' + width);
     if (client) {
       const tag = id => t.page.evaluate(x => { const e = document.querySelector('#calBody .cal-card[data-pid="' + x + '"] .cal-trial-tag, #calBody [data-preview-post="' + x + '"] .cal-trial-tag'); return e ? e.tagName + ' ' + e.textContent + (e.hasAttribute('onclick') ? ' opens' : '') : ''; }, id);
       ok(await tag('p_old') === 'SPAN Trial reel' && await tag('p_out') === 'SPAN Trial reel' && await tag('p_both') === 'SPAN Trial reel opens' && await tag('p_only_wait') === 'SPAN Trial only',
@@ -225,7 +234,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     await t.ctx.close();
   }
 
-  T.cards = trials();
+  T.cards = Object.assign(trials(), { p_only_ok: shape({ trial_only: true, versions: ['A', 'B', 'C', 'D', 'E'].map(l => v(l)) }), p_only_wait: { enabled: true, rules: 'v2', winner_letter: null, trial_only: true, versions: [] } });
   for (const width of [1440, 390]) {
     const L = 'staff ' + width;
     const t = await visit({ width, height: 900, stage: 'smm', staff: STAFF, flags: 'off' });
@@ -244,6 +253,9 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
     ok(OFF.every(x => got.includes(x)) && got.includes('p_both') && !got.includes('p_ended') && !got.includes('p_only_won'), L + ' trials: every running trial and every trial only card is listed, none with a winner (' + got + ')');
     ok(await t.page.locator('#calBody .cal-trials [draggable="true"], #calBody .cal-trials .cal-move-grip').count() === 0, L + ' trials: nothing to drag');
     ok(!(await wide(t)), L + ' trials: no sideways scroll');
+    const cut = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-trials :is(.cal-status, .cal-tile-all, .trl-only-tag, .cal-tile-name)')]
+      .filter(e => { const r = e.getBoundingClientRect(), s = e.closest('.cal-tile').getBoundingClientRect(); return r.right > s.right || e.scrollWidth > e.clientWidth + 1; }).map(e => e.textContent).join(', '));
+    ok(!cut, L + ' trials: no word is cut, also with five versions (' + cut + ')');
     await shot(t, 'trials-staff-' + width);
     await t.page.evaluate(() => editInOrganizerFromPreview('p_only_ok')); await sleep(900);
     ok(await t.page.locator('.cal-card[data-pid="p_only_ok"]').count() === 1, L + ': Open in Sheet shows the trial only card');

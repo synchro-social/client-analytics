@@ -1,4 +1,4 @@
-import { showConfirm } from './040-shared-briefs.js';
+import { showConfirm, showConfirmPick } from './040-shared-briefs.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
@@ -241,7 +241,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
     document.addEventListener('visibilitychange', _trlProdAgain);
 
     /* The words. A version's part has its own status; a lifecycle word (Trial, Not chosen, Dropped…) stands in its place. */
-    const TRL_PROD_LIFE = { 'on trial': 'Trial', lost: 'Not chosen', dropped: 'Dropped', 'no clear winner': 'No winner', winner: 'Winner' };
+    const TRL_PROD_LIFE = { 'on trial': 'Trial', lost: 'Not chosen', dropped: 'Dropped', 'no clear winner': 'Trial ended', winner: 'Winner' };
     // Decided or dropped: nothing is edited there any more.
     const TRL_PROD_DONE = ['winner', 'lost', 'dropped', 'no clear winner'];
     const TRL_PROD_WORDS = ['In Progress', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved'];
@@ -588,6 +588,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
     /* Step 5b (Q-V, H7): "New cut ready" / "New thumbnail ready" on a version's row, "Ready for review" the first time:
        trial-reels version_new_cut for that version's part (an editor may call it, staffAllows), behind the same Production
        write gate as the row's Edit. */
+    function _trlProdCut(c, slot) {
+        const { letter, part } = _trlProdSlot(slot);
+        return _trlProdOp(c, slot, s => _trlProdLay(s, slot, 'For SMM Approval'), () => ({ action: 'version_new_cut', part }),
+            s => !['Tweaks Needed', 'In Progress'].includes(_trlPartWord(_trlProdFind(s, letter) || {}, part)));
+    }
     function svTrialProdNewCut(id, slot) {
         const issue = _prodIssue(id);
         if (!_trlProdMay(issue)) return false;
@@ -595,9 +600,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const due = _trlProdDue(issue, shape, _trlProdFind(shape, letter), part);
         // Pressed twice: the first press already said it.
         if (!due) return false;
-        _trlProdOp(c, slot, s => _trlProdLay(s, slot, 'For SMM Approval'), () => ({ action: 'version_new_cut', part }),
-            s => !['Tweaks Needed', 'In Progress'].includes(_trlPartWord(_trlProdFind(s, letter) || {}, part)))
-            .then(op => _prodToast('Version ' + letter + (op.second ? ' was already sent to the SMM.' : due === 'first' ? ' is ready: it goes to the SMM.'
+        _trlProdCut(c, slot).then(op => _prodToast('Version ' + letter + (op.second ? ' was already sent to the SMM.' : due === 'first' ? ' is ready: it goes to the SMM.'
                 : (part === 'thumbnail' ? '\'s new thumbnail is ready' : '\'s new cut is ready') + ': it goes back to the SMM.')),
                 err => _prodToast(_trlProdErr(err)));
         return false;
@@ -669,6 +672,41 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const asked = vs.filter(v => _trlProdWaitsFix(shape, v, part) && !_trlBotFixes(v, part));
         vs.filter(v => _trlPartWord(v, part) === 'In Progress' && _trlProdFile(shape, v, part)).concat(asked.length === 1 ? asked : []).forEach(lay);
     }
+    /* TWO NEW CUTS AT ONCE (22 Dec 2026). A move to For SMM Approval while changes are asked on two versions or more said
+       nothing and sent nothing: nobody can tell from the move which cut is done. So the page asks, and sends the ticked ones
+       as their own row's "New cut ready" does; the sub-issue follows its versions, it is not moved by itself. Answers the
+       work items that move the ordinary way. */
+    const _trlProdNames = letters => (letters.length > 1 ? 'Versions ' + letters.slice(0, -1).join(', ') + ' and ' + letters.slice(-1) : 'Version ' + letters[0]);
+    function _trlProdAsked(issue) {
+        const shape = _trlProdRunning(issue), part = shape && _trlProdPart(issue);
+        if (!part || !_trlProdMoves(shape)) return null;
+        const live = shape.versions.filter(v => v.status !== 'dropped');
+        const fixes = live.filter(v => _trlProdWaitsFix(shape, v, part) && !_trlBotFixes(v, part));
+        if (fixes.length < 2) return null;
+        const first = live.filter(v => _trlPartWord(v, part) === 'In Progress' && !_trlInherits(shape, v, part) && _trlProdFile(shape, v, part));
+        return { part, fixes, rows: live.filter(v => fixes.includes(v) || first.includes(v)) };
+    }
+    function svTrialProdAskCuts(issues) {
+        const ask = issues.filter(_trlProdAsked), next = () => {
+            const issue = ask.shift(), q = issue && _trlProdAsked(issue);
+            if (!issue) return;
+            if (!q) { next(); return; }
+            const thumb = q.part === 'thumbnail', c = _trlProdOf(issue);
+            showConfirmPick(thumb ? 'Which new thumbnails are ready?' : 'Which new cuts are ready?',
+                'Changes were asked on ' + _trlProdNames(q.fixes.map(v => v.letter)) + '. The ones you tick go to the SMM to look at.',
+                q.rows.map(v => ({ key: v.letter, name: 'Version ' + v.letter, text: q.fixes.includes(v) ? String((v.changes && v.changes[q.part] || {}).note || '') : thumb ? 'First thumbnail' : 'First cut' })),
+                letters => {
+                    Promise.allSettled(letters.map(l => _trlProdCut(c, (thumb ? 'thumb-' : '') + l))).then(done => {
+                        const no = done.find(d => d.status === 'rejected'), sent = letters.filter((l, i) => done[i].status === 'fulfilled');
+                        _prodToast((sent.length ? _trlProdNames(sent) + (sent.length > 1 ? ' go' : ' goes') + ' to the SMM.' : '') + (no ? (sent.length ? ' ' : '') + _trlProdErr(no.reason) : ''));
+                    });
+                    next();
+                }, { yes: n => (n ? 'Send ' + n + ' to the SMM' : 'Send to the SMM'), no: { label: 'Not yet', run: next } });
+        };
+        const rest = issues.filter(issue => !ask.includes(issue));
+        next();
+        return rest;
+    }
     // The status menu's one line on a trial: what the menu moves. '' for any other work item.
     function svTrialProdMenuNote(targets) {
         const trials = (targets || []).filter(issue => { const s = _trlProdRunning(issue); return s && s.versions.filter(v => v.status !== 'dropped').length > 1; });
@@ -678,7 +716,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (part && _trlProdStatus(issue.status) !== 'For SMM Approval') _trlProdHandOver(after, part, 'For SMM Approval');
             return after.versions.filter((v, i) => part && _trlPartWord(v, part) !== _trlPartWord(now.versions[i], part) && !_trlInherits(now, v, part)).map(v => v.letter);
         });
-        const letters = sent[0].length > 1 ? 'Versions ' + sent[0].slice(0, -1).join(', ') + ' and ' + sent[0].slice(-1) : 'Version ' + sent[0][0];
+        const letters = _trlProdNames(sent[0]);
+        if (trials.some(_trlProdAsked)) return 'Moves only the sub-issue. For SMM approval asks which new ' + (trials.every(i => _trlProdPart(i) === 'thumbnail') ? 'thumbnails' : 'cuts') + ' are ready.';
         return 'Moves only the sub-issue.' + (!sent.some(l => l.length) ? '' : ' For SMM approval also sends ' + (trials.length > 1 ? 'the versions still In Progress' : letters) + '.');
     }
     const _trlProdMove = (shape, m) => ['video', 'thumbnail'].forEach(part => { if (m[part]) _trlProdHandOver(shape, part, m[part]); });
@@ -697,4 +736,4 @@ import { _prodRender } from './260-production-refresh-boot.js';
         svTrialProdCancel, svTrialProdDraft, svTrialProdEdit, svTrialProdMainEdit, svTrialProdNewCut,
         svTrialProdRetry, svTrialProdSave
     });
-export { svTrialProdMenuNote, svTrialProdMoved, svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };
+export { svTrialProdAskCuts, svTrialProdMenuNote, svTrialProdMoved, svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };

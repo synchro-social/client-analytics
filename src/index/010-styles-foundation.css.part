@@ -2637,6 +2637,14 @@
             font-size: 0.76rem; color: var(--text-muted); cursor: pointer; }
         .confirm-box-check[hidden] { display: none; }
         .confirm-box-check input { cursor: pointer; }
+        /* showConfirmPick: one line per thing to tick. */
+        .confirm-box-list { margin: -4px 0 18px; border-top: 1px solid var(--border); text-align: left; max-height: 40vh; overflow-y: auto; }
+        .confirm-box-list[hidden] { display: none; }
+        .confirm-box-pick { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--border);
+            font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
+        .confirm-box-pick input { flex: none; margin: 0; accent-color: var(--text-primary); cursor: pointer; }
+        .confirm-box-pick b { flex: none; font-weight: 700; color: var(--text-primary); }
+        .confirm-box-pick span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 
         /* Resolve-and-route chooser — left-aligned, with a corner ✕ and a Kasper / client route row. */
         .resolve-dest-box { position: relative; max-width: 430px; text-align: left; }

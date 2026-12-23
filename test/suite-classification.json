@@ -3,6 +3,7 @@
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
     "note-reactions.js",
+    "scrapped-clip-closes-tasks-postgres.js",
     "staff-usage.js",
     "safety-checks.js",
     "alfred-review-status-migration.js",
@@ -1574,6 +1575,14 @@
       "required_for_release": true
     },
     {
+      "file": "notes-who-reads-it-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the notes window asks who reads the answer when the client wrote last, and that the answer reaches the client or stays with the team as picked.",
+      "reproduce": "node test/notes-who-reads-it-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "staff-gate-stub-refusal-local.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -1587,6 +1596,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Proves the shared gate seed answers trial-reels reads (list, list_many, read) sent with an invented staff key in the browser with an empty answer, lets writes, other keys and client tokens through, and yields to a suite's own trial-reels mock.",
       "reproduce": "node test/staff-gate-trial-reels-stub-local.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "status-on-syncing-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a status pressed on a card whose earlier save is still being finished is sent and saved, in one tab and in two, and that a tab leaves the fresh save of another open tab alone.",
+      "reproduce": "node test/status-on-syncing-card-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2159,6 +2176,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials.",
       "reproduce": "node test/rocio-board-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "upload-link-client-search-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the public upload page shows no client before three letters are typed, at most five after, and still sends the right one.",
+      "reproduce": "node test/upload-link-client-search-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

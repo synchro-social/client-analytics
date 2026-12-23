@@ -35,6 +35,7 @@ import {
   _prodAssetStateLabel, _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads,
   _prodNextBatchDescriptionToken, _prodPlacePop
 } from './240-production-description.js';
+import { svTrialProdAskCuts } from './245-production-trial-versions.js';
 import {
   _prodIsoFromDate, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
 } from './250-production-controls-data.js';
@@ -744,7 +745,7 @@ import {
             }
             const toSmm = kind === 'status' && value === 'smm';
             const refused = [];
-            const issues = picked.filter(issue => {
+            const able = picked.filter(issue => {
                 let text = _prodCanWrite(issue, operation) ? '' : _prodWriteGateText(issue, operation);
                 if (!text && toSmm) {
                     const file = _prodSmmArtifactGate(issue);
@@ -757,6 +758,9 @@ import {
                 return !text;
             });
             const missing = [];
+            // A trial with changes asked on two versions or more asks which new cuts are ready, and moves with its versions.
+            const issues = toSmm ? svTrialProdAskCuts(able) : able;
+            if (!issues.length && !refused.length) return;
             await _prodSavesPick(operation, issues, kind === 'status' ? PROD_STATUS_FROM_ARTIFACT[value] || value
                 : kind === 'assign' && value === '_' ? '' : value, {
                 refused,

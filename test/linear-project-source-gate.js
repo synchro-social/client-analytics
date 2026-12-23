@@ -58,6 +58,8 @@ async function runCase({ reroute = [], legacy, native = [], nativeError = null, 
     linearProjectsLoading: false,
     linearProjectsLoaded: false,
     linearProjectsLoadGeneration: 0,
+    // Submit, not the public upload link (that one never lists the clients: upload-link-client-search-browser.js).
+    _isIntake: false, _linkSearchTimer: 0, clearTimeout,
     // The legacy list is no longer fetched (webhook/linear-projects is dead);
     // a case's `legacy` names model what the page already held.
     linearLegacyProjects: [...new Set(Array.isArray(legacy) ? legacy : ((legacy && legacy.projects) || []))],

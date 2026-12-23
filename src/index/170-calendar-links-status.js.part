@@ -60,7 +60,7 @@ import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
-import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
+import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -2183,7 +2183,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            first (live 2026-09-23: the card stuck on "Saved, syncing"). */
         if (retryPost && retryPost._writeUiRetrySourceAt
             && !(typeof _calSyncRetryState !== 'undefined' && _calSyncRetryState.has(pid))
-            && !_writeUiJournalCoversRepairRefs(retryPost, 'calendar', 'card', _saveSlug, retryPrincipal)) {
+            && !_writeUiJournalCoversRepairRefs(retryPost, 'calendar', 'card', _saveSlug, retryPrincipal)
+            && !(typeof _writeUiNewSinceRepair === 'function' && _writeUiNewSinceRepair(retryPost, edits))) {
             retryPost._writeUiHeldSourceEdits = Object.assign({}, retryPost._writeUiHeldSourceEdits || {},
                 _writeUiSourceEditsOnly(retryPost._writeUiRetryEdits), _writeUiSourceEditsOnly(edits));
             retryPost._saveError = 'Source repair receipt missing; explicit review required';
@@ -2240,7 +2241,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            the save still stops if it says no. The work-item authority read stays where it was, live per write. */
         try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
-        _calSaveInFlight[pid] = new Promise(res => { _releaseSave = res; });
+        _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
         let realId = pid;
         _calInflightNote(1, _calIsBlankId(pid) ? '' : pid);
         try {
@@ -2434,6 +2435,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     ? _writeUiAdoptReplayStatus(post, 'graphic', acknowledgement, recoveringWriteUiSource, 'calendar')
                     : _writeUiAdoptReplayStatus(post, 'video', acknowledgement, recoveringWriteUiSource, 'calendar');
                 if (current) edits[component + '_status'] = current;
+                // The server has this status now, whatever becomes of the card's save: the next pick starts from it, and
+                // is not asked about as if somebody else had set it (912).
+                if (acknowledgement && acknowledgement.native_committed) _calBaseAfterSave(realId, { [component + '_status']: edits[component + '_status'] });
                 /* Adopting a replay status IS a sub-status change, so the
                    stale-stamp rule owes this path too. Without it a client
                    approval whose source upsert failed, retried after the
@@ -2609,7 +2613,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // so the linked sub-issues follow at once. Fire-and-forget: it can
             // never delay or fail this save.
             if (!_isClientLink && Object.prototype.hasOwnProperty.call(edits, 'name')) _calNameSyncAfterSave(realId);
-            if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefsForWrite)) _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefsForWrite);
+            if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefsForWrite)) {
+                _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefsForWrite);
+                // The list can have been read again meanwhile: the card on the page is then another copy.
+                _writeUiRemoveCompletedRepairRefs(calState.posts.find(p => p.id === realId), sourceRepairRefsForWrite);
+            }
             const saved = json.post || post;
             const i2 = calState.posts.findIndex(p => p.id === realId);
             if (i2 >= 0) {

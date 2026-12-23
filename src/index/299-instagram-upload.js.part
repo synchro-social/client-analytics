@@ -6,8 +6,8 @@ import { _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _write
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
-import { svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { svTrialListShared } from './189-trial-reels-card.js';
+import { svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
@@ -89,6 +89,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // The YouTube side's title (the caption's first line until typed into) and format.
         yt: { title: '', edited: false, format: 'short', fromCard: '' },
         videoDims: null,             // { w, h } of the dropped video, once its metadata is read
+        trialAuto: false,            // Trial reel was switched on by the picked card itself (_igTrialAuto)
+        trialAsked: '',              // the picked card _igTrialAuto has answered for: a switch off by hand stays off
         // P4: a trial card picked "From a card" with Trial reel on posts each approved version as its own trial reel.
         // { cardId, state: 'loading'|'ready'|'failed', isTrial, versions, off: { letter: true }, res: { letter: { state, message } } }
         trialVersions: null,
@@ -381,6 +383,65 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ ${st.off ? 'Not switched on' : 'No ' + IG_NET_LABEL[net] + ' account'}</span> ${_igEsc(st.reason)}${st.noAccount && !av.hasOthers ? svPostForMeLinkHtml() : ''}</div>${av.picker}`;
     }
 
+    /* WHICH CARDS ARE TRIALS (big check, 22 Dec 2026, B4). A card on trial went to the feed as an ordinary Reel unless
+       somebody remembered the switch. The client's trial list is read when the cards are offered: its trials carry a tag in
+       the picker, and picking one switches Trial reel on by itself. Until the list is in, Post waits. */
+    const IG_TRIAL_LIST_MS = 30000, IG_TRIAL_LIST_RETRY_MS = 8000;
+    const _igTrialLists = {};       // client slug -> { state: 'loading' | 'ready' | 'failed', at, cards, busy }
+    function _igTrialList(client) {
+        let slug = '';
+        try { slug = client ? calClientSlug(String(client)) : ''; } catch (e) { slug = ''; }
+        if (!slug || !svTrialReelsOn(slug)) return null;
+        const r = _igTrialLists[slug] = _igTrialLists[slug] || { state: 'loading', at: 0, cards: {}, busy: false };
+        if (!r.busy && Date.now() - r.at > (r.state === 'failed' ? IG_TRIAL_LIST_RETRY_MS : IG_TRIAL_LIST_MS)) {
+            r.busy = true;
+            const was = JSON.stringify([r.state, r.cards]);
+            svTrialListShared(slug).then(l => { if (!l || !l.read) throw new Error('refused'); r.state = 'ready'; r.cards = l.cards || {}; }).catch(() => { if (r.state !== 'ready') r.state = 'failed'; }).then(() => {
+                r.busy = false; r.at = Date.now();
+                if (JSON.stringify([r.state, r.cards]) !== was) try { window.dispatchEvent(new Event('sv-post-cards')); } catch (e) { /* no window: nothing to redraw */ }
+            });
+        }
+        return r;
+    }
+    function _igTrialWord(client, cardId) {
+        const r = _igTrialList(client);
+        return r ? svTrialPostWord(r.cards[cardId]) : '';
+    }
+    // The card this side posts from, when it could be a trial at all: an Instagram Reel from the Calendar.
+    function _igTrialCardId() {
+        const src = igState.source;
+        return src && src.active && src.mode === 'card' && src.cardId && igState.kind === 'reel' && _igInstagramOn() ? src.cardId : '';
+    }
+    // Trial reel follows the picked card, once per pick: on for a trial, and off again when that card goes.
+    function _igTrialAuto() {
+        const cardId = _igTrialCardId(), key = cardId ? igState.client + '|' + cardId : '';
+        if (igState.trialAsked && igState.trialAsked !== key) {
+            if (igState.trialAuto) igState.trial = false;
+            igState.trialAuto = false; igState.trialAsked = '';
+        }
+        if (!key || igState.trialAsked === key || igState.submitting) return;
+        const list = _igTrialList(igState.client);
+        if (list && list.state === 'loading') return;
+        igState.trialAsked = key;
+        if (list && !igState.trial && svTrialPostWord(list.cards[cardId])) igState.trial = igState.trialAuto = true;
+    }
+    // Not known yet: is this card a trial, or which of its versions can go. Post waits those seconds.
+    function _igTrialHold() {
+        const cardId = _igTrialCardId(), list = cardId ? _igTrialList(igState.client) : null;
+        if (list && list.state === 'loading') return true;
+        const tv = _igTrialVersionsState();
+        return !!tv && tv.state === 'loading';
+    }
+    // The lines under the picked card: its versions, or that this could not be checked.
+    function _igTrialUnderCard() {
+        const cardId = _igTrialCardId(), list = cardId ? _igTrialList(igState.client) : null;
+        if (!list) return '';
+        if (igState.trial) return _igTrialVersionsHtml();
+        if (list.state === 'failed') return '<div class="tk-step-note" id="igTrialUnread" role="alert">SyncView could not check if this card is on trial. If it is, switch on Trial reel below before you post.</div>';
+        const word = svTrialPostWord(list.cards[cardId]);
+        return word ? '<div class="tk-step-note" id="igTrialOff" role="status">This card is a trial, and Trial reel is switched off below: it would go to the feed.</div>' : '';
+    }
+
     /* Posting a trial card's versions (plan row P4, decision D3). The picked card's versions come from trial-reels'
        list, as the Calendar reads them; each approved version posts as its own Instagram trial reel with its own video,
        thumbnail and caption (V3's effective fields). Nothing else is ticked or posted afterwards. */
@@ -398,7 +459,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const vs = c && c.enabled && Array.isArray(c.versions) ? c.versions : [];
                 // Step 9 (plan 3.3, 6): once a winner is picked the card is an ordinary post of the winner (its video,
                 // thumbnail and caption are the card's now); the other versions are never offered.
-                want.isTrial = vs.length > 1 && !(c && c.winner_letter) && !vs.some(v => v && v.status === 'winner');
+                want.isTrial = (vs.length > 1 || !!(c && c.trial_only === true && vs.length)) && !(c && c.winner_letter) && !vs.some(v => v && v.status === 'winner');
                 // Trial version card, step 3 (16.4): on a v2 card a version is approved when every part reads Approved
                 // (the read's part words, where an inherited part follows Version A's approval), never by its stored
                 // status alone; a version the client passed on is not offered. Other cards: today's rule.
@@ -410,6 +471,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ? !v.client_pass_at && ['approved', 'waiting', 'on trial'].includes(v.status)
                         && ['video', 'thumbnail', 'caption'].every(p => (v.status === 'on trial' ? (v.part_words || {})[p] : v.parts[p]) === 'Approved')
                     : v.status === 'approved');
+                // A Trial only card whose trial already ran: its versions are listed, and none is ticked by itself.
+                want.word = svTrialPostWord(c);
+                if (want.word === 'Trial ended') want.versions.forEach(v => { want.off[v.letter] = true; });
                 want.state = 'ready';
             }).catch(() => { want.state = 'failed'; }).finally(() => {
                 if (igState.trialVersions === want && _igMounted && !igState.submitting) _igRenderForm();
@@ -447,15 +511,17 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _igTrialVersionsHtml() {
         const tv = _igTrialVersionsState();
         if (!tv) return '';
-        if (tv.state === 'loading') return '<div class="tk-step-note" id="igTrialVersions" role="status">Reading this card\'s versions…</div>';
+        if (tv.state === 'loading') return '<div class="tk-step-note" id="igTrialVersions" aria-busy="true">' + _svWait('Reading this card\'s versions', ['56%', '82%']) + '</div>';
         if (tv.state === 'failed') return '<div class="tk-step-note" id="igTrialVersions" role="alert">This card\'s versions could not be read, so it posts as one trial reel of the video on the card.</div>';
         if (!tv.isTrial) return '';
         const off = igState.submitting ? 'disabled' : '';
         const label = { copying: 'Copying from Frame…', posting: 'Posting…', done: 'Sent', failed: 'Failed' };
+        const card = _igCalendarCards(igState.client).find(c => c.id === tv.cardId);
         const rows = tv.versions.map(v => {
             const went = !!(igState.trialAttempt && igState.trialAttempt.cardId === tv.cardId && igState.trialAttempt.letters[v.letter] && igState.trialAttempt.letters[v.letter].done);
             const r = went ? { state: 'done' } : (tv.res[v.letter] || {});
-            const thumb = (function () { try { return _calDeriveThumb({ thumbnail_url: v.effective && v.effective.thumbnail_url }); } catch (e) { return ''; } })();
+            const pic = String((v.effective && v.effective.thumbnail_url) || (card && card.thumbLink) || '').trim();
+            const thumb = (function () { try { return _calDeriveThumb({ thumbnail_url: pic }); } catch (e) { return ''; } })() || (/^https:\/\//i.test(pic) ? pic : '');
             const cap = _igTrialCaption(v);
             return `<label class="ig-trv-row" data-ig-trv-row="${_igEsc(v.letter)}">
                     <input type="checkbox" data-ig-trv="${_igEsc(v.letter)}" ${tv.off[v.letter] && !went ? '' : 'checked'} ${off || went ? 'disabled' : ''}>
@@ -465,7 +531,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 </label>${r.state === 'failed' && r.message ? `<div class="tk-queue-error ig-trv-why">${_igEsc(r.message)}</div>` : ''}`;
         }).join('');
         return `<div class="ig-trv" id="igTrialVersions">
-                <div class="tk-step-note">This card is on trial. Each approved version posts as its own trial reel, with its own video, thumbnail and caption. Instagram only; nothing is posted anywhere afterwards.</div>
+                <div class="tk-step-note">${tv.word === 'Trial ended' ? 'This trial already ran. Tick a version only to post it again as a trial reel.'
+                    : (tv.word === 'On trial' ? 'This card is on trial. ' : 'This card is a trial. ') + 'Each version below posts as its own trial reel, not to the feed.'}</div>
                 ${tv.versions.length ? rows : '<div class="tk-step-note" role="status">No version of this card is approved yet.</div>'}
             </div>`;
     }
@@ -540,7 +607,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             igState.trialAttempt = null;
             svPostSourceClear(igState.source);
             igState.trialVersions = null;
-            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = false;
+            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = '';
             igState.notice = (utc ? 'Scheduled ' : 'Sent ') + sent + ' trial reel' + (sent === 1 ? '' : 's') + (utc ? '. They will appear in the queue.' : '. Each shows as Posted here once Instagram confirms.');
             igState.queueTab = 'upcoming';
         } else {
@@ -674,6 +741,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     captionAlt: String(p.caption_alt || '').trim(),
                     captionAltPlatform: String(p.caption_alt_platform || '').trim().toLowerCase(),
                     link: String(p.asset_url || '').trim(),
+                    thumbLink: String(p.thumbnail_url || '').trim(),
                     thumb: (function () { try { return _calDeriveThumb(p); } catch (e) { return ''; } })(),
                 };
             })
@@ -807,7 +875,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             `<label class="cal-cm-aud-btn${mode === v ? ' is-active' : ''}"><input type="radio" name="${prefix}SrcMode" value="${v}" ${mode === v ? 'checked' : ''} ${disabled ? 'disabled' : ''}>${label}</label>`).join('')}</div></div>`;
     }
     // The card picker and what the copy has done so far.
-    function svPostSourceCardHtml(prefix, src, client, disabled) {
+    function svPostSourceCardHtml(prefix, src, client, disabled, under) {
         const cards = _igCalendarCards(client);
         if (!cards.length) {
             let read = null;
@@ -819,7 +887,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }
             return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved or Scheduled cards from today on. Choose From files to drop the file instead.</div>`;
         }
-        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + ' · ' + x.date : x.label })), src.cardId || '', 'Pick a card…', { disabled });
+        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + ' · ' + x.date : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', 'Pick a card…', { disabled });
         let body = '';
         if (src.state === 'copying') {
             body = `<div class="tk-step-note" role="status" id="${prefix}SrcStatus">Copying ${_igEsc(src.cardName)} from Frame… This takes a few seconds. Nothing is downloaded to this device.</div>`;
@@ -842,7 +910,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     </div>
                 </div>${fell}`;
         }
-        return `<div style="margin-bottom:${body ? '12px' : '0'}">${pick}</div>${body}`;
+        return `<div style="margin-bottom:${body || under ? '12px' : '0'}">${pick}</div>${under ? `<div class="ig-trv-under">${under}</div>` : ''}${body}`;
     }
     /* A card's copy is in, on either side: its caption goes into an empty box. Words already there stay, and a line
        under the box says whose they are not, with a button that takes this card's. */
@@ -1360,7 +1428,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _igDraftClient = client;
         if (words || (!s.schedule.postNow && s.schedule.date)) {
             all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, titleFor: s.titleFor, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
-                kind: s.kind, trial: s.trial, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
+                kind: s.kind, trial: s.trial && !s.trialAuto, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
         } else delete all[client];
         try {
             if (Object.keys(all).length) localStorage.setItem(IG_DRAFT_KEY, JSON.stringify(all));
@@ -1400,10 +1468,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const over = igState.title.length > IG_MAX_CAPTION;
         const isCarousel = igState.kind === 'carousel';
         const fromCard = _igFromCard();
+        _igTrialAuto();
         const hasMedia = isCarousel ? (igState.items.length >= IG_CAROUSEL_MIN && igState.items.length <= IG_CAROUSEL_MAX) : fromCard ? svPostSourceReady(_igSrc()) : !!igState.file;
         const trialVersions = _igTrialVersionsOn();
         const can = trialVersions ? !igState.submitting && !_igTrialVersionsProblem()
-            : !!(igState.client && (accountOk || !_igInstagramOn()) && hasMedia && igState.title.trim() && !over && !igState.submitting && !_igNetworksProblem());
+            : !!(igState.client && !_igTrialHold() && (accountOk || !_igInstagramOn()) && hasMedia && igState.title.trim() && !over && !igState.submitting && !_igNetworksProblem());
         let accountLine = '';
         if (igState.client && !_igInstagramOn()) accountLine = _igSideAccountLine();
         else if (igState.client) {
@@ -1442,7 +1511,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     <label class="tk-radio${isCarousel ? '' : ' active'}"><input type="radio" name="igKind" value="reel" ${isCarousel ? '' : 'checked'} ${igState.submitting ? 'disabled' : ''} style="position:absolute;opacity:0">Reel</label>
                     <label class="tk-radio${isCarousel ? ' active' : ''}"><input type="radio" name="igKind" value="carousel" ${isCarousel ? 'checked' : ''} ${igState.submitting ? 'disabled' : ''} style="position:absolute;opacity:0">Carousel</label>
                 </div>` : ''}
-                ${isCarousel ? _igCarouselCardHtml() : (svPostSourceOffered(igState.client, true) ? svPostSourceModeHtml('ig', _igSrc(), igState.submitting) : '') + (fromCard ? svPostSourceCardHtml('ig', _igSrc(), igState.client, igState.submitting) : media)}
+                ${isCarousel ? _igCarouselCardHtml() : (svPostSourceOffered(igState.client, true) ? svPostSourceModeHtml('ig', _igSrc(), igState.submitting) : '') + (fromCard ? svPostSourceCardHtml('ig', _igSrc(), igState.client, igState.submitting, _igTrialUnderCard()) : media)}
                 ${fromCard ? '' : svDropPickHtml('ig', igState.drop, igState.submitting) + svDropNoteHtml('ig', igState.dropNote)}
             </div>
             ${isCarousel || trialVersions ? '' : _igCoverCardHtml()}
@@ -1463,7 +1532,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     </label>
                 </div>
                 ${igState.trial ? '<div class="tk-step-note">Shown to non-followers first. It reaches followers only if you share it from the Instagram app. Not every account can post trial reels: if this one cannot, the post shows as Failed with Instagram\'s reason.</div>' : ''}
-                ${igState.trial ? _igTrialVersionsHtml() : ''}
             </div>`}
             ${_igYoutubeCardHtml()}
             ${!_igInstagramOn() || (_igNetworksOn() && _igFacebookState().noAccount && !svPostAccountPickOn()) ? '' : _igFacebookCardHtml()}
@@ -1508,6 +1576,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         $('igClient')?.addEventListener('change', (e) => { const from = igState.client; igState.client = e.target.value || null; if (igState.client) { try { svSharedClientNote(igState.client); } catch (err) {} } _igLeaveClient(); svTitleKeptNote(igState, from); _igDraftBack(); _igRenderForm(); if (igState.file) _igTryCaptionFill(igState.file); });
         $('igTitle')?.addEventListener('input', (e) => {
             igState.title = e.target.value;
+            // A version without a caption of its own shows these words in its row.
+            if (_igTrialVersionsOn()) igState.trialVersions.versions.forEach(v => {
+                const row = document.querySelector('[data-ig-trv-row="' + v.letter + '"] .ig-trv-cap');
+                if (row) row.textContent = _igTrialCaption(v).split('\n')[0] || 'No caption';
+            });
             if (igState.captionFill && igState.title !== igState.captionFill.text) { igState.captionFill = null; $('igCapFill')?.remove(); }
             if (igState.titleFor && igState.title !== igState.titleFor.text) $('igCapKept')?.remove();
             const c = $('igCount'); if (c) c.textContent = igState.title.length + ' / ' + IG_MAX_CAPTION;
@@ -1517,7 +1590,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _igRenderPreview();
         });
         $('igPostNow')?.addEventListener('change', (e) => { igState.schedule.postNow = e.target.checked; _igRenderForm(); });
-        $('igTrial')?.addEventListener('change', (e) => { igState.trial = e.target.checked; _igRenderForm(); });
+        $('igTrial')?.addEventListener('change', (e) => { igState.trial = e.target.checked; igState.trialAuto = false; _igRenderForm(); });
         document.querySelectorAll('[data-ig-trv]').forEach(b => b.addEventListener('change', (e) => {
             const tv = igState.trialVersions, letter = b.getAttribute('data-ig-trv');
             if (!tv) return;
@@ -1587,6 +1660,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // A card's copy counts as the video, as it does for the button drawn with the form (before, typing a caption
         // after picking a card switched the button off until the next redraw).
         const hasMedia = igState.kind === 'carousel' ? (igState.items.length >= IG_CAROUSEL_MIN && igState.items.length <= IG_CAROUSEL_MAX) : _igFromCard() ? svPostSourceReady(_igSrc()) : !!igState.file;
+        if (_igTrialHold()) return 'trial';
         if (!hasMedia || !igState.title.trim() || igState.title.length > IG_MAX_CAPTION) return 'fields';
         if (_igNetworksProblem()) return 'networks';
         return '';
@@ -1717,6 +1791,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     // connection), so the same retry-safe key is kept and sent again: a second press can never post twice.
     async function _igSubmit() {
         _igFromCard();
+        if (_igTrialHold()) return;
         if (_igTrialVersionsOn()) return _igSubmitTrialVersions();
         igState.instagramOn = _igInstagramOn();
         const err = _igValidate() || _igNetworksProblem();
@@ -1833,7 +1908,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             igState.submitting = false; igState.progress = 0; igState.phase = ''; _igAbort = null;
             igState.file = null; if (igState.objectUrl) URL.revokeObjectURL(igState.objectUrl); igState.objectUrl = null;
             if (fromCard) svPostSourceClear(src);
-            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = false; _igDropForget();
+            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = ''; _igDropForget();
             _igCoverClear(false); igState.cover.frameMs = 0; igState.cover.duration = 0;
             igState.notice = names.length > 1
                 ? (utc ? 'Scheduled for ' + _igAnd(names) + '. It will appear in the queue.' : 'Sent to ' + _igAnd(names) + '. Each shows as Posted here once it confirms.')

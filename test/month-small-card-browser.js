@@ -209,9 +209,10 @@ const dayOf = (page, id) => page.evaluate(pid => String(calState.posts.find(p =>
     expect((await sign.textContent()).trim() === '' && !await sign.evaluate(n => n.classList.contains('is-on')), 'and goes quiet once the change is done');
     await page.locator(tile('s_same') + ' .cal-tile-pic').hover();
     await page.locator(tile('s_same') + ' .cal-thumb-play').click();
-    await page.locator('#calCommentsOverlay.open').waitFor();
-    expect(!await page.locator('#calPreviewOverlay.open').count(), 'play opens the video, not the post');
+    await page.waitForFunction(() => { const v = document.querySelector('#calPreview .cal-card[data-pid="s_same"]') && document.querySelector('#calPreview video'); return v && !v.paused && v.currentTime > 0.2; });
+    expect(!await page.locator('#calCommentsOverlay.open').count(), 'play opens the post with its video playing, not the notes');
     await page.keyboard.press('Escape');
+    expect(!await page.locator('#calPreviewOverlay.open').count(), 'and Escape closes the post');
     expect(!t.errors.length, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
   };
@@ -222,6 +223,11 @@ const dayOf = (page, id) => page.evaluate(pid => String(calState.posts.find(p =>
     const seen = await page.evaluate(sel => { const c = document.querySelector(sel), words = [...c.querySelectorAll('.cal-fld-substatus-label')].filter(n => n.getBoundingClientRect().width > 2).map(n => n.textContent.trim());
       return { words, high: Math.round(c.getBoundingClientRect().height), name: Math.round(c.querySelector('.cal-tile-name').getBoundingClientRect().height), wide: document.documentElement.scrollWidth > innerWidth }; }, tile('s_diff'));
     expect(seen.words.join(', ') === 'Kasper, In progress' && seen.high <= 70 && seen.name >= 44 && !seen.wide, 'phone: a low row with the words of the parts that wait on someone, and a name a finger can hit (' + JSON.stringify(seen) + ')');
+    await page.locator(tile('s_same') + ' .cal-thumb-play').tap();
+    await page.waitForFunction(() => { const v = document.querySelector('#calPreview .cal-card[data-pid="s_same"]') && document.querySelector('#calPreview video'); return v && !v.paused && v.currentTime > 0.2; });
+    expect(!await page.locator('#calCommentsOverlay.open').count(), 'phone: a tap on play opens the post with its video playing');
+    await page.evaluate(() => closeCalPreview());
+    await page.locator(tile('s_diff')).scrollIntoViewIfNeeded();
     const at = await page.locator(tile('s_diff') + bar('video')).boundingBox();
     await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
     await page.locator(inWindow('s_diff')).waitFor();

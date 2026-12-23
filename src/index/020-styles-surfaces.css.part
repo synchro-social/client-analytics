@@ -2143,7 +2143,7 @@
         .cal-card-thumb:has(> .trl-tab-img) > :is(img:not(.trl-tab-img), .cal-card-thumb-fallback, .cal-thumb-drive-warn, .cal-thumb-frame, .sv-car-wrap, .sv-car-frame, .sv-car-bdg) { display: none !important; }
         .cal-link-post .trl-sel-st { color: var(--text-secondary); font-weight: 600; }
         .trl-mk { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: 4px; vertical-align: middle; }
-        .trl-mk-v { display: inline-flex; align-items: center; gap: 2px; }
+        .trl-mk-v { display: inline-flex; align-items: center; gap: 3px; }
         .trl-mk-w { gap: 6px; margin: 2px 0 0; font-size: 10.5px; font-weight: 700; color: var(--text-secondary); }
         .trl-mk-w .trl-tab-d { width: 6px; height: 6px; }
         .trl-mk-v[data-tone="ok"] .trl-tab-d { background: var(--cal-status-approved-bg); }
@@ -2152,7 +2152,8 @@
         .trl-mk-v[data-tone="kasper"] .trl-tab-d { background: var(--cal-status-kasper-approval-bg); }
         .trl-mk-v[data-tone="smm"] .trl-tab-d { background: var(--cal-status-for-smm-approval-bg); }
         /* Trial version card, step 4: On trial reads Trial on the tab, Month and Week (3.4). */
-        .trl-tab[data-tone="trial"] .trl-tab-d, .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
+        .trl-tab[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
+        .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-on-trial-bg); }
         .trl-tab .trl-tab-w { font-size: 10px; font-weight: 700; color: var(--cal-status-scheduled-fg); background: var(--cal-status-scheduled-bg); border-radius: 4px; padding: 0 4px; line-height: 15px; }
         /* Step 4: the selected version's part pills and the grid (plan 3.1, 4). */
         .trl-v2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; min-width: 0; }
@@ -2194,9 +2195,26 @@
         .trl-cmp-pic { position: relative; height: 230px; display: flex; align-items: center; justify-content: center; padding: 8px; background: var(--media-tub-empty-bg, var(--field-bg)); }
         .trl-cmp-pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; display: block; }
         .trl-cmp-none { font-size: 12px; color: var(--text-muted); }
+        .trl-cmp-all { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--text-primary); color: var(--white); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+        .trl-cmp-all svg { width: 12px; height: 12px; }
+        .trl-cmp-all + .trl-cmp-x { margin-left: 0; }
+        .trl-cmp-vid { position: relative; display: flex; max-width: 100%; border-radius: 8px; overflow: hidden; }
+        .trl-cmp-vid video { display: block; height: 214px; max-width: 100%; object-fit: contain; }
+        .trl-cmp-on > :is(img, .trl-cmp-none, .trl-cmp-zoom, .trl-cmp-same) { display: none; }
+        .trl-cmp-asked > img { animation: tpl-pulse 1.4s ease-in-out infinite; }
+        .trl-cmp-why { position: absolute; left: 8px; right: 8px; bottom: 44px; padding: 6px 8px; border-radius: 6px; background: var(--white); border: 1px solid var(--border-light); font-size: 11.5px; line-height: 1.35; text-align: center; }
         /* no-hardcoded-colors: allow-start (the zoom button and the "same" tag sit over a picture, so their colours never follow the theme) */
         .trl-cmp-zoom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: zoom-in; }
         .trl-cmp-zoom svg { width: 12px; height: 12px; }
+        .trl-cmp-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+        .trl-cmp-play svg { width: 18px; height: 18px; }
+        .trl-cmp-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 18px 6px 4px; background: linear-gradient(transparent, rgba(0,0,0,.7)); color: #fff; }
+        .trl-cmp-bar :is(.trl-cmp-play, .trl-cmp-mute) { position: static; transform: none; flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+        .trl-cmp-bar svg { width: 13px; height: 13px; }
+        .trl-cmp-time { flex: 1; min-width: 0; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .trl-cmp-time i { font-style: normal; }
+        .trl-cmp-line { position: absolute; left: 8px; right: 8px; top: 12px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; }
+        .trl-cmp-line b { display: block; height: 100%; width: 0; background: #fff; }
         .trl-cmp-same { position: absolute; top: 12px; left: 12px; font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
         /* no-hardcoded-colors: allow-end */
         .trl-cmp-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -2220,6 +2238,12 @@
             .trl-cmp { max-width: 100vw; max-height: calc(100dvh - 24px); width: 100vw; border-radius: 16px 16px 0 0; border: 0; }
             .trl-cmp-row { padding: 12px 16px 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; flex: 1; }
             .trl-cmp-col { width: calc(100vw - 64px); }
+            .trl-cmp-bar { gap: 0; padding-inline: 0; }
+            .trl-cmp-line { top: 16px; }
+            .trl-cmp-time { text-align: center; }
+            .trl-cmp-time i { display: none; }
+            .trl-cmp-all, .trl-cmp-x { height: 40px; }
+            .trl-cmp-x { width: 40px; }
         }
         .trl-sbtn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
         .trl-sbtn:hover:not([disabled]) { border-color: var(--text-secondary); }
@@ -2488,6 +2512,9 @@
         .trl-hover em { font-style: normal; font-weight: 700; color: var(--text-primary); }
         /* Month and Week, the client's link: over the picture's top corner, so the card is no taller. */
         .cal-trial-tag-ov { position: absolute; top: 5px; left: 5px; z-index: 3; margin: 0; padding: 0 5px; font-size: 9px; line-height: 15px; box-shadow: var(--trl-tag-shadow); }
+        /* Beside the status on a card that lies down: the Trials tab, and a client's phone. */
+        .cal-tile-bars > .cal-trial-tag-ov { position: static; padding: 0; background: none; box-shadow: none; color: var(--text-secondary); font-size: 0.66rem; font-weight: 600; pointer-events: auto; }
+        #calView .cal-tile .cal-tile-bars:has(> .cal-trial-tag-ov) { flex-flow: row wrap; align-items: center; gap: 4px 8px; }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="change asked"] { background: var(--wl-tweaks-chip-bg); color: var(--wl-tweaks-chip-fg); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="on trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
@@ -3506,6 +3533,8 @@
         #calView .cal-tile .cal-fld-substatus-wrap { border-radius: 5px; }
         #calView .cal-tile .cal-fld-substatus-trigger { justify-content: flex-start; gap: 4px; height: 20px; min-height: 0; padding: 0 5px; border: 0; border-radius: 5px; font-size: 0.64rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
         #calView .cal-tile .cal-tile-all { display: block; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+        #calView .cal-tile .cal-tile-ended { background: var(--border-light); color: var(--text-secondary); }
+        #calView .cal-tile span.cal-tile-all { line-height: 20px; cursor: inherit; }
         #calView .cal-tile .cal-fld-substatus-label { flex: 1 1 0; font: inherit; letter-spacing: 0; text-align: left; text-transform: none; }
         /* The part is its picture (play, photo, lines of text), and its name where there is room for it: Week and a wide day. */
         #calView .cal-tile .cal-fld-substatus-comp { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); font: inherit; font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
@@ -3606,6 +3635,12 @@
             #calView .cal-tile.cal-tile .cal-fld-substatus-comp { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
             #calView .cal-tile.cal-tile .cal-tile-all { width: auto; min-width: 84px !important; }
             #calView .cal-tile .cal-fld-substatus-wrap:has(> .cal-fld-status-approved) { flex: 0 0 26px; }
+            /* "Trial only" stands behind the name, so the bars keep the whole line; from four versions on their letters are dots. */
+            #calView .cal-tile-bars > .trl-only-tag { position: absolute; top: 13px; right: 10px; }
+            #calView .cal-tile-side:has(> .cal-tile-bars > .trl-only-tag) > .cal-tile-foot { margin-right: 74px; }
+            #calView .cal-tile-bars > .trl-mk { flex-wrap: nowrap; }
+            #calView .cal-tile-bars > .trl-mk:has(> .trl-mk-v:nth-child(4)) > .trl-mk-v { font-size: 0; }
+            #calView .cal-tile.cal-tile .cal-tile-bars > .cal-status { flex: none; align-self: center; }
             #calView .cal-tile .cal-fld-status-approved > .cal-fld-substatus-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
             #calView .cal-tile.cal-tile .cal-fld-substatus-wrap > .cal-fld-status-approved { justify-content: center; padding: 0; }
             #calView .cal-tile.cal-tile .cal-tile-title { position: static; flex: 0 0 20px; width: 20px; height: 20px; min-width: 0 !important; min-height: 0 !important; border-radius: 5px; }
@@ -3942,6 +3977,10 @@
         .cal-cm-composer > .cal-cm-lock svg { width: 14px; height: 14px; }
         .cal-cm-quiet { padding: 6px 6px 0; font-size: 0.7rem; font-weight: 600; color: var(--text-muted); }
         .cal-cm-quiet:empty { display: none; }
+        /* "Who reads it?" beside "About the..." when the client wrote last. */
+        .cal-cm-heads { display: flex; flex-wrap: wrap; column-gap: 8px; }
+        .cal-cm-audience.is-asking .cal-cm-aud-seg { animation: calCmAsk 0.9s ease-out; }
+        @keyframes calCmAsk { 0%, 60% { box-shadow: 0 0 0 2px var(--focus-ring); } 100% { box-shadow: 0 0 0 2px transparent; } }
         .cal-cm-composer.is-to-client + .cal-cm-quiet { color: var(--sv-fg-2563eb); }
         .cal-cm-to-tag { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 0.6rem; font-weight: 700; padding: 0 6px; border-radius: 99px; line-height: 1.6; }
         .cal-cm-to-tag svg { width: 9px; height: 9px; }
@@ -4992,6 +5031,7 @@
         .sv-select-option.active { background: var(--sv-bg-f5f3ff); color: var(--sv-fg-5b21b6); }
         .sv-select-option[aria-disabled="true"] { opacity: 0.42; cursor: not-allowed; }
         .sv-option-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--text-muted); }
+        .sv-option-tag { flex: 0 0 auto; font-size: .7rem; font-weight: 650; padding: 2px 7px; border-radius: 5px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
         .sv-option-dot.wellness { background: var(--sv-bg-7c3aed); }
         .sv-option-dot.sick { background: var(--dn); }
         .sv-option-dot.floating { background: var(--sv-bg-eab308); }
@@ -10664,7 +10704,7 @@ html .cal-comments-modal .sv-car-more:focus-visible { outline: 2px solid var(--f
         .pocket-run-label > .sv-pm-lab { display: inline-block; height: 22px; max-width: 200px; margin-left: 10px; padding: 0 9px; font-size: 12px; line-height: 22px; vertical-align: middle; }
         [data-sv-marks-day] .cal-month-cellhead, [data-sv-marks-day] .cal-week-head { cursor: pointer; }
 
-.trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
+.trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
 
 /* The paste-a-link row of a new version: the label above, the field the full width of the card (live pass 4: the field was cramped beside the label). */
 .trl-v.trl-editing { flex-wrap: wrap; }

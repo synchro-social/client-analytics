@@ -3037,8 +3037,58 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             created_at: new Date().toISOString()
         };
     }
+    /* WHOSE NOTE IS IT (OPEN_REPAIRS 912). A save's note stands in this browser until its card is saved, and every tab reads
+       the same notes. Two open tabs finished each other's saves while both were at work, and put a status back over a newer
+       press. A note says which tab wrote it, and while that tab is open its save is its own for two minutes. A tab keeps
+       its name over a refresh; one that was duplicated finds the name taken and gets its own. */
+    const WRITE_UI_TAB_KEY = 'sv_typed_tab', WRITE_UI_TAB_LOCK = 'syncview-tab:', WRITE_UI_TAB_OWN_MS = 2 * 60 * 1000;
+    let _writeUiTabId = '', _writeUiTabSure = false, _writeUiTabReady = null, _writeUiTabLetGo = null;
+    function _writeUiTab() {
+        if (_writeUiTabId) return _writeUiTabId;
+        const name = fresh => {
+            try { _writeUiTabId = !fresh && sessionStorage.getItem(WRITE_UI_TAB_KEY) || ''; } catch (e) {}
+            if (!_writeUiTabId) _writeUiTabId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            try { sessionStorage.setItem(WRITE_UI_TAB_KEY, _writeUiTabId); } catch (e) {}
+        };
+        // Held for as long as the page is open. The page before a refresh lets go of it within moments.
+        const hold = () => new Promise(done => {
+            navigator.locks.request(WRITE_UI_TAB_LOCK + _writeUiTabId, { signal: AbortSignal.timeout(1500) },
+                () => { done(true); return new Promise(letGo => { _writeUiTabLetGo = letGo; }); }).catch(() => done(false));
+        });
+        const take = () => {
+            _writeUiTabSure = false;
+            _writeUiTabReady = Promise.resolve().then(hold).then(ok => ok || (name(true), hold())).catch(() => false).then(() => { _writeUiTabSure = true; });
+        };
+        name();
+        take();
+        // A browser may not keep a page that holds a lock ready for Back: it is let go on the way out, and taken again when
+        // the page comes back as it was.
+        try {
+            window.addEventListener('pagehide', () => { if (_writeUiTabLetGo) _writeUiTabLetGo(); });
+            window.addEventListener('pageshow', event => { if (event.persisted) take(); });
+        } catch (e) {}
+        return _writeUiTabId;
+    }
+    _writeUiTab();   // at once, so the name is certain by the time the first list is read
+    // Is this this tab's own name for certain? False in the first moments of a page.
+    function _writeUiTabIsMine(tab) { return tab === _writeUiTab() && _writeUiTabSure; }
+    const WRITE_UI_TABS_SETTLE_MS = 40;
+    async function _writeUiTabsOpen() {
+        try { return (await navigator.locks.query()).held.filter(lock => lock.name.indexOf(WRITE_UI_TAB_LOCK) === 0).length; }
+        catch (e) { return 1; }
+    }
+    async function _writeUiOtherTabSaving(group) {
+        _writeUiTab();
+        await _writeUiTabReady;
+        const others = (group.records || []).filter(row => row.tab && row.tab !== _writeUiTabId
+            && Date.now() - Date.parse(row.created_at || '') < WRITE_UI_TAB_OWN_MS).map(row => WRITE_UI_TAB_LOCK + row.tab);
+        if (!others.length) return false;
+        try { return (await navigator.locks.query()).held.some(lock => others.includes(lock.name)); }
+        catch (e) { return false; }
+    }
     function _writeUiRequireRepairStorage(record) {
         if (!record) return null;
+        if (typeof _writeUiTab === 'function') record.tab = _writeUiTab();   // typeof: several suites load this function on its own
         const state = _writeUiRepairJournalRead();
         if (state.unknown) throw _writeUiGatewayError(507, 'repair_storage_unknown');
         const rows = state.rows.slice();
@@ -3074,7 +3124,15 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function') {
             return Promise.reject(_writeUiGatewayError(503, 'repair_lock_unavailable'));
         }
-        return navigator.locks.request('syncview-source-repair', { mode: 'exclusive' }, callback);
+        /* The notes are one stored list, and what one tab writes reaches the others a moment later. A tab that had the lock
+           right after wrote the older list back: finished notes returned, and were finished again over newer statuses
+           (912). So with another tab open the lock is held that moment longer. The answer does not wait for it. */
+        return new Promise((done, fail) => {
+            navigator.locks.request('syncview-source-repair', { mode: 'exclusive' }, async lock => {
+                try { done(await callback(lock)); } catch (error) { fail(error); }
+                if (typeof _writeUiTabsOpen === 'function' && await _writeUiTabsOpen() > 1) await new Promise(settled => setTimeout(settled, WRITE_UI_TABS_SETTLE_MS));
+            }).catch(fail);
+        });
     }
     function _writeUiReserveSourceRepair(record) {
         if (!record) return Promise.resolve(null);
@@ -4298,6 +4356,6 @@ export {
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
-export { _writeUiErrWhere, _writeUiStackWhere };
+export { _writeUiErrWhere, _writeUiOtherTabSaving, _writeUiStackWhere, _writeUiTab, _writeUiTabIsMine };
 export { _writeUiUnlinkedStatusRefused };
 export { _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };

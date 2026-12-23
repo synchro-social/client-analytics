@@ -327,6 +327,25 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         yesBtn.onclick = () => { const cb = _confirmCb; const checked = check.checked; dismissConfirm(); if (cb) cb(checked); };
         if (typeof _confirmLayer === 'function') _confirmLayer('#confirmOverlay .brief-action-btn:not(.primary)');
     }
+    /* A question with a list to tick, everything ticked to begin with. rows: [{ key, name, text }]; opts.yes(n) names the
+       button for what is ticked, opts.no is the way out, { label, run }; run gets the keys. */
+    function showConfirmPick(title, msg, rows, run, opts) {
+        const list = document.getElementById('confirmList'), yes = document.getElementById('confirmYes');
+        const boxes = () => [...list.querySelectorAll('input')], ticked = () => boxes().filter(b => b.checked).map(b => b.value);
+        showConfirm(title, msg, () => run(keys), opts.yes(rows.length), null, null, opts.no);
+        let keys = rows.map(r => r.key);
+        list.replaceChildren(...rows.map(r => {
+            const line = document.createElement('label'), box = document.createElement('input'), name = document.createElement('b'), text = document.createElement('span');
+            line.className = 'confirm-box-pick';
+            Object.assign(box, { type: 'checkbox', value: r.key, checked: true });
+            name.textContent = r.name;
+            text.textContent = r.text || '';
+            line.append(box, name, text);
+            return line;
+        }));
+        list.onchange = () => { keys = ticked(); yes.disabled = !keys.length; yes.textContent = opts.yes(keys.length); };
+        list.hidden = false;
+    }
     /* The confirm / notice box is a layer on the staff side: Escape and a click
        on the dim area dismiss it (same as Cancel / OK), and focus goes back to
        the button that opened it. A client's page has no staff layers: the question takes the focus itself, Escape is Cancel, and Tab stays inside. */
@@ -373,6 +392,9 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
        into the next confirm. */
     function _confirmResetCancel() {
         const overlay = document.getElementById('confirmOverlay');
+        const list = document.getElementById('confirmList'), yes = document.getElementById('confirmYes');
+        if (list) { list.replaceChildren(); list.hidden = true; }
+        if (yes) yes.disabled = false;
         if (overlay?.dataset) delete overlay.dataset.confirmOwner;
         const cancelBtn = document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)');
         if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.textContent = 'Cancel'; cancelBtn.onclick = dismissConfirm; }
@@ -2360,6 +2382,6 @@ export {
   followersMode, followersPlat, formatHookTemplate, getActivePeriod, getMonthRow, getPeriodKey,
   getWeekRow, growthChart, hideToast, isPhrase, latestPerClient, linearClientRows, linearProjects,
   monthPrevPerClient, n, parseCSV, parseViewCount, prevPerClient, renderBriefContent,
-  renderTabSummary, savedHooks, setClientViewTab, showConfirm, showNotify, showToast, sortCol, sortDir, svArea, svBusyHtml, svBusyOn, svBusyText, svSpinHtml,
+  renderTabSummary, savedHooks, setClientViewTab, showConfirm, showConfirmPick, showNotify, showToast, sortCol, sortDir, svArea, svBusyHtml, svBusyOn, svBusyText, svSpinHtml,
   svAreaApi, svAreaRegister, svWithArea, topVideos, viewsChart, viewsPlat, weekPrevPerClient
 };

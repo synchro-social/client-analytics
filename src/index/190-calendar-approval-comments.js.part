@@ -33,7 +33,7 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
-  _calClientScrapped, _calIsClientReady,
+  _calClientFirstName, _calClientScrapped, _calIsClientReady,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
@@ -65,7 +65,7 @@ import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svNotesStatusSync } from './198-notes-status.js';
-import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
+import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
     }
@@ -1663,6 +1663,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         stage.querySelector('.fv-play').focus({ preventScroll: true });
     }
     window.svCalPreviewPlay = svCalPreviewPlay;   // 187 asks for it without importing this file
+    // Notes, closing, gives the video back to the window it came from. Answers false when it is not that video.
+    function _calPreviewTakeBack(pid) {
+        const stage = _calPreviewStage, post = stage && calState.previewId === pid && calState.posts.find(p => p.id === pid);
+        _calPreviewStage = null;
+        if (!post || svFrameStageFor(svTrialNotesPost(post)) !== stage.dataset.link) return false;
+        svCalPreviewPlay(pid);
+        return !!_calPreviewStage;
+    }
     // Notes takes the one player there is with it, so an empty stage here is not this window's to stop.
     function _calPreviewStop() {
         if (_calPreviewStage?.firstElementChild) svFrameStageUnmount();
@@ -2025,6 +2033,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        client unless it's deliberately shared. Resets each time the modal opens.
        Replies don't use this — they inherit their thread root's audience. */
     let _calComposeAudience = 'internal';
+    /* "Who reads it?" (Sidney, 22 Dec 2026): when the client wrote last on this card, a new note has no reader until
+       one is picked, and it cannot be sent before that. Two answers to a client had stayed inside the team because
+       the box starts as team only and a small lock was all that said so. Here the client can be picked on a card with
+       work items too: the client link reads the card's own copy of the note (130 _calCommentsForView). */
+    let _calAsksWho = false, _calWhoPicked = '';
     /* Whether the NEXT new root the CLIENT sends is a change request (→ Tweaks
        Needed) or a plain comment (no status change). Defaults to comment, so a
        reply or a question never moves the status. SMM modal posts are always
@@ -2054,10 +2067,37 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _calSetComposeAudience(val) {
         if (val !== _calComposeAudience) _calCancelHeldEnter();
         _calComposeAudience = (val === 'client') ? 'client' : 'internal';
+        if (_calAsksWho) _calWhoPicked = _calComposeAudience;
         _calPaintComposeAudience();
     }
     function _calToggleComposeAudience() {
         _calSetComposeAudience(_calComposeAudience === 'client' ? 'internal' : 'client');
+    }
+    // The newest message on the card is the client's own. A caption they changed is a record, not a message (327).
+    function _calClientWroteLast(messages) {
+        const last = messages.filter(m => m && !m.deleted && !_svuIsAuto(m))
+            .reduce((a, m) => a && String(a.created_at || '') > String(m.created_at || '') ? a : m, null);
+        return !!last && last.role === 'client';
+    }
+    function _calWhoReadsHtml() {
+        const pick = (val, words, tip) => `<button type="button" class="cal-cm-aud-btn${_calWhoPicked === val ? ' is-active' : ''}" data-who="${val}" aria-pressed="${_calWhoPicked === val}" onclick="_calPickWhoReads('${val}')" data-tip="${_calEscAttr(tip)}">${_calEsc(words)}</button>`;
+        const name = _calClientFirstName();
+        return `<div class="cal-cm-audience" data-cm-toggle="who" role="group" aria-label="Who reads it?">
+                <span class="cal-cm-audience-cap">Who reads it?</span>
+                <div class="cal-cm-aud-seg">${pick('client', name, name + ' reads this on their page. The status stays the same.')}${pick('internal', 'Team only', name + ' does not see this.')}</div>
+            </div>`;
+    }
+    // Enter with no reader picked: the question is pointed at, and the words stay in the box.
+    function _calAskWho() {
+        const ask = document.querySelector('#calCommentsModal [data-cm-toggle="who"]');
+        if (!ask || !String(document.getElementById('calCommentComposer')?.value || '').trim()) return;
+        ask.classList.remove('is-asking');
+        void ask.offsetWidth;   // plays again on a second Enter
+        ask.classList.add('is-asking');
+    }
+    function _calPickWhoReads(val) {
+        _calSetComposeAudience(val);
+        document.getElementById('calCommentComposer')?.focus({ preventScroll: true });
     }
     function _calPaintComposeAudience() {
         const toClient = _calComposeAudience === 'client';
@@ -2072,6 +2112,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             btn.dataset.tip = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
             btn.setAttribute('aria-label', btn.dataset.tip);
         }
+        document.querySelectorAll('#calCommentsModal [data-who]').forEach(b => {
+            b.classList.toggle('is-active', b.dataset.who === _calWhoPicked);
+            b.setAttribute('aria-pressed', String(b.dataset.who === _calWhoPicked));
+        });
         _calUpdateSendButtons(box);
         _calCloseSendMenu();
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
@@ -2081,7 +2125,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     // Team only is the lock in the box, without words (Sidney, 21 Dec 2026). A note the client will read says so.
     function _calComposeQuietLine() {
-        return _calComposeAudience === 'client' ? 'The client will see this' : '';
+        return _calComposeAudience === 'client' && !_calAsksWho ? 'The client will see this' : '';
     }
     function _calCloseSendMenu() {
         svLayerRelease('cal-sendmenu');
@@ -2097,15 +2141,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const toClient = _calComposeAudience === 'client';
         const loading = send.hasAttribute('data-send-pending');
         const empty = !box.querySelector('textarea').value.trim();
+        const noReader = _calAsksWho && !_calWhoPicked;
         const waiting = !toClient && !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
-        send.classList.toggle('is-tweak', !toClient);
-        more.classList.toggle('is-tweak', !toClient);
-        send.disabled = loading || empty || waiting;
+        send.classList.toggle('is-tweak', !toClient && !noReader);
+        more.classList.toggle('is-tweak', !toClient && !noReader);
+        send.disabled = loading || empty || waiting || noReader;
         const desktop = _calDesktopEditing();
-        const title = waiting ? 'This part is still saving' : (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        const title = noReader ? 'Pick who reads it first' : waiting ? 'This part is still saving' : (toClient ? 'Send' : 'Request change') + ' (Enter)';
         if (!loading && (!desktop || send.dataset.tip !== title)) send.ariaLabel = send.dataset.tip = title;
         // A plain comment stays available during a team change request.
-        more.disabled = toClient || loading || empty;
+        more.disabled = toClient || loading || empty || noReader;
         const options = toClient ? 'Change requests are team only' : 'More send options';
         if (!desktop || more.dataset.tip !== options) more.ariaLabel = more.dataset.tip = options;
         if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
@@ -2138,6 +2183,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
         if (box && !_calReplyTarget && !_calEditTarget && _calComposeAudience !== 'client') {
             const send = box.querySelector('.cal-cm-send');
+            if (_calAsksWho && !_calWhoPicked) { _calAskWho(); return; }
             if (send && (send.disabled || send.hasAttribute('data-send-pending'))) return;
             return _calSubmitComposerAsTweak();
         }
@@ -2150,7 +2196,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     async function _calSubmitComposerAsTweak() {
         _calCloseSendMenu();
         const pid = _calOpenCommentsPid;
-        if (!pid || _calReplyTarget || _calEditTarget || _calComposeAudience === 'client') return;
+        if (!pid || _calReplyTarget || _calEditTarget || _calComposeAudience === 'client' || (_calAsksWho && !_calWhoPicked)) return;
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
         _calCaptureModalDrafts();
@@ -2291,7 +2337,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        changes who you're writing to. */
     function _calComposePlaceholder(role) {
         if (role === 'client') return 'Message your Synchro Social team…';
-        return _calComposeAudience === 'client' ? 'Message to the client…' : 'Request a change…';
+        return _calAsksWho && !_calWhoPicked ? 'Write a note…' : _calComposeAudience === 'client' ? 'Message to the client…' : 'Request a change…';
     }
 
     function _calStringifyComments(arr) {
@@ -3187,6 +3233,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // the backdrop): the draft is kept per card for the tab's lifetime
         // and cleared on send.
         _calComposeAudience = 'internal';   // safe default each open
+        _calWhoPicked = '';
         _calComposeIsTweak = false;         // default to a plain comment
         // Part B: the picker starts on Video, or on the first part this post has (OPEN_REPAIRS 733).
         _calComposeComp = _calComposeCompOf(calState.posts.find(p => p.id === pid), 'video');
@@ -3284,7 +3331,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 </div>
             </div>`;
     }
-    function _calNotesStageSync(post) {
+    function _calNotesStageSync(post, given) {
         const shell = document.getElementById('calNotesShell');
         const stage = document.getElementById('calNotesStage');
         if (!shell || !stage) return false;
@@ -3296,7 +3343,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // No playable video: on a client the carousel switch lists (191), the stage shows the carousel's first image
         // (or the post's own picture) beside the notes, the same shape as a video's.
         const car = !on && !!post && !_calClientThumbLocked(post) && svCarouselStageMount(stage, post);
-        if (!on && !car) { svFrameStageUnmount(); svCarouselStageUnmount(stage); stage.hidden = true; }
+        if (!on && !car) { if (!given) svFrameStageUnmount(); svCarouselStageUnmount(stage); stage.hidden = true; }
         else if (on) svCarouselStageUnmount(stage);
         shell.toggleAttribute('data-video', on || car);
         stage.querySelectorAll('.cal-notes-nav').forEach(n => n.remove());
@@ -3560,7 +3607,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         window.visualViewport?.removeEventListener('resize', _calNotesViewport);
         window.visualViewport?.removeEventListener('scroll', _calNotesViewport);
         document.body.classList.remove('cal-modal-open');
-        _calNotesStageSync(null);
+        _calNotesStageSync(null, _calPreviewTakeBack(_calOpenCommentsPid));
         const pid = _calOpenCommentsPid;
         _calOpenCommentsPid = null;
         svNotesStatusSync();
@@ -3692,6 +3739,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             const root = _noteOutboxAsComment({ ...waiting, id: waiting.id || 'sending-' + comp, audience: 'internal' });
             compThreads.push({ comp, list: [root], root });
         });
+        const wroteLast = !_isClientLink && _calClientWroteLast(compThreads.flatMap(t => t.list).concat(...outboxReplies.values()));
+        if (wroteLast !== _calAsksWho) {   // the client wrote, or was answered, while the window is open
+            _calAsksWho = wroteLast;
+            _calWhoPicked = '';
+            _calComposeAudience = 'internal';
+        }
         // The Frame.io comments on the card's video (staff, with the player open): one conversation with the notes,
         // in time order, each row marked "Frame.io". Read only: they are answered in Frame.io.
         // Staff: without the player, the same rows come from 187's kept read.
@@ -4063,10 +4116,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // own notes (no canonical thread for this part) or a canonical thread
         // the client is authorized to read. A calendar client can never read a
         // canonical thread, so there it stays team only rather than vanish.
-        const canPickClient = staffRoot && (!canonicalGate.linked || canonicalGate.client);
+        // When the client wrote last the box asks, on every card (_calAsksWho), and the icon is not needed.
+        const asksWho = staffRoot && _calAsksWho, noReader = asksWho && !_calWhoPicked;
+        const canPickClient = staffRoot && (asksWho || !canonicalGate.linked || canonicalGate.client);
         if (!canPickClient && _calComposeAudience === 'client') _calComposeAudience = 'internal';
         const toClient = staffRoot && _calComposeAudience === 'client';
-        const audienceIcon = canPickClient
+        const audienceIcon = canPickClient && !asksWho
             ? `<button type="button" class="cal-cm-aud-icon" onclick="_calToggleComposeAudience()" aria-pressed="${toClient ? 'true' : 'false'}" data-tip="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}" aria-label="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}">${toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO}</button>`
             : '';
         // Client picks comment vs change request. Default comment, so a reply or
@@ -4093,27 +4148,29 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 ).join('')}</div>
             </div>`
             : '';
+        const sendWords = noReader ? 'Pick who reads it first' : (isEdit ? 'Save edit' : staffRoot && !toClient ? 'Request change' : 'Send') + ' (Enter)';
+        const heads = asksWho ? `<div class="cal-cm-heads">${compPicker}${_calWhoReadsHtml()}</div>` : compPicker;
         const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
             ? _svDraftNoteHtml(`onclick="_calNoteDraftDiscard()"`, _calRootDraftRestored === 'sending' ? '(it may already have been sent: check the thread before sending again)' : '')
             : '';
         editor.text = draft;
         editor.notice = draftNote;
-        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, compPicker, changeToggle,
+        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, heads, changeToggle,
             audienceIcon, placeholder, toClient, sendPending, staffRoot && _calComposeQuietLine()]);
         return `<div class="cal-cm-composer-wrap">
             ${replyingTo}
             ${draftNote}
-            ${compPicker}
+            ${heads}
             ${changeToggle}
             <div class="cal-cm-composer${toClient ? ' is-to-client' : ''}"${staffRoot ? ' data-cm-staff-root="1"' : ''}>
-                ${audienceIcon || (staffRoot
+                ${audienceIcon || (asksWho ? '' : staffRoot
                     ? `<span class="cal-cm-lock" role="img" data-tip="Team only. The client can’t see this." aria-label="Team only. The client can’t see this.">${_CAL_LOCK_ICO}</span>`
                     : `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`)}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
                 <div class="cal-cm-composer-actions${staffRoot ? ' is-split' : ''}">
-                    <button class="cal-cm-send${staffRoot && !toClient ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" data-tip="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
-                    ${staffRoot ? `<button class="cal-cm-send-more${toClient ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-label="${toClient ? 'Change requests are team only' : 'More send options'}" data-tip="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
+                    <button class="cal-cm-send${staffRoot && !toClient && !noReader ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : sendWords}" data-tip="${sendPending ? 'You can send once the notes finish loading' : sendWords}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending && !noReader ? '' : 'disabled'}>${sendIco}</button>
+                    ${staffRoot ? `<button class="cal-cm-send-more${toClient || noReader ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-label="${toClient ? 'Change requests are team only' : 'More send options'}" data-tip="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || noReader || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
                     <div class="cal-cm-send-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_calCloseSendMenu();_calSubmitComposer()"><strong>Comment</strong><span>Adds a note. The status stays the same.</span></button></div>` : ''}
                 </div>
             </div>
@@ -5083,7 +5140,7 @@ function _calCaptionEditBodyHtml(c) {
     Object.assign(window, {
         _calBeginCommentEdit, _calBeginReply, _calCloseSendMenu, _calComposerPrimarySend, _calDeleteComment,
         _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput, _calOnComposerKey,
-        _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
+        _calPickWhoReads, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
         _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp, _calSetComposeIsTweak,
         _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
         _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,

@@ -1,8 +1,8 @@
 'use strict';
 /* credentials-notes-hidden-browser.js -- Client Credentials (OPEN_REPAIRS 896), in a real browser, fully offline.
  *
- *   1  A note that holds a secret (the client's own words from the onboarding form, or any note with the saved password
- *      in it) is dots until the eye is pressed, and that press is recorded. An ordinary note is shown as before.
+ *   1  A note that holds a secret (the client's own words from the onboarding form, any note with the saved password
+ *      in it, or one that speaks of a code and has a number, 913) is dots until the eye is pressed, and that press is recorded. An ordinary note is shown as before.
  *   2  Edit does not print it either, and saving without looking keeps the note exactly as it was.
  *   3  History shows a password, a note and the client's words as dots until its eye is pressed, recorded too.
  *   4  "Assign to client" and Add start with no client chosen, and refuse without one: nothing can move to the first
@@ -21,7 +21,9 @@ const ROWS = [
   row('import', { notes: 'fixture / made-up-pass, code goes to the assistant', raw_import: 'fixture / made-up-pass, code goes to the assistant', status: 'needs_review' }),
   row('unread', { password: '', notes: 'the word is made-up-other', raw_import: 'the word is made-up-other', status: 'needs_review' }),
   row('typed', { notes: 'Use made-up-pass on the phone' }),
+  row('digits', { notes: 'Backup codes on file: 0000 1111' }),
   row('plain', { notes: 'Code goes to the assistant' }),
+  row('number', { notes: 'Page has 12000 followers, set up in 2024' }),
 ];
 const EVENTS = [
   { id: 'e1', credential_id: 'plain', action: 'update', field: 'password', old_value: 'made-up-old', new_value: 'made-up-pass', event_at: '2026-12-01T00:00:00Z', actor: 'QA' },
@@ -56,8 +58,9 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
     const at = id => page.locator(`.cc-row[data-cc-id=${id}]`), html = id => at(id).evaluate(el => el.outerHTML);
     const reveals = () => calls.filter(c => c.action === 'log_reveal').map(c => c.credential_id).join();
 
-    for (const id of ['import', 'unread', 'typed']) ok(!/made-up/.test(await html(id)), `1: the note of "${id}" is not on the page, nor in its code`);
+    for (const id of ['import', 'unread', 'typed', 'digits']) ok(!/made-up|0000/.test(await html(id)), `1: the note of "${id}" is not on the page, nor in its code`);
     ok(/Code goes to the assistant/.test(await at('plain').innerText()) && await at('plain').locator('[aria-label="Show note"]').count() === 0, '1: an ordinary note is shown as before');
+    ok(/12000/.test(await at('number').innerText()), '1: and so is one with a number and no word of a code');
     await at('unread').locator('[aria-label="Show note"]').click();
     ok(/the word is made-up-other/.test(await at('unread').innerText()) && reveals() === 'unread', '1: the eye shows it, and the press is recorded (' + reveals() + ')');
     await at('unread').locator('[aria-label="Hide note"]').click();

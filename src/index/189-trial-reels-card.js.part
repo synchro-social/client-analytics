@@ -7,11 +7,12 @@ import { _calIsCollabOn, _calPendingEdits, _calSaveInFlight, calClientSlug, calS
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calMarkLocalStatus, _calV2Client } from './150-calendar-hydration-import.js';
-import { _calClientScrapped, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
+import { _calAgo, _calClientScrapped, _calIsFrameLink, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
   _calAlfredSkipAllowed, _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOfferKasperAnyway, _calOpenStatusMenu, _calRenderInlineCard, _calSaveLine, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
+import { FV_MUTED_ICO, FV_PAUSE_ICO, FV_PLAY_ICO, FV_SOUND_ICO, _fvLinkOf, _fvStop, svFrameSmallCan, svFrameSmallVideo, svFrameTime } from './187-frame-viewer.js';
 import { _calWaitsOn } from './190-calendar-approval-comments.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svTrialReelsAny, svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svNotesStatusSync } from './198-notes-status.js';
@@ -583,7 +584,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (shape.winner_letter || versions.some(v => v.status === 'winner')) return '';
         if (shape.trial_only === true) return 'only';
         if (shape.trial_closed) return '';
-        return versions.filter(v => v.status !== 'dropped').length > 1 ? 'reel' : '';
+        // One that is out stays, also with a single version left (the others dropped while it ran).
+        return versions.some(v => v.status === 'on trial') || versions.filter(v => v.status !== 'dropped').length > 1 ? 'reel' : '';
+    }
+    /* What the Post page calls a card that is a trial (299): '' for one that is not, or whose winner is picked (that one
+       posts as an ordinary post). */
+    function svTrialPostWord(shape) {
+        const kind = _trlKindOfShape(shape);
+        return !kind ? '' : shape.trial_closed ? 'Trial ended' : (shape.versions || []).some(v => v.status === 'on trial') ? 'On trial' : 'Trial';
     }
     // Keep a list read's answer for the next visit. true when it differs from what was kept.
     function _trlKindsNote(slug, cards) {
@@ -614,6 +622,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _isClientLink ? _trlTagEntry(slug).cards[post.id] : _trlShape(post);
         return !!shape && !!shape.enabled && shape.rules === 'v2' && !shape.winner_letter && !shape.trial_closed
             && (shape.versions || []).some(v => v.status === 'on trial');
+    }
+    // A Trial only card whose trial ended without a winner: it ran, and there is nothing left to post.
+    function svTrialEnded(post) {
+        const slug = post && post.id ? _trlSlug(post.client || calState.client) : '';
+        if (!slug || !svRsFlagsLoaded() || !svTrialReelsOn(slug)) return false;
+        const shape = _isClientLink ? _trlTagEntry(slug).cards[post.id] : _trlShape(post);
+        return !!shape && !!shape.enabled && shape.trial_only === true && !!shape.trial_closed && !shape.winner_letter;
+    }
+    // Which day of its trial a card is on, 1 on the day it went out. 0 when the read does not say (a client's never does).
+    function svTrialDay(post) {
+        const out = ((_trlShape(post) || {}).versions || []).filter(v => v.status === 'on trial').map(v => Date.parse(v.posted_at || '')).filter(Number.isFinite);
+        if (_isClientLink || !out.length) return 0;
+        const midnight = ms => new Date(ms).setHours(0, 0, 0, 0);
+        return Math.max(1, Math.round((midnight(Date.now()) - midnight(Math.min(...out))) / 86400000) + 1);
     }
     // The tab shows for a client with a trial card this viewer may see, and stays while it is the open view.
     function svTrialsTabShown() {
@@ -1063,7 +1085,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return Promise.resolve(_trlLoad(slug, !!force)).then(e => {
             // Never read, and the last try was refused or lost: say so, so the review page keeps what it holds (631).
             if (!e.at && e.failedAt) { const err = new Error('The trial versions could not be read yet.'); err.transient = true; throw err; }
-            return { at: e.at, cards: Object.assign({}, e.cards) };
+            return { at: e.at, cards: Object.assign({}, e.cards), read: !!e.read };   // read: false when the server refused it
         });
     }
     // Many clients' lists at once (Today): one list_many request, then each client's { at, cards } as above.
@@ -1476,8 +1498,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return v.place || (v.kasper_ok_at ? 'client' : v.smm_ok_at ? 'kasper' : 'smm');
     }
     const TRL_TONE_OF_WORD = { 'Approved': 'ok', 'Tweaks Needed': 'chg', 'Client Approval': 'client', 'Kasper Approval': 'kasper', 'Alfred Review': 'alfred', 'For SMM Approval': 'smm', 'In Progress': 'mute' };
-    const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', alfred: 'with Alfred', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
-    const _trlTabSay = v => v.client_pass_at ? 'client dropped' : { winner: 'won', lost: 'did not win', 'no clear winner': 'no clear winner' }[v.status] || TRL_TAB_SAY[_trlTabTone(v)];
+    const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', alfred: 'with Alfred', smm: 'with SMM', trial: 'Trial' };
+    // One name for each ending, on every page: Winner, Not chosen, Trial ended (TRL_PART_LIFE and SyncLinear's TRL_PROD_LIFE say the same).
+    const _trlTabSay = v => v.client_pass_at ? 'client dropped' : { winner: 'winner', lost: 'not chosen', 'no clear winner': 'trial ended' }[v.status]
+        || TRL_TAB_SAY[_trlTabTone(v)] || (v.frame_url ? 'in progress' : 'no video yet');
     /* The versions as letters. On a trial card the one on show is filled and the line under each letter is the colour of
        that version's bars (_trlLineColour): in the Video row, or on a line of their own on the staff phone. A card on the
        old rules keeps them on its picture, each with its status dot. */
@@ -1712,7 +1736,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // A card with one version looks like any other card on Month and Week, as before; except a trial only card, which
         // says so (the client's tag says it too).
         if (live.length < 2) return shape.trial_only === true && shape.enabled ? '<span class="trl-only-tag' + (week ? ' trl-mk-w' : '') + '" data-tip="Trial only: not going to the feed">Trial only</span>' : '';
-        const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
+        const say = live.map(v => 'Version ' + v.letter + ' ' + _trlTabSay(v)).join(', ');
         // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
         const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
         if (pop) _trlPopInstall();
@@ -1874,7 +1898,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        part 1), whose gate holds on the server too. null on every other card (the caller draws today's pills). */
     const TRL_PARTS = [['video', 'Video', 'var(--cal-comp-video-dot)'], ['thumbnail', 'Thumbnail', 'var(--cal-comp-graphic-dot)'], ['caption', 'Caption', 'var(--cal-comp-caption-dot)']];
     const TRL_SHORT = { 'In Progress': 'In prog.', 'For SMM Approval': 'SMM', 'Kasper Approval': 'Kasper', 'Client Approval': 'Client', 'Tweaks Needed': 'Tweaks', 'Approved': 'OK', 'Scheduled': 'Sched.',
-        'on trial': 'Trial', 'dropped': 'Dropped', 'lost': 'Not chosen', 'winner': 'Winner', 'no clear winner': 'No winner' };
+        'on trial': 'Trial', 'dropped': 'Dropped', 'lost': 'Not chosen', 'winner': 'Winner', 'no clear winner': 'Trial ended' };
     const TRL_PART_NAME = { video: 'video', thumbnail: 'thumbnail', caption: 'caption' };
     /* A Posted card reads Posted on its parts, as a normal card does (Juani, 21 Dec 2026). A version's own word stops at
        Approved (Posted is the card's), so this is how the part reads only: nothing is stored. A version on trial keeps
@@ -2511,6 +2535,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const identity = _syncviewStaffIdentityForHeaders();
         return String(identity && identity.role || '').trim().toLowerCase() === 'smm';
     }
+    /* Approve all closes every open change and counts as the client's OK (22 Dec 2026: it closed one the client had sent a
+       minute before, with no word). What to ask first: the client's open changes, in their words, and which videos nobody
+       has approved yet. '' when the client has no open change on a version this press would approve. */
+    function _trlClosesClientChange(post, shape, live) {
+        const W = _trlW(post), ago = at => { const t = _calAgo(at); return !t ? '' : t === 'just now' ? ' ' + t : ' ' + t + ' ago'; };
+        const taken = ((shape && shape.versions) || []).filter(v => live(v) && v.frame_url);
+        const asked = taken.flatMap(v => Object.keys(TRL_PART_NAME).map(part => ({ v, part, c: v.changes && v.changes[part] })))
+            .filter(x => x.c && x.c.by === 'client').sort((a, b) => String(b.c.at || '').localeCompare(String(a.c.at || '')));
+        if (!asked.length) return '';
+        const { v, part, c } = asked[0];
+        const words = String(c.note || '').replace(/\s+/g, ' ').trim(), short = words.length > 140 ? words.slice(0, 137).trimEnd() + '...' : words;
+        const names = list => list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
+        const more = [...new Set(asked.slice(1).map(x => W + x.v.letter + '\'s ' + TRL_PART_NAME[x.part]))];
+        const unseen = taken.filter(x => ['In Progress', 'For SMM Approval'].includes(_trlPartWord(x, 'video'))).map(x => W + x.letter + '\'s video');
+        return 'The client asked for a change on ' + W + v.letter + '\'s ' + TRL_PART_NAME[part] + ago(c.at) + (short ? ': "' + short + '"' : '.')
+            + (more.length ? ' Also on ' + names(more) + '.' : '')
+            + ' Approving closes ' + (asked.length > 1 ? 'them' : 'it') + ' and counts as their OK.'
+            + (unseen.length ? ' Nobody has approved ' + names(unseen) + ' yet.' : '');
+    }
     async function svTrialSetAllPick(pid, status) {
         _calCloseStatusMenu();
         const post = _trlPost(pid);
@@ -2518,6 +2561,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!shape || shape.rules !== 'v2' || !TRL_STATUS_WORDS.includes(status)) return null;
         if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialSetAllPick(pid, status)); return null; }
         const live = v => !['dropped', 'winner', 'lost', 'on trial', 'no clear winner'].includes(v.status);
+        const ask = status === 'Approved' && arguments[2] !== true ? _trlClosesClientChange(post, shape, live) : '';
+        if (ask) {
+            showConfirm('Approve every version?', ask, () => svTrialSetAllPick(pid, status, true), 'Approve all anyway', null, null, { label: 'Keep waiting', run: () => {} });
+            return null;
+        }
         const json = await _trlOptimistic(pid, s => {
             // As the function does it: each version's own parts, never a review word on a version without a link.
             for (const x of ((s && s.versions) || []).filter(live)) {
@@ -4147,8 +4195,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     /* COMPARE VERSIONS (Sidney's voice note and Juani's Slack note, 14 Dec 2026: seeing and copying each trial
        version's caption and thumbnail one tab at a time is awkward). A line of the Video row's dropdown opens a
-       panel with every live version side by side, each drawn like a small card: its picture (Full size opens it big),
-       its video link, its whole caption with Copy caption, its call to action with a copy icon, and its three status
+       panel with every live version side by side, each drawn like a small card: its picture (Full size opens it big), its
+       video, which plays there (Play all starts them together; one has the sound), its video link, its whole caption with Copy caption, its call to action with a copy icon, and its three status
        bars. Read only: nothing is written here; a version is still changed from its tab on the card. The panel reads
        the same trial-reels answer the card reads, and is drawn again when the card is. */
     const TRL_CMP_COPY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
@@ -4206,13 +4254,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + '<div class="trl-cmp-h" data-tone="' + _calEscAttr(tone) + '"><i class="trl-tab-d"></i><b>Version ' + _calEsc(v.letter) + '</b>'
             + '<span class="trl-cmp-say">· ' + _calEsc(say) + '</span>' + (onCard ? '<span class="trl-cmp-tag">On the card</span>' : '') + '</div>'
             + '<div class="trl-cmp-card">'
-            + '<div class="trl-cmp-pic">' + (pic
+            + '<div class="trl-cmp-pic"' + (svFrameSmallCan(link, post.client || calState.client) ? ' data-play="' + _calEscAttr(link) + '"' : '') + '>' + (pic
                 ? '<img alt="" src="' + _calEscAttr(pic) + '" onerror="this.parentNode.classList.add(\'trl-cmp-nopic\');this.remove()">'
                     + '<button type="button" class="trl-cmp-zoom" onclick="svTrialCompareZoom(\'' + p + '\',\'' + l + '\')" aria-label="Open Version ' + l + '\'s thumbnail full size">' + TRL_CMP_ZOOM + 'Full size</button>'
                 : '<span class="trl-cmp-none">No thumbnail yet</span>')
-            + (pic && picBorrowed ? '<span class="trl-cmp-same">Same as Version A</span>' : '') + '</div>'
+            + (pic && picBorrowed ? '<span class="trl-cmp-same">Same as Version A</span>' : '')
+            + (svFrameSmallCan(link, post.client || calState.client) ? '<button type="button" class="trl-cmp-play" onclick="svTrialComparePlay(\'' + l + '\')" aria-label="Play Version ' + l + '">' + FV_PLAY_ICO + '</button>' : '') + '</div>'
             + '<div class="trl-cmp-body">'
-            + (link ? '<div class="cal-link-field has-link cal-link-ro cal-link-post"><a class="cal-link-pill-open" href="' + _calEscAttr(link) + '" target="_blank" rel="noopener noreferrer">' + TRL_CMP_EXT + '<span class="cal-link-label">Version ' + _calEsc(v.letter) + '</span></a></div>'
+            + (link ? '<div class="cal-link-field has-link cal-link-ro cal-link-post"><a class="cal-link-pill-open" href="' + _calEscAttr(link) + '" target="_blank" rel="noopener noreferrer">' + TRL_CMP_EXT + '<span class="cal-link-label">' + (_fvLinkOf(link) || _calIsFrameLink(link) ? 'Open in Frame.io' : 'Open the video') + '</span></a></div>'
                 : '<div class="trl-cmp-nolink">No video link yet</div>')
             + '<div class="trl-cmp-cap"><div class="trl-cmp-k"><span>' + (cap && capBorrowed ? 'Version A\'s caption' : 'Caption') + '</span>'
             + (cap.trim() ? '<button type="button" class="trl-cmp-copy" onclick="svTrialCompareCopy(this,\'' + p + '\',\'' + l + '\',\'caption\')">' + TRL_CMP_COPY + '<span>Copy caption</span></button>' : '') + '</div>'
@@ -4231,6 +4280,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const date = String(post.scheduled_date || '').slice(0, 10);
         const html = '<div class="trl-cmp-head"><div class="trl-cmp-hd"><div class="trl-cmp-t" id="trlCmpTitle">Compare versions</div>'
             + '<div class="trl-cmp-sub">' + _calEsc([post.name || 'Untitled post', live.length + (live.length === 1 ? ' version' : ' versions'), date ? _trlDateWords(date) : ''].filter(Boolean).join(' · ')) + '</div></div>'
+            + (live.filter(v => svFrameSmallCan(_trlCmpLink(post, shape, v), post.client || calState.client)).length > 1 ? '<button type="button" class="trl-cmp-all" onclick="svTrialComparePlayAll()"></button>' : '')
             + '<button type="button" class="trl-cmp-x" aria-label="Close" onclick="svTrialCompareClose()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'
             + '<div class="trl-cmp-row">' + live.map(v => _trlCmpColHtml(post, shape, v)).join('') + '</div>';
         // A card save or routine refresh can arrive just after opening
@@ -4239,7 +4289,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const active = document.activeElement;
         const hadFocus = ovl.contains(active);
         const id = active?.closest('.trl-cmp-col')?.dataset.version;
-        const control = id && ['.trl-cmp-zoom', '.cal-link-pill-open', '.trl-cmp-copy-ic', '.trl-cmp-copy:not(.trl-cmp-copy-ic)']
+        const control = id && ['.trl-cmp-play', '.trl-cmp-mute', '.trl-cmp-zoom', '.cal-link-pill-open', '.trl-cmp-copy-ic', '.trl-cmp-copy:not(.trl-cmp-copy-ic)']
             .find(sel => active.matches(sel));
         _trlCmpHtml = html;
         ovl.querySelector('.trl-cmp').innerHTML = html;
@@ -4250,6 +4300,127 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const next = (col && col.querySelector(control)) || ovl.querySelector('.trl-cmp-x');
             next.focus({ preventScroll: true });
         }
+        _trlCmpSync();
+    }
+    /* The players of the panel, by letter: { link, state: 'asked' | 'on' | 'failed', video, want, text }. `want`: it should be
+       playing (a drawing takes its element out of the page for a moment, which pauses it). One has the sound. */
+    let _trlCmpPlay = {}, _trlCmpLoud = '';
+    const _trlCmpPics = () => [...document.querySelectorAll('#trlCmpOverlay.open .trl-cmp-pic[data-play]')].map(pic => ({ pic, link: pic.dataset.play,
+        letter: /[A-Z]$/.exec(pic.closest('.trl-cmp-col').getAttribute('aria-label'))[0] }));
+    // Puts every player where its version is drawn now, and the buttons as they are.
+    function _trlCmpSync() {
+        const at = _trlCmpPics(), all = document.querySelector('#trlCmpOverlay .trl-cmp-all');
+        for (const [l, r] of Object.entries(_trlCmpPlay)) if (!at.some(x => x.letter === l && x.link === r.link)) { _fvStop(r.video); delete _trlCmpPlay[l]; }
+        for (const { pic, letter } of at) {
+            const r = _trlCmpPlay[letter], on = !!(r && r.state === 'on'), btn = pic.querySelector('.trl-cmp-play');
+            pic.classList.toggle('trl-cmp-on', on);
+            pic.classList.toggle('trl-cmp-asked', !!r && r.state === 'asked');
+            if (!on && !btn.parentNode.matches('.trl-cmp-pic')) { const box = btn.closest('.trl-cmp-vid'); pic.append(btn); box.remove(); }
+            let bar = pic.querySelector('.trl-cmp-bar');
+            if (on && !pic.contains(r.video)) {
+                pic.querySelector('.trl-cmp-vid')?.remove();
+                const box = document.createElement('div');
+                box.className = 'trl-cmp-vid';
+                box.innerHTML = '<div class="trl-cmp-bar"><i class="trl-cmp-line"><b></b></i><span class="trl-cmp-time"></span>'
+                    + '<button type="button" class="trl-cmp-mute" onclick="svTrialCompareSound(\'' + letter + '\')"></button></div>';
+                box.prepend(r.video);
+                box.querySelector('.trl-cmp-bar').prepend(btn);
+                pic.append(box);
+                bar = box.querySelector('.trl-cmp-bar');
+                if (r.want) _trlCmpGo(r);
+            }
+            const going = !!r && (r.state === 'asked' || on) && r.want, loud = _trlCmpLoud === letter && !(on && r.video.muted);
+            btn.innerHTML = going ? FV_PAUSE_ICO : FV_PLAY_ICO;
+            btn.setAttribute('aria-label', (going ? 'Pause' : 'Play') + ' Version ' + letter);
+            if (bar) {
+                const m = bar.querySelector('.trl-cmp-mute');
+                m.innerHTML = loud ? FV_SOUND_ICO : FV_MUTED_ICO;
+                m.setAttribute('aria-label', loud ? 'Mute Version ' + letter : 'Hear Version ' + letter);
+                _trlCmpTime(letter);
+            }
+            let why = pic.querySelector('.trl-cmp-why');
+            if (r && r.state === 'failed') {
+                if (!why) { why = document.createElement('span'); why.className = 'trl-cmp-why'; why.setAttribute('role', 'status'); pic.append(why); }
+                why.textContent = r.text;
+            } else if (why) why.remove();
+        }
+        if (all) {
+            const any = at.some(x => (_trlCmpPlay[x.letter] || {}).want);
+            all.innerHTML = (any ? FV_PAUSE_ICO : FV_PLAY_ICO) + '<span>' + (any ? 'Pause all' : 'Play all') + '</span>';
+        }
+    }
+    function _trlCmpTime(letter) {
+        const r = _trlCmpPlay[letter], box = r && r.video && r.video.parentNode, d = r && r.video && isFinite(r.video.duration) ? r.video.duration : 0;
+        if (!box || !box.matches('.trl-cmp-vid')) return;
+        box.querySelector('.trl-cmp-time').innerHTML = svFrameTime(r.video.currentTime) + (d ? '<i> / ' + svFrameTime(d) + '</i>' : '');
+        box.querySelector('.trl-cmp-line b').style.width = (d ? r.video.currentTime / d * 100 : 0).toFixed(1) + '%';
+    }
+    function _trlCmpGo(r) {
+        const v = r.video, p = v.play();
+        // Without a press just before it, a browser starts a video only without its sound.
+        if (p && p.catch) p.catch(e => {
+            if (!e || e.name !== 'NotAllowedError' || !r.want) return;
+            if (v.muted) { r.want = false; _trlCmpSync(); return; }
+            v.muted = true;
+            _trlCmpGo(r);
+            _trlCmpSync();
+        });
+    }
+    function _trlCmpHush() { for (const [l, r] of Object.entries(_trlCmpPlay)) if (r.video) r.video.muted = l !== _trlCmpLoud; }
+    /* Starts these versions. The ones not fetched yet are fetched first, and begin together: side by side is what they are for. */
+    async function _trlCmpStart(letters) {
+        const pics = _trlCmpPics().filter(x => letters.includes(x.letter)), first = pics.map(x => x.letter);
+        if (!first.length) return;
+        if (!Object.entries(_trlCmpPlay).some(([l, r]) => l === _trlCmpLoud && r.want)) _trlCmpLoud = first[0];
+        await Promise.all(pics.map(async ({ letter, link }) => {
+            let r = _trlCmpPlay[letter];
+            if (r && r.state !== 'failed') { r.want = true; return r.asking; }
+            r = _trlCmpPlay[letter] = { link, state: 'asked', want: true, video: null, text: '' };
+            r.asking = svFrameSmallVideo(link).then(async res => {
+                if (_trlCmpPlay[letter] !== r) { if (res.ok) _fvStop(res.video); return; }
+                if (!res.ok) { Object.assign(r, { state: 'failed', want: false, text: res.message }); _trlCmpSync(); return; }
+                r.video = res.video;
+                r.video.muted = true;
+                r.video.addEventListener('timeupdate', () => _trlCmpTime(letter));
+                r.video.addEventListener('ended', () => { r.want = false; _trlCmpSync(); });
+                r.video.addEventListener('error', () => { if (r.video.error && _trlCmpPlay[letter] === r && !r.video._fvCtl.got) setTimeout(() => {
+                    if (r.video.error && _trlCmpPlay[letter] === r) { Object.assign(r, { state: 'failed', want: false, text: 'This video does not play here. Open it in Frame.io.' }); _trlCmpSync(); }
+                }, 400); });
+                // Wait for its first picture, never for one that does not come.
+                await new Promise(go => { if (r.video.readyState >= 2) { go(); return; } r.video.addEventListener('loadeddata', go, { once: true }); r.video.addEventListener('error', go, { once: true }); setTimeout(go, 6000); });
+            });
+            _trlCmpSync();
+            return r.asking;
+        }));
+        _trlCmpHush();
+        for (const l of first) {
+            const r = _trlCmpPlay[l];
+            if (!r || !r.video || r.state === 'failed') continue;
+            const isNew = r.state === 'asked';
+            r.state = 'on';
+            if (!isNew && r.want) _trlCmpGo(r);
+        }
+        _trlCmpSync();
+    }
+    function svTrialComparePlay(letter) {
+        const r = _trlCmpPlay[letter];
+        if (!r || !r.want) { _trlCmpStart([letter]); return; }
+        r.want = false;
+        if (r.video) r.video.pause();
+        _trlCmpSync();
+    }
+    function svTrialComparePlayAll() {
+        const letters = _trlCmpPics().map(x => x.letter);
+        if (!Object.values(_trlCmpPlay).some(r => r.want)) { _trlCmpStart(letters); return; }
+        for (const r of Object.values(_trlCmpPlay)) { r.want = false; if (r.video) r.video.pause(); }
+        _trlCmpSync();
+    }
+    function svTrialCompareSound(letter) {
+        const r = _trlCmpPlay[letter];
+        if (!r || !r.video) return;
+        _trlCmpLoud = r.video.muted ? letter : '';
+        _trlCmpHush();
+        _trlCmpSync();
     }
     // From the dropdown, closing the panel gives the keyboard back to the arrow.
     function svTrialCompareOpen(pid, btn = _calOpenStatusMenu && _calOpenStatusMenu.triggerEl) {
@@ -4282,6 +4453,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
         _trlCmpPid = '';
         _trlCmpHtml = '';
+        for (const r of Object.values(_trlCmpPlay)) _fvStop(r.video);
+        _trlCmpPlay = {};
+        _trlCmpLoud = '';
+        ovl?.querySelectorAll('.trl-cmp-vid').forEach(n => n.remove());
     }
     function svTrialCompareZoom(pid, letter) {
         const post = _trlPost(pid), shape = post && _trlShape(post);
@@ -4325,21 +4500,22 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         TRL_NOTES_WHOLE, svTrialAddMenu, svTrialCapKey, svTrialCapSave, svTrialCompareClose,
-        svTrialCompareCopy, svTrialCompareOpen, svTrialCompareZoom, svTrialCtaKey, svTrialCtaSave,
-        svTrialDrop, svTrialEdit, svTrialFeedSet, svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave,
-        svTrialGridSheet, svTrialGridSheetClose, svTrialImportAdd, svTrialImportBack, svTrialImportClose,
-        svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkDrop, svTrialLinkKey,
-        svTrialLinkSave, svTrialMainMenu, svTrialMakePick, svTrialMakeRetry, svTrialMakeSend,
-        svTrialMenuToggle, svTrialNewCut, svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu,
-        svTrialPartPick, svTrialPencil, svTrialPick, svTrialPickV2, svTrialSetAllMenu, svTrialSetAllPick,
-        svTrialStatusMenu, svTrialStatusPick, svTrialStripAct, svTrialTab, svTrialThumbEdit,
-        svTrialUnsavedRetry, svTrialVersionsPick
+        svTrialCompareCopy, svTrialCompareOpen, svTrialComparePlay, svTrialComparePlayAll,
+        svTrialCompareSound, svTrialCompareZoom, svTrialCtaKey, svTrialCtaSave, svTrialDrop, svTrialEdit,
+        svTrialFeedSet, svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet,
+        svTrialGridSheetClose, svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList,
+        svTrialImportOpen, svTrialImportPick, svTrialLinkDrop, svTrialLinkKey, svTrialLinkSave,
+        svTrialMainMenu, svTrialMakePick, svTrialMakeRetry, svTrialMakeSend, svTrialMenuToggle, svTrialNewCut,
+        svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPencil,
+        svTrialPick, svTrialPickV2, svTrialSetAllMenu, svTrialSetAllPick, svTrialStatusMenu,
+        svTrialStatusPick, svTrialStripAct, svTrialTab, svTrialThumbEdit, svTrialUnsavedRetry,
+        svTrialVersionsPick
     });
 export {
-  TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
+  TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialAlfredOn, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };

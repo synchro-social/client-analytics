@@ -1,5 +1,5 @@
 import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
-import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _writeUiPrincipalKey, _writeUiTab, _writeUiTabIsMine } from './120-calendar-flags-write-repair.js';
 import { _svDraftNorm } from './131-core-html.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* WORDS TYPED IN A BOX THAT SAVES BY ITSELF, UNTIL THE SERVER HAS THEM (OPEN_REPAIRS 906).
@@ -36,17 +36,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _svTypedHere = new Set();    // boxes typed in, or sent again, since this page opened: their own save has them
     const _svTypedAsked = new Set();   // boxes this page already asked about
     const _svTypedTimers = Object.create(null);
-    let _svTypedTabId = '';
-    // The same in a tab that was refreshed, another in every other tab.
-    function _svTypedTab() {
-        if (_svTypedTabId) return _svTypedTabId;
-        try { _svTypedTabId = sessionStorage.getItem('sv_typed_tab') || ''; } catch (e) {}
-        if (!_svTypedTabId) {
-            _svTypedTabId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-            try { sessionStorage.setItem('sv_typed_tab', _svTypedTabId); } catch (e) {}
-        }
-        return _svTypedTabId;
-    }
     const _svTypedKey = (surface, slug, pid, field) => [surface, slug, pid, field].join('|');
     // { card id: { field: { t: words, base, sent: [], at, owner, tab } } }, one list for each client.
     function _svTypedRead(surface, slug) {
@@ -79,7 +68,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             row = { base: String(was ?? ''), sent: [] };
         }
         _svTypedHere.add(key);
-        Object.assign(row, { t: String(now ?? ''), at: Date.now(), owner: _writeUiPrincipalKey(), tab: _svTypedTab() });
+        Object.assign(row, { t: String(now ?? ''), at: Date.now(), owner: _writeUiPrincipalKey(), tab: _writeUiTab() });
         if (!row.sent.length && _svDraftNorm(row.t) === _svDraftNorm(row.base)) delete card[field];
         else card[field] = row;
         _svTypedWrite(surface, slug, all);
@@ -135,7 +124,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             for (const field of Object.keys(all[pid])) {
                 const row = all[pid][field], key = _svTypedKey(surface, slug, pid, field);
                 if (row.owner !== me || !SV_TYPED_BOXES[surface]?.[field] || _svTypedHere.has(key) || _svTypedAsked.has(key)) continue;
-                const rest = row.tab === _svTypedTab() ? 0 : SV_TYPED_OTHER_TAB_MS - (Date.now() - row.at);
+                // The first moments of a page: is this tab's name its own, or was the tab duplicated (120)?
+                const rest = _writeUiTabIsMine(row.tab) ? 0 : row.tab === _writeUiTab() ? 1 : SV_TYPED_OTHER_TAB_MS - (Date.now() - row.at);
                 if (rest > 0) { wait = Math.max(wait, rest); continue; }
                 const theirs = _svDraftNorm(post[field]), status = _svTypedIsStatus(field);
                 const started = [row.base, ...row.sent].some(v => _svDraftNorm(v) === theirs);
