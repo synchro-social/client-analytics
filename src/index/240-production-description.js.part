@@ -736,7 +736,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -2447,7 +2446,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (issueId) headers['X-Syncview-Image-Issue'] = issueId;
             const request = {
                 method: 'POST',
-                cache: 'no-store',
                 headers: _syncviewEfHeaders(headers, PROD_DESCRIPTION_IMAGE_EF_URL),
                 body: prepared.blob
             };

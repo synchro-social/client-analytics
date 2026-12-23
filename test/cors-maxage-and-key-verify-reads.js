@@ -4,7 +4,7 @@
  *
  * A. Browsers may reuse a CORS preflight answer for 2 hours. Without Access-Control-Max-Age they re-ask
  *    every 5 s, so the first call to each function in a tab pays an extra round trip. Added to the hot-path
- *    functions. NOT to production-write (waits for the next sealed Section 4 deploy) and NOT to
+ *    functions, and since 2026-12-23 to production-write too (its sealed deploy lane is gone). NOT to
  *    calendar-upsert (frozen by owner directive: its repo source must never be deployed).
  * B1. key-verify runs the flag read and the member read together and selects only the columns the answer
  *    uses. The audit insert still runs BEFORE the answer and still blocks sign-in when it fails (B2 refused).
@@ -17,16 +17,15 @@ const src = name => fs.readFileSync(path.join(ROOT, 'supabase/functions', name, 
 let passed = 0;
 const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
 
-const WITH = ['key-verify', 'production-comments', 'analytics-read', 'brain', 'thumbnail-revision-read', 'smm-weekly-reports', 'workload-plan'];
+const WITH = ['key-verify', 'production-comments', 'analytics-read', 'brain', 'thumbnail-revision-read', 'smm-weekly-reports', 'workload-plan',
+  'production-write', 'thumbnail-folder-resolve', 'trial-request', 'instagram-upload', 'tiktok-upload'];
 for (const fn of WITH) {
   const s = src(fn);
   const map = s.slice(s.indexOf('const CORS'), s.indexOf('};', s.indexOf('const CORS')));
   ok(/"Access-Control-Max-Age": "7200"/.test(map), fn + ': the CORS map lets browsers keep a preflight answer for 7200 s');
   ok(/"Access-Control-Allow-Origin": "\*"/.test(map), fn + ': the allowed origins are unchanged');
 }
-for (const fn of ['production-write', 'calendar-upsert']) {
-  ok(!/Access-Control-Max-Age/.test(src(fn)), fn + ': left alone (sealed Section 4 deploy / frozen by owner directive)');
-}
+ok(!/Access-Control-Max-Age/.test(src('calendar-upsert')), 'calendar-upsert: left alone (frozen by owner directive)');
 
 const kv = src('key-verify');
 ok(/const role = matchingRoleForKey\(key\);/.test(kv), 'the role comes from a pure comparison, before any database call');

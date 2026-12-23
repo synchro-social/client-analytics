@@ -600,6 +600,7 @@ async function run() {
       wlIsActiveStatus: realIsActiveStatus,
       wlIsAllowedClient: () => true,
       wlWriteCache: () => {},
+      window: { __svReadCache: () => 'default' },
       fetch: async (url, options = {}) => {
         calls.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null });
         if (String(url).includes('syncview_runtime_flags')) {
