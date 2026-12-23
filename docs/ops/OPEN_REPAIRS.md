@@ -39243,3 +39243,9 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **The change journal** is half of the database. The owner said yes (2026-12-23) to deleting its rows older than 90 days because card history stays. The new history does read them, so `card_change_journal_cleanup_v1` keeps those lines first (`card_history_kept_v1`), then deletes in steps. The migration deletes nothing; the supervisor runs it after the history is checked live.
 - Guards: `test/card-history-postgres.js`, `test/card-history-browser.js`, `test/site-logging-logic.js`, `test/calendar-card-write-parity.js`. Undo: revert the merge; the drops are at the top of the migration.
 - **Also known and left:** `card_history_kept_v1`, the only copy of its lines after a clean-up, is not in the by-hand Track-B backup list, like `caption_versions`; the daily database backup holds both.
+
+## 933. [2026-12-23 UTC, branch] Card history: a trial video's line says the status and the part
+
+- Seen in the live check of 932: "changed Video C's status", with no status. The ledger keeps it in `to_status`; `card_history_v1` read `payload.to_word` only, which 223 of 398 trial statuses in 30 days do not have. A version's thumbnail or caption (`payload.part`) was told as its video.
+- Migration `20261223230000` replaces `card_history_v1` alone. The page says "sent Video C's thumbnail to Kasper Approval". Either half works without the other.
+- Guards: `test/card-history-postgres.js`, `test/card-history-browser.js`. Undo: revert the merge and run the function from `20261223180000` again.

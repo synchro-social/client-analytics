@@ -17,6 +17,7 @@ const args = conn.split(/\s+/).filter(Boolean), db = 'card_history_' + process.p
 const run = (extra, database = db) => cp.execFileSync('psql', [...args, '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-d', database, ...extra], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const psql = (sql, database) => run(['-c', sql], database), file = f => run(['-f', path.join(root, f)]);
 const MIGRATION = 'supabase/migrations/20261223180000_card_history_and_site_problems.sql';
+const TRIAL_WORDS = 'supabase/migrations/20261223230000_card_history_trial_words.sql';
 const CLEANUP = 'supabase/migrations/20261223190000_card_change_journal_cleanup.sql';
 const rows = sql => JSON.parse(psql(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${sql}) x`));
 const history = (client = 'clienta', card = 'card1', surface = 'calendar') => rows(`select * from public.card_history_v1('${surface}', '${client}', '${card}')`);
@@ -45,7 +46,7 @@ try {
     create table public.instagram_uploads (id text, client text, title text, options jsonb, status text, error text, created_by text, posted_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.production_notification_intents (kind text, state text, client_slug text, deliverable_id text, intended_member_id uuid, last_failure_code text, created_at timestamptz);`);
   psql(`create function public.card_change_journal_immutable() returns trigger language plpgsql set search_path to 'pg_catalog' as $f$begin raise exception using errcode = '55000', message = 'card_change_journal_immutable'; end$f$`);
-  for (const f of [MIGRATION, MIGRATION, CLEANUP, CLEANUP]) file(f);
+  for (const f of [MIGRATION, MIGRATION, CLEANUP, CLEANUP, TRIAL_WORDS, TRIAL_WORDS]) file(f);
 
   const T = m => `now() - interval '${m} minutes'`;
   psql(`
@@ -63,6 +64,8 @@ try {
       ('clienta','card1',${T(35)},'Sam','smm','field_change',null,null,null,'ui','{"field":"cta"}'),
       ('clienta','card1',${T(39)},'Sam','smm','reorder',null,null,null,'calendar-reorder','{}'),
       ('clienta','card1',${T(38)},'staff:admin','admin','trial_version_add','video',null,null,'trial-reels','{"by":"Alex","label":"Video B"}'),
+      ('clienta','card1',${T(37)},'staff:admin','admin','trial_status','video',null,'Kasper Approval','trial-reels','{"by":"Alex","label":"Video C","part":"thumbnail"}'),
+      ('clienta','card1',${T(36)},'staff:admin','admin','trial_status','video',null,'Approved','trial-reels','{"by":"Alex","label":"Video C","to_word":"Approved"}'),
       ('clientb','card1',${T(37)},'Bea','smm','archive',null,'Approved','Archived','ui',null);
     insert into calendar_post_events (client,post_id,ts,actor,role,action,component,to_status,source) values
       ('clienta','card1',${T(200)},'Sam','smm','create',null,'In Progress','ui'), ('clienta','card1',${T(200)},'Sam','smm','status_change','caption','In Progress','ui');
@@ -94,13 +97,14 @@ try {
   assert.deepEqual(of('field', 'cta').map(r => [r.who, r.was, r.now, r.note]), [['Sam', null, null, 'values_unknown']], 'a named change whose values are nowhere is still told');
   assert.deepEqual(of('field', 'asset_url').map(r => [r.who, r.was, r.now]), [['Eddie', 'https://f.io/a', 'https://f.io/b']]);
   assert.deepEqual(of('assigned').map(r => [r.who, r.now]), [['Sam', 'Dana Designer']]);
-  assert.deepEqual(of('trial').map(r => [r.who, r.now, r.note]), [['Alex', 'version_add', 'Video B']]);
+  assert.deepEqual(of('trial').map(r => [r.who, r.part, r.now, r.note]), [['Alex', 'video', 'status', 'Video C: Approved'], ['Alex', 'graphic', 'status', 'Video C: Kasper Approval'], ['Alex', 'video', 'version_add', 'Video B']],
+    'a trial line says the status, from either place it is kept, and which part');
   assert.deepEqual(of('note').map(r => [r.who, r.part, r.note]), [['Cleo Client', 'caption', 'Shorter please'], ['Sam', 'video', 'kept twice']], 'a note kept in two places is one line, and broken notes break nothing');
   assert.deepEqual(of('caption').map(r => [r.who, r.now]), [['Sam', 'typed']]);
   assert.deepEqual(of('post').map(r => [r.part, r.now, r.note]).sort(), [['facebook', 'failed', 'No page'], ['instagram', 'posted', null], ['linkedin', 'posted', null], ['tiktok', 'failed', 'Media failed to process'], ['youtube', 'failed', 'Title too long']], 'each network by its own name');
   assert.equal(of('created').length, 1);
   assert.equal(of('status', 'caption').length, 0, 'a new card is one line');
-  assert.equal(h.length, 17);
+  assert.equal(h.length, 19);
   assert(!h.some(r => r.who === 'Bea'), 'only the asked client');
   assert.deepEqual(h.map(r => r.at), h.map(r => r.at).sort().reverse(), 'newest first');
   assert.deepEqual(history('clientb').map(r => r.kind).sort(), ['archived', 'field']);
@@ -109,7 +113,7 @@ try {
   for (const role of ['anon', 'authenticated']) for (const call of [`card_history_v1('calendar','clienta','card1')`, 'site_problems_v1(7)', `production_write_refusal_name_v1(null,null)`]) {
     assert.throws(() => psql(`set role ${role}; select * from public.${call}`), /permission denied/);
   }
-  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /17$/);
+  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /19$/);
 
   // Problem reports.
   const id = n => `0f8fad5b-d9cb-469f-a165-7086772895${n}`, sha = v => require('crypto').createHash('sha256').update(v).digest('hex');
