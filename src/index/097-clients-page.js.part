@@ -1,0 +1,260 @@
+import { currentNav } from './065-core-nav-intake-state.js';
+import { _modClick, navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
+import { _tdyClients, _tdyCurrent, _tdyDays, _tdyIdentity, _tdyIso, _tdyRest, _tdyVisibleClients, svCalmSet } from './097-today.js';
+import { svClientKey } from './098-smm-clients.js';
+import { CAL_PRIORITY } from './120-calendar-flags-write-repair.js';
+import { _calMigratePostShape, _calPillDisplayStatus } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
+import { svClientsPageOn, svRsFlagsReady } from './188-review-stage-switch.js';
+    /* CLIENTS (Sidney, 23 Dec 2026): one calm line per client that says how
+     * long their approved posts last, and a page for one client behind it.
+     * Behind the clients_page_staff switch (188). It only reads.
+     *
+     *   Ready      every part of the card that is needed reads Approved,
+     *              Scheduled or Posted, the way the card's own pills show it
+     *              (a part with no work item behind it reads N/A and does not
+     *              hold the card back, but at least the video or the thumbnail
+     *              has to be there and ready).
+     *   Waiting    the same, but the client still has to say yes to a part.
+     *   Ready until: walk the ready dates from today and stop at the first
+     *              gap longer than a week. A post four weeks away does not
+     *              cover the empty weeks before it.
+     *   Red        the ready posts end within the next seven days, today
+     *              included. Soonest first.
+     *   Quiet      nothing posted for 45 days and nothing ready ahead (a client
+     *              who has not started, or is on a break): nothing can run
+     *              out, so they are named in one line at the bottom and never
+     *              counted.
+     *
+     * Ready cards with no date are never guessed into the bar; they are only
+     * counted. Which clients count as mine is Today's own rule (098), so the
+     * two pages always agree. The address is /clients or /clients/<client>. */
+    const CLN_SCOPE_KEY = 'syncview_clients_scope';
+    const CLN_DAYS = 28;        // what the bar shows
+    const CLN_GAP = 7;          // more empty days than this and the bar stops
+    const CLN_SOON = 7;
+    const CLN_QUIET_DAYS = 45;
+    const CLN_FRESH_MS = 60000; // coming back to the browser tab reads again after this
+    const clnState = { gen: 0, who: '', data: null, error: '', at: 0, listening: false };
+
+    const _clnWho = me => me ? me.id + '|' + me.role : '';
+    const _clnRoot = () => document.getElementById('clnRoot');
+    function _clnSlug() {
+        const m = /^#clients\/([^/?]+)/.exec(svRoute.hash());
+        if (!m) return '';
+        try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+    }
+    function _clnScope() {
+        try { return localStorage.getItem(CLN_SCOPE_KEY) === 'all' ? 'all' : 'mine'; } catch (e) { return 'mine'; }
+    }
+    const _clnParse = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+    const _clnAway = (iso, today) => Math.round((_clnParse(iso) - _clnParse(today)) / 864e5);
+    function _clnDay(n) {
+        return n <= 0 ? 'Today' : _tdyDays(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    /* What one card counts as: 'ready', 'waiting', 'making' or '' (scrapped). */
+    function _clnKind(row) {
+        const p = _calMigratePostShape({ ...row }, { statusesOnly: true });
+        const shown = ['video', 'graphic', 'caption'].map(c => _calPillDisplayStatus(p, c, p[c + '_status']));
+        const needed = shown.filter(s => CAL_PRIORITY[s] != null);
+        if (!needed.length) return '';
+        const made = shown.slice(0, 2).some(s => CAL_PRIORITY[s] >= CAL_PRIORITY['Client Approval']);
+        const least = Math.min(...needed.map(s => CAL_PRIORITY[s]));
+        if (made && least >= CAL_PRIORITY.Approved) return 'ready';
+        if (made && least === CAL_PRIORITY['Client Approval']) return 'waiting';
+        return 'making';
+    }
+    // The last day the dates reach from today without a gap longer than a week. -1: they do not start.
+    function _clnReach(days) {
+        let last = -1;
+        for (const n of [...new Set(days)].sort((a, b) => a - b)) {
+            if (n < 0) continue;
+            if (n - Math.max(last, 0) > CLN_GAP) break;
+            last = n;
+        }
+        return last;
+    }
+    /* One client's figures from its cards. rows: dated today or later, plus the
+       ones with no date; posted: how many went out in the last 45 days. */
+    function _clnSummary(rows, posted, today) {
+        const ready = [], waiting = [];
+        let undated = 0;
+        for (const r of rows) {
+            const kind = _clnKind(r);
+            if (!kind) continue;
+            const iso = String(r.scheduled_date || '').trim();
+            const dated = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+            if (dated) { const n = _clnAway(iso, today); if (n >= 0) (kind === 'ready' ? ready : kind === 'waiting' ? waiting : []).push(n); }
+            else if (kind === 'ready' && r.status !== 'Posted') undated++;
+        }
+        const until = _clnReach(ready);
+        const later = ready.filter(n => n > until).sort((a, b) => a - b)[0];
+        return {
+            until, waitUntil: _clnReach(ready.concat(waiting)), next: later == null ? -1 : later,
+            ready: ready.length, waiting: waiting.length, undated, alive: posted > 0 || ready.length > 0, soon: until < CLN_SOON
+        };
+    }
+    async function _clnLoad(me) {
+        const today = _tdyIso(_tdyDays(0));
+        const cols = 'select=id,client,scheduled_date,status,video_status,graphic_status,caption_status,video_deliverable_id,graphic_deliverable_id&order=id.asc';
+        const [rows, dated, undated, posted] = await Promise.all([
+            _tdyClients(),
+            _tdyRest('calendar_posts', cols + '&status=neq.Archived&scheduled_date=gte.' + today),
+            _tdyRest('calendar_posts', cols + '&status=not.in.(Archived,Posted)&or=(scheduled_date.is.null,scheduled_date.eq.)'),
+            _tdyRest('calendar_posts', 'select=client&order=id.asc&status=eq.Posted&scheduled_date=lt.' + today + '&scheduled_date=gte.' + _tdyIso(_tdyDays(-CLN_QUIET_DAYS)))
+        ]);
+        const [seen, current] = await Promise.all([_tdyVisibleClients(me, rows), _tdyCurrent(rows, true)]);
+        const cards = new Map(), out = new Map();
+        dated.concat(undated).forEach(r => { const k = String(r.client || ''); if (!cards.has(k)) cards.set(k, []); cards.get(k).push(r); });
+        posted.forEach(r => { const k = String(r.client || ''); out.set(k, (out.get(k) || 0) + 1); });
+        const list = [];
+        for (const c of rows) {
+            const keys = [svClientKey(c.display_name), svClientKey(c.slug)].filter(Boolean);
+            const mine = keys.some(k => seen.keys.has(k)), all = keys.some(k => current.has(k));
+            if (c.active === false || !(mine || all)) continue;
+            list.push({ slug: c.slug, name: c.display_name || c.slug, mine, all, ..._clnSummary(cards.get(c.slug) || [], out.get(c.slug) || 0, today) });
+        }
+        list.sort((a, b) => (a.until - b.until) || a.name.localeCompare(b.name));
+        return { list, day: today, canSwitch: seen.mode === 'mine' && !seen.notListed };
+    }
+
+    /* ---------- drawing ---------- */
+    const _clnAt = n => Math.min(100, n / CLN_DAYS * 100);
+    const _clnWeeks = () => `<div class="cln-wk" aria-hidden="true">${[0, 7, 14, 21].map(n => `<span>${_clnDay(n)}</span>`).join('')}</div>`;
+    function _clnUntil(c) {
+        if (c.until >= 0) return _clnDay(c.until);
+        return c.next >= 0 ? 'Nothing until ' + _clnDay(c.next) : 'Nothing ready';
+    }
+    function _clnTip(c) {
+        const s = [c.ready ? c.ready + ' approved.' : 'Nothing approved.'];
+        if (c.waiting) s.push((c.ready ? c.waiting + ' more ' : c.waiting + ' ') + (c.waiting === 1 ? 'is' : 'are') + ' waiting for the client.');
+        if (c.undated) s.push(c.undated + ' approved with no date.');
+        return s.join(' ');
+    }
+    function _clnRow(c) {
+        const end = c.until >= 0 ? _clnAt(c.until + 1) : 0;
+        return `<a class="cln-row${c.soon ? ' soon' : ''}" data-cln-open="${_calEscAttr(c.slug)}" href="/clients/${encodeURIComponent(c.slug)}" data-tip="${_calEscAttr(_clnTip(c))}">`
+            + `<b>${_calEsc(c.name)}</b><span class="cln-bar">${end ? `<i style="width:${end}%"></i>` : ''}<em style="left:${end ? `calc(${end}% + 10px)` : '0'}">${_clnUntil(c)}</em></span></a>`;
+    }
+    function _clnListHtml(d) {
+        const scope = d.canSwitch ? _clnScope() : 'all';
+        const list = d.list.filter(c => scope === 'mine' ? c.mine : c.all);
+        const live = list.filter(c => c.alive), soon = live.filter(c => c.soon), rest = live.filter(c => !c.soon), quiet = list.filter(c => !c.alive);
+        quiet.sort((a, b) => a.name.localeCompare(b.name));
+        const head = !live.length ? 'No clients with posts yet.' : !soon.length ? 'Everyone has posts for the week.'
+            : soon.length === 1 ? '1 client runs out this week.' : soon.length + ' clients run out this week.';
+        const seg = d.canSwitch ? `<div class="cln-seg" role="group" aria-label="Which clients">${[['mine', 'Mine'], ['all', 'Everyone']].map(([k, t]) =>
+            `<button type="button" data-cln-scope="${k}" class="${scope === k ? 'on' : ''}" aria-pressed="${scope === k}">${t}</button>`).join('')}</div>` : '';
+        return `<div class="cln-h"><h1>${head}</h1>${seg}</div>`
+            + (live.length ? `<div class="cln-row hd"><span></span>${_clnWeeks()}</div>` : '')
+            + soon.map(_clnRow).join('') + (soon.length && rest.length ? '<div class="cln-gap"></div>' : '') + rest.map(_clnRow).join('')
+            + (quiet.length ? `<p class="cln-quiet">Not posting right now: ${quiet.map(c =>
+                `<a data-cln-open="${_calEscAttr(c.slug)}" href="/clients/${encodeURIComponent(c.slug)}">${_calEsc(c.name)}</a>`).join(', ')}</p>` : '');
+    }
+    function _clnOneHtml(d, slug) {
+        const c = d.list.find(x => x.slug === slug);
+        const back = '<button type="button" class="cln-btn" data-cln-back>Back</button>';
+        if (!c) return `<div class="cln-h one">${back}<h1>This client is not on the list.</h1></div>`;
+        const a = c.until >= 0 ? _clnAt(c.until + 1) : 0, w = c.waitUntil > c.until ? _clnAt(c.waitUntil + 1) : 0;
+        const bar = `<div class="cln-bar big">${a ? `<i style="width:${a}%"></i>` : ''}${w ? `<i class="w" style="left:${a ? `calc(${a}% + 3px)` : '0'};width:calc(${w - a}%${a ? ' - 3px' : ''})"></i>` : ''}</div>`;
+        const under = (a ? '<span>Approved</span>' : '') + (w ? `<span style="left:${a ? `max(84px, calc(${a}% + 3px))` : '0'}">Waiting for the client</span>` : '');
+        const facts = [[c.until >= 0 ? _clnDay(c.until) : 'Nothing ready', c.until >= 0 ? 'Ready until' : c.next >= 0 ? 'until ' + _clnDay(c.next) : 'Approved posts with a date'],
+            [c.ready, 'Approved'], [c.waiting, 'Waiting for the client']];
+        if (c.undated) facts.push([c.undated, 'Approved, no date']);
+        return `<div class="cln-h one">${back}<h1>${_calEsc(c.name)}</h1><button type="button" class="cln-btn" data-cln-cal="${_calEscAttr(c.slug)}">Open calendar</button></div>`
+            + `<div class="cln-one${c.soon ? ' soon' : ''}">${_clnWeeks()}${bar}<div class="cln-under">${under}</div></div>`
+            + `<div class="cln-facts">${facts.map(([v, t]) => `<div><b>${_calEsc(String(v))}</b>${t}</div>`).join('')}</div>`;
+    }
+    function _clnSkeletonHtml(one) {
+        const line = (w, h, more) => _svSkel('sv-skeleton-line', `width:${w};height:${h}px;${more || ''}`);
+        if (one) return `<div role="status" aria-label="Client"><div class="cln-h one">${line('62px', 36)}${line('min(240px,50%)', 26)}</div>${line('100%', 18, 'margin-top:26px;')}<div class="cln-facts">${line('90px', 40)}${line('70px', 40)}${line('120px', 40)}</div></div>`;
+        return `<div role="status" aria-label="Clients"><div class="cln-h">${line('min(420px,80%)', 34)}</div><div class="cln-row hd"></div>`
+            + [62, 18, 34, 48, 55, 70, 40, 66].map((w, i) => `<div class="cln-row">${line(100 + (i * 37) % 60 + 'px', 13)}${line(w + '%', 10)}</div>`).join('') + '</div>';
+    }
+    function _clnPaint() {
+        const root = _clnRoot();
+        if (!root) return;
+        const slug = _clnSlug();
+        if (!_tdyIdentity()) { root.innerHTML = '<div class="cln-h"><h1>Sign in to see your clients.</h1></div>'; return; }
+        if (!clnState.data) {
+            root.innerHTML = clnState.error
+                ? `<div class="cln-h" role="alert"><h1>Clients could not be read.</h1><button type="button" class="cln-btn" data-cln-again>Try again</button></div>`
+                : _clnSkeletonHtml(!!slug);
+            return;
+        }
+        svCalmSet(root, slug ? _clnOneHtml(clnState.data, slug) : _clnListHtml(clnState.data));
+    }
+    function renderClientsView() { return `<section class="cln" id="clnRoot" aria-label="Clients">${_clnSkeletonHtml(!!_clnSlug())}</section>`; }
+
+    /* ---------- opening, reading, moving ---------- */
+    async function mountClientsView() {
+        const gen = ++clnState.gen, here = () => gen === clnState.gen && currentNav === 'clients';
+        const root = _clnRoot();
+        if (root) root.addEventListener('click', _clnClick);
+        if (!clnState.listening) { clnState.listening = true; document.addEventListener('visibilitychange', _clnOnVisible); }
+        // The switch may still be on its way on a reload: the grey shape stays until it answers.
+        if (!svClientsPageOn()) {
+            try { await svRsFlagsReady(); } catch (e) {}
+            if (!here()) return;
+            if (!svClientsPageOn()) { navTo('today', false); return; }
+        }
+        const me = _tdyIdentity(), who = _clnWho(me);
+        if (who !== clnState.who || (clnState.data && clnState.data.day !== _tdyIso(_tdyDays(0)))) { clnState.data = null; clnState.who = who; }
+        clnState.error = '';
+        _clnPaint();
+        if (!me) return;
+        try {
+            const data = await _clnLoad(me);
+            if (!here() || _clnWho(_tdyIdentity()) !== who) return;
+            clnState.data = data; clnState.at = Date.now();
+        } catch (e) {
+            if (!here()) return;
+            console.warn('[Clients] read failed', e && e.message);
+            clnState.error = 'read';   // a page already on screen stays
+        }
+        _clnPaint();
+    }
+    function _clnOnVisible() {
+        if (document.visibilityState === 'visible' && currentNav === 'clients' && _clnRoot() && Date.now() - clnState.at > CLN_FRESH_MS) _clnReread();
+    }
+    async function _clnReread() {
+        const me = _tdyIdentity(), who = _clnWho(me), gen = ++clnState.gen;
+        if (!me) { mountClientsView(); return; }
+        try {
+            const data = await _clnLoad(me);
+            if (gen !== clnState.gen || _clnWho(_tdyIdentity()) !== who) return;
+            clnState.data = data; clnState.at = Date.now(); clnState.who = who;
+            _clnPaint();
+        } catch (e) {}
+    }
+    function _clnGo(slug) {
+        history.pushState({ nav: 'clients', client: null, clnFromList: true }, '', '/#clients/' + encodeURIComponent(slug));
+        _clnRoot().innerHTML = '';   // another page, not a changed one: nothing slides from the list into it
+        _clnPaint();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    function _clnClick(e) {
+        const at = s => e.target.closest(s);
+        const open = at('[data-cln-open]');
+        if (open) { if (_modClick(e)) return; e.preventDefault(); _clnGo(open.dataset.clnOpen); return; }
+        const scope = at('[data-cln-scope]');
+        if (scope) { try { localStorage.setItem(CLN_SCOPE_KEY, scope.dataset.clnScope); } catch (x) {} _clnPaint(); return; }
+        if (at('[data-cln-back]')) {
+            if (history.state && history.state.clnFromList) history.back(); else navTo('clients');
+            return;
+        }
+        if (at('[data-cln-again]')) { mountClientsView(); return; }
+        const cal = at('[data-cln-cal]');
+        const c = cal && clnState.data && clnState.data.list.find(x => x.slug === cal.dataset.clnCal);
+        if (c) { svSharedClientNote(c.name); navTo('calendar'); }
+    }
+    function _clnTeardown() { clnState.gen++; }
+    // Signing out, or someone else signing in: the list goes, and the page draws itself again for whoever is here.
+    function _clnPurgeSensitiveState() {
+        clnState.gen++; clnState.data = null; clnState.who = ''; clnState.at = 0; clnState.error = '';
+        if (_clnRoot() && currentNav === 'clients') mountClientsView();
+    }
+export { _clnPurgeSensitiveState, _clnTeardown, mountClientsView, renderClientsView };

@@ -21,6 +21,7 @@ and docs never break.
 | `/synclinear` | `#production`, `?prod=1#production` |
 | `/synclinear/<card-id>` | `?prod=1&d=<id>#production` |
 | `/synclinear/batch/<id>` | `?prod=1&batch=<id>` |
+| `/clients`, `/clients/<client>` | `#clients/...` (new 23 Dec 2026, no old address) |
 | `/submit` | `#linear` |
 | `/workload` | `#workload` |
 | `/calendar`, `/calendar/<client>/<card>` | `#calendar/...` |

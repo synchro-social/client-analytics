@@ -69,7 +69,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Top navigation
 
-- Order: **Today, Calendar, Samples, Templates, Filming, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
+- Order: **Today, (Clients), Calendar, Samples, Templates, Filming, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
 - The first group follows the shared client (see the picker below); the second group is about people and ignores it.
 - Every signed-in staff member sees all tabs, except:
   - **Kasper**: Admin only.
@@ -117,6 +117,15 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - A tab in the background reloads itself if nothing is being typed.
 - A tab you are using is asked once, about an hour after a new version appears, and never mid-draft: "A new version of SyncView is available — reload to get the latest." **Reload** or **×** (Dismiss = not now; it will not ask again for later releases).
 - After about 4 hours on an old version (or straight away if the owner forces it), a full-screen reload wall appears; it still waits while you have unsaved work.
+
+#### Clients
+
+- Behind the switch `clients_page_staff` (off for everyone until its row is added; the owner first). Without it there is no tab, and `/clients` opens Today.
+- One line per client. The bar is how long their **approved posts** last from today, with the date at its end. Red, at the top: the posts end within the next seven days. The headline counts those.
+- A post counts when every part it needs is Approved, Scheduled or Posted. The bar stops at the first gap longer than a week. Approved posts with no date are not in the bar; they are in the hover text and on the client's page.
+- **Mine** and **Everyone**: for anyone on the account manager list, with the same rule as Today. An admin who is not on it sees everyone.
+- "Not posting right now" lists clients with no post in 45 days and no approved post ahead (not started yet, or on a break). They are not counted.
+- Click a client for their own page (`/clients/<client>`): the same bar with the posts waiting for the client behind it, the counts, **Back** and **Open calendar**. The page only reads.
 
 #### Today
 
@@ -1178,6 +1187,7 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `thumbnail_titles` | Background job that writes titles into new thumbnail sub-issues | All clients (`*`) |
 | `thumbnail_revision_v2` | Compare old and new thumbnail on the card | On |
 | `workload_calm_staff` | Calm Workload design | All staff |
+| `clients_page_staff` | The Clients tab and page | Nobody until its row is added; the owner first |
 | `review_stage_client_pages` | The guided client Review page and the SMM Review tab | All clients |
 | `review_client_polish` | Client link polish: instant Approve, quiet notes, unread badges | All clients (watched until 2026-10-31) |
 | `review_help_video_url` | The "?" help video on the client link | Set |

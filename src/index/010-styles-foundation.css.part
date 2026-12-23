@@ -12,6 +12,8 @@
             --surface-raised: #ffffff; --surface-hover: #f8f8f6; --surface-subtle: #f3f3f1;
             --text-primary: #111110; --text-secondary: #6b6b67; --text-muted: #b4b4ae; --text-inverse: #ffffff; --toast-bg: #111110; --toast-color: #ffffff;
             --focus-ring: #6c5ce7; --overlay: rgba(0,0,0,0.25);
+            /* Clients (097-clients-page): approved, waiting for the client, runs out this week. */
+            --cln-bar: #1a1a18; --cln-wait: #d3d3ce; --cln-red: #dc2626;
             /* Trial sheet scrim: one value in both themes (the trial card polish set it inline before). */
             --trl-scrim: rgba(0, 0, 0, .35);
             /* Upload forms (.uf): the Synchro Social violet. */
@@ -59,6 +61,7 @@
             --tpl-prev-dark: #15161a; --tpl-prev-dark2: #3a3f4a; --tpl-prev-light: #d9dce2; --tpl-prev-light2: #f4f5f7; --tpl-prev-shadow: rgba(0,0,0,0.65); --brief-look: #a996ff; --brief-look-bg: #221d38; --brief-edit: #6aa8f5; --brief-edit-bg: #172536; --brief-music: #43d1bf; --brief-music-bg: #13302d; --brief-avoid: #ff7b8c; --brief-avoid-bg: #37191f; --brief-about: #f0b454; --brief-about-bg: #332713; --brief-asks: #f08cc4; --brief-asks-bg: #361b2c; --brief-know: #9fb0c8; --brief-know-bg: #1d2330;
             --brief-look-ink: #c3b5ff; --brief-edit-ink: #9cc6fa; --brief-music-ink: #7fe3d6; --brief-avoid-ink: #ffa3af; --brief-about-ink: #f6cc85; --brief-asks-ink: #f6b4d9; --brief-know-ink: #c2cedd;
             color-scheme: dark;
+            --cln-bar: #e9e9e6; --cln-wait: #4b4e55; --cln-red: #f87171;
             --white: #181a1f; --bg: #101114; --border: #343842; --border-light: #282c34;
             --surface-raised: #20232a; --surface-hover: #242730; --surface-subtle: #15171c;
             --text-primary: #f4f6f8; --text-secondary: #c2c7cf; --text-muted: #aeb6c2; --text-inverse: #ffffff; --toast-bg: #20232a; --toast-color: #f4f6f8;
@@ -1762,6 +1765,7 @@
         html[data-boot-nav="linear"] .boot-skeleton-linear,
         html[data-boot-nav="workload"] .boot-skeleton-workload,
         html[data-boot-nav="today"] .boot-skeleton-today,
+        html[data-boot-nav="clients"] .boot-skeleton-clients,
         html[data-boot-nav="calendar"] .boot-skeleton-calendar,
         html[data-boot-nav="samples"] .boot-skeleton-samples,
         html[data-boot-nav="sample-reviews"] .boot-skeleton-review,
@@ -2208,6 +2212,8 @@
            html.sv-analytics-on then; owner, 2026-10-17, session Curtain Seven): the staff bar's Analytics tab and a
            client link's Analytics / Content Calendar toggle (desktop and the phone menus) are not drawn. */
         html:not(.sv-analytics-on) #navHome { display: none !important; }
+        /* Clients: only for the people its switch names (188 svClientsPageSync). */
+        html:not(.sv-clients-on) #navClients { display: none !important; }
         html.boot-client:not(.sv-analytics-on) .view-tab-toggle:has(> .view-tab-btn[onclick*="'analytics'"]) { display: none !important; }
 
         .view-tab-toggle {
@@ -2277,7 +2283,7 @@
            navTo()/render() remove the attribute when routing takes over. */
         html[data-boot-nav] #pageTop { display: none; }
         html[data-boot-nav] #headerNav .header-nav-btn.active { background: transparent; color: var(--text-secondary); border-color: transparent; }
-        html[data-boot-nav="today"] #navToday,
+        html[data-boot-nav="today"] #navToday, html[data-boot-nav="clients"] #navClients,
         html[data-boot-nav="linear"] #navLinear, html[data-boot-nav="production"] #navProd,
         html[data-boot-nav="workload"] #navWorkload,
         html[data-boot-nav="calendar"] #navCalendar,

@@ -2140,7 +2140,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         // refreshes (or arrives) directly on one of these we kick off
         // fetchAll in the background so the page paints immediately instead
         // of blocking on the analytics roundtrip.
-        const FAST_TABS = ['today', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
+        const FAST_TABS = ['today', 'clients', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
         const RESTORABLE_FAST_TABS = FAST_TABS.filter(tab => !_isSmmWeeklyRoute(tab));
         // Query keys that do not stop a bare address from landing on Today
         // (per-browser switches). Mirrored in the head boot script.
