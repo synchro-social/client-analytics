@@ -61,7 +61,7 @@ const THREE = [POSTS[0],
 async function newPage(browser, opts) {
   const o = Object.assign({ flag: true, viewport: { width: 1440, height: 1000 }, copyFails: 0 }, opts || {});
   const context = await browser.newContext({ viewport: o.viewport });
-  const log = { copies: [], previews: [], creates: [], mints: 0, puts: [], calendarReads: [] };
+  const log = { sent: [], copies: [], previews: [], creates: [], mints: 0, puts: [], calendarReads: [] };
   let copyNo = 0;
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
     const req = route.request(); const url = req.url();
@@ -92,6 +92,8 @@ async function newPage(browser, opts) {
     }
     if (/functions\/v1\/(instagram-upload|tiktok-upload)\b/.test(url)) {
       const body = JSON.parse(req.postData() || '{}');
+      if (body.action === 'card_posts') return reply(200, { ok: true, cards: log.cards || {} });
+      if (body.action === 'card_scheduled') { log.sent.push([body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
       if (body.action === 'mint') { log.mints++; return reply(200, { ok: true, upload_url: 'https://storage.postforme.test/put', media_url: 'https://data.postforme.dev/up' }); }
       if (body.action === 'create') {
         log.creates.push(Object.assign({ fn: /instagram/.test(url) ? 'instagram' : 'tiktok' }, body));
@@ -174,6 +176,8 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await page.waitForFunction(() => !tkState.submitting && !tkState.error && !tkState.source.cardId);
       const c = log.creates[0];
       ok(c && c.fn === 'tiktok' && c.mediaUrl === 'https://data.postforme.dev/v/1', 'the TikTok post carries the copied address');
+      ok(c.options.card_id === 'p_card_a' && c.options.card_client === TEST_CLIENT_ID, 'the TikTok post carries its card');
+      ok(log.sent.length === 1 && /^tiktok:./.test(log.sent[0]) && log.sent[0] === 'tiktok:' + c.idempotencyKey, 'and its card is moved to Scheduled, once (' + log.sent + ')');
       ok(log.mints === 0 && log.puts.length === 0, 'TikTok: no storage address asked for, nothing uploaded from the browser');
       ok(await page.evaluate(() => !tkState.source.cardId), 'after the post the card is cleared');
       assert.deepEqual(errors, []); checks++;
@@ -201,7 +205,35 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await page.waitForFunction(() => !igState.submitting && igState.uploads.some(r => r.id === 'row_1'));
       const c = log.creates[0];
       ok(c && c.fn === 'instagram' && c.mediaUrl === 'https://data.postforme.dev/v/1' && c.coverUrl === 'https://data.postforme.dev/t/1', 'the Instagram post carries the copied video and thumbnail');
+      ok(c.cardId === 'p_card_a' && c.cardClient === TEST_CLIENT_ID && log.sent.join() === 'instagram:row_1', 'the Instagram post carries its card, which is moved to Scheduled once (' + log.sent + ')');
       ok(log.mints === 0 && log.puts.length === 0, 'Instagram: no storage address asked for, nothing uploaded from the browser');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 11. "Try again" on a card that did not go out (198-card-posts, 23 Dec): the side that failed, that card
+    // picked although its day is over, nothing posted by itself; work already on the form stays
+    for (const side of ['instagram', 'tiktok']) {
+      const { context, page, log, errors } = await newPage(browser, { calendarRead: {} });
+      // From the client's Calendar, once its cards and what the queues say about them are in.
+      const again = async () => {
+        await page.evaluate(() => navTo('calendar'));
+        await page.waitForFunction(() => { const p = calState.posts.find(x => x.id === 'p_card_old'); return !!p && !!svCardPostState(p); }, null, { timeout: 10000 });
+        await page.evaluate(() => svCardPostAgain('p_card_old'));
+      };
+      log.cards = { p_card_old: [{ name: side, side, status: 'failed', due: new Date(Date.now() - 3 * 86400000).toISOString(), tz: 'UTC', posted: '', error: 'x', made: '' }] };
+      await openTikTok(page, base, { coldCalendar: true });
+      await again();
+      const st = side === 'instagram' ? 'igState' : 'tkState';
+      await page.waitForFunction(k => { const s = (k === 'igState' ? igState : tkState).source; return s && s.cardId === 'p_card_old' && s.state === 'ready'; }, st, { timeout: 8000 });
+      ok(await page.evaluate(() => tkState.platform) === side, side + ': Try again opens that side');
+      ok(await page.evaluate(k => (k === 'igState' ? igState : tkState).title, st) === 'old', side + ': with the card and its caption');
+      ok(log.copies.length === 1 && log.copies[0].side === side && !log.creates.length, side + ': one copy, on that side only, and nothing is posted by itself (' + JSON.stringify(log.copies) + ')');
+      // Again, with somebody's own words on the form: they stay, and the page says what to do.
+      await page.evaluate(k => { const s = k === 'igState' ? igState : tkState; svPostSourceClear(s.source); s.title = 'My own words'; s.titleFromCard = ''; s.captionFill = null; }, st);
+      await again();
+      await page.waitForFunction(() => /A post is already started here/.test(document.body.textContent), null, { timeout: 5000 });
+      ok(await page.evaluate(k => { const s = k === 'igState' ? igState : tkState; return s.title === 'My own words' && !s.source.cardId; }, st), side + ': words already there stay, and it says so');
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

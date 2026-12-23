@@ -159,6 +159,7 @@ function grabLine(source, re) {
         return { ok: true };
       },
       sourceOf: async () => opts.source || 'auto-posted',
+      uploadFailed: async (_client, id) => { if (opts.uploadUnread) throw new Error('x'); return (opts.uploadFailed || []).includes(id); },
       movedBefore: async (_client, id) => (opts.movedBefore || []).includes(id),
       claims: opts.claims || new Map((opts.claimedBefore || []).map(id => [id, 'moved'])),
       claim: async function (_client, id) {
@@ -276,6 +277,14 @@ function grabLine(source, re) {
   }
   ok('ping reports ready:false unless the actor is exactly one active admin',
     read('supabase/functions/calendar-auto-posted/index.ts').includes('const actorOk = rosterRead && actorMatchesAdmins === 1;'));
+  {
+    const f = fakes([card(), card({ id: 'p_test_2' })], { uploadFailed: ['p_test_1'] });
+    const r = await L.runTick(f, {});
+    ok('run: a card whose post did not go out is not called Posted, the next one is',
+      r.skipped.upload_failed === 1 && !f.calls.some(c => c[1] === 'p_test_1' && (c[0] === 'push' || c[0] === 'save')) && r.flipped_ids.join() === 'p_test_2');
+    const g = fakes([card()], { uploadUnread: true }), q = await L.runTick(g, {});
+    ok('run: an upload queue that cannot be read waits for the next run', q.failed.upload_read_failed === 1 && q.flipped === 0);
+  }
   {
     const f = fakes([card(), card({ id: 'p_test_2' })], { movedBefore: ['p_test_1'] });
     const r = await L.runTick(f, {});

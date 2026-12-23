@@ -39165,3 +39165,14 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - Leads' Today, the Subtitles form, the reasons a post failed, and Hiring: the pictures the owner picked. Lines in place of boxes in boxes; nothing was taken away.
 - Guard: `test/plain-lists-browser.js` (new). Page files only.
+
+## 926. [2026-12-23 UTC, branch] Four ideas from watching how the team works
+
+- **Today, "Going out":** the posts of the next three days with what holds each one up and one button for it. It took the place of the walk-through, which nobody used (owner) and which is gone from the code.
+- **Notify client names the posts:** the box lists what waits for the client, with check boxes, and the Slack message names the picked ones. Until now it said only that something was ready.
+- **Several cards at once:** Set status and Set days in the select row, in place of Mark posted (`198-pick-several`). N/A stays, a part further along stays, an empty part is not sent for review, and a trial with an unapproved version is held back. No question first; Undo for 10 seconds.
+- **A card knows what the Post page did with it** (`198-card-posts`, `_shared/card-upload.mjs`): both queues keep the card's id in the options they already had, so no table changed. The date line says when it goes out, went out, or did not, with "Try again". Making the post moves the card's approved parts to Scheduled through production-write and calendar-upsert with the person's own key. Posts made by hand are not known and nothing is guessed.
+- **`calendar-auto-posted` no longer calls a card Posted while its newest try on some network failed,** for 14 days. An upload queue that cannot be read waits for the next run. Before this, a scheduled post that failed read Posted the next morning.
+- Order: the page copes with the old functions (the new actions answer "unknown action" and the cards look as before), and the functions cope with the old page. No migration, no new secret.
+- **Known and left:** a post made before this release, from a file, or as a TikTok draft carries no card. The small Month and Week cards and the phone tiles do not show the line; the opened card does.
+- Guards: `test/card-upload.js`, `test/card-posts-browser.js`, `test/post-from-card-browser.js` (sections 1, 2 and 11), `test/calendar-auto-posted.js`, `test/trial-post-it-browser.js`, `test/calendar-quiet-bar-browser.js`, `test/today-render.js`, `test/client-review-alert-handler.js`, `docs/syncview-design/tests/notify-client-browser.js`. Undo: revert the merge.

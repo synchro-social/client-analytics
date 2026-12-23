@@ -3126,6 +3126,22 @@ import {
             preflight: () => _calAssertSavingOn(sourceClient)
         });
     }
+    // What a ping button says when it is ready again: its own label where it has one ("Ping editor"), else URGENT.
+    function _urgentIdleWord(btn) { return (btn && btn.dataset && btn.dataset.urgentIdle) || 'URGENT'; }
+    /* The same ping from outside an open Calendar (Today, Going out): the caller hands over the client and the card. The
+       card is read again before anything is sent (_urgentFreshenRound), so an old copy cannot ping a fixed video. */
+    function svUrgentPingEditor(event, client, post) {
+        const btn = (event && event.currentTarget) ? event.currentTarget : null;
+        const slug = calClientSlug(client);
+        if (!post || !slug || !String(post.video_deliverable_id || '').trim()) { showNotify(URGENT_EDITOR_NEEDS_NATIVE.title, URGENT_EDITOR_NEEDS_NATIVE.text); return; }
+        if (btn) btn.dataset.urgentIdle = 'Ping editor';
+        _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(client || '').trim(), post.name, {
+            native: { action: 'native_urgent_dispatch', client_slug: slug, deliverable_id: String(post.video_deliverable_id).trim(), card_id: String(post.id), surface: 'calendar', video_status_at: String(post.video_status_at || '') },
+            currentClientSlug: () => slug, currentPost: () => post,
+            persist: (ping) => _calPersistUrgentSentForPost(client, post, ping),
+            preflight: () => _calAssertSavingOn(client)
+        });
+    }
     /* Four staff surfaces share confirmation and delivery handling. Native
        identity goes only to the authenticated gateway; legacy URL-only cards
        are refused before any request (B2 retired the send-urgent-slack webhook);
@@ -3470,7 +3486,7 @@ import {
                         // rollback still cannot stop an open tab. (Codex P1 r3.)
                         if (kind === 'kasper' && typeof _kasperUrgentPingOnLive === 'function'
                             && !(await _kasperUrgentPingOnLive(client))) {
-                            if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                            if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                             showNotify('Urgent pings are off', 'The Kasper urgent ping was disabled while this dialog was open. Nothing was saved and nothing was sent.');
                             return;
                         }
@@ -3482,7 +3498,7 @@ import {
                         if (opts && typeof opts.preflight === 'function') {
                             try { await opts.preflight(); }
                             catch (preflightError) {
-                                if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                                if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                                 showNotify('Not sent', ((preflightError && preflightError.message) || 'Saving is not available right now.') + ' Nothing was sent.');
                                 return;
                             }
@@ -3493,7 +3509,7 @@ import {
                             // database holds. A card that no longer says Tweaks Needed is not pinged.
                             const fresh = await _urgentFreshenRound(native, opts);
                             if (!fresh.proceed) {
-                                if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                                if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                                 showNotify(fresh.title, fresh.text, _urgentCardChangedAction(native, btn, opts));
                                 return;
                             }
@@ -3538,7 +3554,7 @@ import {
                             && j.error === 'unsupported_action' && j.delivery === undefined) {
                             nativeLane = false;
                             releaseOwnHold();
-                            if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                            if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                             showNotify('Could not send urgent ping', 'Nothing was sent. The urgent ping service is not available yet, so post in #video-editing manually.');
                             return;
                         }
@@ -3595,19 +3611,19 @@ import {
                         if (nativeLane && attempted && !knownNotSent) { showUnknown(); return; }
                         if (nativeLane && !attempted) {
                             releaseOwnHold();
-                            if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                            if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                             showNotify('Could not prepare urgent ping', 'Nothing was sent. This browser could not retain the delivery attempt. Check browser storage before trying again.'); return;
                         }
                         if (nativeLane && knownNotSent) {
                             releaseOwnHold();
-                            if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                            if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                             const code = e.code || 'native_urgent_unconfirmed';
                             const guidance = _writeUiFailureText('urgent ping', code, e.status);
                             showNotify(guidance.title, guidance.text + ' (code: ' + code + ')',
                                 URGENT_CARD_CHANGED_CODES.has(code) ? _urgentCardChangedAction(native, btn, opts) : undefined);
                             return;
                         }
-                        if (btn) { btn.disabled = false; btn.textContent = 'URGENT'; }
+                        if (btn) { btn.disabled = false; btn.textContent = _urgentIdleWord(btn); }
                         showNotify('Could not send', spec.failBody);
                     } finally {
                         dispatching = false;
@@ -3682,5 +3698,5 @@ export {
   _writeUiLegacySupersededSourceItem, _writeUiLegacySupersededTeamItem,
   _writeUiLegacyTargetWithLock, _writeUiPersistCanonicalCommentProjection,
   _writeUiQueueDeferredLegacyTweak, _writeUiRequestTweakMarkLocalStatus,
-  _writeUiRollbackRequestTweak, _writeUiScheduleDeferredLegacyTweak
+  _writeUiRollbackRequestTweak, _writeUiScheduleDeferredLegacyTweak, svUrgentPingEditor
 };

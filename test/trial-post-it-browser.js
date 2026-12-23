@@ -10,8 +10,9 @@
  *   - a v2 trial card with every version approved offers Post it in its dropdown, whatever Start trial's switch says;
  *   - a card with a version not approved shows it greyed, with the reason;
  *   - Post it asks first, then writes the card as Posted (one card write), its bars read Posted, and the versions stay;
- *   - select mode has Mark posted: it marks the ready trial card and the normal card, holds back the trial card whose
- *     version is not approved (and says so), writes each card once, and leaves select mode;
+ *   - select mode has Set status and Set days (owner, 2026-12-23): Posted marks the ready trial card and the normal card,
+ *     holds back the trial card whose version is not approved (and says so), writes each card once, leaves select mode
+ *     and can be undone; N/A, further along and empty parts stay; days go one after the other from a chosen day;
  *   - nothing scrolls sideways, no page errors.
  */
 const path = require('path');
@@ -81,7 +82,7 @@ const CORS = { 'access-control-allow-origin': '*' };
       return Object.assign({ enabled: true, winner_letter: null }, out, { scheduled: V.isScheduled(t.sw, cardOf(pid)), gate: V.gate(vs, { cardLetter: 'A', current }),
         scheduled_at: t.sw.scheduled_at, trial_closed: !!t.sw.trial_closed_at, start_on: false });
     };
-    if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shapeOf('p_t1'), p_t2: shapeOf('p_t2') } });
+    if (b.action === 'list') return reply({ ok: true, cards: Object.fromEntries(['p_t1', 'p_t2'].filter(id => T.by[id]).map(id => [id, shapeOf(id)])) });
     if (b.action === 'read') return reply(Object.assign({ ok: true }, T.by[b.post_id] ? shapeOf(b.post_id) : { enabled: false }));
     if (b.action === 'version_status_set' && b.all === true) {
       const t = T.by[b.post_id], vs = t.versions, now = new Date().toISOString();
@@ -164,32 +165,84 @@ const CORS = { 'access-control-allow-origin': '*' };
   // 4. Several cards at once, in select mode (1440 wide).
   {
     fresh();
-    const page = await open(1440, 900);
+    let page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push('bulk: ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
     await page.click('.cal-toolbar .cal-kebab');
     await page.click('.cal-kebab-item[data-select-action="archive"]');
     await sleep(500);
-    const dis0 = await page.evaluate(() => { const b = document.getElementById('calSelectPosted'); return b ? b.disabled : null; });
-    ok(dis0 === true, `bulk: select mode has a Mark posted button, off while nothing is selected (${dis0})`);
-    for (const pid of ['p_t1', 'p_t2', 'p_r1']) { await page.locator('.cal-card[data-pid="' + pid + '"]').first().click({ position: { x: 20, y: 20 } }); await sleep(250); }
+    const off = await page.evaluate(() => [...document.querySelectorAll('#calSelectBar .pick-btn')].map((b) => b.textContent + ':' + b.disabled).join('|'));
+    ok(off === 'Set status:true|Set days:true', `bulk: select mode has Set status and Set days, off while nothing is selected (${off})`);
+    const pick = async (pids) => { for (const pid of pids) { await page.locator('.cal-card[data-pid="' + pid + '"]').first().click({ position: { x: 20, y: 20 } }); await sleep(250); } };
+    const again = async (pids) => { await page.click('.cal-toolbar .cal-kebab'); await page.click('.cal-kebab-item[data-select-action="archive"]'); await sleep(300); await pick(pids); };
+    const toast = () => page.evaluate(() => (document.querySelector('.sv-toast') || {}).innerText || '');
+    const upsFrom = (n) => S.upserts.slice(n).filter((u) => u.post);
+    await pick(['p_t1', 'p_t2', 'p_r1']);
     const sel = await page.evaluate(() => document.getElementById('calSelectCount').textContent);
     ok(sel === '3 selected', `bulk: three cards are selected (${sel})`);
-    const n0 = S.upserts.length;
-    await page.click('#calSelectPosted');
-    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
-    const t = await page.evaluate(() => [(document.getElementById('confirmTitle') || {}).textContent, (document.getElementById('confirmMsg') || document.querySelector('#confirmOverlay p') || {}).textContent].join(' | '));
-    ok(/^Mark 2 posts as Posted\?/.test(t) && /1 held back/.test(t) && S.upserts.length === n0, `bulk: it asks first, naming two posts and the one held back (${t})`);
-    await page.click('#confirmYes');
+    let n0 = S.upserts.length;
+    await page.click('[data-pick="status"]');
+    const menu = await page.evaluate(() => [...document.querySelectorAll('.pick-menu button')].map((b) => b.textContent + (b.disabled ? '(off)' : '')).join('|') + ' / ' + document.querySelector('.pick-note').textContent);
+    ok(/^Kasper Approval\(off\)\|\w+ Approval\(off\)\|Approved\(off\)\|Scheduled\|Posted \/ Sets all 3 at once\. Undo stays for 10 seconds\.$/.test(menu), `bulk: approved cards can only go on, and the menu says what it does (${menu})`);
+    ok(S.upserts.length === n0, 'bulk: opening the menu writes nothing');
+    await page.click('.pick-menu .cal-fld-status-posted');
+    const t = await toast();
+    ok(/^2 cards set to Posted\./.test(t) && /Not changed: 1 trial card/.test(t) && /Undo/.test(t), `bulk: it names two cards, the one held back, and offers Undo (${t.replace(/\n/g, ' ')})`);
     await sleep(3000);
-    const w = S.upserts.slice(n0).map((u) => u.post && u.post.id + ':' + u.post.video_status);
-    ok(w.includes('p_t1:Posted') && w.includes('p_r1:undefined') && !w.some((x) => /^p_t2/.test(x)), `bulk: the ready trial card and the normal card are written Posted; the held card is not (${w.join(', ')}; p_r1 has no linked video or graphic here, so only its caption moves, as Set all to does)`);
+    const w = upsFrom(n0).map((u) => u.post.id + ':' + u.post.video_status);
+    ok(w.includes('p_t1:Posted') && w.includes('p_r1:undefined') && !w.some((x) => /^p_t2/.test(x)), `bulk: the ready trial card and the normal card are written Posted; the held card is not (${w.join(', ')}; p_r1 has no linked video or graphic, so only its caption moves)`);
     ok(cardOf('p_r1').caption_status === 'Posted', 'bulk: the normal card caption is Posted');
     ok(cardOf('p_t2').video_status === 'Approved', 'bulk: the held card stays Approved');
-    const bar = await page.evaluate(() => !!document.getElementById('calSelectBar'));
-    ok(!bar, 'bulk: select mode ends after the move');
+    ok(!(await page.evaluate(() => !!document.getElementById('calSelectBar'))), 'bulk: select mode ends after the move');
     ok(await bars(page, 'p_t1') === 'Posted,Posted,Posted', 'bulk: the trial card reads Posted');
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'bulk: the page never scrolls sideways');
+    await page.click('.sv-toast .sv-toast-action');
+    await sleep(3000);
+    ok(cardOf('p_t1').video_status === 'Approved' && cardOf('p_t1').caption_status === 'Approved' && cardOf('p_r1').caption_status === 'Approved' && await bars(page, 'p_t1') === 'Approved,Approved,Approved',
+      `bulk: Undo puts both cards back, on the page and in the saved card (${cardOf('p_t1').video_status}, ${cardOf('p_r1').caption_status})`);
+    ok(/Undone\./.test(await toast()), 'bulk: and says so');
+
+    // N/A stays N/A, a part that is further along stays, and an empty part is not sent for review.
+    fresh();
+    Object.assign(cardOf('p_t1'), { video_status: 'Approved', graphic_status: 'N/A', caption_status: 'In Progress' });
+    delete T.by.p_t1;
+    Object.assign(cardOf('p_r1'), { caption_status: 'In Progress', caption: '' });
+    await page.close();
+    page = await open(1440, 900);
+    page.on('pageerror', (e) => errs.push('bulk: ' + String(e && e.message || e)));
+    await page.waitForSelector('.cal-card[data-pid="p_t1"]');
+    await again(['p_t1', 'p_r1']);
+    n0 = S.upserts.length;
+    await page.click('[data-pick="status"]');
+    await page.click('.pick-menu .cal-fld-status-client-approval');
+    await sleep(2500);
+    const c1 = cardOf('p_t1');
+    ok(c1.caption_status === 'Client Approval' && c1.video_status === 'Approved' && c1.graphic_status === 'N/A', `bulk: only the part that was behind moves (${c1.video_status}, ${c1.graphic_status}, ${c1.caption_status})`);
+    ok(cardOf('p_r1').caption_status === 'In Progress' && /1 with nothing to review yet/.test(await toast()), `bulk: a card with an empty caption is not sent to the client, and it says so (${(await toast()).replace(/\n/g, ' ')})`);
+
+    // Set days: one after the other in the order on screen, from a first day that can be changed.
+    await again(['p_t1', 'p_t2', 'p_r1']);
+    n0 = S.upserts.length;
+    const was = ['p_t1', 'p_t2', 'p_r1'].map((id) => cardOf(id).scheduled_date);
+    await page.click('[data-pick="days"]');
+    await page.click('#pickFirstBtn');
+    await page.waitForSelector('.dp-popup .dp-day');
+    ok(await page.evaluate(() => !!document.querySelector('.pick-menu')), 'days: the calendar opens over the menu, which stays');
+    const day = await page.evaluate(() => { const d = [...document.querySelectorAll('.dp-popup .dp-day:not(.is-out)')].pop(); d.click(); return d.getAttribute('data-dp-day'); });
+    await sleep(300);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.pick-row')].map((b) => b.innerText.replace(/\s+/g, ' ')));
+    ok(rows.length === 5 && /^Every day .+ to .+/.test(rows[0]) && /^All on that day (?!.* to )/.test(rows[4]), `days: five ways, each saying the days it gives (${rows.join(' | ')})`);
+    ok(S.upserts.length === n0, 'days: picking the first day writes nothing');
+    const order = await page.evaluate(() => [...document.querySelectorAll('#calStrip .cal-card[data-pid]')].map((c) => c.dataset.pid).filter((id) => /^p_(t1|t2|r1)$/.test(id)));
+    await page.click('.pick-row >> nth=2');
+    await sleep(3000);
+    const plus = (iso0, n) => { const d = new Date(iso0 + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const got = order.map((id) => String(cardOf(id).scheduled_date).slice(0, 10));
+    ok(got.join() === [day, plus(day, 2), plus(day, 4)].join(), `days: every other day from the picked day, in the order on screen (${got.join()})`);
+    ok(/^3 cards moved: /.test(await toast()), `days: the page says where they went (${(await toast()).replace(/\n/g, ' ')})`);
+    await page.click('.sv-toast .sv-toast-action');
+    await sleep(3000);
+    ok(['p_t1', 'p_t2', 'p_r1'].every((id, i) => String(cardOf(id).scheduled_date).slice(0, 10) === was[i]), 'days: Undo puts every card back on its day');
     await page.close();
   }
   // 5. Set all (Juan, 23 and 25 Nov 2026): a visible control over the bars sets one status on every version, in one request,

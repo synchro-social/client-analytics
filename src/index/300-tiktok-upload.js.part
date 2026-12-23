@@ -19,6 +19,8 @@ import {
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svCardPostSent } from './198-card-posts.js';
+import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
        Posts videos to Post For Me (api.postforme.dev) through a
@@ -1298,7 +1300,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const $ = (id) => document.getElementById(id);
 
         _tkWireClientSearch();
-        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onFiles: () => _tkTryCaptionFill(tkState.file) });
+        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onFiles: () => _tkTryCaptionFill(tkState.file),
+            free: () => !tkState.submitting && !tkState.file && !tkState.photos.length && (!tkState.title.trim() || (!!tkState.captionFill && tkState.title === tkState.captionFill.text)) });
         $('tkCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(tkState); _tkSaveDraft(); _tkRenderForm(); _tkRenderPreview(); });
 
         if (tkState.client) svAcctBind('tiktok', tkState.client, 'tkAcct', _tkRenderForm);
@@ -2238,6 +2241,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     async function _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what) {
         // Until a clear answer comes back, this create may have reached Post For Me: keep its key and media.
+        // A video from a card, unless it only lands in TikTok's drafts: the card knows it was posted (198).
+        const src = _tkSrc(), card = _tkFromCard() && src.cardId && target.options.post_mode !== 'MEDIA_UPLOAD' ? { card_id: src.cardId, card_client: calClientSlug(target.client) } : null;
         const ambiguous = { key: idempotencyKey, media, scheduledAtWall, scheduledAtUTC, what, sig: _tkDraftSig() };
         const controller = new AbortController();
         _tkActivePhotoAbort = controller;
@@ -2248,7 +2253,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 clientName: target.client,
                 socialAccountId: target.profile,
                 title: target.title,
-                options: target.options,
+                options: card ? { ...target.options, ...card } : target.options,
                 scheduledAt: scheduledAtWall,
                 scheduledAtUTC,
                 timezone: target.tz,
@@ -2299,6 +2304,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         tkState.progress = 100;
+        if (card) svCardPostSent(target.client, 'tiktok', out.json.id || idempotencyKey);
         _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, out.json, target);
     }
 

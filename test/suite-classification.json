@@ -256,6 +256,7 @@
     "calendar-auto-posted.js",
     "calendar-upsert-live-delta-lane.js",
     "calendar-card-deep-link.js",
+    "card-upload.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
     "calendar-client-reorder-caption.js",
@@ -1799,6 +1800,14 @@
       "ci": "representative"
     },
     {
+      "file": "card-posts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. OPEN_REPAIRS 926: a card shows on its date line what the Post page did with it (goes out, posted, did not go out), no taller, only for posts the queues know, at 1440 and 390 pixel width.",
+      "reproduce": "node test/card-posts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "post-from-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3150,7 +3159,7 @@
       "file": "trial-post-it-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness and the trial-reels rules), no hosted credentials and no live data. OPEN_REPAIRS 743: a v2 trial card whose Start trial switch is off offers Post it in its strip menu (greyed with the reason while a version is not approved), asks first, writes the card Posted once and reads Posted with its versions unchanged; select mode has Mark posted, which marks the ready trial card and a normal card and holds back the card with an unapproved version; at 1440 and 390 pixel width.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness and the trial-reels rules), no hosted credentials and no live data. OPEN_REPAIRS 743: a v2 trial card whose Start trial switch is off offers Post it in its strip menu (greyed with the reason while a version is not approved), asks first, writes the card Posted once and reads Posted with its versions unchanged; select mode has Set status, whose Posted marks the ready trial card and a normal card and holds back the card with an unapproved version, and Set days, each with Undo; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-post-it-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },

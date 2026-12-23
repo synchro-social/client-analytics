@@ -1,0 +1,126 @@
+import { showNotify } from './040-shared-briefs.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
+import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calRepaintWhenFree } from './170-calendar-links-status.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* A CARD KNOWS WHAT THE POST PAGE DID WITH IT (Sidney, 23 Dec 2026: "the card knows it was posted").
+
+       A post made on the Post page from a card carries that card's id, in both queues. The date line of the card then
+       says "Goes out today, 6:00 PM", "Posted Mon 12/21, 9:01 AM" or "Didn't go out, 9:00 AM", with the networks.
+
+       - ONLY WHAT THE QUEUES SAY. Most posts are still made by hand, on the phone. Nothing here can know about those, so
+         their cards look as they always did: nothing is guessed.
+       - THE CARD'S OWN DAY STAYS THE CARD'S. When the post goes out on another day than the card says, the line keeps the
+         card's day, and the rest is in its tip.
+       - RED ENDS WITH A RETRY OR WITH POSTED. Marking the card Posted by hand says it went out some other way.
+       - The server moves the card's approved parts to Scheduled (_shared/card-upload.mjs). Never for a client link. */
+    const CP_TTL_MS = 3 * 60 * 1000;
+    const _cpKept = new Map();        // slug -> { at, cards, busy }
+    let _cpWant = null;               // "Try again": the card the Post page should pick, { client, cardId, side }
+    const _cpAsk = (body) => fetch(CAL_SUPABASE_URL + '/functions/v1/instagram-upload', {
+        method: 'POST', cache: 'no-store', keepalive: body.action === 'card_scheduled',
+        headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, CAL_SUPABASE_URL + '/functions/v1/instagram-upload'),
+        body: JSON.stringify(body),
+    }).then(r => r.json().then(j => (r.ok && j && j.ok ? j : null)));
+
+    // After the Calendar's cards are in. A read that fails changes nothing: the cards keep what they showed.
+    async function svCardPostsLoad(slug) {
+        if (_isClientLink || !slug) return;
+        const kept = _cpKept.get(slug) || { at: 0, cards: {}, busy: false };
+        if (kept.busy || Date.now() - kept.at < CP_TTL_MS) return;
+        Object.assign(kept, { busy: true, at: Date.now() });
+        _cpKept.set(slug, kept);
+        let cards = null;
+        try { const j = await _cpAsk({ action: 'card_posts', cardClient: slug }); cards = j && j.cards; } catch (e) {}
+        kept.busy = false;
+        if (!cards || JSON.stringify(cards) === JSON.stringify(kept.cards)) return;
+        kept.cards = cards;
+        if (calState.client && calClientSlug(calState.client) === slug) _calRepaintWhenFree();
+    }
+    // The Post page made a post from a card: the card moves to Scheduled. The post is already made, so nothing here can
+    // stop it, and a card that could not be moved is simply set by hand, as before.
+    function svCardPostSent(client, side, id) {
+        const slug = calClientSlug(client), again = () => { const k = _cpKept.get(slug); if (k) k.at = 0; svCardPostsLoad(slug); };
+        if (!slug || !id) return;
+        _cpAsk({ action: 'card_scheduled', side, id }).catch(() => null).then(j => {
+            if (!j) _writeUiRecordFailure('tiktok', 'post_card_scheduled', { message: 'the card was not moved' }, {});
+            again();
+        });
+    }
+
+    const _cpNets = (p) => {
+        const kept = !_isClientLink && calState.client && _cpKept.get(calClientSlug(calState.client));
+        return (kept && Object.hasOwn(kept.cards, p.id) && kept.cards[p.id]) || [];
+    };
+    // An instant as a day and a clock time where the post was scheduled.
+    function _cpWhen(iso, tz) {
+        const d = new Date(iso);
+        if (!iso || isNaN(d)) return null;
+        const f = (o, loc) => { try { return new Intl.DateTimeFormat(loc || 'en-US', Object.assign({ timeZone: tz || undefined }, o)).format(d); } catch (e) { return new Intl.DateTimeFormat(loc || 'en-US', o).format(d); } };
+        const day = f({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA');
+        const now = new Date(), today = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+        return { day, time: f({ hour: 'numeric', minute: '2-digit' }), words: day === today ? 'today' : f({ weekday: 'short' }) + ' ' + f({ month: 'numeric', day: 'numeric' }) };
+    }
+    const _cpName = (n) => (CAL_PLATFORM_BY_KEY[n.name] || {}).label || n.name;
+    const _cpLine = (n) => {
+        const w = _cpWhen(n.status === 'posted' ? n.posted || n.due : n.due || n.made, n.tz), at = w ? ' ' + w.words + ', ' + w.time : '';
+        if (n.status === 'failed') return "Didn't go out" + (w ? ', ' + w.time : '');
+        return n.status === 'posted' ? 'Posted' + at : n.status === 'scheduled' && Date.parse(n.due) > Date.now() ? 'Goes out' + at : 'Going out now';
+    };
+    /* What the date line of one card says, or null for a card the Post page never sent. `failed`: the networks that did
+       not take it. */
+    function svCardPostState(p) {
+        const nets = p && p.id ? _cpNets(p) : [];
+        if (!nets.length) return null;
+        const posted = String(p.status || '').toLowerCase() === 'posted';
+        const failed = posted ? [] : nets.filter(n => n.status === 'failed'), fine = nets.filter(n => n.status !== 'failed');
+        if (!failed.length && !fine.length) return null;
+        const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
+        const w = _cpWhen(lead.status === 'posted' ? lead.posted || lead.due : lead.due || lead.made, lead.tz), day = String(p.scheduled_date || '').slice(0, 10);
+        const text = failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
+        return { text, failed, nets: failed.length ? [] : fine, tip: nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
+    }
+    // What stands at the right end of that line: the networks, or the way back to the Post page.
+    function svCardPostEndHtml(s, pid) {
+        if (s.failed.length) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostAgain(this.dataset.pid)">Try again</button>`;
+        return `<span class="cp-nets" aria-label="${_calEscAttr(s.nets.map(_cpName).join(', '))}">${s.nets.map(n => (CAL_PLATFORM_BY_KEY[n.name] || {}).icon || _calEsc(_cpName(n))).join('')}</span>`;
+    }
+    // "Try again": the Post page, on the side that failed, with this card picked. Nothing is posted by this press.
+    function svCardPostAgain(pid) {
+        const p = calState.posts.find(x => x.id === pid), s = p && svCardPostState(p);
+        if (!s || !s.failed.length) return;
+        const n = s.failed[0];
+        _cpWant = { client: calState.client, cardId: pid, side: n.side };
+        try { svSharedClientNote(calState.client); } catch (e) {}
+        // The side that page opens on (300 TK_PLATFORM_KEY); its code may not be loaded yet.
+        try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
+        navTo('tiktok-upload');
+    }
+    // The Post page's card list keeps that card even when its day is over (299 _igCalendarCards).
+    const svCardPostWanted = (client) => (_cpWant && client && calClientSlug(_cpWant.client) === calClientSlug(client) ? _cpWant.cardId : '');
+    /* Called each time a side's form is drawn: picks the wanted card once the list has it. Work already on the form, of
+       this client or another, stays, and then it says what to do instead. */
+    function svCardPostPickWanted(ctx, src, cards, pick) {
+        const want = _cpWant;
+        if (!want || want.done || want.side !== ctx.side) return;
+        const mine = svCardPostWanted(ctx.client);
+        if (!mine || !ctx.free()) {
+            want.done = true;
+            showNotify('A post is already started here', 'Finish it or clear it, then pick the card that did not go out from the list.');
+            return;
+        }
+        if (!cards.some(c => c.id === mine)) return;
+        want.done = true;
+        // After this draw: the pick draws the form again, and must not do so while its buttons are being wired.
+        setTimeout(() => { src.mode = 'card'; pick(mine); }, 0);
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svCardPostAgain
+    });
+export { svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };

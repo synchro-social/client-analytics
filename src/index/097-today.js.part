@@ -4,12 +4,14 @@ import { svSharedClientNote } from './095-shared-client.js';
 import {
   svAlsoSeesNames, svClientKey, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients
 } from './098-smm-clients.js';
-import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, SMM_WEEKLY_REPORTS_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, SMM_WEEKLY_REPORTS_URL, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _srpState } from './112-smm-weekly-reports.js';
 import { _calCommentsForView, calClientSlug } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
+import { svUrgentPingEditor } from './140-calendar-legacy-outbox.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
+import { notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
@@ -22,8 +24,8 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
      * "Cleared today".
      *
      *   SMM and admin: five jobs as rings (to approve, missing links, captions
-     *     to write, to schedule, dates to move), or a walk-through that takes
-     *     one upcoming post at a time.
+     *     to write, to schedule, dates to move), or Going out: every post of
+     *     the next three days, who has it now, and the one thing to press.
      *   Video and graphics: their own queue (urgent, changes, to do) as a list
      *     or a deck. Editors work in SyncLinear, so rows only open SyncLinear.
      *
@@ -50,7 +52,8 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     // changes (2: the client chips), so a copy saved by older code is never
     // painted and then visibly reshaped by the fresh read; the boot shell
     // (030-body-shell) checks the same number.
-    const TDY_SAVED_V = 3;
+    const TDY_SAVED_V = 4;
+    const TDY_GO_DAYS = 3;   // Going out covers today and the two days after it
     const TDY_RT_DEBOUNCE_MS = 1500;
     const TDY_OPEN = ['todo', 'in_progress', 'tweak', 'smm_approval'];
     const TDY_PAST_EDIT = ['rocio_approval', 'video_review', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
@@ -59,7 +62,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     // no-hardcoded-colors: allow-start (client avatar dots, same hues as the design mockups)
     const TDY_PALETTE = ['#7c5cff', '#e1306c', '#0e9f8e', '#2f7de1', '#d98a12', '#5b6b82', '#c2410c', '#16a34a', '#9333ea', '#0891b2'];
     // no-hardcoded-colors: allow-end
-    const tdyState = { gen: 0, data: null, day: '', error: '', view: '', walk: 0, skipped: [], who: '', loading: null, freshAt: 0, purges: 0, seq: 0, applied: 0, fromSaved: false };
+    const tdyState = { gen: 0, data: null, day: '', error: '', view: '', skipped: [], who: '', loading: null, freshAt: 0, purges: 0, seq: 0, applied: 0, fromSaved: false };
     let _tdyClientsInfo = null;   // Promise that settles once Clients Info has loaded (set at boot)
 
     function _tdyIdentity() {
@@ -339,8 +342,8 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const inScope = r => scope.has(r.client_slug || r.client);
             const [open, done, posts, capTweaks] = await reads;
             const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
-            const trials = await _tdyTrialsRunning([...scope]).catch(() => 0);
-            const upload = await _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id));
+            const [trials, upload, waits] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
+                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope))]);
             // Clients Info names to { slug, name } for the chips (slug: the
             // avatar colour and the Calendar to open).
             const bySlug = name => {
@@ -350,7 +353,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -663,11 +666,118 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const d = new Date(String(iso || '') + 'T12:00:00');
         return isNaN(d) ? '' : ((window.svPhoneDate ? window.svPhoneDate(d) : '') || d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
     }
-    function _tdyWalkList(d) {
-        const approving = p => /smm approval/i.test(p.video_status || '') || /smm approval/i.test(p.graphic_status || '') || /smm approval/i.test(p.status || '');
-        return d.posts.filter(p => !['Archived', 'Posted', 'Scheduled'].includes(p.status)
-            && (approving(p) || _calSmmMediaGap(p) || (!String(p.caption || '').trim() && !_tdyCapNA(p))))
-            .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
+    /* GOING OUT (owner, 2026-12-23; it took the place of the walk-through, which nobody used): the posts of the next three
+       days, day by day, with who has each one now. It is worked out from the card's own part statuses; "ready" means
+       Scheduled, the one word that says somebody booked it. */
+    const _tdyGoLast = () => _tdyIso(_tdyDays(TDY_GO_DAYS - 1));
+    /* What the page's main read does not carry: since when each part stands where it stands, and who is on the task. Asked
+       only for the posts on the list, and never a reason for Today to fail: without it a row says who has it, not since when. */
+    async function _tdyGoWaits(posts) {
+        const last = _tdyGoLast(), near = posts.filter(p => String(p.scheduled_date || '') <= last && p.status !== 'Scheduled');
+        if (!near.length) return {};
+        try {
+            const work = [...new Set(near.flatMap(p => [p.video_deliverable_id, p.graphic_deliverable_id]).filter(Boolean).map(String))];
+            const [stamps, tasks] = await Promise.all([
+                _tdyRest('calendar_posts', 'select=id,client,linear_issue_id,video_status_at,graphic_status_at,caption_status_at,video_urgent_pinged_at,video_urgent_status_at&id=' + _tdyIn(near.map(p => encodeURIComponent(p.id))) + '&order=client.asc,id.asc'),
+                work.length ? _tdyRest('production_deliverables_browser_v1', 'select=id,assignee_id&id=' + _tdyIn(work) + '&order=id.asc').catch(() => []) : []
+            ]);
+            const on = new Map(tasks.filter(t => t.assignee_id).map(t => [String(t.id), String(t.assignee_id)]));
+            const people = [...new Set(on.values())];
+            const names = new Map((people.length ? await _tdyRest('team_members', 'select=id,name&id=' + _tdyIn(people)).catch(() => []) : []).map(m => [String(m.id), String(m.name || '').trim().split(/\s+/)[0] || '']));
+            const out = {};
+            near.forEach(p => {
+                const s = stamps.find(x => x.id === p.id && x.client === p.client) || {};
+                const who = id => names.get(on.get(String(id || '')) || '') || '';
+                out[p.client + '|' + p.id] = { video: s.video_status_at || '', graphic: s.graphic_status_at || '', caption: s.caption_status_at || '', issue: s.linear_issue_id || '', pinged: !!s.video_urgent_pinged_at && Date.parse(s.video_urgent_status_at) === Date.parse(s.video_status_at), editor: who(p.video_deliverable_id), designer: who(p.graphic_deliverable_id) };
+            });
+            return out;
+        } catch (e) { return {}; }
+    }
+    function _tdySince(iso) {
+        const t = Date.parse(iso || '');
+        if (!Number.isFinite(t)) return '';
+        const m = Math.max(0, Math.round((Date.now() - t) / 60000)), n = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+        return m < 1 ? 'Just now' : m < 60 ? n(m, 'minute') : m < 1440 ? n(Math.floor(m / 60), 'hour') : n(Math.floor(m / 1440), 'day');
+    }
+    /* Who has this post now: { key, tone, head, sub, act }. The part furthest from done speaks for the card, so a video
+       waiting on the client while the thumbnail is still being fixed reads "with the designer". */
+    function _tdyGoState(p, w) {
+        w = w || {};
+        const norm = s => String(s || '').trim().toLowerCase().replace(/^for /, '');
+        if (norm(p.status) === 'scheduled') return { key: 'scheduled', tone: 'g', head: 'Scheduled', sub: '', act: 'open' };
+        const today = String(p.scheduled_date || '') <= _tdyIso(_tdyDays(0)), warn = today ? 'r' : 'a';
+        const PART = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };
+        const stage = s => /^tweaks? needed$/.test(s) ? 0 : s === 'smm approval' ? 2 : /^(kasper|alfred)/.test(s) ? 3 : s === 'client approval' ? 4 : /^(approved|scheduled|posted)$/.test(s) ? 5 : 1;
+        const parts = ['video', 'graphic', 'caption'].filter(k => !/^n\/?a$/.test(norm(p[k + '_status'])))
+            .map(k => ({ k, st: stage(norm(p[k + '_status'])), at: w[k] || '' }));
+        const noWords = !String(p.caption || '').trim() && !_tdyCapNA(p);
+        // An unwritten caption is the account manager's own job: it only speaks once the pictures are done.
+        const made = parts.filter(x => x.k !== 'caption'), low = made.length ? Math.min(...made.map(x => x.st)) : 5;
+        if (low < 5) {
+            const at = made.filter(x => x.st === low), one = at.length === 1 ? PART[at[0].k] : '';
+            const since = _tdySince(at.map(x => x.at).filter(Boolean).sort()[0]);
+            const sub = (word) => [one, since || word].filter(Boolean).join(' \u00b7 ');
+            if (low <= 1) {
+                const design = at.every(x => x.k === 'graphic'), name = design ? w.designer : w.editor;
+                return { key: low ? 'making' : 'tweaks', tone: warn, head: 'With ' + (name ? name + ', ' : 'the ') + (design ? 'designer' : 'editor'),
+                    sub: low ? sub('In progress') : [(one && design ? 'Thumbnail c' : 'C') + 'hanges', since && 'since ' + (since === 'Just now' ? 'just now' : since + ' ago')].filter(Boolean).join(' '),
+                    act: !low && at.some(x => x.k === 'video') && p.video_deliverable_id && !w.pinged ? 'ping' : 'open' };
+            }
+            if (low === 2) return { key: 'smm', tone: warn, head: 'Waiting on you', sub: sub('To approve'), act: 'open' };
+            if (low === 3) return { key: 'kasper', tone: today ? 'a' : '', head: 'With Kasper', sub: sub('To approve'), act: 'open' };
+            return { key: 'client', tone: warn, head: 'With the client', sub: sub('To approve'), act: 'remind' };
+        }
+        const gap = _calSmmMediaGap(p) || {};
+        if (gap.video || gap.thumb) return { key: 'link', tone: warn, head: (gap.video ? 'Video' : 'Thumbnail') + ' link missing', sub: 'Marked approved', act: 'open' };
+        if (noWords) return { key: 'caption', tone: warn, head: 'No caption', sub: 'Rest is approved', act: 'caption' };
+        const cap = parts.find(x => x.k === 'caption');
+        if (cap && cap.st < 5) {
+            const sub = ['Caption', _tdySince(cap.at)].filter(Boolean).join(' \u00b7 ');
+            if (cap.st === 0) return { key: 'caption', tone: warn, head: 'Caption changes', sub: 'Rest is approved', act: 'caption' };
+            if (cap.st < 3) return { key: 'smm', tone: warn, head: 'Waiting on you', sub, act: 'open' };
+            return cap.st === 3 ? { key: 'kasper', tone: today ? 'a' : '', head: 'With Kasper', sub, act: 'open' } : { key: 'client', tone: warn, head: 'With the client', sub, act: 'remind' };
+        }
+        return { key: 'approved', tone: 'a', head: 'Not scheduled yet', sub: 'Approved', act: 'schedule' };
+    }
+    function _tdyGoList(d) {
+        const last = _tdyGoLast(), rank = { r: 0, a: 1, '': 2, g: 3 };
+        return d.posts.filter(p => p.scheduled_date && p.scheduled_date <= last && !/^(archived|posted|n\/?a)$/i.test(String(p.status || '').trim()))
+            .map(p => ({ p, s: _tdyGoState(p, (d.waits || {})[p.client + '|' + p.id]) }))
+            .sort((a, b) => a.p.scheduled_date.localeCompare(b.p.scheduled_date) || rank[a.s.tone] - rank[b.s.tone]
+                || String(d.names[a.p.client] || a.p.client).localeCompare(String(d.names[b.p.client] || b.p.client)) || String(a.p.name || '').localeCompare(String(b.p.name || '')));
+    }
+    const TDY_GO_ACTS = { remind: 'Remind client', schedule: 'Schedule', ping: 'Ping editor', caption: 'Write caption' };
+    function _tdyGoRow(x, d) {
+        const p = x.p, s = x.s, name = d.names[p.client] || p.client || '', arg = _calEscAttr(JSON.stringify(String(p.client))) + ',' + _calEscAttr(JSON.stringify(String(p.id)));
+        // Reminding a client is for those who may (the same right as the Calendar's Notify client).
+        const act = s.act === 'remind' && !_syncviewStaffCan('notify-client') ? 'open' : s.act;
+        const btn = act === 'open' ? _tdyBtnCard('post', p.id)
+            : `<button type="button" class="tdy-b" aria-label="${_calEscAttr(TDY_GO_ACTS[act] + ': ' + (p.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,${_calEscAttr(JSON.stringify(act))},${arg})">${TDY_GO_ACTS[act]}</button>`;
+        return `<div class="tdy-rw tdy-go" data-k="g:${_calEscAttr(p.client + '|' + p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><button type="button" class="tdy-tt tdy-go-t" data-tip="Open card in Calendar" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(String(p.id)))})">${_calEsc(p.name || 'Untitled post')}</button><div class="tdy-cn">${_calEsc(name)}</div></div><div class="tdy-go-s ${s.tone}">${_calEsc(s.head)}${s.sub ? `<small>${_calEsc(s.sub)}</small>` : ''}</div>${btn}</div>`;
+    }
+    function _tdyGoHtml(d) {
+        const list = _tdyGoList(d), left = list.filter(x => x.s.key !== 'scheduled').length;
+        if (!list.length) return `<p class="tdy-big">Nothing goes out in the next ${TDY_GO_DAYS} days.</p>` + _tdyClientsHtml(d);
+        const days = [...new Set(list.map(x => x.p.scheduled_date))].map(iso => {
+            const rows = list.filter(x => x.p.scheduled_date === iso), n = _tdyBand(iso).text;
+            const day = n === 'Today' || n === 'Tomorrow' ? n : new Date(iso + 'T12:00:00').toLocaleDateString([], { weekday: 'long' });
+            return `<div class="tdy-go-day" data-k="day:${_calEscAttr(iso)}">${_calEsc(day)}<span>${rows.filter(x => x.s.key === 'scheduled').length} of ${rows.length} ready</span></div><div class="tdy-ls" data-k="dl:${_calEscAttr(iso)}">${rows.map(x => _tdyGoRow(x, d)).join('')}</div>`;
+        }).join('');
+        return `<p class="tdy-big">${list.length} ${list.length === 1 ? 'post' : 'posts'} in ${TDY_GO_DAYS} days, ${left ? left + ' not ready' : 'all ready'}.</p>` + _tdyClientsHtml(d) + days;
+    }
+    // The one button of a Going out row. Nothing is sent from here: the reminder and the ping each open their own box first.
+    function _tdyGoAct(ev, act, client, id) {
+        const d = tdyState.data, p = d && d.posts.find(x => x.id === id && x.client === client);
+        if (!p) return;
+        const name = d.names[client] || client;
+        if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
+        if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
+        if (act === 'ping') {
+            const w = (d.waits || {})[client + '|' + id] || {};
+            svUrgentPingEditor(ev, name, Object.assign({}, p, { linear_issue_id: w.issue || '', video_status_at: w.video || '' }));
+            return;
+        }
+        _tdyCardTab(client, id);
     }
     /* MY CLIENTS (owner, 2026-10-07): under the greeting, the clients this
        person runs, as chips with the client's avatar; the ones they only
@@ -691,33 +801,13 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const jobs = _tdyJobs(d);
         const left = jobs.reduce((s, j) => s + j.rows.length, 0);
         const today = _tdyToday(d.done);
-        const head = _tdyTop(['Rings', 'Walk-through'], view) + _tdyMeter(today.length, left, d.done.length);
+        const head = _tdyTop(['Rings', 'Going out'], view) + _tdyMeter(today.length, left, d.done.length);
         const scope = (d.notListed ? '<p class="tdy-note" role="note">No clients are listed for you yet. Ask an admin to add yours to the SMM list.</p>' : '')
             // Trial version card step 9 (S3): a quiet line, not a ping.
             + (d.trials ? '<p class="tdy-note tdy-trials" role="note">' + d.trials + (d.trials === 1 ? ' trial' : ' trials') + ' running: pick a winner</p>' : '');
-        if (view === 'Walk-through') {
-            const list = _tdyWalkList(d);
-            if (!list.length) return head + scope + _tdyClientsHtml(d) + `<div class="tdy-win"><span class="tdy-ok"></span><h2>Every post is ready.</h2><p>Nothing to walk through for the next two weeks.</p></div>`;
-            /* The walk keeps its place by POST, not by position. The list is
-               rebuilt on every live re-read, and with a bare index a post
-               leaving the list earlier in date order (a teammate added its
-               link) silently swapped the card under "Post 3 of 5" for the next
-               one, possibly another client's, with "Open card" following the
-               swap. If the post being shown is gone, the position is kept. */
-            let i = tdyState.walkId ? list.findIndex(x => x.id === tdyState.walkId) : -1;
-            if (i < 0) i = ((tdyState.walk % list.length) + list.length) % list.length;
-            tdyState.walk = i;
-            tdyState.walkId = list[i].id;
-            const p = list[i], name = d.names[p.client] || p.client || '';
-            const gap = _calSmmMediaGap(p) || {};
-            const approving = /smm approval/i.test((p.video_status || '') + (p.graphic_status || '') + (p.status || ''));
-            const step = (ok, text, bad) => `<div class="${ok ? 'ok' : bad ? 'bad' : ''}"><span class="tdy-ck"></span>${_calEsc(text)}</div>`;
-            return head + scope + _tdyClientsHtml(d) + `<div class="tdy-focus"><div class="tdy-n">Post ${i + 1} of ${list.length} · ${_calEsc(_tdyShortDate(p.scheduled_date))}</div>${_tdyAvatar(p.client, name)}<h2>${_calEsc(p.name || 'Untitled post')}</h2><div class="tdy-cn">${_calEsc(name)}</div>
-                <div class="tdy-steps">${step(!gap.video, gap.video ? 'Video link missing' : 'Video link in place', gap.video)}${step(!gap.thumb, gap.thumb ? 'Thumbnail link missing' : 'Thumbnail link in place', gap.thumb)}${step(!!String(p.caption || '').trim() || _tdyCapNA(p), String(p.caption || '').trim() ? 'Caption written' : _tdyCapNA(p) ? 'Caption not needed (N/A)' : 'Caption to write', !String(p.caption || '').trim() && !_tdyCapNA(p))}${step(!approving && !gap.video && !gap.thumb, approving ? 'Approve and send to Kasper' : 'Nothing waiting on your approval', false)}</div>
-                <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(p.id))})">${_tdyIco('calendar')}Open card</button>${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}${list.length > 1 ? '<button type="button" class="tdy-b" onclick="_tdyWalkNext()">Skip</button>' : ''}</div></div>` + _tdyTrail(today, d.names);
-        }
+        if (view === 'Going out') return _tdyTop(['Rings', 'Going out'], view) + scope + _tdyGoHtml(d);
         // Nothing left: said once. The five jobs stay as ticks that are not buttons, since there is nothing to open.
-        if (!left) return _tdyTop(['Rings', 'Walk-through'], view) + scope + _tdyAllClear(me) + _tdyClientsHtml(d)
+        if (!left) return _tdyTop(['Rings', 'Going out'], view) + scope + _tdyAllClear(me) + _tdyClientsHtml(d)
             + `<div class="tdy-rings clear" role="group" aria-label="Nothing is waiting">${jobs.map(j => `<div class="tdy-rg"><span class="tdy-ring full"><b></b></span><span>${_calEsc(j.label)}</span></div>`).join('')}</div>`
             + _tdyTrail(today, d.names, d.done.length);
         const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
@@ -943,7 +1033,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         // A row that moves up or down the list is re-inserted, which drops focus from its buttons: remember which one.
         const ae = document.activeElement, rowEl = ae && root.contains(ae) && ae.closest ? ae.closest('.tdy-rw[data-k]') : null;
         const rowFocus = rowEl && ae.matches('button') ? { k: rowEl.getAttribute('data-k'), label: ae.getAttribute('aria-label') || '' } : null;
-        const views = me.editor ? ['List', 'Deck'] : ['Rings', 'Walk-through'];
+        const views = me.editor ? ['List', 'Deck'] : ['Rings', 'Going out'];
         const view = views.includes(tdyState.view) ? tdyState.view : views[0];
         const html = me.editor ? _tdyEditorHtml(me, tdyState.data, view) : _tdySmmHtml(me, tdyState.data, view);
         _tdyPatch(root, html);
@@ -1005,7 +1095,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     function _tdyPurgeSensitiveState() {
         tdyState.gen++; tdyState.purges++; tdyState.freshAt = 0; tdyState.fromSaved = false; _tdyInflight = null;
-        tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = []; tdyState.walk = 0; tdyState.walkId = '';
+        tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = [];
         _tdyClientRows = null;
         _tdyAlsoSees = null;
         _tdyCacheClear();
@@ -1115,7 +1205,6 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         _tdyPaint();
     }
     function _tdySetJob(k) { tdyState.job = k; _tdyPaint(); }
-    function _tdyWalkNext() { tdyState.walk++; tdyState.walkId = ''; _tdyPaint(); }
     function _tdySkip(id) { tdyState.skipped = tdyState.skipped.filter(x => x !== id).concat(id); _tdyPaint(); }
     /* Always a new tab. A row that stands for a Calendar card passes the card
        and its client along, so the SyncLinear tab can offer "Back to card". */
@@ -1181,7 +1270,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
 
     window._tdySetView = _tdySetView;
     window._tdySetJob = _tdySetJob;
-    window._tdyWalkNext = _tdyWalkNext;
+    window._tdyGoAct = _tdyGoAct;
     window._tdySkip = _tdySkip;
     window._tdyOpenSync = _tdyOpenSync;
     window._tdyOpenCard = _tdyOpenCard;
@@ -1191,7 +1280,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _tdyOpenCard, _tdyOpenClient, _tdyOpenSync, _tdySetJob, _tdySetView, _tdySkip, _tdyWalkNext,
+        _tdyGoAct, _tdyOpenCard, _tdyOpenClient, _tdyOpenSync, _tdySetJob, _tdySetView, _tdySkip,
         mountTodayView
     });
 export {

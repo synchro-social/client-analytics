@@ -1,7 +1,7 @@
 'use strict';
 
-// Today at phone width: the Walk-through actions (Open card, SyncLinear,
-// Skip) and the Deck actions stay on ONE line, and no label is clipped
+// Today at phone width: the Deck actions stay on ONE line, no label is clipped, and a
+// Going out row (name, client, who has it) fits with nothing cut or pushed sideways
 // (owner, 2026-09-28; Codex on PR 1800). Fully offline: the page's own
 // render functions draw fixture data; every non-local request is refused.
 // Fixture names only; this repo is public.
@@ -46,13 +46,22 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
             overflow: acts.scrollWidth > acts.clientWidth + 1,
           };
         };
-        return { walk: measure(_tdySmmHtml(me, smm, 'Walk-through')), deck: measure(_tdyEditorHtml(Object.assign({}, me, { editor: true }), ed, 'Deck')) };
+        return { deck: measure(_tdyEditorHtml(Object.assign({}, me, { editor: true }), ed, 'Deck')) };
       });
+      const go = await page.evaluate(() => {
+        const n = new Date(), iso = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+        const post = { id: 'p1', client: 'fixture', name: 'Fixture post with a rather long name', scheduled_date: iso, status: 'Approved', video_status: 'Tweaks Needed', graphic_status: 'Approved', caption_status: 'Approved', caption: 'x', asset_url: 'x', thumbnail_url: 'x', video_deliverable_id: 'd1' };
+        const host = document.querySelector('.tdy');
+        host.innerHTML = _tdySmmHtml({ first: 'Casey' }, { names: { fixture: 'Fixture Client' }, open: [], done: [], posts: [post], waits: { 'fixture|p1': { editor: 'Bartholomew', video: new Date(Date.now() - 3 * 864e5).toISOString() } } }, 'Going out');
+        const row = host.querySelector('.tdy-go'), s = row.querySelector('.tdy-go-s'), who = row.querySelector('.tdy-who');
+        return { side: document.documentElement.scrollWidth - innerWidth, over: row.scrollWidth - row.clientWidth, clash: who.getBoundingClientRect().right > s.getBoundingClientRect().left + 1, btn: row.querySelector('.tdy-b').checkVisibility(), text: s.innerText };
+      });
+      check(go.side <= 0 && go.over <= 0 && !go.clash, `${width}px Going out: the row fits (${JSON.stringify(go)})`);
+      check(!go.btn && /With Bartholomew, editor/.test(go.text), `${width}px Going out: the state stays, the button is for a wide screen`);
       for (const [name, r] of Object.entries(rows)) {
         check(new Set(r.tops).size === 1, `${width}px ${name}: ${r.labels.join(' / ')} sit on one line`);
         check(!r.clipped.length && !r.overflow, `${width}px ${name}: no label is cut off${r.clipped.length ? ' (' + r.clipped.join(', ') + ')' : ''}`);
       }
-      check(rows.walk.labels.join('|') === 'Open card|SyncLinear|Skip', `${width}px walk-through shows Open card, SyncLinear and Skip`);
       await context.close();
     }
   } finally {

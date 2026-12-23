@@ -19,7 +19,9 @@
  *   - the tag: a linked Slack person is shown first in the message and named in one line, a linked
  *     person outside the channel is warned about, and "nobody is tagged" is said when no one is
  *     linked or tagging is not switched on yet; the requests still carry only action, client,
- *     surface (and confirm_recent), never a person.
+ *     surface (and confirm_recent), never a person;
+ *   - on the Calendar, the posts that wait on the client: ticked by age or day, the message follows the ticks,
+ *     send carries their ids only, and a list that changed meanwhile is shown again instead of sent.
  *
  * Run:  node docs/syncview-design/tests/notify-client-browser.js
  * Pictures: set NOTIFY_CLIENT_SHOTS=<dir> to write PNGs.
@@ -284,6 +286,40 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     await page.keyboard.press('Escape');
     mock.offline = false;
 
+    // ── The list of waiting posts (Calendar only).
+    if (surface === 'calendar') {
+      const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const w = (id, name, parts, hours, date) => ({ id, name, parts, date, since: new Date(Date.now() - hours * 3600000 - 60000).toISOString() });
+      const waiting = [w('c16', 'Video 16', ['video', 'thumbnail'], 98, day(1)), w('c10', 'Video <b>10</b>', ['video'], 50, day(6)), w('c12', 'Video 12', ['caption'], 3, day(9))];
+      const over = { waiting, mention: { available: true, linked: true, name: 'Pat Fixture', in_channel: true } };
+      mock.status = { status: 200, body: statusBody(surface, over) };
+      calls.length = 0;
+      await openNotify();
+      await page.locator('#notifyClientDialog .nc-card').first().waitFor();
+      eq(await page.locator('#notifyClientDialog .nc-card').allInnerTexts().then(l => l.map(x => x.replace(/\s+/g, ' ').trim())), ['Video 16 waiting 4 days, goes out tomorrow', 'Video <b>10</b> waiting 2 days', 'Video 12 waiting 3 hours'], L + ': the posts, how long they wait and what goes out soon');
+      eq(await page.locator('#notifyClientDialog .nc-card input').evaluateAll(l => l.map(b => b.checked)), [true, true, false], L + ': what has waited a day or goes out by tomorrow is ticked');
+      eq((await page.locator('#notifyClientDialog .nc-msg-line').innerText()).trim(), 'Hey @Pat Fixture! 2 posts are waiting for your yes. Video 16 goes out tomorrow, so that one first:', L + ': the words');
+      eq(await page.locator('#notifyClientDialog .nc-msg-items li').allInnerTexts(), ['Video 16 (video and thumbnail)', 'Video <b>10</b> (video)'], L + ': the ticked posts');
+      eq((await page.locator('#notifyClientDialog .nc-send').innerText()).trim(), 'Send reminder', L + ': the button');
+      await shot(page, `${label}-${surface}-6-list`);
+      await page.locator('[data-nc-card="c10"]').uncheck();
+      eq(await page.locator('#notifyClientDialog .nc-msg-items li').count(), 1, L + ': unticking takes it out of the message');
+      mock.send = { status: 409, body: { ok: false, error: 'list_changed', waiting: waiting.slice(1) } };
+      await page.locator('#notifyClientDialog .nc-send').click();
+      await page.locator('#notifyClientDialog .nc-alert').waitFor();
+      eq(calls[1].body, { action: 'send', client: CLIENT_ID, surface, confirm_recent: false, cards: ['c16'] }, L + ': only the ids of the ticked posts are sent');
+      eq(await page.locator('#notifyClientDialog .nc-card').count(), 2, L + ': a post answered meanwhile leaves the list');
+      eq((await page.locator('#notifyClientDialog .nc-msg-line').innerText()).trim(), '@Pat Fixture ' + HEADLINE.calendar, L + ': nothing ticked is the general alert');
+      eq((await page.locator('#notifyClientDialog .nc-send').innerText()).trim(), 'Send alert', L + ': with its own button');
+      await page.keyboard.press('Escape');
+      mock.status = { status: 200, body: statusBody(surface, over) };
+      await page.evaluate(() => notifyClientOpen('calendar', { client: 'Fixture Client', card: 'c12' }));
+      await page.locator('#notifyClientDialog .nc-card').first().waitFor();
+      eq(await page.locator('#notifyClientDialog .nc-card input').evaluateAll(l => l.map(b => b.checked)), [false, false, true], L + ': opened for one post, that one is ticked');
+      mock.send = { status: 200, body: { ok: true, sent: true, receipt_saved: true } };
+      await page.locator('#notifyClientDialog .nc-send').click();
+      await page.waitForFunction(() => /Reminder sent/.test((document.getElementById('toast') || document.body).innerText));
+    }
 
     ok(errors.length === 0, L + ': no page errors: ' + errors.join(' | '));
   } finally { await ctx.close(); }

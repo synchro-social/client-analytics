@@ -234,6 +234,11 @@ export async function runTick(deps, opts = {}) {
     try { before = await deps.readCard(client, id); } catch (_e) { before = null; }
     if (!before) { bump(out.failed, "card_read_failed"); continue; }
     if (!unchangedSinceDue(row, before)) { bump(out.skipped, "changed_while_running"); continue; }
+    // A post made from this card on the Post page did not go out: the card says so until somebody retries it or marks
+    // it Posted by hand, so it is not called Posted here (owner, 2026-12-23). An unreadable queue waits for the next run.
+    let uploadFailed;
+    try { uploadFailed = await deps.uploadFailed(client, id); } catch (_e) { uploadFailed = null; }
+    if (uploadFailed !== false) { bump(uploadFailed === true ? out.skipped : out.failed, uploadFailed === true ? "upload_failed" : "upload_read_failed"); continue; }
     let moved;
     try { moved = await deps.movedBefore(client, id); } catch (_e) { moved = null; }
     if (moved !== false) { bump(moved === true ? out.skipped : out.failed, moved === true ? "already_auto_posted" : "history_read_failed"); continue; }

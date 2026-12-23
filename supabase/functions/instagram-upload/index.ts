@@ -17,6 +17,10 @@
 //   POST { action: "list", client? }                 { ok, rows: [...] }    newest first, refreshed from Post For Me
 //   POST { action: "status", id }                    { ok, row }
 //   POST { action: "cancel", id }                    { ok, row }            only a still-scheduled post
+//   POST { action: "card_posts", cardClient }        { ok, cards: { id: [...] } }  for the Calendar: how the newest
+//                                                    post from each of this client's cards went, per network, both queues
+//   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
+//   (create takes cardId and cardClient, the calendar slug, when the post is made from a Calendar card)
 //
 // Safety: a staff role key is required; the account must be an Instagram account according to Post For Me itself;
 // the account must be the one on file for that client (client_profiles.extra); and only the clients in
@@ -32,10 +36,12 @@ import {
   expectedAccountId, expectedFacebookAccountId, facebookPart, findClientProfile, markCancelled, needsRefresh, networkParts,
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
+import { CARD_FIELDS, cardPosts, cardRef, cardSlug, moveToScheduled } from "../_shared/card-upload.mjs";
 
 const PFM = "https://api.postforme.dev/v1";
 const LIST_LIMIT = 100;
 const REFRESH_PER_LIST = 10;
+const CARD_POSTS_DAYS = 60;
 const PFM_TIMEOUT_MS = 25000;
 
 const CORS: Record<string, string> = {
@@ -113,6 +119,7 @@ Deno.serve(async (req) => {
       const built: any = buildCreate(body, Date.now(), actor);
       if (!built.ok) return json({ ok: false, error: built.error }, 400);
       let row: any = built.row!;
+      row.options = { ...row.options, ...cardRef(body) };
       let postBody: any = built.postBody!;
       if (!clientAllowed(row.client, Deno.env.get("INSTAGRAM_UPLOAD_ALLOWED_CLIENTS"))) {
         return json({ ok: false, error: "Instagram posting is not switched on for this client yet." }, 403);
@@ -199,6 +206,67 @@ Deno.serve(async (req) => {
       const fresh = new Map<string, any>();
       await Promise.all(stale.map(async (r: any) => { fresh.set(r.id, await refresh(r)); }));
       return json({ ok: true, rows: rows.map((r: any) => publicRow(fresh.get(r.id) || r)) });
+    }
+
+    if (action === "card_posts") {
+      const slug = cardSlug(body.cardClient);
+      if (!slug) return json({ ok: false, error: "cardClient required" }, 400);
+      const since = new Date(Date.now() - CARD_POSTS_DAYS * 86400000).toISOString();
+      const read = async (table: string, options: string) => {
+        const { data, error } = await db.from(table).select("*").eq(`${options}->>card_client`, slug)
+          .gte("created_at", since).order("created_at", { ascending: false }).limit(200);
+        if (error) throw error;
+        return data || [];
+      };
+      const [ig, tk] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
+      // Instagram's queue is settled when somebody reads it, so it is here too; TikTok's has its own timer.
+      const fresh = new Map<string, any>();
+      await Promise.all(refreshCandidates(ig, Date.now(), REFRESH_PER_LIST).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }));
+      return json({ ok: true, cards: cardPosts(ig.map((r: any) => fresh.get(r.id) || r), tk) });
+    }
+
+    if (action === "card_scheduled") {
+      const id = clean(body.id), table = body.side === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
+      if (!id) return json({ ok: false, error: "id required" }, 400);
+      const { data: row, error } = await db.from(table).select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!row) return json({ ok: false, error: "not found" }, 404);
+      // The person's own key and name go along, so each function decides and records this as their click.
+      const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
+      const call = async (name: string, payload: unknown) => {
+        const headers: Record<string, string> = { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` };
+        for (const h of ["x-syncview-key", "x-syncview-actor", "x-syncview-role"]) { const v = req.headers.get(h); if (v) headers[h] = v; }
+        try {
+          const r = await fetch(`${supabaseUrl}/functions/v1/${name}`, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
+          const answer = await r.json().catch(() => ({})) as Record<string, unknown>;
+          return { ok: r.ok && answer.ok === true, conflict: answer.conflict === true };
+        } catch { return { ok: false, conflict: false }; }
+      };
+      const out = await moveToScheduled({
+        card: async (client: string, card: string) => {
+          const { data, error: e } = await db.from("calendar_posts").select(CARD_FIELDS.join(",")).eq("client", client).eq("id", card).limit(2);
+          if (e) throw e;
+          return data && data.length === 1 ? data[0] : null;
+        },
+        items: async (ids: string[]) => {
+          const { data, error: e } = await db.from("deliverables").select("id,status,updated_at").in("id", ids);
+          if (e) throw e;
+          return Object.fromEntries((data || []).map((d: any) => [d.id, d]));
+        },
+        held: async (client: string, card: string) => {
+          const { data, error: e } = await db.rpc("calendar_auto_posted_trial_holds", { p_client: client, p_post_id: card });
+          if (e) throw e;
+          return data === true;
+        },
+        push: (p: any) => call("production-write", {
+          operation: "status", surface: "calendar", entity: "deliverable", id: p.deliverable_id, status: "scheduled",
+          request_id: `card-upload:${id}:${p.component}:${p.expected_updated_at}`.replace(/[^a-zA-Z0-9:_-]/g, "-").slice(0, 200),
+          source_edited_at: new Date().toISOString(), expected_status: p.expected_status, expected_updated_at: p.expected_updated_at,
+        }),
+        save: (client: string, card: string, patch: Record<string, unknown>, baseAt: string) =>
+          call("calendar-upsert", { client, post: { id: card, ...patch }, comments_base_at: baseAt }),
+      }, row);
+      return json({ ok: true, ...out });
     }
 
     if (action === "status" || action === "cancel") {

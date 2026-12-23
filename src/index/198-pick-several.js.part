@@ -1,0 +1,200 @@
+import { showNotify, showToast } from './040-shared-briefs.js';
+import { svUsageDecision } from './042-core-usage-log.js';
+import { CAL_COMPONENTS, CAL_PRIORITY, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calCanDragCards, _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calAddDaysISO, _calIsoOf, _calParseIso } from './132-calendar-dates-ids.js';
+import { svTypedKeep } from './137-core-typed-boxes.js';
+import { _calDayWords, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
+import {
+  _calAttachStatusMenu, _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calRevealMonthForDate, _calReviewBlockReason,
+  _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug
+} from './170-calendar-links-status.js';
+import { CAL_BULK_ARCHIVE_CONCURRENCY, _calRunPooled } from './180-calendar-native-post-media.js';
+import { svTrialPostGate } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* SEVERAL CARDS AT ONCE (owner, 2026-12-23: "number four also"). In select mode "Set status" and "Set days" work on
+       every ticked card, each card saved as if it had been changed by hand. No question first: the menu says what it will
+       do, and Undo stays for ten seconds.
+         - A part marked N/A stays N/A, and a part that is already further along stays there: an approved thumbnail is not
+           sent back to the client because its card was ticked. Moving back is done on the card itself.
+         - A part with nothing in it is not sent for review (the same rule as the card's own pills).
+         - A trial card with versions has a status per version, so only Posted is set from here, and only when it may be. */
+    const PICK_UNDO_MS = 10000;
+    function _pickIds() {
+        const on = calState.selected || new Set();
+        // The order on screen, which is the order the days are handed out in.
+        return Array.from(document.querySelectorAll('#calStrip .cal-card[data-pid]')).map(c => c.getAttribute('data-pid')).filter(id => on.has(id) && !_calIsBlankId(id));
+    }
+    const _pickPost = id => calState.posts.find(p => p.id === id);
+    const _pickCards = n => n + (n === 1 ? ' card' : ' cards');
+    function _pickDone() {
+        calState.selectMode = false; calState.selectAction = 'archive'; calState.selected = new Set(); calState.lastSel = null;
+        document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(btn => btn.classList.remove('active'));
+    }
+    const _pickSave = ids => _calRunPooled(ids, CAL_BULK_ARCHIVE_CONCURRENCY, id => _calFlushCardSave(id));
+
+    // With Alfred reviewing first, an SMM sends to Alfred, as on the card itself.
+    function _pickStatuses() {
+        return [_calSmmSkipsAlfred(null, 'Kasper Approval') ? 'Alfred Review' : 'Kasper Approval', 'Client Approval', 'Approved', 'Scheduled', 'Posted'];
+    }
+    /* What a status would do to the ticked cards: `go` (card and the parts that move), `there` (already at it or past it),
+       `trial` and `empty` (cards nothing can be done for), `gaps` (cards that move, less a part with nothing in it). */
+    function _pickPlan(ids, status) {
+        const plan = { go: [], there: 0, trial: 0, empty: 0, gaps: 0 };
+        ids.forEach(id => {
+            const post = _pickPost(id);
+            if (!post) return;
+            const gate = svTrialPostGate(post);
+            if (gate && gate.posted) { plan.there++; return; }
+            if (gate && (status !== 'Posted' || !gate.ok)) { plan.trial++; return; }
+            const behind = CAL_COMPONENTS.filter(c => {
+                const cur = _calNormStatus(post[c + '_status'] || 'In Progress');
+                return _calSetAllSettable(post, c) && cur !== 'N/A' && !(CAL_PRIORITY[cur] >= CAL_PRIORITY[status]);
+            });
+            const parts = behind.filter(c => !_calReviewBlockReason(post, c, status));
+            if (!parts.length) { plan[behind.length ? 'empty' : 'there']++; return; }
+            if (parts.length < behind.length) plan.gaps++;
+            plan.go.push({ id, parts });
+        });
+        return plan;
+    }
+    function _pickLeftWords(plan) {
+        return [plan.there && plan.there + ' already there', plan.trial && plan.trial + (plan.trial === 1 ? ' trial card' : ' trial cards') + ' (set on the card)',
+            plan.empty && plan.empty + ' with nothing to review yet'].filter(Boolean).join(', ');
+    }
+    function _pickSetStatus(status) {
+        if (_isClientLink) return;
+        _calCloseStatusMenu();
+        const slug = calClientSlug(calState.client), plan = _pickPlan(_pickIds(), status), was = [];
+        const left = _pickLeftWords(plan), word = _calStatusLabel(status);
+        plan.go.forEach(({ id, parts }) => {
+            const post = _pickPost(id), picks = {}, before = {};
+            parts.forEach(c => {
+                if (_calReviewBlockReason(post, c, status)) return;   // asked again here, where the status is written
+                const key = c + '_status';
+                before[key] = post[key]; picks[key] = status;
+                svUsageDecision(post[key], status, c, 'calendar', calState.view);
+            });
+            if (_calStageStatuses(post, id, picks)) was.push({ id, before });
+        });
+        if (!was.length) { showNotify('Nothing to change', left ? 'Of the cards you picked: ' + left + '.' : 'No card is picked.'); return; }
+        _pickDone();
+        _calRenderBody({ preserveScroll: true });
+        _pickSave(was.map(w => w.id));
+        showToast(_pickCards(was.length) + ' set to ' + word + '.' + (plan.gaps ? ' ' + plan.gaps + (plan.gaps === 1 ? ' has' : ' have') + ' an empty part, left as it was.' : '')
+            + (left ? ' Not changed: ' + left + '.' : ''), { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: () => {
+            // Only what still says what this press wrote: a change made since then stays.
+            _pickUndo(slug, was.map(w => w.id), (post, i) => {
+                const back = {};
+                Object.keys(was[i].before).forEach(key => { if (post[key] === status) back[key] = was[i].before[key]; });
+                return Object.keys(back).length > 0 && _calStageStatuses(post, post.id, back);
+            });
+        } });
+    }
+    function _pickUndo(slug, ids, stage) {
+        if (calClientSlug(calState.client) !== slug) { showNotify('Not undone', 'Another client is open now. Go back to that calendar and change the cards there.'); return; }
+        const back = ids.filter((id, i) => { const post = _pickPost(id); return post && stage(post, i); });
+        _calRenderBody({ preserveScroll: true });
+        _pickSave(back);
+        showToast(back.length === ids.length ? 'Undone.' : 'Undone on ' + back.length + ' of ' + ids.length + '. The others were changed since then.');
+    }
+
+    // ---- days ----
+    const PICK_STEPS = [['Every day', 1], ['Every weekday', 'week'], ['Every other day', 2], ['Every week', 7], ['All on that day', 0]];
+    let _pickFirst = '';
+    function _pickDays(first, step, n) {
+        const days = [];
+        for (let day = first; days.length < n; day = _calAddDaysISO(day, step === 'week' ? 1 : step)) {
+            if (step !== 'week' || ![0, 6].includes(_calParseIso(day).getDay())) days.push(day);
+        }
+        return days;
+    }
+    function _pickDayRows(n) {
+        const row = (label, step, words) => '<button type="button" class="cal-fld-status-item pick-row" onclick="_pickSetDays(\'' + step + '\')"><span>' + label + '</span><span class="pick-when">' + _calEsc(words) + '</span></button>';
+        if (n === 1) return row('Set the day', 0, _calDayWords(_pickFirst));
+        return PICK_STEPS.map(([label, step]) => {
+            const days = _pickDays(_pickFirst, step, n);
+            return row(label, step, _calDayWords(days[0]) + (days[n - 1] === days[0] ? '' : ' to ' + _calDayWords(days[n - 1])));
+        }).join('');
+    }
+    function _pickStageDay(post, iso) {
+        const from = post.scheduled_date;
+        if (String(from || '').slice(0, 10) === iso) return false;
+        // As dragging a post to a day does (160, _calMovePostToDate): what it was goes along, so a refused save can go back to it.
+        const edits = _calPendingEdits[post.id] || (_calPendingEdits[post.id] = {});
+        edits._calPriorStatus = Object.assign({ scheduled_date: from }, edits._calPriorStatus);
+        svTypedKeep('cal', calClientSlug(calState.client), post.id, 'scheduled_date', from, iso);
+        post.scheduled_date = edits.scheduled_date = iso;
+        post.updated_at = new Date().toISOString();
+        return true;
+    }
+    function _pickSetDays(step) {
+        if (!_calCanDragCards()) return;
+        _calCloseStatusMenu();
+        const slug = calClientSlug(calState.client), ids = _pickIds(), was = [];
+        const days = _pickDays(_pickFirst, step === 'week' ? step : Number(step), ids.length);
+        ids.forEach((id, i) => {
+            const post = _pickPost(id), from = String(post && post.scheduled_date || '').slice(0, 10);
+            if (post && _pickStageDay(post, days[i])) was.push({ id, from, to: days[i] });
+        });
+        if (!was.length) { showToast('Those cards are already on those days.'); return; }
+        _pickDone();
+        // Stay with the cards when they leave the month that is shown.
+        _calRevealMonthForDate(days[0]);
+        _calRenderBody({ preserveScroll: true });
+        _pickSave(was.map(w => w.id));
+        const last = days[days.length - 1];
+        showToast(_pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.', { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: () =>
+            _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from)) });
+    }
+
+    // ---- the two menus ----
+    function _pickMenu(event, kind, trigger) {
+        event.stopPropagation();
+        event.preventDefault();
+        const key = 'pick|' + kind, open = _calOpenStatusMenu && _calOpenStatusMenu.key === key;
+        _calCloseStatusMenu();
+        const ids = _pickIds(), n = ids.length;
+        if (open || !n) return;
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu pick-menu';
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', kind === 'days' ? 'Set days' : 'Set status');
+        if (kind === 'days') {
+            const today = _calIsoOf(new Date());
+            const first = ids.map(id => String(_pickPost(id)?.scheduled_date || '').slice(0, 10)).filter(d => d >= today).sort()[0];
+            _pickFirst = first || _calAddDaysISO(today, 1);
+            menu.innerHTML = _calStatusMenuTitleHtml('Set days')
+                + '<div class="pick-first"><span>' + (n === 1 ? 'Day' : 'First day') + '</span><span class="sv-date" data-sv-date-picker><button class="sv-date-trigger" type="button" id="pickFirstBtn" data-sv-date-trigger aria-haspopup="dialog" aria-controls="svDatePickerPopup" aria-expanded="false">'
+                + _calEsc(_calDayWords(_pickFirst)) + '</button><input type="date" id="pickFirst" hidden value="' + _calEscAttr(_pickFirst) + '"></span></div>'
+                + '<div class="pick-rows">' + _pickDayRows(n) + '</div>'
+                + '<div class="pick-note">' + (n === 1 ? '' : 'In the order they are on screen. ') + 'Undo stays for 10 seconds.</div>';
+            menu.querySelector('#pickFirst').addEventListener('change', e => {
+                if (e.target.value) _pickFirst = e.target.value;
+                e.target.value = _pickFirst;
+                menu.querySelector('#pickFirstBtn').textContent = _calDayWords(_pickFirst);
+                menu.querySelector('.pick-rows').innerHTML = _pickDayRows(n);
+            });
+        } else {
+            menu.innerHTML = _calStatusMenuTitleHtml('Set status') + _pickStatuses().map(s => '<button type="button" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + '"' + (_pickPlan(ids, s).go.length ? '' : ' disabled')
+                + ' onclick="_pickSetStatus(\'' + _calEscAttr(s) + '\')">' + _calEsc(_calStatusLabel(s)) + '</button>').join('')
+                + '<div class="pick-note">Sets ' + (n === 1 ? 'the card' : 'all ' + n) + ' at once. Undo stays for 10 seconds.</div>';
+        }
+        _calAttachStatusMenu(menu, trigger);
+        const r = trigger.getBoundingClientRect();
+        menu.style.left = Math.max(10, Math.min(r.left, innerWidth - menu.offsetWidth - 10)) + 'px';
+        menu.style.top = (r.bottom + 6 + menu.offsetHeight > innerHeight - 10 ? Math.max(10, r.top - menu.offsetHeight - 6) : r.bottom + 6) + 'px';
+        _calSetOpenStatusMenu({ el: menu, key, triggerEl: trigger, anchor: r, keyboard: event.detail === 0 });
+    }
+    function _pickButtonsHtml() {
+        const btn = (kind, label) => '<button type="button" class="cal-select-posted pick-btn" data-pick="' + kind + '" onclick="_pickMenu(event,\'' + kind + '\',this)" aria-haspopup="true" aria-expanded="false" disabled>' + label
+            + '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg></button>';
+        return btn('status', 'Set status') + btn('days', 'Set days');
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _pickMenu, _pickSetDays, _pickSetStatus
+    });
+export { _pickButtonsHtml };

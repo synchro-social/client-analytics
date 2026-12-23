@@ -34,6 +34,10 @@
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { ACTOR_LABEL, actorMatches, CARD_FIELDS, DEFAULT_LIMIT, requestIdFor, runTick, SOURCE } from "./logic.mjs";
+import { cardFailed } from "../_shared/card-upload.mjs";
+
+// A failed post holds its card this long; after that the old rule applies, so a forgotten card never blocks the queue.
+const UPLOAD_HOLD_DAYS = 14;
 
 type Json = Record<string, unknown>;
 
@@ -116,6 +120,17 @@ function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string
       } catch (_e) {
         return { ok: false, error: "calendar_unreachable" };
       }
+    },
+    uploadFailed: async (client: string, id: string) => {
+      const since = new Date(Date.now() - UPLOAD_HOLD_DAYS * 86400000).toISOString();
+      const read = async (table: string, options: string) => {
+        const { data, error } = await db.from(table).select("*").eq(`${options}->>card_client`, client).eq(`${options}->>card_id`, id)
+          .gte("created_at", since).order("created_at", { ascending: false }).limit(20);
+        if (error || !Array.isArray(data)) throw new Error("upload_read_failed");
+        return data;
+      };
+      const [ig, tk] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
+      return cardFailed(ig, tk);
     },
     movedBefore: async (client: string, id: string) => {
       const { data, error } = await db.from("calendar_post_events").select("id")
