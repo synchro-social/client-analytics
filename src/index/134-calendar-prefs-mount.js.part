@@ -48,6 +48,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.monthFilter  = _calNormMonthFilter(row.month);
         calState.statusFilter = _calNormStatusFilter(row.status);
         calState.cardStatusFilter = _calNormCardStatusFilter(row.cs);
+        calState.nameFind = '';
         // Ordering mode rides along with the filters: per-client, per-device,
         // and never sent to the backend. It changes only what THIS viewer sees,
         // so one SMM auto-organizing their view can't reorder anyone else's.

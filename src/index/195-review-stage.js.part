@@ -20,7 +20,7 @@ import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords, _calCrqHeld, _calCrqOwn, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqHeldNotes } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { _trvTook, svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
+import { _trvTook, svTrialReviewShow, svTrialReviewOneView, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -64,8 +64,8 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
     /* The page's look: the approved mock-up's stylesheet, unchanged but for the owner's review (see the end). */
     // no-hardcoded-colors: allow-start (the approved mock-up's stylesheet, artifact-locked, dual-theme, scoped to this page's shadow root)
     // The app's square corners: every stage from 861px up, and a client's at every width (RS_CSS_ONE).
-    const RS_CORNERS = `#rsApp :is(button:not(.sarr,.carr,.cp-morph),.tabs,.mpill,.badge,.qb,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag,.tochip,.flash,.stp,.sd,.chipp){border-radius:7px}
-#rsApp :is(.sarr,.carr){border-radius:0 7px 7px 0}`;
+    const RS_CORNERS = `#rsApp :is(button:not(.sarr,.cp-morph),.tabs,.mpill,.badge,.qb,.fc,.sl,.si,.tcard,.sl img,.si img,.fv-open-link,.compose,.bubble,.tag,.tochip,.flash,.stp,.sd,.chipp){border-radius:7px}
+#rsApp .sarr{border-radius:0 7px 7px 0}`;
     const RS_CSS = `:host{
 --white:#ffffff; --bg:#f4f4f2; --border:#e4e4e0; --border-light:#ededea;
 --surface-raised:#ffffff; --surface-hover:#f8f8f6; --surface-subtle:#f3f3f1;
@@ -431,7 +431,6 @@ svg{display:block;flex-shrink:0}
 .pn-d .dec:has(>.b-ask)>.ap-note{grid-column:1/-1;grid-row:2}
 .cl-chghint{flex:1 1 100%;font-size:.74rem;line-height:1.35;color:var(--chg-fg);background:var(--chgb);border-radius:8px;padding:7px 10px;margin-bottom:6px}
 .cl-chghint[hidden]{display:none}
-.cl-chghint:not([hidden])~.cl-foot .cl-hint{display:none}
 .b-ask:hover,.b-ask:focus-visible{background:var(--chgb);color:var(--chg-fg)}
 .b-pass:hover,.b-pass:focus-visible{background:var(--fill-hover);color:var(--text-primary)}
 .b-ask.b-edr{color:var(--text-primary,var(--text-secondary));font-weight:700;box-shadow:inset 0 0 0 1px var(--border)}
@@ -467,6 +466,11 @@ svg{display:block;flex-shrink:0}
 .finish:hover:not(:disabled){background:var(--fin-bg-h)}
 .finish:active:not(:disabled){transform:translateY(1px)}
 .finish:focus:not(:focus-visible){outline:0}
+.nextp{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;margin-right:8px;border-radius:10px;background:var(--text-primary);color:var(--white);font-size:.84rem;font-weight:700;white-space:nowrap}
+.nextp svg{width:14px;height:14px}
+.nextp:hover{opacity:.9}
+.dnext{display:flex;justify-content:center}
+@media (max-width:860px){.nextp{flex:1 0 100%;width:100%;margin:0;height:46px}.rs.in-kasper .dfin:has(.nextp){flex-wrap:wrap}.rs.in-kasper .dfin .nextp{order:-3}}
 .finish:disabled{background:transparent;color:var(--off-fg);box-shadow:inset 0 0 0 1px var(--off-line);font-weight:600;cursor:not-allowed}
 .finish .fc{font-weight:600;opacity:.85}
 /* Every part answered: Finish draws the eye with a soft ring that breathes slowly three times, then stays still.
@@ -663,7 +667,7 @@ svg{display:block;flex-shrink:0}
 .view{flex:none;height:min(46vh,420px)}
 .sd-news small{display:none}
 .sd-news{padding:8px 10px;align-items:center}
-.chipp{width:190px}
+.chipp{width:214px}
 .view.shape-l{height:calc((100vw - 54px) * 9 / 16)}
 .view.k-text{height:auto;container-type:inline-size}
 .view.k-text .tcard,.tcard.wc{max-height:none;height:auto;width:100%}
@@ -941,6 +945,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .sdate .sdn.flag{color:var(--urgent)}
 .sdate .sdn.flag svg{width:12px;height:12px;opacity:1}
 .rs.in-kasper .sdate{max-width:34%;overflow:hidden}
+.rs.in-kasper .card.sd-stack>.sdate{max-width:100%}
 .rs.in-kasper .stage .sd-t{width:100%;min-width:0}
 .rs.in-kasper .stage .sd-t h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media (min-width:861px){
@@ -1019,28 +1024,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .b-cmt{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:9px;background:var(--deck);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border);font-size:.8rem;font-weight:700;transition:background .14s,box-shadow .14s}
 .b-cmt:hover:not(:disabled){background:var(--fill)}
 .b-cmt svg{width:12px;height:12px}
-.csplit{position:relative;display:inline-flex;flex-shrink:0}
-.csplit>.b-send-chg{padding-right:46px}
-@media (pointer:coarse),(max-width:760px){.csplit>.b-send-chg{padding-right:58px}}
-.csplit>.carr{position:absolute;right:0;top:0;bottom:0;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;color:var(--warn-solid-fg);box-shadow:inset 1px 0 0 var(--warn-solid-bg-hover);transition:background .14s}
-.csplit>.carr svg{width:12px;height:12px;opacity:.6;transition:opacity .14s,transform .16s var(--ease)}
-.csplit>.carr:hover:not(:disabled),.csplit.open>.carr{background:var(--warn-solid-bg-hover)}
-.csplit>.carr:hover svg,.csplit.open>.carr svg{opacity:1}
-.csplit.open>.carr svg{transform:rotate(180deg)}
-.csplit>.carr:disabled{color:var(--off-fg);box-shadow:inset 1px 0 0 var(--off-line);cursor:not-allowed}
-.csplit>.cmenu{left:auto;right:0;min-width:0}
-.csplit.re>:is(.b-send-chg,.carr):not(:disabled){background:var(--text-primary);color:var(--white)}
-.csplit.re>.carr:not(:disabled){box-shadow:inset 1px 0 0 color-mix(in srgb,var(--white) 28%,transparent)}
-.csplit.re>:is(.b-send-chg,.carr):hover:not(:disabled){opacity:.9}
-.csplit>.cmenu button{color:var(--text-primary)}
-.csplit>.cmenu button:hover,.csplit>.cmenu button:focus-visible{background:var(--fill)}
+/* Two buttons (Sidney, 2026-12-22): a message gets its own black button, and Ask for a change stands beside it in an outline.
+   .strong: a part is picked, or the words read like a change; then Ask for a change is the filled one (his 9 Dec rule). */
+.cl-foot .b-send-chg:not(:disabled){background:var(--deck);color:var(--chg-fg);box-shadow:inset 0 0 0 1px var(--border)}
+.cl-foot .b-send-chg:hover:not(:disabled){background:var(--chgb)}
+.compose.strong .cl-foot .b-send-chg:not(:disabled){background:var(--warn-solid-bg);color:var(--warn-solid-fg);box-shadow:none}
+.compose.strong .cl-foot .b-send-chg:hover:not(:disabled){background:var(--warn-solid-bg-hover)}
+.cl-foot .b-cmt:not(:disabled){background:var(--text-primary);color:var(--white);box-shadow:none}
+.cl-foot .b-cmt:hover:not(:disabled){opacity:.9}
+.compose.strong .cl-foot .b-cmt:not(:disabled){background:var(--deck);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border)}
 .b-cmt:disabled,.cl-foot .b-send-chg:disabled{background:transparent;color:var(--off-fg);box-shadow:inset 0 0 0 1px var(--off-line);cursor:not-allowed}
-/* A comment is only a message (session Linkpolish, 2026-11-01): one calm line beside the buttons, and the inline
-   "What should change?" row "Ask for a change" opens when no part is picked. Hover lights only the button under it. */
-.cl-hint{flex:1 1 170px;min-width:0;margin-right:auto;font-size:.72rem;line-height:1.35;color:var(--text-secondary)}
-/* Shown once words are typed (the moment the choice is made): the empty box keeps its height, so the loading screen
-   still reserves the page's exact layout (review-stage-phone-browser, iPhone SE). */
-.compose.cl:not(.typed) .cl-hint{display:none}
+/* The inline "What should change?" row "Ask for a change" opens when no part is picked (session Linkpolish, 2026-11-01).
+   Hover lights only the button under it. */
 .cl-pick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 8px 6px;padding:6px 6px 10px 10px;border-radius:10px;background:var(--well);box-shadow:inset 0 0 0 1px var(--well-line);animation:clPickIn .16s var(--ease) both}
 .cl-pick .lbl{order:0;flex:1 1 calc(100% - 56px);font-size:.76rem;font-weight:700;color:var(--text-primary)}
 .cl-pick .pk{order:2}
@@ -1129,12 +1124,54 @@ ${RS_CORNERS}
 }
 /* When the four step controls wrap, keep Request and Approve beside each other. */
 @media (min-width:861px) and (max-width:1023px){
-  .rs.in-kasper .dec:not(:has(>[data-tdrop])):has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
+  .kacts:not(:has(>[data-tdrop])):has(>.b-redo + .b-frame + .b-ask + :is(.split,.b-ok):last-child){display:grid;grid-template-columns:auto auto;justify-items:center}
+}
+/* Kasper on a phone (Sidney, 22 Dec 2026): his buttons are a bar at the bottom of the window, and Finish, Scrap and Close
+   share one line. While words are typed the bar steps aside for the keyboard. */
+.kacts{display:contents}
+.kx{display:none}
+@media (max-width:860px){
+${RS_CORNERS}
+.rs.in-kasper .dec:has(>.kacts){animation:none;min-height:0}
+.rs.in-kasper .dwrap:has(>.dec>.kacts:only-child){display:contents}
+.rs.in-kasper .app:has(.kacts){padding-bottom:calc(92px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.rs.in-kasper .kacts{position:fixed;z-index:25;left:0;right:0;bottom:calc(var(--rs-bar,0px) * 2.2);display:flex;align-items:center;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface-raised);border-top:1px solid var(--border)}
+.rs.in-kasper .app:has(textarea:focus) .kacts{visibility:hidden}
+/* A control reached with the keyboard stops above the bar, not under it. */
+.rs.in-kasper .app:has(.kacts) :is(button,a,input):not(.kacts *){scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.kacts>*{flex:none}
+.kacts>:is(.b-redo,.b-frame,.b-ask,.b-ok),.kacts>.split>.b-ok{justify-content:center;height:46px;padding:0 10px;gap:7px;font-size:.88rem;font-weight:700}
+.kacts>:is(.b-redo,.b-frame) svg{width:18px;height:18px}
+.kacts>.b-ask{flex:1 1 auto}
+.kacts>:is(.b-ok,.split){flex:1.35 1 auto}
+.kacts:has(>.armed) :is(.b-ask,.b-ok) svg{display:none}
+.kacts>.split>.b-ok{width:100%;padding-right:48px}
+.kacts :is(.b-ask,.b-ok) svg{width:15px;height:15px}
+.kacts>.b-ask:not(:disabled),.kacts>.b-ask.busy{background:var(--rv-chg);color:var(--rv-chg-fg);box-shadow:none}
+.kacts .b-ok:not(:disabled),.kacts .b-ok.busy{background:var(--ok-solid-deep-bg);color:var(--ok-solid-fg);box-shadow:none}
+.kacts .split:not(:has(>.b-ok:disabled:not(.busy)))>.sarr,.kacts .split>.sarr:hover,.kacts .split.open>.sarr{color:var(--ok-solid-fg);background:none;box-shadow:inset 1px 0 0 color-mix(in srgb,var(--ok-solid-fg) 26%,transparent)}
+.kacts .split>.sarr svg{opacity:.85}
+.kacts .apmenu{left:auto;right:0}
+.kacts .apmenu button{height:44px}
+.rs.in-kasper :is(.kacts,.dfin) .kw{font-size:0}
+.rs.in-kasper :is(.kacts,.dfin) .kw::after{content:attr(data-kw);font-size:.88rem}
+.rs.in-kasper :is(.kacts,.dfin) .kw[data-kw=""]{display:none}
+.rs.in-kasper .dfin{flex-wrap:nowrap}
+.rs.in-kasper .dfin:has(.trv-all){flex-wrap:wrap}
+.rs.in-kasper .dfin .finish{order:-1;flex:1 1 auto;width:auto!important;height:46px}
+.rs.in-kasper .dfin .trv-all{order:-2;flex:1 0 100%}
+.rs.in-kasper .dfin :is(.btn-scrap,.btn-quiet:not(.trv-all)){flex:none;justify-content:center;height:46px;min-width:46px;padding:0 10px;box-shadow:inset 0 0 0 1px var(--border)}
+.rs.in-kasper .dfin .btn-scrap svg{width:17px;height:17px}
+.rs.in-kasper .kx{display:inline-flex}.kx svg{width:17px;height:17px}
+}
+@media (max-width:360px){
+.rs.in-kasper .kacts{gap:6px;padding-inline:12px}
+.kacts :is(.b-ask,.b-ok)>svg{display:none}
+.kacts:has(>.armed)>:is(.b-redo,.b-frame):not(.armed){display:none}
 }
 /* A version (194) has Drop as a fifth control: when they wrap, Redo, Drop and Frame are one line, Request and
    Approve the next. */
-@media (min-width:861px) and (max-width:1160px){.rs.in-kasper .dec:has(>[data-tdrop]){max-width:360px}}
-@media (max-width:860px){.rs.in-kasper .dec:has(>[data-tdrop]) :is(.b-redo,.b-frame,.b-ask){padding-inline:6px}}
+@media (min-width:861px) and (max-width:1160px){.rs.in-kasper .dec:has(>.kacts>[data-tdrop]){max-width:360px}}
 @media (min-width:1024px) and (max-width:1100px){
   .rs.in-kasper .dec :is(.b-frame,.b-ask,.b-redo,.b-ok){font-size:.8rem;gap:5px;padding-inline:8px}
   .rs.in-kasper .dec .split .b-ok{padding-right:46px}
@@ -1183,9 +1220,9 @@ ${RS_CORNERS}
 .ql-h span{font-size:.8rem;font-weight:700;color:var(--text-secondary)}
 .ql-l{flex:1 1 auto;min-height:0;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:2px;position:relative}
 .rs.l2 .ql .chipp{width:100%;height:88px;flex-shrink:0;gap:12px;padding:8px 10px 8px 8px;border-radius:7px}
-.rs.l2 .ql .chipp .sl{width:72px;height:72px}
+.rs.l2 .ql .chipp .sl{width:41px;height:72px}
 .rs.l2 .ql .chipp .si{width:41px;height:72px;border-radius:7px}
-.rs.l2 .ql .chipp .si.l{width:72px;height:41px}
+.rs.l2 .ql .chipp .si.l{width:41px;height:30px;border-radius:5px}
 /* The selected card: its whole rounded row tinted with the accent and edged by a fine accent line (no bracket on the edge). */
 .rs.l2 .ql .chipp.cur{background:color-mix(in srgb,var(--accent) 13%,var(--surface-raised));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 48%,transparent)}
 .rs.l2 .ql .chipp.urgc.cur{background:color-mix(in srgb,var(--urgent) 11%,var(--surface-raised));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--urgent) 48%,transparent)}
@@ -1197,7 +1234,11 @@ ${RS_CORNERS}
 .edping.busy{opacity:.55;cursor:progress}
 .edping.sent{background:var(--ok-soft);color:var(--ok-ink);box-shadow:inset 0 0 0 1px var(--ok-line);cursor:default}
 .rs.l2 .ql .chipp .ub{display:inline-flex;color:var(--urgent);flex-shrink:0}
-.rs.l2 .ql .chipp .cn{font-size:.82rem}
+.rs.l2 .ql .chipp .cn{font-size:.82rem;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+/* The names are whole (Sidney, 22 Dec 2026): the title takes two lines, and a client's name too long to share its line with the dots sends the dots to the next. */
+.rs.l2 .ql .chipp .cm{flex-wrap:wrap;row-gap:4px}
+.rs.l2 .ql .chipp .cm .cw{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.rs.l2 .ql .chipp .cm .cw>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .ql-g{display:flex;flex-direction:column;gap:1px;margin-top:6px;padding:10px 8px 6px;border-top:1px solid var(--hair);border-radius:0 0 10px 10px;font-size:.74rem;font-weight:800;color:var(--text-secondary);text-align:left;flex-shrink:0}
 .ql-g:hover{color:var(--text-primary)}
 .ql-g .r{display:flex;align-items:center;gap:5px}
@@ -1387,6 +1428,10 @@ ${RS_CORNERS}
 .rs.l2 .tcard.wc{padding:18px 18px 14px;gap:10px}
 .rs.l2 .l2g.l2-port .tcard.wc{width:100cqw}
 /* Fit the three portrait frames together, centered on the same line. Never crop a wider source. */
+.rs.l2 .theatre .card{container-type:inline-size}
+/* The three parts take the height a 9:16 picture has in their column, at the top, and the buttons follow right under
+   them (Sidney, 22 Dec 2026). A low window or an open change box takes it from the pictures, as before. */
+.rs.l2 .l2g.l2-trio{flex:0 1 auto;grid-template-rows:minmax(0,calc((100cqw - 32px) / 3 * 16 / 9))}
 .rs.l2 .l2g.l2-trio .pn-m{align-items:center}
 .rs.l2 .l2-trio .pn-m .mbox{width:min(100cqw,56.25cqh);height:min(100cqh,calc(100cqw * 16 / 9))}
 .rs.l2 .l2g.l2-trio .mbox :is(.rs-fv,.fv-player,.bigthumb,.player,.tcard.wc){width:100%;height:100%;aspect-ratio:auto;border-radius:7px}
@@ -1492,6 +1537,7 @@ ${RS_CORNERS}
 @media (max-width:767px){
 .rs.client.cp .view:not(.k-text):not(.shape-l){height:clamp(220px,calc(100svh - 480px),480px)}
 .rs.client.cp .cp-x{width:44px;height:44px;top:-18px;right:-16px}
+@media (hover:none){.rs.client.cp .cp-x{opacity:.7;transform:none;pointer-events:auto}}
 .rs.client.cp .chipp .cn{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .rs.client.cp .tc-foot.num:not(:has(button)){display:none}
 .rs.client.cp .tc-foot.num > span{display:none}
@@ -1525,7 +1571,7 @@ ${RS_CORNERS}
             + '" aria-label="' + word + '" data-tip="Nothing to write. Choose Redo twice within 4 seconds to send a general note."' + _rsBusyAttr(busy, false)
             + '>' + RS_BAN + '<span>' + word + '<small>' + (armed ? 'Choose again to confirm.' : 'Send back for a fresh take.') + '</small></span></button>';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
-            + ' data-tip="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
+            + ' data-tip="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo', armed ? 'Send?' : '') + '</button>';
     }
     function _rsSv(p, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2.2) + '" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; }
     const RI = {
@@ -2283,7 +2329,11 @@ ${RS_CORNERS}
         const trial = comps.includes('video') ? svTrialReviewShape(post, mode, item) : null;
         const nopic = _rsOneNoPic(post);
         if (nopic) { thumb = ''; tinfo = null; car = null; }
-        const thread = _rsThread(post, comps, mode, item, trial);
+        /* Kasper keeps the notes of a part he has answered: approved, or approved after tweaks, it leaves the card's parts,
+           and his own words of a minute ago went from the conversation with it. */
+        const said = mode === 'kasper' && !window.__svPartBoard && !(item && item._sxr)
+            ? Object.keys(RS_PART).filter(k => comps.includes(k) || ((R.S && R.S.l2 && R.S.l2[post.id]) || []).includes(k) || _rsCsv(post.kasper_approved_after_tweaks).has(k)) : comps;
+        const thread = _rsThread(post, said, mode, item, trial);
         return {
             id: post.id, post, item: item || null, title: post.name || 'Untitled', date: _rsDate(post.scheduled_date),
             land: yt, thumb, nopic, car, tframe: !thumb && tinfo && tinfo.frame ? tinfo.frame : '', parts,
@@ -2373,8 +2423,15 @@ ${RS_CORNERS}
                 /* A trial card stays with Kasper after his change on one version, so a change he asked since the card reached
                    its status is this sitting's, not a round the card came back from: it never turns "First review" into
                    "Back after tweaks, round 2" while he is still on it (Nightreel, 2026-10-30). */
-                const kch = m.thread.filter(x => x.change && x.role === 'kasper');
-                let rounds = kch.length;
+                // On the graphics and video boards it is whoever sent that part back: the board is a stop of its own.
+                const kch = m.thread.filter(x => x.change && (window.__svPartBoard ? x.part === window.__svPartBoard && x.role !== 'client' : x.role === 'kasper'));
+                /* A round is a sitting whose changes came back: notes of the same half hour are one, and a change on a part
+                   that still waits for its tweaks is this sitting's (Sidney, 2026-12-22: one change on a first review read
+                   "round 2" after a refresh). */
+                const sit = list => { let n = 0, last = -Infinity; list.map(x => Date.parse(x.at)).filter(t => t > 0).sort((a, b) => a - b).forEach(t => { if (t - last > 30 * 60000) n++; last = t; }); return n; };
+                const still = x => { const q = m.parts.find(y => y.key === x.part), at = Date.parse(p[x.part + '_status_at'] || '');
+                    return !!q && (q.st === 'chg' || q.st === 'tweak' || q.dec === 'aat') && !(Date.parse(x.at) < at - 30 * 60000); };
+                let rounds = sit(kch.filter(x => !still(x)));
                 if (m.trial && !m.trial.winner) {
                     /* Each version's change is its own note, so changes on A and B in one sitting are one round, not two
                        (Nightreel: "round 3" after his first round): video changes less than 30 minutes apart count once. */
@@ -2382,10 +2439,7 @@ ${RS_CORNERS}
                     // Part by part rules: a change still open on its version is this sitting's, whatever part it is on. The
                     // card's own clock moves with every answer, so it cannot say.
                     const past = kch.filter(x => byPart ? !svTrialReviewNoteOpen(m, x.text) : x.part === 'video' && !(since > 0 && Date.parse(x.at) >= since));
-                    const at = past.map(x => Date.parse(x.at)).filter(n => n > 0).sort((a, b) => a - b);
-                    let sittings = 0, last = -Infinity;
-                    at.forEach(n => { if (n - last > 30 * 60000) sittings++; last = n; });
-                    rounds = (byPart ? 0 : kch.filter(x => x.part !== 'video').length) + sittings;
+                    rounds = (byPart ? 0 : kch.filter(x => x.part !== 'video').length) + sit(past);
                 }
                 m.note = rounds ? 'Back after tweaks, round ' + (rounds + 1) : (m.sample ? 'Sample' : 'First review');
                 // His own answers close and add change notes: the round he is in stays what it was when he started.
@@ -2725,7 +2779,6 @@ ${RS_CORNERS}
             if (R.S.pop && !e.target.closest('.rv-pop')) _rsDismissPop(false);
             // A click anywhere else takes the first press on Scrap clip back. On the click, not the press: the redraw would swallow it.
             if (R.l2 && R.S.scrapArm && !e.target.closest('#scrapBtn')) _rsDismissPop(false);
-            if (R.S.cmtMenu && !e.target.closest('.csplit')) _rsCmtMenu(false);
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
         });
@@ -2758,7 +2811,6 @@ ${RS_CORNERS}
                 if (R.S && R.S.pop && !e.composedPath().some(n => n.classList && n.classList.contains('rv-pop'))) _rsDismissPop(false);
                 if (R.S && R.l2 && R.S.scrapArm && R.host && !e.composedPath().includes(R.host)) _rsDismissPop(false);
                 if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose();
-                if (R.S && R.S.cmtMenu && _rsDesktopReview() && !e.composedPath().some(n => n.id === 'cmtMenuBtn' || n.id === 'cmtBtn' || (n.id === 'sendBtn' && n.closest('.cmenu')))) _rsCmtMenu(false);
                 if (R.S && R.S.menu && _rsDesktopReview() && !e.composedPath().includes(R.host)) _rsCloseApprovalMenu();
             }, true);
             /* The arrow keys move between parts only while focus is inside the page (_rsKeys is bound to its shadow
@@ -3175,7 +3227,8 @@ ${RS_CORNERS}
         return '<span class="cn">' + (m.sec === 'tweaks' && m.client ? '<span class="ck">' + _re(m.client) + '</span><span class="ct"> · ' + _re(m.title) + '</span>' : _re(m.title)) + '</span>';
     }
     function _rsKRowMeta(m) {
-        return m.sec === 'urgent' ? '<span class="cm urg">' + RI.bell + '<span>' + _re(m.flag) + '</span></span>'
+        // Urgent says it with the bell; whose card it is stays readable (Sidney, 22 Dec 2026). Who pinged, and when, is over the card.
+        return m.sec === 'urgent' ? '<span class="cm urg" data-tip="' + _re(m.flag) + '">' + RI.bell + '<span>' + _re(m.client) + '</span></span>'
             : m.sec === 'tweaks' ? (m.since ? '<span class="cm"><span>' + _re(m.since) + '</span></span>' : '')
             : '<span class="cm"><span>' + _re(m.client) + '</span>' + (m.sample ? '<b class="tag">Sample</b>' : '') + svTrialReviewChipHtml(m) + _rsDots(m) + '</span>';
     }
@@ -3443,8 +3496,9 @@ ${RS_CORNERS}
     /* Version tabs (194, plan row 688): the parts show the selected version's own thumbnail and caption, else the card's.
        Today's model for every other card. */
     function _rsShown(m) {
-        const vw = m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
-        return vw ? Object.assign({}, m, { thumb: m.nopic ? '' : vw.thumb || m.thumb, caption: vw.caption, tframe: vw.thumb ? '' : m.tframe, _vw: vw }) : m;
+        // A card with one version left shows that version's thumbnail and caption too, but is answered as a card (_vw is null).
+        const vw = m && m.trial ? svTrialReviewPartView(m, R.mode) : null, own = vw || (m && m.trial ? svTrialReviewOneView(m, R.mode) : null);
+        return own ? Object.assign({}, m, { thumb: m.nopic ? '' : own.thumb || m.thumb, caption: own.caption, tframe: own.thumb ? '' : m.tframe, _vw: vw, _own: own }) : m;
     }
     function _rsMediaVideo(m, v, host) {
         v.classList.remove('novid');
@@ -3645,6 +3699,19 @@ ${RS_CORNERS}
         });
         waited = true;
     }
+    /* A phone shows the next part from its top: the buttons just pressed are a screen further down (Sidney, 2026-12-22). */
+    function _rsTopSoon(k) {
+        if (!window.matchMedia || !window.matchMedia('(max-width:860px)').matches) return;
+        const S = R.S, t0 = Date.now();
+        const go = () => {
+            if (R.S !== S || S.step !== k && Date.now() - t0 > 900) return;
+            if (S.step !== k || _rsSwapT) { setTimeout(go, 40); return; }
+            const st = _rsQ('stepper'); if (!st) return;
+            const over = st.getBoundingClientRect().top;
+            if (over < 0) st.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        };
+        setTimeout(go, 40);
+    }
     // The client's change box can stand under this part: it is theirs to answer, or to change their mind about.
     function _rsChangeFits(m, k) {
         const x = R.mode === 'client' && _rsActive(m) && m.parts.find(p => p.key === k);
@@ -3696,7 +3763,7 @@ ${RS_CORNERS}
     function _rsCanEdit(m, k) {
         const S = R.S, x = m && m.parts.find(p => p.key === k);
         if (!x || _rsKind(k) !== 'text' || S.editing === k) return false;
-        const vw = k === 'caption' ? _rsShown(m)._vw : null;
+        const vw = k === 'caption' ? _rsShown(m)._own : null;
         return R.mode !== 'kasper' && _rsActive(m) && x.st === 'wait' && !_rsWriting(x) && !S.capSent[m.id + '|' + k] && !(vw && (!vw.onCard || vw.ownCaption));
     }
     function _rsEditRowBtn(x, busy) {
@@ -3710,7 +3777,6 @@ ${RS_CORNERS}
         // A step this post no longer has (its parts were read again since the step was picked): nothing to draw here.
         if (!x) { tc.innerHTML = ''; return; }
         const editing = S.editing === k, yt = k === 'title';
-        const vw = k === 'caption' ? _rsShown(m)._vw : null;
         // A version that is not the one on the card is shown, not edited here: its caption is its own (688). Nor is the
         // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on PR 2590).
         /* Edit the caption sits in the button row under the box, after Ask for a change (Sidney, 2026-12-09: a client
@@ -3721,7 +3787,7 @@ ${RS_CORNERS}
         const open = !!S.exp[m.id + k];
         let body;
         if (editing) {
-            const hint = R.mode === 'client' ? 'Your team checks your edit before it goes out.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
+            const hint = R.mode === 'client' ? 'Saving puts your words on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
             body = '<div class="cap-edit"><textarea id="capTa" aria-label="Edit the ' + _rsLname(k) + '">' + _re(S.editText) + '</textarea><div class="row"><span class="hint" role="status">' + hint + '</span><div class="btns"><button class="btn-quiet" type="button" id="capCancel">Cancel</button><button class="btn-dark" type="button" id="capSave">' + (R.mode === 'client' ? 'Send to your team' : 'Save') + '</button></div></div></div>';
         } else if (yt) {
             body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(R.mode === 'kasper' ? m.client : (calState.client || '')) + '</div></div></div>';
@@ -3912,12 +3978,12 @@ ${RS_CORNERS}
            status menu still sends a whole card to the client. Nor is Kasper's "Approve after tweaks": a version he sent
            back always comes to him again, so it would promise what does not happen. */
         if (R.mode !== 'client' && k === 'video' && cur0 && cur0.trial && !cur0.trial.winner) {
-            const one = '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
+            const one = '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + _rsLbl(label, label, busy ? 'Approved' : 'Approve ' + _re(svTrialReviewLetter(cur0, R.mode))) + '</button>';
             // Past Alfred is offered beside it, as on the Calendar.
             return !toAlfred || busy ? one : '<div class="split' + (open ? ' open' : '') + '">' + one + '<button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" data-tip="Send to Kasper anyway">' + RI.down + '</button>' + (open ? _rsApprovalChoice(k) : '') + '</div>';
         }
         // The Alfred board: one approve (to Kasper), no Approve after tweaks.
-        if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to ' + window.__svBoardNext() : 'Approve to ' + window.__svBoardNext()) + '</button>';
+        if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? _rsLbl('Sent to ' + window.__svBoardNext(), 'Sent') : _rsLbl('Approve to ' + window.__svBoardNext(), 'Approve')) + '</button>';
         if (R.l2) {
             const saving = busy === 'ok' || busy === 'aat';
             /* Kasper's page, parts still waiting: "Approve | Video | All" in one block (Sidney, 21 Dec 2026, replacing the
@@ -3938,8 +4004,12 @@ ${RS_CORNERS}
     }
     // In Kasper's all-parts layout a button's label has a long and a short form (the part's column decides which shows,
     // so a label is never on two lines) and the long one is its accessible name.
-    function _rsLbl(full, short) { return R.l2 ? '<span class="lf">' + full + '</span><span class="ls" aria-hidden="true">' + short + '</span>' : full; }
-    function _rsLblAttr(full) { return R.l2 ? ' aria-label="' + full + '"' : ''; }
+    // His one-part page on a phone says a shorter word, or its icon alone, in the bar at the bottom (_rsKActs); the button keeps its full name.
+    function _rsLbl(full, short, bar) { return R.l2 ? '<span class="lf">' + full + '</span><span class="ls" aria-hidden="true">' + short + '</span>' : R.mode === 'kasper' ? '<span class="kw" data-kw="' + (bar == null ? short : bar) + '">' + full + '</span>' : full; }
+    function _rsLblAttr(full) { return R.l2 || R.mode === 'kasper' ? ' aria-label="' + full + '"' : ''; }
+    /* Kasper's buttons of the part on screen, on his one-part page. On a phone they are a bar at the bottom of the window,
+       so Change and Approve are always in reach (Sidney, 22 Dec 2026); anywhere wider this box is not there at all (display:contents). */
+    function _rsKActs(html) { return html && R.mode === 'kasper' && !R.l2 ? '<div class="kacts">' + html + '</div>' : html; }
     function _rsBusyAttr(busy, on) { return busy ? (on ? ' aria-busy="true"' : '') + ' disabled' : ''; }
     // The decision buttons; with `busy` (what was pressed) the pressed one spins and every one waits.
     function _rsActions(x, busy) {
@@ -3970,12 +4040,13 @@ ${RS_CORNERS}
             }
             const okp = busy === 'okp';
             const partOk = ps === 'wait' ? '<button class="b-ok' + (okp ? ' busy' : '') + '" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + nm + "'s " + pw) + '"' + _rsBusyAttr(busy, okp) + '>'
-                + (okp ? RS_SPIN : RI.check) + _rsLbl('Approve ' + nm + "'s " + pw, 'Approve ' + _re(vw.letter) + "'s " + pw) + '</button>' : '';
+                + (okp ? RS_SPIN : RI.check) + _rsLbl('Approve ' + nm + "'s " + pw, 'Approve ' + _re(vw.letter) + "'s " + pw, 'Approve ' + _re(vw.letter)) + '</button>' : '';
             // S1: a Scheduled v2 trial card takes notes only from the client (194 svTrialReviewNotesOnly).
-            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return tabs + partOk;
+            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return tabs + _rsKActs(partOk);
             const chg = busy === 'chg';
-            return tabs + partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>'
-                + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>' + _rsEditRowBtn(x, busy);
+            const pAsk = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>'
+                + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
+            return tabs + (R.mode === 'kasper' && !R.l2 ? _rsKActs(pAsk + partOk) : partOk + pAsk + _rsEditRowBtn(x, busy));
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
            today's approve on the video part, with a line saying why it is there. A version passed on or out for a change
@@ -4007,6 +4078,8 @@ ${RS_CORNERS}
             ? '<span class="dst">Not this one: the team will take ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' out</span>'
             : '<span class="dst">Client dropped ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ': take it off the card</span>' + _rsDropHtml(x, busy);
         const approve = R.mode === 'client' ? '<button class="b-ok' + (ok ? ' busy' : '') + '" type="button" data-ok="' + x.key + '"' + _rsBusyAttr(okBusy, ok) + '>' + (ok ? RS_SPIN : RI.check) + (ok ? 'Approved' : trialWord || 'Approve the ' + n) + '</button>' : _rsSplit(x, busy, trialWord);
+        // There is no picture to say yes to yet (the page says "No thumbnail yet").
+        const none = R.mode === 'client' && x.key === 'graphic' && x.st === 'wait' && !_rsCur().trial && !_rsCur().thumb && !_rsCur().tframe;
         const chg = busy === 'chg', fr = busy === 'frame';
         /* Kasper's second layout on a trial card: each version's tile carries its own Approve and change, so the video's
            own Approve and Ask for change would say the same thing twice (Probe K2). Only "Tweaks are on Frame" stays
@@ -4014,30 +4087,31 @@ ${RS_CORNERS}
         const tiles = R.l2 && x.key === 'video' && R.mode === 'kasper' && !!svTrialReviewTilesHtml(_rsCur(), R.mode);
         const on = tiles ? ': ' + svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : '';
         const sure = _rsRedoArmed(_rsCur(), _rsFrameArm(_rsCur())), sureSays = 'Send ' + (tiles ? svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : 'the video') + ' back?';
-        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + (sure ? ' armed' : '') + '" type="button" data-frame="' + x.key + '"' + (window.__svAlfredBoard ? '' : ' data-sure="1"') + _rsBusyAttr(busy, fr) + ' data-tip="' + (sure ? 'Press again: the video goes back for changes, with your notes in Frame.io' : 'Your notes are in Frame.io: sends the change without typing') + '"' + _rsLblAttr(sure ? sureSays : 'Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (sure ? sureSays : R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
+        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + (sure ? ' armed' : '') + '" type="button" data-frame="' + x.key + '"' + (window.__svAlfredBoard ? '' : ' data-sure="1"') + _rsBusyAttr(busy, fr) + ' data-tip="' + (sure ? 'Press again: the video goes back for changes, with your notes in Frame.io' : 'Your notes are in Frame.io: sends the change without typing') + '"' + _rsLblAttr(sure ? sureSays : 'Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (R.l2 ? (sure ? sureSays : 'Frame tweaks' + on) : _rsLbl(sure ? sureSays : 'Tweaks are on Frame' + on, '', sure ? 'Send?' : '')) + '</button>' : '';
         const redo = _rsRedoHtml(x, busy), left = R.l2 ? _rsReviewMore(x, busy, redo, !tiles) + frame : frame + redo;
         if (tiles) return left;
         const pass = x.key === 'video' && svTrialReviewCanPass(_rsCur(), R.mode)
             ? '<button class="b-ask b-pass" type="button" data-pass="video" data-tip="You do not want this version: the team takes it out"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Not this one</button>' : '';
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
-        if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
+        if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return _rsKActs(approve + left);
         if (R.l2) {
             const request = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button" data-chg="' + x.key + '" data-tip="You write what to change on the '
                 + n + '"' + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
             return left + request + approve;
         }
-        const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
+        const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">' + (_rsCur().trial ? '' : 'Approving sends this ' + _re(n) + ' on to be posted. ') + 'Need something fixed? Use Ask for a change.</span>' : '';
         const edit = _rsEditRowBtn(x, busy);
-        const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
+        const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
-        if (R.mode === 'kasper') return redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve;
+        if (R.mode === 'kasper') return _rsKActs(redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve);
+        if (none) return '<span class="ap-note">There is no thumbnail to approve yet. Your team is adding it.</span>' + ask;
         return approve + ask + edit + pass + left + apNote;
     }
     // Kasper's Drop for the version on screen. The wide layout has it beside the version tabs instead (194).
     function _rsDropHtml(x, busy) {
         const m = _rsCur(), l = R.mode === 'kasper' && !R.l2 && x.key === 'video' ? svTrialReviewDropLetter(m, R.mode) : '';
         const name = l && _re('Drop ' + svTrialReviewWord(m) + l);
-        return l ? '<button class="b-redo" type="button" data-tdrop="' + _re(l) + '" aria-label="' + name + '" data-tip="' + name + ': takes it off this card"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Drop</button>' : '';
+        return l ? '<button class="b-redo" type="button" data-tdrop="' + _re(l) + '" aria-label="' + name + '" data-tip="' + name + ': takes it off this card"' + _rsBusyAttr(busy, false) + '>' + RI.x + _rsLbl('Drop', 'Drop', '') + '</button>' : '';
     }
     /* The pieces of the decision row, shared by the one-part-at-a-time page and Kasper's all-parts layout (session
        Easel, 2026-10-20): what a part answered by someone else reads, who can be pinged, the active part's buttons or
@@ -4067,8 +4141,11 @@ ${RS_CORNERS}
         const tabs = R.l2 || p.part === 'video' ? '' : svTrialReviewPartTabsHtml(m, R.mode);
         const same = p.of !== p.letter ? '<span class="dst">Same as ' + word + '</span>' : '';
         const ask = (cls, label) => '<button class="' + cls + '" type="button" data-again="' + x.key + '">' + label + '</button>';
-        if (p.st === 'wait') return { dc: '', d: tabs + same + '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part) + '</button>'
-            + '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change') + '</button>' + _rsEditRowBtn(x, '') };
+        if (p.st === 'wait') {
+            const okB = '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part, 'Approve ' + _re(p.of)) + '</button>';
+            const askB = '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change', 'Change') + '</button>';
+            return { dc: '', d: tabs + same + (R.mode === 'kasper' && !R.l2 ? _rsKActs(askB + okB) : okB + askB + _rsEditRowBtn(x, '')) };
+        }
         // The wide layout has "Approve the rest" (the version's other parts still wait) beside the version tabs.
         const rest = !R.l2 && p.part === 'video' && p.open
             ? '<button class="b-ok" type="button" data-ok="video" aria-label="Approve the rest of ' + word + '">' + RI.check + 'Approve the rest</button>' : '';
@@ -4155,7 +4232,7 @@ ${RS_CORNERS}
         if (R.l2) return _rsCardIcon('btn-scrap' + (armed ? ' armed' : ''), 'scrapBtn', armed ? 'Scrap it?' : 'Scrap clip', RS_SCRAP_ICO + (armed ? '<span>Scrap it?</span>' : ''),
             armed ? 'Press once more to scrap this clip. Wait, and nothing happens.' : 'For a clip you do not want at all. Sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team. It asks you once more first.', sending);
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
-            + ' data-tip="Scrap this clip: sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+            + _rsLblAttr(armed ? 'Scrap it?' : 'Scrap clip') + ' data-tip="Scrap this clip: sets ' + (_rsScrapAll(m) || 'the video, thumbnail and caption') + ' to N/A and tells the team">' + RS_SCRAP_ICO + _rsLbl(armed ? 'Scrap it?' : 'Scrap clip', '', armed ? 'Scrap it?' : '') + '</button>';
     }
     // The two whole-card buttons at the top right of the wide page: an icon, and on hover or focus a card that says what it does.
     function _rsCardIcon(cls, id, name, face, says, off) {
@@ -4434,7 +4511,8 @@ ${RS_CORNERS}
             + _rsCardIcon('', 'closeBtn', 'Close card', RI.x, window.__svAlfredBoard ? 'Hides this card on this screen only. It leaves every answer unchanged.' : RS_CLOSE_TIP, hold);
     }
     function _rsFinishHtml(m) {
-        const S = R.S, parts = m.parts, left = parts.filter(p => p.st === 'wait').length;
+        // Kasper's step page: a part he approved leaves the card's list, and still counts as answered ("1 of 3" went to "1 of 2").
+        const S = R.S, parts = R.mode === 'kasper' && !R.l2 && !m.gone ? _rsL2Model(m).parts : m.parts, left = parts.filter(p => p.st === 'wait').length;
         const hold = R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k));
         // A trial card's own answers are sent one by one behind the page (194-review-trial-answers): they hold nothing back.
         const sending = hold || !!(m.trial && svTrialAnswersOpen(m.trial.slug, m.id));
@@ -4450,11 +4528,21 @@ ${RS_CORNERS}
         const done = beside.filter(p => p.st !== 'wait').length + (tc ? tc.done : 0), total = beside.length + (tc ? tc.total : 0);
         if (R.l2) return _rsReviewHeader(m, sending, total, all, hold);
         return svTrialReviewAllHtml(m, R.mode)
+            + _rsNextHtml(m)
             + _rsScrapHtml(m, hold)
             + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml('Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
-            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (hold ? ' disabled' : '') + '>Close card</button>' : '');
+            + (R.mode === 'kasper' && !m.gone ? '<button class="btn-quiet" type="button" id="closeBtn"' + (hold ? ' disabled' : '') + ' aria-label="Close card"><span class="kx">' + RI.x + '</span>' + _rsLbl('Close card', '') + '</button>' : '');
+    }
+    /* The part on stage is answered and another still waits: one button leads there (Sidney, 2026-12-22). After a change its
+       box stays open for a second one, so the page does not move on by itself, and Finish was grey or missing. */
+    function _rsNextHtml(m) {
+        const S = R.S, x = m.parts.find(p => p.key === S.step);
+        if (R.mode === 'smm' || !_rsActive(m) || !x || (x.st === 'wait' && !S.cpSent[m.id + '|' + x.key])) return '';
+        const nx = m.parts.some(p => p.key !== x.key && p.st === 'wait') && _rsNextOpen(m, x.key);
+        return nx && nx !== x.key ? '<button class="nextp" type="button" id="nextPart" data-next="' + nx + '">Next: the ' + _rsLname(nx) + RI.send + '</button>' : '';
     }
     function _rsBindFinish(m, root) {
+        const np = root.querySelector('#nextPart'); if (np) np.addEventListener('click', () => { _rsSetStep(np.dataset.next); _rsTopSoon(np.dataset.next); });
         const fb = root.querySelector('#finishBtn'); if (fb) fb.addEventListener('click', _rsFinish);
         const sb = root.querySelector('#scrapBtn'); if (sb) sb.addEventListener('click', () => {
             const cur = _rsModelById(m.id) || m;
@@ -4496,13 +4584,28 @@ ${RS_CORNERS}
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
             S.burstEnd = Date.now() + RS_BURST_MS;
-            S.keepK = null; S.curId = null; S.note = _rsBlankNote();
+            // On to the card after it, as Finish does, not back to the top of the list.
+            const list = _rsQueue(), rest = list.filter(x => x.id !== m.id), next = rest[Math.min(Math.max(list.findIndex(x => x.id === m.id), 0), rest.length - 1)] || null;
+            S.keepK = null; S.curId = next ? next.id : null; S.step = next ? _rsFirstStep(next) : ''; S.note = _rsBlankNote();
+            _rsRestoreDraft(next);
             ['urgent', 'waiting', 'tweaks'].forEach(sec => {
                 if (R.kparts && R.kparts[sec]) R.kparts[sec] = R.kparts[sec].filter(it => it.post.id !== m.id);
             });
+            const undo = m.sample ? null : window._kasperCloseUndo(m.id);
             if (m.sample) window._sxrKasperClose(m.id); else window._kasperClose(m.id);
             _rsRender({ force: true });
+            // Said, with a way back: the card left without a word, and there is no list of closed cards (Sidney, 2026-12-22).
+            showToast('Card closed. It comes back when a part is sent to you again.', undo ? { actionLabel: 'Undo', onAction: () => { undo(); _rsBackOn(m.id, Date.now()); } } : undefined);
         });
+    }
+    // A card brought back is the one on stage, as soon as the list has it again.
+    function _rsBackOn(id, t0) {
+        const S = R.S, m = S && _rsQueue().find(x => x.id === id);
+        if (!m) { if (S && Date.now() - t0 < 2000) setTimeout(() => _rsBackOn(id, t0), 60); return; }
+        _rsStashDraft();
+        Object.assign(S, { curId: id, keepK: null, step: _rsFirstStep(m), note: _rsBlankNote(), editing: '', moved: null });
+        _rsRestoreDraft(m);
+        _rsRender({ force: true });
     }
     // Both desktop split buttons have one alternative. Leave the trigger in the
     // tab order so Escape and Tab can continue from the same place.
@@ -4632,7 +4735,7 @@ ${RS_CORNERS}
         const elsew = _rsElsewhere(m, x) || (!x && m.parts.length === 0 ? 'Your team took this post back to work on it.' : '');
         const tsent = (S.trvSent && S.trvSent[m.id]) || {}, ls = st => Object.keys(tsent).filter(l => tsent[l] === st).sort();
         const sentL = ls('sent'), sendingL = ls('sending'), trvOn = x && x.key === 'video' && !m.gone && !svTrialReviewIsPartByPart(m);   // there the version itself says it at once
-        const note = (elsew ? '<div class="elsew" role="status" id="elsew"><span>' + _re(elsew) + '</span>' + (m.gone || !x ? '<button class="mv" type="button" id="moveOn">Next post</button>' : '') + '</div>' : '')
+        const note = (elsew ? '<div class="elsew" role="status" id="elsew"><span>' + _re(elsew) + '</span>' + (m.gone || !x ? '<button class="mv" type="button" id="moveOn">' + _rsMoveWord(m) + '</button>' : '') + '</div>' : '')
             + (trvOn && (sentL.length || sendingL.length) ? '<div class="trv-sent">'
                 + (sentL.length ? '<span class="cp-st cp-done" role="status">' + RI.check + 'Change sent for ' + svTrialReviewWord(m) + _re(sentL.join(', ')) + '</span>' : '')
                 + (sendingL.length ? '<span class="cp-st" role="status">Sending the change for ' + svTrialReviewWord(m) + _re(sendingL.join(', ')) + '…</span>' : '')
@@ -4654,7 +4757,7 @@ ${RS_CORNERS}
         d = ad.d;
         if (!_rsCalm(el, note + '<div class="dwrap">' + (d === null ? _rsComposer(m) : '<div class="dec' + ad.dc + '" id="dec">' + d + '</div>') + '</div>'
             + _rsSaveIssues(m, x.key)
-            + (S.one ? svTrialReviewAllHtml(m, R.mode) : '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>'), m)) return;
+            + (S.one ? svTrialReviewAllHtml(m, R.mode) + _rsNextHtml(m) : '<div class="drow2"><div class="dfin">' + _rsFinishHtml(m) + '</div></div>'), m)) return;
         _rsBindDecide(m, el);
         _rsBindFinish(m, el);
         if (d === null) _rsBindComposer(el);
@@ -4671,7 +4774,7 @@ ${RS_CORNERS}
         if (navigator.onLine === false && (chg || (S.chgQ[key] || []).length)) return '<span class="cp-st" role="status" data-net>Waiting for your connection. It sends by itself.</span>';
         return n ? _rsCpSentHtml(n) : '';
     }
-    const _rsCpSentHtml = n => '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">' + (R.S.one ? 'You can add another change.' : 'Add another change, or finish reviewing.') + '</span>';
+    const _rsCpSentHtml = n => '<span class="cp-st cp-done" role="status">' + RI.check + (n > 1 ? n + ' changes sent' : 'Sent') + '</span><span class="why">' + (R.mode === 'client' ? 'Your team will fix it.' : 'The editor will fix it.') + '</span>';
     /* The client's message box on a touch screen (session Linkpolish, the owner's yes on 2026-10-31): a phone keyboard's
        Enter key is the client's only way to start a new line, so there it makes one, and only the Send button sends; the
        "Enter sends" hint is not drawn. A screen with a mouse or a trackpad keeps Enter = send. Client link only: staff
@@ -4867,7 +4970,7 @@ ${RS_CORNERS}
             : cpst && S.cpSent[m.id + '|' + k] ? 'Another change to the ' + n + '?'
             : chg ? (nt.aat ? 'What should the editor fix? It goes on to the client after.' : reopenNote ? 'What would you like changed on the ' + n + '?' : 'What should change on the ' + n + '?')
             : R.mode === 'smm' ? (nt.vis === 'client' ? 'Leave a note the client will see too' : 'Leave a note for the team')
-            : R.mode === 'kasper' ? (active ? 'Message the team' : 'Message the editor') : 'Message your team';
+            : R.mode === 'kasper' ? (active || window.__svPartBoard ? 'Message the team' : 'Message the editor') : 'Message your team';
         const tpart = chg && R.mode !== 'client' && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, R.mode, nt.trialPart || k, nt.trialLetter) : null;
         const why = tpart && !nt.aat ? (tpart.shared.length ? 'The editor will change it for Versions ' + _re(tpart.shared.slice(0, -1).join(', ') + ' and ' + tpart.shared.slice(-1)) : tpart.st === 'ok' ? 'This takes back the approval' : 'The editor will change it')
             : nt.aat ? 'Approved once the editor fixes it' : reopenNote ? 'Your team will reopen it' : x && x.st === 'ok' ? 'This takes back the approval' : R.mode === 'client' ? 'Your team will edit it' : 'The editor will change it';
@@ -4904,44 +5007,21 @@ ${RS_CORNERS}
         return '<div class="compose' + (R.mode === 'smm' ? ' smm' : '') + (chg ? ' chg' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + top + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea>' + send + '</div>' + prefix + foot + '</div></div>';
     }
     /* The client's message box: chips at the top left say what the message is about (one at a time; picking it again
-       clears it), and two buttons at the bottom right send it. "Ask for a change" needs a part; "Send comment" asks for
-       nothing and goes on the chosen part, or on the part on stage. Enter sends a change when a part is picked, a
-       comment otherwise. */
+       clears it), and two buttons at the bottom right send it. "Ask for a change" needs a part; "Send message" asks for
+       nothing and goes on the chosen part, or on the part on stage. */
     // A client's note that reads like a request to change something (the plain-comment mix-up, Dani 29 Nov).
     function _rsLooksLikeChange(t) {
-        return /\b(change|softer|instead|rather|don'?t (love|like)|do not (love|like)|can we|could we|can you (make|change|fix|remove|add)|please (fix|change|remove|add)|too (long|short|loud|fast|slow)|remove|swap|replace|redo|different|not sure about|prefer)\b/i.test(String(t || ''));
+        return /\b(change|softer|instead|rather|don'?t (love|like)|do not (love|like)|can we|could we|can you (make|change|fix|remove|add)|please (fix|change|remove|add|cut|trim|shorten|make|move|use|take)|too (long|short|loud|fast|slow)|remove|swap|replace|redo|different|not sure about|prefer)\b/i.test(String(t || ''));
     }
-    /* Ask for a change is the client's one send button; a plain comment sits behind the arrow on its right edge (Sidney,
-       2026-12-09: clients' notes that meant a change kept landing as comments when "Send comment" sat beside it). */
-    // A client answering a message (its "Replying to" line is up): the big button sends the reply, the arrow holds the change.
+    /* A message and a change each have their own button (Sidney, 2026-12-22): with one button and the message behind its
+       arrow, "thanks!" went back to the editor as a change. The other mix-up, a change sent as a message, is still
+       guarded: with a part picked, or words that read like a change, Ask for a change is the filled button. */
+    // A client answering a message (its "Replying to" line is up): the message button sends the reply.
     const _rsReplying = () => R.cp && R.mode === 'client' && !R.S.note.part && !!R.S.note.re;
-    const _rsCmtItem = () => _rsReplying() ? '<button role="menuitem" type="button" id="sendBtn">' + RI.back + 'Ask for a change</button>'
-        : '<button role="menuitem" type="button" id="cmtBtn">' + RI.send + 'Send as a comment only</button>';
-    function _rsClientSendSplit(typed, chgLabel, k, pick) {
-        const open = !!R.S.cmtMenu && typed;
-        const menu = open ? '<div class="apmenu cmenu" role="menu">' + _rsCmtItem() + '</div>' : '';
-        if (_rsReplying()) {
-            return '<div class="csplit re' + (open ? ' open' : '') + '"><button class="b-send-chg" type="button" id="cmtBtn"' + (typed ? '' : ' disabled') + '>' + RI.send + 'Send reply</button>'
-                + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" data-tip="Ask for a change instead"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
-        }
-        return '<div class="csplit' + (open ? ' open' : '') + '"><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + (k || pick ? '' : ' aria-describedby="clHint"') + (pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>'
-            + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" data-tip="Send as a comment only"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
-    }
-    function _rsCmtMenu(open) {
-        R.S.cmtMenu = !!open;
-        const sp = R.root && R.root.querySelector('.csplit'); if (!sp) return;
-        const arr = sp.querySelector('#cmtMenuBtn'), old = sp.querySelector('.cmenu');
-        if (old) old.remove();
-        sp.classList.toggle('open', !!open);
-        if (arr) arr.setAttribute('aria-expanded', String(!!open));
-        if (!open) return;
-        // The comment goes on the part on stage when the arrow was pressed, even if an answer moves the stage on meanwhile.
-        const stepAt = R.S.step;
-        const box = document.createElement('div');
-        box.className = 'apmenu cmenu'; box.setAttribute('role', 'menu');
-        box.innerHTML = _rsCmtItem();
-        box.firstChild.addEventListener('click', () => { R.S.cmtMenu = false; if (_rsReplying()) _rsAskChange(); else _rsSendNote(true, stepAt); });
-        sp.appendChild(box);
+    function _rsClientSendButtons(typed, chgLabel, notesOnly, reopenNote) {
+        const off = typed ? '' : ' disabled';
+        return (notesOnly ? '' : '<button class="b-send-chg" type="button" id="sendBtn"' + off + (R.S.note.pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>')
+            + (reopenNote ? '' : '<button class="b-cmt" type="button" id="cmtBtn"' + off + '>' + (_rsReplying() ? 'Send reply' : 'Send message') + '</button>');
     }
     function _rsClientComposer(m, opts, ph, paused, typed, cpst) {
         const nt = R.S.note, k = nt.part, x = k ? m.parts.find(p => p.key === k) : null;
@@ -4952,28 +5032,24 @@ ${RS_CORNERS}
         if (!notesOnly && k && keys.indexOf(k) < 0) keys.push(k);
         // While "What should change?" is open, its row is the only place the parts are named (no second row of chips). A reply
         // belongs to its message's part, so it names none.
-        const chips = keys.length && !_rsReplying() && !(!k && nt.pick && keys.length > 1) ? '<div class="cl-parts" role="group" aria-label="What is this about?"><span class="lbl">About</span>' + keys.map(q => '<button class="pchip" type="button" data-pc="' + q + '" aria-pressed="' + (q === k) + '"' + (q === k ? ' data-tip="Clear: send it as a comment"' : '') + '>' + _rsDot(q) + RS_PART[q] + '<span class="px" aria-hidden="true">' + RI.x + '</span></button>').join('')
+        const chips = keys.length && !_rsReplying() && !(!k && nt.pick && keys.length > 1) ? '<div class="cl-parts" role="group" aria-label="What is this about?"><span class="lbl">About</span>' + keys.map(q => '<button class="pchip" type="button" data-pc="' + q + '" aria-pressed="' + (q === k) + '"' + (q === k ? ' data-tip="Clear"' : '') + '>' + _rsDot(q) + RS_PART[q] + '<span class="px" aria-hidden="true">' + RI.x + '</span></button>').join('')
             + (k ? (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || '<span class="why">' + (reopenNote ? 'Your team will reopen it' : 'Your team will edit it') + '</span>') + (R.cp ? '</span>' : '') : '') + '</div>' : '';
         const chgLabel = reopenNote ? 'Send to your team' : 'Ask for a change';
         const tparts = k === 'video' && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
         /* Owner's ask (2026-11-01, session Linkpolish): "Ask for a change" is clickable as soon as there are words; with no
-           part picked it asks "What should change?" right here in the panel (one part: it sends at once), and a calm line
-           says a comment is only a message. */
+           part picked it asks "What should change?" right here in the panel (one part: it sends at once). */
         R.S.askKeys = keys.slice();
         const pick = !k && nt.pick && keys.length > 1 ? '<div class="cl-pick" id="clPick" role="group" aria-labelledby="clPickH"><span class="lbl" id="clPickH">What should change?</span>'
             + keys.map(q => '<button class="pk" type="button" data-ask="' + q + '">' + _rsDot(q) + RS_PART[q] + '</button>').join('')
             + '<button class="pk-x" type="button" id="clPickX" aria-label="Not now" data-tip="Not now (Esc)">' + RI.x + '</button></div>' : '';
-        const hint = !k && keys.length && !pick && !_rsReplying() ? '<span class="cl-hint" id="clHint">A comment is just a message. To get something changed, use Ask for a change.</span>' : '';
         const looksChange = !k && !notesOnly && keys.length && _rsLooksLikeChange(nt.text);
-        const chgHint = keys.length && !k ? '<div class="cl-chghint" id="chgHint"' + (looksChange ? '' : ' hidden') + '>This sounds like a change. Use <b>Ask for a change</b> so your team fixes it. A comment is only a message.</div>' : '';
-        const foot = pick + chgHint + '<div class="cl-foot">' + hint
-            + (keys.length ? _rsClientSendSplit(typed, chgLabel, k, pick)
-                : '<button class="b-cmt" type="button" id="cmtBtn"' + (typed ? '' : ' disabled') + '>' + RI.send + 'Send comment</button>') + '</div>';
+        const chgHint = keys.length && !k ? '<div class="cl-chghint" id="chgHint"' + (looksChange ? '' : ' hidden') + '>This sounds like a change. Use <b>Ask for a change</b> so your team fixes it.</div>' : '';
+        const foot = pick + chgHint + '<div class="cl-foot">' + _rsClientSendButtons(typed, chgLabel, !keys.length, reopenNote) + '</div>';
         // Polish: a reply says whom it answers, with a cross to make it a plain comment again.
         const re = R.cp && !k && nt.re ? nt.re : null;
         const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" data-tip="Not a reply">' + RI.x + '</button></div>' : '';
         const ph2 = re ? 'Reply to ' + re.who : ph;
-        return '<div class="compose cl' + (k ? ' chg' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + chips + tparts + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div>' + foot + '</div></div>';
+        return '<div class="compose cl' + (k ? ' chg' : '') + (k || looksChange ? ' strong' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + chips + tparts + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div>' + foot + '</div></div>';
     }
     /* POLISH, ROUND 3: THE CLIENT'S NOTES BADGES (review_client_polish; the staff side's round 8, session Beacon). What the
        client has read is this browser's own mark (syncview_notes_seen_v1, 180: a last-seen time per post, the one the
@@ -5105,7 +5181,7 @@ ${RS_CORNERS}
             if (day && day !== lastDay) { out += '<div class="cpm-day" role="separator" data-tip="' + _re(_rsFullDate(t.at).replace(/,? \d{2}:\d{2}$/, '')) + '"><span>' + _re(day) + '</span></div>'; prev = null; }
             if (day) lastDay = day;
             // A reply continues only a reply of the same thread; a root never continues a reply.
-            const cont = !!prev && !!prev.rep === !!t.rep && (!t.rep || prev.root === t.root) && _rsWhoKey(prev) === _rsWhoKey(t) && !!prev.change === !!t.change && !t.sending && !prev.sending
+            const cont = !!prev && !!prev.rep === !!t.rep && (!t.rep || prev.root === t.root) && _rsWhoKey(prev) === _rsWhoKey(t) && !!prev.change === !!t.change && (prev.part || '') === (t.part || '') && !t.sending && !prev.sending
                 && Math.abs(Date.parse(t.at) - Date.parse(prev.at)) < 5 * 60000;
             out += _rsCpMsg(t, old, cont);
             prev = t;
@@ -5230,6 +5306,11 @@ ${RS_CORNERS}
     function _rsCpTypingPaint() {
         const m = _rsCur(), S = R.S;
         if (m) _rsCpLinePaint(m);
+        if (m && R.l2) {
+            // Kasper's wide page: "Saving", the bin and the X are beside the title, never in the box being typed in.
+            const act = _rsQ('l2a');
+            if (act && !m.gone && !act.contains(R.root.activeElement) && _rsCalm(act, _rsFinishHtml(m), m)) { _rsBindFinish(m, act); _rsReviewBindings(act); }
+        }
         if (!m || R.l2) return;
         _rsStepper(m);
         // the decision row (its save problems, Finish) unless the box being typed in is in it
@@ -5351,18 +5432,7 @@ ${RS_CORNERS}
         const nb = q('noteBtn'); if (nb) nb.addEventListener('click', () => _rsSendNote(true));
         const rx = q('reX'); if (rx) rx.addEventListener('click', () => { S.note.re = null; _rsRender({ force: true }); _rsFocusTa(); });
         root.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { const S2 = R.S; S2.note.re = null; if (S2.note.part === b.dataset.pc) _rsClearChange(true, false); else { _rsClientSetPart(b.dataset.pc); _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); } }));
-        const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => { R.S.cmtMenu = false; _rsSendNote(true); });
-        // The arrow opens its menu in place (no redraw), so it works while a save holds the page's redraws.
-        const mm = q('cmtMenuBtn');
-        if (mm) {
-            const show = open => {
-                _rsCmtMenu(open);
-                const item = root.querySelector('.cmenu button');
-                if (item) item.focus({ preventScroll: true });
-            };
-            mm.addEventListener('click', (e) => { e.stopPropagation(); show(!R.S.cmtMenu); });
-            _rsMenuKeys(mm, show);
-        }
+        const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => _rsSendNote(true));
         const sb = q('sendBtn'); if (sb) sb.addEventListener('click', () => _rsAskChange());
         root.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { _rsClientSetPart(b.dataset.ask); _rsSendNote(false); }));
         const px = q('clPickX'); if (px) px.addEventListener('click', () => _rsAskPickClose(true));
@@ -5381,17 +5451,25 @@ ${RS_CORNERS}
             const cp = q('compose'); if (cp) cp.classList.toggle('typed', has);
             const s = q('sendBtn'); if (s) s.disabled = !has;
             const cm = q('cmtBtn'); if (cm) cm.disabled = !has;
-            const ca = q('cmtMenuBtn'); if (ca) ca.disabled = !has;
-            const ch = q('chgHint'); if (ch) ch.hidden = !_rsLooksLikeChange(ta.value);
+            const ch = q('chgHint'); if (ch) { ch.hidden = !_rsLooksLikeChange(ta.value); cp.classList.toggle('strong', !ch.hidden); }
             grow();
         });
         ta.addEventListener('keydown', (e) => {
             // On a client's touch screen Enter is a new line and only the Send button sends (_rsTouchNewline).
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !_rsTouchNewline()) { e.preventDefault(); if (!e.repeat) _rsSendNote(!S.note.part); }
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !_rsTouchNewline()) {
+                e.preventDefault();
+                if (e.repeat) return;
+                /* The client's message box: Enter sends a message. With Ask for a change the filled button, it could be
+                   either, so Enter goes to that button and a second Enter sends the change (Sidney, 2026-12-22). */
+                const cp = q('compose'), go = cp && cp.classList.contains('cl') && cp.classList.contains('strong') && q('sendBtn');
+                if (go && !go.disabled) go.focus({ preventScroll: true });
+                else _rsSendNote(!S.note.part);
+            }
             else if (e.key === 'Escape' && S.note.pick) { e.preventDefault(); e.stopPropagation(); _rsAskPickClose(false); _rsFocusTa(); }
             else if (e.key === 'Escape' && S.note.part) { e.preventDefault(); e.stopPropagation(); _rsClearChange(S.note.where === 'chat', S.note.where === 'stage'); }
         });
-        if (S.note.text) grow();
+        // Words brought back (a refresh, another post) are carried on from their end, not from before the first letter.
+        if (S.note.text) { grow(); if (R.root.activeElement !== ta) { try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} } }
     }
     // A partial read with zero visible cards is not evidence that the queue is clear.
     // Keep the editor list usable and retry through the normal read, without touching a decision.
@@ -5457,7 +5535,7 @@ ${RS_CORNERS}
                 : Date.now() - t0 < RS_PRE_MS && ((!ok && _rsSaving(cur, from)) || (ok && Date.now() - ok < RS_CP_CHECK_MS + 150));
             if (R.cp && wait) { setTimeout(go, 40); return; }
             const nx = _rsNextOpen(cur, from);
-            if (nx) _rsSetStep(nx, true);
+            if (nx) { _rsSetStep(nx, true); _rsTopSoon(nx); }
         };
         setTimeout(go, R.cp ? 40 : 400);
     }
@@ -6372,10 +6450,12 @@ ${RS_CORNERS}
     }
     // Leave a post without saving anything (answered elsewhere, or just scrapped): the one after it in the list, as Finish
     // reviewing goes on, or the recap. Kasper's: the first one waiting (a card answered elsewhere sits last in his list).
+    // Nothing else on his list: there is no next post to go to.
+    const _rsMoveWord = m => R.mode === 'kasper' && !R.S.one && !_rsQueue().some(x => x.id !== m.id && !x.gone) ? 'Done' : 'Next post';
     function _rsMoveOn(m) {
         if (R.S.one) { window.closeCalPreview(); return; }
         const all = _rsQueue(), q = all.filter(x => x.id !== m.id);
-        const at = R.mode === 'kasper' ? 0 : Math.max(all.findIndex(x => x.id === m.id), 0);
+        const at = Math.max(all.findIndex(x => x.id === m.id), 0);
         const nxt = q[Math.min(at, q.length - 1)] || null;
         const go = () => { _rsStashDraft(); R.S.curId = nxt ? nxt.id : null; R.S.step = nxt ? _rsFirstStep(nxt) : ''; R.S.note = _rsBlankNote(); R.S.editing = ''; R.S.keepK = null; R.S.moved = null; _rsRestoreDraft(nxt); };
         if (nxt) _rsSwap(go); else { go(); _rsRender({ force: true }); }
@@ -6540,7 +6620,7 @@ ${RS_CORNERS}
         const urg = m.sec === 'urgent';
         const head = m.sec === 'tweaks' ? _rsKRowHead(m) : '<span class="cn">' + _re(m.title) + '</span>';
         const meta = m.sec === 'tweaks' ? _rsKRowMeta(m)
-            : '<span class="cm' + (urg ? ' urg' : '') + '">' + (urg ? '<span class="ub" data-tip="' + _re(m.flag) + '">' + RI.bell + '</span>' : '') + '<span>' + _re(m.client) + '</span>' + (m.sample ? '<b class="tag">Sample</b>' : '')
+            : '<span class="cm' + (urg ? ' urg' : '') + '">' + '<span class="cw">' + (urg ? '<span class="ub" data-tip="' + _re(m.flag) + '">' + RI.bell + '</span>' : '') + '<span>' + _re(m.client) + '</span></span>' + (m.sample ? '<b class="tag">Sample</b>' : '')
                 + (svTrialReviewChipHtml(m) || (m.trial && !m.trial.winner && m.trial.versions.length > 1 ? '<span class="trv-vn">' + m.trial.versions.length + ' versions</span>' : '')) + _rsDots(m) + '</span>';
         const classes = 'chipp k ql-r' + (urg ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '');
         return _rsChipStart(m.id, classes, on, true) + ' data-tip="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + head + meta + '</span></button>';
@@ -6674,8 +6754,11 @@ ${RS_CORNERS}
         const host = _rsQ('fvHost');
         if (host && host.firstElementChild) { const v = parseFloat(host.style.getPropertyValue('--fv-ar')); if (v > 0) ar = v; }
         const img = id => { const i = _rsQ(id); return i && !i.hidden && i.getAttribute('src') && i.naturalWidth ? i.naturalWidth / i.naturalHeight : 0; };
-        if (!ar) ar = img('poster');
-        if (!ar) ar = img('bigthumbImg');
+        /* A player that is coming says its own shape. A wide thumbnail said it first, so the page went tall, wide and tall
+           again in under a second, with Approve on the other side in between (Sidney, 2026-12-22). */
+        const coming = host && !host.hidden && host.firstElementChild;
+        if (!ar && !coming) ar = img('poster');
+        if (!ar && !coming) ar = img('bigthumbImg');
         const hasVideo = m.parts.some(x => x.key === 'video');
         const land = hasVideo && (ar ? ar > 1.05 : !!m.land);
         const was = g.className;
@@ -6786,7 +6869,7 @@ ${RS_CORNERS}
         const S = R.S, noteEl = _rsQ('l2note'), act = _rsQ('l2a');
         const card = _rsElsewhere(m, null) || (!m.parts.length ? 'Your team took this post back to work on it.' : '');
         const paused = S.batchNotice?.id === m.id ? '<div class="elsew" role="alert">' + _re(S.batchNotice.message) + '</div>' : '';
-        if (_rsCalm(noteEl, card ? '<div class="elsew" role="status" id="elsew"><span>' + _re(card) + '</span>' + (m.gone || !m.parts.length ? '<button class="mv" type="button" id="moveOn">Next post</button>' : '') + '</div>' : paused, m)) {
+        if (_rsCalm(noteEl, card ? '<div class="elsew" role="status" id="elsew"><span>' + _re(card) + '</span>' + (m.gone || !m.parts.length ? '<button class="mv" type="button" id="moveOn">' + _rsMoveWord(m) + '</button>' : '') + '</div>' : paused, m)) {
             const mv = _rsQ('moveOn'); if (mv) mv.addEventListener('click', () => _rsMoveOn(_rsModelById(m.id) || m));
         }
         const bar = _rsQ('l2bar');

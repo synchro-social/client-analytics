@@ -301,11 +301,16 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
     }
     /* OPEN_REPAIRS 912. The card still says an earlier save is being finished, and that save's note is gone: it is done. What this
        person changed since is theirs and new, so it goes as a save of its own. Only a Retry with nothing new in it
-       stays held, and everything does while the notes cannot be read. */
+       stays held, and everything does while the notes cannot be read. A press that was held before this one and that the card
+       still shows was never sent: it goes along. */
     function _writeUiNewSinceRepair(post, edits) {
         const old = Object.assign({}, post._writeUiRetryEdits || {}, post._writeUiHeldSourceEdits || {});
         const fresh = Object.keys(_writeUiSourceEditsOnly(edits)).filter(key => key !== 'status' && edits[key] !== old[key]);
         if (!fresh.length || _writeUiRepairJournalRead().unknown) return false;
+        const done = post._writeUiRetryEdits || {};
+        Object.entries(_writeUiSourceEditsOnly(post._writeUiHeldSourceEdits)).forEach(([key, value]) => {
+            if (key !== 'status' && !(key in edits) && value !== done[key] && post[key] === value) edits[key] = value;
+        });
         _writeUiClearSupersededSourceRepair(post);
         return true;
     }
@@ -1928,7 +1933,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                     // but Kasper still gets the confirmation + Undo (the calendar's
                     // toast shows in BOTH branches; without it a partial approve
                     // gave no feedback and no way back).
-                    if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved — sent to client', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(it, comp, prevStatus, null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                    if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(it, comp, prevStatus, null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                     return false;
                 }
                 const entry = _sxrKasperHistoryEntryFromPost(p, it.client, it.slug, new Date().toISOString());
@@ -1936,7 +1941,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 const removed = it;
                 _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
                 _sxrKasperRenderQueue();
-                if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved — sent to client', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(removed, comp, prevStatus, entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(removed, comp, prevStatus, entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                 return true;
             });
     }

@@ -212,6 +212,8 @@ async function shots(browser, origin) {
       await inS(t.page, '#sendBtn').click();
       await sleep(80);
       await inS(t.page, '#ta').fill(words[2]);
+      // With a part picked Ask for a change is the filled button: Enter goes to it, and a second Enter sends (Sidney, 22 Dec 2026).
+      await t.page.keyboard.press('Enter');
       await t.page.keyboard.press('Enter');
       await sleep(80);
       const shown = await R(t.page, (r, w) => w.map(x => (r.getElementById('chat').innerText || '').includes(x)), words);
@@ -289,6 +291,7 @@ async function shots(browser, origin) {
       await sleep(60);
       // typed while the first is on its way: pressed in the box, never filled over it
       await inS(t.page, '#ta').pressSequentially('Second change.', { delay: 5 });
+      await t.page.keyboard.press('Enter');
       await t.page.keyboard.press('Enter');
       await sleep(3000);
       const st = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', unsent: Array.from(r.querySelectorAll('.err details .tc-text')).map(x => x.textContent).join('|'), err: Array.from(r.querySelectorAll('.err')).map(x => x.innerText.replace(/\s+/g, ' ')).join(' | '), dialog: !!document.querySelector('#confirmOverlay.active') }));

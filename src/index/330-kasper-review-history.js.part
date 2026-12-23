@@ -1707,7 +1707,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             } else {
                 _kasperRepaintCard(pid);
             }
-            showToast(_kasperPartWords(done) + (_alfred ? (window.__svPartBoard ? ' approved — sent to the SMM' : ' approved — sent to Kasper') : ' approved — sent to client'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
+            showToast(_kasperPartWords(done) + (_alfred ? (window.__svPartBoard ? ' approved. Sent to the SMM.' : ' approved. Sent to Kasper.') : ' approved. Sent to the client.'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
             // The Review Session's own Undo names THIS toast, never whichever one is current (it holds one per card and part).
             const toast = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
@@ -2416,6 +2416,26 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         } finally {
             _kasperPressDone(press);
         }
+    }
+
+    // The way back from an X: asked for before the close, used by the Undo of the message that says the card is closed.
+    function _kasperCloseUndo(pid) {
+        const idx = _kasperState.items.findIndex(x => x.post.id === pid), item = _kasperState.items[idx];
+        if (!item || _kasperOldListHold()) return null;
+        const was = item.post.kasper_closed_at || '';
+        return async () => {
+            if (_kasperRemovalTimers[pid]) { clearTimeout(_kasperRemovalTimers[pid]); delete _kasperRemovalTimers[pid]; }
+            const now = _kasperState.items.find(x => x.post.id === pid) || item, closed = now.post.kasper_closed_at;
+            now.post.kasper_closed_at = was;
+            if (_kasperState.closed) delete _kasperState.closed[pid];
+            _kasperInvalidateInFlightLoad();
+            _kasperBackInList({ item: now, idx });
+            _kasperPersistCache();
+            _kasperPaintReviewNow();
+            if (window.__svAlfredBoard) return;   // hidden on this screen only: nothing was saved
+            try { await _kasperPersistPost(now); }
+            catch (e) { now.post.kasper_closed_at = closed; _kasperNoteSaveFailure(now, e, 'Bringing the card back'); }
+        };
     }
 
     // Scrap, written down like every press: its note has its id before anything is sent, so a second go adds nothing.

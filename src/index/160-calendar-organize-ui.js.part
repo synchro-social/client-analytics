@@ -1,7 +1,7 @@
 import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
-import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
+import { _toastEl, clientMap, hideToast, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
 import { WL_CLIENT_NAMES, wlShortName } from './070-core-client-names.js';
 import {
@@ -25,8 +25,9 @@ import {
   calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _calAddDaysISO } from './132-calendar-dates-ids.js';
+import { _calAddDaysISO, _calParseIso } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.js';
+import { svTypedKeep } from './137-core-typed-boxes.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
   _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs,
@@ -35,7 +36,8 @@ import {
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import {
   _calCacheWrite, _calIdentFromUrl, _calOrganizeHtml, _calOrganizeIsActive, _calOrganizeShowStatus,
-  _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts
+  _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts,
+  _calNameFind, _calNameKey, _calSortSub
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
@@ -496,7 +498,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (row) {
             row.setAttribute('aria-checked', on ? 'true' : 'false');
             const sub = row.querySelector('.cal-org-toggle-sub');
-            if (sub) sub.textContent = on ? 'Oldest first · unscheduled last' : 'Off — your drag order';
+            if (sub) sub.textContent = _calSortSub(on);
         }
         _calSyncOrganizeLabel();
     }
@@ -640,7 +642,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
     /* Content filter — splits the Sheet tab into Scheduled vs Unscheduled.
        Lives in the Organize menu's Content section. */
     function _calStatusFilterLabel(cur) {
-        return { all: 'All content', scheduled: 'Scheduled', unscheduled: 'Unscheduled' }[cur] || 'All content';
+        return { all: 'With or without a date', scheduled: 'Has a date', unscheduled: 'No date yet' }[cur] || 'With or without a date';
     }
     function onCalStatusFilterChange(v) {
         const before = calState.statusFilter;
@@ -658,6 +660,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
     function onCalClearFilters() {
         calState.monthFilter = 'all';
         calState.statusFilter = 'all';
+        calState.nameFind = '';
         calState.cardStatusFilter = { mode: _calNormCardStatusFilter(calState.cardStatusFilter).mode, picks: [] };
         _calApplyFilterChoice();
         _calRefreshOrganize();
@@ -850,7 +853,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
                     ${_calClientLinksHtml()}
                     ${pickerShell ? '' : toggleHtml}
                     <div class="cal-zoom" id="calZoomCtl" data-tip="Card size">
-                        <svg class="cal-zoom-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+                        <svg class="cal-zoom-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2" width="7" height="12" rx="1.5"/></svg>
                         <button type="button" id="calZoomOut" onclick="calZoom(-1)" aria-label="Zoom out"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
                         <button type="button" id="calZoomIn" onclick="calZoom(1)" aria-label="Zoom in"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="7" y1="3" x2="7" y2="11"/><line x1="3" y1="7" x2="11" y2="7"/></svg></button>
                     </div>
@@ -2962,12 +2965,14 @@ import { svNotesStatusSync } from './198-notes-status.js';
             });
         });
     }
-    function _calMovePostToDate(id, iso) {
+    function _calDayWords(iso) { return _calParseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
+    function _calMovePostToDate(id, iso, undo) {
         // Check permissions again at release, including calls from outside the grid.
         if (!_calCanDragCards()) return;
         const post = calState.posts.find(p => p.id === id);
-        if (!post || !iso) return;
-        if (String(post.scheduled_date || '').slice(0,10) === iso) return;
+        if (!post || (!iso && !undo)) return;
+        const from = String(post.scheduled_date || '').slice(0,10);
+        if (from === iso) return;
         /* Remember the day the post was on. The move is painted before the
            save, so by the time the engine takes its own "before" copy the post
            already holds the new day, and a failed save rolled back to the day
@@ -2979,6 +2984,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const moveBucket = _calPendingEdits[id];
         moveBucket._calPriorStatus = moveBucket._calPriorStatus || {};
         if (!('scheduled_date' in moveBucket._calPriorStatus)) moveBucket._calPriorStatus.scheduled_date = priorDate;
+        svTypedKeep('cal', calClientSlug(calState.client), id, 'scheduled_date', priorDate, iso);   // a refresh before the save is done keeps the day (137)
         post.scheduled_date = iso;
         post.updated_at = new Date().toISOString();
         // Route the reschedule through the same per-card save funnel as every
@@ -2990,7 +2996,15 @@ import { svNotesStatusSync } from './198-notes-status.js';
         if (!_calPendingEdits[id]) _calPendingEdits[id] = {};
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
-        _calFlushCardSave(id);
+        const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
+        showToast(name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'),
+            undo ? {} : { actionLabel: 'Undo', onAction: () => _calMovePostToDate(id, from, true) });
+        // Not saved: it is back on its old day and says so itself.
+        const toast = _toastEl;
+        Promise.resolve(saved).then(() => {
+            const now = calState.posts.find(p => p.id === id);
+            if (now && String(now.scheduled_date || '').slice(0,10) !== iso && _toastEl === toast) hideToast();
+        });
     }
 
     // Shift-scroll over the Month grid steps it one month at a time, so
@@ -3089,7 +3103,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
        first strip to the bottom margin of the last, or 0. Read before the loaded paint replaces it. */
     function _calUndatedReserveHeight(body) {
         if (calState.view !== 'month' && calState.view !== 'week') return 0;
-        const strips = [...body.querySelectorAll('.cal-grid-skeleton .cal-unscheduled-top, .cal-undated-reserve .cal-unscheduled-top')];
+        const strips = [...body.querySelectorAll('.cal-grid-skeleton .cal-unscheduled-top, .cal-undated-reserve .cal-unscheduled-top')].filter(e => e.offsetHeight);
         if (!strips.length) return 0;
         const top = strips[0].getBoundingClientRect().top;
         const last = strips[strips.length - 1];
@@ -4624,7 +4638,8 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
         // Trial only cards live in the Trials tab; one opened from there (focusPid) still shows here.
         const sheetPosts = calState.posts.filter(p => p.id === calState.focusPid || !svTrialOffCalendar(p));
-        const posts = sheetPosts.slice()
+        const find = _calNameFind();
+        const posts = find ? sheetPosts.filter(p => _calNameKey(p.name).includes(find)) : sheetPosts.slice()
             // A card opened from the review queue (focusPid) is forced through
             // every filter so the jump-to-Sheet always lands on it.
             // The reserve pile is month-agnostic: an undated card has no month, so the
@@ -4643,7 +4658,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         // When a filter is hiding everything but there ARE posts behind it,
         // surface that — otherwise the user sees the "Add the first post" hero
         // and thinks the calendar is genuinely empty.
-        const anyFilterActive = monthFilter !== 'all' || statusFilter !== 'all' || _calCardStatusLive();
+        const anyFilterActive = monthFilter !== 'all' || statusFilter !== 'all' || !!find || _calCardStatusLive();
         const hiddenByFilter = empty && anyFilterActive && sheetPosts.length > 0;
         // Cards hidden by the month filter are surfaced as the ⓘ chip next to
         // the month pill (see _calHiddenMonthWarnings / _calSyncMonthWarnIcon)
@@ -4670,12 +4685,13 @@ import { svNotesStatusSync } from './198-notes-status.js';
         const canAddCard = !_isClientLink || _calIsCollabOn();
         const filterEmptyTitle = (() => {
             const m = monthFilter !== 'all', sc = statusFilter === 'scheduled', un = statusFilter === 'unscheduled';
+            if (find) return 'No card is called “' + calState.nameFind.trim() + '”';
             if (_calCardStatusLive()) return 'No posts match the status filter';
-            if (m && sc) return `No scheduled posts for ${_calMonthLabel(monthFilter)}`;
-            if (m && un) return 'No unscheduled posts'; // unscheduled posts have no month
+            if (m && sc) return `No posts with a date in ${_calMonthLabel(monthFilter)}`;
+            if (m && un) return 'Every post has a date'; // undated posts have no month
             if (m)       return `No posts scheduled for ${_calMonthLabel(monthFilter)}`;
-            if (sc)      return 'No scheduled posts yet';
-            if (un)      return 'No unscheduled posts';
+            if (sc)      return 'No post has a date yet';
+            if (un)      return 'Every post has a date';
             return 'No posts to show';
         })();
         const addBtn = empty
@@ -5847,7 +5863,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
         onCalTabRemove, onCalViewChange
     });
 export {
-  _calAgo, _calClientFirstName, _calClientScrapped,
+  _calDayWords, _calAgo, _calClientFirstName, _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
@@ -5857,7 +5873,7 @@ export {
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
-  _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
+  _calApplyFilterChoice, _calSyncOrganizeLabel, _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,
   _calResolveThumbnailFolder, _calReviewFrameHtml, _calScrollTabStripToActive, _calSetThumbMedia,
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,

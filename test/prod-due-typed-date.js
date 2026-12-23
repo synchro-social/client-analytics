@@ -21,8 +21,8 @@ function ok(cond, label) {
 const INDEX = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
 const lift = name => extractFunction(INDEX, name);
 
-function open(cur) {
-  const env = { writes: [], toasts: [], handlers: {}, input: null, html: '' };
+function open(cur, today) {
+  const env = { today, writes: [], toasts: [], handlers: {}, input: null, html: '' };
   const fakeEl = attr => ({
     getAttribute: () => attr,
     addEventListener: (type, fn) => { env.handlers[attr] = fn; },
@@ -35,8 +35,11 @@ function open(cur) {
     querySelectorAll: sel => (sel === '[data-prod-set]' && /data-prod-set="__custom__"/.test(env.html)
       ? [fakeEl('__custom__')] : []),
     querySelector: sel => {
+      if (sel === '[data-prod-reads]') return env.reads = env.reads || { hidden: true, innerHTML: '' };
       if (sel !== '[data-prod-search]') return null;
-      env.input = { value: '', focus() {}, addEventListener: (type, fn) => { env.keydown = fn; } };
+      if (env.input && env.drawn === env.html) return env.input;
+      env.drawn = env.html;
+      env.input = { value: '', focus() {}, addEventListener: (type, fn) => { env['on' + type] = fn; } };
       return env.input;
     },
   };
@@ -54,10 +57,11 @@ function open(cur) {
     const _prodToast = text => env.toasts.push(String(text));
     const _prodRunPickerWrite = (kind, ids, value) => env.writes.push([kind, ids, value]);
     ${['_prodIsoParts', '_prodIsoFromParts', '_prodIsoFromDate', '_prodDateFromIso', '_prodToday', '_prodAddDays',
-      '_prodFmtWk', '_prodParseDue', '_prodDueIso', '_prodBuildDue'].map(lift).join('\n')}
+      '_prodFmtWk', '_prodParseDue', '_prodDueAway', '_prodDueIso', '_prodBuildDue'].map(lift).join('\n')}
     _prodBuildDue(pop, cur, ['d1'], { x: 10, y: 10 });
   `)(env, pop, cur);
-  env.key = key => env.keydown({ key, stopPropagation() {}, preventDefault() {} });
+  env.type = () => env.oninput();
+  env.key = key => env.onkeydown({ key, stopPropagation() {}, preventDefault() {} });
   env.custom = () => env.handlers.__custom__({ stopPropagation() {} });
   return env;
 }
@@ -112,6 +116,21 @@ for (const [today, typed, saved] of [
   env.input.value = '2027-02-09';
   env.key('Enter');
   ok(env.writes.length === 1 && env.writes[0][2] === '2027-02-09', 'the first view still saves a typed date');
+}
+
+// --- the words are read back, with the year, before Enter ------------------------
+for (const [typed, says] of [['jan 5', 'Tue, 5 Jan 2027'], ['tomorrow', 'Wed, 23 Dec 2026'], ['dec 20', 'Sun, 20 Dec 2026']]) {
+  const e = open({ dueRaw: '2026-12-23', due: 'Dec 23' }, '2026-12-22');
+  e.input.value = typed;
+  e.type();
+  ok(!e.reads.hidden && e.reads.innerHTML.includes(says), `"${typed}" is read back as ${says} (${e.reads.innerHTML.replace(/<[^>]+>/g, ' ')})`);
+  e.input.value = 'nonsense'; e.type();
+  ok(e.reads.hidden, 'and words that are not a date say nothing');
+}
+{
+  const e = open({ dueRaw: '2026-12-23', due: 'Dec 23' }, '2026-12-22');
+  const at = w => e.html.indexOf(w);
+  ok(at('>Today<') > 0 && at('>Today<') < at('>Tomorrow<') && at('Remove due date') > at('Custom'), 'Today comes first and Remove due date last');
 }
 
 if (failures) { console.log('\n' + failures + ' check(s) failed'); process.exit(1); }

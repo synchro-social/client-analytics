@@ -48,7 +48,7 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       expect(/Words about the first post/.test(await inS(t.page, '#ta').inputValue().catch(() => '')), '1: the words are in the box');
       const nextId = await inS(t.page, '#skList .chipp.cur').getAttribute('data-id').catch(() => '');
       await t.page.evaluate(() => {});
-      await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })(); await sleep(1500);
+      await inS(t.page, '#cmtBtn').click(); await sleep(1500);
       const sentOn = t.state.upserts.filter(u => JSON.stringify(u).includes('Words about the first post')).map(u => u.id);
       expect(sentOn.length > 0 && sentOn.every(id => id === nextId), '1: if sent, the words go on the post shown (' + sentOn.join(',') + ' vs ' + nextId + ')');
       expect(!await inS(t.page, '#elsew').count(), '1: the notice is gone once the words are sent');
@@ -86,7 +86,7 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       await inS(t.page, '#skList .chipp:not(.cur)').first().click(); await sleep(900);
       expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'Draft for the second post', '2: the second post kept its own words');
       // sending clears the draft for good
-      await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })(); await sleep(1200);
+      await inS(t.page, '#cmtBtn').click(); await sleep(1200);
       await inS(t.page, '#skList .chipp').first().click(); await sleep(700);
       await inS(t.page, '#skList .chipp:not(.cur)').first().click(); await sleep(900);
       expect((await inS(t.page, '#ta').inputValue().catch(() => 'x')) === '', '2: words that were sent do not come back');

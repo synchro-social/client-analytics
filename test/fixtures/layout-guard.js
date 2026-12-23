@@ -92,9 +92,6 @@ function layoutScan(opts) {
     }
     const split = a.el.closest('.split');
     if (split && split === b.el.closest('.split') && (a.el.classList.contains('sarr') || b.el.classList.contains('sarr'))) continue;
-    // Ask for a change is the same kind of split: its caret (.carr) sits over its own button's right padding (46 px).
-    const csplit = a.el.closest('.csplit');
-    if (csplit && csplit === b.el.closest('.csplit') && (a.el.classList.contains('carr') || b.el.classList.contains('carr'))) continue;
     // A small button set inside a picture that opens full screen ("Open in Drive" in a carousel's corner): the picture
     // is its ground. It has to lie wholly inside the picture, in front of it, and leave the picture's middle free.
     const pic = [a, b].find(c => c.el.tagName === 'IMG'), on = pic === a ? b : a;

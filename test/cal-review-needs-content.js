@@ -166,6 +166,7 @@ const EXEMPT = {
   _calFlushCardSave: 'the transport -- it sends edits the writers above already staged and gated, and its own status line is the repair path',
   _calReviewRequestTweak: "writes 'Tweaks Needed', a rejection: the content being absent is frequently the reason for it",
   _calSendMine: "re-sends a value the person already chose after a two-people notice; statuses go back through _calStatusPick, which holds the gate",
+  _calConflictGate: 'takes over what the server already holds on the other parts after "Someone else changed this", and puts back the part in question; it picks no status',
   _calTextDraftWrite: "keeps unsaved text in this browser and only reads the caption's status, to know later whether the post went out since",
 };
 /* THE ROSTER MUST NOT BE EMPTY. An empty set makes the assertion below pass
@@ -418,6 +419,7 @@ const ALL_EXEMPT = {
   _calClientApprove: "writes Approved to every component -- an outcome, never a review request",
   _calFlushCardSave: 'the transport; sends what the gated writers staged',
   _sxrFlushCardSave: 'the samples transport',
+  _calConflictGate: 'takes over what the server already holds on the other parts after "Someone else changed this", and puts back the part in question; it picks no status',
   _calMigratePostShape: 'load-time shape normalisation of a row already stored',
   _sxrMigrateShape: 'load-time shape normalisation, samples',
   _prodCacheUnpackRows: 'unpacks a cached snapshot; decides nothing',

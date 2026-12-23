@@ -54,7 +54,7 @@ async function openIt(browser, origin, o) {
 const again = async (t, origin) => { await t.page.goto(url(origin), { waitUntil: 'domcontentloaded' }); await F.waitNew(t); };
 const at = t => R(t, r => ({ post: (r.querySelector('.chipp.cur') || { dataset: {} }).dataset.id, part: (r.querySelector('.stp.on') || { dataset: {} }).dataset.step }));
 const goStep = async (t, part) => { await inS(t.page, '[data-step="' + part + '"]').click(); await until(async () => (await at(t)).part === part); await sleep(400); };
-async function comment(t, words) { await inS(t.page, '#ta').fill(words); await F.openCmt(t.page); await inS(t.page, '#cmtBtn').click(); }
+async function comment(t, words) { await inS(t.page, '#ta').fill(words); await inS(t.page, '#cmtBtn').click(); }
 async function change(t, part, words) {
   await inS(t.page, '#ta').fill(words);
   const chip = inS(t.page, '[data-pc="' + part + '"]');

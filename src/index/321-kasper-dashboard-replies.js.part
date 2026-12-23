@@ -1376,14 +1376,15 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     /* A note that holds a secret: the client's own words from the onboarding form (they carry the password, a second
        one, a backup code), any note with the saved password in it, or one typed by hand that speaks of a code or a password
-       and has a number of four digits or more (OPEN_REPAIRS 913). It stays behind the eye, and showing it is recorded
+       and has a number of four digits or more, or says what it is ("password is ...", "backup codes: ...") (OPEN_REPAIRS 913). It stays behind the eye, and showing it is recorded
        like showing the password (OPEN_REPAIRS 896). */
     const CC_NOTE_CODE_WORD = /\b(codes?|2fa|two[\s-]?factor|recovery|back[\s-]?up|authenticator|pin|pass(word|code)?s?|pw)\b/i;
     const CC_NOTE_NUMBER = /\d(?:[\s-]?\d){3}/;
+    const CC_NOTE_SAYS = /\b(codes?|2fa|recovery|back[\s-]?up|pin|pass(word|code)?s?|pw)\b[^\n.;]{0,24}?(?:[:=]|\b(?:is|are)\b)\s*\S/i;
     function _ccNoteIsSecret(r) {
         const note = String(r.notes || '').trim(), raw = String(r.raw_import || '').trim(), password = String(r.password || '').trim();
         return !!note && ((!!raw && (raw.includes(note) || note.includes(raw))) || (!!password && note.includes(password))
-            || (CC_NOTE_CODE_WORD.test(note) && CC_NOTE_NUMBER.test(note)));
+            || (CC_NOTE_CODE_WORD.test(note) && CC_NOTE_NUMBER.test(note)) || CC_NOTE_SAYS.test(note));
     }
     function _ccNoteHtml(r, revealed, idArg, scopeArg) {
         if (!r.notes) return '';

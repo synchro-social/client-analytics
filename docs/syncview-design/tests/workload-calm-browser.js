@@ -73,10 +73,47 @@ async function pickDate(page, iso) {
     expect((await p.locator(un + ' [data-wl-calm-count]').innerText()) === '3', 'its closed row carries the count');
     await p.locator(un + ' [data-wl-calm-toggle]').click();
     expect(await p.locator(un + ' .wl-loose-clients').isVisible(), 'one click opens it');
-    expect(await p.locator(un + ' .wl-calm-loose-item').count() === 3, 'inside it, the three videos as plain lines');
+    expect(await p.locator(un + ' .wl-calm-loose-item').count() === 3, 'inside it, the three videos');
     expect(await p.locator(un + ' .workload-chip, ' + un + ' .wl-loose-parent').count() === 0, 'no frames or per-batch boxes inside');
+    // One line per batch, numbers in runs (OPEN_REPAIRS 921): 239 items were 6,400 px of single lines.
+    const table = await p.evaluate(() => {
+      const saved = wlState.unassigned;
+      const make = (client, batch, kind, n) => ({
+        id: batch + kind + n, identifier: 'x-' + kind + n, title: kind + ' ' + n, clientName: client, parentId: batch, parentIdentifier: client + ' \u00b7 ' + batch,
+        workloadSource: 'native', nativeId: batch + kind + n, teamKey: kind === 'Thumbnail' ? 'GRA' : 'VID', teamName: kind === 'Thumbnail' ? 'Graphics' : 'Video',
+      });
+      wlState.unassigned = [
+        ...[2, 3, 4, 5, 8, 10, 11].map(n => make('Client A', '1 Sep 2026', 'Video', n)), make('Client A', '1 Sep 2026', 'Thumbnail', 7),
+        make('Client A', '9 Sep 2026', 'Video', 1), make('Client B', '3 Sep 2026', 'Thumbnail', 1),
+      ];
+      renderUnassignedStrip();
+      const rows = [...document.querySelectorAll('#wlUnassigned .wl-calm-loose-row')].map(r => [...r.children].slice(0, 4).map(c => [...c.querySelectorAll('.wl-calm-loose-item')].map(a => a.textContent).join('|') || c.textContent));
+      const links = [...document.querySelectorAll('#wlUnassigned .wl-calm-loose-row:first-child .wl-calm-loose-item')].map(a => a.getAttribute('href'));
+      const go = document.querySelector('#wlUnassigned .wl-calm-loose-open').getAttribute('href');
+      const count = document.querySelector('#wlUnassigned [data-wl-calm-count]').textContent;
+      return { rows, links, go, count, saved: (window.__savedLoose = saved).length };
+    });
+    if (process.env.WL_SHOT) await p.locator(un).screenshot({ path: process.env.WL_SHOT });
+    expect(JSON.stringify(table.rows) === JSON.stringify([
+      ['Client A', '1 Sep 2026', '2 to 5|8|10|11', '7'], ['Client A', '9 Sep 2026', '1', ''], ['Client B', '3 Sep 2026', '', '1'],
+    ]), 'one line per batch, with its videos and thumbnails as numbers (saw ' + JSON.stringify(table.rows) + ')');
+    expect(table.links[0] === table.go && table.links[1] !== table.go && /d=/.test(table.links[1]), 'a run of numbers opens the batch, a single number opens that item');
+    expect(table.count === '10', 'the count is still every item');
+    await p.evaluate(() => { wlState.unassigned = window.__savedLoose; renderUnassignedStrip(); });
     await p.locator(un + ' [data-wl-calm-toggle]').click();
     expect(await p.locator(un + ' .wl-loose-clients').isHidden(), 'and it closes again');
+
+    console.log('--- a client filter never makes a busy person look free (OPEN_REPAIRS 921)');
+    const people = () => p.evaluate(() => [...document.querySelectorAll('#wlOverviewRows > *')].map(r => r.textContent.replace(/\s+/g, ' ').trim()));
+    const load = r => r.split(/ Clear| –| Client /)[0];
+    const pickClient = v => p.evaluate(x => { wlState.client = x; renderWorkloadAll(); }, v);
+    const everyone = await people();
+    await pickClient('Client C');
+    const listed = await people();
+    await pickClient('all');
+    expect(listed.length > 0 && listed.length < everyone.length, 'the filter picks who is listed (' + listed.length + ' of ' + everyone.length + ')');
+    expect(listed.every(r => everyone.map(load).includes(load(r))), 'and how full they are does not change (saw ' + JSON.stringify(listed) + ' of ' + JSON.stringify(everyone) + ')');
+    expect(!listed.some(r => /Clear|Free/.test(r)), 'nobody reads Clear or Free because of the filter');
 
     console.log('--- day cards: editor badge, a dot on every client row, pills on the header row');
     const cards = await p.evaluate(() => [...document.querySelectorAll('.workload-grid.week .workload-day-card')].map(c => {
@@ -222,6 +259,22 @@ async function pickDate(page, iso) {
       await settle(p);
       expect(h.state.dueWrites.length === 1, 'a phone due date saved exactly once (saw ' + h.state.dueWrites.length + ')');
     }
+    // Month is one long column of days on a phone: it opens at today, and Today comes back to it (OPEN_REPAIRS 921).
+    await p.keyboard.press('Escape');
+    await settle(p);
+    await p.locator('[data-thumb-wl-mode="month"]').click();
+    await settle(p);
+    const seen = () => p.evaluate(iso => {
+      const day = document.querySelector('#wlBody [data-wl-day="' + iso + '"]').getBoundingClientRect();
+      const box = document.querySelector('.thumb-wl-content').getBoundingClientRect();
+      return day.top >= box.top - 1 && day.top < box.top + box.height / 2;
+    }, F.MON);
+    expect(await seen(), 'a phone month opens at today');
+    await p.evaluate(() => { document.querySelector('.thumb-wl-content').scrollTop = 0; });
+    expect(!await seen(), 'the first of the month is above today');
+    await p.locator('[data-wl-nav="today"]').click();
+    await settle(p);
+    expect(await seen(), 'Today brings a phone month back to today');
     expect(h.state.pageErrors.length === 0, 'no phone page errors: ' + h.state.pageErrors[0]);
   } finally { await h.close(); }
 

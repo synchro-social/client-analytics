@@ -14,7 +14,7 @@ import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
-  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostFailedHtml, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
@@ -443,7 +443,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         .tk-q-nets { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
         .tk-q-net { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.72rem; color: var(--text-muted); }
         .tk-q-net-name { font-weight: 600; color: var(--text-secondary); min-width: 64px; }
-        .tk-q-net .tk-queue-error { margin-top: 0; flex-basis: 100%; }
+        .tk-q-why { flex-basis: 100%; min-width: 0; margin-top: 4px; font-size: 0.72rem; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
+        .tk-q-net .tk-q-why { margin-top: 0; }
         .tk-toggle.is-off { cursor: not-allowed; color: var(--text-muted); }
         @media (max-width: 640px) {
             .tk-q-btn, .tk-q-tab { min-height: 40px; }
@@ -2503,7 +2504,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                         <div class="tk-queue-client">${_tkEscape(r.client || '—')}</div>
                         ${r.title ? `<div class="tk-queue-title">${_tkEscape(r.title)}</div>` : ''}
                         <div class="tk-q-meta"><span class="tk-st ${_tkEscape(status)}">${_tkEscape(TK_STATUS_LABELS[status] || status)}</span><span>${_tkEscape(when.rel)}${tz}</span></div>
-                        ${r.error ? `<div class="tk-queue-error">${_tkEscape(r.error)}</div>` : ''}
+                        ${svPostFailedHtml('TikTok', r.error)}
                     </div>
                     ${actions.length ? `<div class="tk-queue-actions">${actions.join('')}</div>` : ''}
                 </div>`;

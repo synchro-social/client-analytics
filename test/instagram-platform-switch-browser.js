@@ -12,6 +12,7 @@ const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 // The test client's display name, read from the page's own roster (the only client a check may post for).
 const TEST_CLIENT = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '070-core-client-names.js.part'), 'utf8').match(/'[^']+'/g) || [])
@@ -200,6 +201,28 @@ const SERVER_ROWS = [
     await page.waitForSelector('#igQueueCol .tk-queue-item', { timeout: 20000 });
     assert.equal(await page.isVisible('#igFormCol'), true, 'the last side is remembered'); checks++;
     assert.equal(await page.isHidden('#tkFormCol'), true); checks++;
+
+    // --- a post whose answer was lost keeps its key over a refresh, so sending it again cannot post twice (OPEN_REPAIRS 922)
+    const again = async () => {
+      await pickSv(page, 'igClient', TEST_CLIENT);
+      await page.setInputFiles('#igFile', clip);
+      await page.fill('#igTitle', 'Sent just before a refresh');
+      await page.click('#igSubmit');
+    };
+    const clip = path.join(os.tmpdir(), 'ig-refresh-' + process.pid + '.mp4');   // a real file: the same one, picked twice
+    fs.writeFileSync(clip, 'not really a video');
+    const before = calls.attempts.length;
+    calls.failCreate = true;
+    await again();
+    await page.waitForFunction(() => /could not confirm/i.test(document.querySelector('#igFormCol')?.innerText || ''), null, { timeout: 10000 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#igQueueCol .tk-queue-item', { timeout: 20000 });
+    await again();
+    await page.waitForFunction(() => /Sent to Instagram|Scheduled\. It will appear/.test(document.querySelector('#igFormCol')?.innerText || ''), null, { timeout: 10000 });
+    fs.unlinkSync(clip);
+    const [lost, retried] = calls.attempts.slice(before);
+    assert.ok(lost && lost === retried, 'the same post after a refresh goes with the same key'); checks++;
+    assert.equal(await page.evaluate(() => localStorage.getItem('syncview_instagramTried_v1')), null, 'and once it is confirmed the key is let go'); checks++;
 
     assert.deepEqual(errors, [], 'no page errors'); checks++;
     await context.close();

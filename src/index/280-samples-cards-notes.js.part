@@ -240,7 +240,7 @@ import {
                 items.forEach(({ id }) => _sxrReorderOptimistic.delete(id));
                 try { _sxrCacheWrite(slug, sxrState.posts); } catch (e2) {}
                 try { _sxrRenderBody({ preserveScroll: true }); } catch (e2) {}
-                if (typeof showNotify === 'function') showNotify("Couldn't save the new order", e && e.calWritePaused ? e.message : 'It was put back — please try again.');
+                if (typeof showNotify === 'function') showNotify("Couldn't save the new order", e && e.calWritePaused ? e.message : 'It was put back. Please try again.');
             }
         } finally {
             _sxrReorderInFlight = false;

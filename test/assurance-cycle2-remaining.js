@@ -166,6 +166,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       let _igDeps = null, _igMounted = false;
       const WL_CLIENT_NAMES = ['Alpha', 'Beta'];
       const svSharedClientFor = () => shared;
+      const svRsFlagsLoaded = () => true;
       const _igCoverClear = () => { igState.coverCleared = true; };
       const document = { getElementById: () => null };
       const _igDraftBack = () => {};   // the kept draft: test/words-stay-in-forms-browser.js

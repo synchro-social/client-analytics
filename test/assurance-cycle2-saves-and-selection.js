@@ -94,11 +94,11 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok(queue(['t', 'u']).join() === 'a,b,t,u', 'Today: skipped cards keep the order they were skipped in');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
-  // --- 5. Calendar bulk colour: a failed save is not "Color updated" ---
+  // --- 5. Calendar bulk colour: a failed save is not "3 posts are now red" ---
   try {
     const run = async failing => {
       const env = { notices: [] };
-      const posts = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
+      const posts = [{ id: 'p1', color: 'amber' }, { id: 'p2' }, { id: 'p3' }];
       await new Function('env', 'posts', 'failing', `
         const _isClientLink = false, CAL_COLORS = ['red'], CAL_BULK_ARCHIVE_CONCURRENCY = 3;
         const calState = { selected: new Set(['p1', 'p2', 'p3']), posts, selectMode: true };
@@ -109,12 +109,15 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
         const showNotify = (title, body) => env.notices.push(title);
         const _calFlushCardSave = async pid => { if (failing.includes(pid)) posts.find(p => p.id === pid)._saveError = 'save failed'; };
         const _calRunPooled = async (ids, n, fn) => Promise.allSettled(ids.map(fn));
+        const showToast = (title, o) => { env.notices.push(title); env.undo = o && o.onAction; };
+        ${liftAsync('_calSaveColors')}
         ${liftAsync('_calApplyBulkColor')}
         return _calApplyBulkColor(null, 'red');
       `)(env, posts, failing);
+      if (env.undo) { await env.undo(); env.notices.push('undone ' + posts.map(p => p.color || 'none').join()); }
       return env.notices;
     };
-    ok((await run([])).join() === 'Color updated', 'Calendar: bulk colour that saved says "Color updated"');
+    ok((await run([])).join() === '3 posts are now red,undone amber,none,none', 'Calendar: bulk colour that saved says so in a small note, and Undo gives each card its own colour back');
     ok((await run(['p2'])).join() === 'Some colors were not saved', 'Calendar: bulk colour with a failed save says some were not saved');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 

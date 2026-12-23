@@ -818,13 +818,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const value = CAL_COLORS.includes(color) ? color : '';
         const ids = Array.from(calState.selected).filter(id => id && !_calIsBlankId(id));
         if (!ids.length) return;
-        ids.forEach(pid => {
-            const post = calState.posts.find(p => p.id === pid);
-            if (!post) return;
-            post.color = value;
-            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-            _calPendingEdits[pid].color = value;
-        });
+        const before = new Map(ids.map(id => [id, calState.posts.find(p => p.id === id)?.color || '']));
         // Selection captured — drop out of select mode so the blue overlays and
         // the swatch bar clear, then repaint with the new dots in place.
         calState.selectMode = false;
@@ -832,6 +826,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         calState.selected = new Set();
         calState.lastSel = null;
         document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(b => b.classList.remove('active'));
+        if (!await _calSaveColors(new Map(ids.map(id => [id, value])))) return;
+        const n = ids.length + (ids.length === 1 ? ' post' : ' posts');
+        showToast(value ? n + (ids.length === 1 ? ' is' : ' are') + ' now ' + value : 'Color taken off ' + n,
+            { actionLabel: 'Undo', onAction: () => _calSaveColors(before) });
+    }
+    // Puts each card's colour on the page, then saves it. Says so itself when some were not saved, and returns false.
+    async function _calSaveColors(colors) {
+        const ids = [...colors.keys()].filter(id => calState.posts.some(p => p.id === id));
+        ids.forEach(pid => {
+            calState.posts.find(p => p.id === pid).color = colors.get(pid);
+            (_calPendingEdits[pid] ||= {}).color = colors.get(pid);
+        });
         _calRenderBody({ preserveScroll: true });
         // Persist through the same per-card flush the picker uses, pooled.
         ids.forEach(pid => { if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; } });
@@ -844,8 +850,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // ("Not saved yet: ..." is an older change still waiting on the card, put back
             // after a save that worked; it does not mean this colour failed.)
             + ids.filter(pid => { const p = calState.posts.find(x => x.id === pid); return !!(p && p._saveError && !/^Not saved yet: /.test(String(p._saveError))); }).length;
-        if (failed) showNotify('Some colors were not saved', failed + ' of ' + ids.length + " couldn't be saved — they'll retry on the next edit or refresh.");
-        else showNotify('Color updated', ids.length + ' post' + (ids.length === 1 ? '' : 's') + ' set to ' + (value || 'no') + ' color.');
+        if (failed) showNotify('Some colors were not saved', failed + ' of ' + ids.length + " couldn't be saved. They are tried again on the next edit or refresh.");
+        return !failed;
     }
     function _calPlatformsStripHtml(post, ro) {
         const slug = calClientSlug(calState.client);
@@ -908,7 +914,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_titleStranded || (key === 'youtube' && _calIsTitleReviewOn()) || _titleTab !== _calYtTabShown(post) || _titleDefault !== _calYtTabByDefault(post)) {
             try { _calRenderBody({ preserveScroll: true }); } catch {}
         }
-        if (_titleStranded) { try { showToast('Title review ended — YouTube removed from this card.'); } catch {} }
+        if (_titleStranded) { try { showToast('Title review ended: YouTube was removed from this card.'); } catch {} }
         // Persist via the usual debounced save path so the platforms field
         // rides on the next upsert with the rest of the post.
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};

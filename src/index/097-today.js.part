@@ -524,11 +524,15 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         return `<div class="tdy-meter ${total && !left ? 'all' : ''}">${segs}</div>
             <div class="tdy-mrow"><span><b>${done} of ${total}</b> cleared today</span><span>${week} this week</span></div>`;
     }
-    function _tdyTrail(list, names) {
-        if (!list.length) return '';
+    /* What was cleared today, one line each. `week` is passed only when nothing is left: the bar above the day, which says
+       both numbers, is not drawn then. */
+    function _tdyTrail(list, names, week) {
+        if (!list.length) return week ? `<div class="tdy-trail"><div class="tdy-st">${week} cleared this week</div></div>` : '';
         const chips = list.slice(0, 12).map(r => `<span class="tdy-chip" data-k="c:${_calEscAttr(r.id)}"><span class="tdy-tk"></span>${_calEsc(r.title || 'Untitled')}<span class="tdy-cn">${_calEsc(names[r.client_slug] || '')}</span><time>${_calEsc(_tdyTimeOf(r.status_at))}</time></span>`).join('');
-        return `<div class="tdy-trail"><div class="tdy-st">Cleared today <span>${list.length}</span></div><div class="tdy-chips">${chips}</div></div>`;
+        const more = list.length > 12 ? `<div class="tdy-more">${list.length - 12} more</div>` : '';
+        return `<div class="tdy-trail"><div class="tdy-st">${week ? `${list.length} cleared today<span>${week} this week</span>` : `Cleared today<span>${list.length}</span>`}</div><div class="tdy-chips">${chips}${more}</div></div>`;
     }
+    const _tdyAllClear = me => `<p class="tdy-big">All clear${me.first ? ', ' + _calEsc(me.first) : ''}.</p>`;
     function _tdyTop(views, on) {
         const d = (window.svPhoneDate ? window.svPhoneDate(new Date()) : '') || new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
         // The saved copy is on screen until the fresh read lands, then this goes.
@@ -559,8 +563,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
         const today = _tdyToday(d.done);
+        // Nothing left: said once, in the big line (Sidney's pick, 22 Dec 2026).
+        if (!q.length) return _tdyTop(['List', 'Deck'], view) + _tdyAllClear(me) + _tdyTrail(today, d.names, d.done.length);
         const head = _tdyTop(['List', 'Deck'], view) + _tdyMeter(today.length, q.length, d.done.length);
-        if (!q.length) return head + `<div class="tdy-win"><span class="tdy-ok"></span><h2>All clear${me.first ? ', ' + _calEsc(me.first) : ''}.</h2><p>Nothing is waiting on you.</p></div>` + _tdyTrail(today, d.names);
         if (view === 'Deck') {
             const r = q[0];
             const name = d.names[r.client_slug] || r.client_slug || '';
@@ -711,14 +716,16 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
                 <div class="tdy-steps">${step(!gap.video, gap.video ? 'Video link missing' : 'Video link in place', gap.video)}${step(!gap.thumb, gap.thumb ? 'Thumbnail link missing' : 'Thumbnail link in place', gap.thumb)}${step(!!String(p.caption || '').trim() || _tdyCapNA(p), String(p.caption || '').trim() ? 'Caption written' : _tdyCapNA(p) ? 'Caption not needed (N/A)' : 'Caption to write', !String(p.caption || '').trim() && !_tdyCapNA(p))}${step(!approving && !gap.video && !gap.thumb, approving ? 'Approve and send to Kasper' : 'Nothing waiting on your approval', false)}</div>
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(p.id))})">${_tdyIco('calendar')}Open card</button>${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}${list.length > 1 ? '<button type="button" class="tdy-b" onclick="_tdyWalkNext()">Skip</button>' : ''}</div></div>` + _tdyTrail(today, d.names);
         }
+        // Nothing left: said once. The five jobs stay as ticks that are not buttons, since there is nothing to open.
+        if (!left) return _tdyTop(['Rings', 'Walk-through'], view) + scope + _tdyAllClear(me) + _tdyClientsHtml(d)
+            + `<div class="tdy-rings clear" role="group" aria-label="Nothing is waiting">${jobs.map(j => `<div class="tdy-rg"><span class="tdy-ring full"><b></b></span><span>${_calEsc(j.label)}</span></div>`).join('')}</div>`
+            + _tdyTrail(today, d.names, d.done.length);
         const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
         const rings = jobs.map(j => {
             const n = j.rows.length;
             return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}" onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
         }).join('');
-        const body = on.rows.length
-            ? `<div class="tdy-ls">${on.rows.slice(0, 12).map(x => _tdySmmRow(x, d)).join('')}${on.rows.length > 12 ? `<div class="tdy-more">${on.rows.length - 12} more in SyncLinear and Calendar</div>` : ''}</div>`
-            : `<div class="tdy-win"><span class="tdy-ok"></span><h2>All clear${me.first ? ', ' + _calEsc(me.first) : ''}.</h2><p>Nothing is waiting on you.</p></div>`;
+        const body = `<div class="tdy-ls">${on.rows.slice(0, 12).map(x => _tdySmmRow(x, d)).join('')}${on.rows.length > 12 ? `<div class="tdy-more">${on.rows.length - 12} more in SyncLinear and Calendar</div>` : ''}</div>`;
         return head + scope + `<p class="tdy-big">${me.first ? _calEsc(me.first) + ', ' : ''}${left} to clear.</p>` + _tdyClientsHtml(d) + `<div class="tdy-rings" role="group" aria-label="What is waiting">${rings}</div>` + body + _tdyTrail(today, d.names);
     }
 

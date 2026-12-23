@@ -67,26 +67,21 @@ const box = t => R(t.page, (r) => {
     if (run('menu')) {
       const t = await openIt(browser, origin, {});
       const { page } = t;
-      const arrow = F.inS(page, '#cmtMenuBtn');
-      const menu = F.inS(page, '#cmtBtn');
-      const part = F.inS(page, '[data-pc="graphic"]');
+      // Two buttons, nothing behind an arrow (Sidney's pick, 22 Dec 2026): which one is filled follows the words.
+      const look = () => R(t.page, (r) => { const f = e => getComputedStyle(e).backgroundColor, a = r.getElementById('sendBtn'), b = r.getElementById('cmtBtn');
+        return { ask: a.innerText.trim(), msg: b.innerText.trim(), askFill: f(a), msgFill: f(b), strong: r.getElementById('compose').classList.contains('strong'), arrow: !!r.querySelector('#chat .carr, #cmtMenuBtn') }; });
+      await typeIn(t, 'Love this one, thank you.');
+      const plain = await look();
+      expect(plain.ask === 'Ask for a change' && plain.msg === 'Send message' && !plain.arrow, 'buttons: Ask for a change and Send message stand next to each other (' + plain.ask + ' / ' + plain.msg + ')');
+      expect(!plain.strong && plain.msgFill !== plain.askFill, 'buttons: with a plain message, Send message is the filled one');
+      await typeIn(t, 'Please cut the first two seconds.');
+      const change = await look();
+      expect(change.strong && change.askFill !== plain.askFill, 'buttons: words that ask for a change fill Ask for a change');
+      await ta(t).press('Enter'); await sleep(200);
+      expect((await box(t)).focus === 'sendBtn' && (await box(t)).words && !t.state.writeAttempts, 'buttons: Enter then goes to Ask for a change and sends nothing by itself');
       await typeIn(t, 'Keep this draft.');
-      await part.click();
-      await arrow.click();
-      await page.keyboard.press('Escape');
-      const closed = await box(t);
-      expect(!await menu.count() && await arrow.getAttribute('aria-expanded') === 'false' && closed.focus === 'cmtMenuBtn',
-        'menu: Escape closes only the comment menu and returns to its arrow');
-      expect(closed.words === 'Keep this draft.' && await part.getAttribute('aria-pressed') === 'true',
-        'menu: Escape keeps both the words and the chosen part');
-      await arrow.press('ArrowDown');
-      expect((await box(t)).focus === 'cmtBtn', 'menu: Down opens the comment option and puts focus on it');
-      await page.keyboard.press('Tab');
-      expect(!await menu.count(), 'menu: tabbing out dismisses the menu');
-      await arrow.click();
-      await F.inS(page, '#rsName').click();
-      expect(!await menu.count() && (await box(t)).words === 'Keep this draft.' && !t.state.writeAttempts,
-        'menu: clicking away dismisses the menu without sending or losing the draft');
+      await F.inS(page, '[data-pc="graphic"]').click(); await sleep(150);
+      expect((await look()).strong && (await box(t)).words === 'Keep this draft.', 'buttons: a picked part does the same, and the words stay');
       expect(!t.errors.length, 'menu: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
@@ -97,7 +92,7 @@ const box = t => R(t.page, (r) => {
       await typeIn(t, 'Can the intro be shorter?');
       let B = await box(t);
       if (run('hint')) {
-        expect(/just a message/i.test(B.hint) && /Ask for a change/.test(B.hint), 'hint: a calm line says a comment is only a message (' + B.hint + ')');
+        expect(!B.hint, 'hint: no line under the box says what a comment is, the two buttons do');
         expect(B.sendOn, 'hint: "Ask for a change" is clickable with no part picked');
       }
       if (run('pick') || run('escape')) {
@@ -132,7 +127,7 @@ const box = t => R(t.page, (r) => {
       if (run('comment')) {
         await typeIn(t, 'Lovely music.');
         const n0 = t.state.upserts.length;
-        await (async () => { const o = F.inS(t.page, '#chat #cmtMenuBtn'); if (await o.count() && !(await F.inS(t.page, '#chat #cmtBtn').count())) await o.click(); return F.inS(t.page, '#chat #cmtBtn').click(); })();
+        await F.inS(t.page, '#chat #cmtBtn').click();
         const u = await waitUpsert(t, n0, x => ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(col => notes(x, col).some(n => /Lovely music/.test(n.body))));
         expect(!!u && ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].every(col => notes(u, col).filter(n => /Lovely music/.test(n.body)).every(n => !n.is_tweak)), 'comment: "Send comment" sends a plain comment');
         expect(!t.state.upserts.slice(n0).some(x => ['video_status', 'graphic_status', 'caption_status'].some(k => x[k] === 'Tweaks Needed')), 'comment: and asks for no change');
@@ -162,7 +157,7 @@ const box = t => R(t.page, (r) => {
       await ta(t).focus();
       const order = [];
       for (let i = 0; i < 3; i++) { await t.page.keyboard.press('Tab'); order.push(await R(t.page, (r) => (r.activeElement && r.activeElement.id) || '')); }
-      expect(order.includes('cmtMenuBtn') && order.includes('sendBtn'), 'keys: Tab from the box reaches "Ask for a change" and its comment arrow (' + order.join(' > ') + ')');
+      expect(order.includes('cmtBtn') && order.includes('sendBtn'), 'keys: Tab from the box reaches "Ask for a change" and "Send message" (' + order.join(' > ') + ')');
       await R(t.page, (r) => r.getElementById('sendBtn').focus());
       await t.page.keyboard.press('Enter'); await sleep(300);
       let B = await box(t);

@@ -698,79 +698,31 @@ async function runTheme(port, browser, theme) {
     await wired.evaluate(() => window._prodOpenTeamView('video', 'board'));
     await artifact.waitForSelector('.board');
     await wired.waitForSelector('.prod-board');
-    await requirePair(gaps, 'board inventory', artifact, wired, '.pcard', '.prod-card');
-    await requirePair(gaps, 'board inventory', artifact, wired, '[data-pcolcollapse]', '[data-prod-pcolcollapse]');
-    await shot(artifact, 'artifact-board');
-    await shot(wired, 'wired-board');
-    const artifactCardDescriptions = await artifact.locator('.pcard-desc').count();
-    const wiredCardDescriptions = await wired.locator('.prod-card-desc').count();
-    if (artifactCardDescriptions || wiredCardDescriptions) {
-      gaps.push({ rank: 1, state: 'board card compactness', message: `description rows artifact=${artifactCardDescriptions} wired=${wiredCardDescriptions}` });
-    }
-    await compareStyles(gaps, 'board scroll axis', artifact, wired, '.board', '.prod-board', ['overflowX', 'overflowY']);
-    await compareStyles(gaps, 'board collapse chevron', artifact, wired, '[data-pcolcollapse]', '[data-prod-pcolcollapse]', ['width', 'height', 'display', 'alignItems', 'justifyContent', 'cursor', 'borderRadius', 'backgroundColor', 'opacity']);
-    await waitDrawn(wired, '.prod-card');
-    const wiredCardCursor = await wired.evaluate(() => {
-      const card = document.querySelector('.prod-card');
-      return card ? getComputedStyle(card).cursor : '(no card drawn)';
+    // Projects is one line per client since OPEN_REPAIRS 921, on purpose unlike the reference's six columns: every client
+    // sat under In Progress and nothing could be moved, so there is no card, column, drag or picker left to compare.
+    await shot(wired, 'wired-projects-list');
+    const projects = await wired.evaluate(() => {
+      const rows = [...document.querySelectorAll('.prod-client-row')];
+      const cell = (r, k) => Number((r.querySelector('[data-prod-client-n="' + k + '"]') || {}).textContent || 0);
+      const today = _prodPolicyTodayISO();
+      const wrong = rows.filter(r => {
+        const mine = _prodIssueRows().filter(d => d.project === r.getAttribute('data-prod-client-card') && !d.isHierarchyParent);
+        const open = mine.filter(d => ['todo', 'prog', 'tweak'].includes(d.status));
+        return cell(r, 'make') !== open.filter(d => d.status !== 'tweak').length || cell(r, 'tweak') !== open.filter(d => d.status === 'tweak').length
+          || cell(r, 'over') !== open.filter(d => d.dueRaw && String(d.dueRaw).slice(0, 10) < today).length;
+      }).length;
+      return { rows: rows.length, clients: new Set(_prodIssueRows().map(d => d.project)).size, wrong, label: document.querySelector('.prod-tab-static').textContent,
+        cursor: rows[0] ? getComputedStyle(rows[0]).cursor : '', old: document.querySelectorAll('.prod-col, .prod-card').length };
     });
-    if (wiredCardCursor !== 'pointer') {
-      gaps.push({ rank: 1, state: 'board card cursor', message: `read-only project card cursor should be pointer, got ${wiredCardCursor}` });
-    }
-    await artifact.evaluate(() => {
-      const card = document.querySelector('.pcard[data-project]');
-      if (!card) return;
-      const id = card.getAttribute('data-project');
-      const client = CLIENTS.find(c => c.id === id);
-      const target = [...document.querySelectorAll('[data-pcol]')].find(col => !client || col.getAttribute('data-pcol') !== client.status);
-      card.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
-      if (target) target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
-    });
-    await wired.evaluate(() => {
-      const card = document.querySelector('.prod-card[data-prod-client-card]');
-      if (!card) return;
-      const id = card.getAttribute('data-prod-client-card');
-      const client = _prodClient(id);
-      const current = client ? _prodBoardStatus(client.status) : '';
-      const target = [...document.querySelectorAll('[data-prod-col]')].find(col => col.getAttribute('data-prod-col') !== current);
-      card.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
-      if (target) target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
-    });
-    await shotElement(artifact, '.pcol-drop', 'artifact-crop-board-drop-target');
-    await shotElement(wired, '.prod-col-drop', 'wired-crop-board-drop-target');
-    const artifactDragFx = await artifact.evaluate(() => ({
-      dragging: !!document.querySelector('.pcard-dragging'),
-      drop: !!document.querySelector('.pcol-drop'),
-    }));
-    const wiredDragFx = await wired.evaluate(() => ({
-      dragging: !!document.querySelector('.prod-card-dragging.pcard-dragging'),
-      drop: !!document.querySelector('.prod-col-drop'),
-    }));
-    if (artifactDragFx.dragging !== wiredDragFx.dragging) gaps.push({ rank: 1, state: 'board drag chrome', message: `dragging class artifact=${artifactDragFx.dragging} wired=${wiredDragFx.dragging}` });
-    if (artifactDragFx.drop !== wiredDragFx.drop) gaps.push({ rank: 1, state: 'board drag chrome', message: `drop highlight artifact=${artifactDragFx.drop} wired=${wiredDragFx.drop}` });
-    const wiredDropGuard = await wired.evaluate(() => {
-      const card = document.querySelector('.prod-card[data-prod-client-card]');
-      const id = card ? card.getAttribute('data-prod-client-card') : '';
-      const before = id && _prodClient(id) ? _prodBoardStatus(_prodClient(id).status) : '';
-      const target = document.querySelector('.prod-col-drop');
-      if (target) target.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
-      const after = id && _prodClient(id) ? _prodBoardStatus(_prodClient(id).status) : '';
-      const toast = document.getElementById('prodToast');
-      return {
-        same: before === after,
-        toast: toast ? (toast.textContent || '').trim() : '',
-        dragging: !!document.querySelector('.prod-card-dragging, .pcard-dragging'),
-        drop: !!document.querySelector('.prod-col-drop'),
-      };
-    });
-    if (!wiredDropGuard.same) gaps.push({ rank: 1, state: 'board drag guard', message: 'wired read-only drop changed project status' });
-    if (!/View only for now/.test(wiredDropGuard.toast)) gaps.push({ rank: 1, state: 'board drag guard', message: `wired drop toast was ${wiredDropGuard.toast || '(empty)'}` });
-    if (wiredDropGuard.dragging || wiredDropGuard.drop) gaps.push({ rank: 2, state: 'board drag guard', message: 'wired drag/drop visual state did not clean up after guarded drop' });
-    await artifact.evaluate(() => {
-      const target = document.querySelector('.pcol-drop');
-      if (target) target.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
-      if (typeof clearDropFx === 'function') clearDropFx();
-    });
+    if (!projects.rows || projects.rows > projects.clients) gaps.push({ rank: 1, state: 'projects list', message: 'not one line per client: ' + JSON.stringify(projects) });
+    if (projects.wrong) gaps.push({ rank: 1, state: 'projects list', message: projects.wrong + ' lines count their work wrong' });
+    if (projects.label !== projects.rows + ' client' + (projects.rows === 1 ? '' : 's')) gaps.push({ rank: 1, state: 'projects list', message: 'the count reads ' + projects.label });
+    if (projects.cursor !== 'pointer' || projects.old) gaps.push({ rank: 1, state: 'projects list', message: 'cursor or left-over board: ' + JSON.stringify(projects) });
+    await wired.evaluate(() => { document.activeElement && document.activeElement.blur(); });
+    await wired.keyboard.press('j');
+    await wired.keyboard.press('Enter');
+    const opened = await wired.evaluate(() => ({ view: _prodState.view, first: _prodState.openProjectId, pickers: document.querySelectorAll('[data-prod-pstatus], [data-prod-plead], [data-prod-ptarget]').length }));
+    if (opened.view !== 'project' || !opened.first || opened.pickers) gaps.push({ rank: 1, state: 'projects list', message: 'J then Enter did not open the client, or a menu that cannot act is back: ' + JSON.stringify(opened) });
 
     await artifact.evaluate(() => {
       const project = CLIENTS.find(c => pcount(c) > 0) || CLIENTS[0];
@@ -896,7 +848,7 @@ async function runTheme(port, browser, theme) {
       console.error('PIXEL_WIRED_FAILED_STATES ' + failedStates.join('|'));
       throw new Error(`${gaps.length} pixel parity gap(s) found`);
     }
-    console.log(`pixel-wired (${theme}): list, icon paths, palette, selection/actionbar, signed-out status/context/due guards, bulk menu anchor, filter pill, filtered empty state, board drag/scroll, detail, browser history, no-write, and console checks passed`);
+    console.log(`pixel-wired (${theme}): list, icon paths, palette, selection/actionbar, signed-out status/context/due guards, bulk menu anchor, filter pill, filtered empty state, the clients list, detail, browser history, no-write, and console checks passed`);
   } finally {
     await artifact.close().catch(() => {});
     await wired.close().catch(() => {});

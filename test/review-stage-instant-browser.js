@@ -97,8 +97,6 @@ async function run(browser, origin, mode, width) {
   }
   await step(t, 'video');
   await inS(t.page, '#chat #ta').fill('Thanks, looks good to me.');
-  // The client's note goes from the menu on the Ask for a change button ("Send as a comment only"); open it first, so the timing below is the send itself.
-  if (mode === 'client') await inS(t.page, '#chat #cmtMenuBtn').click();
   await timed(t, tag + 'send a note', () => mode === 'kasper' ? ((inS(t.page, '#chat #noteBtn').count()).then(n => n ? inS(t.page, '#chat #noteBtn').click() : t.page.keyboard.press('Enter'))) : inS(t.page, '#chat ' + sendId).click(), "(r.getElementById('chat')||{textContent:''}).textContent.indexOf('Thanks, looks good to me.')>=0");
   // Kasper's Finish is not timed here: once he has answered every part the card leaves his lists (his dismiss is local first).
   if (mode === 'kasper') { expect(t.errors.length === 0, tag + 'no page errors (' + t.errors.join(' | ') + ')'); await t.ctx.close(); return; }
@@ -135,8 +133,7 @@ async function refused(browser, origin, mode) {
 }
 
 // Review of #2235: honest labels and exactly-once writes while a part is saving.
-// A client's note goes from the menu on Ask for a change ("Send as a comment only").
-async function sendNote(t) { await inS(t.page, '#chat #cmtMenuBtn').click(); await inS(t.page, '#chat #cmtBtn').click(); }
+async function sendNote(t) { await inS(t.page, '#chat #cmtBtn').click(); }
 async function honest(browser, origin) {
   console.log('--- client: a note never reads "Approved"; one write per action; queued notes go once, in order ---');
   const t = await openMode(browser, origin, 'client', 1440);

@@ -205,7 +205,7 @@ const CORS = { 'access-control-allow-origin': '*' };
     await page.click('.cal-card[data-pid="p_t2"] .trl-setall');
     await sleep(400);
     const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => (n.querySelector('.trl-sbtn-t') || n).textContent.trim()));
-    ok(JSON.stringify(items.slice(0, 6)) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: the menu lists every version status (' + items.join(', ') + ')');
+    ok(JSON.stringify(items.slice(0, 6)) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'fixtureclient Approval', 'Tweaks Needed', 'Approved']), 'set all: the menu lists every version status (' + items.join(', ') + ')');
     ok(JSON.stringify(items.slice(6)) === JSON.stringify(['Scheduled', 'On trial', 'Posted']) || JSON.stringify(items.slice(6)) === JSON.stringify(['Scheduled', 'Posted']), 'set all: and the card steps Scheduled, On trial, Posted below it (' + items.slice(6).join(', ') + ')');
     const off = await page.$$eval('.cal-fld-status-menu .trl-sbtn', (ns) => ns.filter((n) => n.disabled).map((n) => n.querySelector('.trl-sbtn-t').textContent.trim()));
     ok(off.includes('Scheduled') && off.includes('Posted'), 'set all: the card steps are greyed while a version is not approved (' + off.join(', ') + ')');

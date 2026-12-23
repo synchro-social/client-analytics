@@ -677,6 +677,15 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         return { partState: { thumbnail: _trvPartState(m, cur, 'thumbnail', stage), caption: _trvPartState(m, cur, 'caption', stage) }, letter: cur.letter, onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || ''),
             answer: _trvAnswer(cur, _trvStage(mode)), status: cur.status, part: _trvChanged(cur) ? (_trvChangePart(cur) || 'video') : '', note: _trvChangeNote(m, cur) };
     }
+    /* The one version a trial card has left: the thumbnail and caption parts show that version's own, as they do under
+       the version tabs. They used to stay the card's, with a second small copy of the version's own under the video
+       (Sidney, 22 Dec 2026: no second copy). The answers stay the card's, so this carries no part state. */
+    function svTrialReviewOneView(m, mode) {
+        if (!svTrialReviewFieldsOn(m) || _trvTabs(m)) return null;
+        const cur = _trvCurOf(m, mode), eff = cur && cur.effective;
+        if (!eff || typeof eff !== 'object') return null;
+        return { onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || '') };
+    }
     // The quiet "Trial" chip a trial card carries on the review boards ('' for any other card, or with the switch off).
     function svTrialReviewChipHtml(m) { return _trvTabs(m) ? '<span class="trv-chip">Trial</span>' : ''; }
     // A Frame.io page is not a picture: the version's thumbnail then shows the card's derived poster, or nothing.
@@ -693,16 +702,6 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     }
     // A picture that does not load shows the quiet video mark under it, never a broken image or its alt text.
     const _trvImg = (src, alt) => '<img alt="' + _calEscAttr(alt) + '" src="' + _calEscAttr(src) + '" loading="lazy" onerror="this.hidden=true">';
-    function svTrialReviewFieldsHtml(m, mode) {
-        if (!svTrialReviewFieldsOn(m) || _trvTabs(m)) return '';
-        const cur = _trvCurOf(m, mode), eff = cur && cur.effective;
-        if (!eff || typeof eff !== 'object') return '';
-        const pic = _trvPicOf(m, cur), cap = String(eff.caption || '').trim(), L = _calEsc(cur.letter);
-        return '<div class="trv-fx" data-trv-fx="' + _calEscAttr(cur.letter) + '">'
-            + '<span class="trv-fx-pic">' + TRV_PLAY + (pic ? _trvImg(pic, 'Thumbnail of ' + _trvW(m) + cur.letter) : '') + '</span>'
-            + '<span class="trv-fx-t"><span class="trv-fx-l">' + _trvW(m) + L + '\'s thumbnail and caption</span>'
-            + '<span class="trv-fx-cap' + (cap ? '' : ' none') + '">' + (cap ? _calEsc(cap) : 'No caption') + '</span></span></div>';
-    }
     const TRV_PARTS = [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']];
     const _trvPart = p => (TRV_PARTS.some(x => x[0] === p) ? p : 'video');
     // The parts a change on a version can be about, above the change box ('' with the switch off).
@@ -720,7 +719,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         const busy = _trvBusy.has(m.id) ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '';
         const upd = _trvUpdatingHtml(m, mode);
         const cok = _trvClientOk(cur, stage) ? '<span class="trv-cok" data-tip="The client approved ' + _trvW(m) + _calEscAttr(cur.letter) + '">Client approved</span>' : '';
-        if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + upd + svTrialReviewFieldsHtml(m, mode);
+        if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + upd;
         if (_trvTabs(m)) return '<div class="trv trv-under trs-under">' + _trvTabsHtml(m, mode, 'data-trv-go') + cok + busy + '</div>' + upd;
         const dots = vs.map(v => {
             const a = _trvAnswer(v, stage);
@@ -731,7 +730,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
             + '<span class="trv-swipe" aria-hidden="true">Swipe for the next version</span>'
             + '<span class="trv-n" aria-live="polite">Video ' + _calEsc(cur.letter) + ' <span class="trv-of">of ' + vs.length + '</span></span>'
             + cok
-            + '<span class="trv-dots">' + dots + '</span>' + busy + '</div>' + upd + svTrialReviewFieldsHtml(m, mode);
+            + '<span class="trv-dots">' + dots + '</span>' + busy + '</div>' + upd;
     }
     // The two arrows beside the player ('' with one version). They hide on a phone (CSS): there the video is swiped.
     function svTrialReviewArrowsHtml(m, mode) {
@@ -1255,7 +1254,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
             + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div></div>';
         return '<div class="trk" role="group" aria-label="Versions of this video"><div class="trk-h"><span class="trk-t"><span class="trv-tag trk-tag">Trial</span> ' + vs.length + ' versions</span>'
             + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
-            + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div><div class="trk-g">' + tiles + '</div>' + svTrialReviewFieldsHtml(m, mode) + '</div>';
+            + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div><div class="trk-g">' + tiles + '</div>' + '</div>';
     }
     function svTrialReviewBindTiles(el, m, mode, on) {
         if (!el || !m || !m.trial) return;
@@ -1406,17 +1405,9 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 .dfin:has(.trv-all){flex:1 1 auto;justify-content:space-between;align-items:center;gap:12px}
 @media (min-width:861px) and (max-width:1160px){.dfin:has(.trv-all){flex-wrap:wrap}.dfin:has(.trv-all) button{white-space:nowrap}}
 /* V4: the version's own thumbnail and caption, under its player; the parts a change on it can be about. */
-.trv-fx{display:flex;align-items:flex-start;gap:10px;margin:8px auto 0;max-width:420px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);text-align:left}
-.trv-fx-pic{position:relative;display:grid;place-items:center;flex:none;width:45px;height:80px;border-radius:6px;overflow:hidden;background:var(--fill);color:var(--pd-video)}
-.trv-fx-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.trv-fx-pic img[hidden],.trk-pic img[hidden]{display:none}
+.trk-pic img[hidden]{display:none}
 .trk-pic:has(>.trk-mark+img){position:relative;display:grid;place-items:center;background:var(--fill);color:var(--pd-video)}
 .trk-pic:has(>.trk-mark+img) img{position:absolute;inset:0}
-.trv-fx-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
-.trv-fx-l{font-size:.68rem;font-weight:600;color:var(--text-secondary)}
-.trv-fx-cap{font-size:.8rem;line-height:1.35;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.2em;overflow:auto}
-.trv-fx-cap.none{color:var(--text-secondary)}
-.trk .trv-fx{max-width:none;margin:0}
 .trv-parts{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 6px}
 .trv-parts .lbl{font-size:.72rem;font-weight:700;color:var(--text-secondary)}
 /* Trialcheck2 (20 Nov): inside the change box the row stands in from the box's edge like the rows around it (the
@@ -1458,6 +1449,6 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 `;
 export {
   _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook,
-  svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
+  svTrialReviewShow, svTrialReviewOneView, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
   svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

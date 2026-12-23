@@ -457,7 +457,7 @@ parts['a trial that is over'] = async (ok, go) => {
 parts['a comment is only a comment'] = async (ok, go) => {
   const C = await go({ trials: { rs1: { letters: 'AB' } } });
   await S(C).locator('#ta').first().fill('Love this one!');
-  await S(C).locator('#cmtMenuBtn').click(); await S(C).locator('#cmtBtn').click();
+  await S(C).locator('#cmtBtn').click();
   ok(await C.until(() => KEYS.some(k => notes(C, 'rs1', k).some(t => /Love this one!/.test(t)))), 'the team has it'); await sleep(600);
   ok(!answers(C).length && place(C, 'rs1') === 'Client Approval / Client Approval / Client Approval', 'and nothing is answered for them'); clean(ok, C);
 };

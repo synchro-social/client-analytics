@@ -3,7 +3,7 @@ import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import {
-  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BOARD_STATUS, PROD_CREATED_STATUS,
+  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_CREATED_STATUS,
   PROD_CREATE_CLOSED_TEXT, PROD_CREATE_DRAFT_KEY, PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS,
   PROD_CREATIVE_STATUS_TRANSITIONS, PROD_DELETE_UNSUPPORTED, PROD_EDITOR_COLORS, PROD_ORDER_KEYS,
   PROD_STATUS, PROD_STATUS_FROM_ARTIFACT, PROD_STATUS_META, PROD_STATUS_ORDER, _prodArtifactStatus,
@@ -13,22 +13,22 @@ import {
   _prodState
 } from './210-production-state-writes.js';
 import {
-  _prodBoardDragOver, _prodBoardDragStart, _prodBoardDrop, _prodClearBoardDropFx,
+  
   _prodLabelColorStyle, _prodLabelWaitRows, _prodLoadCreateOptions
 } from './230-production-create-comments.js';
 import { _prodSavesOver } from './235-production-save-line.js';
 import {
-  PROD_MON, _prodAutoRefreshOnReturn, _prodBoardFlat, _prodCardClick, _prodCardFocusValid,
+  PROD_MON, _prodAutoRefreshOnReturn, _prodCardClick, _prodCardFocusValid,
   _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodIssueRows, _prodLayerPop,
   _prodLoadBriefs, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId, _prodOpenDeliverable,
-  _prodOpenPicker, _prodOpenProject, _prodOpenProjectLeadPicker, _prodOpenProjectStatusPicker,
-  _prodOpenProjectTargetPicker, _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
+  _prodOpenPicker, _prodOpenProject, 
+  _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
   _prodReconcileSelection, _prodSetQuery, _prodSetSubPop, _prodSetView, _prodLeaveDetail,
   _prodShortcutAt, _prodShortcutKind, _prodShortcutTarget, _prodTabAllows, _prodTitleAttrs,
-  _prodToggleCardSelection, _prodToggleRowSelection, _prodVisibleRowOrder, _prodWirePlainMenu,
+  _prodToggleRowSelection, _prodVisibleRowOrder, _prodWirePlainMenu,
   _prodWireSubHover
 } from './250-production-controls-data.js';
-import { _prodRender } from './260-production-refresh-boot.js';
+import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.js';
         function _prodConfiguredProjectIds(value) {
             if (typeof value === 'string') {
                 const text = value.trim();
@@ -1109,7 +1109,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 : '';
         }
         function _prodStatusLabel(status) { return PROD_STATUS[_prodArtifactStatus(status)] || status || 'Unknown'; }
-        function _prodBoardLabel(status) { return PROD_BOARD_STATUS[_prodBoardStatus(status)] || status || 'Unknown'; }
         function _prodTeamLabel(team) {
             return team === 'video' ? 'Video' : team === 'graphics' ? 'Graphics' : 'All teams';
         }
@@ -1324,7 +1323,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         // the refresh glyph: that object is held byte-identical to the locked
         // artifact icon set by test/port-fidelity-check.js.
         const PROD_FILE_LINK_ICON = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-1 1"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l1-1"/></svg>';
+        const PROD_TAG_ICON = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5v4.1c0 .4.16.78.44 1.06l4.9 4.9a1.2 1.2 0 0 0 1.7 0l4.02-4.02a1.2 1.2 0 0 0 0-1.7l-4.9-4.9a1.5 1.5 0 0 0-1.06-.44H3.5a1 1 0 0 0-1 1Z"/><circle cx="5.6" cy="5.6" r=".9"/></svg>';
         function _prodIcon(name) {
+            if (name === 'tag') return PROD_TAG_ICON;
             if (name === 'assign') return PROD_ICON.assignI;
             return PROD_ICON[name] || '';
         }
@@ -1555,7 +1556,13 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (_prodState.view === 'project' && _prodState.openProjectId) {
                 return _prodApplySubIssueVisibility(_prodProjectAllRows(_prodClient(_prodState.openProjectId)));
             }
-            return _prodIssues().filter(d => _prodState.team === 'all' || d.team === _prodState.team)
+            const inTeam = _prodIssues().filter(d => _prodState.team === 'all' || d.team === _prodState.team);
+            /* A post's own card has no work of its own: it is on a tab only while something inside it is (OPEN_REPAIRS
+               921). 517 of the 610 on Active had nothing left to do inside and still read Todo. */
+            const everyTab = _prodState.tab === 'all' || !['list', 'my'].includes(_prodState.view);
+            const alive = everyTab ? null : new Set(inTeam.filter(d => d.parent && _prodTabAllows(d.status)).map(d => d.parent));
+            const counting = !everyTab && !_prodRowSetComplete();
+            return inTeam.filter(d => !alive || (d.isHierarchyParent ? alive.has(d.id) : !(counting && d.syntheticBatchParent)))
                 .filter(d => !_prodState.clientSlug || d.project === _prodState.clientSlug)
                 .filter(d => _prodState.view !== 'my' || (d.assignee && d.assignee === _prodMyMemberId()))
                 .filter(d => _prodState.view === 'detail' || _prodState.view === 'batch' || _prodState.view === 'board' || _prodTabAllows(d.status));
@@ -2088,12 +2095,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         }
                         return;
                     }
-                    if (_prodState.view === 'board' && (e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'a') {
-                        e.preventDefault();
-                        _prodState.cardSel = new Set(_prodBoardFlat());
-                        _prodRender();
-                        return;
-                    }
                     if ((_prodState.view === 'list' || _prodState.view === 'my') && (e.ctrlKey || e.metaKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
                         if (_prodState.selected && _prodState.selected.size) {
                             e.preventDefault();
@@ -2108,14 +2109,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
                             _prodState.selAnchor = '';
                             _prodState.focusRow = '';
                             _prodState.hoverRow = '';
-                            _prodRender();
-                            return;
-                        }
-                        if (_prodState.view === 'board' && _prodState.cardSel && _prodState.cardSel.size) {
-                            e.preventDefault();
-                            _prodState.cardSel.clear();
-                            _prodState.cardAnchor = '';
-                            _prodState.focusCard = '';
                             _prodRender();
                             return;
                         }
@@ -2160,25 +2153,17 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     // Native controls anywhere in the app own their keyboard events. In
                     // particular, do not let Production row shortcuts steal Enter from
                     // the global header nav (Linear / Submit / the other real links).
-                    if (activeControl) return;
+                    // Two are no control of their own (OPEN_REPAIRS 921): the list itself, which holds the keyboard after a
+                    // group is closed, and a button in here for the keys that walk the rows, like Filter after its menu closed.
+                    if (activeControl) {
+                        const walks = /^(j|k|x|arrowup|arrowdown)$/i.test(e.key) && activeControl.tagName === 'BUTTON' && !document.getElementById('prodLayer').innerHTML;
+                        if (!prodRoot.contains(activeControl) || !(walks || activeControl.matches('.prod-listwrap'))) return;
+                        if (walks) activeControl.blur();   // the next Enter opens the row, not this button
+                    }
                     if (_prodState.view === 'board') {
-                        if (e.key === 'ArrowDown' || String(e.key).toLowerCase() === 'j') { e.preventDefault(); _prodMoveCardFocus(0, 1); return; }
-                        if (e.key === 'ArrowUp' || String(e.key).toLowerCase() === 'k') { e.preventDefault(); _prodMoveCardFocus(0, -1); return; }
-                        if (e.key === 'ArrowRight') { e.preventDefault(); _prodMoveCardFocus(1, 0); return; }
-                        if (e.key === 'ArrowLeft') { e.preventDefault(); _prodMoveCardFocus(-1, 0); return; }
-                        const targetCard = (_prodState.cardSel && _prodState.cardSel.size ? Array.from(_prodState.cardSel)[0] : '') || (_prodCardFocusValid() ? _prodState.focusCard : '') || _prodBoardFlat()[0];
+                        if (e.key === 'ArrowDown' || String(e.key).toLowerCase() === 'j') { e.preventDefault(); _prodMoveCardFocus(1); return; }
+                        if (e.key === 'ArrowUp' || String(e.key).toLowerCase() === 'k') { e.preventDefault(); _prodMoveCardFocus(-1); return; }
                         if (e.key === 'Enter' && _prodCardFocusValid()) { e.preventDefault(); _prodCardClick(e, _prodState.focusCard); return; }
-                        if (String(e.key).toLowerCase() === 'x' && !e.ctrlKey && !e.metaKey) {
-                            if (_prodCardFocusValid()) {
-                                e.preventDefault();
-                                _prodToggleCardSelection(_prodState.focusCard, false, true);
-                            }
-                            return;
-                        }
-                        if (String(e.key).toLowerCase() === 'x' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }
-                        if (targetCard && String(e.key).toLowerCase() === 's') { e.preventDefault(); _prodOpenProjectStatusPicker({ preventDefault(){}, stopPropagation(){}, clientX: innerWidth / 2, clientY: 160 }, targetCard); return; }
-                        if (targetCard && String(e.key).toLowerCase() === 'a' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); _prodOpenProjectLeadPicker({ preventDefault(){}, stopPropagation(){}, clientX: innerWidth / 2, clientY: 160 }, targetCard); return; }
-                        if (targetCard && String(e.key).toLowerCase() === 'd' && e.shiftKey) { e.preventDefault(); _prodOpenProjectTargetPicker({ preventDefault(){}, stopPropagation(){}, clientX: innerWidth / 2, clientY: 160 }, targetCard); return; }
                     }
                     if (_prodState.view === 'list' || _prodState.view === 'my') {
                         if (e.key === 'ArrowDown' || String(e.key).toLowerCase() === 'j') { e.preventDefault(); _prodMoveFocus(1, !!e.shiftKey); return; }
@@ -2186,15 +2171,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         const keyboardTarget = _prodState.focusRow || _prodState.hoverRow || _prodFlatOrder()[0];
                         if (e.key === 'Enter' && keyboardTarget) { e.preventDefault(); _prodOpenDeliverable(keyboardTarget); return; }
                         const target = (_prodState.selected && _prodState.selected.size ? Array.from(_prodState.selected)[0] : '') || keyboardTarget;
-                        if (target && String(e.key).toLowerCase() === 'x' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); _prodToggleRowSelection(target, true); return; }
+                        // X ticks the row you are on, also when others are ticked already.
+                        if (keyboardTarget && String(e.key).toLowerCase() === 'x' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); _prodToggleRowSelection(keyboardTarget, true); return; }
                         if (String(e.key).toLowerCase() === 'x' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }
                         if (target && String(e.key).toLowerCase() === 'p' && e.shiftKey) { e.preventDefault(); _prodOpenPicker('proj', { preventDefault(){}, stopPropagation(){}, clientX: innerWidth / 2, clientY: 160 }, target); return; }
                     }
                 });
-                document.addEventListener('dragstart', _prodBoardDragStart);
-                document.addEventListener('dragend', _prodClearBoardDropFx);
-                document.addEventListener('dragover', _prodBoardDragOver);
-                document.addEventListener('drop', _prodBoardDrop);
                 document.addEventListener('contextmenu', e => {
                     if (!_prodEnabled()) return;
                     const root = document.getElementById('prodRoot');
@@ -3054,7 +3036,7 @@ export {
   PROD_FILE_LINK_ICON, PROD_REFRESH_ICON, _prodAdapter, _prodApplySubIssueVisibility,
   _prodAssetEligibleRow, _prodAttributionResolved, _prodAttributionSyncClientLabel,
   _prodAttributionSyncPending, _prodAvatar, _prodBatch, _prodBatchAssetSource,
-  _prodBatchParentIssue, _prodBatchRows, _prodBoardLabel, _prodCanWrite, _prodChildrenOf,
+  _prodBatchParentIssue, _prodBatchRows, _prodCanWrite, _prodChildrenOf,
   _prodClearLayer, _prodClient, _prodClientFilterLabel, _prodClients, _prodCopyIssueIds,
   _prodCopyLink, _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateTopbarButton,
   _prodCreateValidDate, _prodCreativeNextStatuses, _prodCurIssuesUnfiltered,

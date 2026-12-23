@@ -1430,7 +1430,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             wlApplyPlanLocal(issue.id, previousDate);
             if (!quiet) renderWorkloadAll();
             if (!quiet && typeof showNotify === 'function') {
-                showNotify("Couldn't save the work day", 'It was put back — please try again.');
+                showNotify("Couldn't save the work day", 'It was put back. Please try again.');
             }
             return false;
         }
@@ -1664,6 +1664,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                     wlState.year = n.getFullYear(); wlState.month = n.getMonth();
                     wlState.weekStart = wlDefaultWeekStartISO(today);
                     renderWorkloadAll();
+                    wlShowTodayCell();
                     return;
                 }
                 if (action === 'refresh') { wlManualRefresh(); return; }
@@ -1675,6 +1676,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 wlState.viewMode = mode;
                 try { localStorage.setItem(WL_VIEW_PREF_KEY, mode); } catch {}
                 renderWorkloadAll();
+                wlShowTodayCell();
                 return;
             }
             if (teamBtn && root.contains(teamBtn)) {
@@ -2491,6 +2493,17 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         bodyEl.__wlViewSig = viewSig;
     }
 
+    /* A person asked for today (Today, Month or Week): bring today's day into view. On a phone a month is one long
+       column of days that opened on the 1st, three screens above today (big check, 22 Dec 2026; OPEN_REPAIRS 921). On a
+       computer a day that is already on screen does not move anything. */
+    function wlShowTodayCell() {
+        const day = document.querySelector('#wlBody [data-wl-day="' + wlWorkloadTodayISO() + '"]');
+        if (!day || !day.getClientRects().length) return;
+        const stacked = day.getBoundingClientRect().width > window.innerWidth * 0.6;
+        if (!stacked && wlState.viewMode !== 'month') return;
+        day.scrollIntoView({ block: stacked ? 'start' : 'nearest', inline: 'nearest' });
+    }
+
     /* Thumb phone agenda is a presentation of the existing board. The board
        remains the sole owner of filters, placements, weights and write guards. */
     const wlPhone = { mode: 'agenda', date: null, person: null, scroll: 0 };
@@ -2552,7 +2565,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                         }
                         root.querySelector('[data-wl-view='+wlPhone.mode+']').click();
                     }
-                    wlPhoneRender(); return;
+                    wlPhoneRender(); wlShowTodayCell(); return;
                 }
                 const date = e.target.closest('[data-thumb-wl-date]');
                 if (date) { wlPhone.date = date.dataset.thumbWlDate; wlPhoneRender(); return; }
@@ -2862,24 +2875,19 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         // status views, matching the existing popover behavior.
         const seen = new Set();
         const considerCapacity = (sub) => {
-            if (!wlPassesFilters(sub)) return;
             const issueKey = String(sub.id || sub.identifier || '');
             if (!issueKey || seen.has(issueKey)) return;
             seen.add(issueKey);
-            const editor = ensureEditor(sub);
+            const editor = byEditor.get(String(sub.assigneeId || '').trim());
             if (!editor) return;
             editor.count++;
             editor.units += wlWorkloadWeight(sub);
         };
-        for (const source of [
-            wlState.planned,
-            wlState.nowWorking,
-            wlState.tweaksNeeded,
-            wlState.overdue,
-            wlState.undated,
-        ]) {
-            for (const sub of source || []) considerCapacity(sub);
-        }
+        const active = [wlState.planned, wlState.nowWorking, wlState.tweaksNeeded, wlState.overdue, wlState.undated].flatMap(source => source || []);
+        // The filters pick who is listed. How full a person is stays their whole load: with one client picked, a person
+        // with five days of work for others read "Free" (OPEN_REPAIRS 921).
+        for (const sub of active) if (wlPassesFilters(sub)) ensureEditor(sub);
+        for (const sub of active) considerCapacity(sub);
 
         const editors = [...byEditor.values()].sort((a, b) => {
             const aCapacity = wlEditorCapacity(a.teamKey, a.teamName);
@@ -2900,7 +2908,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const statusLabel = spec.key === 'inprogress' ? 'In progress' :
                 (spec.key === 'tweaks' ? 'Tweaks' : 'Overdue');
             if (!status.total) {
-                return `<div class="workload-overview-status ${statusClass} is-empty" data-wl-status-label="${statusLabel}"><span>Clear</span></div>`;
+                return `<div class="workload-overview-status ${statusClass} is-empty" data-wl-status-label="${statusLabel}">${wlState.client !== 'all' ? '<span aria-label="None for this client">–</span>' : '<span>Clear</span>'}</div>`;
             }
             const clients = [...status.clients.values()].sort((a, b) => {
                 if (a.count !== b.count) return b.count - a.count;

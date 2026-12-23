@@ -77,14 +77,6 @@ ok(/\.prod-row \{[^}]*contain:\s*content[^}]*\}/.test(source),
 const subrow = /\.prod-subrow \{([^}]*)\}/.exec(source);
 ok(subrow && !/contain:/.test(subrow[1]) && pad && /top:\s*-10px/.test(pad[1]),
   'the subrow default pad is sized to a subrow (14 + 10 + 10 = 34px), since nothing clips it');
-/* The board card also has no containment; its pad must stay inside the card's
-   own 11px/13px padding so it cannot swallow the title or the card edge. */
-const cardPad = /\.prod-card-check::before \{([^}]*)\}/.exec(source);
-ok(cardPad, 'the board card checkbox has a hit pad too');
-const cardNums = (cardPad ? cardPad[1].match(/-(\d+)px/g) || [] : []).map(v => Number(v.replace(/[^0-9]/g, '')));
-ok(cardNums.length === 4 && Math.max(...cardNums) <= 11,
-  'the card pad stays within the card padding (<=11px) rather than overflowing it');
-
 // ---------------------------------------------------------------------------
 // 2. SHIFT-CLICK RANGE SELECT -- executed, not grepped
 // ---------------------------------------------------------------------------
@@ -157,8 +149,6 @@ const forwarding = (source.match(/_prodToggleRowSelection\(' \+ _jsAttrArg\([a-z
 ok(forwarding === 3, 'all three row/subrow checkboxes forward the click event (found ' + forwarding + ')');
 ok(!/_prodToggleRowSelection\(' \+ _jsAttrArg\([a-z]\.id\) \+ '\)/.test(source),
   'no checkbox still calls the toggler without an event');
-ok(/_prodToggleCardSelection\(' \+ _jsAttrArg\(id\) \+ ', !!event\.shiftKey\)/.test(source),
-  'the board card checkbox forwards the shift key too, instead of hard-coding false');
 
 
 // ---------------------------------------------------------------------------

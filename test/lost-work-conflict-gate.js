@@ -26,8 +26,10 @@ ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt', 'youtube_
   'covers both captions, title, call to action and four component statuses, nothing else');
 const gate = (src.match(/async function _calConflictGate\([\s\S]*?\n    \}\n/) || [''])[0];
 ok(gate.length > 500, 'gate found');
-ok(/_calNormForCompare\(theirs\) === _calNormForCompare\(mine\) \|\| _calNormForCompare\(theirs\) === _calNormForCompare\(base\)\) return;/.test(gate), 'no notice when the server value equals mine or equals what the person was looking at');
-ok(!/updated_at/.test(gate), 'the gate never compares updated_at');
+// Since 23 Dec 2026 (OPEN_REPAIRS 919) also a status this person pressed just before: that one landed late, nobody else set it.
+ok(/_calNormForCompare\(theirs\) === _calNormForCompare\(mine\) \|\| _calNormForCompare\(theirs\) === _calNormForCompare\(base\)\s*\|\| \(\/_status\$\/\.test\(f\) && svTypedMine\('cal', slug, pid, f, theirs\)\)\) return;/.test(gate), 'no notice when the server value equals mine, what the person was looking at, or their own press before this one');
+// The one mention is after the question is asked (OPEN_REPAIRS 924): with nothing left to save, the card stops looking newer than the server's.
+ok((gate.match(/updated_at/g) || []).length === 1 && / post\.updated_at = post\._baseAt;/.test(gate), 'the gate never compares updated_at');
 ok(/const fresh = real\.length \? await _calFreshFields/.test(gate) && /if \(fresh\) \{/.test(gate), 'a missing fresh read holds nothing (save proceeds)');
 const read = (src.match(/async function _calFreshRow\([\s\S]*?\n    \}\n/) || [''])[0];
 const fields = (src.match(/async function _calFreshFields\([\s\S]*?\n    \}\n/) || [''])[0];

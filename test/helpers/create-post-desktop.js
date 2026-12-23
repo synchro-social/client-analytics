@@ -249,13 +249,12 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
     window.__drawnCounts.join() === '1' && calState.posts.length === 1 && _linearIntakeRead().completed_card_ids.length === 1),
     'a refusal draws the first accepted card and keeps its checkpoint');
   await start.click();
-  await page.locator('#confirmYes').waitFor({ timeout: 5000 });
+  await page.locator('.sv-toast.show').waitFor({ timeout: 5000 });   // a post that is simply saved is said in a small note, not in a box to close (OPEN_REPAIRS 920)
   ok(jobs === 1 && attempts.length === 4 && attempts[1] === attempts[2] && new Set(attempts).size === 3,
     'retry resumes the same request and writes only the missing cards');
   ok(await page.evaluate(() => window.__drawnCounts.join() === '1,3' && calState.posts.length === 3 &&
     calState.focusPid === calState.posts[0].id && !_linearIntakeRead()),
     'the remaining cards draw together, focus goes to the first and the saved request clears');
-  await page.keyboard.press('Enter');
   await page.unroute(gateway, approve);
   await page.unroute(cards, saveCard);
   await page.unroute(authority, allow);

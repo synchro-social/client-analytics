@@ -1,4 +1,5 @@
 import { showToast } from './040-shared-briefs.js';
+import { _calDeriveThumbInfo, _calStatusLabel, _calThumbIconSvg, _calThumbImgTag } from './160-calendar-organize-ui.js';
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffCan, _syncviewStaffIdentityValid } from './100-onboarding-staff-controls.js';
 import {
@@ -28,7 +29,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const ARX_WINDOW_DAYS = [30, 60, 90];
     const ARX_PAGE = 25;
     const ARX_KIND = {
-        cal: { noun: 'card', nouns: 'cards', title: 'Archived cards', where: 'the Calendar', table: 'calendar_posts', eventTable: 'calendar_post_events', eventKey: 'post_id', surface: 'calendar', second: 'Graphic' },
+        cal: { noun: 'card', nouns: 'cards', title: 'Archived cards', where: 'the Calendar', table: 'calendar_posts', eventTable: 'calendar_post_events', eventKey: 'post_id', surface: 'calendar', second: 'Thumbnail' },
         sxr: { noun: 'sample', nouns: 'samples', title: 'Archived samples', where: 'Sample reviews', table: 'sample_reviews', eventTable: 'sample_review_events', eventKey: 'sample_id', surface: 'sxr', second: 'Thumbnail' }
     };
     /* Native work item statuses. A finished item stays as it is; everything a
@@ -160,9 +161,15 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const d = Math.max(0, Math.floor(((nowMs || Date.now()) - t) / 86400000));
         return d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago';
     }
-    function _arxRoleWord(role) {
-        const r = String(role || '').toLowerCase();
-        return r === 'admin' ? 'an admin' : (r === 'smm' || r === 'kasper') ? 'an SMM' : r === 'creative' ? 'a creative' : 'unknown';
+    /* First name of who archived it. A record made by a shared key or by SyncView itself names nobody. */
+    function _arxWho(actor) {
+        const a = String(actor || '').trim();
+        return /[:@_]/.test(a) || /^(syncview|staff|admin|smm|creative|system)\b/i.test(a) ? '' : a.split(/\s+/)[0];
+    }
+    function _arxDay(iso) {
+        const [y, m, d] = String(iso || '').slice(0, 10).split('-').map(Number), day = new Date(y, m - 1, d);
+        return isNaN(day) ? '' : day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short',
+            ...(y === new Date().getFullYear() ? {} : { year: 'numeric' }) });
     }
 
     /* ── Reads (public-key REST, read only) ── */
@@ -291,11 +298,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
     }
     function _arxPills(kind, r) {
-        const comps = kind === 'sxr' ? [['Video', 'video_status'], ['Thumbnail', 'graphic_status']] : [['Video', 'video_status'], ['Graphic', 'graphic_status'], ['Caption', 'caption_status']];
-        return comps.map(([label, key]) => {
-            const st = String(r[key] || 'In Progress');
-            return '<span class="arx-pill cal-status-' + _arxEsc(st.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) + '"><b>' + label + '</b> ' + _arxEsc(st) + '</span>';
-        }).join('');
+        const comps = [['Video', 'video_status'], ['Thumbnail', 'graphic_status']].concat(kind === 'sxr' ? [] : [['Caption', 'caption_status']])
+            .map(([label, key]) => [label, String(r[key] || 'In Progress')]);
+        const same = comps.every(c => c[1] === comps[0][1]);
+        return (same ? [['', comps[0][1]]] : comps).map(([label, st]) =>
+            '<span class="arx-pill cal-status-' + _arxEsc(st.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) + '">'
+                + (label && '<b>' + label + '</b> ') + _arxEsc(kind === 'sxr' ? st : _calStatusLabel(st)) + '</span>').join('');
+    }
+    function _arxPic(r) {
+        const info = _calDeriveThumbInfo(r);
+        return '<div class="arx-pic' + (info.url ? '' : ' is-fallback') + '">' + (info.url ? _calThumbImgTag(info, '_calOnMiniThumbError') : _calThumbIconSvg()) + '</div>';
     }
     function _arxRenderModal(returnTo) {
         const kind = arxState.kind; const k = ARX_KIND[kind];
@@ -326,7 +338,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         } else if (!arxState.rows.length && !arxState.loading) {
             body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. ' + (arxState.canWiden ? 'Use Show older to look further back, up to 90 days.' : 'This list covers the last 90 days.') + '</div></div>';
         } else if (!arxState.rows.length) {
-            body = ['46%', '38%', '52%', '42%'].map((w, i) => '<div class="arx-row"><div class="arx-row-main">' + _svWait(i ? '' : 'Loading archived ' + k.nouns, [w, '64%']) + '</div></div>').join('');
+            body = ['46%', '38%', '52%', '42%'].map((w, i) => '<div class="arx-row"><div class="arx-pic"></div><div class="arx-row-main">' + _svWait(i ? '' : 'Loading archived ' + k.nouns, [w, '64%']) + '</div></div>').join('');
         } else {
             body = arxState.rows.map(r => {
                 const e = arxState.events[r.id];
@@ -334,12 +346,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const pending = saving || arxState.busy === r.id;
                 const action = saving ? 'Restoring…' : pending ? 'Checking…' : 'Restore';
                 const when = _arxWhen(e ? e.ts : r.updated_at);
-                const by = e ? _arxRoleWord(e.role) : 'unknown';
-                const date = kind === 'cal' && r.scheduled_date ? 'Scheduled ' + String(r.scheduled_date).slice(0, 10) : '';
-                return '<div class="arx-row"><div class="arx-row-main"><div class="arx-row-name">' + _arxEsc(_arxNameOf(r)) + '</div>'
-                    + '<div class="arx-row-meta">' + _arxEsc([date, 'Archived ' + when + ' by ' + by].filter(Boolean).join(' · ')) + '</div>'
+                const by = e && _arxWho(e.actor);
+                const date = kind === 'cal' && r.scheduled_date ? 'Planned for ' + _arxDay(r.scheduled_date) : '';
+                return '<div class="arx-row">' + _arxPic(r) + '<div class="arx-row-main"><div class="arx-row-name">' + _arxEsc(_arxNameOf(r)) + '</div>'
+                    + '<div class="arx-row-meta">' + _arxEsc([date, 'Archived ' + when + (by ? ' by ' + by : '')].filter(Boolean).join(' · ')) + '</div>'
                     + '<div class="arx-pills">' + _arxPills(kind, r) + '</div></div>'
-                    + '<button class="cal-prompt-btn is-primary" type="button" data-arx-act="restore" data-id="' + _arxEsc(r.id) + '"'
+                    + '<button class="cal-prompt-btn" type="button" data-arx-act="restore" data-id="' + _arxEsc(r.id) + '"'
                     + ' aria-label="' + action + ' ' + _arxEsc(_arxNameOf(r)) + '"' + (pending ? ' aria-busy="true"' : '')
                     + (arxState.busy || saving ? ' disabled' : '') + '>' + action + '</button></div>';
             }).join('') + (arxState.error ? '<div class="arx-error-s">Couldn\'t load more. <button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>' : '');
@@ -352,7 +364,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const oldBody = o.querySelector('.cal-prompt-body');
         const keepTop = oldBody ? oldBody.scrollTop : 0;
         o.innerHTML = '<div class="cal-prompt-modal arx-modal" role="dialog" aria-modal="true" aria-labelledby="arxTitle">'
-            + '<div class="cal-prompt-head"><div class="cal-prompt-head-text"><h3 id="arxTitle">' + k.title + '</h3><p>Restore puts ' + (kind === 'sxr' ? 'a sample' : 'a card') + ' back exactly as it was. Only admins and SMMs see this.</p></div>'
+            + '<div class="cal-prompt-head"><div class="cal-prompt-head-text"><h3 id="arxTitle">' + k.title + '</h3><p>Restore puts ' + (kind === 'sxr' ? 'a sample' : 'a card') + ' back exactly as it was.</p></div>'
             + '<button class="cal-prompt-close" type="button" data-arx-act="close" aria-label="Close">&times;</button></div>'
             + '<div class="cal-prompt-body">' + body + '</div>'
             + '<div class="cal-prompt-foot"><div class="cal-prompt-foot-left"><span class="cal-prompt-hint">Showing the last ' + days + ' days, newest first.</span></div><div class="cal-prompt-foot-right">' + more + '</div></div></div>';
@@ -402,6 +414,95 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _arxCurrent(visit) {
         return visit === arxState.visit && _arxOnBoard(arxState.kind, arxState.slug);
     }
+    /* What each of the card's tasks does when the card comes back. */
+    async function _arxItems(kind, fresh, archivedAt) {
+        const items = [];
+        for (const component of ['video', 'graphic']) {
+            const nativeId = _writeUiNativeId(fresh, component);
+            if (!nativeId) continue;
+            let read;
+            try { read = await _arxItemRead(nativeId); } catch (e) { read = { current: null, events: [] }; }
+            items.push({ component, name: (component === 'video' ? 'Video' : ARX_KIND[kind].second) + ' task', read, plan: _arxWorkItemPlan(read, archivedAt, ARX_KIND[kind].surface) });
+        }
+        return items;
+    }
+    /* Throws unless the server says the card is live again (arxRefused: it said no, so nothing changed). */
+    async function _arxSaveCard(kind, slug, id, status) {
+        let refused = false;
+        try {
+            let resp;
+            if (kind === 'sxr') resp = await _sxrUpsertFetch(slug, { client: slug, sample: { id, status, updated_at: new Date().toISOString() }, comments_base_at: '' }, 'ui');
+            else resp = await _calUpsertFetch(slug, { client: slug, post: { id, status } });
+            const json = await resp.json().catch(() => null);
+            refused = json?.ok === false;
+            const saved = kind === 'sxr' ? json?.sample : json?.post;
+            // A broken reply or an echo of a still-archived row is no
+            // authority to move the work behind the card.
+            if (!resp.ok || json?.ok !== true || saved?.id !== id || !saved.status || String(saved.status).toLowerCase() === 'archived') {
+                throw new Error(json?.error || 'The server did not confirm the restore.');
+            }
+        } catch (e) {
+            console.warn('[Archived] restore write failed', e);
+            _arxFail(kind, e, { step: 'card' });
+            if (refused) e.arxRefused = true;
+            throw e;
+        }
+    }
+    /* The card is live again: put it in its place and its tasks back where they were. */
+    async function _arxSettle(kind, slug, fresh, items) {
+        const id = fresh.id;
+        if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
+        else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
+        const slot = _arxOrderSlot(fresh, _arxLive(kind));
+        /* Position: only when a live card holds the old slot. */
+        let positionPending = false;
+        if (slot.tie) {
+            try {
+                const items2 = [{ id, order_index: slot.order_index }];
+                let resp;
+                if (kind === 'sxr') resp = await _sxrReorderFetch(slug, { client: slug, items: items2 }, 'ui');
+                else {
+                    /* n8n exit, PR 2: the same fresh, bounded flag read as every
+                       Calendar write, then the function only. A paused or held
+                       write throws into the catch below; nothing goes to n8n. */
+                    await _calAssertSavingOn(slug);
+                    resp = await fetch(CALENDAR_REORDER_EF_URL, { method: 'POST', signal: _calSaveSignal(), headers: _calUpsertHeaders('ui', CALENDAR_REORDER_EF_URL), body: JSON.stringify({ client: slug, items: items2 }) });
+                }
+                const json = await resp.json().catch(() => null);
+                if (!resp.ok || json?.ok !== true || json.updated !== 1) throw new Error('Position not confirmed.');
+            } catch (e) {
+                positionPending = true;
+                console.warn('[Archived] restore position write failed', e);
+                _arxFail(kind, e, { step: 'order' });
+            }
+        }
+        /* Work items, now that the card is live. A failed move never undoes the card. */
+        const lines = [];
+        for (const i of items) {
+            if (i.plan.action !== 'to') { lines.push({ name: i.name, text: i.plan.text, kind: i.plan.action === 'left' ? 'left' : 'stay' }); continue; }
+            try {
+                await _arxGatewayMove(kind, fresh, i.component, i.plan.target, i.read);
+                lines.push({ name: i.name, text: 'moved ' + i.plan.text, kind: 'move' });
+            } catch (e) {
+                if (e && (e.status === 409 || /conflict/i.test(e.code || ''))) {
+                    lines.push({ name: i.name, text: 'not moved: someone else changed it first, their change was kept', kind: 'left' });
+                } else {
+                    _arxFail(kind, e, { step: 'item', component: i.component });
+                    lines.push({ name: i.name, text: 'not moved: ' + (e && e.message ? e.message : 'it could not be saved'), kind: 'left' });
+                }
+            }
+        }
+        return { positionPending, lines };
+    }
+    /* Undo right after archiving, without the list. Resolves to what is left to look at ('' when all is back). */
+    async function svArxUndo(slug, id) {
+        const fresh = await _arxFreshRow('cal', slug, id);
+        if (!fresh || String(fresh.status || '').toLowerCase() !== 'archived') return '';
+        const items = await _arxItems('cal', fresh, Date.parse(fresh.updated_at));
+        await _arxSaveCard('cal', slug, id, _arxRestoreStatus('cal', fresh));
+        const { positionPending, lines } = await _arxSettle('cal', slug, fresh, items);
+        return [positionPending && 'its place', lines.some(l => l.kind === 'left') && 'its tasks'].filter(Boolean).join(' and ');
+    }
     async function _arxRestore(kind, id) {
         if (arxState.busy || !_arxCan()) return;
         const k = ARX_KIND[kind];
@@ -428,23 +529,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             /* 2. A live card must not drive the same work item (Decision D5). */
             const owner = _arxDuplicateOwner(fresh, _arxLive(kind));
             if (owner) {
-                await _arxDialog({ title: 'Can\'t restore this ' + k.noun + ' yet', msg: 'A live ' + k.noun + ', “' + _arxNameOf(owner) + '”, already uses the video work item of “' + _arxNameOf(fresh) + '”. Unlink it there first, then restore this one.', yes: 'OK', cancel: false });
+                await _arxDialog({ title: 'Can\'t restore this ' + k.noun + ' yet', msg: 'A live ' + k.noun + ', “' + _arxNameOf(owner) + '”, already uses the tasks of “' + _arxNameOf(fresh) + '”. Unlink it there first, then restore this one.', yes: 'OK', cancel: false });
                 return;
             }
             /* 3. The status it returns to, and where each work item goes. */
             const status = _arxRestoreStatus(kind, fresh);
             const archivedAt = arxState.events[id] ? Date.parse(arxState.events[id].ts) : Date.parse(fresh.updated_at);
-            const items = [];
-            for (const component of ['video', 'graphic']) {
-                const nativeId = _writeUiNativeId(fresh, component);
-                if (!nativeId) continue;
-                let read;
-                try { read = await _arxItemRead(nativeId); } catch (e) { read = { current: null, events: [] }; }
-                if (!_arxCurrent(visit)) return;
-                const plan = _arxWorkItemPlan(read, archivedAt, k.surface);
-                items.push({ component, name: component === 'video' ? 'Video work item' : k.second + ' work item', read, plan });
-            }
-            const slot = _arxOrderSlot(fresh, _arxLive(kind));
+            const items = await _arxItems(kind, fresh, archivedAt);
+            if (!_arxCurrent(visit)) return;
             /* "Has passed" means before today on this person's calendar. Parsing
                the date as an instant read it as midnight UTC, so west of UTC
                the note came on during the evening of the scheduled day itself
@@ -456,7 +548,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 title: 'Restore “' + _arxNameOf(fresh) + '”?',
                 msg: 'It goes back to ' + k.where + ' exactly as it was, with its caption, links, comments and approvals untouched. Its overall status will be ' + status + '.',
                 list: items.map(i => ({ name: i.name, text: i.plan.text, kind: i.plan.action === 'to' ? 'move' : i.plan.action === 'left' ? 'left' : 'stay' })),
-                note: past ? 'Its scheduled date, ' + String(fresh.scheduled_date).slice(0, 10) + ', has passed. It keeps that date.' : '',
+                note: past ? 'Its planned day, ' + _arxDay(fresh.scheduled_date) + ', has passed. It keeps that date.' : '',
                 yes: 'Restore'
             });
             if (!ok || !_arxCurrent(visit) || !_arxCan()) return;
@@ -464,82 +556,31 @@ import { _svWait } from './133-core-loading-skeletons.js';
             arxSaving.add(key);
             _arxRenderModal();
             /* 4. The card write: the same body archive sends, with a live status. */
-            let refused = false;
-            try {
-                let resp;
-                if (kind === 'sxr') resp = await _sxrUpsertFetch(slug, { client: slug, sample: { id, status, updated_at: new Date().toISOString() }, comments_base_at: '' }, 'ui');
-                else resp = await _calUpsertFetch(slug, { client: slug, post: { id, status } });
-                const json = await resp.json().catch(() => null);
-                refused = json?.ok === false;
-                const saved = kind === 'sxr' ? json?.sample : json?.post;
-                // A broken reply or an echo of a still-archived row is no
-                // authority to move the work behind the card.
-                if (!resp.ok || json?.ok !== true || saved?.id !== id || !saved.status || String(saved.status).toLowerCase() === 'archived') {
-                    throw new Error(json?.error || 'The server did not confirm the restore.');
-                }
-            } catch (e) {
-                console.warn('[Archived] restore write failed', e);
-                _arxFail(kind, e, { step: 'card' });
+            try { await _arxSaveCard(kind, slug, id, status); }
+            catch (e) {
                 if (!_arxCurrent(visit)) { showToast('Could not confirm the restore. Check the archived ' + k.nouns + '.'); return; }
-                await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: refused || e?.calWritePaused
+                await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: e?.arxRefused || e?.calWritePaused
                     ? (e.message || 'The write did not go through.') + ' Nothing was changed.'
-                    : 'The restore was not confirmed. Check ' + k.where + ' before trying again. Linked work items were left alone.',
+                    : 'The restore was not confirmed. Check ' + k.where + ' before trying again. Its tasks were left alone.',
                     yes: 'OK', cancel: false });
                 return;
             }
-            if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
-            else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
             if (_arxOnBoard(kind, slug)) {
                 // An older page read might still include the card.
                 arxState.visit.restored.add(id);
                 arxState.rows = arxState.rows.filter(r => r.id !== id);
             }
-            /* 5. Position: only when a live card holds the old slot. */
-            let positionPending = false;
-            if (slot.tie) {
-                try {
-                    const items2 = [{ id, order_index: slot.order_index }];
-                    let resp;
-                    if (kind === 'sxr') resp = await _sxrReorderFetch(slug, { client: slug, items: items2 }, 'ui');
-                    else {
-                        /* n8n exit, PR 2: the same fresh, bounded flag read as every
-                           Calendar write, then the function only. A paused or held
-                           write throws into the catch below; nothing goes to n8n. */
-                        await _calAssertSavingOn(slug);
-                        resp = await fetch(CALENDAR_REORDER_EF_URL, { method: 'POST', signal: _calSaveSignal(), headers: _calUpsertHeaders('ui', CALENDAR_REORDER_EF_URL), body: JSON.stringify({ client: slug, items: items2 }) });
-                    }
-                    const json = await resp.json().catch(() => null);
-                    if (!resp.ok || json?.ok !== true || json.updated !== 1) throw new Error('Position not confirmed.');
-                } catch (e) {
-                    positionPending = true;
-                    console.warn('[Archived] restore position write failed', e);
-                    _arxFail(kind, e, { step: 'order' });
-                }
-            }
-            /* 6. Work items, now that the card is live. A failed move never undoes the card. */
-            const lines = [];
-            for (const i of items) {
-                if (i.plan.action !== 'to') { lines.push({ name: i.name, text: i.plan.text, kind: i.plan.action === 'left' ? 'left' : 'stay' }); continue; }
-                try {
-                    await _arxGatewayMove(kind, fresh, i.component, i.plan.target, i.read);
-                    lines.push({ name: i.name, text: 'moved ' + i.plan.text, kind: 'move' });
-                } catch (e) {
-                    if (e && (e.status === 409 || /conflict/i.test(e.code || ''))) {
-                        lines.push({ name: i.name, text: 'not moved: someone else changed it first, their change was kept', kind: 'left' });
-                    } else {
-                        _arxFail(kind, e, { step: 'item', component: i.component });
-                        lines.push({ name: i.name, text: 'not moved: ' + (e && e.message ? e.message : 'it could not be saved'), kind: 'left' });
-                    }
-                }
-            }
+            const { positionPending, lines } = await _arxSettle(kind, slug, fresh, items);
             const skipped = lines.filter(l => /^not moved/.test(l.text)).length;
-            const title = skipped > 1 ? 'Restored, two work items left as they are'
-                : skipped ? 'Restored, one work item left as it is' : positionPending ? 'Restored, check the position' : 'Restored';
-            if (_arxCurrent(visit)) await _arxDialog({ title, msg: '“' + _arxNameOf(fresh) + '” is back in ' + k.where + '.'
+            const title = skipped > 1 ? 'Restored, two tasks left as they are'
+                : skipped ? 'Restored, one task left as it is' : 'Restored, check the position';
+            // All of it back where it was: a small note, nothing to press.
+            if (!skipped && !positionPending) showToast('“' + _arxNameOf(fresh) + '” is back in ' + k.where + '.');
+            else if (_arxCurrent(visit)) await _arxDialog({ title, msg: '“' + _arxNameOf(fresh) + '” is back in ' + k.where + '.'
                 + (positionPending ? ' The move to the end could not be confirmed. Check its position.' : ''),
                 list: lines, yes: 'OK', cancel: false });
-            else if (positionPending || skipped) {
-                const check = [positionPending && 'the position', skipped && 'the linked work items'].filter(Boolean);
+            else {
+                const check = [positionPending && 'the position', skipped && 'its tasks'].filter(Boolean);
                 showToast('Restored. Check ' + check.join(' and ') + '.');
             }
             if (_arxSlug(kind) === slug) {
@@ -558,3 +599,4 @@ import { _svWait } from './133-core-loading-skeletons.js';
     Object.assign(window, {
         _arxOpen
     });
+export { _arxCan, svArxUndo };

@@ -49,6 +49,8 @@ for (const fn of ['svTrialPartPick', 'svTrialSetAllPick']) {
     _trlScheduledV2: () => false, _calSaveLine() {}, _trlStatusRuns: {}, _calSaveInFlight: {}, _trlW: () => 'Version ', showToast() {}, _calRenderBody() {},
     _syncviewStaffIdentityForHeaders: () => ({ role: 'smm' }), _calAlfredSkipAllowed: p => !!p.allowed,
     _calOfferKasperAnyway: (p, retry) => { seen.asked++; seen.retry = () => { p.allowed = true; retry(); }; },
+    // A part's status is written down before it is sent (OPEN_REPAIRS 923); here the press goes straight on.
+    _trlStatusPress: (id, apply, key, body) => { seen.ran.push(body); return Promise.resolve({ ok: true }); },
     _trlOptimistic: (id, change, run) => Promise.resolve(run()), _trlRun: (id, key, body) => { seen.ran.push(body); return { ok: true }; },
   });
   if (fn === 'svTrialPartPick') press('p', 'B', 'video', 'Kasper Approval'); else press('p', 'Kasper Approval');

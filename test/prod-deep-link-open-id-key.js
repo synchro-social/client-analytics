@@ -200,11 +200,12 @@ ok(openRowIdOf('VID-99999') === 'VID-99999',
 const commentsSrc = stripComments(grabFunc('const _prodComments = (() => {'));
 ok(commentsSrc.length > 2000,
   'the comments module was located and is non-empty — a bad slice here would make every assertion below vacuous');
-ok(/if \(!state \|\| state\.status === 'loading'\) return _prodCommentLoadingHTML\(\)/.test(commentsSrc),
+// Since OPEN_REPAIRS 921 a read that waits for its turn says so above the shapes.
+ok(/if \(!state \|\| state\.status === 'loading'\) return \(state && state\.busy \? [^\n]+ : ''\)\s*\+ _prodCommentLoadingHTML\(\)/.test(commentsSrc),
   'render() really does draw the skeleton when it has no state for the key it is given');
 ok(/function ensure\(id\) \{\s*if \(!stateFor\(id\)\) load\(id\);/.test(commentsSrc),
   'ensure() really does nothing once a state exists for ITS key');
-ok(/current\.status === 'loading' \|\| current\.refreshing\)\) return;/.test(commentsSrc),
+ok(/current\.status === 'loading' && !current\.busy \|\| current\.refreshing\)\) return;/.test(commentsSrc),
   'and refresh() really returns early on a loading state — the three together are what made this a dead end rather than a slow load');
 
 console.log(failures === 0

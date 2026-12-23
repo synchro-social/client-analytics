@@ -1308,6 +1308,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (isNaN(d.getTime())) return '';
         return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     }
+    // The day and hour of a call that is over: "Thu, Dec 17, 2:30 PM".
+    function _crmCallDay(iso) {
+        const d = new Date(iso || NaN);
+        return isNaN(d.getTime()) ? 'No date' : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
     function _crmStepWhen(st) {
         const day = 'Day ' + st.day_offset;
         if (st.send_hour != null) return day + ', ' + String(st.send_hour).padStart(2, '0') + ':00 their time';
@@ -1357,9 +1362,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!el) return;
         const t = _crmState.today;
         if (!t && _crmLoadingOr(el, true, _crmState.todayError, '_crmLoadToday(false)', 'today')) return;
-        const calls = t.calls.map(p => {
+        // Newest first, each with its day: a list that runs over weeks said only an hour (OPEN_REPAIRS 925).
+        const calls = t.calls.slice().sort((a, b) => String(b.call_at || '').localeCompare(String(a.call_at || ''))).map(p => {
             const busy = _crmState.marking === p.id;
-            return '<li class="crm-row crm-agenda" data-crm-call="' + _calEscAttr(p.id) + '"><span class="crm-when">' + _calEsc(_crmTime(p.call_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')" data-tip="' + _calEscAttr('Call 1 was ' + _crmWhen(p.call_at)) + '"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">Did they show?</span></button>'
+            return '<li class="crm-row crm-agenda" data-crm-call="' + _calEscAttr(p.id) + '"><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">' + _calEsc(_crmCallDay(p.call_at)) + '</span></button>'
                 + '<span class="crm-row-actions is-always"><button type="button" class="crm-btn crm-btn-ok" data-crm-outcome="showed"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'showed\')">Showed</button>'
                 + '<button type="button" class="crm-btn crm-btn-soft" data-crm-outcome="no_show"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'no_show\')">No-show</button></span></li>';
         }).join('');
@@ -1371,7 +1377,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         }).join('');
         const total = t.calls.length + t.due.length;
         const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-        const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? '' : ', nothing needs you') + '</p></header>';
+        const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? (t.calls.length > 1 ? '. Newest call first.' : '') : ', nothing needs you') + '</p></header>';
         const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' data-tip="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
         if (!total && !t.sends.length) {
             const now = _crmToday();
@@ -1382,7 +1388,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             return;
         }
         el.innerHTML = head
-            + group('crmTodayCalls', 'Calls to mark', t.calls.length, calls)
+            + group('crmTodayCalls', 'Did they show up?', t.calls.length, calls)
             + group('crmTodayDue', 'Follow up', t.due.length, due)
             + group('crmTodaySends', 'Sending automatically', t.sends.length, sends, 'Emails and texts going out in the next 24 hours');
     }

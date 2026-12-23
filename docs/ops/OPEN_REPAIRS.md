@@ -39113,3 +39113,54 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Post** knows a card on trial: it says so in the list, switches Trial reel on by itself and shows the versions right under the card. Before, such a card went to the feed as an ordinary Reel unless somebody remembered the switch (left open in 908). Post waits until the trial list is read, and says so when it cannot be. `test/post-trial-versions-browser.js` now switches Trial reel off by hand where it used to start off.
 - **The client's phone**: calmer trial cards.
 - Guards: `test/trials-tab-browser.js`, `test/trial-compare-browser.js`, `test/trial-post-it-browser.js`, `test/trial-production-saves-browser.js`, `test/post-trial-versions-browser.js`. Page files only.
+
+## 919. [2026-12-23 UTC, branch] The big check: the smaller faults around saves, dates and notes
+
+- **Two presses on one card, then a refresh.** The second press is kept and sent after the first (137, 170). A day a card was dragged to is kept through a refresh too, and a day the server refuses goes back and says so (160, 170).
+- **A question that a refresh threw away.** "Someone else changed this" comes back after a refresh until it is answered; before, the person's own answer was gone (137 `svTypedHeld`).
+- "Who reads it?" keeps what was picked when the box moves to another part, and asks again only after a new message from the client (190).
+- The colour of several cards, and a deleted placeholder, can be undone. The message says what happened in words ("3 posts are now red").
+- **A status press draws in about half the time again.** One rule for the trial words in SyncLinear ended in `* + *`, and such a rule makes the browser restyle everything after every card that is swapped: 95 ms down to about 53 on 120 cards. The rule names its parts now, and `test/calendar-sheet-quick-repaint-browser.js` refuses a new one.
+- A double click on a question's answer no longer presses what stood behind the box (040).
+- A link that sends its visitor to a sign-in page now reads as not shared, in place of "Not checked" (`trial-reels`).
+- Guards: `test/status-on-syncing-card-browser.js` (scenes 9 to 11), `test/lost-work-conflict-gate.js`, `test/notes-who-reads-it-browser.js`, `test/assurance-cycle2-saves-and-selection.js`. Page files and one function (`trial-reels`), which cope with either order. No migration. Undo: revert the merge.
+
+## 920. [2026-12-23 UTC, branch] The calendar and review pictures the owner picked
+
+- **Calendar:** the five pictures: a small note that says what happened, the archived cards, plainer words in Organize, the month's name beside its buttons, and Save beside Discard on text that came back.
+- **Reviews:** full names in the list, the buttons right under each part, and no second copy of a version's thumbnail and caption.
+- **Kasper on a phone:** his buttons are a bar at the bottom of the window. A control reached with the keyboard stops above it.
+- **The client on a phone:** "Ask for a change" and "Send message" are two buttons, nothing behind an arrow, and an answered part goes on to the next. With a part picked, or words that read like a change, Enter goes to Ask for a change and a second Enter sends it: tests that sent a change with one Enter now press it twice.
+- **The boards for the edit bot's work:** a video that came back says "Back after tweaks, round 2", not "First review"; the message box keeps its name after the answer; no "Next post" when nothing else waits; the X says the card is closed and has an Undo (Kasper's page too).
+- What a client's Approve and Ask for a change send is unchanged, byte for byte (`test/client-review-requests-unchanged-browser.js`).
+- Guards: `test/rocio-board-browser.js`, `test/review-stage-client-ask-change-browser.js`, `test/review-client-polish-browser.js`, `test/trial-kasper-answers-browser.js`. Page files only. Undo: revert the merge.
+
+## 921. [2026-12-23 UTC, branch] SyncLinear, Workload and Today: the pictures the owner picked, and the smaller faults
+
+- **SyncLinear:** a calmer list, Projects as one line per client in place of six columns, a tidier page for one piece of work on a phone, Undo and Redo in both description boxes, X and J on the keyboard, and words that wait unsaved say so. Delete asks once, also after a double click.
+- **Workload:** Needs assignment and the load strips are one line per batch; a person with days of work for others no longer reads "Free"; Month opens on today on a phone.
+- **Today:** "All clear" only when it is, and the due date box takes a typed date.
+- The column board is gone from the code. `test/production-multiselect-hitbox.js` lost its two checks of the board's own checkbox, and `pixel-wired` describes the list. These by-hand suites still describe the old board and are not run by any check: prod-structure-subset, prod-readonly-smoke, behav-wired, prod-layout-polish, prod-review-packet, prod-interaction-inventory, `scripts/prod-parity-screenshots.js`.
+- Guards: `test/synclinear-big-check-browser.js` (new), `docs/syncview-design/tests/workload-calm-browser.js`, `test/prod-due-typed-date.js`. Page files only.
+- **Known and left:** a description open in two tabs shows the old text in the second for some seconds; a video that is not a trial says "Trial versions: Could not be read" while offline; after changing the due date of several picked rows, they move out of view while still picked.
+
+## 922. [2026-12-23 UTC, branch] Post: a post whose answer was lost could go out twice on Instagram
+
+- When the line dropped after Post was pressed, a refresh forgot that press, and pressing again sent a second post. The press keeps its key in the browser until its answer is known (299), for the same file and account only.
+- Guard: `test/instagram-platform-switch-browser.js`. Page files only.
+
+## 923. [2026-12-23 UTC, branch] Trials: a press just before a refresh was lost
+
+- Start, End and the version answers on a trial card are written down in the browser before they are sent, and sent again after a refresh if they never landed (189). A press the server has already is not sent twice.
+- **Known and left:** the trial list is up to 90 seconds old on a page that stays open, by design.
+- Guard: `test/trial-press-kept-browser.js`. Page files only.
+
+## 924. [2026-12-23 UTC, branch] Calendar: after "Someone else changed this", the other parts of the card stayed old
+
+- The question took only the asked part from the server. A clip scrapped by somebody else kept its old thumbnail and caption statuses on screen, and the next save could put them back. The answer now takes the whole card's newer parts, except what the person has not sent yet (170).
+- Guards: `test/lost-work-conflict-gate.js`, `docs/syncview-design/tests/lost-work-conflict-browser.js`. Page files only.
+
+## 925. [2026-12-23 UTC, branch] Four plainer lists
+
+- Leads' Today, the Subtitles form, the reasons a post failed, and Hiring: the pictures the owner picked. Lines in place of boxes in boxes; nothing was taken away.
+- Guard: `test/plain-lists-browser.js` (new). Page files only.

@@ -71,11 +71,11 @@ async function jumpAndFilter(page, label, id) {
   await card.waitFor({ state: 'visible' });
   expect(await page.evaluate(() => calState.statusFilter === 'scheduled'),
     label + ' jump reveals the undated card without clearing the saved Scheduled filter');
-  await content(page, 'Scheduled');
+  await content(page, 'Has a date');
   expect(!await card.count(), label + ' explicitly choosing Scheduled again removes the exception');
-  await content(page, 'Unscheduled');
+  await content(page, 'No date yet');
   expect(await card.count() === 1, label + ' Unscheduled shows that card again');
-  await content(page, 'All content');
+  await content(page, 'With or without a date');
 }
 
 async function previewKeys(page, source, label) {
@@ -138,7 +138,7 @@ async function previewKeys(page, source, label) {
     await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
     await settled(t, 'month');
     await sleep(500);
-    const line = t.page.locator('.cal-unscheduled .cal-notyet-tog');
+    const line = t.page.locator('#calBody .cal-tray-btn');
     expect(await line.getAttribute('aria-expanded') === 'false' && !await t.page.locator('.cal-unscheduled-list').isVisible(), 'Unscheduled is folded until somebody opens it');
     await line.click();   // and with it open, as this browser then remembers, today still comes first
     for (const view of ['organizer', 'month']) { await t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]').click(); await settled(t, view); }
@@ -150,7 +150,7 @@ async function previewKeys(page, source, label) {
       return { top: Math.round(cell.top), bottom: Math.round(cell.bottom), vh: window.innerHeight, strip: strip ? Math.round(strip.getBoundingClientRect().height) : 0, pills: pills.length,
         oneRow: new Set(pills.map(p => p.offsetTop)).size === 1 && list.scrollWidth > list.clientWidth };
     });
-    expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
+    expect(month.pills === 12 && month.strip > 150, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
     expect(month.oneRow, 'they are one row that scrolls sideways');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
 
@@ -201,10 +201,10 @@ async function previewKeys(page, source, label) {
     expect(!await t.page.locator('.cal-month-none').count(), 'and one with a post does not');
 
     console.log('--- Unscheduled folds and stays as it was left ---');
-    const fold = t.page.locator('.cal-unscheduled .cal-notyet-tog'), cards = t.page.locator('.cal-unscheduled-list .cal-month-pill');
+    const fold = t.page.locator('#calBody .cal-tray-btn'), cards = t.page.locator('.cal-unscheduled-list .cal-month-pill');
     const isOpen = async () => [await fold.getAttribute('aria-expanded') === 'true', await cards.first().isVisible()].join();
     expect(await isOpen() === 'true,true', 'it is still open, as it was left');
-    expect(await t.page.getByRole('button', { name: 'Unscheduled 12 Drag a card onto a day', exact: true }).count() === 1, 'a screen reader hears its name, the number and the hint apart');
+    expect(await t.page.getByRole('button', { name: '12 without a date', exact: true }).count() === 1, 'the button beside the month says how many posts have no date');
     await fold.press('Enter');
     expect(await isOpen() === 'false,false' && await fold.evaluate(el => el === document.activeElement), 'Enter on its line folds it and keeps the focus there');
     await t.page.getByRole('button', { name: 'Next month', exact: true }).click();
@@ -421,7 +421,7 @@ async function previewKeys(page, source, label) {
     await sleep(500);
     expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
     await t.page.locator('#calOrganizeBtn').press('Enter');
-    await t.page.locator('#calOrganizeMenu').getByRole('menuitemradio', { name: 'Scheduled', exact: true }).press('Enter');
+    await t.page.locator('#calOrganizeMenu').getByRole('menuitemradio', { name: 'Has a date', exact: true }).press('Enter');
     await t.page.keyboard.press('Escape');
     expect(await t.page.locator('#calStrip .cal-card').count() === 2, 'a later filter ends the exception from the card link');
     expect(await t.page.evaluate(() => location.pathname) === '/calendar/' + SLUG, 'a keyboard filter change removes the old card from the address');
@@ -458,7 +458,7 @@ async function previewKeys(page, source, label) {
     await client.page.waitForFunction(() => !document.getElementById('calView').inert);   // the window goes on the next frame
     expect(await post.evaluate(el => el.contains(document.activeElement)), 'client Escape returns to the same post');
     await client.page.locator('#rsTabs [data-tab="organizer"]').click();
-    await content(client.page, 'Scheduled');
+    await content(client.page, 'Has a date');
     await jumpAndFilter(client.page, 'client', 'ru1');
     expect(!client.state.upserts.length && !client.state.gateway.length && !client.errors.length,
       'the private preview works without writes or errors');

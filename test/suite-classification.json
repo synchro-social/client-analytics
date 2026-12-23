@@ -2507,6 +2507,22 @@
       "ci": "representative"
     },
     {
+      "file": "synclinear-big-check-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (two fictional clients with six issues and two staff members), no hosted credentials and no live data. Checks SyncLinear after the big check: posts as quiet headings under a client, finished posts not on Active, X and J on the keyboard, undo and redo in a description, words left unsaved, too many comment threads, a double click on Delete, and the phone's row of status, person and date.",
+      "reproduce": "node test/synclinear-big-check-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "plain-lists-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (one fictional client, made-up leads, uploads and applicants), no hosted credentials and no live data. Checks four lists and forms in light, dark and phone size: Leads Today says the day of every call, newest first; the Subtitles form has the whole width and asks no name; a failed post says why in one sentence with a way to reconnect; a hiring row is two lines.",
+      "reproduce": "node test/plain-lists-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "prod-page-paint-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

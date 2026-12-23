@@ -79,7 +79,7 @@ async function checkToolbar(page) {
   const before = await dates();
   const custom = page.locator('#calOrgCustom');
   await page.locator('#calOrganizeBtn').click();
-  assert.equal(await page.locator('#calOrganizeMenu input:visible').count(), 0);
+  assert.equal(await page.locator('#calOrganizeMenu input:not(.cal-org-find input):visible').count(), 0);   // the box that finds a card by its name is meant to be there
   await custom.press('Enter');
   const popup = page.getByRole('dialog', { name: 'Pick a month' });
   const focused = () => popup.locator(':focus').getAttribute('data-dp-day');

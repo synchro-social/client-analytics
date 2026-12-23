@@ -6,7 +6,7 @@ import { _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _write
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
-import { svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
     /* ============================================================
@@ -421,7 +421,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         if (!key || igState.trialAsked === key || igState.submitting) return;
         const list = _igTrialList(igState.client);
-        if (list && list.state === 'loading') return;
+        if (list ? list.state === 'loading' : !svRsFlagsLoaded()) return;   // not read yet: asked again when it is
         igState.trialAsked = key;
         if (list && !igState.trial && svTrialPostWord(list.cards[cardId])) igState.trial = igState.trialAuto = true;
     }
@@ -467,13 +467,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 // carries them under the lifecycle word); a Post tab send never starts or ends a trial.
                 // Step 5 (16.6 L5): a card whose winner is being picked or cleared is not posted until that is done.
                 want.pending = !!(c && c.swap && c.swap.state === 'pending');
+                // Ending a Trial only trial turns its running versions into no clear winner; they stay on the list (Codex on #212).
+                want.word = svTrialPostWord(c);
+                const ended = want.word === 'Trial ended';
                 want.versions = want.pending ? [] : vs.filter(v => v && v.parts && v.waits
-                    ? !v.client_pass_at && ['approved', 'waiting', 'on trial'].includes(v.status)
-                        && ['video', 'thumbnail', 'caption'].every(p => (v.status === 'on trial' ? (v.part_words || {})[p] : v.parts[p]) === 'Approved')
+                    ? !v.client_pass_at && (['approved', 'waiting', 'on trial'].includes(v.status) || (ended && v.status === 'no clear winner'))
+                        && ['video', 'thumbnail', 'caption'].every(p => (['on trial', 'no clear winner'].includes(v.status) ? (v.part_words || {})[p] : v.parts[p]) === 'Approved')
                     : v.status === 'approved');
                 // A Trial only card whose trial already ran: its versions are listed, and none is ticked by itself.
-                want.word = svTrialPostWord(c);
-                if (want.word === 'Trial ended') want.versions.forEach(v => { want.off[v.letter] = true; });
+                if (ended) want.versions.forEach(v => { want.off[v.letter] = true; });
+                _igTrialTries(want.client, want.cardId);
                 want.state = 'ready';
             }).catch(() => { want.state = 'failed'; }).finally(() => {
                 if (igState.trialVersions === want && _igMounted && !igState.submitting) _igRenderForm();
@@ -545,6 +548,36 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _igRecordFailure('post_source_copy', res.status || 0, !res.status);
         return { ok: false, message: _svPostSourceFail(res) };
     }
+    /* What was tried and has no clear answer yet, for a day, whatever happens to the form (OPEN_REPAIRS 922). A lost answer
+       and a refresh used to give the same post a new key when the card's own caption was used, and a trial forgot which
+       versions had gone: the server then made a second post. One entry per post, by what it would post (fp), and one per
+       trial card (its letters). It goes when the answer is clear. */
+    const IG_TRIED_KEY = 'syncview_instagramTried_v1';
+    const IG_TRIED_MS = 24 * 60 * 60 * 1000;
+    function _igTried() {
+        const out = {};
+        try {
+            const all = JSON.parse(localStorage.getItem(IG_TRIED_KEY) || '{}'), me = _writeUiPrincipalKey();
+            for (const what of Object.keys(all)) if (Date.now() - all[what].at < IG_TRIED_MS) out[what] = all[what];
+            return { all: out, me, of: what => (out[me + '|' + what] || null) };
+        } catch (e) { return { all: {}, me: _writeUiPrincipalKey(), of: () => null }; }
+    }
+    function _igTriedSet(what, entry) {
+        const { all, me } = _igTried();
+        if (entry) all[me + '|' + what] = Object.assign({}, entry, { at: Date.now() }); else delete all[me + '|' + what];
+        try {
+            if (Object.keys(all).length) localStorage.setItem(IG_TRIED_KEY, JSON.stringify(all)); else localStorage.removeItem(IG_TRIED_KEY);
+        } catch (e) { /* storage full or refused: this page still knows it */ }
+    }
+    const _igNewKey = () => (crypto.randomUUID && crypto.randomUUID().replace(/-/g, '')) || ('ig' + Date.now() + Math.random().toString(36).slice(2));
+    // The key of this post: the one it was tried with, or a new one.
+    const _igAttemptFor = (now, fp) => (now && now.fp === fp ? now : { fp, key: (_igTried().of(fp) || {}).key || _igNewKey() });
+    const _igTrialSlot = (client, cardId) => 'trial|' + client + '|' + cardId;
+    function _igTrialTries(client, cardId) {
+        const ta = igState.trialAttempt;
+        if (!ta || ta.cardId !== cardId || ta.client !== client) igState.trialAttempt = { cardId, client, letters: (_igTried().of(_igTrialSlot(client, cardId)) || {}).letters || {} };
+        return igState.trialAttempt;
+    }
     /* One press, one post per ticked version, each with its own key. Each version keeps its key and its "sent" for
        this card, whatever else changes (Codex P1 on PR 2573): a version that went is never sent again, even when the
        ticks, the fallback caption or the time change after a partial failure; a version whose answer was lost keeps
@@ -559,9 +592,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const utc = wall ? (_igDeps.wallClockToUTC(wall, igState.schedule.tz) || '') : '';
         if (wall && !utc) { igState.error = 'That schedule time is not valid.'; _igRenderForm(); return; }
         const ticked = _igTrialTicked(tv);
-        let ta = igState.trialAttempt;
-        if (!ta || ta.cardId !== cardId || ta.client !== client) ta = igState.trialAttempt = { cardId, client, letters: {} };
-        const pressKey = (crypto.randomUUID && crypto.randomUUID().replace(/-/g, '')) || ('ig' + Date.now() + Math.random().toString(36).slice(2));
+        const ta = _igTrialTries(client, cardId), slot = _igTrialSlot(client, cardId);
+        const pressKey = _igNewKey();
         igState.submitting = true; igState.error = null; igState.notice = null; igState.phase = 'creating';
         _igRenderForm();
         let unknown = false;
@@ -575,6 +607,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const copy = await _igTrialCopy(client, cardId, v);
                 if (!copy.ok) { tv.res[v.letter] = { state: 'failed', message: copy.message }; _igRenderForm(); continue; }
                 tv.res[v.letter] = { state: 'posting' }; _igRenderForm();
+                _igTriedSet(slot, { letters: ta.letters });
                 let created;
                 try {
                     created = await _igCall({
@@ -597,6 +630,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     const reason = (created.status > 0 && _igCreateRefusalReason(created)) || (created.json && created.json.error) || '';
                     tv.res[v.letter] = { state: 'failed', message: final ? ('Instagram did not take it' + (reason ? ': ' + reason : '.')) : 'Not confirmed. Press again: it cannot post twice.' };
                 }
+                _igTriedSet(slot, Object.keys(ta.letters).length ? { letters: ta.letters } : null);
                 _igRenderForm(); _igRenderQueue();
             }
         } finally {
@@ -604,6 +638,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         const sent = ticked.filter(v => ta.letters[v.letter] && ta.letters[v.letter].done).length;
         if (sent === ticked.length) {
+            // Versions of this card that are still to go: the ones that went stay marked, so they are not sent with them.
+            if (tv.versions.every(v => ta.letters[v.letter] && ta.letters[v.letter].done)) _igTriedSet(slot, null);
             igState.trialAttempt = null;
             svPostSourceClear(igState.source);
             igState.trialVersions = null;
@@ -1822,9 +1858,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const media = fromCard ? ['card', src.cardId] : [file.name, file.size, file.lastModified];
         const more = (instagramOn ? '' : 'no-ig') + (youtube ? '|yt:' + youtube.format + ':' + youtube.title : '') + (linkedin ? '|li' : '');
         const fp = [igState.client].concat(media, [igState.title.trim(), utc, coverOn ? coverKey : '', trial, facebookAccountId ? 'fb' : ''], more ? [more] : []).join('|');
-        if (!igState.attempt || igState.attempt.fp !== fp) {
-            igState.attempt = { fp, key: (crypto.randomUUID && crypto.randomUUID().replace(/-/g, '')) || ('ig' + Date.now() + Math.random().toString(36).slice(2)) };
-        }
+        igState.attempt = _igAttemptFor(igState.attempt, fp);
         const idempotencyKey = igState.attempt.key;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         _igAbort = ctrl;
@@ -1878,6 +1912,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 coverUrl = cmint.json.media_url;
             }
             igState.phase = 'creating';
+            _igTriedSet(fp, { key: idempotencyKey });
             _igRenderForm();
             const created = await _igCall({
                 action: 'create', clientName: igState.client, socialAccountId: instagramOn ? account : '', title: igState.title.trim(),
@@ -1891,7 +1926,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (!created.ok) {
                 // An answer that says no (4xx) is final. A server error or an unreadable answer leaves the outcome unknown.
                 const final = _igCreateAnswerIsFinal(created);
-                if (final) igState.attempt = null;
+                if (final) { igState.attempt = null; _igTriedSet(fp, null); }
                 // Post For Me did not accept it, and said why: show the reason and the failed row
                 // (it used to read "could not confirm", with the reason hidden). The attempt is kept.
                 const reason = final ? '' : _igCreateRefusalReason(created);
@@ -1902,7 +1937,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 }
                 throw Object.assign(new Error((created.json && created.json.error) || ('The post could not be confirmed (HTTP ' + (created.status || 'no response') + ').')), { igUnknown: !final });
             }
-            igState.attempt = null;
+            igState.attempt = null; _igTriedSet(fp, null);
             const row = created.json.row;
             if (row) igState.uploads = [row].concat(igState.uploads.filter(r => r.id !== row.id));
             igState.submitting = false; igState.progress = 0; igState.phase = ''; _igAbort = null;
@@ -1945,9 +1980,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const fbState = _igFacebookState();
         const facebookAccountId = fbState.enabled && fbState.checked ? _igResolveFacebook(client) : '';
         const fp = ['carousel', client, items.map(it => [it.file.name, it.file.size, it.file.lastModified].join(':')).join(','), title, utc, facebookAccountId ? 'fb' : ''].join('|');
-        if (!igState.carouselAttempt || igState.carouselAttempt.fp !== fp) {
-            igState.carouselAttempt = { fp, key: (crypto.randomUUID && crypto.randomUUID().replace(/-/g, '')) || ('ig' + Date.now() + Math.random().toString(36).slice(2)) };
-        }
+        igState.carouselAttempt = _igAttemptFor(igState.carouselAttempt, fp);
         const idempotencyKey = igState.carouselAttempt.key;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         _igAbort = ctrl;
@@ -1976,6 +2009,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }
             if (ctrl && ctrl.signal.aborted) throw Object.assign(new Error('Upload cancelled.'), { igCancelled: true });
             igState.phase = 'creating';
+            _igTriedSet(fp, { key: idempotencyKey });
             _igRenderForm();
             const created = await _igCall({
                 action: 'create', kind: 'carousel', clientName: client, socialAccountId: account, title,
@@ -1984,7 +2018,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }, 'instagram_create');
             if (!created.ok) {
                 const final = _igCreateAnswerIsFinal(created);
-                if (final) igState.carouselAttempt = null;
+                if (final) { igState.carouselAttempt = null; _igTriedSet(fp, null); }
                 const reason = final ? '' : _igCreateRefusalReason(created);
                 if (reason) {
                     const failedRow = created.json.row;
@@ -1993,7 +2027,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 }
                 throw Object.assign(new Error((created.json && created.json.error) || ('The post could not be confirmed (HTTP ' + (created.status || 'no response') + ').')), { igUnknown: !final });
             }
-            igState.carouselAttempt = null;
+            igState.carouselAttempt = null; _igTriedSet(fp, null);
             const row = created.json.row;
             if (row) igState.uploads = [row].concat(igState.uploads.filter(r => r.id !== row.id));
             igState.submitting = false; igState.progress = 0; igState.phase = ''; _igAbort = null;
@@ -2033,8 +2067,29 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (all.includes('failed')) return 'failed';
         return all.find(s => IG_UPCOMING.includes(s)) || r.status;
     }
+    /* WHY A POST FAILED, IN ONE PLAIN SENTENCE (Sidney, 22 Dec 2026; OPEN_REPAIRS 925). Post for Me hands on the network's own
+       answer, code and all, and it stood in a red box wider than the card. The usual reasons are said in words with what to
+       do; one we do not know keeps its own words up to the code. The whole answer is in the hover box. */
+    function svPostFailedHtml(network, error) {
+        const raw = String(error || '').trim();
+        if (!raw) return '';
+        const again = ` <a class="tk-pfm-link" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener">Reconnect ${network}</a>, then post again.`;
+        let words = '', link = '';
+        if (/checkpoint/i.test(raw)) { words = network + ' asks the owner to confirm the account in its app first. After that,'; link = again; }
+        else if (/reconnect|access token|oauth|authentication failed|not associated with any profile/i.test(raw)) {
+            const on = /expired on \w+, (\d{1,2})-([A-Z][a-z]{2})-\d{2}/.exec(raw);
+            words = 'Signed out of ' + network + (on ? ' on ' + on[2] + ' ' + Number(on[1]) : /changed their password/i.test(raw) ? ' after a password change or a security check' : '') + '.';
+            link = again;
+        }
+        else if (/failed to process|check media/i.test(raw)) words = network + ' could not read the file. Upload it again.';
+        else if (/spam/i.test(raw)) words = network + ' held it back as possible spam. Wait a day, then post again.';
+        else if (/could not be confirmed/i.test(raw)) words = network + ' did not say if it went out. Look at the account before you post it again.';
+        else if (/bad.?gateway|unable to connect|timed? ?out/i.test(raw)) words = network + ' did not answer. Post it again.';
+        else words = raw.split(/:?\s*[{[]/)[0].trim().slice(0, 160) || 'It did not go out. Post it again.';
+        return `<div class="tk-q-why" data-tip="${_igEsc(raw.slice(0, 400))}">${_igEsc(words)}${link}</div>`;
+    }
     function _igNetworkHtml(name, status, error) {
-        return `<div class="tk-q-net"><span class="tk-q-net-name">${name}</span><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span>${error ? `<span class="tk-queue-error">${_igEsc(error)}</span>` : ''}</div>`;
+        return `<div class="tk-q-net"><span class="tk-q-net-name">${name}</span><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span>${svPostFailedHtml(name, error)}</div>`;
     }
     function _igWhen(r) {
         const iso = r.scheduled_for || r.posted_at || r.created_at || '';
@@ -2086,7 +2141,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                             ? `<div class="tk-q-meta"><span>${kindLabel} · ${_igAnd(nets.map(n => n.name))}</span></div>
                                <div class="tk-q-nets">${nets.map(n => _igNetworkHtml(n.name, n.status, n.error)).join('')}</div>`
                             : `<div class="tk-q-meta"><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span><span>${kindLabel}${nets[0].name === 'Instagram' ? '' : ' · ' + nets[0].name}</span></div>
-                        ${r.error ? `<div class="tk-queue-error">${_igEsc(r.error)}</div>` : ''}`}
+                        ${svPostFailedHtml(nets[0].name, r.error)}`}
                     </div>
                     ${actions.length ? `<div class="tk-queue-actions">${actions.join('')}</div>` : ''}
                 </div>`;
@@ -2179,6 +2234,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         _igDraftBack();
         _igMounted = true;
+        if (!svRsFlagsLoaded()) svRsFlagsReady().then(() => window.dispatchEvent(new Event('sv-post-cards')));   // which clients have trials
         const form = document.getElementById('igFormCol'), right = document.getElementById('igRightCol');
         if (form) form.hidden = false;
         if (right) right.hidden = false;
@@ -2313,7 +2369,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus

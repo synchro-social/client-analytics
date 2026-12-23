@@ -91,7 +91,7 @@ async function checkFilters(page) {
   assert.deepEqual(freshness, { absent: true, typed: true, pending: true, received: true });
   const old = await page.locator('#calStrip .cal-card').elementHandles();
   const kept = () => page.evaluate(cards => cards.map(c => c.isConnected), old);
-  const scheduled = await menu.getByRole('menuitemradio', { name: 'Scheduled', exact: true }).elementHandle();
+  const scheduled = await menu.getByRole('menuitemradio', { name: 'Has a date', exact: true }).elementHandle();
   const selected = el => el.evaluate(row => row.isConnected && row.matches('.active[aria-checked="true"]'));
   await scheduled.press('Enter');
   assert(await selected(scheduled), 'the same choice stays checked and focused');
@@ -101,13 +101,13 @@ async function checkFilters(page) {
   await scheduled.press('Space');
   assert(await selected(scheduled));
   assert.deepEqual(await kept(), full.map((_, i) => i < 6), 'repeating a filter keeps the six cards');
-  await pick('Unscheduled');
+  await pick('No date yet');
   assert.equal(await scheduled.getAttribute('aria-checked'), 'false');
-  assert.equal(await page.locator('#calOrganizeBtn .cal-org-trigger-txt').textContent(), 'Unscheduled');
+  assert.equal(await page.locator('#calOrganizeBtn .cal-org-trigger-txt').textContent(), 'No date yet');
   assert.deepEqual(await ids(), full.slice(6));
   assert.deepEqual(await kept(), full.map((_, i) => i >= 6), 'the two undated cards return with their own controls');
   assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c7');
-  await pick('All content');
+  await pick('With or without a date');
   assert.deepEqual(await ids(), full);
   assert((await kept()).every(Boolean), 'a return to all content keeps the clean cards');
   assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c1');

@@ -92,7 +92,8 @@ check('desktop header reserves a bounded middle column for nav', index.includes(
 check('header nav scrolls without colliding with shell actions', /\.header-nav \{[^}]*width: max-content;[^}]*max-width: 100%;[^}]*overflow-x: auto;/.test(index));
 check('header nav items remain intact inside the scroll strip', /\.header-nav-btn \{[^}]*flex: 0 0 auto;[^}]*white-space: nowrap;/.test(index));
 check('navigation reveals the active tab inside the bounded strip', /activeHeaderNav\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/.test(index));
-check('Production keyboard shortcuts yield to focused app controls', prodBlock.includes('const activeControl = document.activeElement') && prodBlock.includes('if (activeControl) return;'));
+// J, K, X and the arrows also walk the list from one of its own buttons; every other key, and every control outside it, is left alone (OPEN_REPAIRS 921).
+check('Production keyboard shortcuts yield to focused app controls', prodBlock.includes('const activeControl = document.activeElement') && prodBlock.includes("if (!prodRoot.contains(activeControl) || !(walks || activeControl.matches('.prod-listwrap'))) return;"));
 check('Production issue rows skip off-screen rendering with a fixed 44px fallback',
   /content-visibility:\s*auto\s*;/.test(prodRowRule)
   && /contain-intrinsic-size:\s*0(?:px)?\s+44px\s*;/.test(prodRowRule)

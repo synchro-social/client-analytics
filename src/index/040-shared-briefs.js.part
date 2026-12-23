@@ -303,6 +303,16 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     // ── Confirmation modal ───────────────────────────────────────────────
     let _confirmCb = null;
     // `other`, { label, run }: a second answer in place of Cancel. A click on the dim area still answers nothing.
+    /* A double click on the answer: the second press lands where the box was, and it opened or edited what stood behind
+       it (a client's "Yes, scrap it" opened another post's picture). For a moment that one spot takes no press. */
+    function _confirmOnce(e) {
+        if (!e || !e.isTrusted || !(e.clientX || e.clientY)) return;
+        const kinds = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick'];
+        const stop = n => { if (Math.hypot(n.clientX - e.clientX, n.clientY - e.clientY) < 24) { n.preventDefault(); n.stopImmediatePropagation(); } };
+        // From the next moment on: this press is still on its way.
+        setTimeout(() => kinds.forEach(k => window.addEventListener(k, stop, true)), 0);
+        setTimeout(() => kinds.forEach(k => window.removeEventListener(k, stop, true)), 450);
+    }
     function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
@@ -324,7 +334,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         // dismiss the next confirmation when the old page goes away.
         if (owner) document.getElementById('confirmOverlay').dataset.confirmOwner = owner;
         _confirmCb = onYes;
-        yesBtn.onclick = () => { const cb = _confirmCb; const checked = check.checked; dismissConfirm(); if (cb) cb(checked); };
+        yesBtn.onclick = e => { const cb = _confirmCb; const checked = check.checked; _confirmOnce(e); dismissConfirm(); if (cb) cb(checked); };
         if (typeof _confirmLayer === 'function') _confirmLayer('#confirmOverlay .brief-action-btn:not(.primary)');
     }
     /* A question with a list to tick, everything ticked to begin with. rows: [{ key, name, text }]; opts.yes(n) names the
