@@ -1,3 +1,7 @@
+// RETIRED 2026-12-23 (OPEN_REPAIRS 926): SHEET_COPY_RETIRED below stops every copy,
+// for every caller. Nothing reads the two tabs any more. Changes still queue in
+// roster_sheet_outbox, so reverting that line lets the Sheet catch up by itself.
+//
 // The read-only Sheet copy: after SyncView's database has taken a roster
 // change, the same change is written to the Clients Info or Social Media
 // Managers tab so the Sheet stays a faithful, read-only mirror until the last
@@ -18,6 +22,7 @@ import {
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 export const SHEET_ID_SECRET = 'CLIENTS_INFO_SHEET_ID';
 export const MAX_ATTEMPTS = 10;
+export const SHEET_COPY_RETIRED = true;
 
 export class SheetError extends Error {
   constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
@@ -112,7 +117,9 @@ async function writeTab(sheetId, token, entry, fetchFn) {
 // One read and one write per tab per call, however many clients are queued
 // (Google allows about 60 requests a minute per account), so a full resync of
 // the whole roster is a handful of requests.
-export async function copyToSheet({ store, env, fetchFn, limit = 50 }) {
+// retired is a parameter only so the test can still prove the way back works.
+export async function copyToSheet({ store, env, fetchFn, limit = 50, retired = SHEET_COPY_RETIRED }) {
+  if (retired) return { retired: true, configured: false, done: 0, failed: 0, pending: 0 };
   const sa = serviceAccount(env);
   const sheetId = clean(env.get(SHEET_ID_SECRET));
   const summary = { configured: !!(sa && sheetId), done: 0, failed: 0, pending: 0 };

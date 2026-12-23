@@ -1460,7 +1460,7 @@ hiring senders when the editor hire closes.
   filled). Prompt editor is in the Calendar "..." menu under "Caption prompt". Follow-up above (394).
 - **Retire the hiring senders once the editor hire closes.** Both n8n hiring
   dispatchers (interview invite, practical test) are still active; since
-  2026-12-23 they run only when an email waits (OPEN_REPAIRS 926). The journal says the "Hiring Raw Log" data table (applicant data) is to be cleared then (not re-counted today).
+  2026-12-23 they run only when an email waits (OPEN_REPAIRS 927). The journal says the "Hiring Raw Log" data table (applicant data) is to be cleared then (not re-counted today).
   Evidence: n8n list 2026-09-26, both `active: true`. No deadline, but it is
   personal data sitting in a third-party tool.
 - **2026-10-15: assurance-ledger lane goes red again.** Four quality-tier rows

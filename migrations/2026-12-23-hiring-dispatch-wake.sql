@@ -1,6 +1,6 @@
 -- ef-auto-deploy: functions-cope-without-this
 -- Hiring emails: Supabase looks for waiting work every minute and wakes n8n only when there is some
--- (OPEN_REPAIRS 926). Replaces two n8n schedules that ran every 5 minutes, about 17,280 runs a month.
+-- (OPEN_REPAIRS 927). Replaces two n8n schedules that ran every 5 minutes, about 17,280 runs a month.
 --
 -- Needs, in the Vault: hiring_practical_test_wake_url and hiring_invite_wake_url, the start addresses of the two
 -- n8n senders. They are kept out of this public repository. A call to one carries no data and can only make

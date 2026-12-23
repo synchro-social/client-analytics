@@ -162,15 +162,9 @@ fingerprint and JWT setting). A mismatch turns the run red and pages the owner r
   and sequence UPDATE; a first repair named only `anon` on the sequences and
   left `authenticated` holding USAGE, SELECT and UPDATE. Name all four, or
   measure the ones you left out.
-- **A direct call to `client_profile_admin_edit`, `client_profile_service_write` or
-  `smm_assign_client` queues the Sheet copy but never sends it.** Only a request
-  through `roster-write`, `client-profile-write` or `client-onboarding` sends the
-  queue (nothing does it on a timer), so a backfill by RPC leaves the Clients Info
-  and Social Media Managers tabs behind until the next such request. On 26 Oct
-  that was 30 Slack-person edits waiting since 23 Oct (OPEN_REPAIRS 507). Go
-  through roster-write, or call its `copy_to_sheet` afterwards. Test clients
-  never reach the Sheet by design, and both parity checks skip them except the
-  main test client.
+- **The Clients Info and Social Media Managers tabs of the SYNCVIEW Sheet are an old copy
+  (since 2026-12-23, OPEN_REPAIRS 926).** Read clients from the database or `roster-read`,
+  never from the Sheet. `roster_sheet_outbox` still fills and nothing sends it: that is on purpose.
 - **Never hard-code a month in a fixture that feeds the Month or Week view.**
   Both open on today's month, so a card dated `2026-10-06` vanished from every
   November run and turned main red on 1 Nov (staff-phone, trial reels). Date it

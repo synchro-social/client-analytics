@@ -398,7 +398,7 @@ function findRenameTarget() {
 // (templates-coverage.js). Read-only; a gap is a ⚠️, never a failed run.
 async function templatesCoverage() {
   let c;
-  try { c = await readCoverage({ supa: SUPA, key: KEY }); }
+  try { c = await readCoverage({ supa: SUPA, key: KEY, staffKey: ROLE_KEY }); }
   catch (e) { record('templates', { ok: true, blocked: true, detail: D.templatesUnread() }); return; }
   if (c.noRow || c.noLink) record('templates', { ok: true, warn: true, detail: D.templatesGap(c.noRow, c.noLink, c.current) });
   else record('templates', { ok: true, detail: D.templatesOk(c.current) });
