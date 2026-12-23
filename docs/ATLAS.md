@@ -280,7 +280,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Choices in the dialog:**
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
-  - **Post name(s)** are optional. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
+  - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
   - **Who edits the video?** Four choices, always in view:
     - **An editor** (the default): the list under it shows each editor's open videos and marks one as "(suggested)". If the list cannot be read it says "Assigned automatically".
     - **Me, with Claude**: you edit it yourself. Your name goes on the video, the edit bot stays off, and it does not wait under Needs assignment. The calendar's hover card and SyncLinear show it as "your name, with Claude".
@@ -438,7 +438,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Archive and restore
 - **Archive** (the card's x, or Select → Archive) asks you to confirm the post or group. Leaving the calendar or switching clients cancels that question. If a selected card vanishes, check the selection and try again. Only admins and SMMs can archive.
-- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog**. If that step fails you get a notice to move them by hand.
+- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog** in the same save, so closing or refreshing the page right after does not leave them open. If a move is still missing you get a notice to move it by hand.
 - ⋮ More → **Archived cards** (admins and SMMs only) lists archived cards from the last 30/60/90 days. Tab stays inside the list or its question. Escape goes back one step. While the button says **Checking**, closing the list cancels the check. Once you confirm, it says **Restoring** and the save finishes even if you leave. Restore keeps the caption, links, comments and approvals. It puts linked work back where possible and tells you if something changed meanwhile. If the old position is taken, check the end of the list. A warning tells you if the move could not be confirmed.
 
 #### Auto-posted
@@ -486,7 +486,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Buttons on a waiting part:**
   - **Approve the video / thumbnail / caption.** It shows "Approved" at once and saves. That part moves to Approved.
   - **Ask for a change** opens a box ("What should change on the …?"). **Ask for change** sends it and the part goes to Tweaks Needed. The client sees "Change asked" and the words they sent. Since the polish switch, the box stays open with "Sent" so they can add another change. Going to another part closes an empty box; words typed in it move to the message box, still about that part (since 22 Dec).
-  - **Edit the caption** (and the YouTube title). A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
+  - **Edit the caption** (and the YouTube title). Words written and not sent stay in the box: looking at another post or part, or closing the window, and coming back opens the box on them again, with no Approve beside them until they are sent or cancelled. A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
   - **Change my mind** on an approved part. The client cannot reopen it; this sends a note to the team ("Your team will reopen it"). On a trial card it asks for a change on that part.
   - **Scrap clip** (since 21 Dec, no switch), top right of the post. After an "are you sure" box it marks the video, thumbnail and caption **N/A** together (and a YouTube title under review), leaves the note "Client scrapped this clip." and moves on to the next post. It shows on every card the client can see, also one still in progress in Collaborative mode, but never once any part is Scheduled or Posted. On a card with a trial it ends the trial too, so no version of that clip can still go out (since 22 Dec), and it is gone once a version is out, scheduled or picked. The client cannot undo it; staff can set the statuses back. Its open tasks in SyncLinear close by themselves (see **Scrap clip** under Kasper's review). The team gets the usual client note ping when the video or, failing that, the thumbnail has a work item; without either the note is only on the card.
   - **Finish reviewing** saves nothing (each answer is already saved). It opens the next waiting post. It stays off with "Saving…" while an answer is still sending. When all is done: "All done. Your team has everything." With words still in the message box it asks first: **Send and finish** or **Finish without it** (since 22 Dec).
@@ -605,7 +605,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a select button ("Pick several samples to archive"), then **Archive** / **Done**.
   - the menu: **Share with client**, and **Archived samples** ("Restore one"; only for staff allowed to restore).
 - **"+" / Add the first sample:**
-  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned".
+  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned". There the window is called **Create Sample**.
   - For other clients it adds a blank card.
 - **Card:**
   - name and creative direction (with the eye button);

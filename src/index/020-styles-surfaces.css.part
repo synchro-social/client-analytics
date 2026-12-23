@@ -1179,13 +1179,13 @@
 
         /* Organizer — inline-editable cards */
         .cal-organizer-wrap { padding: 4px 0; }
-        .cal-organizer-strip { display: flex; gap: 14px; overflow-x: auto; padding: 10px 4px 6px; align-items: flex-start; min-height: 320px;
-            /* Generous right runway so the user can scroll past the last
-               card into empty canvas — and so a newly added card can be
-               scrolled into the centre of the viewport instead of pinning
-               against the right edge of the strip. Clamped so the empty
-               space stays sensible on tiny and wide screens. */
-            scroll-padding-right: clamp(120px, 40vw, 800px); }
+        .cal-organizer-strip { display: flex; gap: 14px; overflow-x: auto; padding: 10px 4px 6px; align-items: flex-start; min-height: 320px; }
+        /* Generous right runway so the user can scroll past the last card into
+           empty canvas, and so a newly added card can be scrolled into the
+           centre of the viewport instead of pinning against the right edge of
+           the strip. Clamped so the empty space stays sensible on tiny and wide
+           screens. Never scroll-padding for it: the browser keeps the caret out
+           of that part too, so typing there threw the Sheet sideways. */
         .cal-organizer-strip::after { content: ''; flex: 0 0 clamp(120px, 40vw, 800px); align-self: stretch; }
         /* Staff desktop Sheet (owner, 2026-10-31): the strip runs the full width
            of the window, so a card scrolling sideways slides off the screen
@@ -3243,7 +3243,7 @@
         .cal-month-cell.today { background: var(--sv-bg-eff3ff); }
         .cal-month-cell.today:hover { background: var(--sv-bg-e7edff); }
         .cal-month-cell.today .cal-month-num { background: var(--sv-bg-4f46e5); color: var(--text-inverse); border-radius: 7px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
-        .cal-month-cellhead { display: flex; align-items: center; gap: 5px; min-height: 22px; }
+        .cal-month-cellhead { display: flex; align-items: center; gap: 5px; min-height: 22px; user-select: none; -webkit-user-select: none; }
         .cal-month-dow { font-size: 0.6rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
         /* The row above names the weekday, so in the grid only a screen reader hears it with each date. A phone lists the days and shows it. */
         @media (min-width: 768px) { .cal-month-dow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
