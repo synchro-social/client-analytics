@@ -1810,7 +1810,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         let result = job.result;
         if (!result) {
             const response = await fetch(PROD_WRITE_EF_URL, {
-                method: 'POST', cache: 'no-store',
+                method: 'POST',
                 headers: _syncviewEfHeaders({
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,

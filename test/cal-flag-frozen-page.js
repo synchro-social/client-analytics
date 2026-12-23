@@ -32,6 +32,7 @@ function makeEnv({ respond, freezeMs }) {
     _calRuntimeFlagRawMembers: (v) => (v && Array.isArray(v.clients) ? v.clients : null),
     _calRuntimeFlagSlug: (m) => (typeof m === 'string' ? m : null),
     fetch: (url) => respond(),
+    window: { __svReadCache: () => 'default' },
     Promise, Set, Object, Error, Array, encodeURIComponent, Math, Number, String,
   };
   env.advance = async (ms) => {

@@ -417,7 +417,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const payload = _writeUiValidatePinnedRepairPayload(group, intent, post);
         payload.reconcile_only = true;
         const response = await fetch(WRITE_UI_PRODUCTION_WRITE_URL, {
-            method: 'POST', cache: 'no-store',
+            method: 'POST',
             signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: _syncviewEfHeaders({
                 apikey: CAL_SUPABASE_ANON_KEY,

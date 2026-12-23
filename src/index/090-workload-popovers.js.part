@@ -323,7 +323,7 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
                 if (typeof shouldStop === 'function' && shouldStop()) throw new Error('Feedback read was abandoned.');
                 const url = CAL_SUPABASE_URL + '/functions/v1/production-comments';
                 const response = await fetch(url, {
-                    method: 'POST', cache: 'no-store', signal: controller.signal,
+                    method: 'POST', signal: controller.signal,
                     headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, url),
                     body: JSON.stringify({ deliverable_id: nativeId, include_feedback: true, limit: WL_TWEAK_FEEDBACK_PAGE_SIZE, before })
                 });

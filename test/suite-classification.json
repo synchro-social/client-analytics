@@ -2161,6 +2161,14 @@
       "ci": "representative"
     },
     {
+      "file": "calls-ask-once-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (ASK_ONCE_ENGINES=chromium,webkit,firefox in CI); two local servers, no backend, no hosted credentials. No POST in the page sets a cache mode; the listed frequent reads go to addresses whose answers are never kept; against servers that answer like the REST address and like a function, every read reaches the server and shows the last save, also when two run at once; Chromium asks the permission question once per address.",
+      "reproduce": "node test/calls-ask-once-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-grip-only-drag-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
