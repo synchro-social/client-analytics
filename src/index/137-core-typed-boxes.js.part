@@ -23,7 +23,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SV_TYPED_OTHER_TAB_MS = 30 * 1000;
     const SV_TYPED_SENT_MAX = 6;
     const SV_TYPED_STATUS_FRESH_MS = 10 * 60 * 1000;
-    const SV_TYPED_REPAIR_WAIT_MS = 10 * 1000;
+    const SV_TYPED_REPAIR_WAIT_MS = 2 * 1000;
     const _svTypedIsStatus = field => /_status$/.test(field);
     const SV_TYPED_BOXES = {
         sxr: { name: 'title', creative_direction: 'creative direction', asset_url: 'video link', thumbnail_url: 'thumbnail link',
@@ -121,7 +121,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* After a fresh read of `slug`. `view.posts()` is its cards, or null once another client is open; `view.busy(id)`: a
        save of that card is waiting or on its way; `view.send(id, fields)` puts the words on the card and saves them;
        `view.words(value)`, if there: the value as a person reads it. `view.repairing(id)`, if there: a status of that
-       card that had left is being finished by the repair journal (290), so it waits for that. */
+       card that had left is being finished by the repair journal (290), so it waits for that. Once the server says it
+       never arrived, it is sent again like any other. */
     function svTypedResume(surface, slug, view) {
         const posts = !_isClientLink && slug && view.posts(), me = _writeUiPrincipalKey();
         if (!posts || !me) return;

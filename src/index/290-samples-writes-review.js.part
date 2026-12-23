@@ -304,6 +304,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         return state.rows.some(row => row.surface === surface && (row.lane || 'card') === lane
             && row.client_slug === slug && row.post_id === postId && row.principal === principal);
     }
+    /* Statuses the server says never reached it (the page closed while they left). The replay below does not send them
+       again by itself; the copy this browser kept of the press does (137, OPEN_REPAIRS 897). */
+    const _writeUiNotLanded = new Set();
+    /* Is a save of this card still being finished? One that is proven not to have landed is not. */
+    function _writeUiJournalFinishing(surface, slug, postId, principal) {
+        return _writeUiRepairJournalRead().rows.some(row => row.surface === surface && (row.lane || 'card') === 'card'
+            && row.client_slug === slug && row.post_id === postId && row.principal === principal && !_writeUiNotLanded.has(row.token));
+    }
     function _writeUiJournalCoversRepairRefs(post, surface, lane, slug, principal) {
         const refs = _writeUiSnapshotRepairRefs(post);
         if (!refs.length) return false;
@@ -627,7 +635,10 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             const fresh = current.groups.find(value => value.key === group.key);
             if (!fresh) return false;
             Object.defineProperty(fresh, '_flightOwner', { value: owner });
-            const done = await _writeUiReplayJournalGroupOwned(fresh, principal);
+            const done = await _writeUiReplayJournalGroupOwned(fresh, principal).catch(e => {
+                if (e && e.code === 'status_reapply_required') fresh.refs.forEach(ref => _writeUiNotLanded.add(ref.token));
+                throw e;
+            });
             if (done) recovered = fresh;
             return done;
         }, true);
@@ -673,6 +684,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             const rows = group.surface === 'sxr' ? sxrState.posts : calState.posts;
             post = (rows || []).find(row => row && row.id === group.post_id);
             if (!post) return false;
+            // Its proof goes with it: without these the save below takes the card for an old copy and holds the edits back.
+            group.refs.forEach(ref => _writeUiAdoptRepairAck(post, { native_committed: true, source_repair: ref }));
         }
         const settledStatus = {};
         (group.intents || []).forEach(intent => {
@@ -739,6 +752,11 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // OPEN_REPAIRS 691, the same for a Sample's card.
             if (typeof _sxrSaveInFlight !== 'undefined' && _sxrSaveInFlight[post.id]) return false;
             await _sxrFlushCardSave(post.id, underReplay);
+        }
+        // The card's own save did not land (it says so on the card): the note stays, and the next look finishes it.
+        if (group.lane === 'card') {
+            const now = ((group.surface === 'sxr' ? sxrState.posts : calState.posts) || []).find(row => row && row.id === group.post_id);
+            if (now && now._writeUiRetrySourceAt === group.source_at && now._saveError) return false;
         }
         group._completedPost = post;
         return true;
@@ -2082,7 +2100,7 @@ export {
   _sxrKasperRenderHistorySection, _sxrKasperRenderQueue, _sxrKasperState,
   _sxrKasperV2EnsureSubscribed, _sxrKasperV2Teardown, _sxrPostLinearComment,
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalHasRepair,
+  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
   _writeUiSourceRepairSuperseded
 };

@@ -117,6 +117,7 @@ const RUNS = {
     const t = await start('/index.html');
     const card = '.tpl-spec-card:first-child ', box = f => card + `[data-f=${f}]`;
     await t.go('templates', '#content [class^=tpl-]');
+    await t.page.waitForFunction(() => typeof openClientTemplate === 'function');
     await t.page.evaluate(n => openClientTemplate(n), A.name);
     await t.page.click(card + '.tpl-spec-btn');
     await t.page.fill(box('font'), 'Montserrat Bold');
@@ -138,7 +139,7 @@ const RUNS = {
   async E(start) {
     const t = await start('/index.html');
     const field = 'thumbnails_photos_link', box = `[data-tpl-link-field="${field}"] input`;
-    const edit = async () => { await t.go('templates', '#content [class^=tpl-]'); await t.page.evaluate(n => { openClientTemplate(n); setTemplatesEditMode(true); }, A.name); await t.page.waitForSelector(box); };
+    const edit = async () => { await t.go('templates', '#content [class^=tpl-]'); await t.page.waitForFunction(() => typeof openClientTemplate === 'function'); await t.page.evaluate(n => { openClientTemplate(n); setTemplatesEditMode(true); }, A.name); await t.page.waitForSelector(box); };
     const row = t.templates[A.slug], list = () => String(row[field + '_list'] || '');
     await edit();
     await t.page.fill(box, 'https://drive.example/first');

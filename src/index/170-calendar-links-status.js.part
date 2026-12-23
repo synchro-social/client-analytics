@@ -60,7 +60,7 @@ import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
-import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalHasRepair, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
+import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -1985,7 +1985,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         svTypedResume('cal', slug, {
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
-            repairing: pid => _writeUiJournalHasRepair('calendar', 'card', slug, pid, _writeUiPrincipalKey()),
+            repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
             send: (pid, fields) => {
                 const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {

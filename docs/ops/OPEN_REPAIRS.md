@@ -38971,13 +38971,18 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Now** (new file 137): what is typed waits in this browser from the first letter until a save of it is confirmed. After the next fresh read it is let go when the server has it, sent again when the box still says what this person started from, and asked about when somebody else changed the box. Per person, seven days. A save made while the page is leaving goes at once (`keepalive`) and does not wait for that read.
 - A note on the Samples Review tab waits the same way until it is on the card. In Templates, the spec form ("Add" text style) keeps its values over a redraw, a failed save and another client.
 - **Known and left:** a brand new sample card is only covered by the send on leaving; the old fallback review panels keep no notes.
-- Guards: `test/typed-words-survive-refresh-browser.js`, `test/words-stay-in-forms-browser.js` (L, T, E). Fail on 2f3c060. Page files only. Undo: revert the merge.
+- **Samples sent a failing save about thirty times a second** while the box was still open (older than this repair, also on 2f3c060). A failed save redraws the list, the redraw takes the box away, the browser calls that leaving the box, and leaving it saves. One of those saves outlived the page and landed after a refresh, over a teammate's words, before the question about them was answered. A redraw no longer counts as leaving a box (280 `_sxrRedrawing`).
+- Guards: `test/typed-words-survive-refresh-browser.js` (T4 also counts the tries), `test/words-stay-in-forms-browser.js` (L, T, E). Fail on 2f3c060. Page files only. Undo: revert the merge.
 
 ## 897. [2026-12-23 UTC, branch] A status set just before a refresh was lost
 
 - Calendar and Samples: the press shows at once, but the save first reads the card and the switches, and a refresh in that second lost it. It now waits in the browser as in 906 and is set again after the page has its fresh list. A status older than ten minutes is asked about, one the server refused is not tried again, and one that landed and has moved on since is dropped in silence.
+- **A video or thumbnail status goes to its work item first, then to the card,** and a refresh could fall in between:
+  - It had left and never arrived. The repair journal keeps such a press and never sends it again by itself, and this copy waited for the journal, so it waited for good. Once the server says it never arrived, it is sent again under the same rules as any other (290 `_writeUiJournalFinishing`). The note of the first try is closed at the next look, which writes the work item's current status to the card.
+  - It arrived, its card was not saved yet, and the list was read again while the page asked about it. The card looked up again for 904 did not carry the proof, so its save was held back ("Source repair receipt missing"), and the note was then thrown away as finished. The proof goes with the card now.
+  - The card's save failed during that recovery. The note was thrown away as well. It stays until the card is saved.
 - Known and left: date, colour and platform icons on a card have the same short window.
-- Guard: `test/typed-words-survive-refresh-browser.js` (T9). Page files only. Undo: revert the merge.
+- Guards: `test/typed-words-survive-refresh-browser.js` (T9; its local server now keeps work items and answers "did this one land?"), `test/write-ui-repair-races.js`. Page files only. Undo: revert the merge.
 
 ## 909. [2026-12-23 UTC, branch] Samples stayed on its waiting shapes when the client list came late
 

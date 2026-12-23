@@ -64,7 +64,16 @@ import {
   _sxrEnsureFreshnessWiring, _sxrPostLinearComment, _sxrPushStatusToLinear, _sxrV2Teardown,
   _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
+    /* A redraw takes the box somebody is typing in away and puts it back, and the browser calls that leaving it. It is not:
+       the words wait for their own save. A save that failed redraws the card, so without this a box left open with no
+       connection was sent again about thirty times a second (OPEN_REPAIRS 906). */
+    let _sxrRedrawing = false;
     function _sxrRenderBody(opts) {
+        const outer = _sxrRedrawing;
+        _sxrRedrawing = true;
+        try { _sxrRenderBodyNow(opts); } finally { _sxrRedrawing = outer; }
+    }
+    function _sxrRenderBodyNow(opts) {
         const body = document.getElementById('sxrBody');
         if (!body) return;
         const preserveScroll = !!(opts && opts.preserveScroll);
@@ -257,7 +266,7 @@ import {
         _sxrSaveTimers[pid] = setTimeout(() => { _sxrSaveTimers[pid] = null; _sxrFlushCardSave(pid); }, SXR_SAVE_DEBOUNCE_MS);
     }
     function _sxrOnFieldBlur(el) {
-        if (!el || !el.dataset || _sxrClientFieldEditBlocked()) return;
+        if (!el || !el.dataset || _sxrRedrawing || _sxrClientFieldEditBlocked()) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid][fld] = val;

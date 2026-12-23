@@ -50,7 +50,7 @@ import {
 } from './280-samples-cards-notes.js';
 import {
   _sxrKasperState, _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiResumeSourceRepairs, _writeUiJournalHasRepair
+  _writeUiResumeSourceRepairs, _writeUiJournalFinishing
 } from './290-samples-writes-review.js';
 import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     // Staff Samples phone chrome delegates every action to its native control.
@@ -1858,7 +1858,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         svTypedResume('sxr', slug, {
             posts: () => sxrClientSlug(sxrState.client) === slug ? sxrState.posts || [] : null,
             busy: pid => !!(_sxrPendingEdits[pid] || _sxrSaveInFlight[pid]),
-            repairing: pid => _writeUiJournalHasRepair('sxr', 'card', slug, pid, _writeUiPrincipalKey()),
+            repairing: pid => _writeUiJournalFinishing('sxr', slug, pid, _writeUiPrincipalKey()),
             send: (pid, fields) => {
                 const post = sxrState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {

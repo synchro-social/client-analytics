@@ -6,7 +6,7 @@
  *       thumbnail link. The page is refreshed right after the last letter. The words are stored and in the box.
  *   T2  The save never got through (no connection), then a refresh: the words are back and saved.
  *   T3  A box emptied right before the refresh stays empty.
- *   T4  Somebody else changed the box meanwhile: nothing is written over theirs. The page asks, and does what it is told.
+ *   T4  A box left open with no connection is tried once. Somebody else changed it meanwhile: nothing is written over theirs. The page asks, and does what it is told.
  *   T5  Another person signed in: the first person's words are not sent, and not dropped either.
  *   T6  Leaving the page while the "is saving on" read is still open: the save goes out at once, and can outlive the
  *       page (keepalive). With saving paused nothing goes out.
@@ -14,6 +14,7 @@
  *   T8  Samples, Review tab: a typed note is in its box after a refresh and is never sent by itself; a sent one is not
  *       offered again, also when the page closed before it heard back.
  *   T9  A status set on a calendar card or a sample, refreshed at once (OPEN_REPAIRS 897): it is saved and shown. One that
+ *       had left and never arrived is sent again; one that arrived without its card's save is put on the card. One
  *       somebody changed meanwhile, or older than ten minutes, is asked about. One the server refused is not tried again.
  *
  * One made-up client; every backend answer is local. No request leaves the machine. Fixture names only.
@@ -37,9 +38,18 @@ async function open(browser, origin, kind, extra) {
     caption: '', cta: '', creative_direction: '', thumbnail_url: '', asset_url: '', video_deliverable_id: '', graphic_deliverable_id: '',
     linear_issue_id: '', graphic_linear_issue_id: '', comments: [], graphic_comments: [], caption_comments: [],
   }, extra || {});
-  const behave = {}, writes = [], pageErrors = [];
+  const behave = {}, writes = [], pageErrors = [], landed = new Set(), asked = [], items = {};
+  for (const [comp, team] of [['video', 'video'], ['graphic', 'graphics']]) {
+    const link = stored[comp + '_deliverable_id'], long = '2026-09-20T12:00:00.000Z';
+    if (link) items[link] = { id: link, card_id: id, client_slug: A.slug, team, status: 'in_progress', status_at: long, updated_at: long };
+  }
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
+  // Saves that left the page and have no answer yet, the ones that outlive it too.
+  const isSave = r => r.method() === 'POST' && /-upsert$/.test(r.url());
+  const saves = { left: 0, open: 0 };
+  ctx.on('request', r => { if (isSave(r)) { saves.left++; saves.open++; } });
+  for (const over of ['requestfinished', 'requestfailed']) ctx.on(over, r => { if (isSave(r)) saves.open--; });
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   await seedStaffGate(page);
   // Which saves asked to outlive the page.
@@ -66,6 +76,18 @@ async function open(browser, origin, kind, extra) {
       if (behave.silent) return route.abort('connectionreset');   // stored, but the page never hears so
       return json({ ok: true, post: stored, sample: stored });
     }
+    // The work items: a status that arrives is on them at once, and "did this one land?" is answered from what arrived.
+    if (p === '/functions/v1/production-write') {
+      const body = JSON.parse(r.postData() || '{}'), item = items[body.id];
+      if (body.operation !== 'status' || !item) return json({ ok: true, native_committed: true });
+      if (body.reconcile_only && behave.slowReceipt) await sleep(behave.slowReceipt);
+      if (body.reconcile_only) return json({ ok: true, outcome: landed.has(body.request_id) ? 'committed_exact' : 'absent', row: item });
+      if (behave.lost) return behave.lost();
+      landed.add(body.request_id); asked.push(body.status);
+      Object.assign(item, { status: body.status, status_at: new Date().toISOString() });
+      return json({ ok: true, native_committed: true, row: item });
+    }
+    if (p === '/rest/v1/deliverables' && items[(sp.get('id') || '').slice(3)]) return json([items[sp.get('id').slice(3)]]);
     if (r.method() === 'POST') return json({ ok: true, native_committed: true });
     if (p === '/rest/v1/clients') return json([{ slug: A.slug, display_name: A.name, active: true, kind: 'video' }]);
     if (p === '/rest/v1/team_members') return json([{ id: 'm1', name: 'Browser Staff', role: 'admin', team: null, active: true }]);
@@ -97,7 +119,7 @@ async function open(browser, origin, kind, extra) {
   await page.goto(`${origin}/index.html?v=${kind === 'sxr' ? 'sample-reviews&sxr=1' : 'calendar'}`, { waitUntil: 'domcontentloaded' });
   await show(); await ready(); await page.waitForSelector(card, { timeout: 20000 });
   return {
-    page, ctx, stored, behave, writes, pageErrors, id, card, ready,
+    page, ctx, saves, asked, items, stored, behave, writes, pageErrors, id, card, ready,
     box: sel => page.locator(`${card} ${sel}`).first(),
     async type(sel, words) {
       const box = page.locator(`${card} ${sel}`).first();
@@ -107,8 +129,14 @@ async function open(browser, origin, kind, extra) {
     },
     async refresh() { await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => typeof sxrState === 'object' && typeof calState === 'object'); await ready(); },
     // Closed with no connection at all, so nothing gets out on the way; then opened again, with one.
-    async comeBack() { const at = page.url(); behave.offline = true; await page.goto('about:blank'); behave.offline = false; await page.goto(at, { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => typeof sxrState === 'object' && typeof calState === 'object'); await ready(); },
+    async comeBack() {
+      const at = page.url(); behave.offline = true; await page.goto('about:blank');
+      // A save sent while leaving outlives the page: it has to be refused too before the connection is back.
+      await sleep(150); await until(() => saves.open <= 0);
+      behave.offline = false; await page.goto(at, { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => typeof sxrState === 'object' && typeof calState === 'object'); await ready(); },
     question: () => page.evaluate(() => document.querySelector('#confirmOverlay.active') ? document.getElementById('confirmTitle').textContent + ' ' + document.getElementById('confirmMsg').textContent : ''),
+    // True once no save is written down as unfinished (290).
+    settled: () => page.evaluate(() => !JSON.parse(localStorage.getItem('syncview_write_ui_source_repairs_v1') || '[]').length),
     kept: () => page.evaluate(() => Object.keys(localStorage).filter(k => /^sv_typed_boxes_v1:/.test(k) || /review-note/.test(decodeURIComponent(k))).length),
     async done(name) { expect(!pageErrors.length, name + ': no page errors (' + pageErrors.join(' | ') + ')'); await ctx.close(); },
   };
@@ -169,6 +197,9 @@ const BOXES = [
     await t.type(CD, 'My words');
     await sleep(900);
     t.stored.creative_direction = 'A teammate wrote this';
+    // The box is still open. A save that fails redraws it, and a redraw is not leaving it: this went out thirty times a second.
+    await sleep(600);
+    expect(t.saves.left === 1, name + ': an open box with no connection is tried once, not over and over (' + t.saves.left + ')');
     await t.comeBack();
     expect(await until(t.question), name + ': the page asks which words to keep');
     const asked = await t.question();
@@ -295,9 +326,46 @@ const BOXES = [
     expect(await t.page.evaluate(([kind, key]) => (kind === 'sxr' ? sxrState : calState).posts[0][key], [kind, key]) === 'Tweaks Needed', name + ' shows after the refresh');
     expect(await until(async () => !await t.kept()), name + ': nothing is left waiting once it is saved');
     expect(!await t.question(), name + ': with nothing to answer');
-    const n = t.writes.length;
+    // Cut off on its way, the first try leaves a note. The next look closes it, with what the work item says by then.
+    await t.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    expect(await until(t.settled), name + ': and no unfinished note stays');
+    const n = t.writes.length, m = t.asked.length;
     await t.refresh(); await sleep(700);
-    expect(t.writes.length === n, name + ': and it is not sent again at the next opening');
+    expect(t.writes.length === n && t.asked.length === m, name + ': and it is not sent again at the next opening');
+    await t.done(name);
+  });
+  // It had left for the work item, and the refresh cut it off before it arrived.
+  for (const kind of ['cal', 'sxr']) runs.push(async () => {
+    const t = await start(kind, linked), name = 'T9: ' + (kind === 'sxr' ? 'sample' : 'calendar') + ' status that never arrived';
+    let left; const leaving = new Promise(go => { left = go; });
+    t.behave.lost = () => { left(); return new Promise(() => {}); };
+    await pick(t, 'Tweaks Needed', 'video');
+    await leaving;
+    t.behave.lost = null;
+    await t.refresh();
+    expect(await until(() => t.stored.video_status === 'Tweaks Needed'), name + ' is sent again after the refresh (' + t.stored.video_status + ')');
+    expect(t.asked.length === 1 && Object.values(t.items)[0].status === t.asked[0], name + ': its work item has it too, once (' + t.asked.join() + ')');
+    expect(await until(async () => !await t.kept()), name + ': nothing is left waiting');
+    // The first try's note is closed by the next look, which a return to the window starts too.
+    await t.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    expect(await until(t.settled), name + ': and the first try is closed');
+    expect(t.asked.length === 1 && t.stored.video_status === 'Tweaks Needed' && !await t.question(), name + ': with nothing sent twice and nothing to answer');
+    await t.done(name);
+  });
+  // It arrived at the work item, the card's own save did not. The list is read again while the page asks about it.
+  for (const [kind, refused] of [['cal', false], ['sxr', false], ['cal', true], ['sxr', true]]) runs.push(async () => {
+    const t = await start(kind, linked), name = 'T9: ' + (kind === 'sxr' ? 'sample' : 'calendar') + ' status that arrived without its card' + (refused ? ', twice' : '');
+    t.behave.offline = true;
+    await pick(t, 'Tweaks Needed', 'video');
+    await until(() => t.asked.length); await t.page.goto('about:blank'); await until(() => t.saves.open <= 0);
+    Object.assign(t.behave, { offline: refused, slowReceipt: 1200 });
+    await t.page.goBack({ waitUntil: 'domcontentloaded' }); await t.page.waitForFunction(() => typeof sxrState === 'object' && typeof calState === 'object'); await t.ready();
+    const read = () => t.page.evaluate(k => { (k === 'sxr' ? loadSxrCards : loadCalendarPosts)({ background: true }); }, kind);
+    await sleep(300); await read(); await sleep(300); await read();
+    if (refused) { await until(() => t.saves.left > 1); await sleep(500); t.behave.offline = false; await t.page.evaluate(() => window.dispatchEvent(new Event('focus'))); }
+    expect(await until(() => t.stored.video_status === 'Tweaks Needed'), name + ' is put on the card (' + t.stored.video_status + ')');
+    expect(await until(async () => await t.page.evaluate(k => { const p = (k === 'sxr' ? sxrState : calState).posts[0]; return !p._saveError && !p._writeUiHeldSourceEdits; }, kind) && await t.settled()), name + ': the card says nothing of a failed save, and nothing is left waiting');
+    expect(t.asked.length === 1, name + ': the work item is asked once (' + t.asked.join() + ')');
     await t.done(name);
   });
   for (const [answer, button] of [['mine', '#confirmYes'], ['theirs', '#confirmOverlay .brief-action-btn:not(.primary)']]) runs.push(async () => {

@@ -518,6 +518,7 @@ async function resumeExactRefBindingCase() {
     await ctx._writeUiReplayJournalGroup(swapped, 'staff:fixture:smm');
     assert.strictEqual(now._writeUiRetrySourceAt, swapped.source_at, surface + ': the card on the page is the one marked as committed');
     assert.strictEqual(before._writeUiRetrySourceAt, undefined, surface + ': not the copy that left the page');
+    assert.deepStrictEqual(clone(now._writeUiRepairRefs), [ref], surface + ': with its proof, or its save holds the edits back');
     assert.deepStrictEqual(clone(told && told.settledStatus), { video_status: 'Approved' }, surface + ': the save is told which status is proven');
     assert(told.flightOwner, surface + ': and whose lock it is in');
   }
