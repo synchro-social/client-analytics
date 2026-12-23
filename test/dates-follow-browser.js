@@ -25,7 +25,14 @@ let checks = 0;
 const expect = (value, message) => { if (value) checks++; else { failures.push(message); console.error('FAIL  ' + message); } };
 // Every day is counted from today, so no month or year is written down here.
 const day = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
-const words = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+// How the page writes a day ("Tue 29 Dec" or "Tue, 29 Dec") depends on the browser, so the browser is asked, not Node.
+let dayWords = {};
+const words = iso => dayWords[iso];
+async function readDayWords(browser) {
+  const page = await browser.newPage();
+  dayWords = await page.evaluate(list => Object.fromEntries(list.map(iso => [iso, new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })])), Array.from({ length: 60 }, (_, i) => day(i - 10)));
+  await page.close();
+}
 const AT = '2026-10-08T12:00:00.000Z';
 
 async function open(browser, origin, items, opts = {}) {
@@ -75,6 +82,7 @@ async function shot(page, name) {
   const server = await serveStatic();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
+  await readDayWords(browser);
   const run = async (name, items, opts, fn) => {
     const t = await open(browser, origin, items, opts);
     try { await fn(t); } catch (e) { expect(false, name + ': ' + String(e.message).split('\n')[0]); }
