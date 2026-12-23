@@ -3042,7 +3042,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        press. A note says which tab wrote it, and while that tab is open its save is its own for two minutes. A tab keeps
        its name over a refresh; one that was duplicated finds the name taken and gets its own. */
     const WRITE_UI_TAB_KEY = 'sv_typed_tab', WRITE_UI_TAB_LOCK = 'syncview-tab:', WRITE_UI_TAB_OWN_MS = 2 * 60 * 1000;
-    let _writeUiTabId = '', _writeUiTabSure = false, _writeUiTabReady = null;
+    let _writeUiTabId = '', _writeUiTabSure = false, _writeUiTabReady = null, _writeUiTabLetGo = null;
     function _writeUiTab() {
         if (_writeUiTabId) return _writeUiTabId;
         const name = fresh => {
@@ -3053,10 +3053,20 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         // Held for as long as the page is open. The page before a refresh lets go of it within moments.
         const hold = () => new Promise(done => {
             navigator.locks.request(WRITE_UI_TAB_LOCK + _writeUiTabId, { signal: AbortSignal.timeout(1500) },
-                () => { done(true); return new Promise(() => {}); }).catch(() => done(false));
+                () => { done(true); return new Promise(letGo => { _writeUiTabLetGo = letGo; }); }).catch(() => done(false));
         });
+        const take = () => {
+            _writeUiTabSure = false;
+            _writeUiTabReady = Promise.resolve().then(hold).then(ok => ok || (name(true), hold())).catch(() => false).then(() => { _writeUiTabSure = true; });
+        };
         name();
-        _writeUiTabReady = Promise.resolve().then(hold).then(ok => ok || (name(true), hold())).catch(() => false).then(() => { _writeUiTabSure = true; });
+        take();
+        // A browser may not keep a page that holds a lock ready for Back: it is let go on the way out, and taken again when
+        // the page comes back as it was.
+        try {
+            window.addEventListener('pagehide', () => { if (_writeUiTabLetGo) _writeUiTabLetGo(); });
+            window.addEventListener('pageshow', event => { if (event.persisted) take(); });
+        } catch (e) {}
         return _writeUiTabId;
     }
     _writeUiTab();   // at once, so the name is certain by the time the first list is read
