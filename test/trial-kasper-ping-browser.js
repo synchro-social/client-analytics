@@ -150,7 +150,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       ok(slack.length === 1, `${label} P4: one message is sent (${slack.length})`);
       const msg = slack[0] || {};
       ok(/Test card one/.test(msg.name || '') && /\(Version A\)$/.test(msg.name || '') && String(msg.name || '').length <= 120, `${label} P4: it names the card and the version that waits ("${msg.name}")`);
-      ok(msg.url === 'https://syncview.synchrosocial.com/#kasper' && msg.surface === 'calendar' && msg.client, `${label} P4: it links Kasper's review tab and says the client (${msg.url}, ${msg.surface})`);
+      ok(msg.url === 'https://syncview.synchrosocial.com/#kasper/review/p_t1' && msg.surface === 'calendar' && msg.client, `${label} P4: it links this card on Kasper's review tab and says the client (${msg.url}, ${msg.surface})`);
       ok(msg.component === '', `${label} P4: all three parts wait, so it names no single part ("${msg.component}")`);
       const marks = M.calls.filter((c) => c.action === 'kasper_ping');
       ok(marks.length === 1 && M.sw.kasper_ping && M.sw.kasper_ping.keys.join() === 'A.video.0,A.thumbnail.0,A.caption.0', `${label} P4: the marker is kept by trial-reels, for what waited (${M.sw.kasper_ping && M.sw.kasper_ping.keys.join()})`);

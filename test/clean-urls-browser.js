@@ -305,8 +305,10 @@ const ADMIN_CASES = [
       id, client: TEST, name: 'Link test ' + i, status: 'Draft', scheduled_date: today, sort_order: i,
     }));
     const cards = { slug: TEST, name: NAME, rows: cardRows };
-    const focusedPid = pg => pg.evaluate(() => { const el = document.querySelector('.cal-card-focused'); return el ? el.getAttribute('data-pid') : null; });
-    const waitFocus = pg => pg.waitForFunction(() => !!document.querySelector('.cal-card-focused'), null, { timeout: 15000 }).catch(() => {});
+    // The card that carries the ring (199-card-links: state drawn by a style rule), on whichever board.
+    const RINGED = () => { const id = typeof calState === 'object' && (calState.markPid || sxrState.markPid); return id && [...document.querySelectorAll('#calBody [data-pid], #calBody [data-preview-post], #sxrBody [data-pid]')].some(x => [x.dataset.pid, x.dataset.previewPost].includes(id) && /0px 0px 0px 3px/.test(getComputedStyle(x).boxShadow)) ? id : null; };
+    const focusedPid = pg => pg.evaluate(RINGED);
+    const waitFocus = pg => pg.waitForFunction(RINGED, null, { timeout: 15000 }).catch(() => {});
     for (const [label, addr, clean, screen] of [
       ['calendar card link', `/calendar/${TEST}/p_link_b`, `/calendar/${TEST}/p_link_b`, 'calendar'],
       ['old calendar card link', `/#calendar/${TEST}/p_link_b`, `/calendar/${TEST}/p_link_b`, 'calendar'],
@@ -327,10 +329,14 @@ const ADMIN_CASES = [
       await pg.reload({ waitUntil: 'domcontentloaded' });
       await waitFocus(pg);
       check(await focusedPid(pg) === 'p_link_b', `${label}: a reload opens the same card`);
+      if (screen === 'calendar') { check(await pg.evaluate(() => calState.previewId) === 'p_link_b', `${label}: the card is open in its window, after the reload too`); await pg.keyboard.press('Escape'); }
       await pg.mouse.click(5, 880);
       await pg.waitForTimeout(300);
+      check(await focusedPid(pg) === 'p_link_b' && await at() === clean, `${label}: a click elsewhere keeps the mark and the address`);
+      await pg.keyboard.press('Escape');
+      await pg.waitForTimeout(300);
       const closed = await at();
-      check(closed === clean.replace('/p_link_b', ''), `${label}: closing the card drops it from the address (${closed})`);
+      check(closed === clean.replace('/p_link_b', ''), `${label}: Escape ends the mark and drops the card from the address (${closed})`);
       if (screen === 'sample-reviews') {
         // Switching client while a linked card is open moves the address too.
         await pg.goto(base + clean, { waitUntil: 'domcontentloaded' });
@@ -350,7 +356,9 @@ const ADMIN_CASES = [
       const pg = await cx.newPage();
       await pg.goto(base + `/sample-reviews/${TEST}/p_link_b`, { waitUntil: 'domcontentloaded' });
       await waitFocus(pg);
-      await pg.evaluate(() => _sxrCopyCardLink(null, 'p_link_c'));
+      await pg.locator('#sxrBody .cal-card[data-pid="p_link_c"] .cal-card-link').click();
+      await pg.locator('#cardLinkMenu [data-link-for="team"]').click();
+      await pg.waitForTimeout(300);
       const copied = await pg.evaluate(() => navigator.clipboard.readText()).catch(() => '');
       check(copied === base + `/sample-reviews/${TEST}/p_link_c?sxr=1`, `Samples copy-link writes the clean card address (${copied.replace(base, '')})`);
       const p2 = await cx.newPage();

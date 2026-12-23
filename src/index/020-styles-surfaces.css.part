@@ -1526,7 +1526,17 @@
            specificity than this single-class rule, so without it a linked card
            that is posted, or simply under the pointer, shows no ring at all --
            the exact silence this whole feature exists to end. Codex review, same PR. */
-        .cal-card-focused { box-shadow: 0 0 0 3px var(--sv-shadow-rgba-94-106-210-0_55), 0 6px 22px var(--sv-shadow-rgba-94-106-210-0_18) !important; }
+        :root { --cal-mark: 0 0 0 3px var(--focus-ring), 0 0 0 7px var(--sv-shadow-rgba-94-106-210-0_18), 0 6px 22px var(--sv-shadow-rgba-94-106-210-0_18); }
+        /* Drawn by one rule that 199 svCalMarkDraw writes for the marked card. This is only how it arrives. */
+        .cal-mark-in { animation: cal-mark-in 0.6s ease-out 2; }
+        @keyframes cal-mark-in { from { outline: 3px solid var(--focus-ring); outline-offset: 3px; } to { outline: 3px solid transparent; outline-offset: 16px; } }
+        @media (prefers-reduced-motion: reduce) { .cal-mark-in { animation: none; } }
+        /* "Copy link": for the team, or for the client (199). */
+        .card-link-menu.dropdown-menu { min-width: 216px; }
+        .card-link-menu .cal-files-item { width: 100%; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+        .card-link-menu .cal-files-item:hover, .card-link-menu .cal-files-item:focus-visible { background: var(--bg); outline: none; }
+        .card-link-menu .cal-files-item.is-missing { opacity: 0.6; cursor: default; background: none; }
+        .card-link-why { display: block; margin-top: 1px; font-size: 0.7rem; font-weight: 500; color: var(--text-muted); }
         /* Full-screen thumbnail lightbox */
         .cal-lightbox { display: none; position: fixed; inset: 0; background: var(--sv-bg-rgba-0-0-0-0_88); z-index: 300; align-items: center; justify-content: center; cursor: zoom-out; }
         .cal-lightbox.open { display: flex; }
