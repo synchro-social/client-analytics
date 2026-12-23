@@ -9,6 +9,8 @@
  * After: an open caption is capped to a screen-fitting height and scrolls; the
  * wheel over it scrolls it up and down, stops at its end (no sideways slide
  * mid-gesture), and the wheel anywhere else in the strip still slides the cards.
+ * Typing keeps the strip where it is too, also in a card at the right of the screen (23 Dec 2026): it kept the caret out of
+ * the right 40% of the strip, so the first letter there threw the Sheet sideways.
  *
  * Fully offline, fictional test client and caption. Set CAPTION_WHEEL_SHOT_DIR
  * to save a screenshot of the open caption.
@@ -128,6 +130,19 @@ const CARDS = [card('c1', 'Short test caption.', 1), card('c2', LONG, 2), card('
     await page.mouse.wheel(0, 150); await sleep(300);
     s = await state();
     expect(s.left > before, `wheel over a short card still slides the strip (left ${before} -> ${s.left})`);
+
+    // 5. Typing in a card at the right of the screen, caret near its right edge: the strip stays where it is.
+    const placed = await page.evaluate(() => {
+      const strip = document.getElementById('calStrip'), t = document.querySelector('#calStrip .cal-card[data-pid="c4"] textarea[data-fld="caption"]');
+      strip.scrollLeft += t.getBoundingClientRect().right - (strip.getBoundingClientRect().right - 40);
+      return { left: strip.scrollLeft, right: t.getBoundingClientRect().right, width: innerWidth };
+    });
+    expect(placed.right > placed.width * 0.9, `the card stands at the right of the screen (${Math.round(placed.right)} of ${placed.width})`);
+    await page.locator('#calStrip .cal-card[data-pid="c4"] textarea[data-fld="caption"]').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' More words about the lighthouse', { delay: 15 }); await sleep(300);
+    s = await state();
+    expect(Math.abs(s.left - placed.left) <= 1, `typing there does not move the Sheet (left ${placed.left} -> ${s.left})`);
 
     expect(pageErrors.length === 0, `no page errors (${pageErrors.join(' | ')})`);
     await ctx.close();

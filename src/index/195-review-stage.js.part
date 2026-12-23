@@ -1751,6 +1751,15 @@ ${RS_CORNERS}
         if (text === undefined) return;
         R.S.step = d.part; R.S.editing = d.part; R.S.editText = text;
     }
+    /* Back on a step whose words were written and not sent (another post, another part, or the window closed in between):
+       the editor is open on them again. The step used to show the old caption with no sign of them, and Approve took it. */
+    function _rsKeepEditing(m) {
+        const S = R.S, k = S.step, key = m.id + '|' + k;
+        if (R.mode !== 'client' || S.editing || S.note.part || S.capSent[key] || !m.parts.some(p => p.key === k && p.st === 'wait') || !_rsCanEdit(m, k)) return;
+        const text = _rsEditDraftRead(key);
+        if (text === undefined || !text.trim() || text.trim() === String(_rsEditText(m, k) || '').trim()) return;
+        S.editing = k; S.editText = text;
+    }
     function _rsDraftStoreKey() {
         if (R.mode === 'kasper') return RS_DRAFT_KEY + 'kasper:' + (window.__svAlfredBoard ? window.__svBoardAt() : '') + ':' + _calCurrentAuthorId();
         const c = String(calState.client || '').trim().toLowerCase();
@@ -3008,6 +3017,7 @@ ${RS_CORNERS}
         // Kasper's tab: a full draw of the fresh list lets decisions through again (305 _kasperFreshDrawn).
         if (R.mode === 'kasper' && R.kparts && R.kparts.fresh) _kasperFreshDrawn();
         const m = _rsCur();
+        if (m) _rsKeepEditing(m);
         _rsEmptyMemory(!m);
         _rsHeader();
         if (R.S.one) { if (!m) return; _rsOneBar(m); } else _rsStrip();

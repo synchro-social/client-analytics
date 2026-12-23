@@ -48,7 +48,7 @@ async function main(){
     await p.waitForTimeout(100);assert(await more.evaluate(el=>el===document.activeElement),label+': More lost focus after outside tap');
     await more.tap();await menu.locator('.cal-card-del').tap();await menu.waitFor({state:'hidden'});
     const confirm=p.locator('#confirmOverlay.active');await confirm.waitFor({state:'visible'});
-    assert.match(await confirm.locator('#confirmTitle').textContent(),route==='calendar'?/^Archive “.+”\?$/:/Archive this sample\?/);
+    assert.match(await confirm.locator('#confirmTitle').textContent(),/^Archive “.+”\?$/);
     await rules.assertLayout(p,label+' archive confirmation','#confirmOverlay.active');await rules.scrollLock(p,'#confirmOverlay.active');
     await confirm.getByRole('button',{name:'Cancel',exact:true}).tap();await confirm.waitFor({state:'hidden'});
     assert.equal(await card.count(),1,label+': cancelling Archive removed the card');

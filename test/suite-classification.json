@@ -3,6 +3,7 @@
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
     "note-reactions.js",
+    "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "staff-usage.js",
     "safety-checks.js",
@@ -1632,6 +1633,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Compares against test/fixtures/client-review-requests.golden.json, recorded from main before the failed-saves work.",
       "reproduce": "node --require ./test/helpers/single-file-index.js test/client-review-requests-unchanged-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "create-post-names-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
+      "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
       "ci": "representative"
     },
     {

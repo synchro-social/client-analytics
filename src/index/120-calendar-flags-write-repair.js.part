@@ -3763,8 +3763,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     }
     /* A client who types or presses and closes the page at once: with `keepalive` the browser finishes a save that is
        already on its way after the page is gone. It allows about 64 KB of these at a time and refuses one over that, so a
-       larger save goes the ordinary way. Client links, and the team's sample saves (270). Every other staff save first
-       reads its switch, which a closed page cannot finish anyway. */
+       larger save goes the ordinary way. Client links, the team's sample saves (270) and, once their switch was read, the
+       team's card saves: an archive pressed just before a refresh used to be dropped on its way. */
     const CAL_KEEPALIVE_MAX = 48 * 1024;
     let _calKeepaliveOut = 0;
     async function _calClientKeepaliveFetch(url, init) {
@@ -3779,7 +3779,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     async function _calSaveFetch(url, init) {
         try {
             init = Object.assign({}, init, { signal: _calSaveSignal() });
-            return await (_isClientLink ? _calClientKeepaliveFetch(url, init) : fetch(url, init));
+            return await _calClientKeepaliveFetch(url, init);
         } catch (error) {
             // The timer fired. Say so in words, and mark it a network failure like any other.
             if (error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {

@@ -54,7 +54,7 @@ import {
   _writeUiResumeSourceRepairs, _writeUiJournalFinishing
 } from './290-samples-writes-review.js';
 import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
-import { svArxMissing } from './186-archived-restore.js';
+import { svArxMissing, svArxParked } from './186-archived-restore.js';
 import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     // Staff Samples phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
@@ -3060,7 +3060,8 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     function archiveSxrCard(pid) {
         if (_isClientLink) return;
         const post = sxrState.posts.find(p => p.id === pid);
-        showConfirm('Archive this sample?', "It's kept (archived) on our server and can be recovered.", () => {
+        const named = String(post && post.name || '').trim();
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this sample?', "It's kept (archived) on our server and can be recovered.", () => {
             const slug = sxrClientSlug(sxrState.client);
             const refs = [pid];
             if (post) { if (post.linear_issue_id) refs.push(post.linear_issue_id); if (post.graphic_linear_issue_id) refs.push(post.graphic_linear_issue_id); }
@@ -3131,6 +3132,8 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
             const url = component === 'video' ? post.linear_issue_id : post.graphic_linear_issue_id;
             const nativeId = _writeUiNativeId(post, component);
             if (!url && !nativeId) continue;
+            // The server parks it in the sample's own save; only what it could not move is pushed from here.
+            if (await svArxParked(nativeId)) { parked += 1; continue; }
             const parkedPost = Object.assign({}, post, { status: 'Archived', updated_at: archivedAt || post.updated_at });
             try {
                 await _sxrPushStatusToLinear(url, 'Backlog', {
