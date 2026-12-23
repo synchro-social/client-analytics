@@ -517,6 +517,8 @@ jobs:
           Sheet strip runs the full window width and the smallest card size keeps every control (1280, 1440, 1920, phone)|node test/calendar-sheet-full-width-browser.js
           The team's Calendar bar has no box, and the cards use the room that is left (bar, menus, five window and card sizes)|node test/calendar-quiet-bar-browser.js
           The thumbnail folder opens from the card's Files menu, not its own row icon (desktop and phone)|node test/calendar-thumb-folder-in-files-browser.js
+          Moving a post offers to move its thumbnail's and video's due date too (Month, date box, Set days; mocked)|node test/dates-follow-browser.js
+          Who covers for an account manager who is away (Time Off, Today, client menu; mocked)|node test/time-off-cover-browser.js
           Samples Sheet and Review loading skeletons have the loaded shape (desktop light and dark)|node test/samples-sheet-skeleton-shape-browser.js
           A click on a pop-up's backdrop never falls through to the page underneath|node docs/syncview-design/tests/backdrop-press-fallthrough-browser.js
           Messages chat day dividers follow the reader's day and read as dates|node docs/syncview-design/tests/messages-day-divider-browser.js
@@ -582,6 +584,7 @@ jobs:
           Ads Hub page: Insights, Dashboard, Analysis and Ads read the local answers (mocked)|node test/ads-hub-page-browser.js
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
           Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
+          Create Post names and who does the work survive a refresh, and are not offered twice (mocked)|node test/create-post-names-kept-browser.js
           Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
           The status in the video window: the Sheet's bar, menu and saving line, computer, phone and client link (mocked)|node test/notes-status-browser.js
           [night] Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js

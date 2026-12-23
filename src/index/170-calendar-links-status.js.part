@@ -54,7 +54,7 @@ import {
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
   _calStringifyComments, _calUpdateCardStatusDisplay, _kasperCompReviewable
 } from './190-calendar-approval-comments.js';
-import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
+import { _linearIntakeBatchTitle, _linearSavedWork } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
@@ -63,6 +63,7 @@ import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
 import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
+import { svDatesFollow } from './199-dates-follow.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -1499,7 +1500,9 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (txt) txt.textContent = fmt || 'Add date';
             chip.classList.toggle('is-empty', !fmt);
         }
-        _calOnFieldBlur(el);
+        const post = calState.posts.find(p => p.id === pid), from = String(post && post.scheduled_date || '').slice(0, 10), to = el.value;
+        const saved = _calOnFieldBlur(el);
+        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, (String(post.name || '').trim() || 'The post') + ' moved to ' + _calDayWords(to));
         // The Sheet strip is filtered by scheduled month (default: the current
         // month). Scheduling a card for a different month would drop it out of
         // that filter on the next re-render — so it looks like the card you just
@@ -1724,7 +1727,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
         if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; }
-        _calFlushCardSave(pid);
+        return _calFlushCardSave(pid);
     }
 
     /* A client's caption edit on the review page (195, owner 2026-10-17): the caption itself changes, also when
@@ -3155,8 +3158,9 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         if (returning) return returning;
         const d = _svDraftRead('cal', slug, p.id, field);
         if (!d || (d.meta.owner && d.meta.owner !== _writeUiPrincipalKey())) return null;
-        const live = !!((_calEditBase[p.id] && field in _calEditBase[p.id])
-            || (_calPendingEdits[p.id] && field in _calPendingEdits[p.id]) || _calSaveInFlight[p.id]);
+        const typing = !!((_calEditBase[p.id] && field in _calEditBase[p.id]) || (_calPendingEdits[p.id] && field in _calPendingEdits[p.id]));
+        // A save of another field (a status sent again after a refresh) says nothing about these words: they still show.
+        const live = typing || !!_calSaveInFlight[p.id];
         const alt = field === 'caption_alt';
         const platform = p.caption_alt_platform || '';
         if (alt && d.meta.platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, d.meta.platform)) return null;
@@ -3164,7 +3168,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (!live) _svDraftClear('cal', slug, p.id, field);
             return null;
         }
-        if (live) return null;
+        if (typing || (live && field in (_calSaveInFlight[p.id].edits || {}))) return null;
         if (d.meta.aside || d.meta.conflict || (alt && platform !== d.meta.basePlatform)
             || (d.meta.base != null && !_calDraftKnows(d.meta, p[field]))) {
             const rec = _calConflicts[p.id] || (_calConflicts[p.id] = { fields: {} });
@@ -4482,6 +4486,11 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             + example + '”.'
             + (mode === 'both' ? ' Both sub-issues of a post share the name.' : '');
     }
+    // The box stops at the longest name without a word, and a pasted one loses its end: said once, as it fills up.
+    function _calNativeNameFull(before, now) {
+        const full = v => String(v == null ? '' : v).length >= CAL_NATIVE_NAME_MAX;
+        if (full(now) && !full(before)) showToast('A name can have ' + CAL_NATIVE_NAME_MAX + ' letters at most. Check how this one ends.');
+    }
     /* State only -- never a re-render. Every keystroke runs through here, and
        rebuilding the modal body would drop focus and the caret on each one. */
     function _calSetNativePostName(index, value) {
@@ -4489,6 +4498,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         const slot = Math.floor(Number(index));
         if (!state || !Number.isFinite(slot) || slot < 0) return;
         if (!Array.isArray(state.postNames)) state.postNames = [];
+        _calNativeNameFull(state.postNames[slot], value);
         state.postNames[slot] = String(value == null ? '' : value);
         _calNativeDraftKeep(state);
         _calNativeSyncReceipt();
@@ -4496,6 +4506,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
     function _calSetNativeBatchName(value) {
         const state = _calNativePostState;
         if (!state) return;
+        _calNativeNameFull(state.batchName, value);
         state.batchName = String(value == null ? '' : value);
         _calNativeDraftKeep(state);
         _calNativeSyncReceipt();
@@ -4510,13 +4521,44 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         const names = (Array.isArray(state.postNames) ? state.postNames : []).map(n => String(n == null ? '' : n));
         const batch = String(state.batchName == null ? '' : state.batchName);
         if (!names.some(n => n.trim()) && !batch.trim()) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); return; }
+        /* Who does the work goes with the names, once somebody chose it: "Not assigned" used to come back as an editor, and
+           the post went to that person. The suggestion itself is not kept: tomorrow's may be another. */
+        const video = String(state.videoEditorId || '');
         _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names',
-            JSON.stringify({ postNames: names, batchName: batch, postCount: state.postCount || 1 }));
+            JSON.stringify({ postNames: names, batchName: batch, postCount: state.postCount || 1,
+                videoWho: video === state.videoEditorSuggestedId ? '' : video, thumbWho: String(state.graphicDesignerId || '') }));
+    }
+    /* Is this what the names box holds? `payload` is a create that was sent, or is waiting in this browser. */
+    function _calNativeDraftIsOf(kept, job) {
+        const payload = job.payload || {};
+        let data;
+        try { data = JSON.parse(kept.text) || {}; } catch (e) { return false; }
+        const items = Array.isArray(payload.items) ? payload.items : [];
+        const numbers = [...new Set(items.map(item => Number(item && item.videoNumber)).filter(Boolean))].sort((a, b) => a - b);
+        const names = numbers.map(n => String(items.find(item => Number(item.videoNumber) === n && item.name)?.name || ''));
+        if (!numbers.length || _calNativePostNamesFor(data, numbers.length).some((name, i) => name !== names[i])) return false;
+        return !payload.batch || !_calNativeCleanName(data.batchName)
+            || _calNativeBatchNameFor({ batchName: data.batchName, surface: payload.surface }) === String(payload.batch.name || '');
+    }
+    /* The server has these posts, whichever page heard so. A refresh while Create was working used to leave the names in the
+       box as "unsaved", and one more press made every post twice. Words typed since are not in what was sent, and stay. */
+    function svCalNativeSent(job) {
+        const payload = job && job.payload || {};
+        if (payload.surface !== 'calendar' && payload.surface !== 'sxr') return;
+        const state = { surface: payload.surface, clientSlug: String(payload.client_slug || '') };
+        const kept = _svDraftRead(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names');
+        if (kept && _calNativeDraftIsOf(kept, job)) _calNativeDraftClear(state);
+        const sent = payload.batch && payload.batch.description;
+        if (sent) _svDraftClearIf(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'description', sent);
     }
     function _calNativeDraftRestore(state) {
         if (!state || !state.clientSlug) return;
         const kept = _svDraftRead(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names');
         if (!kept) return;
+        // Pressed already, and this browser still holds that create: the box at the top of the window has these names.
+        const work = _linearSavedWork();
+        if (work && work.kind === 'native' && !work.restored && String(work.job.payload.surface || '') === (state.surface === 'sxr' ? 'sxr' : 'calendar')
+            && String(work.job.payload.client_slug || '') === state.clientSlug && _calNativeDraftIsOf(kept, work.job)) return;
         try {
             const data = JSON.parse(kept.text);
             const names = Array.isArray(data.postNames) ? data.postNames.map(n => String(n == null ? '' : n)) : [];
@@ -4525,6 +4567,8 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             state.batchName = String(data.batchName || '');
             const n = Math.floor(Number(data.postCount));
             if (Number.isFinite(n) && n > 1) state.postCount = n;
+            state.videoEditorId = String(data.videoWho || '');
+            state.graphicDesignerId = String(data.thumbWho || '');
             state.restoredDraft = true;
         } catch (e) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); }
     }
@@ -4537,6 +4581,8 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         _calNativeDraftClear(state);
         state.postNames = [];
         state.batchName = '';
+        state.videoEditorId = state.videoEditorSuggestedId || '';
+        state.graphicDesignerId = '';
         state.restoredDraft = false;
         try { _calRenderNativePostChoice(); } catch (e) {}
     }
@@ -4795,6 +4841,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             if (_calNativeWhoOf('video', state.videoEditorId) === 'team') state.videoEditorPicked = state.videoEditorId;
             state.videoEditorId = fixed || state.videoEditorPicked || state.videoEditorSuggestedId || '';
         } else state.graphicDesignerId = fixed || '';
+        _calNativeDraftKeep(state);
         _calRenderNativePostChoice();
     }
     function _calSetNativePostEditor() {
@@ -4812,6 +4859,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
             ? { value: selected.value, batchId: String(selected.dataset.batchId || '') }
             : null;
         state.videoEditorId = chosen;
+        _calNativeDraftKeep(state);
         _calRenderNativePostChoice();
     }
     /* Option E (2026-08-18): the previous-batch dropdown is the source of
@@ -4950,5 +4998,5 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent
 };

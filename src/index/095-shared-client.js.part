@@ -4,7 +4,7 @@ import { _templatesSetSelected, selectClient } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlShortName } from './070-core-client-names.js';
 import { _navFitSchedule, _navPillSync, navTo } from './092-core-submit-form-navigation.js';
-import { tdyMyClientNames } from './097-today.js';
+import { svClientRunBy, svCoverLabel, tdyMyClientNames } from './097-today.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -253,17 +253,25 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
      * signed-in member only, and a failed or not-yet-loaded roster is retried
      * on the next open. Anyone on the SMM roster gets My clients, admins
      * included (an admin can also be an SMM). Anyone not on the roster, or
-     * with no listed client, gets search and Recent only. */
-    let _svMine = null;          // { id, names, fresh } once loaded (fresh=false: remembered copy)
+     * with no listed client, gets search and Recent only.
+     *
+     * COVER (Sidney, 23 Dec 2026): the clients of someone this person covers
+     * for today follow, one section per person ("Covering for ... until ..."),
+     * and leave by themselves the day after. While searching, a row also says
+     * who runs that client and who covers for them. */
+    let _svMine = null;          // { id, names, covers, day, fresh } once loaded (fresh=false: remembered copy)
     const SV_MY_CLIENTS_KEY = 'sv_my_clients_v1';
     let _svMineLoading = null;
+    const _svToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    // The covers of today, from the list svMyClients last loaded. A remembered or overnight copy never shows one that ended.
+    const _svCovers = () => (_svMine && _svMine.covers || []).filter(g => g && g.until >= _svToday() && Array.isArray(g.names) && g.names.length);
     function svMyClients() {
         let me = null;
         let role = '';
         try { const id = _syncviewStaffIdentityForHeaders(); me = id && id.member; role = String(id && id.role || me && me.role || '').toLowerCase(); } catch (e) {}
         if (!me || !me.id) return [];
         const meId = String(me.id) + '|' + role + '|' + String(me.name || '');   // a role or name change re-reads
-        if (_svMine && _svMine.id === meId && _svMine.fresh) return _svMine.names;
+        if (_svMine && _svMine.id === meId && _svMine.fresh && _svMine.day === _svToday()) return _svMine.names;
         // Show the list remembered from the last load at once (owner ask
         // 2026-12-18: the picker showed Recent first and My clients only
         // seconds later). It is kept per member and refreshed below.
@@ -271,17 +279,19 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
             _svMine = null;
             try {
                 const kept = JSON.parse(localStorage.getItem(SV_MY_CLIENTS_KEY) || 'null');
-                if (kept && kept.id === meId && Array.isArray(kept.names)) _svMine = { id: meId, names: kept.names, fresh: false };
+                if (kept && kept.id === meId && Array.isArray(kept.names)) _svMine = { id: meId, names: kept.names, covers: Array.isArray(kept.covers) ? kept.covers : [], fresh: false };
             } catch (e) {}
         }
         if (!_svMineLoading && typeof tdyMyClientNames === 'function') {
             _svMineLoading = Promise.resolve().then(() => tdyMyClientNames()).then(r => {
                 _svMineLoading = null;
                 if (!r || String(r.id) + '|' + role + '|' + String(me.name || '') !== meId) return;
-                const names = [...new Set((r.names || []).map(n => _svCanon(n) || String(n).trim()).filter(Boolean))];
-                const same = _svMine && _svMine.id === meId && JSON.stringify(_svMine.names) === JSON.stringify(names.sort((x, y) => x.localeCompare(y)));
-                _svMine = { id: meId, names: names.sort((x, y) => x.localeCompare(y)), fresh: true };
-                try { localStorage.setItem(SV_MY_CLIENTS_KEY, JSON.stringify({ id: meId, names: _svMine.names })); } catch (e) {}
+                const tidy = list => [...new Set((list || []).map(n => _svCanon(n) || String(n).trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+                const names = tidy(r.names);
+                const covers = (r.covers || []).map(g => ({ away: g.away, until: g.until, names: tidy(g.names) }));
+                const same = _svMine && _svMine.id === meId && JSON.stringify([_svMine.names, _svCovers()]) === JSON.stringify([names, covers]);
+                _svMine = { id: meId, names, covers, day: _svToday(), fresh: true };
+                try { localStorage.setItem(SV_MY_CLIENTS_KEY, JSON.stringify({ id: meId, names, covers })); } catch (e) {}
                 if (same) return;
                 const pop = document.getElementById('svClientPop');
                 if (pop && !pop.hidden) {
@@ -311,14 +321,17 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         if (q) sections.push({ key: 'match', label: '', names: _svClientMatches(q), removable: false });
         else {
             const mine = svMyClients();
+            const covers = mine.length || _svMine ? _svCovers() : [];
+            const above = new Set(mine.concat(...covers.map(g => g.names)));
             const recent = [];
-            if (cur && !mine.includes(cur)) recent.push(cur);
+            if (cur && !above.has(cur)) recent.push(cur);
             for (const r of svRecentClients()) {
                 if (recent.length >= SV_RECENT_SHOWN) break;
-                if (r !== cur && !mine.includes(r)) recent.push(r);
+                if (r !== cur && !above.has(r)) recent.push(r);
             }
             if (mine.length) sections.push({ key: 'mine', label: 'My clients', names: mine, removable: false });
-            if (recent.length) sections.push({ key: 'recent', label: mine.length ? 'Recent' : '', names: recent, removable: true });
+            covers.forEach((g, i) => sections.push({ key: 'cover' + i, label: svCoverLabel(g), names: g.names, removable: false }));
+            if (recent.length) sections.push({ key: 'recent', label: sections.length ? 'Recent' : '', names: recent, removable: true });
         }
         const flat = [].concat(...sections.map(sec => sec.names));
         const desktop = _svDesktopCalendarPicker();
@@ -342,11 +355,12 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
             const listId = 'svClientList-' + sec.key;
             ids.push(listId);
             if (si > 0) html += '<div class="sv-client-divider" aria-hidden="true"></div>';
-            if (sec.label) html += `<div class="sv-client-sec" id="${listId}-label">${sec.label}</div>`;
+            if (sec.label) html += `<div class="sv-client-sec" id="${listId}-label">${_calEsc(sec.label)}</div>`;
             html += `<div class="sv-client-list" role="listbox" id="${listId}" ${sec.label ? `aria-labelledby="${listId}-label"` : 'aria-label="Clients"'}>`;
             for (const n of sec.names) {
                 const canForget = sec.removable && n !== cur;
-                html += `<div class="sv-client-item${canForget ? ' has-forget' : ''}${idx === _svClientActive ? ' is-active' : ''}"><div class="sv-client-row${idx === _svClientActive ? ' is-active' : ''}${n === cur ? ' is-current' : ''}" style="--sv-client-h:${_svClientHue(n)}" role="option" id="svClientOpt${idx}" aria-selected="${n === cur}" data-sv-section="${sec.key}" data-sv-client="${_calEscAttr(n)}">${_svClientDot(n)}<span class="sv-client-row-name">${_calEsc(n)}</span></div>${canForget ? forgetBtn(n) : ''}</div>`;
+                const who = q ? svClientRunBy(n) : '';
+                html += `<div class="sv-client-item${canForget ? ' has-forget' : ''}${idx === _svClientActive ? ' is-active' : ''}"><div class="sv-client-row${idx === _svClientActive ? ' is-active' : ''}${n === cur ? ' is-current' : ''}" style="--sv-client-h:${_svClientHue(n)}" role="option" id="svClientOpt${idx}" aria-selected="${n === cur}" data-sv-section="${sec.key}" data-sv-client="${_calEscAttr(n)}">${_svClientDot(n)}<span class="sv-client-row-name">${_calEsc(n)}</span>${who ? `<span class="sv-client-row-who">${_calEsc(who)}</span>` : ''}</div>${canForget ? forgetBtn(n) : ''}</div>`;
                 idx++;
             }
             html += '</div>';

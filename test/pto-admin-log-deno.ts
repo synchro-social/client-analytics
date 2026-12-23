@@ -1,6 +1,7 @@
 // The real pto Edge Function (supabase/functions/pto/index.ts), run under Deno
 // against an in-memory stand-in for the database's REST API, for the admin
-// "Log time off" actions `log` and `log_quote` (OPEN_REPAIRS 628).
+// "Log time off" actions `log` and `log_quote` (OPEN_REPAIRS 628) and for
+// `set_cover`, who covers for an account manager who is away.
 // Fully offline: invented members, fake role keys, no live backend.
 //   deno run --allow-env --allow-net=127.0.0.1 --allow-read --node-modules-dir=auto test/pto-admin-log-deno.ts
 //
@@ -25,8 +26,9 @@ const tables: Record<string, Row[]> = {
   })),
   pto_requests: [],
   pto_adjustments: [],
+  social_media_managers: [],
 };
-const sim = { oldSourceCheck: false, finalizeAnswer: "" };
+const sim = { oldSourceCheck: false, finalizeAnswer: "", noCoverColumn: false };
 let seq = 0;
 const newId = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const bump = (memberId: unknown) => {
@@ -123,6 +125,7 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   }
   if (req.method === "PATCH") {
     const body = await req.json() as Row;
+    if (sim.noCoverColumn && "cover_member_id" in body) return out({ code: "PGRST204", message: "Could not find the 'cover_member_id' column of 'pto_requests' in the schema cache" }, 400);
     const hit = rows.filter((r) => matches(r, u.searchParams));
     for (const r of hit) { Object.assign(r, body); if (t === "pto_requests") bump(r.member_id); }
     return answer(hit.map((r) => ({ ...r })));
@@ -301,6 +304,59 @@ if (memberStill) {
 }
 const adminView = await overviewFor(asAdmin);
 ok((adminView.recent_requests as Row[]).some((r) => r.source === "admin_log" && r.decided_by === ADMIN.name), "Kasper's recent history carries source and who logged it");
+
+// ── Who covers (set_cover): an account manager away, their clients looked after by someone else ──
+const ANA = { id: "00000000-0000-4000-8000-0000000000e5", name: "Ana Fixture", email: "ana@example.invalid", role: "smm", team: null, active: true };
+const MAYA = { id: "00000000-0000-4000-8000-0000000000f6", name: "Maya Fixture", email: "maya@example.invalid", role: "smm", team: null, active: true };
+tables.team_members.push(ANA, MAYA);
+tables.social_media_managers.push(
+  { slug: "ana", name: "Someone Listed Differently", email: "ana@example.invalid", active: true, source_clients: ["Client One"] },
+  { slug: "maya", name: "Maya Fixture", email: "", active: true, source_clients: ["Client Two"] },
+  { slug: "fixture", name: "Fixture", email: "", active: true, source_clients: ["Client Three"] },   // same first name as the editor below
+);
+const later = (n: number) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const leave = (id: string, member: { id: string }, status: string, from: string, to: string): Row => ({
+  id: "00000000-0000-4000-9000-0000000000" + id, member_id: member.id, type: "wellness", start_date: from, end_date: to, days: 1, note: "", status,
+  decided_by: ADMIN.name, decision_note: "", source: "syncview", requested_at: today + "T00:00:00Z", decided_at: null, cancelled_by: null, cancelled_at: null, cover_member_id: null,
+});
+const away = leave("01", ANA, "approved", later(5), later(8));
+const waiting = leave("02", ANA, "pending", later(20), later(21));
+const over_ = leave("03", ANA, "approved", later(-9), later(-8));
+const mayaAway = leave("04", MAYA, "approved", later(7), later(7));
+const editorAway = leave("05", MEMBER, "approved", later(5), later(6));
+tables.pto_requests.push(away, waiting, over_, mayaAway, editorAway);
+const coverList = (await overviewFor(asAdmin)).cover_requests as Row[];
+ok(coverList.map((r) => r.id).join() === [away.id, mayaAway.id].join(), "an admin sees who still needs cover: approved, not over, only people who run clients");
+const people = (await overviewFor(asAdmin)).cover_people as Row[];
+ok(people.map((p) => p.member_id).sort().join() === [ADMIN.id, ANA.id, MAYA.id].sort().join() && JSON.stringify(people.find((p) => p.member_id === MAYA.id)!.away) === JSON.stringify([[later(7), later(7)]]),
+  "account managers and admins can cover, each with their own days away; editors and designers can't");
+ok((await overviewFor(asMember)).cover_requests === undefined, "a member's own page carries none of it");
+for (const who of [asMember, asSmm]) {
+  const r = await call("set_cover", { request_id: away.id, cover_member_id: MAYA.id }, who);
+  ok(r.status === 403 && away.cover_member_id === null, "only an admin key may set who covers");
+}
+const covered = await call("set_cover", { request_id: away.id, cover_member_id: MAYA.id }, asAdmin);
+ok(covered.status === 200 && covered.body.cover_name === MAYA.name && away.cover_member_id === MAYA.id && away.cover_set_by === ADMIN.name && !!away.cover_set_at && away.status === "approved",
+  "an admin sets who covers; the leave itself is unchanged");
+for (const [body, status, error, label] of [
+  [{ request_id: waiting.id, cover_member_id: MAYA.id }, 409, "cover_not_allowed", "a request that is not approved"],
+  [{ request_id: over_.id, cover_member_id: MAYA.id }, 409, "cover_not_allowed", "time off that is over"],
+  [{ request_id: away.id, cover_member_id: ANA.id }, 400, "cover_is_away", "the person who is away"],
+  [{ request_id: away.id, cover_member_id: MEMBER.id }, 404, "member_not_found", "an editor"],
+  [{ request_id: away.id, cover_member_id: "someone" }, 400, "invalid_member_id", "something that is not an id"],
+  [{ request_id: newId(), cover_member_id: MAYA.id }, 404, "request_not_found", "a request that does not exist"],
+] as [Row, number, string, string][]) {
+  const r = await call("set_cover", body, asAdmin);
+  ok(r.status === status && r.body.error === error && away.cover_member_id === MAYA.id, "refused for " + label);
+}
+const nobody = await call("set_cover", { request_id: away.id, cover_member_id: "" }, asAdmin);
+ok(nobody.status === 200 && away.cover_member_id === null, "and back to nobody");
+sim.noCoverColumn = true;
+const noColumn = await call("set_cover", { request_id: away.id, cover_member_id: MAYA.id }, asAdmin);
+tables.pto_requests.forEach((r) => { delete r.cover_member_id; });
+const oldView = await overviewFor(asAdmin);
+ok(noColumn.status === 503 && noColumn.body.error === "cover_not_ready" && (oldView.cover_requests as Row[]).length === 0,
+  "before the cover migration: nothing is asked and nothing is written");
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 await db.shutdown();

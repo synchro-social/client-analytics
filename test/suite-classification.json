@@ -4,6 +4,7 @@
   "unit": [
     "frame-notes.js",
     "note-reactions.js",
+    "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
     "early-warnings.js",
@@ -36,6 +37,7 @@
     "browser-guards-wired.js",
     "prod-comment-restored-request-id.js",
     "samples-notes-lifecycle-busy.js",
+    "time-off-cover.js",
     "tiktok-create-keeps-key.js",
     "post-folder-sort.js",
     "post-source-logic.js",
@@ -1638,6 +1640,14 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-names-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
+      "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "create-post-batch-description-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2263,6 +2273,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; a bare page with the real strip drag functions, no backend, no hosted credentials. Hovering the gap between two cards proposes the slot at once, a release in a gap is a drop, Escape restores the order without a redraw, and the edge scroll moves the strip at a steady pace.",
       "reproduce": "node test/calendar-strip-drag-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "dates-follow-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Moving a post offers to move the due date of its unfinished parts by the same days, from the Month, the card date box and Set days; nothing is written unless it is pressed, a conflict is resolved, a refusal can be tried again and Undo puts it back.",
+      "reproduce": "node test/dates-follow-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "time-off-cover-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. Approving an account manager time off asks who covers and saves it on that time off; the person who covers sees those clients on Today and in the client menu until the last day; searching a client says who runs it and who covers.",
+      "reproduce": "node test/time-off-cover-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

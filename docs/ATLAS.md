@@ -92,6 +92,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Staff can also be granted "also sees" clients (another manager's clients, or one client); these show separately as "Also seeing". It never changes who owns the client.
 - Test clients are hidden from everyone, except that your own roster row can list your own test client, which then shows on your Today and in My clients only.
 - The same rule feeds Today and the picker, so they always agree.
+- **Covering for someone who is away** (Dec 2026, everyone at once, no switch): when an admin has named who covers for an account manager's time off, that person also sees the away person's clients on those days: in their own group in the client picker ("until" the last day), on Today and in Messages. It starts and ends by itself with the time off and never changes who owns the client. Typing in the picker also shows who runs each client. Clients see none of this.
 
 #### Quick jump
 
@@ -198,6 +199,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Switch `pto_v1` is on. Open from the account menu (no tab). Every staff member: balances (Wellness available, Sick left, floating holiday), **Request time off** (Wellness, Sick, Floating holiday, Unpaid; SyncView counts business days; half-day option), **My requests** (cancel while pending), a **Team calendar** of approved absences and paid holidays, and who is away today.
 - Rules (server side): paid leave starts 60 days after the start date; wellness is earned monthly (capped per year, resets 1 January); 3 sick days a year; one floating holiday a year; only sick leave can be today or in the past; a warning when the start is under 14 days away.
 - **Kasper › Time Off** (Admin): **Pending requests** (**Approve** / **Deny** with a note), team calendar, member balances, **Log time off** (put leave on someone's record: member, type, dates, half day, note; a line shows what it uses from their balance; it is saved as approved, shows on the team calendar, and the member sees "Logged by" with no Cancel), **Add adjustment** (changes a balance only, never on the calendar), and **Member setup** (start date, enabled).
+  - **Who covers** (Admin): lists the approved time off of account managers that is not over yet, each with a menu to pick the person who covers, or "Nobody yet". Someone who is off on the same days says "Away too". Approving an account manager's time off asks for it right away. Cancelling the time off ends the cover. What the person who covers sees: "My clients" above. No switch; it appears once the database step of Dec 2026 is in.
 
 #### SMM weekly reports
 
@@ -228,6 +230,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A card marked **Trial only** lives here and leaves the Sheet, Month, Week and the undated list. Click it to open and edit its card. When you mark a card Trial only on the Sheet, it stays there until you leave the Sheet.
   - A trial that also goes to the feed shows on the calendar and in Trials. A trial with a winner is an ordinary post again, and so is an ended trial, unless it is marked Trial only: that one stays in Trials, as it never goes to the feed. Turn Trial only off and the card is back on the calendar.
   - On the staff desktop calendar, drag a post onto a date to schedule it. Escape or switching away cancels the drag. If someone changes the date while you carry the post, the calendar keeps their date and tells you what happened. Check the new date before trying again.
+  - **The due date follows a moved post** (Admin and SMM, no switch; clients never see it): when a post changes day (dragged on Month or Week, its date box, or **Set days**) and its video or thumbnail is still being made with a due date on or before the old day, the message about the move also says that due date. **Make it (day)**, or **Move them too** for several, moves it by the same number of days, never to a day that is over. **Undo** puts it back. Nothing moves unless you press it.
   - **A link to one card** opens it in the big window over Month (over Week for a person who works in Week, over Trials for a trial that is not on the calendar). On a phone it opens as its full-screen card. Your own view does not change: the next visit opens on the view you last chose. Close the window and the card keeps a purple ring until you open another card, pick a filter, press Escape or leave the page. A link to an archived card says so.
   - **Open in Sheet** puts the card in the middle of the Sheet with the same ring, and a message offers **Back to Month** (or Week, Trials, Review) for nine seconds.
   - A card link or **Open in Sheet** can show you a post your saved filters hide. Choosing a month, content or status filter on desktop applies it to every post again, including the one you opened.
@@ -277,7 +280,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Choices in the dialog:**
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
-  - **Post name(s)** are optional. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
+  - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
   - **Who edits the video?** Four choices, always in view:
     - **An editor** (the default): the list under it shows each editor's open videos and marks one as "(suggested)". If the list cannot be read it says "Assigned automatically".
     - **Me, with Claude**: you edit it yourself. Your name goes on the video, the edit bot stays off, and it does not wait under Needs assignment. The calendar's hover card and SyncLinear show it as "your name, with Claude".
@@ -435,7 +438,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Archive and restore
 - **Archive** (the card's x, or Select → Archive) asks you to confirm the post or group. Leaving the calendar or switching clients cancels that question. If a selected card vanishes, check the selection and try again. Only admins and SMMs can archive.
-- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog**. If that step fails you get a notice to move them by hand.
+- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog** in the same save, so closing or refreshing the page right after does not leave them open. If a move is still missing you get a notice to move it by hand.
 - ⋮ More → **Archived cards** (admins and SMMs only) lists archived cards from the last 30/60/90 days. Tab stays inside the list or its question. Escape goes back one step. While the button says **Checking**, closing the list cancels the check. Once you confirm, it says **Restoring** and the save finishes even if you leave. Restore keeps the caption, links, comments and approvals. It puts linked work back where possible and tells you if something changed meanwhile. If the old position is taken, check the end of the list. A warning tells you if the move could not be confirmed.
 
 #### Auto-posted
@@ -483,7 +486,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Buttons on a waiting part:**
   - **Approve the video / thumbnail / caption.** It shows "Approved" at once and saves. That part moves to Approved.
   - **Ask for a change** opens a box ("What should change on the …?"). **Ask for change** sends it and the part goes to Tweaks Needed. The client sees "Change asked" and the words they sent. Since the polish switch, the box stays open with "Sent" so they can add another change. Going to another part closes an empty box; words typed in it move to the message box, still about that part (since 22 Dec).
-  - **Edit the caption** (and the YouTube title). A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
+  - **Edit the caption** (and the YouTube title). Words written and not sent stay in the box: looking at another post or part, or closing the window, and coming back opens the box on them again, with no Approve beside them until they are sent or cancelled. A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
   - **Change my mind** on an approved part. The client cannot reopen it; this sends a note to the team ("Your team will reopen it"). On a trial card it asks for a change on that part.
   - **Scrap clip** (since 21 Dec, no switch), top right of the post. After an "are you sure" box it marks the video, thumbnail and caption **N/A** together (and a YouTube title under review), leaves the note "Client scrapped this clip." and moves on to the next post. It shows on every card the client can see, also one still in progress in Collaborative mode, but never once any part is Scheduled or Posted. On a card with a trial it ends the trial too, so no version of that clip can still go out (since 22 Dec), and it is gone once a version is out, scheduled or picked. The client cannot undo it; staff can set the statuses back. Its open tasks in SyncLinear close by themselves (see **Scrap clip** under Kasper's review). The team gets the usual client note ping when the video or, failing that, the thumbnail has a work item; without either the note is only on the card.
   - **Finish reviewing** saves nothing (each answer is already saved). It opens the next waiting post. It stays off with "Saving…" while an answer is still sending. When all is done: "All done. Your team has everything." With words still in the message box it asks first: **Send and finish** or **Finish without it** (since 22 Dec).
@@ -602,7 +605,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a select button ("Pick several samples to archive"), then **Archive** / **Done**.
   - the menu: **Share with client**, and **Archived samples** ("Restore one"; only for staff allowed to restore).
 - **"+" / Add the first sample:**
-  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned".
+  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned". There the window is called **Create Sample**.
   - For other clients it adds a blank card.
 - **Card:**
   - name and creative direction (with the eye button);
@@ -1245,7 +1248,7 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 
 | Screen | Who sees it | Fragment and purpose |
 | --- | --- | --- |
-| Today | Staff; SMM and admin see their own roster clients (an admin not on the roster sees all), plus the test client their own roster row lists; video and graphics see their own queue. | [097-today.js.part](../src/index/097-today.js.part). Daily work and review priorities; reads only. Client scope is the shared rule in [098-smm-clients.js.part](../src/index/098-smm-clients.js.part). |
+| Today | Staff; SMM and admin see their own roster clients (an admin not on the roster sees all), plus the test client their own roster row lists; video and graphics see their own queue. While someone is away, the person who covers sees those clients too. | [097-today.js.part](../src/index/097-today.js.part). Daily work and review priorities; reads only. Client scope is the shared rule in [098-smm-clients.js.part](../src/index/098-smm-clients.js.part). |
 | Analytics overview and client profile | Staff; verified client link sees its own profile. | [050-market-briefs.js.part](../src/index/050-market-briefs.js.part). Social metrics, top videos and period comparisons (`renderOverview`, `renderClient`); 095-shared-client opens it. |
 | Brief, market research and content summaries | Staff and scoped client profile. | [050-market-briefs.js.part](../src/index/050-market-briefs.js.part). Research tabs and content summary views; shared brief helpers, theme, toasts and the analytics cache live in [040-shared-briefs.js.part](../src/index/040-shared-briefs.js.part). |
 | Content Calendar and card dialog | Staff and scoped client link. | [134-calendar-prefs-mount.js.part](../src/index/134-calendar-prefs-mount.js.part). Calendar cards, the client-link sheet view and review state. |
@@ -1445,7 +1448,7 @@ Direct browser access below means table SELECT grants (has_table_privilege), sch
 | `pto_adjustments` | Table. Time off balance adjustments. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
 | `pto_member_events` | Table. Append-only record of PTO member setup changes. | [SQL definition](../migrations/2026-10-10-pto-member-setup-audit.sql) | No direct browser SELECT grant; service role only. |
 | `pto_members` | Table. Private staff time off profiles. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
-| `pto_requests` | Table. Time off requests and decisions. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
+| `pto_requests` | Table. Time off requests and decisions. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql); [who covers](../supabase/migrations/20261224030000_time_off_cover.sql) | No direct browser SELECT grant. |
 | `public_intake_log` | Table. Public production submission audit. | [production-write](../supabase/functions/production-write/index.ts) | No direct browser SELECT grant. |
 | `quiz_intake_log` | Table. Quiz capture audit. | [quiz-capture](../supabase/functions/quiz-capture/index.ts) | No direct browser SELECT grant. |
 | `quiz_responses` | Table. Marketing quiz responses. | [quiz-capture](../supabase/functions/quiz-capture/index.ts) / [quiz-leads-list](../supabase/functions/quiz-leads-list/index.ts) | No direct browser SELECT grant. |
