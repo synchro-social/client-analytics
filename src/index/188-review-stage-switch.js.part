@@ -222,7 +222,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             const early = _svEarlyFlagRead('rs');
             let rows = early && early.rows;
             if (!rows) {
-                const resp = await svFetchRetryOnce(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } }, undefined, early && early.response);
+                const resp = await svFetchRetryOnce(url, { cache: window.__svReadCache(), signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } }, undefined, early && early.response);
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 rows = await resp.json();
             }

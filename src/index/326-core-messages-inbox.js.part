@@ -214,11 +214,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const isList = body && body.action === 'inbox' && Object.keys(body).every(k => k === 'action' || k === 'pictures');
         const listUrl = MSG_INBOX_URL + (isList && body.pictures ? '&pictures=1' : '');
         let response = isList
-            ? await fetch(listUrl, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({}, listUrl) })
+            ? await fetch(listUrl, { method: 'GET', headers: _syncviewEfHeaders({}, listUrl) })
             : null;
         if (!response || response.status === 405) {
             response = await fetch(MSG_URL, {
-                method: 'POST', cache: 'no-store',
+                method: 'POST',
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, MSG_URL),
                 body: JSON.stringify(body)
             });

@@ -244,7 +244,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
         const url = CAPTION_GENERATE_EF_URL + '?action=card_history&surface=' + st.surface + '&client=' + encodeURIComponent(st.slug) + '&post=' + encodeURIComponent(st.pid);
         let j = null;
         try {
-            const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(SVH_READ_MS) });
+            const r = await fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(SVH_READ_MS) });
             j = await r.json();
         } catch (e) { j = null; }
         if (_svh !== st) return;   // closed, or another card's meanwhile
