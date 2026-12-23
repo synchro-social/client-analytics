@@ -39,7 +39,7 @@ import {
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _calRenderBody, _calReviewFrameHtml, _calStaffPhoneActive, _calStatusLabel, _calThumbIconSvg, _calThumbImgTag,
-  _kcardReuseThumbInto, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, onCalViewChange
+  _kcardReuseThumbInto, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml
 } from './160-calendar-organize-ui.js';
 import {
   _calSaveFailure,
@@ -66,6 +66,7 @@ import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, 
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
+import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
     }
@@ -1691,7 +1692,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const step = (n, tip, icon) => btn(tip, `_calPreviewStep(${n})`, icon, ` data-step="${n}"${_calNotesNeighbour(p.id, n) ? '' : ' disabled'}`);
         return step(-1, 'Previous post', '<path d="M10 3.5L5.5 8l4.5 4.5"/>') + step(1, 'Next post', '<path d="M6 3.5L10.5 8 6 12.5"/>')
             + `<h2 class="cal-preview-day" id="calPreviewTitle">${_calEsc(day)}<span class="sr-only">, ${_calEsc(p.name || 'Untitled')}</span></h2>`
-            + (_isClientLink ? '' : btn('Copy a link to this card', `_calCopyCardLink(event,'${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link"') + svCardDownloadBtnHtml(p.id, 'cal-preview-btn'))
+            + (_isClientLink ? '' : btn('Copy a link to this card', `svCopyLinkMenu(event,'cal','${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link" aria-haspopup="menu" aria-expanded="false"') + svCardDownloadBtnHtml(p.id, 'cal-preview-btn'))
             + btn('Open in Sheet', `editInOrganizerFromPreview('${id}')`, '<rect x="2" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="10" rx="1"/><rect x="10.6" y="3" width="3.4" height="10" rx="1"/>')
             + (_isClientLink ? '' : btn('Archive', `archiveCalPost('${id}')`, '<rect x="2" y="2.8" width="12" height="3" rx="0.8"/><path d="M3.2 5.8v6a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4v-6M6.6 8.6h2.8"/>', ' data-bar="archive"'))
             + '<button type="button" class="cal-preview-btn cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
@@ -1765,6 +1766,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
     function _calPreviewShow(id) {
         _calPreviewLeaveField();
         calState.previewId = id;
+        svCalOpened(id);
         _calPreviewSync();
     }
     function _calPreviewStep(n) {
@@ -1787,6 +1789,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         _calPreviewLeaveField();
         _calPreviewStop();
         calState.previewId = null;
+        svCalOpened('');
         const box = document.getElementById('calPreview');
         if (box) { box.parentElement.classList.remove('open'); box.innerHTML = ''; }
         _calRenderBody({ preserveScroll: true });   // the board shows what was changed: a new day, a new name
@@ -1794,60 +1797,9 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         if (_isClientLink) _calPreviewTile(_calPreviewDrawn.id)?.focus({ preventScroll: true });
     }
 
-    /* From a review card → jump to the Sheet and centre that card. Sets a
-       transient focus pid so the Sheet shows the card even if the client's
-       "ready only" filter (or an active month filter) would otherwise hide an
-       in-review post. Leaving the Sheet or choosing a desktop filter
-       ends the exception. */
-    function _calReviewOpenInSheet(pid) {
-        /* Through the one road every other view change takes. This used to
-           switch the view by hand, which skipped what onCalViewChange also
-           does: the Sheet came up with no Organize menu (so an active month
-           filter could be neither seen nor changed), no Select buttons and no
-           zoom, until "Sheet" was clicked again. The focus is set after, since
-           it is what lets the card past the filters. */
-        calState.focusPid = pid;
-        if (calState.view !== 'organizer') onCalViewChange('organizer');
-        else _calRenderBody();
-        setTimeout(() => {
-            if (calState.focusPid !== pid && matchMedia('(min-width: 1024px)').matches) return;
-            const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
-            if (!card) return;
-            // Centre the card horizontally within the Sheet's strip only. The
-            // Sheet is a horizontal rail, so we scroll the strip — never the
-            // page vertically (scrollIntoView's block:center was yanking the
-            // whole page down, which is what we don't want).
-            const strip = document.getElementById('calStrip');
-            if (strip) {
-                const sRect = strip.getBoundingClientRect();
-                const cRect = card.getBoundingClientRect();
-                const target = strip.scrollLeft + (cRect.left - sRect.left) - (strip.clientWidth - card.offsetWidth) / 2;
-                strip.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
-            }
-            card.classList.add('cal-card-flash');
-            setTimeout(() => card.classList.remove('cal-card-flash'), 1700);
-        }, 60);
-    }
-
-    function editInOrganizerFromPreview(id) {
-        closeCalPreview();
-        // Same road as _calReviewOpenInSheet, and the same focus: without it a
-        // card the saved month or status filter hides (every card from the
-        // Unscheduled tray under a month filter) was never rendered, and the
-        // button did nothing at all.
-        calState.focusPid = id;
-        if (calState.view !== 'organizer') onCalViewChange('organizer');
-        else _calRenderBody({ preserveScroll: true });
-        setTimeout(() => {
-            if (calState.focusPid !== id && matchMedia('(min-width: 1024px)').matches) return;
-            const card = document.querySelector(`.cal-card[data-pid="${id}"]`);
-            if (card) {
-                card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                const nameInput = card.querySelector('.cal-fld-name');
-                if (nameInput) nameInput.focus();
-            }
-        }, 50);
-    }
+    // The Review page's way to the Sheet, and the window's: one road (199).
+    function _calReviewOpenInSheet(pid) { svCalOpenInSheet(pid); }
+    function editInOrganizerFromPreview(id) { svCalOpenInSheet(id); }
 
     /* ── Threaded comments ─────────────────────────────────────────────
        Both the social media manager (internal view) and the client (share
@@ -5204,5 +5156,5 @@ export {
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,
-  _calComposeComp, _calComposeCompOf, _calNotesStageSync
+  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview
 };

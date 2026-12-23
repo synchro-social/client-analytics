@@ -335,7 +335,7 @@ assert.deepStrictEqual(envelope('?c=Client+One&t=current-token'), {
   slug: 'clientone',
   token: 'current-token',
   view: 'analytics',
-  tab: '',
+  tab: '', post: '',
   legacyHash: false,
 });
 assert.strictEqual(envelope('?c=Client+One').reason, 'missing_credential');
@@ -360,6 +360,15 @@ for (const other of ['splitx', 'SPLIT', 'Split', 'spl', 'prod', 'kasper', 'nav',
   assert.strictEqual(envelope('?c=Client+One&t=token&' + other + '=1').reason, 'mixed_entry', other + ' is still refused');
   assert.strictEqual(envelope('?c=Client+One&t=token&split=0&' + other + '=1').reason, 'mixed_entry', other + ' is still refused next to split');
 }
+// post=<card> (a client's link for one post) opens on that card. One plain id, for the Calendar and the Samples only.
+assert.strictEqual(envelope('?c=Client+One&t=current-token&v=calendar&post=p_1-a').post, 'p_1-a', 'post is carried for a Calendar link');
+assert.strictEqual(envelope('?c=Client+One&t=current-token&v=sample-reviews&sxr=1&post=sr_1').post, 'sr_1', 'post is carried for a Samples link');
+assert.strictEqual(envelope('?c=Client+One&t=current-token&post=p_1').post, '', 'and ignored on an Analytics link');
+for (const bad of ['', 'a b', '<x>', '../x', 'x'.repeat(81)]) {
+  assert.strictEqual(envelope('?c=Client+One&t=token&v=calendar&post=' + encodeURIComponent(bad)).reason, 'invalid_post', 'post=' + JSON.stringify(bad) + ' is refused');
+}
+assert.strictEqual(envelope('?c=Client+One&t=token&v=calendar&post=a&post=b').reason, 'duplicate_post', 'a repeated post is refused');
+assert.strictEqual(envelope('?c=Client+One&v=calendar&post=a').reason, 'missing_credential', 'post never stands in for a credential');
 // tab=review (the Notify client alert's link) opens the Calendar or the Samples on Review. Only that value.
 assert.strictEqual(envelope('?c=Client+One&t=current-token&v=calendar&tab=review').tab, 'review', 'tab=review is carried for a Calendar link');
 assert.strictEqual(envelope('?c=Client+One&t=current-token&v=sample-reviews&sxr=1&tab=review').tab, 'review', 'tab=review is carried for a Samples link');
@@ -403,7 +412,7 @@ assert.deepStrictEqual(envelope('?c=Client+One&t=current-token&v=brief'), {
   slug: 'clientone',
   token: 'current-token',
   view: 'calendar',
-  tab: '',
+  tab: '', post: '',
   legacyHash: false,
 }, 'a legacy v=brief client link is accepted and redirected to the Calendar');
 
@@ -439,7 +448,7 @@ assert.deepStrictEqual(canonical.capability, {
   client: 'Client One',
   slug: 'clientone',
   view: 'sample-reviews',
-  tab: '',
+  tab: '', post: '',
   verified: true,
 });
 assert.strictEqual(canonical.replacement.state.client, 'Client One');

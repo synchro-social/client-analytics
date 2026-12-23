@@ -36,236 +36,195 @@ function ok(condition, message) {
   else { failures++; console.error('FAIL  ' + message); }
 }
 
+/* Since 23 Dec 2026 the card is shown by 199-card-links: the mark is state drawn by a style rule (not a class on the
+   element), and the card opens in the window over Month. The two silent failures above are the same, so the lookup (150)
+   and the showing (199) run here together, frame by frame. How it looks is test/card-links-browser.js. */
 const start = html.indexOf('function _calApplyFocusRequest()');
 const end = html.indexOf('/* ── The Organize menu', start);
-const src = start >= 0 && end > start ? html.slice(start, end) : '';
-ok(!!src, 'the focus handler is findable (harness is not vacuous)');
-ok(/CAL_FOCUS_MAX_FRAMES/.test(src), 'and it is the retrying version, not the single-frame one');
+const showStart = html.indexOf('const _clSel = ');
+const showEnd = html.indexOf('/* "Open in Sheet", from the window', showStart);
+const src = start >= 0 && end > start && showEnd > showStart && showStart > 0 ? html.slice(start, end) + html.slice(showStart, showEnd) : '';
+ok(!!src, 'the lookup and the showing are findable (harness is not vacuous)');
+ok(/CL_MAX_FRAMES/.test(src), 'and it is the retrying version, not the single-frame one');
 
 /* ---- a fake DOM, driven a frame at a time -------------------------------- */
 function harness(options) {
   const opts = options || {};
-  const log = [];
-  const frames = [];
-  const timers = [];
+  const log = [], frames = [], timers = [], notified = [], viewChanges = [], cleared = [], toasts = [], opened = [], missing = [];
+  let frameNo = 0, hidden = 0, scrolledByHand = null;
+  const appearsAtFrame = opts.appearsAtFrame === undefined ? 0 : opts.appearsAtFrame;
+  let rect = { left: 600, right: 800, top: 200, bottom: 700, width: 200 };
+  const strip = { getBoundingClientRect: () => ({ left: 0, right: 1400 }), scrollBy: init => { log.push('scroll:' + init.behavior); if (!opts.stuck) { const d = init.left; rect = { ...rect, left: rect.left - d, right: rect.right - d }; } } };
   const card = {
     detached: false,
-    classList: { add: c => log.push('class+' + c), remove: c => log.push('class-' + c) },
-    scrollIntoView: init => log.push('scroll:' + init.behavior + ':' + init.inline + ':' + init.block),
-    getBoundingClientRect: () => opts.rect || { left: 100, right: 300 },
+    classList: { add: () => {}, remove: () => {}, contains: c => c === (opts.tile ? 'cal-tile' : 'cal-card') },
+    closest: () => (opts.tile ? null : strip),
+    scrollIntoView: init => log.push('scroll:' + init.behavior),
+    getBoundingClientRect: () => rect,
   };
-  let appearsAtFrame = opts.appearsAtFrame === undefined ? 0 : opts.appearsAtFrame;
-  let frameNo = 0;
+  const calState = { client: 'Client', view: opts.view || 'organizer', previewId: null, monthFilter: opts.monthFilter || 'all',
+    posts: opts.posts || [{ id: 'p_other', name: 'Other' }, { id: 'p_target', name: 'April 8th - Reel 14' }] };
   const doc = {
-    querySelector: () => (appearsAtFrame !== null && frameNo >= appearsAtFrame ? card : null),
-    body: { contains: () => !card.detached },
-    addEventListener: () => log.push('outside-listener'),
+    querySelector: () => (appearsAtFrame !== null && frameNo >= appearsAtFrame && !card.detached ? card : null),
+    createElement: () => ({}), head: { appendChild: () => {} }, addEventListener: () => {}, getElementById: () => null,
   };
-  const notified = [];
-  const viewChanges = [];
-  const cleared = [];
-  const renders = [];
-  const toasts = [];
-  const setFocusCalls = [];
-  let hideToastCalls = 0;
-  /* calState carries a view now, because a card only paints in the Sheet and
-     the deferred deep-link path arrives with whatever view the client saved. */
-  const calState = {
-    client: 'Client',
-    view: opts.view === undefined ? 'organizer' : opts.view,
-    monthFilter: opts.monthFilter === undefined ? 'all' : opts.monthFilter,
-    statusFilter: 'all',
-    posts: opts.posts || [{ id: 'p_other', name: 'Other' }, { id: 'p_target', name: 'April 8th - Reel 14' }],
+  const names = {
+    _calFocusRequest: Object.assign({ client: 'Client' }, opts.identifier || opts.nativeId ? { identifier: opts.identifier, nativeId: opts.nativeId } : { cardId: opts.cardId || 'p_target' }, opts.how ? { how: opts.how } : {}),
+    calState, sxrState: {}, _isClientLink: false, CSS: { escape: v => v }, innerWidth: 1400, innerHeight: 900, document: doc,
+    window: { addEventListener: (type, cb) => { if (type === 'wheel') scrolledByHand = cb; }, removeEventListener: () => {} },
+    wlNormalizeClient: v => String(v || '').toLowerCase(), calClientSlug: v => v,
+    showNotify: (title, body) => notified.push(title + '|' + body), showToast: msg => toasts.push(msg),
+    svArxMissing: (kind, slug, id, title) => missing.push(title),
+    requestAnimationFrame: cb => frames.push(cb), setTimeout: (cb, ms) => timers.push({ cb, ms }),
+    onCalViewChange: v => { viewChanges.push(v); calState.view = v; }, onCalClearFilters: () => cleared.push(1), _calRenderBody: () => {},
+    _calSetFocusRequest: () => {}, _calHideOwnToast: () => { hidden++; }, _calSyncUrlCard: pid => log.push('url-card:' + pid), _sxrSyncUrlCard: () => {},
+    _calStaffPhoneActive: () => !!opts.phone, svTrialOffCalendar: () => !!opts.trial, openCalPreview: id => { calState.previewId = id; opened.push(id); },
+    _calParseIso: v => v, _calIsoFirstOfMonth: v => 'month of ' + v, _calIsoMondayOf: v => 'week of ' + v, _calTrayShow: () => log.push('tray'),
+    _calFmtDateShort: iso => 'DATE(' + iso + ')', String,
   };
-  const fn = new Function(
-    '_calFocusRequest', 'calState', 'wlNormalizeClient', 'showNotify',
-    'requestAnimationFrame', 'document', 'window', 'setTimeout',
-    '_calClearFocusHighlight', '_calFocusOutsideHandler',
-    'onCalViewChange', 'onCalClearFilters', '_calOrganizeIsActive', '_calRenderBody',
-    'showToast', '_calFmtDateShort', '_calSetFocusRequest', 'hideToast', '_calHideOwnToast',
-    '_calSyncUrlCard',
-    src + '\nreturn _calApplyFocusRequest;',
-  )(
-    opts.identifier !== undefined || opts.nativeId !== undefined
-      ? { client: 'Client', identifier: opts.identifier, nativeId: opts.nativeId }
-      : { client: 'Client', cardId: opts.cardId === undefined ? 'p_target' : opts.cardId },
-    calState,
-    v => String(v || '').toLowerCase(),
-    (title, body) => notified.push(title + '|' + body),
-    cb => frames.push(cb),
-    doc,
-    { innerWidth: 1400 },
-    (cb, ms) => timers.push({ cb, ms }),
-    () => log.push('clear-highlight'),
-    () => {},
-    v => { viewChanges.push(v); calState.view = v; },
-    () => { cleared.push(calState.client); calState.monthFilter = 'all'; },
-    () => calState.monthFilter !== 'all' || calState.statusFilter !== 'all',
-    () => { renders.push(calState.focusPid); },
-    msg => toasts.push(msg),
-    iso => 'DATE(' + iso + ')',
-    req => setFocusCalls.push(req),
-    () => { hideToastCalls++; },
-    () => { hideToastCalls++; },
-    pid => log.push('url-card:' + pid),
-  );
-  fn();
+  new Function(...Object.keys(names), src + '\nreturn _calApplyFocusRequest;')(...Object.values(names))();
   return {
-    log, notified, card, timers, viewChanges, cleared, calState, renders, toasts, setFocusCalls,
-    get hideToastCalls() { return hideToastCalls; },
+    log, notified, card, timers, viewChanges, cleared, calState, toasts, opened, missing,
+    get hidden() { return hidden; }, get mid() { return (rect.left + rect.right) / 2; },
+    push(left) { rect = { ...rect, left, right: left + 200 }; }, wheel() { scrolledByHand(); },
     runFrames(n) { for (let i = 0; i < n; i++) { frameNo++; const queued = frames.splice(0); queued.forEach(cb => cb()); } },
     runTimers() { timers.splice(0).forEach(t => t.cb()); },
-    pendingFrames: () => frames.length,
+    pendingFrames: () => frames.length, scrolls: () => log.filter(e => e.startsWith('scroll:')).length,
   };
 }
+const SHEET = { view: 'organizer', open: false };   // a refresh of a card that was marked on the Sheet
 
 /* ---- 1. the element is already there ------------------------------------ */
 {
-  const h = harness();
+  const h = harness({ how: SHEET });
+  ok(h.calState.markPid === 'p_target', 'the card is marked before anything scrolls: if the scroll misbehaves the reader can still see which card was meant');
+  h.push(3000);
   h.runFrames(1);
-  ok(h.log.includes('class+cal-card-focused'), 'a card that is already painted gets the persistent outline');
-  ok(h.notified.length === 0, 'and nothing is announced via the blocking dialog, because nothing went wrong');
-  ok(h.log.indexOf('class+cal-card-focused') < h.log.findIndex(e => e.startsWith('scroll:')),
-    'the outline goes on BEFORE anything scrolls — if the scroll misbehaves the reader can still see which card was meant');
-  ok(h.log.some(e => e.startsWith('scroll:auto:')),
+  ok(h.notified.length === 0, 'nothing is announced via the blocking dialog, because nothing went wrong');
+  ok(h.scrolls() > 0 && h.log.every(e => !e.startsWith('scroll:') || /auto|instant/.test(e)),
     'the scroll is INSTANT: a smooth scroll fixes its target offset up front and late-decoding thumbnails land it on a neighbour');
-  ok(!h.log.some(e => e.startsWith('scroll:smooth')), 'and is never smooth');
-  ok(h.log.some(e => e === 'scroll:auto:center:nearest'),
-    'centred horizontally, nearest vertically — block:center used to yank the whole page down');
-  /* An outline color is easy to miss in a dense strip of near-identical cards —
-     which is exactly what "I don't know which card it is" kept meaning even
-     after the outline shipped. A toast says the card's name out loud. */
-  ok(h.toasts.length === 1, 'arriving via a card link also announces which card, in words, via a toast');
-  ok(/April 8th - Reel 14/.test(h.toasts[0]), 'and the toast names the exact card that was focused');
+  ok(h.mid === 700, 'and the card ends in the middle of the strip');
+  ok(h.toasts.length === 1 && /April 8th - Reel 14/.test(h.toasts[0]), 'the toast names the exact card, in words');
 }
 /* ---- 1b. the linked card does not exist on this calendar (Codex review, item 176) --- */
 {
-  // Nothing named 'p_target' in posts, so the lookup fails immediately —
-  // still on the FIRST frame, well before the outline/toast success path.
   const h = harness({ posts: [{ id: 'p_other', name: 'Other' }] });
   h.runFrames(1);
-  ok(h.notified.length === 1 && /Card not found/.test(h.notified[0]),
-    'the blocking "Card not found" dialog still fires as before');
-  ok(h.hideToastCalls === 1,
-    'and the "Opening linked card…" toast the setter fired earlier is dismissed — without this it would sit on screen '
-    + 'contradicting the modal that just told the reader the opposite');
+  ok(h.missing.join() === 'Card not found', 'a card that is not on the calendar is announced (archived or not found, 186 svArxMissing)');
+  ok(h.hidden === 1, 'and the "Opening linked card…" toast the setter fired earlier is dismissed, so it does not contradict the notice');
+  ok(!h.calState.markPid && !h.opened.length, 'and no other card is marked or opened in its place');
 }
 {
-  // A card with a scheduled date gets it appended, so the toast disambiguates
-  // same-named drafts too, not just cards with distinct titles.
-  const h = harness({ posts: [{ id: 'p_target', name: 'Reel', scheduled_date: '2026-09-08' }] });
-  h.runFrames(1);
-  ok(h.toasts.length === 1 && /DATE\(2026-09-08\)/.test(h.toasts[0]),
-    'a scheduled card\'s toast includes its formatted date alongside its name');
+  const h = harness({ how: SHEET, posts: [{ id: 'p_target', name: 'Reel', scheduled_date: '2026-09-08' }] });
+  ok(h.toasts.length === 1 && /DATE\(2026-09-08\)/.test(h.toasts[0]), 'a scheduled card\'s toast includes its formatted date alongside its name');
 }
 {
-  // No scheduled date yet (an unscheduled draft) must not print a bare "· " or
-  // call the date formatter with nothing to format.
-  const h = harness({ posts: [{ id: 'p_target', name: 'Draft' }] });
-  h.runFrames(1);
-  ok(h.toasts[0] === 'Linked to “Draft”',
-    'an unscheduled card\'s toast has no trailing date separator');
+  const h = harness({ how: SHEET, posts: [{ id: 'p_target', name: 'Draft' }] });
+  ok(h.toasts[0] === 'Linked to “Draft”', 'an unscheduled card\'s toast has no trailing date separator');
 }
 
 /* ---- 2. the element paints a few frames late ---------------------------- */
 {
-  const h = harness({ appearsAtFrame: 6 });
+  const h = harness({ appearsAtFrame: 6, how: SHEET });
   h.runFrames(1);
-  ok(!h.log.length, 'a card that has not painted yet is not given up on after one frame — this is the bug that read as "it opened the wrong card"');
+  ok(!h.scrolls(), 'a card that has not painted yet is not given up on after one frame: this is the bug that read as "it opened the wrong card"');
   ok(h.pendingFrames() === 1, 'the search is still queued for the next frame');
+  h.push(3000);
   h.runFrames(8);
-  ok(h.log.includes('class+cal-card-focused'), 'and when the render lands, the right card is focused after all');
+  ok(h.mid === 700, 'and when the render lands, the right card is brought to the middle after all');
   ok(h.notified.length === 0, 'with nothing announced, because it worked');
 }
 
 /* ---- 3. the element never paints ---------------------------------------- */
 {
-  const h = harness({ appearsAtFrame: null });
+  const h = harness({ appearsAtFrame: null, how: SHEET });
   h.runFrames(60);
   ok(h.notified.length === 1, 'a card that never renders is announced exactly once, not retried forever and not dropped in silence');
-  ok(/Card not shown/.test(h.notified[0]), 'and the notice says the card was not SHOWN, which is the true fault — it is on the calendar');
+  ok(/Card not shown/.test(h.notified[0]), 'and the notice says the card was not SHOWN, which is the true fault: it is on the calendar');
   ok(/April 8th - Reel 14/.test(h.notified[0]), 'it names the card, so the reader knows the link resolved to the right thing');
-  /* Was: "points at the filters, which is the one thing the reader can act on".
-     The code now CLEARS those filters itself before giving up (item 134), so
-     telling the reader to go check them would be stale advice about work
-     already done. What must survive is that the notice names the card and does
-     not pretend the card is missing. */
-  ok(!/Organize/.test(h.notified[0]),
-    'and no longer sends the reader to filters the code has already cleared itself');
+  ok(!/Organize/.test(h.notified[0]), 'and does not send the reader to filters the card is already past');
   ok(h.pendingFrames() === 0, 'and the frame loop stops rather than spinning for the life of the tab');
 }
 
 /* ---- 4. the correction after the layout settles ------------------------- */
 {
-  const offscreen = harness({ rect: { left: 2000, right: 2300 } });
-  offscreen.runFrames(1);
-  const before = offscreen.log.filter(e => e.startsWith('scroll:')).length;
-  offscreen.runTimers();
-  ok(offscreen.log.filter(e => e.startsWith('scroll:')).length === before + 1,
-    'a card pushed off screen by a late layout shift is scrolled back once');
+  const h = harness({ how: SHEET });
+  h.runFrames(1);
+  h.push(2000);
+  h.runTimers();
+  ok(h.mid === 700, 'a card pushed off screen by a late layout shift is brought back');
 }
 {
-  const onscreen = harness({ rect: { left: 100, right: 400 } });
-  onscreen.runFrames(1);
-  const before = onscreen.log.filter(e => e.startsWith('scroll:')).length;
-  onscreen.runTimers();
-  ok(onscreen.log.filter(e => e.startsWith('scroll:')).length === before,
-    'and a card that is still visible is left alone rather than re-scrolled under the reader');
+  const h = harness({ how: SHEET });
+  h.runFrames(1);
+  const before = h.scrolls();
+  h.runTimers();
+  ok(h.scrolls() === before, 'and a card that is still in place is left alone rather than re-scrolled under the reader');
 }
 {
-  const gone = harness({ rect: { left: 2000, right: 2300 } });
-  gone.runFrames(1);
-  gone.card.detached = true;
-  const before = gone.log.filter(e => e.startsWith('scroll:')).length;
-  gone.runTimers();
-  ok(gone.log.filter(e => e.startsWith('scroll:')).length === before,
-    'a repaint that replaced the card cannot make the correction scroll to a detached node');
+  const h = harness({ how: SHEET });
+  h.runFrames(1);
+  h.wheel();
+  h.push(2000);
+  const before = h.scrolls();
+  h.runTimers();
+  ok(h.scrolls() === before, 'a reader who scrolled in the meantime is not pulled back');
+}
+{
+  const h = harness({ how: SHEET });
+  h.runFrames(1);
+  h.push(2000);
+  h.card.detached = true;
+  const before = h.scrolls();
+  h.runTimers();
+  ok(h.scrolls() === before, 'a card that left the page cannot make the correction scroll');
 }
 
-/* ── Two review findings from PR #1251, driven for real ─────────────────
-   Both were verified against source before being fixed, and the second would
-   have made the fix WORSE than the bug on exactly the links that prompted the
-   owner's report — an unseeded client's card link, where the focus request is
-   created after mount and the saved view is therefore still in place. */
+/* ---- where a link lands ------------------------------------------------- */
 {
-  // A card only paints in the Sheet. Arriving on any other view must switch.
-  const h = harness({ view: 'smmreview', appearsAtFrame: 1 });
-  h.runFrames(5);
-  ok(h.viewChanges[0] === 'organizer',
-    'arriving on a non-Sheet view switches to the Sheet, where cards render');
-  ok(h.calState.view === 'organizer', 'and the view actually ends up there');
+  const h = harness({ view: 'organizer', posts: [{ id: 'p_target', name: 'Reel', scheduled_date: '2026-09-08' }] });
+  ok(h.calState.view === 'month' && h.opened.join() === 'p_target', 'a card link opens the card in the window over Month');
+  ok(h.calState.monthCursor === 'month of 2026-09-08', 'on the card\'s own month');
+  ok(h.toasts.length === 0, 'and the window needs no toast to say which card it is');
 }
 {
-  // Already on the Sheet: nothing to switch, and switching would re-render for free.
-  const h = harness({ view: 'organizer', appearsAtFrame: 0 });
+  const h = harness({ view: 'week' });
+  ok(h.calState.view === 'week' && h.opened.length === 1 && h.log.includes('tray'), 'a person who works in Week gets Week; a card with no date opens the unscheduled row');
+}
+{
+  const h = harness({ view: 'month', trial: true });
+  ok(h.calState.view === 'trials' && h.opened.length === 1, 'a trial that is not on the calendar opens over Trials');
+}
+{
+  const h = harness({ view: 'smmreview', phone: true });
+  ok(h.calState.view === 'organizer' && !h.opened.length && !h.calState.markPid && h.calState.focusPid === 'p_target' && h.toasts.length === 1,
+    'a phone keeps its full-screen card on the Sheet, without a mark');
+}
+{
+  const native = [{ id: 'p_target', name: 'Reel', video_deliverable_id: 'DEL_1' }];
+  const h = harness({ nativeId: 'DEL_1', posts: native });
+  ok(h.opened.join() === 'p_target', 'a jump by work item goes the same way');
+}
+
+/* ── Two review findings from PR #1251, driven for real ───────────────── */
+{
+  const h = harness({ view: 'organizer', how: SHEET });
   h.runFrames(3);
-  ok(h.viewChanges.length === 0,
-    'a link that already lands on the Sheet does not churn the view');
+  ok(h.viewChanges.length === 0, 'a link that already lands on the right view does not churn it');
 }
 {
-  // The clear persists to whatever client is current, so a mid-wait client
-  // switch must abandon rather than erase a bystander's saved filters.
-  const h = harness({ appearsAtFrame: null, monthFilter: '2026-04' });
+  const h = harness({ appearsAtFrame: null, monthFilter: '2026-04', how: SHEET });
   h.runFrames(10);
   h.calState.client = 'Someone Else';
   h.runFrames(60);
-  ok(h.cleared.length === 0,
-    'a client switch mid-wait abandons the focus and clears NOBODY\'s filters');
-  ok(h.notified.length === 0,
-    'and it says nothing, because the reader has already moved on');
+  ok(h.cleared.length === 0, 'a client switch mid-wait abandons the focus and clears NOBODY\'s filters');
+  ok(h.notified.length === 0, 'and it says nothing, because the reader has already moved on');
 }
 {
-  /* The filter-CLEARING version was replaced by a focusPid bypass, which is
-     what _calReviewOpenInSheet has always used. Nothing is cleared and nothing
-     is persisted; the card is forced through the filters instead. */
-  const h = harness({ appearsAtFrame: 2, monthFilter: '2026-04' });
+  const h = harness({ appearsAtFrame: 2, monthFilter: '2026-04', how: SHEET });
   h.runFrames(10);
-  ok(h.cleared.length === 0,
-    'a filtered-out card is shown by bypassing the filters, never by clearing them');
-  ok(h.calState.focusPid === 'p_target',
-    'the card is pinned through the month, status and ready filters via focusPid');
-  ok(!h.notified.some(n => /Filters cleared/.test(n)),
-    'and the reader is told nothing, because nothing of theirs was changed');
+  ok(h.cleared.length === 0 && h.calState.monthFilter === '2026-04', 'a filtered-out card is shown by bypassing the filters, never by clearing them');
+  ok(h.calState.focusPid === 'p_target', 'the card is pinned through the month, status and ready filters via focusPid');
 }
 
 /* ---- the pin cannot outlive the client it belongs to -------------------- */
@@ -436,19 +395,20 @@ function harness(options) {
   ok(/_calHideOwnToast\('Opening linked card'\)/.test(helper),
     'and it is what dismisses the toast, so the reader does not carry it to wherever they went');
   {
-    const calls = { setFocus: 0, setPending: 0, hideToast: 0 };
+    const calls = { setFocus: 0, setPending: 0, hideToast: 0 }, board = { markPid: 'p1', visitView: 'week' };
     const run = new Function(
-      '_calFocusRequest', '_calPendingDeepLink', '_calSetFocusRequest', '_calSetPendingDeepLink', '_calHideOwnToast',
+      '_calFocusRequest', '_calPendingDeepLink', '_calSetFocusRequest', '_calSetPendingDeepLink', '_calHideOwnToast', 'calState',
       `${helper}\nreturn _calAbandonLinkOnCalendarExit;`,
     );
     const fn = run(
       { client: 'A', cardId: 'p1' }, null,
-      () => { calls.setFocus++; }, () => { calls.setPending++; }, () => { calls.hideToast++; },
+      () => { calls.setFocus++; }, () => { calls.setPending++; }, () => { calls.hideToast++; }, board,
     );
     fn(true);
-    ok(calls.setFocus === 0 && calls.hideToast === 0, 'still on the calendar (stillOnCalendar=true) touches nothing');
+    ok(board.markPid === 'p1' && calls.setFocus === 0 && calls.hideToast === 0, 'still on the calendar (stillOnCalendar=true) touches nothing');
     fn(false);
     ok(calls.setFocus === 1 && calls.hideToast === 1, 'leaving abandons the request and dismisses the toast');
+    ok(board.markPid === null && board.visitView === null, 'and ends the mark and the visit');
   }
   {
     const renderSrc = extractFunction(INDEX, 'render');
@@ -495,6 +455,7 @@ function harness(options) {
   ok(!!setter, 'the setter is findable');
   const run = new Function('showToast', 'CAL_LOAD_TIMEOUT_MS', `
     let _calFocusRequest = null, _calFocusRequestLoadFailed = false;
+    const _calFocusHow = req => req;
     ${setter}
     return {
       set: _calSetFocusRequest,
@@ -515,7 +476,7 @@ function harness(options) {
     const api = run(msg => toasts.push(msg), 20000);
     api.set({ client: 'Client', identifier: 'SS-123' });
     ok(toasts.length === 0,
-      'the identifier/search-jump shape (no cardId) stays silent here — its own cal-card-flash covers it, not this');
+      'the identifier/search-jump shape (no cardId) stays silent here — the card opening covers it, not this');
   }
   {
     // A fresh link must not inherit a stale "already told them" flag from
@@ -678,7 +639,7 @@ function harness(options) {
   const h = harness({ nativeId: 'del_1234', posts: nativePosts });
   h.runFrames(1);
   ok(h.notified.length === 0, 'a native card is found by its video_deliverable_id — no failure notice');
-  ok(h.log.includes('class+cal-card-flash'), 'and it is flashed like any other identifier-shape match (non-persistent, no cardId)');
+  ok(h.calState.markPid === 'p_native_video' && h.opened.join() === 'p_native_video', 'and it is opened and marked like any linked card');
 }
 {
   const nativePosts = [

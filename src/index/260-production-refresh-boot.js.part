@@ -2522,7 +2522,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     // Samples) on its Review view instead of the view this browser last used. It carries
     // no credential and no route, only the value "review" passes, and it is dropped from
     // the address once the link is verified. Links without it behave exactly as before.
-    const SYNCVIEW_CLIENT_ENTRY_KEYS = Object.freeze(['c', 't', 'v', 'sxr', 'split', 'tab']);
+    // 'post' names one card, for a link that opens on it (199). It is only looked for among the cards this link may already
+    // see, so it opens nothing by itself; it is dropped from the address with the others.
+    const SYNCVIEW_CLIENT_ENTRY_KEYS = Object.freeze(['c', 't', 'v', 'sxr', 'split', 'tab', 'post']);
     let _syncviewClientEntryCapability = null;
     function _syncviewSetClientEntryCapability(value) { _syncviewClientEntryCapability = value; }
     let _syncviewClientEntryGeneration = 0;
@@ -2586,6 +2588,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // The one key that is not part of the link itself: exactly 0 or 1, nothing else.
         if (q.has('split') && q.get('split') !== '0' && q.get('split') !== '1') return { ok: false, reason: 'invalid_split' };
         if (q.has('tab') && q.get('tab') !== 'review') return { ok: false, reason: 'invalid_tab' };
+        if (q.has('post') && !/^[\w-]{1,80}$/.test(q.get('post'))) return { ok: false, reason: 'invalid_post' };
         if (q.getAll('c').length !== 1 || q.getAll('t').length !== 1) return { ok: false, reason: 'missing_credential' };
         const client = String(q.get('c') || '').trim();
         const token = String(q.get('t') || '').trim();
@@ -2625,7 +2628,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }
         // Only the Calendar and the Samples have a Review view to open on.
         const tab = q.get('tab') === 'review' && (view === 'calendar' || view === 'sample-reviews') ? 'review' : '';
-        return { ok: true, client, slug, token, view, tab, legacyHash: !!hash };
+        const post = view === 'calendar' || view === 'sample-reviews' ? q.get('post') || '' : '';
+        return { ok: true, client, slug, token, view, tab, post, legacyHash: !!hash };
     }
     function _writeUiCancelClientLegacyRetryTimers() {
         if (!_isClientLink) return;
@@ -2855,6 +2859,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         if (view === 'analytics') q.delete('v'); else q.set('v', view);
         if (view === 'sample-reviews') q.set('sxr', '1'); else q.delete('sxr');
         q.delete('split');   // the loader has read it by now; it is not part of the link
+        q.delete('post');    // the same
         q.delete('tab');     // read once (kept on the capability below); a reload goes back to the saved view
         const tab = view === 'sample-reviews' ? 'sample-reviews' : view;
         const prev = history.state && _syncviewClientEntrySlug(history.state.client) === entry.slug ? history.state : {};
@@ -2868,7 +2873,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // A share link keeps whatever path it was opened on.
         const url = location.pathname + '?' + q.toString();
         history.replaceState(state, '', url);
-        return Object.freeze({ client: entry.client, slug: entry.slug, view, tab: entry.tab || '', verified: true });
+        return Object.freeze({ client: entry.client, slug: entry.slug, view, tab: entry.tab || '', post: entry.post || '', verified: true });
     }
     /* The link check the <head> started while the document parsed (see
        005-head-boot). Taken at most once, and only when it was sent for this

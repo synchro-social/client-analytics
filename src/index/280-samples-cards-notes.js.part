@@ -64,6 +64,7 @@ import {
   _sxrEnsureFreshnessWiring, _sxrPostLinearComment, _sxrPushStatusToLinear, _sxrV2Teardown,
   _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
+import { svSxrMark, svClientPostStart } from './199-card-links.js';
     /* A redraw takes the box somebody is typing in away and puts it back, and the browser calls that leaving it. It is not:
        the words wait for their own save. A save that failed redraws the card, so without this a box left open with no
        connection was sent again about thirty times a second (OPEN_REPAIRS 906). */
@@ -72,6 +73,7 @@ import {
         const outer = _sxrRedrawing;
         _sxrRedrawing = true;
         try { _sxrRenderBodyNow(opts); } finally { _sxrRedrawing = outer; }
+        window.svCalMarkDraw?.();
     }
     function _sxrRenderBodyNow(opts) {
         const body = document.getElementById('sxrBody');
@@ -1187,7 +1189,8 @@ import {
         sxrState.focusPid = pid;
         if (sxrState.view !== 'organizer') { sxrState.view = 'organizer'; _sxrSavePrefs(); document.querySelectorAll('#sxrView .cal-view-btn').forEach(b => b.classList.toggle('active', b.dataset.calView === 'organizer')); _sxrApplyZoom(); }
         _sxrRenderBody();
-        setTimeout(() => { const card = document.querySelector(`.cal-card[data-pid="${pid}"]`); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 60);
+        const post = sxrState.posts.find(p => p.id === pid);
+        if (post) svSxrMark(post);
     }
 
     /* ── Review handlers (approve / request-change / comment) ── */
@@ -2617,7 +2620,9 @@ import {
         sxrState.error = null;
         sxrState.previewId = null;
         sxrState.selectMode = false;
+        sxrState.markPid = null;
         _sxrRenderShell();
+        svClientPostStart();   // a client's link for one sample
         loadSxrCards();
     }
 

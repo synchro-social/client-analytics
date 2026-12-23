@@ -250,6 +250,9 @@ check('stamps when, which component, and that component\'s round',
 check('links his review tab for calendar cards and samples alike (samples are listed in Review)',
   P._calKasperReviewUrl('calendar') === 'https://syncview.synchrosocial.com/#kasper'
   && P._calKasperReviewUrl('samples') === 'https://syncview.synchrosocial.com/#kasper');
+check('with the card it opens on that card, and never past the 300 characters the Slack step takes',
+  P._calKasperReviewUrl('calendar', 'p 1/2') === 'https://syncview.synchrosocial.com/#kasper/review/p%201%2F2'
+  && P._calKasperReviewUrl('calendar', 'x'.repeat(400)) === 'https://syncview.synchrosocial.com/#kasper');
 
 console.log('\n-- the dispatch: right webhook, right copy, right payload --');
 const DISPATCH = [

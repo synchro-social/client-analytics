@@ -1,7 +1,7 @@
 import { svReactAdopt, svReactLive } from './197-note-reactions.js';
 import { svLayerClose, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { showNotify, showToast } from './040-shared-briefs.js';
+import { showNotify } from './040-shared-briefs.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_LIB_URL, CAL_SUPABASE_URL, _svReadWithRetry, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import {
@@ -22,13 +22,13 @@ import {
   _calPendingEdits, _calRecentSaveFields, _calRecentSaveReconcile, _calReconcileSettings,
   _calSaveInFlight, _calSaveLocalSettings, _calSaveSettings, _calSetFocusRequest,
   _calSetFocusRequestLoadFailed, _calShiftMonthIso, _calSplitSettings, _calSyncCollabSwitch,
-  _calSyncTitleReviewSwitch, _calSyncUrlCard, calClientSlug, calState
+  _calSyncTitleReviewSwitch, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
 import {
-  CAL_IMPORT_FIELDS, _calArchivedRefs, _calCleanArchiveLedger, _calClearFocusHighlight,
-  _calCoerceDate, _calDedupeByLinearIssue, _calFocusOutsideHandler, _calImportAoa,
+  CAL_IMPORT_FIELDS, _calArchivedRefs, _calCleanArchiveLedger,
+  _calCoerceDate, _calDedupeByLinearIssue, _calImportAoa,
   _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows, _calImportSelectedIdx,
   _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy, _calLoadXLSX,
   _calSchedulePendingRender, _calSetImportAoa, _calSetImportForcedLayout, _calSetImportHeaders,
@@ -41,10 +41,9 @@ import {
   _calParentLinks, _calReassertLinearStatus, _calSetLinearMetaHydrated
 } from './140-calendar-legacy-outbox.js';
 import {
-  _calAdoptThumbnailFolderMeta, _calFmtDateShort, _calMonthWarnChipHtml, _calPostsEqualForRender, _calStaffPhoneActive,
+  _calAdoptThumbnailFolderMeta, _calMonthWarnChipHtml, _calPostsEqualForRender, _calStaffPhoneActive,
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary,
-  _calApplyFilterChoice, _calRenderBody, _calStatusFilterLabel, _calSyncOrganizeLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
-  onCalViewChange
+  _calApplyFilterChoice, _calRenderBody, _calStatusFilterLabel, _calSyncOrganizeLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards
 } from './160-calendar-organize-ui.js';
 import { _calClientResumeCaptions, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
@@ -53,6 +52,8 @@ import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotes
 import { _isClientLink, _syncviewClientEntryDataRun, _syncviewClientEntryRunCurrent } from './260-production-refresh-boot.js';
 import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 import { svCardPostsLoad } from './198-card-posts.js';
+import { svClientPostSettle, svCalShowLinked } from './199-card-links.js';
+import { svArxMissing } from './186-archived-restore.js';
     function _calHydrateLinearMeta() {
         if (_calLinearMetaHydrated) return;
         const authority = _writeUiAuthoritySnapshot();
@@ -2179,6 +2180,7 @@ import { svCardPostsLoad } from './198-card-posts.js';
                 // a link, and returns immediately when none is.
                 ownedTailTasks.push(_calAdoptDeliverableLinks(loadRun, slug));
                 _calApplyFocusRequest();
+                svClientPostSettle();
                 // Ancillary Linear work must not delay realtime. Both branches
                 // start under the same owner and teardown aborts/revokes either.
                 if (_calV2Ready()) {
@@ -2201,8 +2203,7 @@ import { svCardPostsLoad } from './198-card-posts.js';
             }
         }
     }
-    /* After a load, if the workload view asked to open a specific sub-issue,
-       scroll its card into view and flash it. */
+    /* After a load, the card a link named (by its id, or by one of its work items) is opened: 199 svCalShowLinked. */
     function _calApplyFocusRequest() {
         const req = _calFocusRequest;
         if (!req) return;
@@ -2215,10 +2216,8 @@ import { svCardPostsLoad } from './198-card-posts.js';
         // follows it. Only a cardId request could have shown it.
         if (req.cardId) _calHideOwnToast('Opening linked card');
         let post = null;
-        let persistent = false;
         if (req.cardId) {
             post = calState.posts.find(p => p.id === req.cardId);
-            persistent = true;
         } else {
             const ident = String(req.identifier || '').replace(/[^A-Z0-9-]/g, '');
             // Codex review, PR for OPEN_REPAIRS 218 (fix 3): `req.nativeId`
@@ -2253,129 +2252,10 @@ import { svCardPostsLoad } from './198-card-posts.js';
             }
         }
         if (!post) {
-            if (req.cardId) showNotify('Card not found', "That linked card isn't on this calendar. It may have been archived.");
+            if (req.cardId) svArxMissing('cal', calClientSlug(calState.client), req.cardId, 'Card not found', "That linked card isn't on this calendar. It may have been archived.");
             return;
         }
-        /*
-         * OWNER REPORT 2026-08-26: an SMM sent a #calendar/<slug>/<cardId> link
-         * for one card and it "focused on another card". The month and content
-         * filters were both at All, so the card was not filtered out, and the
-         * card is in the data -- the find() above resolved it.
-         *
-         * Both remaining ways this could fail were SILENT, which is why it read
-         * as "it opened the wrong one" rather than "it did nothing":
-         *
-         *   1. `if (!card) return`. The post exists in calState.posts, but its
-         *      element may not be in the DOM on the very next frame -- the
-         *      strip is still rendering, or the card sits in a group that has
-         *      not painted yet. One frame, one query, give up without a word.
-         *      The reader is then left looking at the calendar's ordinary
-         *      state, where a DIFFERENT card carries the .cal-card-current
-         *      highlight. Nothing was focused; something else already was.
-         *   2. `behavior: 'smooth'`. A smooth scroll computes its target offset
-         *      ONCE and animates toward it. The strip's thumbnails decode
-         *      during that animation, every card ahead of the target changes
-         *      width, and the scroll finishes at an offset that now belongs to
-         *      a NEIGHBOUR. The outline is on the right card, off screen, and
-         *      what is centred is the wrong one.
-         *
-         * So: keep looking for a bounded number of frames, put the outline on
-         * before moving anything, scroll INSTANTLY (an instant scroll cannot be
-         * invalidated mid-flight), correct once after the layout settles, and
-         * say so out loud if the element never appears.
-         */
-        const CAL_FOCUS_MAX_FRAMES = 40; // ~0.6s at 60fps; a render that has not
-                                         // landed by then is not going to.
-        let framesWaited = 0;
-        /* OWNER REPORT 2026-09-03: "I click on the link and it just goes to the
-         * first thing. It doesn't show the card I'm opening." Then, after a
-         * first fix: "nothing happens... it should be at the center, and it
-         * should be highlighted or something, we had that before."
-         *
-         * They had it before, and the mechanism is still here. A card link has
-         * to do the same three things the review queue's own jump does in
-         * `_calReviewOpenInSheet`:
-         *
-         *   1. BYPASS THE FILTERS rather than clear them. `calState.focusPid`
-         *      already forces one card through the month filter, the status
-         *      filter and the client "ready only" filter -- see the three
-         *      `p.id === calState.focusPid ||` clauses in the organizer's post
-         *      list. The first version of this fix CLEARED the filters instead,
-         *      which worked but threw away a saved per-client view to show one
-         *      card, and persisted that loss. A surgical bypass already existed;
-         *      using it is both gentler and correct.
-         *   2. BE ON THE SHEET. `.cal-card` is emitted only by
-         *      `renderCalOrganizer`; review, smmreview, month and week emit
-         *      none. Mount forces the Sheet when a focus request already exists
-         *      (`calState.view = _calFocusRequest ? 'organizer' : ...`), but the
-         *      DEFERRED path -- a client outside the 30-name seed, resolved only
-         *      once `fetchAll` folds in the roster -- creates the request AFTER
-         *      mount, and `_calOpenClientTab` does not change the view. Two of
-         *      the four cards in the owner's report take exactly that path.
-         *   3. RE-RENDER, so both of the above take effect before we go looking
-         *      for the element.
-         *
-         * The highlight itself is a class on a DOM node, so any later re-render
-         * drops it. `focusPid` is state and survives, which is why the card also
-         * stays visible after the strip repaints.
-         */
-        if (req.cardId) calState.focusPid = post.id;
-        if (calState.view !== 'organizer') onCalViewChange('organizer');
-        else if (req.cardId) _calRenderBody({ preserveScroll: true });
-        /* The entry guard above ran ONCE, and this loop spans up to 40 frames.
-         * `calState.focusPid` is global, so a client switch mid-wait would leave
-         * one client's focus pinned on another client's board. Capture the
-         * request's client and re-check before touching anything. */
-        const focusClient = req.client;
-        const focusClientStillActive = () =>
-            wlNormalizeClient(calState.client) === wlNormalizeClient(focusClient);
-        const focusWhenPainted = () => {
-            if (!focusClientStillActive()) return;   // the reader moved on; leave their calendar alone
-            if (req.cardId && calState.focusPid !== post.id && window.matchMedia?.('(min-width: 1024px)').matches) return;
-            const safe = (window.CSS && CSS.escape) ? CSS.escape(post.id) : post.id;
-            const card = document.querySelector('.cal-card[data-pid="' + safe + '"]');
-            if (!card) {
-                if (++framesWaited < CAL_FOCUS_MAX_FRAMES) { requestAnimationFrame(focusWhenPainted); return; }
-                // Never give up in silence: a link that visibly does nothing is
-                // indistinguishable from a link that opened the wrong thing.
-                showNotify('Card not shown', '"' + String(post.name || 'That card')
-                    + '" is on this calendar but did not render in the current view.');
-                return;
-            }
-            // Outline first. If anything below goes wrong the reader can still
-            // see WHICH card was meant, which is the whole point of the link.
-            if (persistent) {
-                _calClearFocusHighlight();
-                card.classList.add('cal-card-focused');
-                _calSyncUrlCard(post.id);
-                setTimeout(() => document.addEventListener('mousedown', _calFocusOutsideHandler, true), 0);
-                // The outline alone wasn't enough — both prior reports said "I can't
-                // tell which card this is," even after the outline shipped. Say it
-                // in words too: a toast naming the card is unmissable in a way a
-                // border color isn't, especially in a dense strip of similar cards.
-                const _focusDate = post.scheduled_date ? _calFmtDateShort(post.scheduled_date) : '';
-                showToast('Linked to “' + (post.name || 'Untitled post').trim() + '”' + (_focusDate ? ' · ' + _focusDate : ''));
-            } else {
-                card.classList.add('cal-card-flash');
-                setTimeout(() => card.classList.remove('cal-card-flash'), 2200);
-            }
-            // Centre horizontally in the strip but never yank the page
-            // vertically (block:center scrolled the whole page down on open).
-            card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
-            // One correction for the shift that happens AFTER the scroll rather
-            // than during it -- late thumbnails, a re-render, a lazy row. Guarded
-            // on the element still being in the document so a repaint that
-            // replaced the card cannot scroll to a detached node.
-            setTimeout(() => {
-                if (!document.body.contains(card)) return;
-                const box = card.getBoundingClientRect();
-                const width = window.innerWidth || document.documentElement.clientWidth || 0;
-                if (box.right <= 0 || box.left >= width) {
-                    card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
-                }
-            }, 400);
-        };
-        requestAnimationFrame(focusWhenPainted);
+        svCalShowLinked(post, req.how);
     }
 
     /* ── The Organize menu ──────────────────────────────────────────────────

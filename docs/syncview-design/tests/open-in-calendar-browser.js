@@ -181,14 +181,13 @@ function pagesServer() {
     const [cal] = await Promise.all([context.waitForEvent('page'), desk.locator('[data-prod-open-card]').click()]);
     cal.on('pageerror', e => pageErrors.push(e.message));
     await cal.waitForLoadState('domcontentloaded');
-    await cal.waitForFunction(() => !!document.querySelector('.cal-card-focused'), null, { timeout: 20000 }).catch(() => {});
+    await cal.waitForFunction(() => typeof calState === 'object' && !!calState.previewId, null, { timeout: 20000 }).catch(() => {});
     await cal.waitForTimeout(600);
     const landed = await cal.evaluate(() => {
-      const el = document.querySelector('.cal-card-focused');
-      return { nav: typeof currentNav !== 'undefined' ? currentNav : null, pid: el && el.getAttribute('data-pid'), path: location.pathname, focused: document.querySelectorAll('.cal-card-focused').length };
+      return { nav: typeof currentNav !== 'undefined' ? currentNav : null, pid: calState.previewId, path: location.pathname, marked: calState.markPid, shown: !!document.querySelector('#calPreviewOverlay.open') };
     });
     expect(landed.nav === 'calendar', 'the new tab opens the Calendar');
-    expect(landed.pid === CARD && landed.focused === 1, 'with exactly that card opened and outlined (got ' + landed.pid + ')');
+    expect(landed.pid === CARD && landed.marked === CARD && landed.shown, 'with exactly that card open in its window, and marked (got ' + landed.pid + ')');
     expect(landed.path === '/calendar/' + SLUG + '/' + CARD, 'and the card stays in its address: ' + landed.path);
     expect(desk.url() === before, 'the SyncLinear tab stays where it was');
     if (shots) await cal.screenshot({ path: path.join(shots, 'open-in-calendar-landed.png') });

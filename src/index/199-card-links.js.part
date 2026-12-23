@@ -1,0 +1,340 @@
+import { showNotify, showToast } from './040-shared-briefs.js';
+import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, CAL_COMPONENTS, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calHideOwnToast, _calIsCollabOn, _calSyncUrlCard, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc } from './131-core-html.js';
+import { _calIsoFirstOfMonth, _calIsoMondayOf, _calParseIso } from './132-calendar-dates-ids.js';
+import { _calFmtDateShort, _calIsClientReady, _calRenderBody, _calStaffPhoneActive, onCalViewChange } from './160-calendar-organize-ui.js';
+import { _calTrayShow } from './180-calendar-native-post-media.js';
+import { svTrialClientReview, svTrialOffCalendar, svTrialReviewWanted } from './189-trial-reels-card.js';
+import { _calWaitsOn, closeCalPreview, openCalPreview } from './190-calendar-approval-comments.js';
+import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+import { _sxrSyncUrlCard, sxrClientSlug, sxrState } from './270-samples-model.js';
+import { _sxrIsClientReady } from './280-samples-cards-notes.js';
+    /* LINKS THAT OPEN ONE CARD (Sidney, 23 Dec 2026: "the highlight disappears, I don't know which card it was").
+
+       - THE MARK is state (calState.markPid, sxrState.markPid), and one style rule draws it on that card wherever it
+         stands: Sheet, Month, Week, Trials, Samples. It used to be a class on the card's element, so any redraw of the
+         card, or a click anywhere else, took it away. It ends when another card is opened, with another client, on
+         another page, with a filter picked by hand, or on Escape.
+       - A CARD LINK on a computer opens the card in the big window over Month (or Week, for a person who works there; a
+         trial that is not on the calendar, over Trials). That visit does not change the view the person's Calendar
+         opens on (calState.visitView, 134). A phone keeps its full-screen card.
+       - THE ADDRESS names the open or marked card, and the history entry says how it was being looked at, so a refresh
+         gives the same picture back. A copied address has no such note, so it opens the window. */
+    const _clSel = (attr, id) => `[${attr}="${CSS.escape(String(id))}"]`;
+    let _clSheet = null, _clDrawn = '';
+    function svCalMarkDraw() {
+        const on = [];
+        if (calState.markPid) on.push('#calBody .cal-card' + _clSel('data-pid', calState.markPid), '#calBody .cal-tile' + _clSel('data-preview-post', calState.markPid));
+        if (sxrState.markPid) on.push('#sxrBody .cal-card' + _clSel('data-pid', sxrState.markPid), '#sxrBody .cal-review-card' + _clSel('data-cal-review-pid', sxrState.markPid));
+        const css = on.length ? on.join(',') + '{box-shadow:var(--cal-mark)!important}' : '';
+        if (css === _clDrawn) return;
+        if (!_clSheet) { _clSheet = document.createElement('style'); _clSheet.id = 'calMark'; document.head.appendChild(_clSheet); }
+        _clSheet.textContent = _clDrawn = css;
+    }
+    window.svCalMarkDraw = svCalMarkDraw;   // 160 and 270 ask for it after every paint
+    // The address follows the open card, or the marked one. Not while Back is closing the window (134).
+    function svCalAddress() {
+        if (calState.view !== 'organizer') _calHideOwnToast('Marked on the Sheet');   // its "Back to Month" is over
+        if (_isClientLink || calState.leaving || _calStaffPhoneActive()) return;
+        const id = calState.previewId || calState.markPid;
+        _calSyncUrlCard(id, id ? { id, view: calState.view, open: !!calState.previewId } : null);
+    }
+    function svCalMark(id) {
+        calState.markPid = id && !_calStaffPhoneActive() ? String(id) : null;
+        svCalMarkDraw();
+        svCalAddress();
+    }
+    // 190: the window opened, went to another post, or closed. A mark follows the person to the post they open next.
+    function svCalOpened(id) {
+        if (id && calState.markPid && calState.markPid !== id) calState.markPid = id;
+        svCalMarkDraw();
+        svCalAddress();
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !(calState.markPid || sxrState.markPid)) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable || calState.previewId) return;
+        if (document.querySelector('dialog[open], .dropdown-menu.open, #confirmOverlay.active, #calCommentsOverlay.open, #calLightbox.open')) return;
+        if (document.getElementById('calBody')) svCalMark(null);
+        if (document.getElementById('sxrBody')) { sxrState.markPid = null; svCalMarkDraw(); if (!_isClientLink) _sxrSyncUrlCard(null); }
+    });
+
+    /* Brings a card to the middle of what the person sees: along the Sheet's strip, or down the Month page. It waits for
+       the card to be drawn, moves at once (a slow scroll ends on a neighbour when pictures load on the way), and puts it
+       right again if the page grew afterwards and the person has not scrolled. Never ends in silence. */
+    const CL_MAX_FRAMES = 40;
+    function svCalBring(post, find, still) {
+        let frames = 0, held = false;
+        const stop = () => { held = true; };
+        const mine = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+        const put = card => {
+            const strip = card.classList.contains('cal-card') && card.closest('#calStrip, #sxrStrip');
+            const box = card.getBoundingClientRect();
+            if (!strip) { card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'center' }); return; }
+            // By hand: the strip keeps room at its right for the drag (scroll-padding), which scrollIntoView would count in.
+            const row = strip.getBoundingClientRect();
+            strip.scrollBy({ left: (box.left + box.right - row.left - row.right) / 2, behavior: 'instant' });
+            if (box.top < 0 || box.top > innerHeight * 0.6) card.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'start' });
+        };
+        const step = () => {
+            if (!still()) return;
+            const card = find();
+            if (!card) {
+                if (++frames < CL_MAX_FRAMES) { requestAnimationFrame(step); return; }
+                if (!calState.previewId) showNotify('Card not shown', '"' + String(post.name || 'That card') + '" is here but did not appear in this view.');
+                return;
+            }
+            put(card);
+            card.classList.add('cal-mark-in');
+            setTimeout(() => card.classList.remove('cal-mark-in'), 1800);
+            mine.forEach(t => window.addEventListener(t, stop, { capture: true, passive: true }));
+            [150, 400, 1000].forEach((ms, i, all) => setTimeout(() => {
+                const now = !held && still() && find();
+                if (now) {
+                    const box = now.getBoundingClientRect();
+                    if (now.classList.contains('cal-tile') ? box.top < 0 || box.bottom > innerHeight : Math.abs((box.left + box.right - innerWidth) / 2) > 40) put(now);
+                }
+                if (i === all.length - 1) mine.forEach(t => window.removeEventListener(t, stop, { capture: true }));
+            }, ms));
+        };
+        requestAnimationFrame(step);
+    }
+    function _clBringCal(post) {
+        const id = String(post.id), client = calState.client, view = calState.view;
+        svCalBring(post,
+            () => document.querySelector('#calBody .cal-card' + _clSel('data-pid', id) + ', #calBody .cal-tile' + _clSel('data-preview-post', id)),
+            () => calState.client === client && calState.view === view && (calState.markPid === id || calState.focusPid === id));
+    }
+    // Shows a view for a card, on the card's own month and week, without making it the view the Calendar opens on.
+    function _clVisit(view, post) {
+        if (post?.scheduled_date && view !== 'organizer') {
+            const day = _calParseIso(String(post.scheduled_date).slice(0, 10));
+            calState.monthCursor = _calIsoFirstOfMonth(day);
+            calState.weekCursor = _calIsoMondayOf(day);
+        } else if (post && (view === 'month' || view === 'week')) _calTrayShow();
+        if (calState.view !== view) onCalViewChange(view, null, true);
+        // The card gets past a saved filter. After the change: leaving the Sheet drops this.
+        if (post) calState.focusPid = post.id;
+        if (post) _calRenderBody({ preserveScroll: true });
+    }
+    const _clCardWords = post => '“' + String(post.name || 'Untitled post').trim() + '”';
+    const _clLinkedWords = post => 'Linked to ' + _clCardWords(post) + (post.scheduled_date ? ' · ' + _calFmtDateShort(post.scheduled_date) : '');
+
+    // 134: the view the Calendar is drawn in while the card a link names is on its way.
+    function svCalLinkView(saved, how) {
+        if (_calStaffPhoneActive()) return 'organizer';
+        if (how && how.view) return how.view;
+        return saved === 'week' ? 'week' : 'month';
+    }
+    /* 150: the card a link names is loaded. how: how it was being looked at before a refresh, { view, open }. */
+    function svCalShowLinked(post, how) {
+        if (_calStaffPhoneActive()) {
+            calState.focusPid = post.id;
+            if (calState.view !== 'organizer') onCalViewChange('organizer');
+            else _calRenderBody({ preserveScroll: true });
+            _calSyncUrlCard(post.id);
+            showToast(_clLinkedWords(post));
+            return;
+        }
+        let view = svCalLinkView(calState.view, how);
+        if (view !== 'organizer' && svTrialOffCalendar(post)) view = 'trials';
+        _clVisit(view, post);
+        svCalMark(post.id);
+        if (!how || !how.keep) _clBringCal(post);   // keep: back from Messages, which puts the page back where it was (326)
+        if (view !== 'organizer' && (!how || how.open)) openCalPreview(post.id);
+        else if (!how || !how.keep) showToast(_clLinkedWords(post));
+    }
+    /* "Open in Sheet", from the window and from the client's Review. The card is in the middle of the Sheet and stays
+       marked, and one press goes back to where the person was. */
+    const _CL_VIEW = { month: 'Month', week: 'Week', trials: 'Trials', review: 'Review' };
+    function svCalOpenInSheet(id) {
+        const post = calState.posts.find(p => p.id === id);
+        if (!post) return;
+        const from = _CL_VIEW[calState.view] ? { client: calState.client, view: calState.view, month: calState.monthCursor, week: calState.weekCursor, y: window.scrollY, open: !!calState.previewId } : null;
+        if (calState.previewId) closeCalPreview();
+        if (_calStaffPhoneActive()) {
+            if (calState.view !== 'organizer') onCalViewChange('organizer');
+            calState.focusPid = id;
+            _calRenderBody();
+            return;
+        }
+        calState.markPid = id;
+        if (from && !calState.embedded) window.scrollTo(0, 0);   // the Sheet starts at the top, not as far down as Month was
+        if (_isClientLink && calState.view !== 'organizer') onCalViewChange('organizer');
+        _clVisit('organizer', post);
+        svCalMark(id);
+        _clBringCal(post);
+        if (!from) return;
+        showToast('Marked on the Sheet', {
+            duration: 9000, actionLabel: 'Back to ' + _CL_VIEW[from.view], onAction: () => {
+                if (calState.client !== from.client || !document.getElementById('calBody')) return;
+                calState.monthCursor = from.month;
+                calState.weekCursor = from.week;
+                onCalViewChange(from.view, null, true);
+                window.scrollTo(0, from.y);
+                if (from.open && calState.posts.some(p => p.id === id)) openCalPreview(id);
+            },
+        });
+    }
+
+    /* THE CLIENT'S LINK FOR ONE POST (&post=<card>, checked in 260). Waiting for their answer: their Review page, on that
+       post. Anything else they may see: Month, with that post open. Read once; a refresh is an ordinary visit. */
+    let _clPost = '';
+    function svClientPostStart() {
+        const cap = _syncviewClientEntryCapability;
+        if (!_isClientLink || !cap || !cap.post || _clPost) return;
+        _clPost = cap.post;
+        if (cap.view !== 'sample-reviews') svTrialClientReview(_clPost, true);
+    }
+    const _clNotYet = () => showNotify('This post is not ready to look at yet', 'Your team is still working on it. Everything that is ready for you is on this page.');
+    function svClientPostSettle() {
+        if (!_clPost || _clPost === 'done') return;
+        const id = _clPost, post = calState.posts.find(p => p.id === id);
+        _clPost = 'done';
+        if (post && _calWaitsOn(post, 'client')) return;   // the Review page takes it (195 _rsCur)
+        svTrialReviewWanted(true);
+        if (!post || _clHidden(post)) { _clNotYet(); return; }
+        _clVisit(svTrialOffCalendar(post) ? 'trials' : 'month', post);
+        svCalMark(id);
+        _clBringCal(post);
+        openCalPreview(id);
+    }
+    // 270: the same for one sample. The client's Samples page lists what waits for them, and the Sheet the rest.
+    function svClientSampleSettle() {
+        if (!_clPost || _clPost === 'done') return;
+        const id = _clPost, post = sxrState.posts.find(p => String(p.id) === id);
+        _clPost = 'done';
+        if (!post || !_sxrIsClientReady(post)) { _clNotYet(); return; }
+        const inReview = () => document.querySelector('#sxrBody .cal-review-card' + _clSel('data-cal-review-pid', id));
+        if (!inReview()) window.onSxrViewChange('organizer');
+        svSxrMark(post);
+    }
+    function svSxrMark(post) {
+        const id = String(post.id), client = sxrState.client;
+        sxrState.markPid = id;
+        svCalMarkDraw();
+        if (!_isClientLink) _sxrSyncUrlCard(id);
+        svCalBring(post,
+            () => document.querySelector('#sxrBody .cal-card' + _clSel('data-pid', id) + ', #sxrBody .cal-review-card' + _clSel('data-cal-review-pid', id)),
+            () => sxrState.client === client && sxrState.markPid === id);
+    }
+
+    /* COPY A LINK: for the team, or for the client. One menu for every link button (Sidney: "available everywhere"). */
+    // Every part N/A, unless the YouTube title still waits for the client (160 _calClientScrapped makes the same exception).
+    const _clScrapped = p => CAL_COMPONENTS.every(c => _calNormStatus(p[c + '_status'] || '') === 'N/A') && !_calWaitsOn(p, 'client');
+    const _clHidden = p => _clScrapped(p) || !(_calIsCollabOn() || _calIsClientReady(p) || _calWaitsOn(p, 'client'));
+    function _clClientWhy(kind, id) {
+        const p = (kind === 'sxr' ? sxrState : calState).posts.find(x => String(x.id) === String(id));
+        if (!p) return 'Not saved yet';
+        if (kind === 'sxr') return _sxrIsClientReady(p) ? '' : 'Not sent to the client yet';
+        if (_clScrapped(p)) return 'Scrapped, so the client can’t see it';
+        return _clHidden(p) ? 'The client can’t see it yet' : '';
+    }
+    const _CL_ICON = {
+        team: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13c.3-2.4 1.9-3.8 4.2-3.8s3.9 1.4 4.2 3.8M10.5 3.4a2.2 2.2 0 0 1 0 4.2M11.8 9.5c1.4.4 2.2 1.6 2.4 3.5"/></svg>',
+        client: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.2" r="2.5"/><path d="M3.2 13.5c.3-2.7 2.1-4.3 4.8-4.3s4.5 1.6 4.8 4.3"/></svg>',
+    };
+    const _CL_CHECK = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 11l5.5-7"/></svg>';
+    let _clMenu = null;   // { el, btn, locate, kind, id }
+    function _clMenuClose(focus) {
+        const was = _clMenu;
+        if (!was) return;
+        _clMenu = null;
+        was.el.remove();
+        was.btn.setAttribute('aria-expanded', 'false');
+        svLayerRelease('card-link', focus ? { focus: true } : undefined);
+    }
+    function svCopyLinkMenu(e, kind, id) {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = e.currentTarget, same = _clMenu && _clMenu.btn === btn;
+        _clMenuClose();
+        if (same) return;
+        window.svDismissTriggerTip?.(btn);
+        const why = _clClientWhy(kind, id);
+        const el = document.createElement('div');
+        el.id = 'cardLinkMenu';
+        el.className = 'dropdown-menu open cal-files-menu card-link-menu';
+        el.setAttribute('role', 'menu');
+        el.setAttribute('aria-label', 'Copy a link to this card');
+        el.innerHTML = '<div class="cal-org-sec">Copy link</div>'
+            + `<button type="button" class="dropdown-item cal-files-item" role="menuitem" data-link-for="team">${_CL_ICON.team}<span>For the team</span></button>`
+            + `<button type="button" class="dropdown-item cal-files-item${why ? ' is-missing' : ''}" role="menuitem" data-link-for="client"${why ? ' aria-disabled="true"' : ''}>${_CL_ICON.client}<span>For the client${why ? `<span class="card-link-why">${_calEsc(why)}</span>` : ''}</span></button>`;
+        document.body.appendChild(el);
+        // On a phone the button sits in "Card actions", which has just closed: the menu stands by the button that opens that.
+        const at = [btn, btn.closest('.cal-card')?.querySelector('.sv-phone-card-more')].find(x => x?.getClientRects().length);
+        const b = at ? at.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
+        const w = el.offsetWidth, h = el.offsetHeight;
+        el.style.left = Math.max(8, Math.min(b.left, innerWidth - w - 8)) + scrollX + 'px';
+        el.style.top = (b.bottom + 6 + h > innerHeight - 8 ? Math.max(8, b.top - h - 6) : b.bottom + 6) + scrollY + 'px';
+        btn.setAttribute('aria-expanded', 'true');
+        const locate = svLayerLocate(btn);
+        _clMenu = { el, btn, locate, at, x: b.left, y: b.top };
+        svLayerOpen({ key: 'card-link', region: '#cardLinkMenu', opener: btn, locate, isOpen: () => !!_clMenu, close: () => _clMenuClose() });
+        const items = [...el.querySelectorAll('button')];
+        el.addEventListener('keydown', ev => {
+            if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+            ev.preventDefault();
+            items[(items.indexOf(document.activeElement) + 1) % 2].focus();
+        });
+        el.addEventListener('click', ev => {
+            const pick = ev.target.closest('button');
+            if (!pick || pick.getAttribute('aria-disabled')) return;
+            const live = (btn.isConnected && btn) || locate?.() || btn;
+            _clMenuClose(true);
+            if (pick.dataset.linkFor === 'team') _clCopyTeam(kind, id, live);
+            else _clCopyClient(kind, id, live);
+        });
+        if (e.detail === 0) items[0].focus();   // opened from the keyboard
+    }
+    // The card slid away from under the menu: it closes. A scroll that leaves the button where it is does not matter.
+    window.addEventListener('scroll', () => {
+        if (!_clMenu || !_clMenu.at) return;
+        const b = _clMenu.at.getBoundingClientRect();
+        if (Math.abs(b.left - _clMenu.x) + Math.abs(b.top - _clMenu.y) > 6) _clMenuClose();
+    }, { capture: true, passive: true });
+    window.addEventListener('resize', () => _clMenuClose());
+    function _clCopied(btn, words) {
+        showToast(words);
+        if (!btn?.isConnected || btn.classList.contains('copied')) return;
+        const icon = btn.querySelector('svg');
+        if (!icon) return;
+        const tick = document.createRange().createContextualFragment(_CL_CHECK).firstChild;
+        icon.replaceWith(tick);
+        btn.classList.add('copied');
+        setTimeout(() => { btn.classList.remove('copied'); if (tick.isConnected) tick.replaceWith(icon); }, 1600);
+    }
+    function svCardLinkUrl(kind, id) {
+        return kind === 'sxr'
+            ? svRoute.cleanAbs('/?sxr=1#sample-reviews/' + encodeURIComponent(sxrClientSlug(sxrState.client)) + '/' + encodeURIComponent(id))
+            : svRoute.cleanAbs('/#calendar/' + calClientSlug(calState.client) + '/' + encodeURIComponent(id));
+    }
+    async function _clCopyTeam(kind, id, btn) {
+        _syncviewShareCopyTicket();   // a client link still on its way must not land over this one
+        const url = svCardLinkUrl(kind, id);
+        const hold = _syncviewShareClipboardHold();
+        if (await hold.finish(url)) _clCopied(btn, 'Team link copied');
+        else showNotify('Could not copy', url);
+    }
+    async function _clCopyClient(kind, id, btn) {
+        const client = (kind === 'sxr' ? sxrState : calState).client;
+        const ticket = _syncviewShareCopyTicket();
+        const hold = _syncviewShareClipboardHold();   // the copy starts inside the press; the link fills it in
+        let url;
+        try { url = await _syncviewIssueClientShareUrl(client, kind === 'sxr' ? 'sample-reviews' : 'calendar', id); }
+        catch (err) {
+            hold.fail();
+            if (_syncviewShareCopyCurrent(ticket)) showToast((err && err.message) || 'Could not make the client link');
+            return;
+        }
+        if (!_syncviewShareCopyCurrent(ticket)) { hold.fail(); return; }
+        if (await hold.finish(url)) _clCopied(btn, 'Client link copied. It opens on this ' + (kind === 'sxr' ? 'sample' : 'post') + '.');
+        else showNotify('Could not copy', url);
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svCopyLinkMenu
+    });
+export { svCalAddress, svCalLinkView, svCalOpenInSheet, svCalOpened, svCalShowLinked, svClientPostSettle, svClientPostStart, svClientSampleSettle, svSxrMark };
