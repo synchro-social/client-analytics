@@ -118,7 +118,10 @@ export async function studioProfile(db: SupabaseClient, clientArg: string): Prom
   if (prof.error) return `Could not read ${p.client_name}'s video profile (${prof.error}). Try again in a minute.`;
   if (prof.text !== undefined) {
     const reply = profileReply(p.client_name, prof.text);
-    if (!/"rules"/.test(prof.text)) return reply;
+    // Only the pointer to rules filed apart counts: a look may have its own field called "rules".
+    let filedApart = false;
+    try { filedApart = !!JSON.parse(prof.text)?.older_notes?.rules; } catch (_e) { /* the reply says the file is not valid */ }
+    if (!filedApart) return reply;
     let rules = "";
     try {
       const pending = await readPendingProfile(where.folder, OLDER_FILE);
