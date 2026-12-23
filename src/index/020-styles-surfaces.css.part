@@ -1494,15 +1494,17 @@
         .cal-card-grip:active { cursor: grabbing; }
         .cal-card-grip svg { width: 13px; height: 13px; display: block; }
         /* Per-card link copy button — sits to the right of the drag grip */
-        .cal-card-link { position: absolute; top: 7px; left: 37px; z-index: 4; width: 24px; height: 24px; border-radius: 6px;
+        :is(.cal-card-link, .cal-card-hist) { position: absolute; top: 7px; left: 37px; z-index: 4; width: 24px; height: 24px; border-radius: 6px;
             background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-muted);
             display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0;
             transition: opacity 0.15s, color 0.15s, background 0.15s; border: 0; padding: 0; }
-        .cal-card:hover .cal-card-link { opacity: 1; }
-        .cal-card :is(.cal-card-link, .cal-card-del):focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 2px; transition: none; }
-        .cal-card-link:hover { color: var(--text-primary); }
+        .cal-card:hover :is(.cal-card-link, .cal-card-hist) { opacity: 1; }
+        .cal-card :is(.cal-card-link, .cal-card-hist, .cal-card-del):focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 2px; transition: none; }
+        :is(.cal-card-link, .cal-card-hist):hover { color: var(--text-primary); }
         .cal-card-link.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); opacity: 1; }
-        .cal-card-link svg { width: 13px; height: 13px; display: block; }
+        :is(.cal-card-link, .cal-card-hist) svg { width: 13px; height: 13px; display: block; }
+        /* History (199): the next one along. */
+        .cal-card .cal-card-hist { left: 67px; }
         /* Download the card's files (193): under Archive, the same size and the same hover as the link button. */
         .cal-card-dl { position: absolute; top: 37px; right: 7px; z-index: 4; width: 24px; height: 24px; border-radius: 7px;
             background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-secondary);
@@ -3808,7 +3810,7 @@
         #calPreview .cal-card-grip { display: none; }
         @media (min-width: 768px) {
             /* Copy link and Archive stand in the bar, always in sight, instead of in the card's corners on hover. */
-            #calPreview :is(.cal-card-link, .cal-card-del, .cal-card-dl) { display: none; }
+            #calPreview :is(.cal-card-link, .cal-card-hist, .cal-card-del, .cal-card-dl) { display: none; }
             /* Picture left, everything else right. */
             #calView #calPreview { --cal-thumb-h: calc(var(--cal-preview-h) - 115px); }
             #calView #calPreview .cal-card { height: 100%; display: grid; grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -3837,7 +3839,7 @@
         @media (min-width: 768px) and (min-height: 760px) { #calView #calPreview { --cal-cap-rows: 10; } }
         @media (max-width: 767px) {
             /* One column that scrolls under the bar. A tall cover leaves room for the title and the statuses below it.
-               Copy link and Archive are in the card's own menu here (099 Card actions). */
+               Copy link, History and Archive are in the card's own menu here (099 Card actions). */
             #calView #calPreview { --cal-thumb-h: min(40dvh, 340px); }
             #calView #calPreview .cal-card-thumb:has(> img) { height: calc(var(--cal-thumb-h) + 16px); }
             #calPreview .cal-card-thumb > img { max-height: var(--cal-thumb-h) !important; }
@@ -3846,6 +3848,45 @@
                video leaves no room for the time, the skip buttons and full screen. */
             #calPreview .cal-preview-stage { --fv-h: min(66dvh, 560px); padding: 0; background: var(--media-tub-bg); }
             #calView #calPreview .cal-preview-stage:not([hidden]) ~ .cal-card .cal-card-thumb > :not(.sv-phone-card-tools) { display: none !important; }
+        }
+
+        /* ── A card's history (199) ── */
+        .svh { box-sizing: border-box; display: flex; flex-direction: column; background: var(--white); color: var(--text-primary); }
+        /* In the card's window: over its fields, beside its picture. */
+        .svh-in { position: absolute; z-index: 5; top: 0; bottom: 0; left: 42%; right: 0; }
+        #calPreview .cal-preview-card:has(> .svh-in) { overflow: hidden; }
+        #calPreview:has(.svh-in) [data-card-hist] { border-color: var(--focus-ring); color: var(--focus-ring); }
+        .svh-overlay { display: flex; position: fixed; inset: 0; z-index: 325; align-items: center; justify-content: center; padding: 20px; background: var(--sv-bg-rgba-0-0-0-0_4); }
+        .svh-box { width: 560px; max-width: 100%; height: min(680px, 88vh); border-radius: 14px; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
+        .svh-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 4px; }
+        .svh-top h3 { margin: 0; font-size: 1.02rem; font-weight: 800; }
+        .svh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 22px; outline: none; }
+        .svh-body:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+        .svh-day { display: block; margin: 16px 0 2px; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); }
+        .svh-ul { list-style: none; margin: 0; padding: 0; }
+        .svh-e { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 9px 0; font-size: 0.86rem; line-height: 1.45; }
+        .svh-e > .sv-skeleton-line { align-self: center; }
+        .svh-av { --svh-client-hue: 172; width: 28px; height: 28px; border-radius: 8px; object-fit: cover; display: flex; align-items: center; justify-content: center; font-size: 0.66rem; font-weight: 800; color: var(--white); }
+        .svh-av-ico { background: var(--field-bg); color: var(--text-secondary); }
+        .svh-av-ico svg { width: 15px; height: 15px; }
+        .svh-d { padding-top: 3px; overflow-wrap: anywhere; }
+        .svh-d b { font-weight: 700; }
+        .svh-w { color: var(--text-secondary); }
+        .svh-t { padding-top: 4px; font-size: 0.76rem; color: var(--text-secondary); white-space: nowrap; }
+        .svh-st { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 0.74rem; font-weight: 700; white-space: nowrap; }
+        .svh-q { margin-top: 6px; padding: 7px 10px; border-radius: 7px; background: var(--field-bg); font-size: 0.83rem; white-space: pre-wrap; }
+        .svh-lk { padding: 0; border: 0; background: none; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; }
+        .svh-lk:focus-visible, .svh-again:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+        .svh-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); font-size: 0.86rem; }
+        .svh-again { padding: 8px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--white); color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+        .svh-end { margin: 14px 0 0; font-size: 0.78rem; color: var(--text-secondary); }
+        @media (max-width: 767px) {
+            .svh-overlay { padding: 0; }
+            .svh-box { width: 100%; height: 100%; border-radius: 0; }
+            .svh-top { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+            .svh-x { width: 44px; height: 44px; }
+            .svh-body { padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+            .svh-lk { display: inline-block; padding: 6px 0; }
         }
 
         /* Shared buttons */
@@ -9328,7 +9369,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
     html.sv-staff-phone .sv-phone-card-primary > .cal-linear-pile { margin-left: 0; order: 0; }
     html.sv-staff-phone .sv-phone-card-primary > .sv-phone-card-more { order: 3; }
     html.sv-staff-phone .sv-phone-card-secondary:empty { display: none; }
-    html.sv-staff-phone .sv-phone-card-tools .cal-card-platforms, html.sv-staff-phone .sv-phone-card-tools .cal-card-color-tag, html.sv-staff-phone .sv-phone-card-tools .cal-card-link, html.sv-staff-phone .sv-phone-card-tools .cal-card-del, html.sv-staff-phone .sv-phone-card-tools .cal-linear-pile, html.sv-staff-phone .sv-phone-card-tools .cal-smm-warn-overlay { position: static !important; inset: auto !important; transform: none; opacity: 1; margin: 0; flex-shrink: 0; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platforms, html.sv-staff-phone .sv-phone-card-tools .cal-card-color-tag, html.sv-staff-phone .sv-phone-card-tools .cal-card-link, html.sv-staff-phone .sv-phone-card-tools .cal-card-hist, html.sv-staff-phone .sv-phone-card-tools .cal-card-del, html.sv-staff-phone .sv-phone-card-tools .cal-linear-pile, html.sv-staff-phone .sv-phone-card-tools .cal-smm-warn-overlay { position: static !important; inset: auto !important; transform: none; opacity: 1; margin: 0; flex-shrink: 0; }
     html.sv-staff-phone .sv-phone-card-tools .cal-card-platforms { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0; flex: 1; min-width: 0; }
     html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; box-shadow: none; background: transparent !important; color: var(--text-secondary) !important; }
     html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn.is-active { color: var(--text-primary) !important; box-shadow: none; }
@@ -9346,7 +9387,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
     html.sv-staff-phone .sv-phone-card-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
     html.sv-staff-phone .sv-phone-card-head button { background: transparent; border: 0; border-radius: 10px; color: var(--text-secondary); padding: 0 12px; }
     html.sv-staff-phone .sv-phone-card-body { padding: 8px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-    html.sv-staff-phone .sv-phone-card-body .cal-card-link, html.sv-staff-phone .sv-phone-card-body .cal-card-del { display: flex; gap: 12px; justify-content: flex-start; width: 100%; height: 48px; padding: 0 12px; background: transparent; border: 0; border-radius: 10px; box-shadow: none; color: var(--text-primary); font: inherit; font-size: 14px; }
+    html.sv-staff-phone .sv-phone-card-body .cal-card-link, html.sv-staff-phone .sv-phone-card-body .cal-card-hist, html.sv-staff-phone .sv-phone-card-body .cal-card-del { display: flex; gap: 12px; justify-content: flex-start; width: 100%; height: 48px; padding: 0 12px; background: transparent; border: 0; border-radius: 10px; box-shadow: none; color: var(--text-primary); font: inherit; font-size: 14px; }
     html.sv-staff-phone .sv-phone-card-body svg { width: 18px; height: 18px; flex-shrink: 0; }
     html.sv-staff-phone .cal-cap-wrap { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
     html.sv-staff-phone .cal-cap-wrap .cal-fld-cap { flex: 1 1 100%; }
@@ -11060,7 +11101,7 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     background: var(--text-primary); color: var(--white); }
 #calView .cal-organizer-wrap[data-picking] .cal-bulk-color-swatch { border-color: var(--border); }
 #calView .cal-organizer-wrap[data-picking] .cal-select-bar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-#calView .cal-organizer-wrap[data-picking] :is(.cal-card-link, .cal-card-grip, .cal-card-del, .cal-card-dl, .cal-thumb-zoom, .cal-card-add) { visibility: hidden; }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-card-link, .cal-card-hist, .cal-card-grip, .cal-card-del, .cal-card-dl, .cal-thumb-zoom, .cal-card-add) { visibility: hidden; }
 #calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay { border-radius: inherit; }
 #calView .cal-organizer-wrap[data-picking] .cal-card-select-check {
     right: 9px; top: 9px; width: 24px; height: 24px; background: var(--white);
@@ -11078,7 +11119,7 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
 #calView :is(.cal-view-toggle, .cal-view-btn, .cal-view-badge, .cal-status, .cal-refreshing, .cal-zoom, .cal-zoom button,
     .cal-select-btn, .cal-kebab, .notify-client-btn, .cal-month-filter .dropdown-trigger, .cal-client-links .dropdown-trigger,
     .cal-month-filter .dropdown-item, .cal-sf-modes, .cal-sf-mode, .cal-sf-x, .cal-sf-strip, .cal-sf-clear, .cal-kebab-switch,
-    .cal-card-color-tag, .cal-card-color-pick, .cal-card-del, .cal-card-link, .cal-card-select-check, .cal-tab-search input,
+    .cal-card-color-tag, .cal-card-color-pick, .cal-card-del, .cal-card-link, .cal-card-hist, .cal-card-select-check, .cal-tab-search input,
     .cal-cap-redo-open, .cal-cap-gen, .cal-chip, .cal-card-platform-btn, .svu-num, .cal-comments-btn, .cal-comments-count, .cal-thumb-play,
     .cal-date-chip, .cal-link-field, .cal-link-pill-open, .cal-fld-cta, .cal-fld-cap, .cal-fld-tweaks) { border-radius: 7px; }
 #calView :is(.cal-view-btn:not(.active), .cal-org-sec, .cal-org-toggle-sub, .cal-sf-mode:not(.active),

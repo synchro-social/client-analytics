@@ -69,7 +69,7 @@ import {
 import { WRITING_RULES } from "./writing-rules.mjs";
 import { apifyActorInput, mediaUrlFromApify } from "./apify.mjs";
 import {
-  historyAnswer, historyIndex, MAX_ROWS as HISTORY_MAX_ROWS, parseIds as parseHistoryIds, tableMissing as historyTableMissing,
+  CARD_HISTORY_MAX, cardHistoryMissing, historyAnswer, historyIndex, MAX_ROWS as HISTORY_MAX_ROWS, parseIds as parseHistoryIds, tableMissing as historyTableMissing,
 } from "./history.mjs";
 
 const CORS: Record<string, string> = {
@@ -538,6 +538,25 @@ async function ytPromptAction(supabaseUrl: string, serviceKey: string, req: Requ
 // migration is applied both answer { ok: true, available: false } and the page shows no history icon.
 //   ?action=caption_history&client=<slug>&post=<id>[&field=caption_alt]  -> { ok, available, versions }
 //   ?action=caption_history_index&client=<slug>&ids=<id,id,...>          -> { ok, available, changed: [id] }
+/* The card's whole history (docs/ops/SITE_LOGGING.md): who did what, when, from every ledger. Staff only, like the
+   caption history. Before its migration is applied it answers available: false. */
+async function cardHistoryAction(supabaseUrl: string, serviceKey: string, q: URLSearchParams): Promise<Response> {
+  const client = normalizeBrowserWriteClient(q.get("client"));
+  if (!client) return json({ ok: false, error: "client required" }, 400);
+  const card = clean(q.get("post"));
+  if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(card)) return json({ ok: false, error: "post required" }, 400);
+  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const { data, error } = await db.rpc("card_history_v1", {
+    p_surface: q.get("surface") === "sxr" ? "sxr" : "calendar", p_client: client, p_card: card, p_limit: CARD_HISTORY_MAX,
+  });
+  if (error) {
+    if (cardHistoryMissing(error)) return json({ ok: true, available: false, rows: [] });
+    console.warn("[caption-generate] card history read failed", (error as { code?: string }).code || "");
+    return json({ ok: false, error: "Could not read this card's history. Try again." }, 500);
+  }
+  return json({ ok: true, available: true, rows: data || [], more: (data || []).length >= CARD_HISTORY_MAX });
+}
+
 async function historyAction(supabaseUrl: string, serviceKey: string, q: URLSearchParams, action: string): Promise<Response> {
   const client = normalizeBrowserWriteClient(q.get("client"));
   if (!client) return json({ ok: false, error: "client required" }, 400);
@@ -596,6 +615,7 @@ Deno.serve(async (req) => {
     // (?action=cta_get&client=...) and the caption history (?action=caption_history / caption_history_index).
     const q = new URL(req.url).searchParams;
     const action = q.get("action");
+    if (action === "card_history") return await cardHistoryAction(supabaseUrl, serviceKey, q);
     if (action === "caption_history" || action === "caption_history_index") return await historyAction(supabaseUrl, serviceKey, q, action);
     if (action === "yt_prompt_get") return await ytPromptAction(supabaseUrl, serviceKey, req, { client: q.get("client") }, action);
     if (q.get("action") !== "cta_get") return json({ ok: false, error: "method not allowed" }, 405);

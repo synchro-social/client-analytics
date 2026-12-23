@@ -2,7 +2,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.8';
 import {authorizeStaffKey,timingSafeEqual} from '../_shared/staff-role-auth.ts';
 import {makeRefusalReceipt,requestTraffic} from '../_shared/write-refusal-diagnostics.mjs';
-import {browserDetail,browserEnv,shapeBrowserReceipt} from './browser-detail.mjs';
+import {browserDetail,browserEnv,browserPerson,shapeBrowserReceipt} from './browser-detail.mjs';
 const headers={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-diagnostics-runner-key,x-syncview-traffic,x-syncview-key','access-control-allow-methods':'POST,OPTIONS'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
 // The v2 record RPC arrives with migration 20260927200000. Until it is applied
@@ -38,6 +38,10 @@ Deno.serve(async(req:Request)=>{
   // OPEN_REPAIRS 643: a surface the table does not take yet (before migration 20261102180000) is recorded as
   // 'unknown', as before, so no report is lost.
   if(result.error&&receipt.surface!=='unknown'&&!['calendar','sxr','production'].includes(receipt.surface))result=await record({...receipt,surface:'unknown'});
+  // The name goes beside the kept report, best effort: before migration 20261223180000, or on any failure, the report
+  // stands without it.
+  const person=!result.error&&result.data?.recorded===true?browserPerson(body,staff?.ok?staff.role:null):null;
+  if(person&&!result.data?.duplicate){try{await db.rpc('production_write_refusal_name_v1',{p_attempt_id:receipt.attempt_id,p_name:person});}catch{/* the report is kept */}}
   return json({ok:!result.error&&result.data?.recorded===true},result.error?503:202);
  }
  // Staff "Save problems" page: admin role key only.

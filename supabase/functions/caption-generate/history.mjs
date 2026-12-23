@@ -109,3 +109,10 @@ export function tableMissing(error) {
   const code = String(error.code || "");
   return code === "42P01" || code === "PGRST205" || /caption_versions/.test(String(error.message || "")) && /does not exist|could not find/i.test(String(error.message || ""));
 }
+
+// The card's whole history (?action=card_history): the most rows one card answers with.
+export const CARD_HISTORY_MAX = 1000;
+// True while migration 20261223180000 is not applied.
+export function cardHistoryMissing(error) {
+  return !!error && (error.code === "PGRST202" || error.code === "42883");
+}

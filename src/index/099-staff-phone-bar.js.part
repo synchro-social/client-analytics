@@ -404,11 +404,11 @@
                     const target = el.matches('.cal-linear-pile') && !card.querySelector('.cal-card-platforms, .cal-smm-warn-overlay') ? primary : secondary;
                     if (el.parentNode !== target) move(el, target);
                 });
-                card.querySelectorAll('.cal-card-link, .cal-card-del').forEach(el => {
+                card.querySelectorAll('.cal-card-link, .cal-card-hist, .cal-card-del').forEach(el => {
                     if (el.parentNode === body) return;
                     move(el, body);
                     const label = document.createElement('span'); label.className = 'sv-phone-action-label';
-                    label.textContent = el.matches('.cal-card-del') ? 'Archive card' : 'Copy a link to this card'; el.append(label);
+                    label.textContent = el.matches('.cal-card-del') ? 'Archive card' : el.matches('.cal-card-hist') ? 'History' : 'Copy a link to this card'; el.append(label);
                     const close = () => menu.close(); el.addEventListener('click', close, true); actionListeners.push([el, close]);
                 });
                 more.hidden = !body.childElementCount;
