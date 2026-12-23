@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit, devices } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils');
-const { CLIENT, TOKEN, STAFF, open, inS, waitNew, sleep, openCmt } = require('./fixtures/review-stage-fixture');
+const { CLIENT, TOKEN, STAFF, open, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture');
 const profiles = ['iPhone SE', 'iPhone SE landscape', 'iPhone 15', 'iPhone 15 landscape', 'iPhone 15 Pro Max', 'iPhone 15 Pro Max landscape', 'Pixel 7', 'Pixel 7 landscape'];
 const failures = [];
 let checks = 0;
@@ -188,7 +188,7 @@ async function clientJourney(t, origin, label, profile) {
     await step(t, part);
     await tap(inS(t.page, `[data-pc="${part}"]`));
     await inS(t.page, '#ta').fill('A fictional note about the ' + part);
-    await openCmt(t.page);
+
     await sent(t, () => tap(inS(t.page, '#cmtBtn')), u => notes(u, part).some(n => n.body === 'A fictional note about the ' + part && !n.is_tweak), label + ': note saved on ' + part);
   }
   const own = inS(t.page, '.bub.you').filter({ hasText: 'A fictional note about the video' });

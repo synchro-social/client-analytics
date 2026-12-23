@@ -98,6 +98,22 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
       record('its Approve writes the video to SMM approval, never on to Kasper or the client', /smm_approval|For SMM Approval/.test(out) && !/kasper_approval|client_approval/.test(out), out.slice(0, 200));
       await v.context.close();
     }
+    {
+      // A video the board sent back once and that is back: it says so, "Message the team" stays after the answer, and with nothing else waiting no "Next post" is offered.
+      const back = rows.map(r => r.id !== 'p_botvideo' ? r : Object.assign({}, r, { video_tweaks: JSON.stringify([{ id: 'n1', body: 'Shorter start, please.', role: 'smm', author: 'QA Smm', is_tweak: true, done: true, audience: 'internal', created_at: '2026-09-29T10:00:00.000Z' }]) }));
+      const v = await openBoard(browser, server, { rows: back, query: '&board=video', wait: true });
+      await v.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().waitFor({ timeout: 20000 });
+      const said = (await v.page.locator('#rsApp').allInnerTexts()).join('\n');
+      record('a video that came back after a change says so, not "First review"', /Back after tweaks, round 2/.test(said) && !/First review/.test(said), (said.match(/Back after[^\n]*|First review/) || [''])[0]);
+      const box = () => v.page.locator('#rsApp textarea#ta').getAttribute('placeholder', { timeout: 4000 }).catch(() => '');
+      const before = await box();
+      await v.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().click();
+      await v.page.waitForTimeout(1500);
+      const after = await box(), words = (await v.page.locator('#rsApp').allInnerTexts()).join('\n');
+      record('the message box keeps its name after the answer', before === 'Message the team' && (!after || after === before), before + ' / ' + after);
+      record('with nothing else waiting there is no "Next post"', !/Next post/.test(words));
+      await v.context.close();
+    }
     for (const who of [{ id: 'qa_smm', name: 'QA Smm', role: 'smm', team: null }, { id: 'qa_editor', name: 'QA Editor', role: 'creative', team: 'video' }, { id: 'qa_designer', name: 'QA Designer', role: 'creative', team: 'graphics' }]) {
       for (const board of ['graphics', 'video']) {
         const d = await openBoard(browser, server, { rows, query: '&board=' + board, wait: true, who });

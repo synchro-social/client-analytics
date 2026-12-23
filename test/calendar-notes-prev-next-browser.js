@@ -108,7 +108,7 @@ async function shot(page, name) { if (SHOTS) await page.screenshot({ path: path.
       // The fixture's cards are dated 23, 25 and 28 October 2026: the view opens on their own month and week.
       await t.page.evaluate(v => { calState.monthCursor = '2026-10-01'; calState.weekCursor = '2026-10-19'; onCalViewChange(v); }, view);
       await t.page.waitForFunction(() => document.querySelectorAll('#calBody [data-preview-post]').length > 1 && !document.querySelector('#calStrip .cal-card'), null, { timeout: 15000 });
-      if (tray) { await t.page.locator('.cal-unscheduled .cal-notyet-tog').click(); await sleep(300); }
+      if (tray) { await t.page.locator('#calBody .cal-tray-btn').click(); await sleep(300); }
       const order = await small(false), away = await small(true);
       expect(order.length >= 2 && (tray ? away.length === 0 : away.length > 0), view + ': shows ' + order.length + ' cards, with ' + away.length + ' out of sight');
       await openNotes(t.page, order[0]);

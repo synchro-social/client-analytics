@@ -7,7 +7,7 @@ import { _calIsCollabOn, _calPendingEdits, _calSaveInFlight, calClientSlug, calS
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calMarkLocalStatus, _calV2Client } from './150-calendar-hydration-import.js';
-import { _calAgo, _calClientScrapped, _calIsFrameLink, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
+import { _calAgo, _calClientScrapped, _calIsFrameLink, _calDeriveThumb, _calFmtDateShort, _calIsClientReady, _calLinkFieldHtml, _calRenderBody, _calStatusLabel, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
   _calAlfredSkipAllowed, _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOfferKasperAnyway, _calOpenStatusMenu, _calRenderInlineCard, _calSaveLine, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
@@ -83,6 +83,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         post_id_too_long: 'This card cannot take versions. Tell the SyncView team.',
         version_is_card: 'This version is the one on the card. Change its link from its own row, and its thumbnail and caption on the card.',
         conflict: 'Someone changed this version a moment ago. Look again, then try once more.',
+        write_conflict: 'Somebody changed this card before your press went out, so theirs stands. Look again, then set it if you still want it.',
         expected_revision_invalid: 'This change was made on an older page. Reload, then try once more.',
         thumbnail_not_https: 'Paste the thumbnail\'s https link.',
         thumbnail_too_long: 'This thumbnail link is too long. Paste a shorter link.',
@@ -150,18 +151,37 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        (Trialeyes E4, 2026-10-29). Checked after a link is saved, and once per card when its list first opens. */
     const _trlLinkState = {};    // pid|letter -> { url, state }
     const _trlChecked = new Set(), _trlChecking = new Set();
+    const _trlLinkTold = new Set();   // pid|link already said to be locked or dead
     function _trlCheckLinks(pid, again) {
         const post = _trlPost(pid);
-        if (!post || _trlChecking.has(pid) || (!again && _trlChecked.has(pid))) return;
+        if (!post || _trlChecking.has(pid) || (!again && _trlChecked.has(pid))) return Promise.resolve();
         _trlChecked.add(pid); _trlChecking.add(pid);
-        svTrialCall({ action: 'read', client: _trlSlug(post.client || calState.client), post_id: pid, probe: true })
+        return svTrialCall({ action: 'read', client: _trlSlug(post.client || calState.client), post_id: pid, probe: true })
             .then(json => {
                 const st = (json && json.link_states) || {};
                 for (const v of (json && json.versions) || []) if (st[v.letter] && v.frame_url) _trlLinkState[pid + '|' + v.letter] = { url: String(v.frame_url), state: String(st[v.letter].state || '') };
+                if (again) _trlSayLinks(pid, json);
                 _trlRepaintField(pid);
             })
             .catch(() => {})
             .finally(() => _trlChecking.delete(pid));
+    }
+    /* A link just pasted that nobody else can open is said at once: such a version can never become the card, and it used
+       to come out only when the winner was picked, half way through. */
+    function _trlSayLinks(pid, json) {
+        for (const v of (json && json.versions) || []) {
+            const k = _trlLinkState[pid + '|' + v.letter], key = pid + '|' + v.frame_url;
+            if (!k || k.url !== String(v.frame_url || '') || _trlLinkTold.has(key) || ['dropped', 'lost', 'winner'].includes(v.status)) continue;
+            const words = _trlLinkLocked(pid, v.letter);
+            if (!words) continue;
+            _trlLinkTold.add(key);
+            showNotify(_trlW(_trlPost(pid)) + v.letter + ': check the link', words + ' Until then this version cannot be the winner.');
+        }
+    }
+    function _trlLinkLocked(pid, letter) {
+        const state = (_trlLinkState[pid + '|' + letter] || {}).state;
+        return state === 'permission_denied' ? 'This link asks for a sign-in. Share the video so anyone with the link can watch it.'
+            : state === 'expired' ? 'This link does not open a video. Paste the right one.' : '';
     }
     // A link the check found dead or locked: its row says so (the words of Production's Assets row).
     function _trlLinkBadHtml(pid, v) {
@@ -289,12 +309,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function svTrialCall(body, surface) {
         const operation = 'trial_reels_' + body.action;
         if (TRL_READS.includes(body.action)) return _trlSend(body);
-        if (body.request_id || body.action === 'answer') {
+        if ((body.request_id && !_trlHeldIds.has(body.request_id)) || body.action === 'answer') {
             try { return await _trlSend(body); }
             catch (err) { _trlLogRefusal(surface, operation, err); throw err; }
         }
-        const press = Object.assign({}, body, { request_id: _trlPressId() });
-        return _trlPress(operation, surface, () => _trlSend(press));
+        const press = body.request_id ? body : Object.assign({}, body, { request_id: _trlPressId() });
+        return _trlPress(operation, surface, async () => { if (body.request_id) await _trlLateLook(body); return _trlSend(press); });
     }
     // A trial write on its way (for the page's own reload on a new version, 350).
     function svTrialSaving() { return _trlWriting > 0 || Object.keys(_trlPending).some(pid => (_trlPending[pid] || []).length); }
@@ -1246,6 +1266,133 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _trlQueue[pid] = next;
         return next;
     }
+    /* A STATUS PRESSED ON A VERSION IS KEPT OVER A REFRESH (23 Dec 2026, OPEN_REPAIRS 923), as the Calendar's statuses are.
+       A press waits in memory behind the card's earlier writes and while there is no connection, so a refresh lost it
+       with no word: pressed offline, or twice within a second. Each one is now written down in this tab at the press
+       (what the card said, what it says after, and the request with its id) until it has an answer. After a refresh it
+       shows at once and is sent again in order with the same id, so one that had landed is done once. Somebody who gave
+       one of those parts another word meanwhile, or another video, thumbnail or caption, is never overruled: then the
+       press is let go, and the page says so. The same look is taken before a press that waited longer than TRL_LATE_MS
+       on an open page goes out, so an approval never lands on a cut nobody has seen. */
+    const TRL_HELD_KEY = 'syncview_trialPresses_v1', TRL_HELD_FOR_MS = 24 * 3600000, TRL_LATE_MS = 15000;
+    const _trlHeldIds = new Map();   // request id of each press written down here (sent until it has an answer) -> when the card was last looked at for it
+    function _trlPressBook(change) {
+        let all = [];
+        try { all = JSON.parse(sessionStorage.getItem(TRL_HELD_KEY) || '[]'); } catch (e) {}
+        all = (Array.isArray(all) ? all : []).filter(x => x && x.pid && x.slug && x.who && x.body && x.body.request_id && x.was && x.now && x.saw && Date.now() - x.at < TRL_HELD_FOR_MS);
+        if (!change) return all;
+        all = change(all);
+        try { if (all.length) sessionStorage.setItem(TRL_HELD_KEY, JSON.stringify(all)); else sessionStorage.removeItem(TRL_HELD_KEY); } catch (e) {}
+        return all;
+    }
+    const _trlLetGo = id => { _trlHeldIds.delete(id); _trlPressBook(all => all.filter(x => x.body.request_id !== id)); };
+    // Every word of a card, by version and part ('' is the one word of a version on the older rules).
+    function _trlWords(shape) {
+        const out = {};
+        for (const v of (shape && shape.versions) || []) {
+            if (v.status === 'dropped') continue;
+            if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = _trlPartWord(v, part);
+            else out[v.letter + '|'] = String(v.card_status || '');
+        }
+        return out;
+    }
+    // What a person sees on those same parts: the video's link and cut, the thumbnail, the caption with its call to action.
+    function _trlSees(shape) {
+        const out = {}, text = s => String(s == null ? '' : s).trim();
+        for (const v of (shape && shape.versions) || []) {
+            if (v.status === 'dropped') continue;
+            const e = Object.assign({}, v, v.effective);
+            const saw = { video: text(v.frame_url) + '|' + (Number(v.revision) || 0), thumbnail: text(e.thumbnail_url), caption: text(e.caption) + '|' + text(e.cta) };
+            if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = saw[part];
+            else out[v.letter + '|'] = Object.values(saw).join('|');
+        }
+        return out;
+    }
+    function _trlPutWords(s, now) {
+        for (const key of Object.keys(now)) {
+            const [letter, part] = key.split('|'), v = _trlFind(s, letter);
+            if (!v) continue;
+            if (!part) { v.card_status = now[key]; continue; }
+            v.part_words = Object.assign({}, v.part_words || v.parts || {}, { [part]: now[key] });
+            if (v.status !== 'on trial') v.parts = Object.assign({}, v.parts || {}, { [part]: now[key] });
+        }
+        return s;
+    }
+    // A status press: shown, written down, sent. `body` is the function's own request, without its id.
+    function _trlStatusPress(pid, apply, key, body, what) {
+        const post = _trlPost(pid), slug = _trlSlug((post && post.client) || calState.client), id = _trlPressId();
+        const shape = post && _trlShape(post), before = _trlWords(shape), after = shape ? _trlWords(apply(JSON.parse(JSON.stringify(shape)))) : {};
+        // Set all answers every part, also one that has the word already: that one may get a new cut meanwhile.
+        const keys = Object.keys(after).filter(k => body.all || after[k] !== before[k]), only = from => Object.fromEntries(keys.map(k => [k, from[k]]));
+        const sent = Object.assign({ client: slug, post_id: pid }, body, { request_id: id });
+        _trlHeldIds.set(id, Date.now());
+        _trlPressBook(all => all.concat({ pid, slug, who: _writeUiPrincipalKey(), at: Date.now(), name: String((post && post.name) || ''), key, what, body: sent, was: only(before), now: only(after), saw: only(_trlSees(shape)) }));
+        return _trlOptimistic(pid, apply, () => _trlRun(pid, key, sent, what)).then(res => { _trlLetGo(id); return res; });
+    }
+    // In Progress and For SMM Approval are one place for the function on a video without a link.
+    const _trlWordIs = (a, b) => a === b || (['In Progress', 'For SMM Approval'].includes(a) && ['In Progress', 'For SMM Approval'].includes(b));
+    // Did somebody else give one of these parts another word since, or put something else there than what was on screen at
+    // the press? Set all also stops at a version that was not there yet. `list`: the card's kept presses, oldest first.
+    function _trlOverruled(list, shape) {
+        const words = _trlWords(shape), sees = _trlSees(shape), mine = {};
+        for (const x of list) for (const from of [x.was, x.now]) for (const k of Object.keys(from)) (mine[k] || (mine[k] = [])).push(from[k]);
+        return Object.keys(mine).some(k => !(k in words) || !mine[k].some(w => _trlWordIs(w, words[k])))
+            || list.some(x => Object.keys(x.saw).some(k => x.saw[k] !== sees[k]) || (x.body.all && Object.keys(sees).some(k => !(k in x.saw))));
+    }
+    // Before a press that has waited goes out: the card is read, and a press that no longer fits it is refused as a conflict.
+    async function _trlLateLook(body) {
+        const id = body.request_id;
+        if (Date.now() - _trlHeldIds.get(id) < TRL_LATE_MS) return;
+        const x = _trlPressBook().find(p => p.body.request_id === id);
+        if (!x) return;
+        const json = await _trlSend({ action: 'read', client: body.client, post_id: body.post_id });
+        if (!json.versions || _trlOverruled([x], json)) throw Object.assign(new Error('write_conflict'), { code: 'write_conflict', status: 409, answered: true });
+        _trlHeldIds.set(id, Date.now());
+    }
+    async function _trlHeldSend(list, state) {
+        const { pid, slug, body, what } = list[0];
+        try {
+            if (!state.read) {
+                state.read = _trlPress('trial_reels_read', '', () => _trlSend({ action: 'read', client: slug, post_id: pid }), { reads: true });
+                const json = await state.read;
+                state.at = Date.now();
+                state.no = !json || !json.versions || _trlOverruled(list, json);
+                if (state.no) {
+                    _trlStore(slug, pid, json);
+                    showNotify('A status you pressed was not saved', (list[0].name ? '"' + list[0].name + '": s' : 'S') + 'omebody changed this card before your press went out, so theirs stands. Look again, then set it if you still want it.');
+                }
+            } else await state.read;
+            if (state.no) return null;
+            _trlHeldIds.set(body.request_id, state.at);
+            const json = await svTrialCall(body);
+            _trlStore(slug, pid, json);
+            return json;
+        } catch (e) {
+            if (!state.said) { state.said = true; _trlOld(slug); _trlSay(e, what); }
+            return null;
+        }
+    }
+    function _trlHeldAgain() {
+        const who = _writeUiPrincipalKey(), byCard = {};
+        for (const x of _trlPressBook()) if (x.who === who && !_trlHeldIds.has(x.body.request_id)) (byCard[x.slug + '|' + x.pid] || (byCard[x.slug + '|' + x.pid] = [])).push(x);
+        for (const list of Object.values(byCard)) {
+            const state = {};
+            list.forEach((x, i) => {
+                _trlHeldIds.set(x.body.request_id, Date.now());
+                _trlOptimistic(x.pid, s => s && _trlPutWords(s, x.now), () => _trlHeldSend(list.slice(i), state)).then(() => _trlLetGo(x.body.request_id));
+            });
+        }
+    }
+    // As soon as the person who pressed is known to be signed in; a client link never has any.
+    function _trlHeldWait(tries) {
+        const all = _isClientLink ? [] : _trlPressBook();
+        if (!all.length) return;
+        if (_trlSignedIn() && all.some(x => x.who === _writeUiPrincipalKey())) _trlHeldAgain();
+        else if (tries < 600) setTimeout(() => _trlHeldWait(tries + 1), 500);
+    }
+    // Every part of the page has to be in first.
+    if (document.readyState === 'complete') setTimeout(() => _trlHeldWait(0), 0);
+    else window.addEventListener('load', () => _trlHeldWait(0), { once: true });
     // A step made of several writes (a pick, a Clear, a drop of the card's version) is one press too: it waits for the
     // card's earlier writes, and later ones wait for it. Never inside another press of the same card (it would wait for itself).
     const _trlWhole = (pid, task, apply) => _trlOptimistic(pid, apply || (s => s), task);
@@ -1525,15 +1672,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (shape.rules !== 'v2' || shape.trial_closed || vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) || vs.length >= 5) return '';
         return _trlNextLetter(post, vs);
     }
+    // All five letters used, some of them dropped: the first dropped one can be used again, with a new link.
+    const _trlAddOld = shape => ((shape.versions || []).length >= 5 && (shape.versions || []).find(v => v.status === 'dropped') || {}).letter || '';
     function _trlTabAddHtml(pid, post, shape) {
         const vs = shape.versions || [];
         // Only a v2 card has the +: a card on the old rules keeps its list, with "+ Add version" and the folder beside it.
         if (shape.rules !== 'v2') return '';
         const next = _trlAddNext(post, shape), folder = !shape.trial_closed && _trlImportOn(post, vs);
         if (!next && !folder) return '';
+        const full = !next && !_trlAddOld(shape);
         // Sidney, 18 Nov: the Frame.io folder is the +'s second choice, never in the Versions menu. With one way to add
         // (no version yet, so no folder), the + opens the paste field at once.
-        const say = next ? 'Add Version ' + next : 'Add versions', p = _calEscAttr(pid);
+        const say = next ? 'Add Version ' + next : full ? 'New cuts from a Frame.io folder' : 'Add versions', p = _calEscAttr(pid);
         return '<button type="button" class="trl-tab trl-tab-add" aria-label="' + say + '" data-tip="' + say + '"' + (folder ? ' aria-haspopup="menu"' : '')
             + ' onclick="event.stopPropagation();svTrialAddMenu(event,\'' + p + '\',this)"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 1v8M1 5h8"/></svg></button>';
     }
@@ -1544,18 +1694,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         const post = _trlPost(pid), shape = post && _trlShape(post);
         if (!shape || !btn || shape.rules !== 'v2') return;
-        const next = _trlAddNext(post, shape), folder = !shape.trial_closed && _trlImportOn(post, shape.versions || []);
+        const next = _trlAddNext(post, shape), folder = !shape.trial_closed && _trlImportOn(post, shape.versions || []), old = !next && folder ? _trlAddOld(shape) : '';
         if (next && !folder) return svTrialEdit(pid, '+');
         if (!next && !folder) return;
         const p = _calEscAttr(pid);
-        const item = (what, title, sub) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-add-item" onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'\')">'
+        const item = (what, title, sub, letter = '') => '<button type="button" role="menuitem" class="cal-fld-status-item trl-add-item" onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + letter + '\')">'
             + '<span class="trl-add-t">' + _calEsc(title) + '</span><span class="trl-add-sub">' + _calEsc(sub) + '</span></button>';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu trl-add-pop';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = _calStatusMenuTitleHtml('Add a version')
+        menu.innerHTML = _calStatusMenuTitleHtml(next || old ? 'Add a version' : 'New cuts')
             + (next ? item('add', 'Paste a link', 'Adds Version ' + next + ' from one video link') : '')
-            + item('import', TRL_IMPORT_WORDS, 'Adds one version for each video in the folder, all at once');
+            + (old ? item('again', 'Use Version ' + old + ' again', 'All five letters are used. This brings back Version ' + old + ', then you paste its new link', _calEscAttr(old)) : '')
+            + item('import', TRL_IMPORT_WORDS, next || old ? 'Adds one version for each video in the folder, all at once' : 'This card has its five versions, so each video replaces one');
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
         const w = Math.min(270, window.innerWidth - 20);
@@ -1634,7 +1785,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const phone = document.documentElement.classList.contains('sv-staff-phone');
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
+            // Read afresh with another version on show too: the box is shorter once the Caption and YouTube title tabs stand
+            // over it, and a height kept from before made the card 24 px taller than its neighbours.
             const capBox = card.querySelector('.cal-cap-wrap');
+            if (!phone && capBox) card.classList.remove('trl-other');
             if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
             // Reading geometry or moving focus halfway through the swap shrinks the
             // phone's scroll range. A second tap can then hit the link below the tabs.
@@ -1807,7 +1961,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Capture: the Month view's own pill handlers may stop these events on their way up.
         document.addEventListener('mouseover', e => { const pill = pillOf(e.target); if (pill && pill !== _trlPopFor) { _trlPopHide(); _trlPopShow(pill); } }, true);
         document.addEventListener('mouseout', e => { const pill = pillOf(e.target); if (pill && pill === _trlPopFor && !pill.contains(e.relatedTarget)) _trlPopHide(); }, true);
-        document.addEventListener('focusin', e => { const pill = pillOf(e.target); if (pill) { _trlPopHide(); _trlPopShow(pill); } });
+        // Focus opens it only when the person tabbed there: closing the post's window hands the focus back to its tile, and the
+        // grid then opened by itself.
+        let tabbed = false;
+        document.addEventListener('keydown', e => { tabbed = e.key === 'Tab' || /^Arrow/.test(e.key); }, true);
+        document.addEventListener('pointerdown', () => { tabbed = false; }, true);
+        document.addEventListener('focusin', e => { const pill = pillOf(e.target); if (pill && tabbed) { _trlPopHide(); _trlPopShow(pill); } });
         document.addEventListener('focusout', e => { if (pillOf(e.target) === _trlPopFor) _trlPopHide(); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && _trlPopFor) _trlPopHide(); });
         window.addEventListener('scroll', _trlPopPlace, true);
@@ -1879,6 +2038,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return '';
     }
     if (typeof window !== 'undefined') { window.svTrialSwapStamp = svTrialSwapStamp; window.svTrialSwapGuard = svTrialSwapGuard; }
+    // The window opened from Month, Week or Trials starts on the version its picture shows, not on the letter last picked.
+    function svTrialTabReset(pid) { delete _trlTabPick[pid]; if (_trlNotesCur[pid] !== TRL_NOTES_WHOLE) delete _trlNotesCur[pid]; }
     function svTrialTab(pid, letter, button) {
         if (button?.classList.contains('on')) return;
         const card = button?.closest('.cal-card');
@@ -2075,7 +2236,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (going || (swap && swap.state === 'pending' && swap.direction === 'clear')) {
             const stuck = !going && _trlSwapStuck(post.id, swap);
             line = stuck ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
-            word = stuck ? { k: 'failed', t: 'Unfinished', say: line } : { k: 'making', t: 'Saving', say: line };
+            word = stuck ? { k: 'failed', t: 'Unfinished', say: line } : { k: 'saving', t: 'Saving', say: line };
             acts = stuck ? [btn('Finish', 'finish'), btn('Put back', 'putback')] : [];
         }
         _trlSetAllOn[post.id] = false;
@@ -2266,7 +2427,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (borrowed ? ' data-tip="' + _calEscAttr('Using Version ' + of + '\'s ' + TRL_PART_NAME[part] + ': it follows Version ' + of + '\'s approval.') + '"' : '')
             + ' aria-label="' + _calEscAttr('Version ' + v.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version ' + of + '\'s' : '')) + '">'
             + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + (named ? ' ' + _calEsc(v.letter) : '') + '</span>'
-            + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button>' + beside + '</div>';
+            + '<span class="cal-fld-substatus-label">' + _calEsc(shown === 'Client Approval' ? _calStatusLabel(shown) : shown) + '</span></button>' + beside + '</div>';
     }
     function svTrialCardStatusHtml(post) {
         // Never asks trial-reels for a card that cannot be a v2 trial card here (the switch off for its client, a client
@@ -2303,12 +2464,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 acts.push(btn('', 'Put back', true, '', 'putback'));
             } else {
                 line = swap.direction === 'clear' ? 'The winner is being cleared…' : who + ' is being made the card…';
-                word = { k: 'making', t: 'Saving', say: line };
+                word = { k: 'saving', t: 'Saving', say: line };
             }
         } else if (busy('swap')) {
             // The press is on its way and the function has not answered yet: said at once, and nothing else can be pressed.
             line = busy('pick') ? 'The winner is being saved…' : 'Saving the change…';
-            word = { k: 'making', t: 'Saving', say: line };
+            word = { k: 'saving', t: 'Saving', say: line };
         } else if (running) {
             // Trial only (Sidney, 7 Dec 2026): it never goes to the feed, so there is no winner to pick.
             if (shape.trial_only !== true) acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick'));
@@ -2326,7 +2487,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (!gateOk) word = { k: 'hold', t: 'On hold', say: line };
         } else {
             const noDate = !date;
-            const why = !gateOk ? gateWords : noDate ? 'Give the card a date first.' : posted ? 'This post is already Posted.' : '';
+            const why = !gateOk ? gateWords : noDate ? (_calPendingEdits[pid]?.scheduled_date ? 'Saving the date.' : 'Give the card a date first.') : posted ? 'This post is already Posted.' : '';
             acts.push(btn('trl-sbtn-primary', 'Schedule', gateOk && !noDate && !posted, why, 'schedule'));
             if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start'));
             line = gateWords;
@@ -2467,7 +2628,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const word = _calEscAttr(s);
             return '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + (s === cur ? ' active' : '') + '"'
                 + (blocked ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : '')
-                + ' onclick="svTrialPartPick(\'' + p + '\',\'' + l + '\',\'' + part + '\',\'' + word + '\')">' + _calEsc(s) + '</button>';
+                + ' onclick="svTrialPartPick(\'' + p + '\',\'' + l + '\',\'' + part + '\',\'' + word + '\')">' + _calEsc(_calStatusLabel(s)) + '</button>';
         }).join('');
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
@@ -2511,7 +2672,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + (!a.on && !reason && a.why ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>';
         }).join('');
         menu.innerHTML = _calStatusMenuTitleHtml('All versions') + _trlStatusWords(shape).map(s => '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + '"'
-            + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(s) + '</button>').join('')
+            + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(_calStatusLabel(s)) + '</button>').join('')
             + (cardSteps ? _calStatusMenuTitleHtml('Then, for the card') + cardSteps : '')
             + (reason ? '<div id="trlSetAllReason" class="cal-fld-status-note">' + _calEsc(reason) + '</div>' : '');
         menu.classList.add('trl-strip-pop', 'trl-setall-pop');
@@ -2566,14 +2727,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             showConfirm('Approve every version?', ask, () => svTrialSetAllPick(pid, status, true), 'Approve all anyway', null, null, { label: 'Keep waiting', run: () => {} });
             return null;
         }
-        const json = await _trlOptimistic(pid, s => {
+        const json = await _trlStatusPress(pid, s => {
             // As the function does it: each version's own parts, never a review word on a version without a link.
             for (const x of ((s && s.versions) || []).filter(live)) {
                 if (!x.frame_url && TRL_STATUS_REVIEW.includes(status) && status !== 'For SMM Approval') continue;
                 for (const part of Object.keys(TRL_PART_NAME)) if (!_trlInherits(s, x, part)) _trlPutWord(s, x, part, part === 'video' && !x.frame_url ? 'In Progress' : status);
             }
             return s;
-        }, () => _trlRun(pid, 'status-all', { action: 'version_status_set', all: true, status }, 'All versions'));
+        }, 'status-all', { action: 'version_status_set', all: true, status }, 'All versions');
         if (json) {
             const sk = Array.isArray(json.skipped) ? json.skipped : [];
             showToast(sk.length ? 'All set to ' + status + ', except ' + _trlW(post) + sk.join(', ') + ' (no link yet)' : 'All versions set to ' + status);
@@ -2607,11 +2768,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // stays red until its Retry ("Saved, syncing" is no failure).
         const line = state => { const p = _trlPost(pid); if (!p?._saveError || p._writeUiRetrySourceAt) _calSaveLine(pid, state); };
         line('saving');
-        const saved = _trlOptimistic(pid, s => {
+        const saved = _trlStatusPress(pid, s => {
             const x = _trlFind(s, letter);
             if (x) _trlPutWord(s, x, part, want);
             return s;
-        }, () => _trlRun(pid, 'status-' + letter + '-' + part, Object.assign({ action: 'version_status_set', letter, part, status }, nc ? { needs_client: true } : {}), 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]));
+        }, 'status-' + letter + '-' + part, Object.assign({ action: 'version_status_set', letter, part, status }, nc ? { needs_client: true } : {}), 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]);
         _trlStatusRuns[pid] = (_trlStatusRuns[pid] || 0) + 1;
         saved.then(res => { if (!--_trlStatusRuns[pid] && !_calSaveInFlight[pid]) line(res ? 'saved' : 'over'); });
         return saved;
@@ -2648,6 +2809,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _trlPickable(shape) {
         return ((shape && shape.versions) || []).filter(v => v.status === 'on trial' && ['video', 'thumbnail', 'caption'].every(p => _trlPartWord(v, p) === 'Approved') && v.frame_url);
     }
+    // The question of a menu that asks which version: on every screen (170 _calStatusMenuTitleHtml shows a title on a phone only).
+    const _trlMenuAsk = text => '<div class="cal-fld-status-title trl-menu-ask">' + _calEsc(text) + '</div>';
     function svTrialPickMenu(event, pid, btn) {
         if (event) { event.stopPropagation(); event.preventDefault(); }
         if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-pick') { _calCloseStatusMenu(); return; }
@@ -2658,9 +2821,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = _calStatusMenuTitleHtml('Pick the winner') + (shape.versions || []).filter(v => v.status === 'on trial').map(v => {
+        menu.innerHTML = _trlMenuAsk('Which version won?') + (shape.versions || []).filter(v => v.status === 'on trial').map(v => {
             const ok = can.includes(v), l = _calEscAttr(v.letter), pp = _calEscAttr(pid);
-            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled data-tip="' + _calEscAttr('Version ' + v.letter + ' has a part that is not approved') + '"')
+            return '<button type="button" role="menuitem" class="cal-fld-status-item trl-menu-v"' + (ok ? '' : ' disabled data-tip="' + _calEscAttr('Version ' + v.letter + ' has a part that is not approved') + '"')
                 + ' onclick="svTrialPickV2(\'' + pp + '\',\'' + l + '\')">Version ' + _calEsc(v.letter) + '</button>';
         }).join('');
         document.body.appendChild(menu);
@@ -2700,7 +2863,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _trlSwapFailed[pid] = swap.attempt_id;
             _trlRepaintField(pid);
             try { console.warn('[trial-reels] swap stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
-            showNotify(what + ' did not finish', TRL_HALF_WORDS);
+            // The usual reason is a link nobody else can open: looked at now, so the message can say it.
+            await _trlCheckLinks(pid, false);
+            const locked = v ? _trlLinkLocked(pid, v.letter) : '';
+            showNotify(what + ' did not finish', locked ? 'Version ' + v.letter + ': ' + locked + ' Then press Finish on the card, or Put back to undo it.' : TRL_HALF_WORDS);
             await _trlFresh(post);
             return null;
         }
@@ -2817,12 +2983,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = _calStatusMenuTitleHtml('Turn the trial off: which version stays on the card?') + vs.sort((a, b) => (a.letter === cardLetter ? -1 : b.letter === cardLetter ? 1 : a.letter.localeCompare(b.letter))).map(v => {
+        menu.innerHTML = _trlMenuAsk('Turn trial reels off. Which version stays on the card?') + vs.sort((a, b) => (a.letter === cardLetter ? -1 : b.letter === cardLetter ? 1 : a.letter.localeCompare(b.letter))).map(v => {
             const ok = !shape.scheduled_at || ['video', 'thumbnail', 'caption'].every(x => _trlPartWord(v, x) === 'Approved');
             const l = _calEscAttr(v.letter);
-            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled data-tip="Version ' + l + ' is not approved yet"')
+            return '<button type="button" role="menuitem" class="cal-fld-status-item trl-menu-v"' + (ok ? '' : ' disabled data-tip="Version ' + l + ' is not approved yet"')
                 + ' onclick="svTrialOffPick(\'' + p + '\',\'' + l + '\')">' + (v.letter === cardLetter ? 'Keep Version ' + _calEsc(v.letter) + ' (on the card)' : 'Version ' + _calEsc(v.letter)) + '</button>';
-        }).join('');
+        }).join('') + '<div class="cal-fld-status-note">The other versions are dropped. Turn trial reels on again and you can bring them back one by one, without their statuses.</div>';
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
         menu.style.left = Math.max(10, Math.min(rect.right - 260, window.innerWidth - 270)) + 'px';
@@ -2837,8 +3003,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!shape) return null;
         if (!svTrialSwitchStaffOn()) return null;
         if (letter === (shape.card_letter || 'A')) return svTrialToggle(pid, false, true);
+        const kept = (shape.versions || []).find(v => v.letter === letter);
+        const words = kept ? { video_status: _trlPartWord(kept, 'video'), graphic_status: _trlPartWord(kept, 'thumbnail'), caption_status: _trlPartWord(kept, 'caption') } : {};
         return _trlSwapRun(pid, { direction: 'off', letter }, 'Turning the trial off').then(json => {
-            if (json) { const slug = _trlSlug(post.client || calState.client); const e = _trlCards[slug]; if (e) delete e.cards[pid]; showToast('Trial off: Version ' + letter + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (er) {} }
+            if (json) {
+                // An ordinary card again: it reads the kept version's own words until the calendar's next read has them (the
+                // card's old ones, from before the trial, showed for a few seconds: a red "Client Approval" on an approved caption).
+                const live = _trlPost(pid);
+                if (live) for (const k in words) if (words[k] && live[k] !== undefined) live[k] = words[k];
+ const slug = _trlSlug(post.client || calState.client); const e = _trlCards[slug]; if (e) delete e.cards[pid]; showToast('Trial off: Version ' + letter + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (er) {} }
             return json;
         });
     }
@@ -2868,6 +3041,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (what === 'edit') return svTrialEdit(pid, letter);
         if (what === 'add') return svTrialEdit(pid, '+');
         if (what === 'newcut') return svTrialNewCut(pid, letter);
+        if (what === 'again') return Promise.resolve(svTrialDrop(pid, letter, true)).then(json => { if (json) { _trlTabPick[pid] = letter; svTrialEdit(pid, letter); } return json; });
         if (what === 'drop' || what === 'back') return svTrialDrop(pid, letter, what === 'back');
         if (what === 'import') return svTrialImportOpen(pid);
     }
@@ -2948,11 +3122,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const free = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].filter(l => !used.has(l));
         return (_trlCardLinkIsA(post, vs) ? free[1] : free[0]) || '';
     }
+    const _trlHeld = v => ['on trial', 'winner', 'lost'].includes(v.status);
     // What the v2 row's pencil does, in words (its tooltip and accessible name).
     function _trlPencilWords(post, shape) {
         const vs = (shape && shape.versions) || [];
         const live = vs.filter(TRL_LIVE);
         const sel = _trlTabsSel(post, shape) || (live.length === 1 ? live[0] : null);
+        if (sel && _trlHeld(sel)) return 'Version ' + sel.letter + ' is out on trial, so its link cannot change now';
         if (sel) return (sel.frame_url ? 'Change' : 'Paste') + ' Version ' + sel.letter + '\'s link';
         return 'Paste Version ' + (_trlNextLetter(post, vs) || 'A') + '\'s link';
     }
@@ -2964,6 +3140,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const vs = shape.versions || [];
         const live = vs.filter(TRL_LIVE);
         const sel = _trlTabsSel(post, shape) || (live.length === 1 ? live[0] : null);
+        if (sel && _trlHeld(sel)) {
+            // Out on trial the video stays as it is; a link nobody else can open is the one thing that has to be put right,
+            // or this version can never win.
+            const say = () => showToast(_trlPencilWords(post, shape));
+            return sel.status !== 'on trial' ? say() : _trlCheckLinks(pid, false).then(() => _trlLinkLocked(pid, sel.letter) ? svTrialEdit(pid, sel.letter) : say());
+        }
         if (sel) return svTrialEdit(pid, sel.letter);
         // A link on the card that is not a version yet: it becomes Version A first, then the pencil edits it.
         const cardA = _trlCardLinkIsA(post, vs);
@@ -3214,7 +3396,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const what = _trlW() + letter + "'s link";
         const bad = _trlLinkError(link)
             || ((shape.versions || []).some(x => x.letter !== letter && String(x.frame_url || '') === link) ? 'link_used_by_another_version' : '')
-            || (['on trial', 'winner', 'lost'].includes(v.status) ? 'version_on_trial' : '');
+            || (_trlHeld(v) && !(v.status === 'on trial' && shape.rules === 'v2' && _trlLinkLocked(pid, letter)) ? 'version_on_trial' : '');
         if (bad === 'version_on_trial') { _trlSay({ code: bad }, what); _trlRepaintField(pid); return; }
         if (bad) return _trlRefuse(input, pid, letter, link, bad);
         const apply = s => { const x = _trlFind(s, letter); if (x) x.frame_url = link || null; return s; };
@@ -3310,7 +3492,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the word in the review's own columns and logs it as trial_status; the card's status is never written here. */
     const TRL_STATUS_WORDS = CAL_STATUSES.slice(0, CAL_STATUSES.indexOf('Approved') + 1).filter(s => s !== 'N/A' && s !== 'Rocio Approval' && s !== 'Video Review');
     // Alfred looks at trial versions once the function says so on the card (its own switch); until then his step is not offered.
-    const _trlStatusWords = shape => TRL_STATUS_WORDS.filter(s => s !== 'Alfred Review' || (!!shape && shape.alfred === true && shape.rules === 'v2'));
+    // A Trial only card never goes to the client, so their step is not offered on it.
+    const _trlStatusWords = shape => TRL_STATUS_WORDS.filter(s => s === 'Alfred Review' ? !!shape && shape.alfred === true && shape.rules === 'v2'
+        : s !== 'Client Approval' || !shape || shape.rules !== 'v2' || shape.trial_only !== true);
     const TRL_STATUS_REVIEW = ['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Approved'];
     function _trlStatusPickOn(post, v) {
         return !!v && !!v.card_status && !v._saving && _trlStaffOn(post) && svTrialVersionsV2On(post.client || calState.client)
@@ -3343,7 +3527,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const word = _calEscAttr(s);
             return '<button type="button" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + (s === v.card_status ? ' active' : '') + '"'
                 + (blocked ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.version_has_no_link) + '"' : follows ? ' disabled data-tip="' + _calEscAttr(TRL_ERRORS.status_follows_card) + '"' : '')
-                + ' onclick="svTrialStatusPick(\'' + p + '\',\'' + l + '\',\'' + word + '\')">' + _calEsc(s) + '</button>';
+                + ' onclick="svTrialStatusPick(\'' + p + '\',\'' + l + '\',\'' + word + '\')">' + _calEsc(_calStatusLabel(s)) + '</button>';
         }).join('') + (noLink ? '<div class="cal-fld-status-note">' + _calEsc(TRL_ERRORS.version_has_no_link) + '</div>' : '')
             + (held.length ? '<div class="cal-fld-status-note">' + _calEsc(TRL_ERRORS.status_follows_card) + '</div>' : '');
         document.body.appendChild(menu);
@@ -3369,8 +3553,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const want = status === 'In Progress' || status === 'For SMM Approval' ? (v.frame_url ? 'For SMM Approval' : 'In Progress') : status;
         if (want === v.card_status) return;
         const stored = status === 'Approved' ? 'approved' : status === 'Tweaks Needed' ? 'change asked' : 'waiting';
-        return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) Object.assign(x, { card_status: want, status: stored }); return s; },
-            () => _trlRun(pid, 'status-' + letter, { action: 'version_status_set', letter, status }, _trlW() + letter));
+        return _trlStatusPress(pid, s => { const x = _trlFind(s, letter); if (x) Object.assign(x, { card_status: want, status: stored }); return s; },
+            'status-' + letter, { action: 'version_status_set', letter, status }, _trlW() + letter);
     }
     /* V3 (plan docs/plans/2026-11-trial-and-posting/combined.md row V3; switch trial_versions_v2): each version's own
        thumbnail and caption, under its row. Empty reads "Same as the card" (the function's rule: the version's own
@@ -4141,6 +4325,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // _fvPortrait: a reel's 9:16 until the video says (187), never a wide box first.
         return Object.assign({}, post, { asset_url: _trlNotesCurOf(post, vs).frame_url, _fvPortrait: true });
     }
+    /* The same version's thumbnail and caption, for what the window says about the post (190): they were the card's own,
+       whichever version was on screen. */
+    function svTrialNotesCopy(post) {
+        const vs = post && _trlNotesVersions(post), v = vs && _trlNotesV2(post) ? _trlNotesCurOf(post, vs) : null, shape = v && _trlShape(post);
+        if (!v || v.letter === _trlCmpCardLetter(shape)) return post;
+        return Object.assign({}, post, { thumbnail_url: _trlCmpField(post, shape, v, 'thumbnail_url').trim(), caption: _trlCmpField(post, shape, v, 'caption') });
+    }
+    // Is the version on screen one that cannot change now (out on trial, or decided)? Whole post: when none can.
+    function svTrialNotesLocked(post) {
+        const shape = post && _trlStaffOn(post) ? _trlShape(post) : null, held = v => ['on trial', 'winner', 'lost'].includes(v.status);
+        if (!shape || !shape.enabled || shape.rules !== 'v2') return false;
+        const l = svTrialNotesLetter(post), vs = (shape.versions || []).filter(v => TRL_LIVE(v) && (!l || v.letter === l));
+        return !!vs.length && vs.every(held);
+    }
+    function svTrialNotesOnly(post) { const shape = _trlShape(post); return !!shape && !!shape.enabled && shape.trial_only === true; }
+    function svTrialNotesPlain(letter, body) {
+        const hit = /^(?:Video|Version) ([A-G])(?:, (?:thumbnail|caption))?: */.exec(String(body));
+        return hit && hit[1] === letter ? String(body).slice(hit[0].length) : body;
+    }
     /* The post a card's own play button plays: the version picked on the card. */
     function svTrialTabPost(post) {
         const vs = post && _trlNotesVersions(post);
@@ -4516,6 +4719,6 @@ export {
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
+  svTrialTabReset, svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesCopy, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };

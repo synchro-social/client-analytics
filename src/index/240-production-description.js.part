@@ -11,7 +11,7 @@ import {
 } from './210-production-state-writes.js';
 import {
   _prodCanWrite, _prodDescriptionOperation, _prodIssue, _prodOpenRowId, _prodToast,
-  _prodWriteGateAttrs, _prodWriteGateText, _prodWriteTeam
+  _prodWriteGateAttrs, _prodWriteGateText, _prodWriteTeam, _prodIssueDisplayLabel
 } from './220-production-attribution-views.js';
 import {
   _prodAdoptRow, _prodDescriptionHTML, _prodDescriptionState, _prodDescriptionText,
@@ -949,7 +949,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const theirs = state.remoteChanged;
             _prodDescriptionEditorClose(id, state);
             _prodRender();
-            _prodToast((theirs ? 'Somebody else changed this description, so yours is not saved. It is' : 'Your edit is') + ' kept as a draft. Press Edit to carry on.');
+            const here = _prodOpenRowId() === String(id);
+            _prodToast((theirs ? 'Somebody else changed this description, so yours is not saved. It is' : 'Your edit is') + ' kept as a draft'
+                + (here ? '. Press Edit to carry on.' : ' on ' + _prodIssueDisplayLabel(_prodIssue(id)) + '.'));
             return false;
         }
         function _prodDescLayer(id) {
@@ -982,6 +984,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             _prodDescRichNormalize(root);
             _prodDescriptionRememberCaret(id, root);
             _prodDescriptionDraftInput(id, _prodDescRichSerialize(root), root);
+            _prodDescRichNote(root);
             return true;
         }
         /* Rebuild the editor from its own Markdown, caret kept: after a paste
@@ -1623,6 +1626,60 @@ import { _prodRender } from './260-production-refresh-boot.js';
              (Codex on #1320). */
           return false;
         }
+        /* ---- Undo, for both description editors: this one and Create post's (241) (OPEN_REPAIRS 921) ----
+           Headings, lists, links and new lines are made on the page directly, and the browser's own undo knows nothing of
+           those: it took back the letters typed before them instead. So the editor keeps its own steps: the text (its
+           Markdown) and the caret. Letters typed in one go are one step. */
+        const PROD_DESC_RICH = '[data-prod-description-control="rich"], #calNativeDesc';
+        const _prodDescRichPast = new WeakMap();
+        function _prodDescRichNote(root, caretOnly) {
+            const past = _prodDescRichPast.get(root), caret = _prodDescRichCaret(root);
+            if (past && caretOnly) { past.steps[past.at].caret = caret || past.steps[past.at].caret; return; }
+            const text = _prodDescRichSerialize(root), now = Date.now();
+            const shape = Array.from(root.querySelectorAll('[data-md],b,strong,i,em,a,img')).map(el => el.getAttribute('data-md') || el.tagName).join();
+            if (!past) { _prodDescRichPast.set(root, { at: 0, steps: [{ text, caret, shape }] }); return; }
+            const top = past.steps[past.at];
+            if (top.text === text) { top.caret = caret || top.caret; return; }
+            past.steps.length = past.at + 1;
+            const letters = top.shape === shape && Math.abs(text.length - top.text.length) <= 2;
+            if (letters && now - top.typed < 1000) { Object.assign(top, { text, caret, typed: now }); return; }
+            past.steps.push({ text, caret, shape, typed: letters ? now : 0 });
+            if (past.steps.length > 200) past.steps.shift();
+            past.at = past.steps.length - 1;
+        }
+        // An image that finished uploading is the finished one in every earlier step too.
+        function _prodDescRichNoteSwap(root, from, to) {
+            const past = _prodDescRichPast.get(root);
+            if (past) past.steps.forEach(step => { step.text = step.text.replace(from, () => to || ''); });
+        }
+        function _prodDescRichTravel(root, by) {
+            const past = _prodDescRichPast.get(root), step = past && past.steps[past.at + by];
+            if (!step) return;
+            past.at += by;
+            step.typed = 0;
+            root.innerHTML = _prodDescRichBuild(step.text);
+            _prodDescRichNormalize(root);
+            _prodDescRichSetCaret(root, step.caret || { block: 0, offset: 0 });
+            root.dispatchEvent(new Event('input', { bubbles: true }));
+            const panel = root.closest('[data-prod-description]');
+            if (panel) _prodDescriptionRichRebuild(panel.getAttribute('data-prod-description'), root);   // its pictures, signed
+        }
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            const rich = event => event.target && event.target.closest && event.target.closest(PROD_DESC_RICH);
+            document.addEventListener('focusin', event => { const root = rich(event); if (root) _prodDescRichNote(root, true); });
+            ['keydown', 'beforeinput'].forEach(type => document.addEventListener(type, event => {
+                const root = rich(event);
+                if (!root) return;
+                _prodDescRichNote(root, true);
+                const key = String(event.key || '').toLowerCase(), command = type === 'keydown' && (event.ctrlKey || event.metaKey) && !event.altKey;
+                const by = event.inputType === 'historyUndo' || command && key === 'z' && !event.shiftKey ? -1
+                    : event.inputType === 'historyRedo' || command && (key === 'z' || key === 'y') ? 1 : 0;
+                if (!by) return;
+                event.preventDefault();
+                event.stopPropagation();
+                _prodDescRichTravel(root, by);
+            }, true));
+        }
         /* ---- The format bar, for both description editors: this one and Create post's (241) ----
            Shown while text is selected inside the editor. On a computer it floats just above the selection; docked (on a
            phone) it sits under the box, so it never covers the phone's own copy and paste menu. Buttons keep the selection
@@ -2234,6 +2291,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 chip.remove();
                 /* A failed paste takes the line it was given with it. */
                 if (!replacement && block && _prodDescRichIsEmpty(_prodDescRichContainer(block)) && rich.children.length > 1) block.remove();
+                _prodDescRichNoteSwap(rich, placeholder, replacement);
                 _prodDescriptionRichInput(id, rich);
                 return true;
             }
@@ -2616,6 +2674,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const body = failed
                 ? ''
                 : '<div class="prod-description-body prod-desc"' + (clickEdit ? ' data-prod-desc-click-edit="1" onclick="return _prodDescriptionBodyClick(event,' + _jsAttrArg(id) + ')"' : '') + '>' + _prodDescriptionHTML(waiting === null ? state.renderValue || state.value : waiting, loaded, clickEdit ? 'Add a description…' : 'No description.', true) + '</div>';
+            // A text that waits here unsaved says so, or "Add a description…" reads as if it were gone (OPEN_REPAIRS 921).
+            const kept = clickEdit ? _svDraftRead('prod', _prodDescDraftClient(id), id, 'description') : null;
+            const shownText = waiting === null ? state.value : waiting;
+            const keptNote = kept && _svDraftNorm(_prodDescStripPlaceholders(kept.text)) !== _svDraftNorm(shownText)
+                ? '<div class="prod-description-state" data-prod-description-kept>A text you wrote here is not saved yet.'
+                    + '<button type="button" onclick="return _prodBeginDescriptionEdit(' + _jsAttrArg(id) + ')">Open it</button></div>' : '';
             const readState = failed
                 ? '<div class="prod-description-state is-error" data-prod-description-error>' + _calEsc(state.error || 'Description could not load.')
                     + '<button type="button" onclick="return _prodRefreshDescription(' + _jsAttrArg(id) + ')">Retry</button></div>'
@@ -2642,7 +2706,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                    doing for it (OPEN_REPAIRS 481; every signed-in staff member). */
                 + _prodTtDescButtonHTML(issue)
                 + '<button class="prod-description-action" type="button" data-prod-description-control="edit" data-prod-description-edit="1" data-prod-description-ready="' + (loaded ? '1' : '0') + '" onclick="return _prodBeginDescriptionEdit(' + _jsAttrArg(id) + ')"' + gateAttrs + '>Edit</button>'
-                + '</div></div>' + _prodTtDescSlotHTML(issue) + body + readState + '</section>';
+                + '</div></div>' + _prodTtDescSlotHTML(issue) + body + keptNote + readState + '</section>';
         }
         function _prodFileLinkLabel(file) {
             const raw = String(file || '').trim();
@@ -2932,7 +2996,7 @@ export { _prodRefreshDescription };
 export {
   _prodDescBarFormat, _prodDescBarHTML, _prodDescBarSync, _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild,
   _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtPoint, _prodDescRichCaretAtStart, _prodDescRichContainer,
-  _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize,
+  _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichNote, _prodDescRichNoteSwap,
   _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescStripPlaceholders, _prodDescriptionImageAlt,
   _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage,
   _prodDescriptionTransferImages

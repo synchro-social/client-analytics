@@ -249,7 +249,7 @@ const MOVED_CASES = [
   }, async (page, state, label) => {
     await showView(page, 'month');
     // Folded until somebody opens it (Sidney, 22 Dec 2026).
-    await page.locator('#calBody .cal-unscheduled .cal-notyet-tog').click();
+    await page.locator('#calBody .cal-tray-btn').click();
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(250);
     const header = () => page.evaluate(() => document.querySelector('#calBody .cal-month-header').getBoundingClientRect().top);

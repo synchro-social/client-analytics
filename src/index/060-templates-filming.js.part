@@ -1266,22 +1266,23 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const saved = values || {}, typed = _tplSpecTyped[key];
         const v = typed ? { font: typed.font, [k.colourKey]: typed.colour, highlight: typed.hl } : saved;
         const noHl = typed ? typed.nohl : saved.highlight === 'none';
-        let sender = typed ? typed.from : ''; try { sender = sender || localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
+        // Who sends it: the person signed in. Asked only when the page does not know.
+        const me = String((_syncviewStaffIdentityForHeaders()?.member || {}).name || '').trim();
+        let sender = me || (typed ? typed.from : ''); try { sender = sender || localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
         const col = (label, f, val, withNone) => {
             const safe = /^#[0-9a-fA-F]{6}$/.test(val || '') ? val : '#ffffff';
-            return `<label class="tpl-spec-field"><span>${label}</span><span class="tpl-spec-colour">
+            return `<div class="tpl-spec-field"><label><span>${label}</span><span class="tpl-spec-colour">
                 <input type="color" value="${safe}" oninput="tplSpecHexSync(this)" aria-label="${label} picker">
                 <input type="text" data-f="${f}" value="${_tplEscAttr(val && val !== 'none' ? val : '')}" placeholder="Hex code" oninput="tplSpecHexSync(this)">
-                ${withNone ? `<label class="tpl-spec-none"><input type="checkbox" data-f="nohl"${noHl ? ' checked' : ''}> No highlight</label>` : ''}
-            </span></label>`;
+            </span></label>${withNone ? `<label class="tpl-spec-none"><input type="checkbox" data-f="nohl"${noHl ? ' checked' : ''}> No highlight</label>` : ''}</div>`;
         };
         const st = _tplSpecSent[key];
         return `<div class="tpl-spec-form" data-k="${_tplEscAttr(key)}" oninput="tplSpecTyped(this)">
-            <label class="tpl-spec-field"><span>Font</span><input type="text" data-f="font" value="${_tplEscAttr(v.font || '')}" placeholder="e.g. Montserrat Bold"></label>
+            <label class="tpl-spec-field is-wide"><span>Font</span><input type="text" data-f="font" value="${_tplEscAttr(v.font || '')}" placeholder="e.g. Montserrat Bold"></label>
             ${col(k.colour, 'colour', v[k.colourKey] || '', false)}
             ${col('Highlight colour', 'hl', v.highlight || '', true)}
             <div class="tpl-brain-form-row">
-                <input class="tpl-brain-from" data-f="from" type="text" placeholder="Your name" value="${_tplEscAttr(sender)}">
+                <input class="tpl-brain-from" data-f="from" type="${me ? 'hidden' : 'text'}" placeholder="Your name" value="${_tplEscAttr(sender)}">
                 <button type="button" class="tpl-brain-cancel" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">Cancel</button>
                 <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplSpecSave(this.dataset.k)"${st === 'sending' ? ' disabled' : ''}>${st === 'sending' ? svBusyHtml('Saving…') : 'Save'}</button>
             </div>
@@ -1369,12 +1370,13 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             const has = fact && fact.status === 'written' && fact.spec;
             const sent = _tplSpecSent[key] === 'sent';
             const open = _tplSpecForm === key || _tplSpecSent[key] === 'sending' || _tplSpecSent[key] === 'error';
+            // Open, the form has the whole width of Quick look and stands on the page itself (OPEN_REPAIRS 925).
+            if (open) return `<div class="tpl-spec-group tpl-spec-card is-open"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div>${_tplSpecForm_(name, k, has ? _tplSpecValues(fact.spec) : null, key)}</div>`;
             return `<div class="tpl-spec-group tpl-spec-card">
                 <div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span>
                     <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${has ? 'Edit' : 'Add'}</button></div>
                 ${has ? _tplSpecPreview(k.kind, fact.spec) + _tplSpecList(fact.spec) : '<div class="tpl-spec-empty">Not set</div>'}
                 ${sent ? '<div class="tpl-spec-empty">Saved. Updating in a minute or two.</div>' : ''}
-                ${open ? _tplSpecForm_(name, k, has ? _tplSpecValues(fact.spec) : null, key) : ''}
             </div>`;
         }).join('');
         const others = facts.filter(f => f.spec && f.status === 'written' && !/editing\.(subtitle|thumbnail)-spec$/.test(f.id));

@@ -17,16 +17,16 @@ import { _calMintCommentId, _calOpenCommentsPid, _calRenderCommentsModal, _noteO
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
-  _prodAssetState, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
+  _prodAssetState, _prodEnsureAssets, _prodEnsureLabels,
   _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodLinkSource, _prodLinkTrouble, _prodNextLabelRequestToken,
   _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, _prodSmmArtifactGate,
   _prodState
 } from './210-production-state-writes.js';
 import {
-  _prodAttributionResolved, _prodAvatar, _prodCanWrite, _prodClearLayer, _prodClient,
+  _prodAttributionResolved, _prodAvatar, _prodCanWrite, _prodClearLayer,
   _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateValidDate,
   _prodIdentityRepairGateText, _prodIssue, _prodListsFollow, _prodNormalizeCreateAssignees, _prodOpenRowId, _prodPersistCreateDraft,
-  _prodPickerEmptyState, _prodReadonlyGuard, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
+  _prodPickerEmptyState, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
   _prodRenderCreateModal, _prodRenewCreateIntent, _prodTeamLabel, _prodToast, _prodWriteGateText,
   _prodWriteRequestId, _prodWriteTeam
 } from './220-production-attribution-views.js';
@@ -1315,8 +1315,10 @@ import {
                ("Delete?") for PROD_COMMENT_DELETE_ARM_MS and a second click on the
                same button sends. The question is page state, so a redraw keeps
                it; left alone it goes back to Delete. Same shape as Kasper's Redo. */
+            // A double click is one press: the question has to be on screen for a moment before it can be answered.
+            if (action === 'delete' && _prodCommentDeleteArmed(id, comment.id) && Date.now() - state.deleteArm.at < 600) return false;
             if (action === 'delete' && !_prodCommentDeleteArmed(id, comment.id)) {
-                const arm = state.deleteArm = { commentId: String(comment.id), until: Date.now() + PROD_COMMENT_DELETE_ARM_MS };
+                const arm = state.deleteArm = { commentId: String(comment.id), at: Date.now(), until: Date.now() + PROD_COMMENT_DELETE_ARM_MS };
                 setTimeout(() => {
                     if (state.deleteArm !== arm) return;
                     state.deleteArm = null;
@@ -1344,48 +1346,6 @@ import {
             svNoteAct('prod', String(id), issue.team === 'graphics' ? 'graphic' : 'video', issue.id, Object.assign({}, seen, { canonical: true }),
                 action === 'delete' ? { kind: 'delete' } : { kind: 'done', done: action === 'resolve' });
             return false;
-        }
-        function _prodClearBoardDropFx() {
-            document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
-            document.querySelectorAll('.prod-card-dragging, .pcard-dragging').forEach(el => el.classList.remove('prod-card-dragging', 'pcard-dragging'));
-            _prodState.dragProject = '';
-        }
-        function _prodBoardDragStart(e) {
-            if (!_prodEnabled() || !document.getElementById('prodRoot')) return;
-            const card = e.target && e.target.closest ? e.target.closest('.prod-card[data-prod-client-card]') : null;
-            if (!card) return;
-            const id = card.getAttribute('data-prod-client-card') || '';
-            if (!_prodClient(id)) return;
-            _prodState.dragProject = id;
-            if (e.dataTransfer) {
-                e.dataTransfer.effectAllowed = 'move';
-                try { e.dataTransfer.setData('text/plain', id); } catch (err) {}
-            }
-            card.classList.add('prod-card-dragging', 'pcard-dragging');
-        }
-        function _prodBoardDragOver(e) {
-            if (!_prodEnabled() || !_prodState.dragProject) return;
-            const col = e.target && e.target.closest ? e.target.closest('[data-prod-col]') : null;
-            if (!col) return;
-            e.preventDefault();
-            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-            const client = _prodClient(_prodState.dragProject);
-            if (client && _prodBoardStatus(client.status) === col.getAttribute('data-prod-col')) {
-                document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
-                return;
-            }
-            if (!col.classList.contains('prod-col-drop')) {
-                document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
-                col.classList.add('prod-col-drop');
-            }
-        }
-        function _prodBoardDrop(e) {
-            if (!_prodEnabled() || !_prodState.dragProject) return;
-            const col = e.target && e.target.closest ? e.target.closest('[data-prod-col]') : null;
-            if (!col) return;
-            e.preventDefault();
-            _prodReadonlyGuard();
-            _prodClearBoardDropFx();
         }
         /* `allowImages` is OFF by default, and the default is the security
            property rather than a convenience.
@@ -2014,7 +1974,7 @@ import {
                     status: 'loading', items: [], cursor: null, hasMore: false,
                     loadingMore: false, refreshing: false, moreError: '',
                     refreshError: '', pagesLoaded: 0, clientSurface,
-                    clientSurfaceVerified: false, token
+                    clientSurfaceVerified: false, token, busy: previous && previous.busy || 0
                 });
                 repaint(id);
                 const cursor = append && current ? current.cursor : null;
@@ -2065,7 +2025,7 @@ import {
                         repaint(id);
                         return stateFor(id);
                     }
-                    if (!response.ok) throw new Error('Comments read failed: HTTP ' + response.status);
+                    if (!response.ok) throw Object.assign(new Error('Comments read failed: HTTP ' + response.status), { busy: response.status === 429 });
                     const rawPage = Array.isArray(json.comments) ? json.comments : Array.isArray(json.items) ? json.items : [];
                     // The reader enforces this server-side. Keep the real client
                     // surface fail-closed if a stale/misconfigured deployment
@@ -2113,7 +2073,22 @@ import {
                     // is the difference between "try again" and "something is
                     // broken". Both land on the same Retry control.
                     const slow = timedOut || (e && e.name === 'AbortError');
-                    if (append && current) states.set(id, { ...current, token, loadingMore: false, moreError: slow ? 'Older comments took too long to load.' : 'Older comments could not load.' });
+                    /* The server hands one person 120 threads in five minutes. Past that it says "later", so the thread is
+                       asked for again by itself while it is open: what is on screen stays, and a thread not read yet keeps
+                       its waiting shapes with one line that says so (OPEN_REPAIRS 921). */
+                    const busy = !!(e && e.busy) && !append && _prodOpenRowId() === id;
+                    if (busy) {
+                        const tries = (previous && previous.busy || 0) + 1;
+                        setTimeout(() => { const now = stateFor(id); if (now && now.token === token && _prodOpenRowId() === id) load(id, { force: true, refresh: true }); },
+                            Math.min(60000, 15000 * tries));
+                        states.set(id, refreshing && current ? { ...current, token, refreshing: false, loadingMore: false, refreshError: '', busy: tries } : {
+                            status: 'loading', items: [], cursor: null, hasMore: false,
+                            loadingMore: false, refreshing: false, moreError: '',
+                            refreshError: '', pagesLoaded: 0, clientSurface,
+                            clientSurfaceVerified: false, token, busy: tries
+                        });
+                    }
+                    else if (append && current) states.set(id, { ...current, token, loadingMore: false, moreError: slow ? 'Older comments took too long to load.' : 'Older comments could not load.' });
                     else if (refreshing && current) states.set(id, { ...current, token, refreshing: false, loadingMore: false, refreshError: slow ? 'Comments took too long to refresh.' : 'Comments could not refresh.' });
                     else states.set(id, {
                         status: 'error', items: [], cursor: null, hasMore: false,
@@ -2135,7 +2110,7 @@ import {
                 const current = stateFor(id);
                 // _prodRender() may call ensure() immediately before an explicit
                 // reopen/refresh. Reuse that in-flight request instead of racing it.
-                if (current && (current.status === 'loading' || current.refreshing)) return;
+                if (current && (current.status === 'loading' && !current.busy || current.refreshing)) return;
                 load(id, { force: true, refresh: true });
             }
             /* After a save. A read already under way left before the comment was there: this one takes its place (the
@@ -2204,7 +2179,8 @@ import {
             function render(id) {
                 const state = stateFor(id);
                 const waiting = _prodWaitingCommentsHTML(id, state && state.items || []);
-                if (!state || state.status === 'loading') return _prodCommentLoadingHTML() + waiting;
+                if (!state || state.status === 'loading') return (state && state.busy ? '<div class="prod-comment-state" data-prod-comments-state="busy">Many threads were opened in a few minutes. This one comes by itself, usually within a minute or two.</div>' : '')
+                    + _prodCommentLoadingHTML() + waiting;
                 if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>' + waiting;
                 if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>' + waiting;
                 if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>' + waiting;
@@ -2942,12 +2918,12 @@ import {
         _prodProjectCanonicalCardComments, _prodSubmitComment, _prodSubmitCreate, _prodToggleCreateLabel
     });
 export {
-  _prodAdoptRow, _prodApplyGatewayRow, _prodBoardDragOver, _prodBoardDragStart, _prodBoardDrop,
-  _prodCanonicalCommentGate, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClearBoardDropFx, _prodClientCommentGatewayContext,
+  _prodAdoptRow, _prodApplyGatewayRow, 
+  _prodCanonicalCommentGate, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClientCommentGatewayContext,
   _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionReread, _prodDescriptionState,
   _prodDescriptionText, _prodDueIso, _prodGatewayWrite, _prodInvalidateScopedReads,
   _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLabelWaitRows, _prodLinkify,
   _prodLoadCreateOptions, _prodMarkDescriptionsStale, _prodNextDescriptionRequestToken,
-  _prodProjectCanonicalCardComments, _prodRunPickerWrite, _prodSyncBatchDescriptionRow,
+  _prodOpenLabels, _prodProjectCanonicalCardComments, _prodRunPickerWrite, _prodSyncBatchDescriptionRow,
   _prodSendWaitingComment, _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText
 };

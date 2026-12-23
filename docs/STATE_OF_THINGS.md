@@ -1441,7 +1441,7 @@ hiring senders when the editor hire closes.
   back). Test gaps for Sunset's step 2: two deliberate breaks went unnoticed (comment merge `>` to `>=`, the archived-twin
   exclusion in the duplicate-link guard). Closed by Vigil's PR: the parity test now fails on each of them, on the
   stale-save tie, and on the urgent-time fix being undone.
-- **Scheduled posts turn Posted by themselves (session Herald, OPEN_REPAIRS 402): built, not merged, not deployed, switch off.** Needs, in order: Vault key, the `CALENDAR_AUTO_POSTED_ACTOR` secret, the one-line `calendar-upsert` live delta, the `calendar-auto-posted` function, `migrations/2026-10-10-calendar-auto-posted.sql`, then `calendar_auto_posted` on for the test client.
+- **Scheduled posts turn Posted by themselves (session Herald, OPEN_REPAIRS 402): LIVE, on for every client since 2026-10-27** (switch `calendar_auto_posted`, read live 2026-12-23). A trial card is held back by `calendar_auto_posted_trial_holds`.
 
 - **One ordered sitting for everything built and waiting: [`docs/ops/OWNER_SHIP_LIST.md`](ops/OWNER_SHIP_LIST.md)**
   (measured 2026-10-09, OPEN_REPAIRS 389): 8 items, none needs the sealed capture. The roster switch (374) and the

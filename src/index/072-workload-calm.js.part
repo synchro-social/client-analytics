@@ -189,9 +189,34 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         if (chips) chips.hidden = !open;
         strip.classList.toggle('is-open', open);
     }
-    /* Both strips, drawn the calm way: a client per block, its videos as plain lines (each opens the video in SyncView),
-       and one small link per parent to open the batch where the work is assigned. No frames, no per-parent headings
-       unless a client has more than one batch. */
+    /* Both strips, drawn the calm way (OPEN_REPAIRS 921): one line per batch, its videos and thumbnails as numbers
+       ("2 to 5, 8 to 10"). A number opens that one item, a run of numbers or the arrow opens the batch, where the work
+       is handed out. 239 items were 6,400 px of single lines in a sixth of the page's width. */
+    function wlCalmLooseBatchName(parent, clientName) {
+        const raw = String((parent && (parent.identifier || parent.title)) || '').trim();
+        const client = String(clientName || '').trim();
+        const own = client && raw.toLowerCase().startsWith(client.toLowerCase()) ? raw.slice(client.length).replace(/^[\s·:|-]+/, '') : raw;
+        return own;
+    }
+    // Three or more numbers in a row become one "from to". Anything that is not "Video 7" or "Thumbnail 7" keeps its own name.
+    function wlCalmLooseTokens(subs) {
+        const out = [];
+        for (const s of subs) {
+            const m = /^(?:video|thumbnail)\s*#?(\d+)$/i.exec(String(s.title || '').trim());
+            out.push({ n: m ? Number(m[1]) : null, label: m ? m[1] : String(s.title || s.identifier || 'Work'), subs: [s] });
+        }
+        out.sort((a, b) => (a.n == null) - (b.n == null) || (a.n || 0) - (b.n || 0));
+        const tokens = [];
+        for (let i = 0; i < out.length; i++) {
+            let j = i;
+            while (out[i].n != null && j + 1 < out.length && out[j + 1].n === out[j].n + 1) j++;
+            if (j - i >= 2) {
+                tokens.push({ label: out[i].n + ' to ' + out[j].n, subs: out.slice(i, j + 1).map(t => t.subs[0]) });
+                i = j;
+            } else tokens.push(out[i]);
+        }
+        return tokens;
+    }
     function wlCalmLooseStrip(stripEl, chipsEl, filtered) {
         const byClient = new Map();
         for (const s of filtered) {
@@ -205,37 +230,32 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             client.parents.get(pKey).subs.push(s);
         }
         const clients = [...byClient.values()].sort((a, b) => a.clientName.localeCompare(b.clientName));
-        const link = parent => {
-            if (!parent) return '';
-            const url = parent.nativeBatchId ? svRoute.fast('/?prod=1&batch=' + encodeURIComponent(parent.nativeBatchId)) : wlSyncLinearUrl(parent.identifier);
-            if (!url) return '';
-            const name = parent.identifier || 'the batch';
-            return '<a class="wl-calm-loose-open" href="' + wlEscape(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape('Open ' + name + ' in SyncLinear to assign its sub-issues') + '" data-tip="Open in SyncLinear">' + WL_CALM_ICON.out + '</a>';
+        const batchUrl = parent => !parent ? ''
+            : parent.nativeBatchId ? svRoute.fast('/?prod=1&batch=' + encodeURIComponent(parent.nativeBatchId)) : wlSyncLinearUrl(parent.identifier);
+        const itemsHtml = (subs, url) => wlCalmLooseTokens(wlSortSubIssues(subs)).map(t => {
+            const one = t.subs.length === 1 ? t.subs[0] : null;
+            const href = one ? (wlSyncLinearUrl(one.nativeId || one.identifier) || one.url || '') : url;
+            const name = one ? [one.identifier || '', one.title || '', one.clientName || ''].filter(Boolean).join(' · ')
+                : t.subs[0].title + ' to ' + t.subs[t.subs.length - 1].title + ', open the batch';
+            return href
+                ? '<a class="wl-calm-loose-item" href="' + wlEscape(href) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape(name) + '">' + wlEscape(t.label) + '</a>'
+                : '<span class="wl-calm-loose-item">' + wlEscape(t.label) + '</span>';
+        }).join('');
+        const isGraphics = s => wlTeamBucket(s.teamKey, s.teamName) === 'graphics';
+        const row = (group, client, first) => {
+            const url = batchUrl(group.parent);
+            const cell = (label, subs) => '<td class="wl-calm-loose-work" data-label="' + label + '">' + itemsHtml(subs, url) + '</td>';
+            return '<tr class="wl-calm-loose-row' + (first ? ' is-first' : '') + '">'
+                + '<th scope="row" class="wl-calm-loose-client">' + (first ? wlEscape(client.clientName || 'No client') : '<span class="sr-only">' + wlEscape(client.clientName || 'No client') + '</span>') + '</th>'
+                + '<td class="wl-calm-loose-batch">' + wlEscape(wlCalmLooseBatchName(group.parent, client.clientName)) + '</td>'
+                + cell('Videos', group.subs.filter(s => !isGraphics(s))) + cell('Thumbnails', group.subs.filter(isGraphics))
+                + '<td class="wl-calm-loose-go">' + (url
+                    ? '<a class="wl-calm-loose-open" href="' + wlEscape(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape('Open ' + ((group.parent && group.parent.identifier) || 'the batch') + ' in SyncLinear to assign its sub-issues') + '" data-tip="Open in SyncLinear">' + WL_CALM_ICON.out + '</a>'
+                    : '') + '</td></tr>';
         };
-        const line = s => {
-            const team = wlTeamBucket(s.teamKey, s.teamName);
-            const url = wlSyncLinearUrl(s.nativeId || s.identifier) || s.url || '';
-            const dot = '<span class="wl-calm-dot is-' + team + '" aria-hidden="true"></span>';
-            const label = '<span class="wl-calm-loose-title">' + wlEscape(s.title || s.identifier || 'Work') + '</span>';
-            const accessible = [s.identifier || '', s.title || '', s.clientName || ''].filter(Boolean).join(' · ');
-            return url
-                ? '<a class="wl-calm-loose-item" href="' + wlEscape(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape(accessible) + '">' + dot + label + '</a>'
-                : '<span class="wl-calm-loose-item">' + dot + label + '</span>';
-        };
-        svCalmSet(chipsEl, clients.map(client => {
-            const parents = [...client.parents.values()];
-            const many = parents.length > 1;
-            const body = parents.map(group => {
-                const items = wlSortSubIssues(group.subs).map(line).join('');
-                const sub = many && group.parent
-                    ? '<div class="wl-calm-loose-batch"><span>' + wlEscape(group.parent.identifier || 'Batch') + '</span>' + link(group.parent) + '</div>'
-                    : '';
-                return sub + '<div class="wl-calm-loose-items">' + items + '</div>';
-            }).join('');
-            const head = '<div class="wl-calm-loose-head"><span class="wl-calm-loose-client">' + wlEscape(client.clientName || 'No client') + '</span>'
-                + '<span class="wl-calm-loose-n">' + client.subs.length + '</span>' + (!many && parents[0] ? link(parents[0].parent) : '') + '</div>';
-            return '<section class="wl-calm-loose-block" aria-label="' + wlEscape(client.clientName || 'No client') + '">' + head + body + '</section>';
-        }).join(''));
+        svCalmSet(chipsEl, '<table class="wl-calm-loose"><thead><tr><th scope="col">Client</th><th scope="col">Batch</th><th scope="col">Videos</th><th scope="col">Thumbnails</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead><tbody>'
+            + clients.map(client => [...client.parents.values()].map((group, i) => row(group, client, i === 0)).join('')).join('')
+            + '</tbody></table>');
         chipsEl.__wlLooseSig = '';
         const count = stripEl.querySelector('[data-wl-calm-count]');
         if (count) count.textContent = String(filtered.length);

@@ -33,7 +33,9 @@ const cards = [
     const item = page.locator('.cal-yt-title-add');
     const saved = async (id, want) => {
       await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], id);
-      const mine = saves.map(s => s.post).filter(p => p.id === id);
+      const of = () => saves.map(s => s.post).filter(p => p.id === id);
+      for (let i = 0; i < 100 && !of().some(want); i++) await new Promise(r => setTimeout(r, 100));   // the save starts a moment after the press
+      const mine = of();
       assert(mine.some(want), 'the save carries it: ' + JSON.stringify(mine).slice(0, 600));
     };
 

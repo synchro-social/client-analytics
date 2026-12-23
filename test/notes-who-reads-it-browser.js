@@ -8,6 +8,7 @@
  *   - when the client wrote last, the box asks "Who reads it?" with the client's name first, nothing is picked and Send
  *     stays off, for the arrow, its menu and Enter; the words stay in the box;
  *   - the client picked: the note goes out as a plain message the client can read, and the client's own link shows it;
+ *   - a teammate's note arriving meanwhile changes neither the question nor the pick;
  *   - Team only picked: the note is a change request as always, and the client's link never shows it;
  *   - answered, and on a card where the team wrote last, the box is as it was: the lock, and no question;
  *   - the client's link itself never asks.
@@ -74,8 +75,19 @@ async function staff(browser, origin, label, o) {
   expect(!t.state.attempts.some(a => a.body && a.body.operation === 'comment') && s.words.includes('widest'), label + ': Enter sends nothing and keeps the words');
   expect(await page.locator(ASK + '.is-asking').count() === 1, label + ': and points at the question');
 
+  // A teammate writes on the card meanwhile (OPEN_REPAIRS 919): the question stays, before a pick and after it.
+  const teammate = (id, body) => page.evaluate(([nid, words]) => { const p = calState.posts.find(x => x.id === 'rs1'), now = new Date().toISOString();
+    p.comments = _calCommentsFor(p, 'video').concat({ id: nid, parent_id: null, author: 'Teammate', role: 'smm', is_tweak: false, audience: 'internal', body: words, created_at: now, updated_at: now, done: false });
+    _calSetCommentsFor(p, 'video', p.comments); _calRenderCommentsModal(); }, [id, body]);
+  await teammate('tm1', 'I will ask the editor.');
+  s = await see(page);
+  expect(!!s.ask && !s.picked && s.off && s.words.includes('widest'), label + ': a teammate writes while the words wait: the question stays and nothing can be sent');
+
   // The client.
   await page.click(ASK + ' [data-who="client"]');
+  await teammate('tm2', 'Asked.');
+  s = await see(page);
+  expect(!!s.ask && s.picked === 'client' && !s.orange, label + ': and with the client picked, the pick stays');
   s = await see(page);
   expect(s.picked === 'client' && !s.off && !s.orange && s.moreOff, label + ': the client picked, a plain message can be sent');
   expect(await page.evaluate(sel => document.activeElement === document.querySelector(sel), BOX), label + ': and the writing goes on in the box');

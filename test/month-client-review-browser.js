@@ -73,7 +73,7 @@ async function kept(browser, origin, how) {
   await press(t, 'w_all');
   t.state.writeDelay = 2000;
   await t.page.locator(RS + '#ta').fill(words);
-  await F.openCmt(t.page); await t.page.locator(RS + '#cmtBtn').click(); await sleep(100);
+  await t.page.locator(RS + '#cmtBtn').click(); await sleep(100);
   await t.page.locator(RS + '[data-ok="video"]').first().click(); await sleep(120);
   if (how === 'closed') await t.page.keyboard.press('Escape');
   else if (how === 'other tab') await t.page.evaluate(() => { closeCalPreview(); onCalViewChange('sheet'); });
@@ -224,7 +224,7 @@ async function finishedOnly(browser, origin) {
   s = await press(t, 'w_done');
   expect(!s.late && /^Scheduled/.test(s.buttons) && !/Approve/.test(s.buttons), 'a scheduled one says Scheduled, with nothing left to approve (' + s.buttons.replace(/\s+/g, ' ') + ')');
   await t.page.locator(RS + '#ta').click(); await t.page.keyboard.type('Love this one');
-  await F.openCmt(t.page); await t.page.locator(RS + '#cmtBtn').click();
+  await t.page.locator(RS + '#cmtBtn').click();
   await sleep(1500);
   expect(/Love this one/.test(saved(t, 'w_done').video_tweaks + JSON.stringify(t.state.gateway)) && saved(t, 'w_done').video_status === 'Scheduled', 'a comment is sent and the post stays scheduled');
   await t.ctx.close();

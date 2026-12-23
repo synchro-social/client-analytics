@@ -389,12 +389,6 @@ async function confirmText(page) { return page.evaluate(() => { const o = docume
 async function answerConfirm(page) { const txt = await confirmText(page); if (txt) { console.log('     (the page asked: ' + txt.replace(/\s+/g, ' ').slice(0, 160) + ')'); await page.locator('#confirmYes').click(); } return txt; }
 
 
-/* The client's plain comment sits behind the arrow on Ask for a change (2026-12-09): open that menu when it is closed. */
-async function openCmt(page, scope) {
-  const pre = scope ? scope + ' ' : '';
-  if (await inS(page, pre + '#cmtBtn').count()) return;
-  if (await inS(page, pre + '#cmtMenuBtn').count()) { await inS(page, pre + '#cmtMenuBtn').click(); await sleep(80); }
-}
 // Exercise the same visible control a reviewer uses, including the compact part picker.
 /* Kasper's wide board has every part's buttons under that part ([data-pd] on each), and a menu per part (more-<part>).
    Alfred's and Rocio's boards, and a trial card on the older rules, have one row for the picked part and one `more`. */
@@ -426,4 +420,4 @@ async function sendFrameTweaks(page) {
   else await inS(page, '[data-frame="video"]').click();
   await inS(page, '[data-frame="video"]').click();
 }
-module.exports = { openReviewMenu, pickReviewPart, sendFrameTweaks, openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };
+module.exports = { openReviewMenu, pickReviewPart, sendFrameTweaks, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, readAgain, confirmText, answerConfirm, sleep };

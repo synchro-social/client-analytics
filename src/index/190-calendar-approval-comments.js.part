@@ -59,7 +59,7 @@ import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
@@ -1777,6 +1777,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
     }
     function openCalPreview(id) {
         if (!calState.posts.some(p => p.id === id)) return;
+        if (calState.view !== 'organizer') svTrialTabReset(id);   // the tile shows the card's own version, so the window opens on it
         _calNotesOrderRead(id);
         _calPreviewShow(id);
         document.querySelector('#calPreview .cal-preview-close')?.focus({ preventScroll: true });
@@ -2037,7 +2038,11 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
        one is picked, and it cannot be sent before that. Two answers to a client had stayed inside the team because
        the box starts as team only and a small lock was all that said so. Here the client can be picked on a card with
        work items too: the client link reads the card's own copy of the note (130 _calCommentsForView). */
-    let _calAsksWho = false, _calWhoPicked = '';
+    let _calAsksWho = false, _calWhoPicked = '', _calWhoSent = false;   // sent: that pick went out with its note
+    /* 'ask': the client wrote last. 'open': the team has written among itself since, and the client still has no answer:
+       the question stays, on Team only until the client is picked. It used to go with the first team note, so an answer
+       sent to the team by mistake could not be sent to the client after all. '' : nobody waits. */
+    let _calWhoWaits = '';
     /* Whether the NEXT new root the CLIENT sends is a change request (→ Tweaks
        Needed) or a plain comment (no status change). Defaults to comment, so a
        reply or a question never moves the status. SMM modal posts are always
@@ -2067,17 +2072,21 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
     function _calSetComposeAudience(val) {
         if (val !== _calComposeAudience) _calCancelHeldEnter();
         _calComposeAudience = (val === 'client') ? 'client' : 'internal';
-        if (_calAsksWho) _calWhoPicked = _calComposeAudience;
+        if (_calAsksWho) { _calWhoPicked = _calComposeAudience; _calWhoSent = false; }
         _calPaintComposeAudience();
     }
     function _calToggleComposeAudience() {
         _calSetComposeAudience(_calComposeAudience === 'client' ? 'internal' : 'client');
     }
-    // The newest message on the card is the client's own. A caption they changed is a record, not a message (327).
-    function _calClientWroteLast(messages) {
-        const last = messages.filter(m => m && !m.deleted && !_svuIsAuto(m))
-            .reduce((a, m) => a && String(a.created_at || '') > String(m.created_at || '') ? a : m, null);
-        return !!last && last.role === 'client';
+    // Does the client wait for an answer (_calWhoWaits)? A caption they changed is a record, not a message (327).
+    function _calClientWaits(messages) {
+        const newest = list => list.reduce((a, m) => a && String(a.created_at || '') > String(m.created_at || '') ? a : m, null);
+        const all = messages.filter(m => m && !m.deleted && !_svuIsAuto(m)), last = newest(all);
+        if (!last) return '';
+        if (last.role === 'client') return 'ask';
+        // What the client could read: their own words, and what was written to them.
+        const read = newest(all.filter(m => m.role === 'client' || _calMsgAudience(m) === 'client'));
+        return read && read.role === 'client' ? 'open' : '';
     }
     function _calWhoReadsHtml() {
         const pick = (val, words, tip) => `<button type="button" class="cal-cm-aud-btn${_calWhoPicked === val ? ' is-active' : ''}" data-who="${val}" aria-pressed="${_calWhoPicked === val}" onclick="_calPickWhoReads('${val}')" data-tip="${_calEscAttr(tip)}">${_calEsc(words)}</button>`;
@@ -2134,6 +2143,12 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const more = document.querySelector('#calCommentsModal .cal-cm-send-more');
         if (more) more.setAttribute('aria-expanded', 'false');
     }
+    /* The version on screen is out on trial or decided: nothing can be asked of it now (189), so the box sends a plain
+       note. It used to offer the request and refuse it after the words were written. */
+    let _calNoAsk = false;
+    function _calMoreSendWords(toClient) {
+        return _calNoAsk ? 'This version is out on trial, so it cannot change now' : toClient ? 'Change requests are team only' : 'More send options';
+    }
     function _calUpdateSendButtons(box) {
         const more = box?.querySelector('.cal-cm-send-more');
         if (!more) return;
@@ -2143,15 +2158,15 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const empty = !box.querySelector('textarea').value.trim();
         const noReader = _calAsksWho && !_calWhoPicked;
         const waiting = !toClient && !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
-        send.classList.toggle('is-tweak', !toClient && !noReader);
-        more.classList.toggle('is-tweak', !toClient && !noReader);
+        send.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
+        more.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
         send.disabled = loading || empty || waiting || noReader;
         const desktop = _calDesktopEditing();
-        const title = noReader ? 'Pick who reads it first' : waiting ? 'This part is still saving' : (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        const title = noReader ? 'Pick who reads it first' : waiting ? 'This part is still saving' : (toClient || _calNoAsk ? 'Send' : 'Request change') + ' (Enter)';
         if (!loading && (!desktop || send.dataset.tip !== title)) send.ariaLabel = send.dataset.tip = title;
         // A plain comment stays available during a team change request.
-        more.disabled = toClient || loading || empty || noReader;
-        const options = toClient ? 'Change requests are team only' : 'More send options';
+        more.disabled = toClient || loading || empty || noReader || _calNoAsk;
+        const options = _calMoreSendWords(toClient);
         if (!desktop || more.dataset.tip !== options) more.ariaLabel = more.dataset.tip = options;
         if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
     }
@@ -2184,6 +2199,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         if (box && !_calReplyTarget && !_calEditTarget && _calComposeAudience !== 'client') {
             const send = box.querySelector('.cal-cm-send');
             if (_calAsksWho && !_calWhoPicked) { _calAskWho(); return; }
+            if (_calNoAsk) return _calSubmitComposer();
             if (send && (send.disabled || send.hasAttribute('data-send-pending'))) return;
             return _calSubmitComposerAsTweak();
         }
@@ -2225,6 +2241,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         _calReviewState.draftActionIds[key] = id;
         _calReviewState.drafts[key] = message;
         _calRootDraft = '';
+        _calWhoSent = true;
         _calRootDraftRestored = '';
         if (held) {
             if (restored && restored.id !== id) _calDropRequest(_calRestoredRequest);
@@ -2337,7 +2354,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
        changes who you're writing to. */
     function _calComposePlaceholder(role) {
         if (role === 'client') return 'Message your Synchro Social team…';
-        return _calAsksWho && !_calWhoPicked ? 'Write a note…' : _calComposeAudience === 'client' ? 'Message to the client…' : 'Request a change…';
+        return (_calAsksWho && !_calWhoPicked) || (_calNoAsk && _calComposeAudience !== 'client') ? 'Write a note…' : _calComposeAudience === 'client' ? 'Message to the client…' : 'Request a change…';
     }
 
     function _calStringifyComments(arr) {
@@ -3233,7 +3250,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         // the backdrop): the draft is kept per card for the tab's lifetime
         // and cleared on send.
         _calComposeAudience = 'internal';   // safe default each open
-        _calWhoPicked = '';
+        _calAsksWho = false; _calWhoWaits = ''; _calWhoPicked = ''; _calWhoSent = false;
         _calComposeIsTweak = false;         // default to a plain comment
         // Part B: the picker starts on Video, or on the first part this post has (OPEN_REPAIRS 733).
         _calComposeComp = _calComposeCompOf(calState.posts.find(p => p.id === pid), 'video');
@@ -3339,7 +3356,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         // Trial reels (189): the version on screen plays, and its switch sits under the player.
         const vp = post ? svTrialNotesPost(post) : post;
         // Collablock (170): a video the client may not see yet does not play here, and a locked picture is not shown.
-        const on = !!post && !_calClientPartLocked(post, 'video') && svFrameStageMount(stage, vp, _calDeriveThumb(post));
+        const on = !!post && !_calClientPartLocked(post, 'video') && svFrameStageMount(stage, vp, _calDeriveThumb(svTrialNotesCopy(post)));
         // No playable video: on a client the carousel switch lists (191), the stage shows the carousel's first image
         // (or the post's own picture) beside the notes, the same shape as a video's.
         const car = !on && !!post && !_calClientThumbLocked(post) && svCarouselStageMount(stage, post);
@@ -3418,7 +3435,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             const about = document.querySelector('#calCommentsModal .sv-car-about');
             if (about) {
                 const t = document.createElement('template');
-                t.innerHTML = svAboutThisPostHtml(post, _calDeriveThumbInfo(post));
+                t.innerHTML = svAboutThisPostHtml(svTrialNotesCopy(post), _calDeriveThumbInfo(svTrialNotesCopy(post)));
                 const was = about.querySelector('.sv-car-about-th'), now = t.content.querySelector('.sv-car-about-th');
                 const held = was === document.activeElement;
                 was?.replaceWith(now);
@@ -3739,10 +3756,16 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             const root = _noteOutboxAsComment({ ...waiting, id: waiting.id || 'sending-' + comp, audience: 'internal' });
             compThreads.push({ comp, list: [root], root });
         });
-        const wroteLast = !_isClientLink && _calClientWroteLast(compThreads.flatMap(t => t.list).concat(...outboxReplies.values()));
-        if (wroteLast !== _calAsksWho) {   // the client wrote, or was answered, while the window is open
-            _calAsksWho = wroteLast;
-            _calWhoPicked = '';
+        const waits = _isClientLink ? '' : _calClientWaits(compThreads.flatMap(t => t.list).concat(...outboxReplies.values()));
+        /* The client wrote, or was answered, while the window is open. Words in the box, or a reader picked for them, keep
+           their question until they are sent: a teammate's note arriving took it away, and Enter then sent the answer to
+           the client as a change request for the team (OPEN_REPAIRS 919). Only a new message from the client asks again. */
+        const inUse = _calAsksWho && (_calRootDraft.trim() || (_calWhoPicked && !_calWhoSent)) && !(waits === 'ask' && _calWhoPicked !== 'client');
+        if (waits !== _calWhoWaits && !inUse) {
+            _calWhoWaits = waits;
+            _calWhoSent = false;
+            _calAsksWho = !!waits;
+            _calWhoPicked = waits === 'open' ? 'internal' : '';
             _calComposeAudience = 'internal';
         }
         // The Frame.io comments on the card's video (staff, with the player open): one conversation with the notes,
@@ -3770,7 +3793,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const trialLetter = svTrialNotesLetter(post);
         const postName = _calEsc(post.name || 'Untitled post') + (trialLetter ? ' · ' + svTrialWord(post) + _calEsc(trialLetter) : '');
         // A trial card says so, in one quiet word (Sidney, 2026-10-27: "it should say that it's a trial video").
-        const trialTag = svTrialCardOn(post) ? '<span class="trl-notes-tag">Trial</span>' : '';
+        const trialTag = svTrialCardOn(post) ? '<span class="trl-notes-tag">' + (svTrialNotesOnly(post) ? 'Trial only' : 'Trial') + '</span>' : '';
 
         const renderFioRow = (c, isReply) => {
             const t = (!isReply && c.time != null && isFinite(c.time)) ? Math.max(0, Number(c.time)) : null;
@@ -3800,6 +3823,8 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             }
             if (c._outbox && !_isClientLink) waitingRows.set(String(c.id), { m: c, root: c, comp });
             if (_isClientLink) c = Object.assign({}, c, { body: svTrialClientWords(post, c) });
+            // In one version's own list each note need not name that version again.
+            else if (notesFor && !isReply && c.body) c = Object.assign({}, c, { body: svTrialNotesPlain(notesFor, c.body) });
             const roleCls = c.role === 'client' ? 'is-client' : 'is-smm';
             const author  = _calNoteAuthorName(c, c.role === 'client' ? 'Client' : 'SMM');
             const initial = _calAvatarInitial(author, c.role);
@@ -3869,11 +3894,11 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         let emptyMsg = _calShowResolved
             ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">Nothing here</div>No resolved items.</div>`
             : (resolvedCount
-                ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes — resolved items are in history (top right).</div>`
+                ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes. The resolved ones are in history, top right.</div>`
                 : notesFor && compThreads.length
                     // Step 6: other versions (or the whole post) have notes; say where they are.
                     ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes on ${_calEsc(svTrialWord(post) + notesFor)} yet</div>Whole post shows every note.</div>`
-                    : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation — type below.</div>`);
+                    : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Write the first one below.</div>`);
         // While the Frame.io comments are on their way, rows shaped like the final ones stand in for them; no box.
         let fioTail = '';
         // Without the player (staff) nothing stands in while they load (Notes paints as it
@@ -3932,7 +3957,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
                 <button class="cal-comments-close" type="button" onclick="closeCalComments()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             </div>
             ${actionFailure}
-            ${svAboutThisPostHtml(post, _calDeriveThumbInfo(post))}
+            ${svAboutThisPostHtml(svTrialNotesCopy(post), _calDeriveThumbInfo(svTrialNotesCopy(post)))}
             <div class="cal-comments-feed" id="calCommentsFeed">
                 <div class="cal-comments-feed-inner">${feedHtml}${fioTail}</div>
             </div>`;
@@ -4112,14 +4137,12 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         // its root's audience and part, so it gets neither. The client has no
         // audience choice (everything they post is shared with them by nature).
         const staffRoot = !isReply && !isEdit && role !== 'client';
-        // "To client" only where the client will actually read it: the card's
-        // own notes (no canonical thread for this part) or a canonical thread
-        // the client is authorized to read. A calendar client can never read a
-        // canonical thread, so there it stays team only rather than vanish.
-        // When the client wrote last the box asks, on every card (_calAsksWho), and the icon is not needed.
+        _calNoAsk = staffRoot && svTrialNotesLocked(post);
+        // The client can be picked on every card, with work items or without: the client link reads the card's own copy
+        // of the note (130 _calCommentsForView). It was a button on some cards and a bare lock on others.
+        // While the client waits for an answer the box asks, on every card (_calAsksWho), and the icon is not needed.
         const asksWho = staffRoot && _calAsksWho, noReader = asksWho && !_calWhoPicked;
-        const canPickClient = staffRoot && (asksWho || !canonicalGate.linked || canonicalGate.client);
-        if (!canPickClient && _calComposeAudience === 'client') _calComposeAudience = 'internal';
+        const canPickClient = staffRoot;
         const toClient = staffRoot && _calComposeAudience === 'client';
         const audienceIcon = canPickClient && !asksWho
             ? `<button type="button" class="cal-cm-aud-icon" onclick="_calToggleComposeAudience()" aria-pressed="${toClient ? 'true' : 'false'}" data-tip="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}" aria-label="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}">${toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO}</button>`
@@ -4148,7 +4171,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
                 ).join('')}</div>
             </div>`
             : '';
-        const sendWords = noReader ? 'Pick who reads it first' : (isEdit ? 'Save edit' : staffRoot && !toClient ? 'Request change' : 'Send') + ' (Enter)';
+        const sendWords = noReader ? 'Pick who reads it first' : (isEdit ? 'Save edit' : staffRoot && !toClient && !_calNoAsk ? 'Request change' : 'Send') + ' (Enter)';
         const heads = asksWho ? `<div class="cal-cm-heads">${compPicker}${_calWhoReadsHtml()}</div>` : compPicker;
         const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
@@ -4157,7 +4180,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         editor.text = draft;
         editor.notice = draftNote;
         editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, heads, changeToggle,
-            audienceIcon, placeholder, toClient, sendPending, staffRoot && _calComposeQuietLine()]);
+            audienceIcon, placeholder, toClient, _calNoAsk, sendPending, staffRoot && _calComposeQuietLine()]);
         return `<div class="cal-cm-composer-wrap">
             ${replyingTo}
             ${draftNote}
@@ -4169,8 +4192,8 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
                     : `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`)}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
                 <div class="cal-cm-composer-actions${staffRoot ? ' is-split' : ''}">
-                    <button class="cal-cm-send${staffRoot && !toClient && !noReader ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : sendWords}" data-tip="${sendPending ? 'You can send once the notes finish loading' : sendWords}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending && !noReader ? '' : 'disabled'}>${sendIco}</button>
-                    ${staffRoot ? `<button class="cal-cm-send-more${toClient || noReader ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-label="${toClient ? 'Change requests are team only' : 'More send options'}" data-tip="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || noReader || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
+                    <button class="cal-cm-send${staffRoot && !toClient && !noReader && !_calNoAsk ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" aria-label="${sendPending ? 'You can send once the notes finish loading' : sendWords}" data-tip="${sendPending ? 'You can send once the notes finish loading' : sendWords}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending && !noReader ? '' : 'disabled'}>${sendIco}</button>
+                    ${staffRoot ? `<button class="cal-cm-send-more${toClient || noReader || _calNoAsk ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-label="${_calMoreSendWords(toClient)}" data-tip="${_calMoreSendWords(toClient)}"${toClient || _calNoAsk || sendPending || noReader || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
                     <div class="cal-cm-send-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_calCloseSendMenu();_calSubmitComposer()"><strong>Comment</strong><span>Adds a note. The status stays the same.</span></button></div>` : ''}
                 </div>
             </div>
@@ -4373,7 +4396,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         // The words are safe in the outbox now: the box is free for the next note.
         if (parentId) _noteBackInBoxSet(_calRootDraft);
         if (parentId) { delete _calReplyDrafts[parentId]; _calReplyDraftsPersist(pid); }
-        else { _calRootDraft = ''; _calRootDraftRestored = ''; _calNoteDraftSet(pid, ''); }
+        else { _calRootDraft = ''; _calRootDraftRestored = ''; _calNoteDraftSet(pid, ''); _calWhoSent = true; }
         _calReplyTarget = null;
         const sent = _noteOutboxSend(entry.id);
         if (isTweak) { _calClientAskedPaint(pid); sent.finally(() => _calClientAskedPaint(pid)); }
@@ -4675,7 +4698,10 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         // resolution (mark-done + status flip) until they confirm in the chooser,
         // so the comment doesn't vanish before the choice and Cancel can't
         // silently swallow it (nothing is applied on cancel).
-        if (!root.done && !_calOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) {
+        // A post that is out already, or a trial whose versions hold the statuses, has no next step to pick: the chooser's
+        // answer was never used there (_calApplyAutoStatus), so the note is simply marked done.
+        const noStep = post.status === 'Posted' || post.status === 'Scheduled' || (comp !== 'title' && svTrialRouted(post));
+        if (!root.done && !noStep && !_calOpenTweaksForComp(post, comp).some(c => c.id !== rootId)) {
             _calResolveLastTweak(pid, comp, rootId);
             return;
         }

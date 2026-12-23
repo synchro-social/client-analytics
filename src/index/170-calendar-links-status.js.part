@@ -24,8 +24,8 @@ import {
   _calPillDisplayStatus, _calPlatformsStripHtml, _calRecentSaveFields, _calSaveInFlight,
   _calSaveTimers, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
-import { svTypedDrop, svTypedKeep, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused } from './137-core-typed-boxes.js';
+import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { svTypedDrop, svTypedHeld, svTypedKeep, svTypedMine, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
 import {
   _calArchivedRemove, _calDupeWarnText, _calIsCalBusy, _calLinkDuplicatePeers, _calLinkKey,
@@ -36,7 +36,7 @@ import {
   _calCacheWrite, _calMarkLocalStatus, _calSetLastLocalWriteAt, _calV2Enabled, _calV2Log
 } from './150-calendar-hydration-import.js';
 import {
-  _calBlankPost, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calCompStatusLabel,
+  _calBlankPost, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calCompStatusLabel, _calDayWords,
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
   _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
@@ -202,8 +202,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 if (field === 'caption_alt' && draft.meta?.platform) text.caption_alt_platform = draft.meta.platform;
                 // A client's caption goes by itself once the fresh list is in: nothing to read or press.
                 if (draft.held || (_isClientLink && !_calClientCaptionAsks(p, draft))) continue;
-                const label = CAL_CONFLICT_LABEL[field].toLowerCase();
-                restored += _svDraftNoteHtml(`data-draft-field="${field}" aria-label="Discard restored ${label}" onpointerdown="this.focus({preventScroll:true})" onclick="_calTextDraftDiscard('${pid}','${field}')"`, 'in ' + label);
+                const label = CAL_CONFLICT_LABEL[field];
+                restored += `<div class="sv-draft-note" role="status" data-sv-draft-note><span>${_calEsc(label)} not saved yet</span>
+                    <span class="sv-draft-acts"><button type="button" class="sv-draft-discard" data-sv-draft-discard data-draft-field="${field}" aria-label="Discard restored ${_calEscAttr(label.toLowerCase())}" onpointerdown="this.focus({preventScroll:true})" onclick="_calTextDraftDiscard('${pid}','${field}')">Discard</button>
+                    <button type="button" class="sv-draft-save" aria-label="Save restored ${_calEscAttr(label.toLowerCase())}" onclick="_calTextDraftSave('${pid}','${field}')">Save</button></span></div>`;
             }
         }
         const conflict = !_isClientLink || _calClientMayEditText(p.id, 'caption') ? _calConflictHtml(pid) : '';
@@ -678,8 +680,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const settable = CAL_COMPONENTS.filter(c => _calSetAllSettable(post, c));
         const skipped = CAL_COMPONENTS.filter(c => !settable.includes(c));
         const headLabel = skipped.length
-            ? `Apply to ${settable.map(c => COMP_LABELS[c]).join(', ')} — ${skipped.map(c => COMP_LABELS[c]).join(' & ')} ${skipped.length === 1 ? 'is' : 'are'} not linked`
-            : 'Apply to all three components';
+            ? `${settable.map(c => COMP_LABELS[c]).join(' and ')} only. ${skipped.map(c => COMP_LABELS[c]).join(' and ')} ${skipped.length === 1 ? 'has' : 'have'} no task yet.`
+            : 'Video, thumbnail and caption';
         menu.innerHTML = _calStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_calEsc(headLabel)}</div>`
             + svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
         _calAttachStatusMenu(menu, triggerEl);
@@ -1986,6 +1988,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
+            words: (value, field) => field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10)) : value,
             send: (pid, fields) => {
                 const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {
@@ -1994,6 +1997,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     const why = _calReviewBlockReason(post, key.slice(0, -7), fields[key]);
                     if (why && !_calIsAlfredBlock(why)) svTypedStatusRefused('cal', slug, pid, key, why);
                     else picks[key] = fields[key];
+                }
+                // A day the server refuses goes back to the one the post is on, as with a drag (160).
+                if ('scheduled_date' in words) {
+                    const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+                    bucket._calPriorStatus = Object.assign({ scheduled_date: post.scheduled_date }, bucket._calPriorStatus);
                 }
                 Object.assign(post, words);
                 if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
@@ -2817,8 +2825,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const goesAgain = CAL_NETWORK_FAILURE_RE.test(String(saveError))
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
-            if (!goesAgain) CAL_COMPONENTS.concat('title').forEach(c => {
-                if ((c + '_status') in edits && !(_calPendingEdits[realId] && (c + '_status') in _calPendingEdits[realId])) svTypedDrop('cal', _saveSlug, realId, c + '_status');
+            if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date').forEach(f => {
+                if (f in edits && !(_calPendingEdits[realId] && f in _calPendingEdits[realId])) svTypedDrop('cal', _saveSlug, realId, f);
             });
             if (gatewayCommitted && !wasNewRow) _calSetCardStatus(realId, 'syncing');
             else _calSetCardStatus(realId, goesAgain && _calClientOwnNew.has(realId) ? 'waiting' : 'error', e.message || 'save failed');
@@ -3207,6 +3215,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         if (post) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
     }
+    // Save, beside Discard: the same as leaving the box with the restored text in it.
+    function _calTextDraftSave(pid, field) {
+        const post = calState.posts.find(p => p.id === pid), draft = post && _calTextDraftView(post, field);
+        if (draft) {
+            const box = document.createElement('textarea');
+            Object.assign(box.dataset, { pid, fld: field }, draft.meta?.platform ? { altPlatform: draft.meta.platform } : {});
+            box.value = draft.text;
+            _calOnFieldBlur(box);
+        }
+        document.querySelector(`#calView .cal-card[data-pid="${CSS.escape(pid)}"] .cal-recovery [data-draft-field="${field}"]`)?.closest('[data-sv-draft-note]').remove();
+    }
     /* ── Two people on one card: notice instead of a silent overwrite ───────
        WHY PAGE-SIDE. The server has a stale-tab guard (calendar-upsert, the
        `comments_base_at` check) but the Calendar sends no base on purpose: the
@@ -3421,10 +3440,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
-        const held = [];
+        const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
+            ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
         if (fresh) {
-            const shown = checkStatus && statusFields.every(f => f in fresh)
-                ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
             real.forEach(f => {
                 if (!(f in fresh)) return;
                 const theirs = shown && statusFields.includes(f) ? shown[f] : fresh[f];
@@ -3433,7 +3451,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     const matches = row => _calNormForCompare(row[f]) === _calNormForCompare(theirs)
                         && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
                     if (matches(edits) || matches(bases)) return;
-                } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)) return;
+                } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)
+                    || (/_status$/.test(f) && svTypedMine('cal', slug, pid, f, theirs))) return;
                 held.push({ field: f, mine, theirs });
             });
             // If somebody changed either, both wait for the answer, so their title never loses its review.
@@ -3455,7 +3474,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             held.forEach(h => {
                 delete edits[h.field];
                 forget(h.field);
-                if (/_status$/.test(h.field)) svTypedDrop('cal', slug, pid, h.field);   // the card asks now
+                if (/_status$/.test(h.field)) svTypedHeld('cal', slug, pid, h.field, h.mine);   // the card asks now, and again after a refresh
                 const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
                 _calHoldQueuedText(pid, h.field, choice, edits, fresh, post);
                 // Other edits must never carry the held text in a whole-card
@@ -3468,6 +3487,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     delete edits.status;
                     Object.keys(edits).forEach(k => { if (/_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
                 }
+                /* Whoever changed this part may have changed the others too (a scrapped clip is N/A on all three), and the
+                   press made this copy look newer than the server's, so the next reads kept its old words until a refresh of
+                   the page (OPEN_REPAIRS 924). The other parts take what the server says now, but for one still being saved
+                   here; and with nothing of this card left to save, the next read brings in the rest. */
+                const waits = f => f in edits || f in (_calPendingEdits[pid] || {}) || _calUnsentFields(pid).includes(f) || (rec.fields[f] && !rec.fields[f].resolved);
+                if (shown) CAL_COMPONENTS.forEach(c => { if (!waits(c + '_status')) post[c + '_status'] = shown[c + '_status']; });
+                // The card's own word is the server's, unless a part here still differs.
+                if (!edits.status) post.status = shown && CAL_COMPONENTS.every(c => post[c + '_status'] === shown[c + '_status']) ? shown.status : computeOverallStatus(post);
+                if (post._baseAt && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt;
             }
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
         }
@@ -3523,6 +3551,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             open.forEach(f => {
                 rec.fields[f].resolved = 'theirs';
                 _calDropUnsent(pid, f);
+                if (/_status$/.test(f)) svTypedDrop('cal', calClientSlug(calState.client), pid, f);
                 post[f] = rec.fields[f].theirs;
                 // Set aside, not thrown away: the text survives a reload as a draft marked "set aside".
                 if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey(), platform: rec.fields[f].platform });
@@ -4907,8 +4936,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calOnFieldBlur, _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave,
         _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
         _calSetNativePostDesigner, _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName,
-        _calStatusPick, _calStatusToggleMenu, _calTextDraftDiscard, _calThumbClick, _calToggleCaption,
-        closeCalLightbox
+        _calStatusPick, _calStatusToggleMenu, _calTextDraftDiscard, _calTextDraftSave, _calThumbClick,
+        _calToggleCaption, closeCalLightbox
     });
 export {
   _calTextChoiceOpen, _calNoteEditBase,

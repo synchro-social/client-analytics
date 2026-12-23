@@ -136,6 +136,11 @@ export function probeHostAllowed(url) {
   return LINK_HOSTS.includes(h) || PROBE_REDIRECT_HOSTS.includes(h) || h.endsWith(".googleusercontent.com");
 }
 
+/** A link that sends its visitor to the provider's sign-in page is not shared (that page itself is never opened). */
+export function probeSignIn(url) {
+  return /^https:/i.test(String(url || "")) && ["accounts.frame.io", "accounts.google.com"].includes(hostOf(url));
+}
+
 /** The address the check opens: a Drive file's download URL and a Dropbox share's raw URL, as production-write's assetProbeUrl. */
 export function probeUrl(raw) {
   const url = new URL(raw);

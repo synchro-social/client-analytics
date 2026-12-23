@@ -310,7 +310,7 @@ const todayBeforeBoot = mode => () => { scenario.today = mode; if (mode === 'slo
 const todayEmpty = async p => {
   await go(p, 'today');
   await p.waitForFunction(() => tdyState.data && !tdyState.data.open.length && !tdyState.data.done.length && !(tdyState.data.posts || []).length);
-  await p.locator('#tdyRoot .tdy-win h2').filter({hasText:'All clear'}).waitFor();
+  await p.locator('#tdyRoot .tdy-big').filter({hasText:'All clear'}).waitFor();
 };
 state('today-all-clear', todayEmpty, {beforeBoot:todayBeforeBoot('empty')});
 state('today-error', async p => { await go(p, 'today'); await p.locator('#tdyRoot [role=alert]').filter({hasText:'Today could not load'}).waitFor(); }, {beforeBoot:todayBeforeBoot('error')});

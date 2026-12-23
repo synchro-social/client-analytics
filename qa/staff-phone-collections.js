@@ -197,8 +197,9 @@ async function main(){
       throw new Error(error.message+' Native Create fixture: '+JSON.stringify({intake:!!intake,authorityReads,materializations:materialized.length,error:await page.locator('#calNativePostError').textContent()}));
      });
      assert(intake&&materialized.length===1,'Native Create must commit and materialize exactly one sample');
-     await page.locator('#confirmOverlay.active').waitFor();assert.equal(await page.locator('#confirmTitle').textContent(),'Sample created');
-     await page.locator('#confirmYes').tap();
+     // A sample that is simply saved is said in a small note, not in a box to close (OPEN_REPAIRS 920).
+     const note=page.locator('.sv-toast.show');await note.waitFor();const said=await note.textContent();
+     assert(/saved\.$/.test(said)&&!await page.locator('#confirmOverlay.active').count(),'The note must say it is saved: '+said);
      await root.getByRole('button',{name:'Back to collection',exact:true}).waitFor();await page.waitForTimeout(150);
      const created=root.locator('.cal-card[data-pid="'+intake.items[0].card_id+'"]');
      assert.equal(await root.locator('.cal-card').count(),1,'New sample opens its native editor');

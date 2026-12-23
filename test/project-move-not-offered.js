@@ -119,7 +119,9 @@ ok(/data-prod-disabled="bulk-' \+ _calEscAttr\(act\)/.test(INDEX),
 
 ok(/_prodPreviewText\(\)/.test(INDEX),
   'the preview sentence still exists -- it is the right answer for a surface still checking authority');
-const props = grabFunc('_prodProps');
+// The four buttons have one maker since the phone's row of facts shares them (OPEN_REPAIRS 921).
+ok(/_prodFactButtons\(d, assignee\)/.test(grabFunc('_prodProps')), 'the side card draws its rows with the shared button maker');
+const props = grabFunc('_prodFactButtons');
 ok(/_prodWriteGateAttrs\(d, 'status'/.test(props)
   && /_prodWriteGateAttrs\(d, 'assignee'/.test(props)
   && /_prodWriteGateAttrs\(d, 'due'/.test(props),

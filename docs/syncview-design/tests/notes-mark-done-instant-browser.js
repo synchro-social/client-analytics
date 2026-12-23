@@ -329,6 +329,8 @@ const M = async tag => {
     await sleep(800); await press('n1', 'Resolve');
     ok(await until(() => page.evaluate(() => /not saved/.test(document.querySelector('.prod-comment-state.is-error')?.textContent || ''))) && await reads('n1', 'Open'), tag('M: SyncLinear: a refusal puts it back and says so'));
     await press('n2', 'Delete'); await press('n2', 'Delete?');
+    ok(!await reads('n2', 'Comment deleted'), tag('M: SyncLinear: a double click on Delete only asks'));
+    await sleep(700); await press('n2', 'Delete?');
     ok(await reads('n2', 'Comment deleted'), tag('M: SyncLinear: Delete shows at once after its question'));
     ok(await until(() => S.comments.find(c => c.id === 'n2').deleted), tag('M: SyncLinear: and is saved'));
     ok(!errors.length, tag('M: SyncLinear: no page error ' + errors.join(' | ')));

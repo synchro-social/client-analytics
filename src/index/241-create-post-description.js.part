@@ -7,7 +7,7 @@ import { _calStaffPhoneActive } from './160-calendar-organize-ui.js';
 import { _sxrStaffPhoneActive } from './270-samples-model.js';
 import { _calNativePostState } from './170-calendar-links-status.js';
 import {
-  _prodDescBarFormat, _prodDescBarHTML, _prodDescBarSync, _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtPoint, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescStripPlaceholders, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
+  _prodDescBarFormat, _prodDescBarHTML, _prodDescBarSync, _prodDescLinkPopShow, _prodDescRichAnchorAtCaret, _prodDescRichBlockOf, _prodDescRichBuild, _prodDescRichCaret, _prodDescRichCaretAtEnd, _prodDescRichCaretAtPoint, _prodDescRichCaretAtStart, _prodDescRichContainer, _prodDescRichInline, _prodDescRichInsertText, _prodDescRichIsEmpty, _prodDescRichKeydown, _prodDescRichMakeLink, _prodDescRichNormalize, _prodDescRichNote, _prodDescRichNoteSwap, _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut, _prodDescStripPlaceholders, _prodDescriptionImageAlt, _prodDescriptionImageErrorText, _prodDescriptionImagePlaceholder, _prodDescriptionPostImage, _prodDescriptionPrepareImage, _prodDescriptionTransferImages
 } from './240-production-description.js';
     /* ---- Batch description in Create Post (owner 2026-12-10) ------------------
        "we need to be able to put a description to the parent issue, but in the
@@ -229,6 +229,7 @@ import {
             _prodDescRichNormalize(root);
         }
         entry.draft = _prodDescRichSerialize(root);
+        _prodDescRichNote(root);
         entry.error = '';
         const empty = !root.textContent.trim() && !root.querySelector('img,[data-md-placeholder]');
         root.classList.toggle('is-empty', empty);
@@ -373,6 +374,7 @@ import {
                 }
                 chip.remove();
                 if (!replacement && line && _prodDescRichIsEmpty(_prodDescRichContainer(line)) && live.children.length > 1) line.remove();
+                _prodDescRichNoteSwap(live, placeholder, replacement);
                 _calNativeDescInput(live);
                 return true;
             }

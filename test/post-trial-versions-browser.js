@@ -346,10 +346,12 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
       ok(await textOf(t.page, '#igSrcCardBtn .sv-option-tag') === 'On trial' && /^This card is on trial\./.test(await textOf(t.page, '#igTrialVersions')), 'a trial that is out: On trial');
       await t.context.close();
 
-      t = await newPage(browser, { cards: { p_trial: only({ trial_closed: true }) } });
+      t = await newPage(browser, { cards: { p_trial: only({ trial_closed: true, versions: [v('A', 'no clear winner', { on_card: true, waits: {}, parts: { video: 'no clear winner', thumbnail: 'no clear winner', caption: 'no clear winner' }, part_words: { video: 'Approved', thumbnail: 'Approved', caption: 'Approved' } })] }) } });
       await openCard(t.page, base, 'p_trial');
       ok(await textOf(t.page, '#igSrcCardBtn .sv-option-tag') === 'Trial ended' && /already ran/.test(await textOf(t.page, '#igTrialVersions')), 'a Trial only card that already ran says so');
       ok(!(await t.page.isChecked('[data-ig-trv="A"]')) && await t.page.isDisabled('#igSubmit'), 'and nothing is ticked, so it does not go out twice by itself');
+      await t.page.check('[data-ig-trv="A"]');
+      ok(await textOf(t.page, '#igSubmit') === 'Post 1 trial reel' && !(await t.page.isDisabled('#igSubmit')), 'its ended version can be ticked and posted again');
       await t.context.close();
 
       t = await newPage(browser, { listDelay: 2500 });

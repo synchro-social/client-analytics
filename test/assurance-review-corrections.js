@@ -75,8 +75,8 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok(fns.reason({ status: 500, json: { ok: false, error: 'x', row: { status: 'failed' } } }) === '' && fns.reason({ status: 0, json: null }) === '',
       'Instagram: a server error or no answer has no reason to show and stays "could not confirm"');
     const submit = code('_igSubmit');
-    ok(/if \(final\) igState\.attempt = null;/.test(submit) && !/if \(reason\) \{[\s\S]{0,400}igState\.attempt = null/.test(submit),
-      'Instagram: the attempt (and its key) is cleared only by a final answer');
+    ok(/if \(final\) \{ igState\.attempt = null; _igTriedSet\(fp, null\); \}/.test(submit) && !/if \(reason\) \{[\s\S]{0,400}igState\.attempt = null/.test(submit),
+      'Instagram: the attempt (and its key, also the one kept for a refresh) is cleared only by a final answer');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
   // --- 4. Calendar: an older change still waiting on a card is not "this save failed" --
@@ -94,12 +94,14 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
         const showNotify = title => env.notices.push(title);
         const _calFlushCardSave = async pid => { if (pid === 'p1') posts[0]._saveError = chip; };
         const _calRunPooled = async (ids, n, fn) => Promise.allSettled(ids.map(fn));
+        const showToast = (title, o) => { env.notices.push(title); env.undo = o && o.onAction; };
+        ${liftAsync('_calSaveColors')}
         ${liftAsync('_calApplyBulkColor')}
         return _calApplyBulkColor(null, 'red');
       `)(env, posts, chip);
       return env.notices.join();
     };
-    ok(await run('Not saved yet: Video to Approved.') === 'Color updated', 'Calendar: bulk colour on a card with an older unsaved status still says "Color updated"');
+    ok(await run('Not saved yet: Video to Approved.') === '2 posts are now red', 'Calendar: bulk colour on a card with an older unsaved status still says the colour is on');
     ok(await run('HTTP 500') === 'Some colors were not saved', 'Calendar: a colour that really failed is still reported');
     // Since the note outbox (2026-10-15) the review comment's save runs in
     // _calReviewCommentSend, which keeps the same rule.

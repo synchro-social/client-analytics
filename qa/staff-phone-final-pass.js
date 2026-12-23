@@ -275,7 +275,7 @@ async function verify(page, name, width, theme) {
     }
     if (name === 'today-all-clear') {
       assert.ok(await page.locator('.tdy-rings').isHidden(), 'empty day must not repeat five zero-item job tiles');
-      const heading = await page.locator('.tdy-win h2').boundingBox();
+      const heading = await page.locator('.tdy-big').boundingBox();
       assert.ok(heading && heading.y + heading.height < heightFor(width, arg('height')), 'All clear must be visible without scrolling');
     }
     if (name === 'today-loading') {

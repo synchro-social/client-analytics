@@ -71,6 +71,7 @@ import {
   scrapCardPatch,
   scrapRefusal,
   probeHostAllowed,
+  probeSignIn,
   probeUrl,
   probeVerdict,
   readShape,
@@ -802,6 +803,7 @@ async function probeLinkNow(link: string, checkedAt: string): Promise<JsonMap> {
         await res.body?.cancel().catch(() => null);
         if (!next || hop === PROBE_MAX_REDIRECTS) throw new Error("redirect_unverified");
         current = new URL(next, current).toString();
+        if (probeSignIn(current)) { out = { state: "permission_denied", http_status: res.status, checked_at: checkedAt }; break; }
         continue;
       }
       const sample = res.ok ? await probeSample(res) : (await res.body?.cancel().catch(() => null), "");
@@ -812,8 +814,7 @@ async function probeLinkNow(link: string, checkedAt: string): Promise<JsonMap> {
       break;
     }
   } catch (_e) {
-    // No http_status: the check could not look (a private Frame.io project redirects to its sign-in host, which is not
-    // opened). Production paints that "Not checked", not "Unavailable".
+    // No http_status: the check could not look. Production paints that "Not checked", not "Unavailable".
     out = { state: "unavailable", checked_at: checkedAt };
   }
   probeKept.set(link, { at: Date.now(), out });

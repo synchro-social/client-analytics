@@ -161,15 +161,8 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             canceled: { type: 'canceled', color: '#95a2b3' },
             duplicate: { type: 'duplicate', color: '#95a2b3' }
         };
-        const PROD_BOARD_STATUS = {
-            backlog: 'Backlog',
-            planned: 'Planned',
-            prog: 'In Progress',
-            paused: 'Paused',
-            completed: 'Completed',
-            canceled: 'Canceled'
-        };
-        const PROD_BOARD_ORDER = ['backlog','planned','prog','paused','completed','canceled'];
+        // Waiting for somebody's answer, not for our work.
+        const PROD_WAITS_APPROVAL = new Set(['rocio', 'vreview', 'smm', 'alfred', 'kasper', 'client']);
         const PROD_BOARD_STATUS_TO_ARTIFACT = { in_progress: 'prog', prog: 'prog', backlog: 'backlog', planned: 'planned', paused: 'paused', completed: 'completed', canceled: 'canceled' };
         const PROD_EDITOR_COLORS = ['#e2a03f', '#4cb782', '#e56cd6', '#5e6ad2', '#6c6f7d'];
         const PROD_DISPLAY_PREFS_KEY = 'syncview_prod_display_v1';
@@ -284,14 +277,11 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             showSubIssues: true,
             filters: [],
             collapsed: new Set(),
-            colCollapsed: new Set(),
             selected: new Set(),
             focusRow: '',
             hoverRow: '',
             selAnchor: '',
             focusCard: '',
-            cardSel: new Set(),
-            cardAnchor: '',
             listScrollTop: 0,
             detailScrollTop: 0,
             detailScrollKey: '',
@@ -3370,7 +3360,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
     });
 export {
   PROD_ASSET_SPECS, PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS,
-  PROD_BATCH_DESCRIPTION_SELECT, PROD_BATCH_SELECT, PROD_BOARD_ORDER, PROD_BOARD_STATUS,
+  PROD_BATCH_DESCRIPTION_SELECT, PROD_BATCH_SELECT, PROD_WAITS_APPROVAL,
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATED_STATUS, PROD_CREATE_CLOSED_TEXT, PROD_CREATE_DRAFT_KEY,
   PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS, PROD_CREATIVE_STATUS_TRANSITIONS,

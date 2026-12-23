@@ -391,8 +391,8 @@ const probe = await step({ action: "read", post_id: "p2", probe: true });
 const ls = (probe.body.link_states || {}) as Record<string, Row>;
 ok(ls.A?.state === "available" && ls.A?.http_status === 200 && ls.B?.state === "permission_denied" && ls.E?.state === "missing",
   "each version's link answers Production's own words: available, permission denied, missing");
-ok(ls.C?.state === "unavailable" && !("http_status" in ls.C) && ls.D?.state === "invalid" && !probed.some((u) => /accounts\.frame\.io|example\.com/.test(u)),
-  "a private Frame.io project's sign-in redirect is never followed (no status, so the page says Not checked), and a link off the providers is never opened");
+ok(ls.C?.state === "permission_denied" && ls.C?.http_status === 302 && ls.D?.state === "invalid" && !probed.some((u) => /accounts\.frame\.io|example\.com/.test(u)),
+  "a private Frame.io project's sign-in redirect says the link is not shared and is never followed, and a link off the providers is never opened");
 const before = probed.length;
 await step({ action: "read", post_id: "p2", probe: true });
 ok(probed.length === before, "a page reopened at once does not ask the providers again");

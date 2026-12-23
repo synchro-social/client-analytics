@@ -323,7 +323,10 @@ async function edit(t, box) {
     await page.locator(WINDOW).getByRole('button', { name: 'Archive' }).click();
     await page.locator('#confirmYes').click();
     await page.waitForFunction(() => !document.querySelector('#calPreviewOverlay.open') && !document.querySelector('[data-preview-post="w_full"]')).catch(() => {});
-    expect(!await up(WINDOW) && !await up('[data-preview-post="w_full"]') && !await up('.sv-toast'), 'an archived post leaves the calendar and its window closes');
+    expect(!await up(WINDOW) && !await up('[data-preview-post="w_full"]'), 'an archived post leaves the calendar and its window closes');
+    const note = page.locator('.sv-toast.show');
+    await note.waitFor().catch(() => {});
+    expect(await note.count() === 1 && /is archived/.test(await note.textContent()) && await note.getByRole('button', { name: 'Undo' }).count() === 1, 'and one small note says so, with Undo');
 
     // The same post changed by somebody else while it is open here, found by the quiet refresh of the calendar.
     const elsewhere = (t, id, change) => { Object.assign(t.state.cards.find(c => c.id === id), change, { updated_at: new Date().toISOString() }); return t.page.evaluate(() => loadCalendarPosts({ background: true })); };
@@ -331,7 +334,7 @@ async function edit(t, box) {
     await page.locator(inWindow('w_done') + ' .cal-fld-cap').click();
     const saved = b.state.upserts.length;
     await elsewhere(b, 'w_done', { status: 'Archived' });
-    expect(!await up(WINDOW) && /no longer on the calendar/.test(await page.locator('.sv-toast').textContent()) && b.state.upserts.length === saved, 'archived by a teammate: the window closes, says why and saves nothing');
+    expect(!await up(WINDOW) && /no longer on the calendar/.test(await note.textContent()) && b.state.upserts.length === saved, 'archived by a teammate: the window closes, says why and saves nothing');
     // The Sheet leaves a card in use on screen. What is typed in it then must not be saved as a brand-new card over the archived one.
     const row = id => JSON.stringify(a.state.cards.find(p => p.id === id)), left = id => a.page.locator(onSheet(id)).count(), caret = id => a.page.locator(onSheet(id) + ' .cal-fld-cap').click();
     await caret('w_done');
@@ -350,7 +353,7 @@ async function edit(t, box) {
     const archived = a.state.cards.find(p => p.id === 'w_undated');
     expect(archived.status === 'Archived' && archived.name && archived.asset_url && !await left('w_undated'), 'archived here while its words are still being saved: the archived post keeps its name and video');
     // The calendar left and opened again while words are being saved: until its list is read the post is missing, not gone.
-    await a.page.locator('.sv-toast').waitFor({ state: 'detached' });
+    await a.page.locator('.sv-toast').waitFor({ state: 'detached', timeout: 15000 });   // the note with Undo stays for 8 s
     const THE_POST = '**/rest/v1/calendar_posts?*id=eq.w_full*', THE_LIST = /calendar_posts\?select=\*&or=/;
     for (const copy of ['no saved copy', 'a saved copy without the post']) {
       let opened, answered;

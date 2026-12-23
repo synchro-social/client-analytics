@@ -274,7 +274,7 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
       await inS(t.page, '#skList .chipp:not(.cur)').first().click(); await sleep(900);
       await inS(t.page, '#skList .chipp').first().click(); await sleep(900);
       expect(await inS(t.page, '#ta').inputValue() === 'Typed with storage blocked', '6b: the page still works and keeps the words while it stays open');
-      await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })(); await sleep(1200);
+      await inS(t.page, '#cmtBtn').click(); await sleep(1200);
       expect(t.state.upserts.some(u => JSON.stringify(u).includes('Typed with storage blocked')), '6b: and sending still works');
       expect(!t.errors.length, '6b: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();

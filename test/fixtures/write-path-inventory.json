@@ -522,12 +522,12 @@
       ],
       "note": "Restore moves a work item back through the guarded production-write route. Its caller _arxRestore records a failed move through _arxFail, which reports to the log (surface calendar or sxr, operation status)."
     },
-    "186-archived-restore.js.part|_arxRestore|CALENDAR_REORDER_EF_URL|POST": {
+    "186-archived-restore.js.part|_arxSettle|CALENDAR_REORDER_EF_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
         "_arxFail"
       ],
-      "note": "Restore position write. A failure is caught in _arxRestore and recorded through _arxFail (step order)."
+      "note": "Restore position write. A failure is caught in _arxSettle and recorded through _arxFail (step order)."
     },
     "270-samples-model.js.part|_sxrReorderFetch|SXR_REORDER_EF_URL|POST": {
       "status": "reports",

@@ -972,7 +972,7 @@
                 return post ? '<div class="cal-organizer-wrap"><div class="cal-organizer-strip" id="' + (type === 'samples' ? 'sxrStrip' : 'calStrip') + '">' + renderCard(post) + '</div></div>'
                     : '<div class="cal-empty">This card is no longer in this collection. Use Back to return.</div>';
             }
-            const viewbar = '<div class="thumb-collection-bar"><strong>' + posts.length + ' ' + (type === 'samples' ? 'samples' : 'posts') + '</strong><div class="thumb-display" role="group" aria-label="Sheet display">' + ['grid','list'].map(mode => '<button type="button" aria-label="' + (mode === 'grid' ? 'Grid view' : 'List view') + '" aria-pressed="' + (r.mode === mode) + '" data-thumb-display="' + mode + '">' + icon(mode) + '</button>').join('') + '</div></div>';
+            const viewbar = '<div class="thumb-collection-bar"><strong>' + posts.length + ' ' + (type === 'samples' ? 'sample' : 'post') + (posts.length === 1 ? '' : 's') + '</strong><div class="thumb-display" role="group" aria-label="Sheet display">' + ['grid','list'].map(mode => '<button type="button" aria-label="' + (mode === 'grid' ? 'Grid view' : 'List view') + '" aria-pressed="' + (r.mode === mode) + '" data-thumb-display="' + mode + '">' + icon(mode) + '</button>').join('') + '</div></div>';
             if (r.mode === 'list' || !posts.length) return viewbar + nativeHtml;
             const html = posts.map((post,i) => {
                 // The native renderer resolves final-host thumbnail URLs,

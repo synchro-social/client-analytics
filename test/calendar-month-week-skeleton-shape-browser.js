@@ -403,7 +403,7 @@ async function storageRefuses(browser, origin) {
   await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof onCalViewChange === 'function', null, { timeout: 30000 });
   await page.evaluate(n => { _syncviewStaffIdentityVerified = true; _calSavePins([n]); calState.client = n; navTo('calendar'); onCalViewChange('month'); }, NAME);
-  const ok = await page.waitForSelector('#calBody .cal-unscheduled-top .cal-notyet-tog', { timeout: 20000 }).then(() => true, () => false);
+  const ok = await page.waitForSelector('#calBody .cal-tray-btn', { timeout: 20000 }).then(() => true, () => false);
   expect(ok, `${label}: the Month and its undated strip still load`);
   expect(errors.length === 0, `${label}: no page errors (${errors.join(' | ')})`);
   await ctx.close();

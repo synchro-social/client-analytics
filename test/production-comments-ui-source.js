@@ -81,7 +81,7 @@ ok(/deliverable_id: id,[\s\S]{0,120}limit: PROD_COMMENTS_PAGE_SIZE,[\s\S]{0,120}
 ok(/candidateCursor\.created_at[\s\S]*candidateCursor\.id/.test(source), 'response preserves created_at/id cursor object');
 ok(/Authorization:\s*'Bearer '\s*\+\s*CAL_SUPABASE_ANON_KEY/.test(source) && /_syncviewEfHeaders/.test(source), 'request combines anon EF routing with verified staff headers');
 ok(/data-prod-comments-state="signin"/.test(source) && /data-prod-comments-state="error"/.test(source) && /data-prod-comments-state="empty"/.test(source), 'sign-in error and empty states are explicit');
-ok(/function refresh\(id\)[\s\S]*current\.status === 'loading' \|\| current\.refreshing[\s\S]*load\(id, \{ force: true, refresh: true \}\)/.test(source), 'refresh deduplicates an initial or in-flight revalidation');
+ok(/function refresh\(id\)[\s\S]*current\.status === 'loading' && !current\.busy \|\| current\.refreshing[\s\S]*load\(id, \{ force: true, refresh: true \}\)/.test(source), 'refresh deduplicates an initial or in-flight revalidation');
 ok(/_prodComments\.ensure\(id\);\s*_prodComments\.refresh\(id\);/.test(source), 'reopening an issue revalidates its comments');
 // Keyed by _prodOpenRowId() since 2026-08-31: a deep link puts the Linear
 // identifier in openId while every panel renders from the canonical row id, and

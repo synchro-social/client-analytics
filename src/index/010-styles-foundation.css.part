@@ -568,8 +568,6 @@
             --sv-fg-b4b4ae: #b4b4ae;
             --sv-fg-b6b6b1: #b6b6b1;
             --sv-fg-b91c1c: #b91c1c;
-            --sv-cal-ph-art-bg: #2b1519;
-            --sv-cal-ph-art-fg: #f3d77a;
             --sv-fg-bdbdb8: #bdbdb8;
             --sv-fg-be2d72: #be2d72;
             --sv-fg-c026d3: #c026d3;
@@ -1156,8 +1154,6 @@
             --sv-fg-b4b4ae: #c6c6c3;
             --sv-fg-b6b6b1: #c7c8c5;
             --sv-fg-b91c1c: #f87171;
-            --sv-cal-ph-art-bg: #2b1519;
-            --sv-cal-ph-art-fg: #f3d77a;
             --sv-fg-bdbdb8: #cccdca;
             --sv-fg-be2d72: #e3b6cd;
             --sv-fg-c026d3: #e3b3ec;
@@ -1975,7 +1971,7 @@
             .sv-rs-boot-strip { height: 90px; flex-direction: column; align-items: flex-start; gap: 9px; }
             .sv-rs-boot-count { margin-top: 3px; }
             .sv-rs-boot-chips { width: 100%; padding-left: 0; }
-            .sv-rs-boot-chip { flex-basis: 190px; }
+            .sv-rs-boot-chip { flex-basis: 214px; }
             .sv-rs-boot-stage { display: flex; flex-direction: column; gap: 16px; flex: none; }
             /* The phone page's sizes follow the screen, not one phone (session Dawn): the video is 46vh tall (width 46vh x 9/16,
                centred in a box of min(46vh, 420px)), the card is as tall as what is in it, and the two answer buttons share a
@@ -2621,7 +2617,7 @@
         /* Confirmation modal overlay */
         .confirm-overlay {
             display: none; position: fixed; inset: 0; z-index: 9999;
-            background: var(--sv-bg-rgba-0-0-0-0_35); backdrop-filter: blur(2px);
+            background: var(--sv-bg-rgba-0-0-0-0_35);
             align-items: center; justify-content: center;
         }
         .confirm-overlay.active { display: flex; }
@@ -3283,7 +3279,7 @@
         /* The list is the page's main scroll region; it is keyboard-focusable
            (axe scrollable-region-focusable) and shows a ring only for keyboard focus. */
         .prod-listwrap:focus { outline: none; }
-        .prod-listwrap:focus-visible { outline: 2px solid var(--prod-accent); outline-offset: -2px; }
+        .prod-listwrap:focus-visible:not(:has(.kfocus)) { outline: 2px solid var(--prod-accent); outline-offset: -2px; }
         /* Shown only when a ?d= / ?batch= / project deep link could not be
            resolved against live data — otherwise the reader gets a plain list
            and no way to tell the link from a broken app. */
@@ -3301,6 +3297,9 @@
         .prod-deeplink-dismiss:focus-visible { outline: 2px solid var(--prod-accent); outline-offset: 2px; }
         .prod-group { position: sticky; top: 0; z-index: 1; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--prod-content); border-bottom: 1px solid var(--prod-divider); }
         .prod-group:hover { background: var(--prod-column); }
+        .prod-post-head { height: 32px; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 14px; box-sizing: border-box; background: color-mix(in srgb, var(--prod-hover) 45%, var(--prod-content)); border-bottom: 1px solid var(--prod-divider); color: var(--prod-muted); font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .prod-post-head b { font-size: 13px; font-weight: 500; color: var(--prod-strong); overflow: hidden; text-overflow: ellipsis; }
+        .prod-post-head:hover b { text-decoration: underline; text-underline-offset: 2px; }
         .prod-group-chev { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--prod-faint); transition: transform .12s; }
         .prod-group.collapsed .prod-group-chev { transform: rotate(-90deg); }
         .prod-group-title { font-size: 13px; font-weight: 500; color: var(--prod-strong); }
@@ -3367,18 +3366,6 @@
         .prod-avatar { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-size: 8px; font-weight: 700; background: var(--prod-accent); }
         .prod-avatar.empty { background: transparent; border: 1px dashed var(--prod-faint); color: var(--prod-faint); }
         .prod-board { flex: 1; display: flex; overflow: auto; }
-        .prod-col { flex: 1 1 188px; min-width: 188px; max-width: 354px; box-sizing: border-box; display: flex; flex-direction: column; padding: 11px 12px; border-right: 1px solid var(--prod-divider); background: var(--prod-column); min-height: 0; }
-        .prod-col-head { display: flex; align-items: center; gap: 7px; padding: 2px 6px 9px; }
-        .prod-col-title { font-size: 13px; font-weight: 500; color: var(--prod-strong); }
-        .prod-cards { display: flex; flex-direction: column; gap: 7px; overflow: auto; padding-bottom: 20px; }
-        .prod-card { background: var(--prod-surface); border-radius: 8px; padding: 11px 13px; box-shadow: 0 3px 6px -2px rgba(0,0,0,.02), 0 1px 1px rgba(0,0,0,.04); cursor: pointer; box-sizing: border-box; }
-        .prod-card:hover { box-shadow: 0 4px 10px -2px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.06); }
-        .prod-card.pcard-kfocus { box-shadow: inset 0 0 0 2px var(--prod-accent), 0 3px 6px -2px rgba(0,0,0,.04); }
-        .prod-card.pcard-sel { background: var(--prod-selected); }
-        .prod-card-head { display: flex; align-items: center; gap: 7px; }
-        .prod-card-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 500; color: var(--prod-strong); }
-        .prod-card-desc { margin-top: 5px; font-size: 11px; line-height: 1.45; color: var(--prod-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .prod-card-meta { display: flex; gap: 8px; align-items: center; margin-top: 8px; color: var(--prod-muted); font-size: 12px; }
         .prod-detail { flex: 1; display: flex; min-width: 0; overflow: hidden; }
         .prod-detail-main { flex: 1; overflow: auto; display: flex; justify-content: center; }
         .prod-detail-inner { width: min(100%, 860px); max-width: 860px; padding: 42px 32px 80px; box-sizing: border-box; }
@@ -3448,6 +3435,8 @@
         .prod-comment-attachment { display: inline-flex; align-items: center; min-height: 25px; max-width: 100%; padding: 0 8px; border: 1px solid var(--prod-border-soft); border-radius: 7px; color: var(--prod-link); font-size: 11.5px; text-decoration: none; }
         .prod-comment-attachment:hover { background: var(--prod-hover); }
         .prod-comment-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+        /* Delete keeps a place of its own: Reply goes when a note is resolved, and Delete then moved under the mouse. */
+        .prod-comment-actions > .is-danger { margin-left: auto; }
         .prod-comment-action { min-height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--prod-muted); font: inherit; font-size: 11.5px; cursor: pointer; }
         .prod-comment-action:hover { background: var(--prod-hover); color: var(--prod-strong); }
         .prod-comment-action.is-danger { color: var(--prod-danger); }
@@ -3643,41 +3632,40 @@
         .prod-subrow-file:hover { border-color: var(--prod-link); color: var(--prod-link); }
         .prod-subrow-file:focus-visible { outline: 2px solid var(--prod-link); outline-offset: 1px; }
         .prod-row .prod-due { min-width: 76px; box-sizing: border-box; }
+        /* No boxes in the list, least of all empty ones: the box, and the icon of a missing date, come when the row is pointed at. */
+        .prod-row .prod-due { border-color: transparent; }
+        .prod-row:hover .prod-due:not([data-prod-write="off"]) { border-color: var(--prod-border); }
+        @media (hover: hover) { .prod-row:not(:hover, .kfocus, .selected) .prod-due.optional svg { opacity: 0; } }
         /* The dates of a post stand in one column. The day of an empty one is a quiet icon, not an empty box. */
         .prod-subissue-row .prod-due { width: 76px; box-sizing: border-box; border-color: transparent; }
         .prod-subissue-row .prod-due:not([data-prod-write="off"]):hover { background: var(--prod-hover); border-color: var(--prod-border); }
         .prod-due.over svg { color: var(--prod-overdue); }
         .prod-created { width: 48px; flex: none; text-align: right; color: var(--prod-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
-        .prod-board { background: var(--prod-content); overflow-x: auto; overflow-y: hidden; }
-        .prod-col { background: transparent; }
-        .prod-col.has-cards, .prod-col.is-empty { flex: 0 0 260px; min-width: 260px; max-width: 260px; }
-        .prod-col.prod-col-drop { background: var(--prod-selected); }
-        .prod-col.collapsed { width: 46px; min-width: 46px; flex: 0 0 46px; padding-left: 5px; padding-right: 5px; }
-        .prod-col.collapsed .prod-card-status, .prod-col.collapsed .prod-col-title, .prod-col.collapsed .prod-group-count, .prod-col.collapsed .prod-spacer, .prod-col.collapsed .prod-icon-btn, .prod-col.collapsed .prod-group-add, .prod-col.collapsed .prod-cards { display: none; }
-        .prod-col-collapse { width: 17px; height: 17px; border: 0; border-radius: 4px; background: transparent; display: grid; place-items: center; color: var(--prod-faint); flex: none; opacity: 0; cursor: pointer; }
-        .prod-col-head:hover .prod-col-collapse { opacity: 1; }
-        .prod-col-collapse:hover { background: var(--prod-hover); color: var(--prod-strong); }
-        .prod-col.collapsed .prod-col-collapse { opacity: 1; transform: rotate(-90deg); }
-        .prod-col-rail { writing-mode: vertical-rl; font-size: 13px; font-weight: 500; color: var(--prod-strong); margin: 8px 0 0 4px; white-space: nowrap; }
-        .prod-col-head .prod-icon-btn { width: 22px; height: 22px; color: var(--prod-faint); }
-        .prod-cards { overflow-y: auto; overflow-x: hidden; }
-        .prod-card { cursor: pointer; }
-        .prod-card.prod-card-dragging, .prod-card.pcard-dragging { opacity: .45; cursor: grabbing; }
-        .prod-card-check { width: 14px; height: 14px; flex: none; border-radius: 4px; border: 1.5px solid var(--prod-faint); background: var(--prod-surface); opacity: 0; display: grid; place-items: center; position: relative; }
-        /* Same enlarged target on the board card. Bounded by the card's own
-           11px/13px padding rather than clipped, since `.prod-card` has no
-           containment -- it must not reach the title or the card edge. */
-        .prod-card-check::before { content: ""; position: absolute; top: -9px; bottom: -9px; left: -11px; right: -6px; }
-        .prod-card:hover .prod-card-check, .prod-card.pcard-sel .prod-card-check { opacity: 1; }
-        .prod-card-check.on { background: var(--prod-accent); border-color: var(--prod-accent); opacity: 1; }
-        .prod-card-check.on::after { content: ""; width: 3.2px; height: 6.5px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(42deg) translateY(-1px); }
+        .prod-board { background: var(--prod-content); }
+        /* Projects: one line per client (OPEN_REPAIRS 921). */
+        .prod-clients { width: 100%; border-collapse: collapse; font-size: 13px; align-self: flex-start; }
+        .prod-clients :is(th, td) { text-align: left; font-weight: 400; color: var(--prod-muted); padding: 0 12px 0 0; border-bottom: 1px solid var(--prod-divider); }
+        .prod-clients :is(th, td):first-child { padding-left: 14px; }
+        .prod-clients thead th { position: sticky; top: 0; z-index: 1; height: 32px; font-size: 12px; background: var(--prod-content); color: var(--prod-faint); }
+        .prod-clients thead th:not(:first-child) { width: 88px; }
+        .prod-client-row { height: 40px; cursor: pointer; }
+        .prod-client-row:hover { background: var(--prod-hover); }
+        .prod-client-row.kfocus { background: var(--prod-selected); box-shadow: inset 2px 0 0 var(--prod-accent); }
+        .prod-client-name { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 4px 0; border: 0; background: none; font: inherit; color: var(--prod-strong); cursor: pointer; text-align: left; }
+        .prod-client-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .prod-client-n.over { color: var(--prod-overdue); }
+        .prod-side-count { justify-content: space-between; }
+        .prod-side-count span:last-child { font-variant-numeric: tabular-nums; color: var(--prod-strong); }
+        .prod-side-count .over { color: var(--prod-overdue); }
+        @media (max-width: 700px) {
+            /* A phone keeps what decides where to look first: what is to make, what is late, what comes next. */
+            .prod-clients tr > :is(:nth-child(3), :nth-child(4)) { display: none; }
+            .prod-clients thead th:not(:first-child) { width: 60px; }
+            .prod-client-row { height: 44px; }
+            .prod-clients :is(th, td) { padding-right: 8px; }
+        }
         .prod-card-ico { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--prod-muted); font-size: 13px; }
-        .prod-card-status { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
-        .prod-card-status[data-prod-pstatus], .prod-card-lead, .prod-card-target, .prod-chip-client, .prod-assign-hot { cursor: pointer; }
-        .prod-card-target { min-width: 20px; height: 20px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--prod-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .prod-card-target:hover { background: var(--prod-hover); color: var(--prod-strong); }
-        .prod-card-target.is-empty { justify-content: center; color: var(--prod-faint); opacity: .72; }
-        .prod-card-target.is-empty:hover { opacity: 1; }
+        .prod-chip-client, .prod-assign-hot { cursor: pointer; }
         .prod-detail-top { border-bottom: 1px solid var(--prod-divider); }
         .prod-sibling-pos { font-size: 11.5px; color: var(--prod-muted); font-variant-numeric: tabular-nums; margin-right: 2px; }
         [data-prod-sibling-nav="prev"] svg { transform: rotate(180deg); }
@@ -3951,6 +3939,9 @@
         .prod-cmd-item .cmeta { margin-left: auto; font-size: 11px; color: var(--prod-faint); flex: none; padding-left: 10px; }
         .prod-cmd-empty { padding: 18px 16px; color: var(--prod-faint); font-size: 13px; }
         .prod-duepop { width: 286px; }
+        .prod-due-reads { margin: 6px 6px 0; background: var(--prod-menu-hover); font-weight: 600; }
+        .prod-due-reads[hidden] { display: none; }
+        .prod-due-reads + .prod-pop-list { padding-top: 2px; }
         .prod-cal { padding: 8px; }
         .prod-cal-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
         .prod-cal-nav { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--prod-muted); cursor: pointer; }
@@ -4052,6 +4043,12 @@
         .prod-inline-empty-title { display: block; color: var(--prod-strong); font-weight: 600; margin-bottom: 2px; }
         .prod-inline-empty-action { margin-top: 10px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: var(--prod-hover); color: var(--prod-strong); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
         .prod-inline-empty-action:hover { background: var(--prod-menu-hover); }
+        .prod-facts { display: none; }
+        @media (max-width: 900px) {
+            .prod-facts { margin: -6px 0 14px; display: flex; flex-wrap: wrap; column-gap: 12px; font-size: 14px; }
+            .prod-facts > .prod-prop-btn { width: auto; margin-left: -6px; }
+            .prod-facts.dueover > [data-prod-fact="due"] > svg { color: var(--prod-overdue, #eb5757); }
+        }
         @media (max-width: 900px) { .prod-side { display: none; } .prod-right { display: none; } .prod-detail-inner { padding-left: 20px; padding-right: 20px; } .prod-chip.optional { display: none; } .prod-row .prod-created, .prod-subrow .prod-created { display: none; } .prod-create-body { grid-template-columns: 1fr; } .prod-create-field.wide, .prod-create-note, .prod-create-error { grid-column: 1; } }
 
         /* Workload calendar */

@@ -159,7 +159,7 @@ async function newPage(browser, origin, w, opts) {
     if (p === '/rest/v1/' + w.evTable) {
       const inq = (sp.get(w.evKey) || '');
       const ids = inq.replace(/^in\.\(/, '').replace(/\)$/, '').split(',').map(s => s.replace(/"/g, ''));
-      return json(ids.filter(Boolean).map(id => { const f = [...w.rows, ...w.live].find(x => x.id === id); return { [w.evKey]: id, ts: (f && f.archivedAt) || ago(2), actor: 'Browser Staff', role: 'smm' }; }));
+      return json(ids.filter(Boolean).map(id => { const f = [...w.rows, ...w.live].find(x => x.id === id); return { [w.evKey]: id, ts: (f && f.archivedAt) || ago(2), actor: 'Robin Sample', role: 'smm' }; }));
     }
     if (p === '/rest/v1/production_deliverables_browser_v1') {
       const id = (sp.get('id') || '').replace(/^eq\./, '');
@@ -240,7 +240,7 @@ async function runSurface(browser, origin, kind) {
   if (await page.$('#arxOverlay [data-arx-act="more"]')) { await page.click('#arxOverlay [data-arx-act="more"]'); await page.waitForFunction(() => !document.querySelector('#arxOverlay [data-arx-act="more"]'), null, { timeout: 10000 }); }
   expect(await page.$('#arxOverlay [data-arx-act="more"]') === null && (await rowNames(page)).length === countBefore, `${label}: after the 90 day window is used up, Show older is gone and nothing is added`);
   const meta = await page.$eval('#arxOverlay .arx-row-meta', e => e.textContent);
-  expect(/Archived 2 days ago by an SMM/.test(meta), `${label}: the row says when and by whom (${meta.trim()})`);
+  expect(/Archived 2 days ago by Robin$/.test(meta), `${label}: the row says when and by whom (${meta.trim()})`);
 
   // blocked: shares a work item with a live card
   const before = w.writes.length;
@@ -256,10 +256,11 @@ async function runSurface(browser, origin, kind) {
   await waitDialog(page);
   txt = await dialogText(page);
   expect(/Restore .Spring launch teaser.\?/.test(txt), `${label}: confirm names the ${kind === 'cal' ? 'card' : 'sample'}`);
-  expect(/Video work item\s*back to SMM approval/.test(txt), `${label}: video goes "back to SMM approval"`);
-  expect(new RegExp(`${kind === 'cal' ? 'Graphic' : 'Thumbnail'} work item\\s*stays Posted`).test(txt), `${label}: a finished item "stays Posted"`);
+  expect(/Video task\s*back to SMM approval/.test(txt), `${label}: video goes "back to SMM approval"`);
+  expect(new RegExp(`Thumbnail task\\s*stays Posted`).test(txt), `${label}: a finished item "stays Posted"`);
   expect(/overall status will be For SMM Approval/.test(txt), `${label}: it states the status it returns to`);
-  if (kind === 'cal') expect(/2026-09-01, has passed/.test(txt), `${label}: a past date is flagged`);
+  // Some versions of Chrome write a comma after the weekday.
+  if (kind === 'cal') expect(/planned day, \w{3},? 1 Sept?( 2026)?, has passed/.test(txt), `${label}: a past date is flagged`);
   await clickDialog(page, 'no');
   expect(w.writes.length === before, `${label}: Cancel wrote nothing`);
 
@@ -267,14 +268,12 @@ async function runSurface(browser, origin, kind) {
   await page.click('#arxOverlay [data-arx-act="restore"][data-id="a2"]');
   await waitDialog(page);
   txt = await dialogText(page);
-  expect(/Video work item\s*to To do/.test(txt), `${label}: "already in Backlog" goes "to To do"`);
-  expect(new RegExp(`${kind === 'cal' ? 'Graphic' : 'Thumbnail'} work item\\s*left alone, it moved since`).test(txt), `${label}: a moved item is "left alone, it moved since"`);
+  expect(/Video task\s*to To do/.test(txt), `${label}: "already in Backlog" goes "to To do"`);
+  expect(new RegExp(`Thumbnail task\\s*left alone, it moved since`).test(txt), `${label}: a moved item is "left alone, it moved since"`);
   await clickDialog(page, 'yes');
-  await waitDialog(page);
-  await page.waitForFunction(() => /Restored/.test((document.getElementById('arxDialogTitle') || {}).textContent || ''), null, { timeout: 15000 });
-  txt = await dialogText(page);
-  expect(/moved to To do/.test(txt) && /left alone, it moved since/.test(txt), `${label}: success message lists what moved and what did not`);
-  await clickDialog(page, 'yes');
+  // Everything went as the question said, so a small note is enough: no second box to close.
+  await page.waitForFunction(where => [...document.querySelectorAll('body *')].some(e => !e.children.length && e.textContent.trim() === '“Behind the scenes reel” is back in ' + where + '.' && e.getClientRects().length), kind === 'cal' ? 'the Calendar' : 'Sample reviews', { timeout: 15000 });
+  expect(!await page.isVisible('#arxDialog'), `${label}: a restore that did what it said ends in a small note, not in another box`);
   const cw = cardWrites(w);
   expect(cw.length === 1, `${label}: exactly one card write (${cw.length})`);
   const sent = cw[0].body.post || cw[0].body.sample;
@@ -295,7 +294,7 @@ async function runSurface(browser, origin, kind) {
   await waitDialog(page); await clickDialog(page, 'yes');
   await page.waitForFunction(() => /Restored/.test((document.getElementById('arxDialogTitle') || {}).textContent || ''), null, { timeout: 15000 });
   txt = await dialogText(page);
-  expect(/Restored, one work item left as it is/.test(txt) && /someone else changed it first, their change was kept/.test(txt), `${label}: a conflict keeps the other change and says so`);
+  expect(/Restored, one task left as it is/.test(txt) && /someone else changed it first, their change was kept/.test(txt), `${label}: a conflict keeps the other change and says so`);
   await clickDialog(page, 'yes');
   expect(w.restored.has('a1'), `${label}: the card stayed restored despite the conflict`);
   expect(reorderWrites(w).length === 1, `${label}: no tie, no second position write`);

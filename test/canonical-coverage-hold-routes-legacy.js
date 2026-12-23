@@ -197,6 +197,7 @@ function makeApp(opts, source) {
       env.spy.lifecycle.push({ surface, id: pid, comp, comment: comment.id, action: what.kind === 'delete' ? 'delete' : what.done ? 'resolve' : 'unresolve' });
     },
     _calRedrawNotes() {},
+    svTrialRouted: () => false,
     _prodCanonicalCardComment: row => row,
     _prodClientCommentSurfaceKey: v => (v ? JSON.stringify(v) : ''),
     _prodCardClientCommentSurfaceKnown: () => true,

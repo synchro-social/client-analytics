@@ -47,16 +47,16 @@ import {
   _resumePendingCalCardJobs
 } from './200-intake-data-startup.js';
 import {
-  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BOARD_ORDER, PROD_DELETE_UNSUPPORTED,
+  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_DELETE_UNSUPPORTED, PROD_WAITS_APPROVAL,
   PROD_DELIVERABLE_SELECT, PROD_GROUP_SELECT_UNSUPPORTED, PROD_PROJECT_MOVE_UNSUPPORTED,
-  _prodAssetState, _prodBatchFileFor, _prodBoardStatus, _prodBrowserProjectionRows,
+  _prodAssetState, _prodBatchFileFor, _prodBrowserProjectionRows,
   _prodCacheSoon, _prodEnabled, _prodEnsureAssets, _prodEnsureBatchFiles, _prodEnsureLabels,
-  _prodHasOwn, _prodPostRows, _prodPreviewText, _prodState
+  _prodHasOwn, _prodPostRows, _prodState
 } from './210-production-state-writes.js';
 import {
   PROD_FILE_LINK_ICON, _prodAssetEligibleRow, _prodAttributionResolved,
   _prodAttributionSyncClientLabel, _prodAttributionSyncPending, _prodAvatar, _prodBatch,
-  _prodBatchAssetSource, _prodBatchRows, _prodBoardLabel, _prodChildrenOf, _prodClearLayer,
+  _prodBatchAssetSource, _prodBatchRows, _prodChildrenOf, _prodClearLayer,
   _prodClient, _prodClientFilterLabel, _prodCopyIssueIds, _prodCreateTopbarButton,
   _prodDisplayClient, _prodEnsureOverlays, _prodFmtDate, _prodFmtDateFull, _prodIcon,
   _prodIssue, _prodIssueDisplayLabel, _prodIssueIdHTML, _prodIssues, _prodKnownName, _prodListsFollow,
@@ -75,8 +75,8 @@ import {
 } from './240-production-description.js';
 import { svTrialProdRowWords, svTrialProdStatusWords } from './245-production-trial-versions.js';
 import {
-  PROD_DELTA_REFRESH_MS, PROD_FULL_RECONCILE_MS, PROD_REFRESH_MAX_BACKOFF_MS, _prodBoardCardCounts,
-  _prodBoardCardsForStatus, _prodCloseSub, _prodDeepLinkNoticeHTML, _prodDeliverableWatermark,
+  PROD_DELTA_REFRESH_MS, PROD_FULL_RECONCILE_MS, PROD_REFRESH_MAX_BACKOFF_MS, _prodBoardClients, _prodPolicyTodayISO,
+  _prodCloseSub, _prodDeepLinkNoticeHTML, _prodDeliverableWatermark,
   _prodFirstLoadSettled, _prodFreshnessHTML, _prodGroupsFor, _prodInvalidateScopedReadsFor,
   _prodIssueRows, _prodIssuesOfBatches, _prodKeepWatermark, _prodLayerPop, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
   _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMyQueueUnavailableText, _prodOpenSub, _prodProjectAllRows,
@@ -949,7 +949,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const clientFilter = _prodClientFilterLabel();
             const crumb = '<div class="prod-crumb"><button class="prod-crumb-link" type="button" data-prod-crumb-root="1" onclick="_prodOpenTeamView(' + _jsAttrArg('all') + ',' + _jsAttrArg(_prodState.view === 'board' ? 'board' : 'list') + ')" data-prod-tip="SyncLinear">' + 'SyncLinear' + '</button><span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><button class="prod-crumb-link" type="button" data-prod-crumb-team="' + _calEscAttr(_prodState.team || 'all') + '" onclick="return _prodOpenTeamScopeMenu(event,' + _jsAttrArg(_prodState.view === 'board' ? 'board' : 'list') + ')" data-prod-tip="Switch team scope">' + _calEsc(_prodTeamLabel(_prodState.team)) + '</button>' + (clientFilter ? '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><button class="prod-crumb-link" type="button" data-prod-crumb-client="' + _calEscAttr(_prodState.clientSlug) + '" onclick="_prodOpenProject(' + _jsAttrArg(_prodState.clientSlug) + ')" data-prod-tip="Open project">' + _calEsc(clientFilter) + '</button>' : '') + '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span>' + _calEsc(viewName) + '</span></div>';
             const tabs = _prodState.view === 'board'
-                ? '<div class="prod-tabs"><span class="prod-tab prod-tab-static active" data-prod-static-scope="projects">All projects</span></div>'
+                ? '<div class="prod-tabs"><span class="prod-tab prod-tab-static active" data-prod-static-scope="projects">' + (n => n + ' client' + (n === 1 ? '' : 's'))(_prodBoardClients().length) + '</span></div>'
                 : '<div class="prod-tabs"><button class="prod-tab' + (_prodState.tab === 'active' ? ' active' : '') + '" type="button" onclick="_prodSetTab(' + _jsAttrArg('active') + ')">Active</button><button class="prod-tab' + (_prodState.tab === 'backlog' ? ' active' : '') + '" type="button" onclick="_prodSetTab(' + _jsAttrArg('backlog') + ')">Backlog</button><button class="prod-tab' + (_prodState.tab === 'all' ? ' active' : '') + '" type="button" onclick="_prodSetTab(' + _jsAttrArg('all') + ')">All issues</button></div>';
             const filterPills = '<button class="prod-filter-pill prod-scope-pill" type="button" data-prod-scope-team="' + _calEscAttr(_prodState.team || 'all') + '" onclick="return _prodOpenTeamScopeMenu(event,' + _jsAttrArg(_prodState.view === 'board' ? 'board' : 'list') + ')" data-prod-tip="Switch team scope">' + _prodIcon('filter') + '<span>' + _calEsc(_prodTeamLabel(_prodState.team)) + '</span></button>'
                 + (clientFilter ? '<button class="prod-filter-pill prod-scope-pill" type="button" data-prod-scope-project="' + _calEscAttr(_prodState.clientSlug) + '" onclick="_prodOpenProject(' + _jsAttrArg(_prodState.clientSlug) + ')" data-prod-tip="Open project">' + _prodIcon('project') + '<span>' + _calEsc(clientFilter) + '</span></button>' : '')
@@ -1213,14 +1213,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             return false;
         }
         function _prodSelectionBar() {
-            if (_prodState.view === 'board' && _prodState.cardSel && _prodState.cardSel.size) {
-                const n = _prodState.cardSel.size;
-                return '<div class="prod-actionbar" data-prod-card-actionbar><span class="cnt" data-prod-card-select-count>' + n + ' selected</span>'
-                    + '<button class="abtn abq" type="button" id="cb-status" onclick="return _prodOpenCardBulk(' + _jsAttrArg('pstatus') + ',event)" aria-label="Status" aria-description="' + _prodPreviewText() + '" data-prod-tip="Status · S">' + _prodIcon('issues') + '</button>'
-                    + '<button class="abtn abq" type="button" id="cb-lead" onclick="return _prodOpenCardBulk(' + _jsAttrArg('plead') + ',event)" aria-label="Lead" aria-description="' + _prodPreviewText() + '" data-prod-tip="Lead · A">' + _prodIcon('assign') + '</button>'
-                    + '<button class="abtn abq" type="button" id="cb-target" onclick="return _prodOpenCardBulk(' + _jsAttrArg('ptarget') + ',event)" aria-label="Target" aria-description="' + _prodPreviewText() + '" data-prod-tip="Target · ⇧D">' + _prodIcon('cal') + '</button>'
-                    + '<button class="ax" type="button" id="cb-clear" onclick="_prodState.cardSel.clear(); _prodState.cardAnchor=' + _jsAttrArg('') + '; _prodState.focusCard=' + _jsAttrArg('') + '; _prodRender();" data-prod-tip="Clear · Esc">×</button></div>';
-            }
             const n = _prodState.selected ? _prodState.selected.size : 0;
             if (!n) return '';
             const first = Array.from(_prodState.selected)[0] || '';
@@ -1282,7 +1274,14 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     : '<span class="prod-group-title">' + _calEsc(group.title) + '</span>';
                 const head = '<div class="prod-group' + (collapsed ? ' collapsed' : '') + '" data-prod-group="' + _calEscAttr(group.key) + '" onclick="_prodToggleGroup(' + _jsAttrArg(group.key) + ')"><span class="prod-group-chev" data-prod-group-toggle="' + _calEscAttr(group.key) + '">' + _prodIcon('chevD') + '</span><span class="prod-group-check' + checkClass + '" data-prod-group-check="' + _calEscAttr(group.key) + '" onclick="event.stopPropagation(); return _prodGuardGroupSelection(' + _jsAttrArg(group.key) + ')" data-prod-tip="' + _calEscAttr(PROD_GROUP_SELECT_UNSUPPORTED) + '"></span><span class="prod-group-ico prod-status">' + group.icon + '</span>' + title + '<span class="prod-group-count">' + items.length + '</span><span class="prod-spacer"></span></div>';
                 parts.push({ key: 'group:' + group.key, html: head });
-                if (!collapsed) items.forEach(row => parts.push({ key: 'row:' + row.id, draw: () => _prodRow(row) }));
+                if (collapsed) return;
+                const row = (d, under) => parts.push({ key: 'row:' + d.id, draw: () => _prodRow(d, under) });
+                if (!group.sections) { items.forEach(d => row(d)); return; }
+                group.loose.forEach(d => row(d, true));
+                group.sections.forEach(s => {
+                    parts.push({ key: 'post:' + s.id, html: _prodPostHead(s.id, group.title) });
+                    s.items.forEach(d => row(d, true));
+                });
             });
             _prodListParts = parts;
             return '<div class="prod-listwrap" tabindex="0" aria-label="Issues list" data-prod-rows="' + _calEscAttr(_prodListAbout()) + '"></div>' + _prodSelectionBar();
@@ -1292,8 +1291,18 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         function _prodListAbout() {
             return JSON.stringify([_prodState.view, _prodState.team, _prodState.tab, _prodState.clientSlug, _prodState.groupBy, _prodState.orderBy, _prodState.showSubIssues, _prodState.filters || []]);
         }
-        // PORT-DELTA: rowHTML uses live ids/displayIds and read-only picker hooks.
-        function _prodRow(d) {
+        /* "9 Oct 2026 · 38 of 40 done": the client's name already stands above it. */
+        function _prodPostHead(id, client) {
+            const post = _prodIssue(id);
+            const full = String(post && post.title || '');
+            const name = client && full.toLowerCase().startsWith(client.toLowerCase()) ? full.slice(client.length).replace(/^[\s·:|-]+/, '') : full;
+            const sub = _prodSubProgress(post);
+            return '<div class="prod-post-head" data-prod-post-head="' + _calEscAttr(id) + '" onclick="_prodOpenDeliverable(' + _jsAttrArg(id) + ')"' + (post ? ' oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('issue') + ',' + _jsAttrArg(id) + ')"' : '') + '>'
+                + '<b' + _prodTitleAttrs(full) + '>' + _calEsc(name || full || 'Post') + '</b>'
+                + (sub && !_prodSubCountPending(sub) ? '<span>' + sub.done + ' of ' + sub.total + ' done</span>' : '') + '</div>';
+        }
+        // PORT-DELTA: rowHTML uses live ids/displayIds and read-only picker hooks. `under`: the client's name, and the post's where it has one, stand above the row.
+        function _prodRow(d, under) {
             const assignee = _prodMember(d.assignee);
             const parent = d.parent ? _prodIssue(d.parent) : null;
             const sub = _prodSubProgress(d);
@@ -1310,64 +1319,52 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<span class="prod-check' + (selected ? ' on' : '') + '" data-prod-row-check="' + _calEscAttr(d.id) + '" onclick="event.stopPropagation(); _prodToggleRowSelection(' + _jsAttrArg(d.id) + ', false, event)" aria-hidden="true"></span>'
                 + _prodIssueIdHTML(d)
                 + _prodStatusIcon(d.status, d.id)
-                + '<span class="prod-title"' + _prodTitleAttrs(parent ? (d.title || 'Untitled deliverable') + ' › ' + (parent.title || '') : (d.title || 'Untitled deliverable')) + '><b>' + _calEsc(d.title || 'Untitled deliverable') + '</b>' + (parent ? '<span class="prod-parent-title">' + _calEsc(parent.title || '') + '</span>' : '') + '</span>'
+                + '<span class="prod-title"' + _prodTitleAttrs(parent ? (d.title || 'Untitled deliverable') + ' › ' + (parent.title || '') : (d.title || 'Untitled deliverable')) + '><b>' + _calEsc(d.title || 'Untitled deliverable') + '</b>' + (parent && !under ? '<span class="prod-parent-title">' + _calEsc(parent.title || '') + '</span>' : '') + '</span>'
                 + _prodSubChipHTML(sub)
                 // Trial version card step 5b (2.2, 3.5): a v2 trial card's row shows each version's own status.
                 + svTrialProdRowWords(d)
-                + '<span class="prod-spacer"></span>' + _prodIssueProjectChipHTML(d)
+                + '<span class="prod-spacer"></span>' + (under && (!d.attribution || d.attribution.state === 'resolved') ? _prodAttributionChipOnlyHTML(d) : _prodIssueProjectChipHTML(d))
                 + (d.due ? '<span class="prod-due' + (_prodRowOverdue(d) ? ' over' : '') + '"' + dueWriteAttrs + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + _calEsc(d.due) + '</span>' : '<span class="prod-due optional"' + dueWriteAttrs + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '</span>')
                 + '<span class="prod-assign-hot" data-prod-assign="' + _calEscAttr(d.id) + '"' + assigneeWriteAttrs + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '</span>'
                 + (d.created ? '<span class="prod-created" data-prod-tip="Created ' + _calEscAttr(_prodFmtDateFull(d.createdRaw)) + '">' + _calEsc(d.created) + '</span>' : '<span class="prod-created"></span>')
                 + '</div>';
         }
-        function _prodProjectStatusIcon(status) {
-            status = _prodBoardStatus(status);
-            const color = status === 'backlog' ? '#d9863a' : status === 'prog' ? '#e0b83a' : status === 'completed' ? '#5e6ad2' : status === 'canceled' ? '#8a8f98' : '#a5a6ab';
-            const extra = status === 'prog' ? '<circle cx="7" cy="7" r="2.4" fill="' + color + '"/>'
-                : status === 'completed' ? '<path d="M4.6 7.1 6.2 8.7 9.4 5.3" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-                : status === 'paused' ? '<rect x="5.4" y="5" width="1.4" height="4" rx=".6" fill="' + color + '"/><rect x="7.6" y="5" width="1.4" height="4" rx=".6" fill="' + color + '"/>'
-                : status === 'canceled' ? '<path d="M5.4 5.4 8.6 8.6M8.6 5.4 5.4 8.6" stroke="' + color + '" stroke-width="1.4" stroke-linecap="round"/>'
-                : '';
-            const dash = status === 'backlog' ? ' stroke-dasharray="1.65 1.35"' : '';
-            return '<svg width="16" height="16" viewBox="-1 -1 16 16" aria-hidden="true"><path d="M2.95778 3.02069L5.70777 1.36023C6.50244 0.88041 7.49756 0.88041 8.29223 1.36024L11.0422 3.02074C11.7918 3.47336 12.25 4.2852 12.25 5.16086V8.84803C12.25 9.7251 11.7904 10.5381 11.0388 10.9902L8.29114 12.6433C7.49693 13.1211 6.50355 13.1203 5.71011 12.6412L2.95775 10.9792C2.20815 10.5266 1.75 9.7148 1.75 8.83911V5.16082C1.75 4.28516 2.20816 3.47332 2.95778 3.02069Z" fill="none" stroke="' + color + '" stroke-width="1.4" stroke-linejoin="round"' + dash + '/>' + extra + '</svg>';
+        /* The clients as a list (OPEN_REPAIRS 921; it was a board of six columns where every client sat under In Progress
+           and nothing could move). What waits for somebody's approval is not late work of ours to make, so Overdue and
+           Next due only look at what is still to make or to change. */
+        function _prodWorkCounts(rows) {
+            const n = { make: 0, tweak: 0, wait: 0, over: 0, next: '' };
+            const today = _prodPolicyTodayISO();
+            rows.forEach(d => {
+                if (d.isHierarchyParent) return;
+                if (d.status === 'todo' || d.status === 'prog') n.make++;
+                else if (d.status === 'tweak') n.tweak++;
+                else { if (PROD_WAITS_APPROVAL.has(d.status)) n.wait++; return; }
+                const due = String(d.dueRaw || '').slice(0, 10);
+                if (due && due < today) n.over++;
+                else if (due && (!n.next || due < n.next)) n.next = due;
+            });
+            return n;
         }
-        // PORT-DELTA: renderProjects reads live client cards while the read-only preview omits create/options column chrome.
+        // PORT-DELTA: a list of clients with their work in numbers, not the reference's six columns (OPEN_REPAIRS 921).
         function _prodBoard() {
-            const byClient = _prodBoardCardCounts();
-            const filtered = !!((_prodState.filters || []).length);
-            const emptyText = filtered ? 'No matching projects' : 'No projects';
-            const columns = PROD_BOARD_ORDER.map(status => ({
-                status,
-                cards: _prodBoardCardsForStatus(status, byClient),
-                collapsed: _prodState.colCollapsed.has(status)
-            }));
-            const visibleColumns = filtered && columns.some(col => col.cards.length) ? columns.filter(col => col.cards.length) : columns;
-            return '<div class="prod-board">' + visibleColumns.map(col => {
-                const status = col.status;
-                const cards = col.cards;
-                const collapsed = col.collapsed;
-                return '<section class="prod-col' + (cards.length ? ' has-cards' : ' is-empty') + (collapsed ? ' collapsed' : '') + '" data-prod-col="' + _calEscAttr(status) + '"><div class="prod-col-head"><button class="prod-col-collapse" type="button" data-prod-pcolcollapse="' + _calEscAttr(status) + '" onclick="_prodToggleBoardColumn(' + _jsAttrArg(status) + ')" data-prod-tip="' + (collapsed ? 'Expand column' : 'Collapse column') + '">' + _prodIcon('chevD') + '</button><span class="prod-card-status" data-prod-tip="' + _calEscAttr(_prodBoardLabel(status)) + '">' + _prodProjectStatusIcon(status) + '</span><span class="prod-col-title">' + _calEsc(_prodBoardLabel(status)) + '</span><span class="prod-group-count">' + cards.length + '</span><span class="prod-spacer"></span></div>' + (collapsed ? '<div class="prod-col-rail">' + _calEsc(_prodBoardLabel(status)) + ' ' + cards.length + '</div>' : '<div class="prod-cards">'
-                    + (cards.length ? cards.map(c => _prodClientCard(c, byClient.get(c.id) || 0)).join('') : '<div class="prod-empty" data-prod-board-empty="' + (filtered ? 'filtered' : 'plain') + '" style="margin:0;padding:16px;text-align:left;">' + _calEsc(emptyText) + '</div>')
-                    + '</div>') + '</section>';
-            }).join('') + '</div>' + _prodSelectionBar();
-        }
-        function _prodClientCard(c, count) {
-            const lead = _prodMember(c.lead);
-            const status = c.status || 'prog';
-            const id = c.id || '';
-            const selected = _prodState.cardSel && _prodState.cardSel.has(id);
-            const focused = _prodState.focusCard === id;
-            const title = c.name || c.id;
-            const filtered = !!((_prodState.filters || []).length);
-            const countLabel = count + (filtered ? ' matching issue' : ' issue') + (count === 1 ? '' : 's');
-            // Was a hand-rolled copy of _prodTitleAttrs, threshold and all, so
-            // the two drifted as one place changed. Use the helper.
-            const titleAttrs = _prodTitleAttrs(title);
-            const targetHtml = c.target
-                ? '<span class="prod-card-target" data-prod-ptarget="' + _calEscAttr(id) + '" onclick="return _prodOpenProjectTargetPicker(event,' + _jsAttrArg(id) + ')" data-prod-tip="Target: ' + _calEscAttr(_prodFmtDateFull(c.targetRaw) || c.target) + '">' + _prodIcon('cal') + '<span>' + _calEsc(c.target) + '</span></span>'
-                : '<span class="prod-card-target is-empty" data-prod-ptarget="' + _calEscAttr(id) + '" data-prod-target-empty="true" onclick="return _prodOpenProjectTargetPicker(event,' + _jsAttrArg(id) + ')" data-prod-tip="Set target" aria-label="Set target">' + _prodIcon('cal') + '</span>';
-            return '<article class="prod-card pcard' + (focused ? ' pcard-kfocus' : '') + (selected ? ' pcard-sel' : '') + '" draggable="true" data-prod-client-card="' + _calEscAttr(id) + '" data-project="' + _calEscAttr(id) + '" onclick="return _prodCardClick(event,' + _jsAttrArg(id) + ')" oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('client') + ',' + _jsAttrArg(id) + ')"><div class="prod-card-head"><span class="prod-card-check pcard-check' + (selected ? ' on' : '') + '" data-prod-cardcheck="' + _calEscAttr(id) + '" data-cardcheck="' + _calEscAttr(id) + '" onclick="event.stopPropagation(); _prodToggleCardSelection(' + _jsAttrArg(id) + ', !!event.shiftKey)" aria-hidden="true"></span><span class="prod-card-ico pcard-ico">' + _prodProjectGlyph(c) + '</span><span class="prod-card-title pcard-nm" data-prod-card-title="' + _calEscAttr(id) + '"' + titleAttrs + '>' + _calEsc(title) + '</span><span class="prod-card-status" data-prod-pstatus="' + _calEscAttr(id) + '" onclick="return _prodOpenProjectStatusPicker(event,' + _jsAttrArg(id) + ')" data-prod-tip="' + _calEscAttr(_prodBoardLabel(status)) + '">' + _prodProjectStatusIcon(status) + '</span><button class="prod-icon-btn" type="button" onclick="event.stopPropagation(); return _prodOpenContextMenu(event,' + _jsAttrArg('client') + ',' + _jsAttrArg(id) + ')" data-prod-tip="Options">' + _prodIcon('dots') + '</button><span class="prod-card-lead" data-prod-plead="' + _calEscAttr(id) + '" onclick="return _prodOpenProjectLeadPicker(event,' + _jsAttrArg(id) + ')" data-prod-tip="' + _calEscAttr(lead ? ('Lead: ' + lead.name) : 'No lead') + '">' + _prodAvatar(lead, 17) + '</span></div>'
-                + '<div class="prod-card-meta"><span data-prod-card-count="' + _calEscAttr(id) + '">' + _calEsc(countLabel) + '</span><span class="prod-spacer"></span>' + targetHtml + '</div></article>';
+            const byClient = new Map();
+            _prodIssueRows().forEach(d => { if (!byClient.has(d.project)) byClient.set(d.project, []); byClient.get(d.project).push(d); });
+            const clients = _prodBoardClients();
+            if (!clients.length) {
+                const filtered = !!((_prodState.filters || []).length);
+                return '<div class="prod-board"><div class="prod-empty" data-prod-board-empty="' + (filtered ? 'filtered' : 'plain') + '">' + (filtered ? 'No matching clients' : 'No clients') + '</div></div>';
+            }
+            const cell = (key, value, cls) => '<td class="prod-client-n' + (cls || '') + '" data-prod-client-n="' + key + '">' + (value ? _calEsc(String(value)) : '') + '</td>';
+            return '<div class="prod-board"><table class="prod-clients"><thead><tr><th scope="col">Client</th><th scope="col">To make</th><th scope="col">Tweaks</th><th scope="col">In approval</th><th scope="col">Overdue</th><th scope="col">Next due</th></tr></thead><tbody>'
+                + clients.map(c => {
+                    const n = _prodWorkCounts(byClient.get(c.id) || []);
+                    const name = c.name || c.id;
+                    return '<tr class="prod-client-row' + (_prodState.focusCard === c.id ? ' kfocus' : '') + '" data-prod-client-card="' + _calEscAttr(c.id) + '" onclick="return _prodCardClick(event,' + _jsAttrArg(c.id) + ')" oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('client') + ',' + _jsAttrArg(c.id) + ')">'
+                        + '<th scope="row"><button type="button" class="prod-client-name">' + '<span class="prod-card-ico">' + _prodProjectGlyph(c) + '</span><span data-prod-card-title="' + _calEscAttr(c.id) + '"' + _prodTitleAttrs(name) + '>' + _calEsc(name) + '</span></button></th>'
+                        + cell('make', n.make) + cell('tweak', n.tweak) + cell('wait', n.wait) + cell('over', n.over, ' over')
+                        + '<td class="prod-client-n" data-prod-client-n="next"' + (n.next ? ' data-prod-tip="' + _calEscAttr(_prodFmtDateFull(n.next)) + '"' : '') + '>' + (n.next ? _calEsc(_prodFmtDate(n.next)) : '') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
         }
         function _prodAttributionChipOnlyHTML(issue) {
             const attribution = issue && issue.attribution;
@@ -1482,7 +1479,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                it later moved the whole page down under the reader. */
             if (!parent && !(d && d.parent)) return '';
             if (!parent) {
-                return '<div class="prod-detail-context" data-prod-subissue-of="pending"><span>Sub-issue of</span>'
+                return '<div class="prod-detail-context" data-prod-subissue-of="pending"><span class="prod-context-say">Sub-issue of</span>'
                     + '<span class="prod-detail-context-link"><b>' + _prodParentNameHTML(null, d.parent) + '</b></span></div>';
             }
             const progress = _prodSubProgress(parent);
@@ -1491,7 +1488,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const projectContext = _prodAttributionResolved(d)
                 ? '<button class="prod-context-project" type="button" onclick="_prodOpenProject(' + _jsAttrArg(d.project || '') + ')" data-prod-tip="Open project"><span class="prod-card-ico">' + _prodProjectGlyph(d.project) + '</span><span>' + _calEsc(projectLabel) + '</span></button>' + _prodAttributionChipOnlyHTML(d)
                 : _prodIssueProjectChipHTML(d);
-            return '<div class="prod-detail-context" data-prod-subissue-of="' + _calEscAttr(parent.id) + '"><span>Sub-issue of</span>'
+            return '<div class="prod-detail-context" data-prod-subissue-of="' + _calEscAttr(parent.id) + '"><span class="prod-context-say">Sub-issue of</span>'
                 + '<button class="prod-detail-context-link" type="button" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodStatusIcon(parent.status) + '<b>' + (parentLabel ? _calEsc(parentLabel) + ' ' : '') + _prodParentNameHTML(parent) + '</b></button>'
                 + _prodSubChipHTML(progress)
                 + '<span class="prod-spacer"></span>' + projectContext + '</div>';
@@ -1729,6 +1726,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<div class="prod-detail-id">' + _calEsc(_prodIssueDisplayLabel(d)) + '</div>'
                 + _prodSubIssueContextHTML(d, parent)
                 + _prodDetailTitleHtml(d)
+                + _prodFactsRowHTML(d, assignee)
                 + _prodAttributionNoticeHTML(d)
                 + _prodDescriptionPanelHTML(d)
                 /* A synthesized batch parent is a container, not a deliverable:
@@ -1764,7 +1762,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                told it did not exist. Found by audit, not by a reader, which is
                the only reason it is cheap. */
             if (!c) return _prodIncompletePaneHTML('project') || '<div class="prod-empty">Project not found.</div>';
-            const lead = _prodMember(c.lead);
             const projectTeam = _prodProjectScopeTeam(c);
             const allRows = _prodProjectAllRows(c);
             const rows = _prodProjectRows(c);
@@ -1772,13 +1769,12 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const rowHTML = _prodProjectRowsHTML(rows, empty, allRows.length, c.name || c.id);
             const filteredCount = (_prodState.filters || []).length && allRows.length && rows.length !== allRows.length;
             const issueCountLabel = filteredCount ? rows.length + ' of ' + allRows.length : String(rows.length);
+            const work = _prodWorkCounts(allRows);
             const side = _prodState.projectDetailsOpen === false ? '' : '<aside class="prod-right"><div class="prod-props">'
-                + '<div class="prod-side-card" data-prod-detail-card="properties"><div class="prod-side-card-head"><span>Properties</span></div>'
-                + '<div class="prod-side-row"><button type="button" class="prod-prop-btn" data-prod-pstatus="' + _calEscAttr(c.id) + '" data-pstatus="' + _calEscAttr(c.id) + '" data-prod-tip="Status: ' + _calEscAttr(_prodBoardLabel(c.status)) + '" onclick="return _prodOpenProjectStatusPicker(event,' + _jsAttrArg(c.id) + ')">' + _prodProjectStatusIcon(c.status) + '<span>' + _calEsc(_prodBoardLabel(c.status)) + '</span></button></div>'
-                + '<div class="prod-side-row"><button type="button" class="prod-prop-btn" data-prod-plead="' + _calEscAttr(c.id) + '" data-plead="' + _calEscAttr(c.id) + '" data-prod-tip="' + _calEscAttr(lead ? ('Lead: ' + lead.name) : 'No lead') + '" onclick="return _prodOpenProjectLeadPicker(event,' + _jsAttrArg(c.id) + ')">' + _prodAvatar(lead, 18) + '<span class="' + (lead ? '' : 'muted') + '">' + _calEsc(lead ? lead.name : 'No lead') + '</span></button></div>'
-                + '<div class="prod-side-row"><button type="button" class="prod-prop-btn" data-prod-ptarget="' + _calEscAttr(c.id) + '" data-ptarget="' + _calEscAttr(c.id) + '" data-prod-tip="' + _calEscAttr(c.target ? 'Target ' + _prodFmtDateFull(c.targetRaw) : 'Target date') + '" onclick="return _prodOpenProjectTargetPicker(event,' + _jsAttrArg(c.id) + ')">' + _prodIcon('cal') + '<span class="' + (c.target ? '' : 'muted') + '">' + _calEsc(c.target || 'No target') + '</span></button></div>'
-                + '</div>'
-                + '<div class="prod-side-card" data-prod-detail-card="project-issues"><div class="prod-side-card-head"><span>Issues</span></div><div class="prod-side-row muted">' + _calEsc(String(rows.length)) + ' issue' + (rows.length === 1 ? '' : 's') + '</div></div></div></aside>';
+                + '<div class="prod-side-card" data-prod-detail-card="project-issues"><div class="prod-side-card-head"><span>Work</span></div>'
+                + [['To make', work.make], ['Tweaks', work.tweak], ['In approval', work.wait], ['Overdue', work.over], ['Next due', work.next && _prodFmtDate(work.next)]]
+                    .map(([name, value]) => '<div class="prod-side-row prod-side-count muted"><span>' + name + '</span><span' + (name === 'Overdue' && value ? ' class="over"' : '') + '>' + _calEsc(String(value || (name === 'Next due' ? '–' : 0))) + '</span></div>').join('')
+                + '</div></div></aside>';
             return '<div class="prod-detail prod-project-detail" data-prod-project-detail="' + _calEscAttr(c.id) + '"><div class="prod-detail-main"><div class="prod-detail-inner">'
                 + '<div class="prod-detail-id">' + (projectTeam === 'video' || projectTeam === 'graphics' ? _calEsc(_prodTeamLabel(projectTeam)) + ' project' : 'Project') + '</div><h1 class="prod-detail-title">' + _calEsc(c.name || c.id) + '</h1>'
                 + '<div class="prod-desc">' + _prodDescriptionHTML(c.desc, !!c.descLoaded, 'No project description.', false) + '</div>'
@@ -1961,19 +1957,32 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '<div class="prod-side-row"><span class="prod-prop-btn" data-prod-prop="smm" aria-disabled="true">'
                 + _prodIcon('assign') + '<span>' + _calEsc(hit.name) + '</span></span></div></div>';
         }
-        function _prodProps(d, parent, assignee, file) {
+        // Trial version card step 5b (2.2, 3.5): on a v2 trial card the Status names no overall status ("Trial · 3
+        // versions") and each version's own status sits under it; the menu still moves the work item (3.6).
+        function _prodTrialWords(d) { return svTrialProdStatusWords(d, /graph/i.test(String(d.team || ''))); }
+        // Status, person and due date: in the side column, and under the title where there is no room for that column.
+        function _prodFactButtons(d, assignee) {
             const statusHistory = _prodStatusBreakdown((_prodState.events && _prodState.events.get ? _prodState.events.get(d.id) : null) || [], d.createdRaw);
+            const trl = _prodTrialWords(d);
+            return [
+                '<button type="button" class="prod-prop-btn" data-prod-prop="status"' + _prodWriteGateAttrs(d, 'status', { info: (statusHistory ? statusHistory : 'Status: ' + _prodStatusLabel(d.status) + (_prodStatusAge(d) ? ' ' + _prodStatusAge(d) : '')) }) + ' onclick="return _prodOpenStatusMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodStatusIcon(d.status) + '<span>' + _calEsc(trl ? trl.label : _prodStatusLabel(d.status)) + '</span></button>',
+                '<button type="button" class="prod-prop-btn" data-prod-prop="assignee"' + _prodWriteGateAttrs(d, 'assignee', { info: assignee ? ('Assignee: ' + assignee.name) : 'Unassigned' }) + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '<span>' + _calEsc(assignee ? assignee.name : 'No assignee') + '</span></button>',
+                '<button type="button" class="prod-prop-btn" data-prod-prop="due"' + _prodWriteGateAttrs(d, 'due', d.due ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d) } : { tip: 'Set due date' }) + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '<span>' + (d.due ? _calEsc(d.due) : '<span class="muted">Add due date</span>') + '</span></button>'
+            ];
+        }
+        function _prodFactsRowHTML(d, assignee) {
+            return '<div class="prod-facts' + (d.due && _prodRowOverdue(d) ? ' dueover' : '') + '" data-prod-facts>'
+                + _prodFactButtons(d, assignee).join('').replace(/ data-prod-prop=/g, ' data-prod-fact=') + '</div>';
+        }
+        function _prodProps(d, parent, assignee, file) {
             const sideRow = (value, cls) => '<div class="prod-side-row' + (cls ? ' ' + cls : '') + '">' + value + '</div>';
-            const muted = text => '<span class="muted">' + _calEsc(text) + '</span>';
-            // Trial version card step 5b (2.2, 3.5): on a v2 trial card the Status names no overall status ("Trial · 3
-            // versions") and each version's own status sits under it; the menu still moves the work item (3.6).
-            const trl = svTrialProdStatusWords(d, /graph/i.test(String(d.team || '')));
+            const facts = _prodFactButtons(d, assignee), trl = _prodTrialWords(d);
             return '<div class="prod-props">'
                 + '<div class="prod-side-card" data-prod-detail-card="properties"><div class="prod-side-card-head"><span>Properties</span></div>'
-                + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="status"' + _prodWriteGateAttrs(d, 'status', { info: (statusHistory ? statusHistory : 'Status: ' + _prodStatusLabel(d.status) + (_prodStatusAge(d) ? ' ' + _prodStatusAge(d) : '')) }) + ' onclick="return _prodOpenStatusMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodStatusIcon(d.status) + '<span>' + _calEsc(trl ? trl.label : _prodStatusLabel(d.status)) + '</span></button>')
+                + sideRow(facts[0])
                 + (trl ? sideRow(trl.html, 'trl-prod-props-row') : '')
-                + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="assignee"' + _prodWriteGateAttrs(d, 'assignee', { info: assignee ? ('Assignee: ' + assignee.name) : 'Unassigned' }) + ' onclick="return _prodOpenAssignMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodAvatar(assignee, 18) + '<span>' + _calEsc(assignee ? assignee.name : 'No assignee') + '</span></button>')
-                + sideRow('<button type="button" class="prod-prop-btn" data-prod-prop="due"' + _prodWriteGateAttrs(d, 'due', d.due ? { info: 'Due ' + _prodFmtDateFull(d.dueRaw) + _prodRowOverdueText(d) } : { tip: 'Set due date' }) + ' onclick="return _prodOpenDueMenu(event,' + _jsAttrArg(d.id) + ')">' + _prodIcon('cal') + '<span>' + (d.due ? _calEsc(d.due) : muted('Add due date')) + '</span></button>', d.due && _prodRowOverdue(d) ? 'dueover' : '')
+                + sideRow(facts[1])
+                + sideRow(facts[2], d.due && _prodRowOverdue(d) ? 'dueover' : '')
                 + sideRow(_prodLabelsButtonHTML(d))
                 + '</div>'
                 + (parent ? '<div class="prod-side-card" data-prod-detail-card="parent"><div class="prod-side-card-head"><span>Parent issue</span></div><div class="prod-side-row"><button class="prod-parent-link" type="button" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodStatusIcon(parent.status) + '<span>' + _prodParentNameHTML(parent) + '</span></button></div></div>' : '')
@@ -3144,7 +3153,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     });
 export {
   _isClientLink, _isIntake, _isOnboarding, _isOnboardingView, _isSmmWeeklyEntry,
-  _prodCaptureListScroll, _prodDeltaRefresh, _prodProjectStatusIcon, _prodRender, _prodTyping,
+  _prodCaptureListScroll, _prodDeltaRefresh, _prodRender, _prodTyping,
   _prodRowSetComplete, _prodScrollDetailBack, _prodScrollDetailToTop, _prodSmmPurgeSensitiveState,
   _prodStartOperationalRefresh, _syncviewAppBooted, _syncviewClientEntryCapability,
   _syncviewClientEntryDataRun, _syncviewClientEntryEnvelope, _syncviewClientEntryLoader,

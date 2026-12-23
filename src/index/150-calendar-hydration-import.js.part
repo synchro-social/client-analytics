@@ -43,7 +43,7 @@ import {
 import {
   _calAdoptThumbnailFolderMeta, _calFmtDateShort, _calMonthWarnChipHtml, _calPostsEqualForRender, _calStaffPhoneActive,
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary,
-  _calRenderBody, _calStatusFilterLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
+  _calApplyFilterChoice, _calRenderBody, _calStatusFilterLabel, _calSyncOrganizeLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
   onCalViewChange
 } from './160-calendar-organize-ui.js';
 import { _calClientResumeCaptions, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
@@ -2251,7 +2251,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             }
         }
         if (!post) {
-            if (req.cardId) showNotify('Card not found', "That linked card isn't on this calendar — it may have been archived.");
+            if (req.cardId) showNotify('Card not found', "That linked card isn't on this calendar. It may have been archived.");
             return;
         }
         /*
@@ -2388,6 +2388,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
        everything sits at its default. */
     function _calOrganizeTriggerLabel() {
         const parts = [];
+        if (_calNameFind()) return '“' + calState.nameFind.trim() + '”';   // looking for a name skips every other filter
         if (_calIsAutoSortOn()) parts.push('By date');
         const m = _calNormMonthFilter(calState.monthFilter);
         if (m !== 'all') parts.push(_calMonthLabel(m));
@@ -2396,8 +2397,21 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (_calCardStatusInOrganize() && _calCardStatusLive()) parts.push(_calCardStatusSummary());
         return parts.length ? parts.join(' · ') : 'Organize';
     }
+    /* Find a card by name (staff). For this look only: it is not saved, and another client starts empty. */
+    function _calNameKey(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+    function _calNameFind() { return _isClientLink || calState.embedded ? '' : _calNameKey(calState.nameFind); }
+    function _calOrganizeFindHtml() {
+        if (_isClientLink || calState.embedded) return '';
+        return `<label class="cal-org-find"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input type="search" id="calNameFind" placeholder="Find a card by name" aria-label="Find a card by name" autocomplete="off" spellcheck="false" value="${_calEscAttr(calState.nameFind || '')}" oninput="onCalNameFind(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();_calToggleOrganizeMenu(event)}"></label>`;
+    }
+    let _calNameFindTimer = 0;
+    function onCalNameFind(v) {
+        calState.nameFind = v;
+        clearTimeout(_calNameFindTimer);
+        _calNameFindTimer = setTimeout(() => { _calApplyFilterChoice(); _calSyncOrganizeLabel(); }, 120);
+    }
     function _calOrganizeIsActive() {
-        return _calIsAutoSortOn()
+        return _calIsAutoSortOn() || !!_calNameFind()
             || _calNormMonthFilter(calState.monthFilter) !== 'all'
             || _calNormStatusFilter(calState.statusFilter) !== 'all'
             || (_calCardStatusInOrganize() && _calCardStatusLive());
@@ -2434,15 +2448,16 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     /* Order section. The row is a real ARIA switch, and its own label is the
        help trigger (shared data-tip) rather than an info icon beside it — see
        docs/features/UI_DESIGN_STANDARDS.md, "Explain through the label". */
+    function _calSortSub(on) { return on ? 'Oldest first, no date last' : 'Off. Cards stay in your order.'; }
     function _calOrganizeOrderSectionHtml() {
         const on = _calIsAutoSortOn();
-        const tip = 'Sorts by scheduled date, oldest first, with unscheduled cards last. '
+        const tip = 'Sorts by scheduled date, oldest first, with cards that have no date last. '
             + 'Your drag order is kept. Turn this off to get it back.';
         return `<button type="button" class="dropdown-item cal-org-toggle" role="menuitemcheckbox" aria-checked="${on ? 'true' : 'false'}"
                 data-sv-explain data-tip="${_calEscAttr(tip)}" onclick="onCalSortModeToggle(event)">
             <span class="cal-org-toggle-txt">
                 <span class="cal-org-toggle-name">Auto-organize by date</span>
-                <span class="cal-org-toggle-sub">${on ? 'Oldest first · unscheduled last' : 'Off — your drag order'}</span>
+                <span class="cal-org-toggle-sub">${_calSortSub(on)}</span>
             </span>
             <span class="cal-kebab-switch${on ? ' is-on' : ''}" id="calOrgSortSwitch" aria-hidden="true"></span>
         </button>`;
@@ -2488,6 +2503,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 ${tune}<span class="cal-org-trigger-txt">${_calEsc(_calOrganizeTriggerLabel())}</span>${chev}
             </button>
             <div class="dropdown-menu cal-org-menu" id="calOrganizeMenu" role="menu" aria-label="Organize the Sheet">
+                ${_calOrganizeFindHtml()}
                 <div class="cal-org-sec" id="calOrgSecOrder">Order</div>
                 <div role="group" aria-labelledby="calOrgSecOrder">${_calOrganizeOrderSectionHtml()}</div>
                 ${_calOrganizeStatusSectionHtml()}
@@ -2495,7 +2511,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 <div class="cal-org-sec" id="calOrgSecMonth">Month</div>
                 <div role="group" aria-labelledby="calOrgSecMonth">${_calOrganizeMonthSectionHtml()}</div>
                 <div class="cal-org-sep" role="separator"></div>
-                <div class="cal-org-sec" id="calOrgSecContent">Content</div>
+                <div class="cal-org-sec" id="calOrgSecContent">Date</div>
                 <div role="group" aria-labelledby="calOrgSecContent">${_calOrganizeContentSectionHtml()}</div>
                 ${_calOrganizeStatusPageHtml()}
             </div>${x}
@@ -2573,10 +2589,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     Object.assign(window, {
         _calFlipImportLayout, _calLoadImportSheet, _calOrganizeStatusPage, _calProceedToImportSelect,
         _calRenderImportMap, _calRenderImportPick, _calRunImport, _calToggleAllImportRows,
-        _calToggleImportField, _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts
+        _calToggleImportField, _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts, onCalNameFind
     });
 export {
-  CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
+  _calNameFind, _calNameKey, _calSortSub, CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
   _calFetchDeliverableLinkRows, _calHydrateLinearMeta, _calIdentFromUrl, _calLinkAdoptTriedSet, _calLocalStatusAt,
   _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeShowStatus, _calOrganizeIsActive,
   _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,

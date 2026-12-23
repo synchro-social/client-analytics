@@ -47,7 +47,7 @@ async function openProd(S, page) {
     const B = await S.newPage(); await S.openCalendar(B);
     check((await capBox(B)) === 'Caption typed just before closing', 'C1: reopened in a new tab, the typed caption is back in the box');
     const n = await noteText(B, CARD);
-    check(!!n && /Restored your unsaved text/.test(n), 'C1: a small "Restored your unsaved text" line shows with Discard (' + n + ')');
+    check(!!n && /Caption not saved yet/.test(n), 'C1: a small "Caption not saved yet" line shows with Discard and Save (' + n + ')');
     const height = await B.locator(CARD).evaluate(el => el.offsetHeight);
     await B.click(CAP);
     await B.click(CARD + ' [data-sv-draft-discard]'); await sleep(400);

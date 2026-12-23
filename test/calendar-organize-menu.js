@@ -83,6 +83,8 @@ let statusInside = false;   // Status is a page of this menu on the team's deskt
 function _calCardStatusInOrganize(){ return statusInside; }
 function _calCardStatusLive(){ return statusInside && _calNormCardStatusFilter(calState.cardStatusFilter).picks.length > 0; }
 ${grabFunc('_calCardStatusSummary')}
+${grabFunc('_calNameKey')}
+${grabFunc('_calNameFind')}
 ${grabFunc('_calOrganizeTriggerLabel')}
 ${grabFunc('_calOrganizeIsActive')}
 return {
@@ -247,28 +249,31 @@ ok(m._calOrganizeIsActive() === true, 'and highlights the pill');
 
 m.calState.monthFilter = '2026-08';
 m.calState.statusFilter = 'scheduled';
-ok(m._calOrganizeTriggerLabel() === 'By date · August 2026 · Scheduled',
+ok(m._calOrganizeTriggerLabel() === 'By date · August 2026 · Has a date',
    'order + month + content are summarised together (got "' + m._calOrganizeTriggerLabel() + '")');
 
 m.calState.sortMode = 'manual';
-ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled',
+ok(m._calOrganizeTriggerLabel() === 'August 2026 · Has a date',
    'the ordering mode drops out of the summary when it is back to manual');
 m.calState.cardStatusFilter = { mode: 'hide', picks: ['Posted'] };
-ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled', 'a status filter with its own button is not repeated here');
+ok(m._calOrganizeTriggerLabel() === 'August 2026 · Has a date', 'a status filter with its own button is not repeated here');
 m.statusInside(true);
-ok(m._calOrganizeTriggerLabel() === 'August 2026 · Scheduled · Hide Posted', 'with Status inside this menu the button says what is hidden');
+ok(m._calOrganizeTriggerLabel() === 'August 2026 · Has a date · Hide Posted', 'with Status inside this menu the button says what is hidden');
 m.calState.monthFilter = 'all'; m.calState.statusFilter = 'all';
 ok(m._calOrganizeIsActive() === true && m._calOrganizeTriggerLabel() === 'Hide Posted', 'and is highlighted for the status alone');
 m.calState.cardStatusFilter = { mode: 'show', picks: [] };
 ok(m._calOrganizeIsActive() === false && m._calOrganizeTriggerLabel() === 'Organize', 'until it is cleared');
+m.calState.nameFind = ' Video 7 '; m.calState.monthFilter = '2026-08';
+ok(m._calOrganizeIsActive() && m._calOrganizeTriggerLabel() === '“Video 7”', 'looking for a card by name says the name, and only that (it skips the other filters)');
+m.calState.nameFind = ''; m.calState.monthFilter = 'all';
 m.statusInside(false);
 
 // Structure: one pill in the toolbar, holding all three sections.
 ok(/\$\{_calOrganizeHtml\(\)\}/.test(INDEX) && !/_calMonthFilterHtml|_calStatusFilterHtml/.test(INDEX),
    'the toolbar mounts the single Organize pill (the two old pills are gone)');
 const org = grabFunc('_calOrganizeHtml');
-ok(/>Order<[\s\S]*?>Month<[\s\S]*?>Content</.test(org),
-   'the menu carries Order, Month and Content sections, in that reading order');
+ok(/>Order<[\s\S]*?>Month<[\s\S]*?>Date</.test(org),
+   'the menu carries Order, Month and Date sections, in that reading order');
 ok((org.match(/role="group" aria-labelledby="calOrgSec/g) || []).length === 3,
    'each section is a labelled ARIA group, not three loose runs of buttons');
 ok(/_calMonthWarnChipHtml\(\)/.test(org) && /getElementById\('calOrganizeWrap'\)/.test(grabFunc('_calSyncMonthWarnIcon')),
@@ -286,7 +291,7 @@ ok(/role="menuitemcheckbox"/.test(orderSec) && /aria-checked="\$\{on \? 'true' :
    'the ordering row exposes toggle semantics valid inside a menu, with live aria-checked');
 ok(/role="menuitemradio"/.test(grabFunc('_calOrganizeMonthSectionHtml'))
    && /role="menuitemradio"/.test(grabFunc('_calOrganizeContentSectionHtml')),
-   'the month and content choices are single-select menu radios');
+   'the month and date choices are single-select menu radios');
 ok(/data-sv-explain/.test(orderSec) && /data-tip="/.test(orderSec),
    'its explanation rides the shared label-explainer layer');
 ok(!/cal-kebab-info-i|aria-label="What does/.test(orderSec),

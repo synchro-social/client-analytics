@@ -166,7 +166,7 @@ async function run(engine, name) {
     /* Keyboard: Enter arms, focus stays on the question, Enter again deletes. */
     await del('c-1').focus().catch(() => {});
     await page.keyboard.press('Enter');
-    await sleep(300);
+    await sleep(700);   // a second press within 0.6 s is a double click, and is not an answer (OPEN_REPAIRS 921)
     const focusOn = await page.evaluate(() => { const a = document.activeElement; return a && a.closest('[data-prod-comment-id]') ? a.closest('[data-prod-comment-id]').getAttribute('data-prod-comment-id') + ':' + a.textContent.trim() : ''; });
     expect(focusOn === 'c-1:Delete?' && deletes().length === 0, 'by keyboard, Enter arms it and focus stays on the question (' + focusOn + ')');
     await page.keyboard.press('Enter');

@@ -127,7 +127,7 @@ const dayOf = (page, id) => page.evaluate(pid => String(calState.posts.find(p =>
 
   const rest = async t => {
     const { page, state } = t;
-    await page.locator('.cal-unscheduled .cal-notyet-tog').click();   // folded until somebody opens it
+    await page.locator('#calBody .cal-tray-btn').click();   // folded until somebody opens it
     // Together: the post open in its window, and its small card behind it.
     state.writeDelay = 1500;
     await page.locator(tile('s_same') + ' .cal-tile-name').click();

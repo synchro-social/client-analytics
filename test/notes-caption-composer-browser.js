@@ -29,13 +29,14 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     await page.waitForSelector('#calCommentsModal .cal-cm-composer');
     const box = () => page.evaluate(() => ({
       comp: (document.querySelector('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn.is-active') || {}).textContent || '',
+      team: (document.querySelector('#calCommentsModal .cal-cm-aud-icon') || { getAttribute() {} }).getAttribute('aria-pressed') === 'false',
       eye: !!document.querySelector('#calCommentsModal .cal-cm-aud-icon'),
       lock: !!document.querySelector('#calCommentsModal .cal-cm-lock[aria-label]'),
       quiet: (document.querySelector('#calCommentsModal [data-cm-quiet]') || {}).textContent || '',
       draft: (document.getElementById('calCommentComposer') || {}).value || '',
     }));
     // The linked Video: its canonical read settles, and the box is team only.
-    check(await until(async () => { const b = await box(); return b.comp === 'Video' && !b.eye; }), 'the linked Video is team only (no eye button)');
+    check(await until(async () => { const b = await box(); return b.comp === 'Video' && b.team; }), 'the linked Video starts as team only');
     await page.fill('#calCommentComposer', 'Fixture draft about the caption');
     await page.click('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn[data-comp="caption"]');
     await sleep(150);
@@ -50,7 +51,12 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     await page.click('#calCommentsModal [data-cm-toggle="comp"] .cal-cm-aud-btn[data-comp="video"]');
     await sleep(150);
     const c3 = await box();
-    check(c3.comp === 'Video' && !c3.eye && c3.quiet === '' && c3.lock, 'picking the linked Video again takes the eye button away and is team only, with a lock (' + c3.quiet + ')');
+    // Since 23 Dec 2026 (OPEN_REPAIRS 919) the client can be picked on a linked part too, so the reader picked for these
+    // words stays with them and is said, as it always was between two parts without a work item.
+    check(c3.comp === 'Video' && !c3.team && c3.quiet === 'The client will see this', 'picking the linked Video keeps the reader picked for these words, and says so (' + c3.quiet + ')');
+    await page.click('#calCommentsModal .cal-cm-aud-icon');
+    const c4 = await box();
+    check(c4.team && c4.quiet === '', 'the eye button makes it team only again (' + c4.quiet + ')');
     const note = page.locator('#calCommentComposer');
     const height = () => note.evaluate(el => el.clientHeight);
     const short = await height();

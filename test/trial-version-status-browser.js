@@ -109,7 +109,8 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       await (await pill(page, 'B')).click();
       await sleep(300);
       const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => n.textContent.trim()));
-      ok(JSON.stringify(items) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']),
+      // The client's own name since 23 Dec 2026, as on the card's own status menu (OPEN_REPAIRS 921).
+      ok(JSON.stringify(items) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'fixtureclient Approval', 'Tweaks Needed', 'Approved']),
         `${label}: the menu is the card's list up to Approved (${items.join(', ')})`);
       ok(!!(await page.$('.cal-fld-status-menu .cal-fld-status-item.active.cal-fld-status-for-smm-approval')), `${label}: the current status is marked in the menu`);
       await page.click('.cal-fld-status-menu .cal-fld-status-item.cal-fld-status-approved');
@@ -133,7 +134,7 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       await (await pill(page, 'C')).click();
       await sleep(300);
       const dis = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.filter((n) => n.disabled).map((n) => n.textContent.trim()));
-      ok(JSON.stringify(dis) === JSON.stringify(['For SMM Approval', 'Kasper Approval', 'Client Approval', 'Approved']), `${label}: with no link, the review statuses are disabled (${dis.join(', ')})`);
+      ok(JSON.stringify(dis) === JSON.stringify(['For SMM Approval', 'Kasper Approval', 'fixtureclient Approval', 'Approved']), `${label}: with no link, the review statuses are disabled (${dis.join(', ')})`);
       ok(/Paste its Frame\.io link first/.test(await page.$eval('.cal-fld-status-menu', (n) => n.innerText)), `${label}: and the menu says why`);
       await page.keyboard.press('Escape');
       await sleep(200);
@@ -147,7 +148,7 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       await (await pill(page, 'A')).click();
       await sleep(300);
       const held = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.filter((n) => n.disabled).map((n) => n.textContent.trim()));
-      ok(JSON.stringify(held) === JSON.stringify(['In Progress', 'For SMM Approval', 'Client Approval', 'Approved']), `${label}: on a card sent on whole, the picks the function refuses are disabled (${held.join(', ')})`);
+      ok(JSON.stringify(held) === JSON.stringify(['In Progress', 'For SMM Approval', 'fixtureclient Approval', 'Approved']), `${label}: on a card sent on whole, the picks the function refuses are disabled (${held.join(', ')})`);
       ok(/follows the card/.test(await page.$eval('.cal-fld-status-menu', (n) => n.innerText)), `${label}: and the menu says why`);
       await page.keyboard.press('Escape'); await sleep(200);
       card.video_status = 'For SMM Approval';
