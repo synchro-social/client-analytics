@@ -53,6 +53,7 @@ const sandbox = new Function('fetchRef', 'lsRef', `
   const WRITE_UI_AUTHORITY_URL = 'about:authority';
   const CAL_SUPABASE_ANON_KEY = 'anon';
   const fetch = (...args) => fetchRef.impl(...args);
+  const window = { __svReadCache: () => 'default' };
   const localStorage = lsRef;
   ${src.slice(aStart, aEnd)}
   ${src.slice(cStart, cEnd)}

@@ -8,11 +8,14 @@
  * (nor 'no-cache' or 'reload'), so every such call cost a second round trip.
  *
  *   1. Source: no POST sets no-store (a POST answer is never read back from a browser's store).
- *   2. Source: the GET reads that went without it are the ones listed here, and each goes to a place whose answers
- *      cannot be kept: the REST address (sends no caching headers) or a function that sends Cache-Control: no-store.
+ *   2. Source: the GET reads that went without it are the ones listed here. Those to a function set no cache mode, and
+ *      that function sends Cache-Control: no-store. Those to the REST address (which sends no caching headers) take
+ *      their mode from window.__svReadCache (005): no-store until the load event has ended, none after it.
  *   3. Source: the functions the page calls most let the yes be kept.
  *   4. In real engines, against servers that answer like those two: every read gets a new answer, also right after a
  *      save and when two run at once; and in Chromium five calls ask once.
+ *   5. After Back, while the page loads, a browser reuses any stored answer whatever its age (the REST answers are
+ *      stored, having no caching headers). With the page's own __svReadCache no read shows an old answer then either.
  *
  * ASK_ONCE_ENGINES=chromium,webkit,firefox (default chromium).
  */
@@ -41,7 +44,7 @@ const ONCE = [
   ['120-calendar-flags-write-repair.js.part', "encodeURIComponent(flagKey || CALENDAR_UPSERT_FLAG_KEY) + '&limit=1';\n            const resp = await fetch(url, {", 'rest'],
   ['120-calendar-flags-write-repair.js.part', "encodeURIComponent(CALENDAR_CARD_WRITE_FLAG_KEY) + '&limit=1';\n            const resp = await fetch(url, {", 'rest'],
   ['150-calendar-hydration-import.js.part', "'&id=in.(' + encodeURIComponent(list) + ')';\n        try {\n            const response = await fetch(url, {", 'rest'],
-  ['180-calendar-native-post-media.js.part', "const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { apikey", 'rest'],
+  ['180-calendar-native-post-media.js.part', 'const resp = await fetch(url, { cache: window.__svReadCache(),', 'rest'],
   ['180-calendar-native-post-media.js.part', "fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL)", 'caption-generate', 4],
   ['187-frame-viewer.js.part', 'if (!resp) resp = await fetch(url, {', 'rest'],
   ['188-review-stage-switch.js.part', 'const resp = await svFetchRetryOnce(url, {', 'rest'],
@@ -70,7 +73,9 @@ function sourceChecks() {
     assert.equal(parts.length - 1, times || 1, file + ' has the read this test knows: ' + start);
     for (let i = 1, at = 0; i < parts.length; i++) {
       at += parts[i - 1].length + start.length;
-      assert(!/cache:/.test(objectAround(s, at)), file + ': the read sets no cache mode');
+      const modes = objectAround(s, at).match(/cache:[^\n]*?(?=,|\n)/g) || [];
+      if (where === 'rest') assert.deepEqual(modes, ['cache: window.__svReadCache()'], file + ': a REST read takes its cache mode from __svReadCache');
+      else assert.deepEqual(modes, [], file + ': a read from a function that sends no-store sets no cache mode');
     }
     if (where !== 'rest') assert(/"Cache-Control": "no-store"/.test(cors(where)), where + ' tells browsers never to keep its answers');
   }
@@ -107,6 +112,43 @@ async function engineChecks(name, page, api, log) {
   }
 }
 
+/* Back to a page that reads while it loads. The page is served no-store so the browser loads it again instead of
+   bringing the old one back whole. The helper is the page's own, cut from the head. */
+const HELPER = (() => {
+  const s = read('src/index/005-head-boot.html.part').replace(/\r\n/g, '\n');
+  const m = s.match(/ {4}window\.__svReadCache = function \(\) \{\n[\s\S]*?\n {4}\};\n/);
+  assert(m, 'the head defines window.__svReadCache');
+  return m[0];
+})();
+async function backChecks(name, page, site, log) {
+  const at = 'http://localhost:' + site.address().port;
+  const shown = async () => { await page.waitForFunction('window.done === true'); return page.evaluate('window.out'); };
+  await page.goto(at + '/reader');
+  const first = await shown();
+  await page.goto(at + '/elsewhere');
+  await page.evaluate(url => fetch(url, { method: 'POST', headers: { apikey: 'k' }, body: '{}' }), 'http://127.0.0.1:' + apiPort + '/rest-save');
+  log.length = 0;
+  await page.goBack();
+  const back = await shown();
+  assert.notEqual(back.opened, first.opened, name + ': Back loaded the page again');
+  const current = first.early + 1;
+  assert.equal(back.early, current, name + ': after Back, a read while the page loads shows the last save');
+  assert.equal(back.fn, current, name + ': after Back, a read from a function shows the last save');
+  assert.equal(back.late, current, name + ': after Back, a read once the page has loaded shows the last save');
+  assert.deepEqual([back.earlyMode, back.lateMode], ['no-store', 'default'], name + ': no-store until the page has loaded, nothing after');
+  if (name === 'chromium') assert.equal(back.bare, first.bare, 'chromium: the same early read without __svReadCache shows the old answer, which is what the helper is for');
+  ok(name + ', after Back: every read shows the last save, while the page loads and after (the same read without the helper: ' + (back.bare === current ? 'current' : 'OLD') + ')');
+}
+let apiPort = 0;
+const READER = () => `<!doctype html><title>reader</title><script>
+${HELPER}
+window.out = { opened: Math.random() };
+const get = (key, path, cache) => fetch('http://127.0.0.1:${apiPort}/' + path, Object.assign({ headers: { apikey: 'k' } }, cache ? { cache } : {})).then(r => r.json()).then(j => { out[key] = j.value; });
+out.earlyMode = window.__svReadCache();
+const early = [get('early', 'rest-early', out.earlyMode), get('fn', 'function-early'), get('bare', 'rest-bare')];
+addEventListener('load', () => setTimeout(async () => { out.lateMode = window.__svReadCache(); await Promise.all(early); await get('late', 'rest-early', out.lateMode); window.done = true; }, 50));
+</script><script src="/slow.js"></script>`;
+
 (async () => {
   sourceChecks();
   const playwright = require('playwright');
@@ -124,7 +166,13 @@ async function engineChecks(name, page, api, log) {
     if (req.url.startsWith('/function')) res.setHeader('Cache-Control', 'no-store');
     res.end(JSON.stringify({ value: saves }));
   });
-  const site = await listen((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>x</title>'); });
+  apiPort = api.address().port;
+  const site = await listen((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.url === '/slow.js') { res.setHeader('Content-Type', 'text/javascript'); setTimeout(() => res.end(''), 500); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(req.url === '/reader' ? READER() : '<!doctype html><title>x</title>');
+  });
   try {
     for (const name of (process.env.ASK_ONCE_ENGINES || 'chromium').split(',').map(s => s.trim()).filter(Boolean)) {
       const browser = await playwright[name].launch();
@@ -132,6 +180,7 @@ async function engineChecks(name, page, api, log) {
         const page = await browser.newPage();
         await page.goto('http://localhost:' + site.address().port + '/');
         await engineChecks(name, page, api, log);
+        await backChecks(name, page, site, log);
       } finally { await browser.close(); }
     }
   } finally { api.close(); site.close(); }

@@ -621,6 +621,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     }
     async function _writeUiReadAuthorityOnce() {
         const resp = await fetch(WRITE_UI_AUTHORITY_URL, {
+            cache: window.__svReadCache(),
             // The press waits for this read, so one that is never answered must end.
             signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
             headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
@@ -3651,6 +3652,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         const read = (async () => {
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(flagKey || CALENDAR_UPSERT_FLAG_KEY) + '&limit=1';
             const resp = await fetch(url, {
+                cache: window.__svReadCache(),
                 signal: ctrl ? ctrl.signal : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
@@ -3823,7 +3825,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         try {
             if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) throw new Error('Supabase not configured');
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=key,value&key=eq.' + encodeURIComponent(CALENDAR_CARD_WRITE_FLAG_KEY) + '&limit=1';
-            const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            const resp = await fetch(url, { cache: window.__svReadCache(), signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const rows = await resp.json();
             // Only a row that names this switch counts: an answer about any other key is "no row".

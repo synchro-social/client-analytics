@@ -1737,7 +1737,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const timer = ctrl ? setTimeout(() => ctrl.abort(), CAL_CAPTION_PROMPTS_READ_MS) : null;
         let rows;
         try {
-            const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            const resp = await fetch(url, { cache: window.__svReadCache(), signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             rows = await resp.json();
         } finally { if (timer) clearTimeout(timer); }

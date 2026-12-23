@@ -102,7 +102,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (!rows) {
                 let resp = null;
                 if (early) { try { resp = await early.response; } catch (e) { resp = null; } }
-                if (!resp) resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                if (!resp) resp = await fetch(url, { cache: window.__svReadCache(), signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 rows = await resp.json();
             }

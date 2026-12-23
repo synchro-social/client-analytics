@@ -569,7 +569,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             _prodRtFlagReadAt = Date.now();
             try {
                 const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(PROD_RT_FLAG_KEY) + '&limit=1';
-                const response = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                const response = await fetch(url, { cache: window.__svReadCache(), headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
                 if (!response.ok) return;
                 const rows = await response.json();
                 const value = Array.isArray(rows) && rows[0] ? rows[0].value : null;

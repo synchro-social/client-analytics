@@ -248,8 +248,8 @@ function ok(cond, msg) {
 
     // 9b. PostgREST answers 400 to any parameter it does not know (a cache-buster
     // did exactly that to the Filming flag read in PR 1b), so the EXACT query of
-    // each REST URL built here is pinned. Freshness: the REST answer carries nothing a
-    // browser may keep it by (test/calls-ask-once-browser.js), and a cache mode would ask permission every time.
+    // each REST URL built here is pinned. Freshness comes from
+    // window.__svReadCache (005): no-store while the page loads; after that the REST answer carries nothing a browser may keep it by.
     const paramKeys = search => Array.from(new URLSearchParams(search).keys()).sort().join(',');
     ok(state.guardUrls.length > 5 && state.guardUrls.every(q => paramKeys(q) === 'key,limit,select'
       && new URLSearchParams(q).get('select') === 'value' && new URLSearchParams(q).get('key') === 'eq.calendar_upsert_ef_clients'
@@ -259,8 +259,8 @@ function ok(cond, msg) {
       'the confirmation read uses only known PostgREST parameters: ' + JSON.stringify(state.verifyUrls));
     const src = fs.readFileSync(path.join(ROOT, 'src/index/120-calendar-flags-write-repair.js.part'), 'utf8');
     const guardSrc = src.slice(src.indexOf('function _calReadWriteFlagFresh'), src.indexOf('async function _calAssertFlagAllows'));
-    ok(guardSrc.length > 200 && !/cache:/.test(guardSrc) && !/_t=|Date\.now\(\)/.test((guardSrc.match(/const url = [^\n]*/) || [''])[0]),
-      'the guard source sets no cache mode and builds no timestamp parameter');
+    ok(guardSrc.length > 200 && /cache: window\.__svReadCache\(\)/.test(guardSrc) && !/_t=|Date\.now\(\)/.test((guardSrc.match(/const url = [^\n]*/) || [''])[0]),
+      'the guard source takes its cache mode from __svReadCache and builds no timestamp parameter');
 
     // 10. No Calendar n8n request at all outside the one pinned repair.
     const calendarN8n = state.n8n.filter(line => /\/webhook\/calendar-/.test(line));

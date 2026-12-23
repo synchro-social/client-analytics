@@ -1586,6 +1586,7 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
     async function wlFetchProductionAuthority() {
         const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.prod_authority&limit=2';
         const response = await fetch(url, {
+            cache: window.__svReadCache(),
             headers: {
                 apikey: CAL_SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
