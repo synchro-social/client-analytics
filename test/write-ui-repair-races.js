@@ -448,7 +448,7 @@ async function resumeExactRefBindingCase() {
     calState: { client: 'fixture', posts: [calPost] },
     _writeUiCompleteSourceRepairRefs: async () => true,
     _writeUiRemoveCompletedRepairRefs: () => {},
-    _writeUiRepairReplayOwners: new WeakSet(),
+    _writeUiRepairReplayOwners: new WeakSet(), _writeUiFlightsHere: new Set(), WRITE_UI_FLIGHT_WAIT_MS: 60000, setTimeout, clearTimeout,
     navigator: { locks: { request: async (_name, _options, callback) => callback({ name: _name }) } },
     sxrState: { client: 'fixture', posts: [sxrPost] },
     calClientSlug: () => 'fixture',
@@ -500,6 +500,28 @@ async function resumeExactRefBindingCase() {
     'Samples resume must bind exactly the journal group refs into this source-save attempt');
   assert.strictEqual(receiptReads, 2, 'each attempted local hint is authenticated before its source patch is resumed');
   assert.strictEqual(mutationCalls, 0, 'exact authenticated receipts need no blind journal-time mutation replay');
+
+  /* OPEN_REPAIRS 904: the list is read again while the receipt is on its way. The recovery goes on with the card that is
+     on the page now, and tells the card's save whose lock it is in and which status is proven, so it is not sent again. */
+  for (const surface of ['calendar', 'sxr']) {
+    const ref = { key: 'repair-swap-' + surface, token: 'token-swap' }, state = surface === 'sxr' ? ctx.sxrState : ctx.calState;
+    const swapped = group(surface, surface + '-swap', ref), before = { id: surface + '-swap' }, now = { id: surface + '-swap' };
+    swapped.edits = { video_status: 'Approved', caption: 'recovered' };
+    swapped.intents[0] = { ...swapped.intents[0], operation: 'status', key: 'status:video' };
+    swapped.key = [surface, 'card', 'fixture', surface + '-swap'].join('|');
+    ctx._writeUiRepairGroups = () => ({ groups: [swapped], unknown: 0 });
+    state.posts = [before];
+    ctx._writeUiReadRepairReceipt = async () => { state.posts = [now]; return { ok: true, outcome: 'committed_exact', row: { status: 'approved' } }; };
+    ctx.computeOverallStatus = ctx.computeSampleOverallStatus = () => 'Approved';
+    let told = null;
+    ctx[surface === 'sxr' ? '_sxrFlushCardSave' : '_calFlushCardSave'] = async (_id, replay) => { told = replay; };
+    await ctx._writeUiReplayJournalGroup(swapped, 'staff:fixture:smm');
+    assert.strictEqual(now._writeUiRetrySourceAt, swapped.source_at, surface + ': the card on the page is the one marked as committed');
+    assert.strictEqual(before._writeUiRetrySourceAt, undefined, surface + ': not the copy that left the page');
+    assert.deepStrictEqual(clone(now._writeUiRepairRefs), [ref], surface + ': with its proof, or its save holds the edits back');
+    assert.deepStrictEqual(clone(told && told.settledStatus), { video_status: 'Approved' }, surface + ': the save is told which status is proven');
+    assert(told.flightOwner, surface + ': and whose lock it is in');
+  }
 }
 
 function createReceiptReplayHarness(options) {

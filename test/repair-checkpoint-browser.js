@@ -24,7 +24,7 @@ for (const name of ['_writeUiWithRepairFlight', '_writeUiGatewayWithRepairOwned'
 const helpers = names.map(n => (source.includes('async function ' + n + '(') ? 'async ' : '') + extractFunction(source, n)).join('\n');
 const setup = `
 const WRITE_UI_SOURCE_REPAIR_KEY = 'syncview_write_ui_source_repairs_v1';
-const _writeUiRepairReplayOwners = new WeakSet();
+const _writeUiRepairReplayOwners = new WeakSet(), _writeUiFlightsHere = new Set(), WRITE_UI_FLIGHT_WAIT_MS = 60000;
 function _writeUiGatewayError(status, code) { return Object.assign(new Error(code), {status, code}); }
 window.hits=0;
 window.record=()=>({version:1,key:'calendar|card|fixture|card-1|comment',surface:'calendar',lane:'card',client_slug:'fixture',

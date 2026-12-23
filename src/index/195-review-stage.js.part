@@ -1722,7 +1722,7 @@ ${RS_CORNERS}
             let stale = false;
             Object.keys(raw).forEach(id => {
                 const d = raw[id];
-                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp) };
+                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box) };
                 else stale = true;
             });
             // Words past their 7 days are removed from storage, not just left out of the answer.
@@ -1742,11 +1742,14 @@ ${RS_CORNERS}
        within it, one part. Both are kept with the words. Before, only the words were: after a reload the page opened
        on the first waiting version and sent Version B's words as a change on Version A. */
     function _rsTl(l) { return /^[A-G]$/.test(String(l || '')) ? String(l) : ''; }
+    /* Which box the words were in: the change box under the part, or the conversation's. The first comes back open, with
+       its Cancel: brought back into the conversation, they left the part with no button at all (OPEN_REPAIRS 899). */
+    function _rsWs(box) { return box === 'chat' ? 'chat' : 'stage'; }
     function _rsTp(p) { return ['video', 'thumbnail', 'caption'].indexOf(p) >= 0 ? p : ''; }
     function _rsDraftPut(pid, d) {
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
-        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp) };
+        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box) };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
@@ -1760,7 +1763,7 @@ ${RS_CORNERS}
     function _rsPersistCur() {
         const S = R.S;
         if (!S || !S.curId || !_rsDraftStoreKey()) return;
-        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '' });
+        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '', box: S.note.where });
         else _rsDraftDrop(S.curId);
     }
     /* Once the list has loaded: kept words come back from storage (once), and words for a post that is no longer on
@@ -3637,8 +3640,15 @@ ${RS_CORNERS}
             R.S.movedAt = byItself ? Date.now() : 0;
             if (R.S.editing && R.S.editing !== k) R.S.editing = '';
             _rsLeaveChange(k);
+            // Back on the part whose change is still being written: its box opens again, with the words.
+            if (R.S.note.part === k && R.S.note.where === 'chat' && String(R.S.note.text || '').trim() && _rsChangeFits(now, k)) { R.S.note.where = 'stage'; _rsPersistCur(); }
         });
         waited = true;
+    }
+    // The client's change box can stand under this part: it is theirs to answer, or to change their mind about.
+    function _rsChangeFits(m, k) {
+        const x = R.mode === 'client' && _rsActive(m) && m.parts.find(p => p.key === k);
+        return !!x && x.st !== 'team' && !svTrialReviewNotesOnly(m, R.mode);
     }
     /* A client goes to another part with the change box open under this one, as it stays after a change is sent. An empty
        box closes. Words in it go on in the conversation's box, still about their part. Left open, it took that box away
@@ -4087,7 +4097,8 @@ ${RS_CORNERS}
         else if (cpOk && !_rsWriting(x)) d = _rsCpMorph(x, cpOk);
         else if (_rsWriting(x) && S.note.where === 'stage') d = null;
         // Polish: once a change went and the box is empty again, the part shows its answer, not "Writing a change".
-        else if (_rsWriting(x) && !(R.cp && S.cpSent[m.id + '|' + x.key] && !String(S.note.text || '').trim())) d = '<span class="dst wr">' + RI.pen + 'Writing a change to the ' + n + ' in the conversation</span>';
+        else if (_rsWriting(x) && !(R.cp && S.cpSent[m.id + '|' + x.key] && !String(S.note.text || '').trim())) d = '<span class="dst wr">' + RI.pen + 'Writing a change to the ' + n + ' in the conversation</span>'
+            + (_rsChangeFits(m, x.key) ? '<button class="qlink o" type="button" data-chg="' + x.key + '">Write it here</button>' : '');
         // The pressed button names its result only while the save is the one that button started. A note or an edit
         // saving on a waiting part leaves the buttons as they were (waiting, disabled), never reading "Approved"
         // (review of #2235); on a part already answered, the answer shows.
@@ -6325,7 +6336,7 @@ ${RS_CORNERS}
     function _rsStashDraft() {
         const S = R.S;
         if (!S || !S.curId) return;
-        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now(), tl: S.note.part ? _rsTl(S.note.trialLetter) : '', tp: S.note.part ? _rsTp(S.note.trialPart) : '' }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
+        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now(), tl: S.note.part ? _rsTl(S.note.trialLetter) : '', tp: S.note.part ? _rsTp(S.note.trialPart) : '', box: _rsWs(S.note.where) }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
         else _rsDraftDrop(S.curId);
     }
     function _rsRestoreDraft(m) {
@@ -6340,6 +6351,7 @@ ${RS_CORNERS}
         if (px) {
             S.note.itemKey = _rsItemDraft(m, d.part, d.aat);
             S.note.part = d.part; S.note.where = 'chat'; S.note.was = d.was || px.st; S.note.aat = !!d.aat;
+            if (d.box !== 'chat' && _rsChangeFits(m, d.part)) { S.note.where = 'stage'; S.step = d.part; }
             if (R.mode === 'kasper') S.step = d.part;
             // The version the words were written for comes back on screen with them (194 shows it once its versions
             // are read; one that is no longer there leaves the words on the version on screen, which the box names).

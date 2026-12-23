@@ -59,7 +59,7 @@ import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
@@ -2159,11 +2159,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const comp = _calComposeCompOf(post, _calComposeComp);
         const key = pid + '|' + comp;
         if (_calReviewState.saving[key]) return;
-        // A trial card's change request names the version on screen, as a plain note does ("Version C: ...").
-        const message = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
         // Use the request's id to distinguish two notes with identical
         // words. Only an unchanged retry is the same action.
         const restored = _calRestoredRequest?.draft?.meta;
+        // A trial card's change is asked of the version it is about, which holds the status (189); one brought back
+        // after a refresh stays with the version it was written for.
+        let trial = svTrialStaffChange(post, comp, restored && restored.comp === comp && _calRestoredRequest.draft.text.trim() === body ? restored.message : body);
+        if (trial && trial.then) {
+            _calReviewState.saving[key] = true;
+            try { trial = await trial; } finally { delete _calReviewState.saving[key]; }
+            if (_calOpenCommentsPid !== pid || String(_calRootDraft || '').trim() !== body) return;
+        }
+        // Its note names the version on screen, as a plain note does ("Version C: ...").
+        const message = trial ? trial.message : (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
         const retry = restored && restored.comp === comp && restored.message === message
             ? restored.id : (_calReviewState.drafts[key] === message && _calReviewState.draftActionIds[key]);
         const id = retry || _calMintCommentId();
@@ -2177,7 +2185,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (!restored) _calNoteDraftClearIfSent(pid, body);
         }
         _calRestoredRequest = null;
-        _calReviewRequestTweak(pid, comp);
+        if (trial) {
+            _calReviewState.saving[key] = true;
+            _calReviewState.errors[key] = '';
+            _calReviewState.sendingNotes[key] = { id, body: message, role: _calCommentRole(), author: _calCurrentAuthor(), created_at: new Date().toISOString(), is_tweak: true };
+            _calRenderCommentsModal({ followLatest: true });
+            const refused = await svTrialStaffAsk(post, trial, id);
+            delete _calReviewState.saving[key];
+            if (refused) { delete _calReviewState.sendingNotes[key]; _calReviewState.errors[key] = refused; }
+            else if (refused === null) trial = null;
+        }
+        // The version has it: the note goes, and the card's own status is left to the versions.
+        if (!trial || !_calReviewState.errors[key]) _calReviewRequestTweak(pid, comp, trial ? { keepStatus: true } : undefined);
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ followLatest: true });
         // The lane reports on the review card; mirror its answer here.
         for (let i = 0; i < 600 && _calReviewState.saving[key]; i++) {
@@ -3692,7 +3711,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Trial version card step 6 (plan 5): on a v2 card with a version chosen, only that version's notes (and the
         // Frame.io comments, which already follow the version on screen); Whole post lists every note.
         const notesFor = svTrialNotesFilter(post);
-        const versionThreads = notesFor ? compThreads.filter(e => e.root._fio || svTrialNotesIsFor(notesFor, e.root)) : compThreads;
+        const versionThreads = notesFor ? compThreads.filter(e => e.root._fio || svTrialNotesIsFor(notesFor, e.root, post)) : compThreads;
         const resolvedCount = versionThreads.filter(e => e.root.done).length;
         const visibleThreads = _calShowResolved ? versionThreads : versionThreads.filter(e => !e.root.done);
         const trialLetter = svTrialNotesLetter(post);

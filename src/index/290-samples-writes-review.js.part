@@ -139,6 +139,10 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             return _writeUiClassifyTargetless('sxr', component, meta);
         }
         const repair = meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('sxr', 'status', meta);
+        // Inside a background replay: under the lock it holds already, as on the Calendar (140, OPEN_REPAIRS 724, 904).
+        if (repair && meta && meta.repairFlightOwner && !repair._flightOwner) {
+            try { Object.defineProperty(repair, '_flightOwner', { value: meta.repairFlightOwner }); } catch (e) {}
+        }
         const run = async () => {
             return _writeUiGatewayWithRepair({
                     surface: 'sxr', operation: 'status', team: _writeUiTeam(component), issue: url,
@@ -299,6 +303,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const state = _writeUiRepairJournalRead();
         return state.rows.some(row => row.surface === surface && (row.lane || 'card') === lane
             && row.client_slug === slug && row.post_id === postId && row.principal === principal);
+    }
+    /* Statuses the server says never reached it (the page closed while they left). The replay below does not send them
+       again by itself; the copy this browser kept of the press does (137, OPEN_REPAIRS 897). */
+    const _writeUiNotLanded = new Set();
+    /* Is a save of this card still being finished? One that is proven not to have landed is not. */
+    function _writeUiJournalFinishing(surface, slug, postId, principal) {
+        return _writeUiRepairJournalRead().rows.some(row => row.surface === surface && (row.lane || 'card') === 'card'
+            && row.client_slug === slug && row.post_id === postId && row.principal === principal && !_writeUiNotLanded.has(row.token));
     }
     function _writeUiJournalCoversRepairRefs(post, surface, lane, slug, principal) {
         const refs = _writeUiSnapshotRepairRefs(post);
@@ -623,7 +635,10 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             const fresh = current.groups.find(value => value.key === group.key);
             if (!fresh) return false;
             Object.defineProperty(fresh, '_flightOwner', { value: owner });
-            const done = await _writeUiReplayJournalGroupOwned(fresh, principal);
+            const done = await _writeUiReplayJournalGroupOwned(fresh, principal).catch(e => {
+                if (e && e.code === 'status_reapply_required') fresh.refs.forEach(ref => _writeUiNotLanded.add(ref.token));
+                throw e;
+            });
             if (done) recovered = fresh;
             return done;
         }, true);
@@ -661,6 +676,23 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         // and current-native supersession run first; only their reconciled
         // result is eligible for source repair.
         await _writeUiReplayRepairIntents(group, post);
+        /* OPEN_REPAIRS 904: the list can be read again while the server answers, and `post` is then no longer the card on
+           the page. Marking that old copy as committed left the save below on a card that looked untouched: it sent the
+           statuses once more, asked for the lock this replay holds, and waited for good, as did every later press on the
+           card in any tab. So the card is looked up again, and the save is told what is proven and whose lock it is in. */
+        if (group.lane === 'card') {
+            const rows = group.surface === 'sxr' ? sxrState.posts : calState.posts;
+            post = (rows || []).find(row => row && row.id === group.post_id);
+            if (!post) return false;
+            // Its proof goes with it: without these the save below takes the card for an old copy and holds the edits back.
+            group.refs.forEach(ref => _writeUiAdoptRepairAck(post, { native_committed: true, source_repair: ref }));
+        }
+        const settledStatus = {};
+        (group.intents || []).forEach(intent => {
+            const key = (intent && intent.component === 'graphic' ? 'graphic' : 'video') + '_status';
+            if (intent && intent.operation === 'status' && intent.native_committed === true) settledStatus[key] = group.edits[key];
+        });
+        const underReplay = { flightOwner: group._flightOwner || null, settledStatus };
         if (group.lane === 'kasper-calendar' && typeof _kasperCardBusy === 'function' && _kasperCardBusy(group.post_id)) return false;   // he pressed meanwhile
         // Replay may adopt a newer native status. Rebuild the exact source patch
         // after that read so the stale pre-replay object cannot overwrite it.
@@ -711,7 +743,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                when that write lands. So this replay leaves the flight now, without completing anything: the
                journal keeps its debt until the card write lands, and a later replay finds it if it does not. */
             if (typeof _calSaveInFlight !== 'undefined' && _calSaveInFlight[post.id]) return false;
-            await _calFlushCardSave(post.id);
+            await _calFlushCardSave(post.id, underReplay);
         } else {
             _sxrPendingEdits[post.id] = Object.assign({}, edits, _sxrPendingEdits[post.id] || {}, {
                 _writeUiPrecommittedNative: true,
@@ -719,7 +751,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             });
             // OPEN_REPAIRS 691, the same for a Sample's card.
             if (typeof _sxrSaveInFlight !== 'undefined' && _sxrSaveInFlight[post.id]) return false;
-            await _sxrFlushCardSave(post.id);
+            await _sxrFlushCardSave(post.id, underReplay);
+        }
+        // The card's own save did not land (it says so on the card): the note stays, and the next look finishes it.
+        if (group.lane === 'card') {
+            const now = ((group.surface === 'sxr' ? sxrState.posts : calState.posts) || []).find(row => row && row.id === group.post_id);
+            if (now && now._writeUiRetrySourceAt === group.source_at && now._saveError) return false;
         }
         group._completedPost = post;
         return true;
@@ -2063,7 +2100,7 @@ export {
   _sxrKasperRenderHistorySection, _sxrKasperRenderQueue, _sxrKasperState,
   _sxrKasperV2EnsureSubscribed, _sxrKasperV2Teardown, _sxrPostLinearComment,
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs,
+  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
   _writeUiSourceRepairSuperseded
 };

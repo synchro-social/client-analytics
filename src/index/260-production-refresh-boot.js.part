@@ -2058,6 +2058,18 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const hashRaw = decodeURIComponent(svRoute.hash().replace('#',''));
             svRsKasperBoot(hashRaw, history.state && history.state.nav);   // Kasper's fast boot (188): its slow parts start now, not when the first card paints
             const hashRoute = hashRaw.split('?')[0];
+            /* For a landing that draws itself without them and returns early: the reads the rest of the site lives on, in the
+               background, as every other staff landing starts them. Without them the client picker knew one client and
+               Templates waited for good until a refresh on another page (OPEN_REPAIRS 909). */
+            const _bootStaffReads=()=>{
+                _analyticsHoldExtras(0,'analytics');   // the heavy Analytics files still wait until Analytics is opened
+                const load=fetchAll(null);
+                load.essentials.then(()=>_applyAllDataDependentChrome(),()=>{});
+                load.complete.catch(err=>console.warn('[SyncView] background fetchAll failed',err));
+                try{tdySetClientsInfoReady(load.essentials);}catch(e){}
+                loadTemplates();
+                _kasperApplyAccess();
+            };
             // >>> SXR_BEGIN
             // Samples (Review) refresh/deep-link landing. Its own backend (no
             // analytics dependency), so route immediately and skip the analytics
@@ -2069,7 +2081,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if (!_isClientLink && (hashRaw === 'sample-reviews' || hashRaw.startsWith('sample-reviews/'))) {
                 let _sxrOn = true; // GA default-ON; a storage throw leaves it on, matching _sxrEnabled() (F73)
                 try { const _q = new URLSearchParams(svRoute.search()).get('sxr'); _sxrOn = (_q === '1' || _q === 'true') || (_q !== '0' && _q !== 'false' && localStorage.getItem('syncview_sxr_off') !== '1'); } catch (e) {}
-                if (_sxrOn) { try { window.__sxrDeepHash = hashRaw; } catch (e) {} setTimeout(function () { try { if (_bootOwnsNav()) navTo('sample-reviews', false); } catch (e) {} }, 0); return; }
+                if (_sxrOn) { try { window.__sxrDeepHash = hashRaw; } catch (e) {} setTimeout(function () { try { if (_bootOwnsNav()) navTo('sample-reviews', false); } catch (e) {} }, 0); _bootStaffReads(); return; }
             }
             // <<< SXR_END
             let savedNav = localStorage.getItem(NAV_KEY);
@@ -2134,6 +2146,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 }, err => {
                     console.warn('[SyncView] Production preview background essentials failed', err);
                 }));
+                _prodFirstLoadSettled.then(() => loadTemplates());   // or Templates, opened from here, waits for good
                 return;
             }
 

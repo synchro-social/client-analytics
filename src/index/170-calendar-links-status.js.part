@@ -25,6 +25,7 @@ import {
   _calSaveTimers, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { svTypedDrop, svTypedKeep, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
 import {
   _calArchivedRemove, _calDupeWarnText, _calIsCalBusy, _calLinkDuplicatePeers, _calLinkKey,
@@ -59,7 +60,7 @@ import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
-import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
+import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -557,6 +558,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             }
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             rememberPrior(_calPendingEdits[pid], key);
+            svTypedKeep('cal', calClientSlug(calState.client), pid, key, post[key], status);
             svUsageDecision(post[key], status, which, 'calendar', calState.view);
             post[key] = status;
             _calPendingEdits[pid][key] = status;
@@ -584,6 +586,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             for (const c of movable) {
                 rememberPrior(_calPendingEdits[pid], c + '_status');
+                svTypedKeep('cal', calClientSlug(calState.client), pid, c + '_status', post[c + '_status'], status);
                 svUsageDecision(post[c + '_status'], status, c, 'calendar', calState.view);
                 post[c + '_status'] = status;
                 _calPendingEdits[pid][c + '_status'] = status;
@@ -840,35 +843,43 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     /* Stage "set every settable component to status" on one card, without drawing or saving: the part of Set all to
        that the bulk Post it (below) shares. Returns true when something changed. */
     function _calSetAllStage(post, pid, settable, status) {
-        /* Staged off to the side so the "nothing to do" return below
-           leaves no bucket behind. An empty _calPendingEdits entry is read
-           by _calFlushCardSave as a card to write and becomes a full-card
-           resend of this tab's snapshot. */
-        const staged = {}, prior = { status: post.status };   // prior: what a refused part goes back to, as in _calStatusPick
-        let changed = false;
+        const picks = {};
         for (const c of settable) {
             const key = c + '_status';
             if (_calNormStatus(post[key] || '') === status) continue;
             /* The gate again, here where the status is written: Set all to filters by it first (so its
                confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
             if (_calReviewBlockReason(post, c, status)) continue;
-            _calNoteEditBase(pid, key, post[key]);
-            prior[key] = post[key];
             svUsageDecision(post[key], status, c, 'calendar', calState.view);
-            post[key] = status;
-            staged[key] = status;
-            changed = true;
+            picks[key] = status;
         }
-        if (!changed) return false;
+        return _calStageStatuses(post, pid, picks);
+    }
+    // `picks`: { video_status: 'Approved' }, already allowed. Shared with a status that a refresh cut off (_calTypedResume).
+    function _calStageStatuses(post, pid, picks) {
+        /* Staged off to the side so the "nothing to do" return below
+           leaves no bucket behind. An empty _calPendingEdits entry is read
+           by _calFlushCardSave as a card to write and becomes a full-card
+           resend of this tab's snapshot. */
+        const staged = {}, prior = { status: post.status };   // prior: what a refused part goes back to, as in _calStatusPick
+        for (const key of Object.keys(picks)) {
+            _calNoteEditBase(pid, key, post[key]);
+            svTypedKeep('cal', calClientSlug(calState.client), pid, key, post[key], picks[key]);
+            prior[key] = post[key];
+            post[key] = staged[key] = picks[key];
+        }
+        if (!Object.keys(staged).length) return false;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         const edits = Object.assign(_calPendingEdits[pid], staged);
         edits._calPriorStatus = Object.assign(prior, edits._calPriorStatus);
         // Recompute overall from the new sub-statuses. The overall is
         // NEVER pushed to Linear (the historical bug); only the
         // per-component *_status edits in this patch will, via the
-        // existing _calFlushCardSave Linear push code.
-        post.status = computeOverallStatus(post);
-        edits.status = post.status;
+        // existing _calFlushCardSave Linear push code. The title is never part of it.
+        if (Object.keys(staged).some(key => key !== 'title_status')) {
+            post.status = computeOverallStatus(post);
+            edits.status = post.status;
+        }
         // Mark the whole card as locally-changed so the post-load
         // reconcile against Linear won't clobber any of these in the
         // 5-minute grace window while Linear's state catches up.
@@ -1705,6 +1716,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // (rename-during-create-save divergence, found by qa/probes/p89 2026-07-02).
         const post = calState.posts.find(p => p.id === pid);
         if (post) {
+            svTypedKeep('cal', calClientSlug(calState.client), pid, fld, post[fld], val);
             post[fld] = val;
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
@@ -1731,6 +1743,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Same optimistic state mirror as _calOnFieldInput (SXR parity).
         const post = calState.posts.find(p => p.id === pid);
         if (post) {
+            svTypedKeep('cal', calClientSlug(calState.client), pid, fld, post[fld], val);
             post[fld] = val;
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
@@ -1967,6 +1980,30 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!Object.keys(forClient).length) delete _calParkedEdits[key];
         return restored;
     }
+    // A link typed on a card when the page was refreshed or closed too early (137).
+    function _calTypedResume(slug) {
+        svTypedResume('cal', slug, {
+            posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
+            busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
+            repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
+            send: (pid, fields) => {
+                const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
+                for (const key of Object.keys(fields)) {
+                    if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
+                    // Alfred's turn was already answered at the press. An empty part still cannot go to review.
+                    const why = _calReviewBlockReason(post, key.slice(0, -7), fields[key]);
+                    if (why && !_calIsAlfredBlock(why)) svTypedStatusRefused('cal', slug, pid, key, why);
+                    else picks[key] = fields[key];
+                }
+                Object.assign(post, words);
+                if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
+                if (Object.keys(words).length) _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, words);
+                if (!_calStageStatuses(post, pid, picks) && !Object.keys(words).length) return;
+                _calFlushCardSave(pid);
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            }
+        });
+    }
     window.peekCalParkedEdits = function () {
         const out = {};
         for (const slug of Object.keys(_calParkedEdits)) out[slug] = Object.keys(_calParkedEdits[slug]);
@@ -2115,7 +2152,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         });
     })();
 
-    async function _calFlushCardSave(pid) {
+    // `replay`: this save finishes one a background replay found (290): whose lock it is in, and the statuses it has proven.
+    async function _calFlushCardSave(pid, replay) {
         let edits = _calPendingEdits[pid];
         if (!edits) return;
         // Do not inspect or consume the shared pending bucket while another
@@ -2167,6 +2205,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const committedEdits = retryPost && retryPost._writeUiRetrySourceAt ? (retryPost._writeUiRetryEdits || {}) : {};
         const committedStatusKeys = new Set(Object.keys(committedEdits)
             .filter(k => /_status$/.test(k) && (!(k in edits) || edits[k] === committedEdits[k])));
+        Object.entries(replay?.settledStatus || {}).forEach(([k, v]) => { if (edits[k] === v) committedStatusKeys.add(k); });
         if (retryPost && (retryPost._writeUiRetryEdits || retryPost._writeUiHeldSourceEdits)) {
             edits = Object.assign({}, retryPost._writeUiRetryEdits || {}, retryPost._writeUiHeldSourceEdits || {}, edits);
         }
@@ -2252,6 +2291,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             return;
         }
         _calNoteTextSent(realId, edits);
+        svTypedSending('cal', _saveSlug, realId, edits);
         if (_isClientLink) _calNewPostSaved(realId, edits, false);
         let post;
         const idx = calState.posts.findIndex(p => p.id === realId);
@@ -2364,7 +2404,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     sourceEditedAt: companion ? companion.source_at : post.updated_at,
                     // Preserve only this action's sign-off edit, never invent one from a status.
                     repairEdits: approvedKey in edits ? { [approvedKey]: edits[approvedKey] } : {},
-                    repairRecord: companion && companion.record
+                    repairRecord: companion && companion.record,
+                    repairFlightOwner: replay?.flightOwner
                 };
                 // Each component pushes ONLY its own issue and its own sub-status.
                 const acknowledgement = component === 'graphic'
@@ -2627,6 +2668,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 }
                 _svDraftClearIf('cal', _saveSlug, realId, field, edits[field]);
             }
+            svTypedSaved('cal', _saveSlug, realId, edits, calState.posts.find(p => p.id === realId));
             // Record this successful local write so the next background
             // merge can detect a remote overwrite (someone else saved AFTER
             // us). Clears its own old entries on read.
@@ -2766,6 +2808,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // The line was down or the server busy: on a client link what they wrote goes again by itself.
             const goesAgain = CAL_NETWORK_FAILURE_RE.test(String(saveError))
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
+            // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
+            if (!goesAgain) CAL_COMPONENTS.concat('title').forEach(c => {
+                if ((c + '_status') in edits && !(_calPendingEdits[realId] && (c + '_status') in _calPendingEdits[realId])) svTypedDrop('cal', _saveSlug, realId, c + '_status');
+            });
             if (gatewayCommitted && !wasNewRow) _calSetCardStatus(realId, 'syncing');
             else _calSetCardStatus(realId, goesAgain && _calClientOwnNew.has(realId) ? 'waiting' : 'error', e.message || 'save failed');
             // Roll back structural fields the upsert failed to persist.
@@ -3393,6 +3439,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         same.forEach(f => {
             if (CAL_TEXT_FIELDS.includes(f)) _svDraftClearIf('cal', slug, pid, f, edits[f]);
             delete edits[f]; forget(f);
+            if (/_status$/.test(f)) svTypedDrop('cal', slug, pid, f);
             if (f === 'caption_alt') delete edits.caption_alt_platform;
         });
         if (held.length) {
@@ -3400,6 +3447,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             held.forEach(h => {
                 delete edits[h.field];
                 forget(h.field);
+                if (/_status$/.test(h.field)) svTypedDrop('cal', slug, pid, h.field);   // the card asks now
                 const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
                 _calHoldQueuedText(pid, h.field, choice, edits, fresh, post);
                 // Other edits must never carry the held text in a whole-card
@@ -4857,7 +4905,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 export {
   _calTextChoiceOpen, _calNoteEditBase,
   _calForgetUnsent,
-  _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
+  _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
   _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
@@ -4871,7 +4919,7 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
   _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
-  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
+  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
   _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml

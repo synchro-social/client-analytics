@@ -3640,6 +3640,46 @@
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the YouTube title is added to one staff card from the caption box's + menu and removed with its review status, that text and drafts are kept, that two people on one title get a notice instead of a wipe, and that the client's switch still starts every eligible card with it.",
       "reproduce": "node test/yt-title-add-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
+    },
+    {
+      "file": "credentials-notes-hidden-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the notes in Client Credentials are hidden until somebody shows them, that showing them is recorded, and that saving without showing leaves them as they were.",
+      "reproduce": "node test/credentials-notes-hidden-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-notes-change-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a change asked in the video window of a trial card is asked of the version on screen, that a refusal keeps the words, and that a new cut moves only its version.",
+      "reproduce": "node test/trial-notes-change-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "two-tabs-status-save-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks, with two tabs of one browser on one client, that every status press is saved and no lock is left behind, and that a tab which keeps a card's lock is named after a minute.",
+      "reproduce": "node test/two-tabs-status-save-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "typed-words-survive-refresh-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that words, links, notes and statuses on the Calendar and Samples survive a refresh right after them, and that a newer change by somebody else is asked about.",
+      "reproduce": "node test/typed-words-survive-refresh-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "words-stay-in-forms-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Templates, Filming plans, Post, Submit, Time off and the weekly report keep what was typed over a refresh, a failed save or a click elsewhere.",
+      "reproduce": "node test/words-stay-in-forms-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
     }
   ]
 }

@@ -46,7 +46,7 @@ import {
   _calRenderBody, _calStatusFilterLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
   onCalViewChange
 } from './160-calendar-organize-ui.js';
-import { _calClientResumeCaptions, _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
+import { _calClientResumeCaptions, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
 import { _calCrqAfterLoad } from './185-client-review-queue.js';
 import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
@@ -2004,6 +2004,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             // _calParkEditsForClient. calState describes this client now, so
             // the normal engine can have them.
             try { _calRestoreParkedEdits(slug); } catch (e) {}
+            try { _calTypedResume(slug); } catch (e) {}
             // A client's caption (170) or answer (185) this browser could not send on an earlier visit goes now.
             try { _calClientResumeCaptions(); } catch (e) {}
             try { _calCrqAfterLoad(); } catch (e) {}

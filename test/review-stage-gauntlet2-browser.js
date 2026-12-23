@@ -109,7 +109,9 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       await inS(t.page, '#skList .chipp[data-id="rs1"]').click(); await sleep(900);
       await inS(t.page, '#skList .chipp[data-id="rs2"]').click(); await sleep(900);
       expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'Second thoughts on this part', '2b: the words came back');
-      expect((await inS(t.page, '[data-pc][aria-pressed="true"]').getAttribute('data-pc').catch(() => '')) === okKey, '2b: still on the approved part they were about');
+      // Since OPEN_REPAIRS 899 they come back in the change box they were typed in, which names its part in its heading.
+      const boxOf = { video: 'video', graphic: 'visual', title: 'title', caption: 'caption' }[okKey];   // a client reads "visual" for the thumbnail here
+      expect((await inS(t.page, '.tochip').innerText({ timeout: 3000 }).catch(() => '')).trim() === 'Change to the ' + boxOf, '2b: still on the approved part they were about (' + boxOf + ')');
       // a waiting part picked, then approved elsewhere while the client is on another post
       await inS(t.page, '#ta').fill('');
       await inS(t.page, '#skList .chipp[data-id="rs3"]').click(); await sleep(900);

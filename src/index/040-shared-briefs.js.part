@@ -1919,6 +1919,9 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         _analyticsExtrasHold = null;
         hold.release();
     }
+    // The client list, for a page that needs it now: the start-up read while that is still on its way, else a new one.
+    let _essentialsOnTheWay = null;
+    function svEssentialsNow(){ return _essentialsOnTheWay || fetchEssentials(); }
     function fetchAll(clientEntryRun){
         // Kick off both halves in parallel so the SMM flow keeps its original
         // total time. Expose the essentials stage separately because Calendar's
@@ -1926,6 +1929,11 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         // staff toolbar, and deferred deep links. Unrelated analytics extras may
         // be slow or fail independently.
         const essentials = clientEntryRun ? _syncviewClientEssentials(clientEntryRun) : fetchEssentials();
+        if (!clientEntryRun) {
+            _essentialsOnTheWay = essentials;
+            const settled = () => { if (_essentialsOnTheWay === essentials) _essentialsOnTheWay = null; };
+            essentials.then(settled, settled);
+        }
         const hold = typeof _analyticsExtrasHold !== 'undefined' ? _analyticsExtrasHold : null;
         const extras = (!clientEntryRun && hold)
             ? hold.promise.then(() => fetchExtras(clientEntryRun))
@@ -2326,7 +2334,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         toggleSyncViewStatusPalette, toggleSyncViewTheme
     });
 export {
-  svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
+  svEssentialsNow, svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
   SHEET_ID, TIKTOK_FORM_KEY, TIKTOK_HIDDEN_KEY, TIKTOK_LEGACY_MAX_BYTES, TIKTOK_MAX_BYTES,
   TIKTOK_MAX_PHOTOS, TIKTOK_OPTIMISTIC_TTL_MS, TIKTOK_PENDING_KEY, TIKTOK_PHOTO_MAX_BYTES,
   TIKTOK_QUEUE_CACHE_KEY, TIKTOK_UPLOADS_LIST_URL, TIKTOK_UPLOAD_CANCEL_URL,

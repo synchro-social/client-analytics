@@ -24,6 +24,9 @@
  *            picked while the page was about to move stays on show; quick presses in a row that run over the page's own move approve nothing on the new part;
  *   own      an answer the page had to hold and send again is never announced as somebody else's, and after a refresh
  *            the page says at once that nothing is lost.
+ *   half     a change half written under a part, then a refresh, another post or another part: back on it the box is open
+ *            there again with the words, and Cancel gives Approve back (OPEN_REPAIRS 899). Words that went on in the
+ *            conversation have "Write it here" under the part. On a phone too.
  * Every part fails on main. Run one part: --only=words
  */
 const { chromium } = require('playwright');
@@ -210,6 +213,50 @@ async function change(t, part, words) {
       expect(!['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(c => times(t, c, 'Never mind.') || notes(t, c, second).some(n => n.body === 'Never mind.')) && !await inS(t.page, '#ta').inputValue(),
         'finish: and nothing is sent, nor carried to the next post');
     }, { linkSecondVideo: true });
+
+    for (const [name, o] of [['half', {}], ['half (phone)', { width: 390, height: 844, context: { hasTouch: true, isMobile: true } }]]) if (run('half')) {
+      console.log('--- ' + name + ' ---');
+      const t = await openIt(browser, origin, o), words = 'A little brighter, and';
+      const now = () => R(t, r => {
+        const vis = e => !!e && e.getClientRects().length > 0, tas = Array.from(r.querySelectorAll('#ta')).filter(vis);
+        return { words: tas.map(e => e.value).join('|'), inChat: tas.some(e => e.closest('#chat')), buttons: Array.from(r.querySelectorAll('button')).filter(vis).map(b => b.textContent.trim()).filter(x => /^(Approve|Cancel|Write it here)/.test(x)).join() };
+      });
+      const open = async why => {
+        let n; const ok = await until(async () => { n = await now(); return n.words === words && !n.inChat && /Cancel/.test(n.buttons); }, 4000);
+        expect(ok, name + ': ' + why + ' the box is open under the part, with the words and Cancel (' + JSON.stringify(n) + ')');
+      };
+      await inS(t.page, '[data-chg="video"]:visible').first().click();
+      await inS(t.page, '#ta:visible').fill(words);
+      await sleep(300);
+      await again(t, origin); await sleep(600);
+      await open('after a refresh');
+      await inS(t.page, '#skList .chipp[data-id="rs2"]').click(); await until(async () => (await at(t)).post === 'rs2'); await sleep(400);
+      expect(!(await now()).words, name + ': another post does not get the words');
+      await inS(t.page, '#skList .chipp[data-id="rs1"]').click(); await until(async () => (await at(t)).post === 'rs1'); await sleep(400);
+      await open('back from another post');
+      if (!o.width) {
+        await goStep(t, 'graphic');
+        const there = await now();
+        expect(there.words === words && there.inChat && /Approve/.test(there.buttons), name + ': on another part the words are in the conversation, and Approve is there (' + JSON.stringify(there) + ')');
+        await goStep(t, 'video');
+        await open('back from another part');
+      }
+      expect(!t.state.writeAttempts, name + ': nothing is sent by itself');
+      await inS(t.page, 'button:visible').filter({ hasText: /^\s*Cancel/ }).first().click();
+      expect(await until(async () => /Approve/.test((await now()).buttons), 3000), name + ': Cancel gives Approve back (' + JSON.stringify(await now()) + ')');
+      if (!o.width) {
+        await inS(t.page, '#chat #ta').fill(words);
+        await inS(t.page, '#chat [data-pc="video"]').click();
+        expect(await until(async () => /Write it here/.test((await now()).buttons), 3000), name + ': words about it in the conversation have "Write it here" under the part (' + JSON.stringify(await now()) + ')');
+        await inS(t.page, 'button:visible').filter({ hasText: 'Write it here' }).click();
+        await open('after "Write it here"');
+        await inS(t.page, 'button:visible').filter({ hasText: /^\s*Cancel/ }).first().click();
+      }
+      await inS(t.page, '[data-ok="video"]:visible').first().click();
+      expect(await until(() => card(t).video_status === 'Approved', 6000), name + ': and Approve approves (' + card(t).video_status + ')');
+      expect(!t.errors.length, name + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
 
     await part('refused', async t => {
       const id = 'rs2';   // its video has no work item, so the server refuses an approval on it

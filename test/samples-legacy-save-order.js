@@ -68,7 +68,7 @@ function loadFailureSentence(context) {
 }
 
 
-async function runCase({ gateway, saveOk }) {
+async function runCase({ gateway, saveOk, replay }) {
   const events = [];
   const legacyCalls = [];
   const gatewayCalls = [];
@@ -151,6 +151,7 @@ async function runCase({ gateway, saveOk }) {
       };
     },
     console: { warn() {} },
+    svTypedSending: () => {}, svTypedSaved: () => {}, svTypedDrop: () => {}, _writeRefusalIsNetworkFailure: () => false, CAL_NETWORK_FAILURE_RE: /failed to fetch/i,
     Date,
     JSON,
     Object,
@@ -171,7 +172,7 @@ async function runCase({ gateway, saveOk }) {
   // OPEN_REPAIRS 127.
   loadFailureSentence(context);
   vm.runInContext(extract('_sxrFlushCardSave'), context);
-  await context._sxrFlushCardSave(pid);
+  await context._sxrFlushCardSave(pid, replay);
   return { events, legacyCalls, gatewayCalls };
 }
 
@@ -503,6 +504,11 @@ async function runKasperTweakCase({ gateway, saveOk }) {
 
   const successfulGateway = await runCase({ gateway: true, saveOk: true });
   assert.deepStrictEqual(successfulGateway.events, ['route:gateway', 'gateway', 'save']);
+  // A save that finishes one a background recovery found (OPEN_REPAIRS 904): the proven status is not sent again, a newer one is.
+  const proven = await runCase({ gateway: true, saveOk: true, replay: { flightOwner: {}, settledStatus: { video_status: 'Approved' } } });
+  assert.deepStrictEqual(proven.events, ['save']);
+  const newer = await runCase({ gateway: true, saveOk: true, replay: { flightOwner: {}, settledStatus: { video_status: 'Client Approval' } } });
+  assert.deepStrictEqual(newer.events, ['route:gateway', 'gateway', 'save']);
   assert.strictEqual(successfulGateway.gatewayCalls.length, 1, 'enrolled status uses the gateway before source IO');
   assert.strictEqual(successfulGateway.legacyCalls.length, 0, 'enrolled status never falls through to direct legacy transport');
 

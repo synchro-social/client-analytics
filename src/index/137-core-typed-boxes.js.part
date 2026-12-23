@@ -1,0 +1,189 @@
+import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _svDraftNorm } from './131-core-html.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* WORDS TYPED IN A BOX THAT SAVES BY ITSELF, UNTIL THE SERVER HAS THEM (OPEN_REPAIRS 906).
+       A sample's boxes, a calendar card's two link boxes and the links in Templates save a moment after the last letter, and a staff save first
+       asks whether saving is on. A page refreshed or closed inside that time took the words with it, without a sign.
+       So they are kept in this browser from the first letter, with what the box said before (`base`) and what was
+       already sent from it (`sent`). They leave when a save of them is confirmed. After the next fresh read of the same
+       client they are:
+         let go     when the server has them after all;
+         sent again when the box still says what this person started from, or an earlier part of their own typing;
+         asked about when somebody else changed the box since. Theirs is never written over without a yes.
+       Only for the person who typed them, for seven days, and only once another open tab has had time to save them.
+       A calendar card's text boxes (title, caption, call to action) have their own copy, in 170.
+
+       A STATUS SET ON A CARD OR A SAMPLE (OPEN_REPAIRS 897) waits here too: it shows at the press, but the save first
+       reads the card and the switches, and a refresh in that second lost it. Two things differ from words. One that had
+       left and is something else by now has landed and moved on, so nothing is asked. And one older than ten minutes is
+       not set by itself: the card may have changed under it, so the page asks. */
+    const SV_TYPED_PREFIX = 'sv_typed_boxes_v1:';
+    const SV_TYPED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+    const SV_TYPED_OTHER_TAB_MS = 30 * 1000;
+    const SV_TYPED_SENT_MAX = 6;
+    const SV_TYPED_STATUS_FRESH_MS = 10 * 60 * 1000;
+    const SV_TYPED_REPAIR_WAIT_MS = 2 * 1000;
+    const _svTypedIsStatus = field => /_status$/.test(field);
+    const SV_TYPED_BOXES = {
+        sxr: { name: 'title', creative_direction: 'creative direction', asset_url: 'video link', thumbnail_url: 'thumbnail link',
+            video_status: 'video status', graphic_status: 'thumbnail status' },
+        cal: { asset_url: 'video link', thumbnail_url: 'thumbnail link',
+            video_status: 'video status', graphic_status: 'thumbnail status', caption_status: 'caption status', title_status: 'title status' },
+        // A list of links holds them all; 050 fills the older one-link field from it.
+        tpl: { reels_reference_link_list: 'reference reel links', thumbnails_photos_link_list: 'client photos links', thumbnails_canva_link_list: 'Canva links', reels_editor_folder_link: 'editor folder link' }
+    };
+    const _svTypedHere = new Set();    // boxes typed in, or sent again, since this page opened: their own save has them
+    const _svTypedAsked = new Set();   // boxes this page already asked about
+    const _svTypedTimers = Object.create(null);
+    let _svTypedTabId = '';
+    // The same in a tab that was refreshed, another in every other tab.
+    function _svTypedTab() {
+        if (_svTypedTabId) return _svTypedTabId;
+        try { _svTypedTabId = sessionStorage.getItem('sv_typed_tab') || ''; } catch (e) {}
+        if (!_svTypedTabId) {
+            _svTypedTabId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            try { sessionStorage.setItem('sv_typed_tab', _svTypedTabId); } catch (e) {}
+        }
+        return _svTypedTabId;
+    }
+    const _svTypedKey = (surface, slug, pid, field) => [surface, slug, pid, field].join('|');
+    // { card id: { field: { t: words, base, sent: [], at, owner, tab } } }, one list for each client.
+    function _svTypedRead(surface, slug) {
+        let all = null;
+        try { all = JSON.parse(localStorage.getItem(SV_TYPED_PREFIX + surface + '|' + slug) || '{}'); } catch (e) {}
+        const out = {};
+        if (!all || typeof all !== 'object') return out;
+        for (const pid of Object.keys(all)) for (const field of Object.keys(all[pid] || {})) {
+            const row = all[pid][field];
+            if (!row || typeof row.t !== 'string' || !Array.isArray(row.sent) || !(Date.now() - row.at < SV_TYPED_KEPT_MS)) continue;
+            (out[pid] || (out[pid] = {}))[field] = row;
+        }
+        return out;
+    }
+    function _svTypedWrite(surface, slug, all) {
+        for (const pid of Object.keys(all)) if (!Object.keys(all[pid]).length) delete all[pid];
+        try {
+            if (Object.keys(all).length) localStorage.setItem(SV_TYPED_PREFIX + surface + '|' + slug, JSON.stringify(all));
+            else localStorage.removeItem(SV_TYPED_PREFIX + surface + '|' + slug);
+        } catch (e) {}
+    }
+    /* Called with every letter, before the card on screen takes it: `was` is what the box said until now. */
+    function svTypedKeep(surface, slug, pid, field, was, now) {
+        if (_isClientLink || !slug || !pid || !SV_TYPED_BOXES[surface]?.[field]) return;
+        const key = _svTypedKey(surface, slug, pid, field), here = _svTypedHere.has(key);
+        const all = _svTypedRead(surface, slug), card = all[pid] || (all[pid] = {});
+        let row = here ? card[field] : null;
+        if (!row) {
+            if (String(was ?? '') === String(now ?? '')) return;   // left without a change
+            row = { base: String(was ?? ''), sent: [] };
+        }
+        _svTypedHere.add(key);
+        Object.assign(row, { t: String(now ?? ''), at: Date.now(), owner: _writeUiPrincipalKey(), tab: _svTypedTab() });
+        if (!row.sent.length && _svDraftNorm(row.t) === _svDraftNorm(row.base)) delete card[field];
+        else card[field] = row;
+        _svTypedWrite(surface, slug, all);
+    }
+    /* A save with these fields leaves now. It can arrive without this page ever hearing so. */
+    function svTypedSending(surface, slug, pid, edits) {
+        const all = _svTypedRead(surface, slug), card = all[pid];
+        if (_isClientLink || !card) return;
+        let changed = false;
+        for (const field of Object.keys(card)) {
+            if (!edits || !(field in edits) || !_svTypedHere.has(_svTypedKey(surface, slug, pid, field))) continue;
+            const value = String(edits[field] ?? '');
+            if (card[field].sent.includes(value)) continue;
+            card[field].sent = card[field].sent.concat(value).slice(-SV_TYPED_SENT_MAX);
+            changed = true;
+        }
+        if (changed) _svTypedWrite(surface, slug, all);
+    }
+    /* The server confirmed these fields. `card` is the card as it is on screen now: words typed since stay kept. */
+    function svTypedSaved(surface, slug, pid, edits, card) {
+        const all = _svTypedRead(surface, slug), rows = all[pid];
+        if (_isClientLink || !rows) return;
+        let changed = false;
+        for (const field of Object.keys(rows)) {
+            if (!edits || !(field in edits)) continue;
+            const saved = String(edits[field] ?? ''), shown = card && field in card ? card[field] : rows[field].t;
+            if (_svDraftNorm(shown) === _svDraftNorm(saved)) delete rows[field];
+            else Object.assign(rows[field], { base: saved, sent: [] });
+            changed = true;
+        }
+        if (changed) _svTypedWrite(surface, slug, all);
+    }
+    function svTypedDrop(surface, slug, pid, field) {
+        const all = _svTypedRead(surface, slug);
+        if (!all[pid]?.[field]) return;
+        delete all[pid][field];
+        _svTypedWrite(surface, slug, all);
+    }
+    /* After a fresh read of `slug`. `view.posts()` is its cards, or null once another client is open; `view.busy(id)`: a
+       save of that card is waiting or on its way; `view.send(id, fields)` puts the words on the card and saves them;
+       `view.words(value)`, if there: the value as a person reads it. `view.repairing(id)`, if there: a status of that
+       card that had left is being finished by the repair journal (290), so it waits for that. Once the server says it
+       never arrived, it is sent again like any other. */
+    function svTypedResume(surface, slug, view) {
+        const posts = !_isClientLink && slug && view.posts(), me = _writeUiPrincipalKey();
+        if (!posts || !me) return;
+        const all = _svTypedRead(surface, slug), asks = [];
+        let wait = 0, back = false, statusBack = false;
+        for (const pid of Object.keys(all)) {
+            const post = posts.find(p => p && p.id === pid);
+            if (!post || view.busy(pid)) continue;
+            const again = {}, repairing = Object.keys(all[pid]).some(_svTypedIsStatus) && !!view.repairing?.(pid);
+            for (const field of Object.keys(all[pid])) {
+                const row = all[pid][field], key = _svTypedKey(surface, slug, pid, field);
+                if (row.owner !== me || !SV_TYPED_BOXES[surface]?.[field] || _svTypedHere.has(key) || _svTypedAsked.has(key)) continue;
+                const rest = row.tab === _svTypedTab() ? 0 : SV_TYPED_OTHER_TAB_MS - (Date.now() - row.at);
+                if (rest > 0) { wait = Math.max(wait, rest); continue; }
+                const theirs = _svDraftNorm(post[field]), status = _svTypedIsStatus(field);
+                const started = [row.base, ...row.sent].some(v => _svDraftNorm(v) === theirs);
+                if (theirs === _svDraftNorm(row.t)) svTypedDrop(surface, slug, pid, field);
+                else if (status && repairing) wait = Math.max(wait, SV_TYPED_REPAIR_WAIT_MS);
+                else if (status && !started && row.sent.includes(row.t)) svTypedDrop(surface, slug, pid, field);
+                else if (started && !(status && Date.now() - row.at > SV_TYPED_STATUS_FRESH_MS)) {
+                    again[field] = row.t;
+                    _svTypedHere.add(key);
+                    if (Date.now() - row.at > 60 * 1000) { if (status) statusBack = true; else back = true; }
+                } else asks.push({ pid, field, row, key });
+            }
+            if (Object.keys(again).length) view.send(pid, again);
+        }
+        if (statusBack) showToast('A status you set earlier was not saved. It is set now.');
+        if (back) showToast('Words you typed earlier were not saved. They are back now.');
+        clearTimeout(_svTypedTimers[surface]);
+        if (wait) _svTypedTimers[surface] = setTimeout(() => svTypedResume(surface, slug, view), wait + 500);
+        _svTypedAsk(surface, slug, view, asks);
+    }
+    const _svTypedShort = v => { const s = _svDraftNorm(v); return !s ? '(empty)' : '“' + (s.length > 180 ? s.slice(0, 180) + '…' : s) + '”'; };
+    function _svTypedAsk(surface, slug, view, asks) {
+        const ask = asks.shift();
+        if (!ask) return;
+        const { pid, field, row, key } = ask, find = () => (view.posts() || []).find(p => p && p.id === pid), post = find();
+        // Another question is open, or another client: this one comes after the next read.
+        if (!post || document.querySelector('#confirmOverlay.active')) return;
+        _svTypedAsked.add(key);
+        const next = () => _svTypedAsk(surface, slug, view, asks), read = v => _svTypedShort(view.words ? view.words(v) : v);
+        const keepTheirs = { label: 'Keep theirs', run: () => { svTypedDrop(surface, slug, pid, field); next(); } };
+        const useMine = () => {
+            if (find()) { _svTypedHere.add(key); view.send(pid, { [field]: row.t }); } else _svTypedAsked.delete(key);
+            next();
+        };
+        if (_svTypedIsStatus(field)) {
+            showConfirm('Set it to “' + row.t + '”?',
+                'The page closed before the ' + SV_TYPED_BOXES[surface][field] + ' you set on “' + (post.name || 'Untitled') + '” was saved. It says “' + (post[field] || 'nothing') + '” now.',
+                useMine, 'Set it', '', '', Object.assign(keepTheirs, { label: 'Leave it' }));
+            return;
+        }
+        showConfirm('Keep your words or theirs?',
+            'The page closed before your ' + SV_TYPED_BOXES[surface][field] + ' on “' + (post.name || 'Untitled') + '” was saved, and somebody changed that box since.'
+            + ' Yours: ' + read(row.t) + ' There now: ' + read(post[field]),
+            useMine, 'Use mine', '', '', keepTheirs);
+    }
+    /* A status that cannot be set any more, because the part is empty by now. */
+    function svTypedStatusRefused(surface, slug, pid, field, why) {
+        svTypedDrop(surface, slug, pid, field);
+        showNotify('A status you set was not saved', why);
+    }
+export { svTypedDrop, svTypedKeep, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused };

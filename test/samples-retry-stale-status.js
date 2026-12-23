@@ -74,6 +74,7 @@ function harness({ blank = false, statusEdit = false, oldFailure = false } = {})
       return { ok: true, json: async () => ({ ok: true, sample: { ...server } }) };
     },
     document: { activeElement: null },
+    svTypedSending: () => {}, svTypedSaved: () => {}, svTypedDrop: () => {}, _writeRefusalIsNetworkFailure: () => false, CAL_NETWORK_FAILURE_RE: /failed to fetch/i,
     console: { warn() {} }
   };
   vm.createContext(context);

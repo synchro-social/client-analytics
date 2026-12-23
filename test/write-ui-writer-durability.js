@@ -4082,7 +4082,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   const repairStorage = new Map();
   let rejectRepairWrite = false;
   const repairContext = {
-    _writeUiRepairReplayOwners: new WeakSet(),
+    _writeUiRepairReplayOwners: new WeakSet(), _writeUiFlightsHere: new Set(), WRITE_UI_FLIGHT_WAIT_MS: 60000, setTimeout, clearTimeout,
     WRITE_UI_SOURCE_REPAIR_KEY: 'repair-journal',
     localStorage: {
       get length() { return repairStorage.size; },

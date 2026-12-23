@@ -4,9 +4,9 @@ import { CAL_SUPABASE_URL, _syncviewCloseStaffAccount, _syncviewStaffIdentityFor
 import { showToast } from './040-shared-briefs.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calDeriveThumb, onCalClientChange } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuPaintCounts, svuPicturesArrived, svuUnreadConversations } from './327-core-unread-badges.js';
@@ -49,10 +49,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _msgFallbackHooks = [];
     // Phone presentation only; the native inbox and Notes writers own access,
     // unread marks, audience, component and reply persistence.
-    const _msgPhone = {query:'',drafts:new Map(),unread:new Map(),listScroll:0,focusId:'',firstOpen:false,returning:false};
+    const _msgPhone = {query:'',unread:new Map(),listScroll:0,focusId:'',firstOpen:false,returning:false};
     const _msgIsPhone = () => !!window.svIsStaffPhone?.();
-    function _msgPhoneKeepDraft() {
-        if (_msgIsPhone() && _msgState.openId) _msgPhone.drafts.set(_msgState.openId,{draft:_msgState.draft,replyTo:_msgState.replyTo});
+    /* A reply being typed, one for each conversation and person, in this browser (131's drafts): it is there again after
+       another conversation, another page or a refresh, until it is sent or emptied. A phone kept it in memory only,
+       and a computer not at all (OPEN_REPAIRS 895). */
+    function _msgKeepDraft() {
+        if (_msgState.openId) _svDraftSave('msg', _writeUiPrincipalKey(), _msgState.openId, 'reply', _msgState.draft, { replyTo: _msgState.replyTo });
+    }
+    function _msgTakeDraft() {
+        const kept = _msgState.openId ? _svDraftRead('msg', _writeUiPrincipalKey(), _msgState.openId, 'reply') : null;
+        _msgState.draft = kept ? kept.text : '';
+        _msgState.replyTo = kept ? String(kept.meta.replyTo || '') : '';
     }
     function _msgPhoneSearch(value) {
         _msgPhone.query=value;
@@ -302,14 +310,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _msgOnIdentity() {
         const member=_msgMyId();
         if(_msgPhone.member!==member){
-            _msgPhone.drafts.clear();_msgPhone.unread.clear();_msgPhone.query='';
-            if(_msgPhone.member&&_msgIsPhone()){_msgState.draft='';_msgState.replyTo='';_msgState.openId='';}
+            _msgPhone.unread.clear();_msgPhone.query='';
+            if(_msgPhone.member){_msgState.draft='';_msgState.replyTo='';_msgState.openId='';}
             _msgPhone.member=member;
         }
         if (!_msgCanUse()) {
             if (_msgTimer) { clearInterval(_msgTimer); _msgTimer = null; }
             _msgReturn = null;
-            _msgPhone.drafts.clear();_msgPhone.unread.clear();_msgPhone.query='';
+            _msgPhone.unread.clear();_msgPhone.query='';
             _msgState.conversations = []; _msgState.loaded = false; _msgState.fromCache = false; _msgState.openId = '';
             _msgState.readWhenFresh = '';
             _msgState.epoch++; _msgState.loading = false; _msgState.again = false; _msgState.owner = ''; _msgState.failStatus = 0;
@@ -653,14 +661,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _msgSetFilter(f) { _msgState.filter = f === 'all' ? 'all' : (f === 'answer' && typeof svuActive === 'function' && svuActive()) ? 'answer' : 'new'; _msgPaint(); }
     function _msgSetReplyTo(rootId) {
         _msgState.replyTo = String(rootId || '');
-        _msgPhoneKeepDraft();
+        _msgKeepDraft();
         _msgPaint();
         const box = document.getElementById('msgReplyBox');
         if (box) box.focus();
     }
     function _msgOnDraft(ta) {
         _msgState.draft = ta.value;
-        _msgPhoneKeepDraft();
+        _msgKeepDraft();
         if(_msgIsPhone()){ta.style.height='auto';ta.style.height=Math.min(120,Math.max(44,ta.scrollHeight))+'px';}
         const send = ta.closest('.cal-cm-composer') && ta.closest('.cal-cm-composer').querySelector('.cal-cm-send');
         if (send) send.disabled = !ta.value.trim() || _msgState.sending;
@@ -679,7 +687,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function _msgOpen(postId,navigate=true) {
         const phone=_msgIsPhone(),fromList=!_msgState.openId;
         if(phone){
-            _msgPhoneKeepDraft();
             if(fromList)_msgPhone.listScroll=document.querySelector('#msgPage .msg-convs')?.scrollTop||0;
             _msgPhone.focusId=String(postId||'');_msgPhone.firstOpen=true;
             if(navigate&&fromList&&document.getElementById('msgPage')){
@@ -688,12 +695,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }
         }
         _msgState.openId = String(postId || '');
-        _msgState.replyTo = '';
-        _msgState.draft = '';
+        _msgTakeDraft();
         const c = _msgState.conversations.find(x => x.post_id === _msgState.openId);
         if(phone){
-            const draft=_msgPhone.drafts.get(_msgState.openId);
-            if(draft){_msgState.draft=draft.draft;_msgState.replyTo=draft.replyTo;}
             const incoming=(c?.messages||[]).filter(m=>!_msgIsMine(m));
             const unread=Math.min(incoming.length,Math.max(0,Math.floor(Number(c?.unread)||0)));
             // The server names the first message that counts as new; automatic records and (for the
@@ -714,7 +718,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if(phone)document.querySelector('#msgPage .msg-back')?.focus({preventScroll:true});
     }
     function _msgBack(navigate=true) {
-        const phone=_msgIsPhone();if(phone){_msgPhoneKeepDraft();document.getElementById('msgReplyBox')?.blur();}
+        const phone=_msgIsPhone();if(phone){document.getElementById('msgReplyBox')?.blur();}
         _msgState.openId='';_msgPaint();
         if(phone){
             const list=document.querySelector('#msgPage .msg-convs');
@@ -805,7 +809,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
         });
         _msgState.draft = '';
-        _msgPhone.drafts.delete(c.post_id);
+        _svDraftClear('msg', _writeUiPrincipalKey(), c.post_id, 'reply');
         const box = document.getElementById('msgReplyBox');
         if (box) box.value = '';
         _msgSendQueued(entry.id);
@@ -957,7 +961,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _msgClose() {
         if (!document.getElementById('msgPage')) return;
-        _msgPhoneKeepDraft();
+        _msgKeepDraft();
         try { document.getElementById('msgReplyBox')?.blur(); } catch (e) {}
         _msgRestore(true);
     }

@@ -17,6 +17,9 @@
 //      when the cards land keeps the caret in the caption box;
 //   8. (session Postsrcstaff, 9 Nov) { "staff": [...] }: a listed staff member (by name or id) gets "From a card" on a
 //      client the switch does not list; a staff member not listed does not; "clients" alone and { "all": true } as before;
+//  10. (OPEN_REPAIRS 908, 23 Dec) another card, no card or From files: the caption, thumbnail and YouTube title the card
+//      before filled in leave with it at the press, on both sides and after a refresh; words a person typed stay, and
+//      a line says so with the new card's own caption one press away; what is posted is the second card's;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -50,6 +53,11 @@ const POSTS = [
   { id: 'p_card_wip', name: 'Video 16', scheduled_date: iso(4), order_index: 3, asset_url: 'https://f.io/wip', caption: 'wip', video_status: 'In Progress', graphic_status: 'Approved', caption_status: 'Approved' },
 ];
 
+// Three cards that can go out: two with their own words, one with neither caption nor thumbnail.
+const THREE = [POSTS[0],
+  Object.assign({ id: 'p_card_b', name: 'Video 20', scheduled_date: iso(5), order_index: 4, asset_url: 'https://f.io/cardB', caption: 'Words of the second card', youtube_title: '' }, approved),
+  Object.assign({ id: 'p_card_c', name: 'Video 21', scheduled_date: iso(6), order_index: 5, asset_url: 'https://f.io/cardC', caption: '' }, approved)];
+
 async function newPage(browser, opts) {
   const o = Object.assign({ flag: true, viewport: { width: 1440, height: 1000 }, copyFails: 0 }, opts || {});
   const context = await browser.newContext({ viewport: o.viewport });
@@ -76,7 +84,7 @@ async function newPage(browser, opts) {
       if (o.copyDelayMs) await new Promise((r) => setTimeout(r, o.copyDelayMs));
       if (copyNo++ < o.copyFails) return reply(409, { ok: false, error: 'no_link', message: 'This card has no Frame link yet.' });
       return reply(200, { ok: true, media_url: 'https://data.postforme.dev/v/' + copyNo, file_name: 'video_15_final.mp4', rendition: 'original', fell_back_from_original: false,
-        bytes: 28291416, width: 1080, height: 1920, duration_seconds: 57.28, thumb_url: 'https://data.postforme.dev/t/' + copyNo, thumb_note: '', metadata_fields: [], took_ms: 4875 });
+        bytes: 28291416, width: 1080, height: 1920, duration_seconds: 57.28, thumb_url: body.post_id === 'p_card_c' ? '' : 'https://data.postforme.dev/t/' + copyNo, thumb_note: '', metadata_fields: [], took_ms: 4875 });
     }
     if (/functions\/v1\/frameio-view\b/.test(url)) {
       log.previews.push(JSON.parse(req.postData() || '{}'));
@@ -120,7 +128,7 @@ async function openTikTok(page, base, opts) {
   await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
   // The client's Calendar, as if it had been open: the cards come from the page's own copy (nothing is fetched).
   // coldCalendar: the Calendar was never opened in this browser (the Post tab opened first, or on a phone).
-  if (!(opts && opts.coldCalendar)) await page.evaluate(({ client, posts }) => { calState.client = client; calState.posts = posts; }, { client: TEST_CLIENT, posts: POSTS });
+  if (!(opts && opts.coldCalendar)) await page.evaluate(({ client, posts }) => { calState.client = client; calState.posts = posts; }, { client: TEST_CLIENT, posts: (opts && opts.posts) || POSTS });
   await page.fill('#tkClientInput', TEST_CLIENT);
   await page.press('#tkClientInput', 'Enter');
   await page.waitForSelector('[data-tk-picked-client]');
@@ -194,6 +202,166 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       const c = log.creates[0];
       ok(c && c.fn === 'instagram' && c.mediaUrl === 'https://data.postforme.dev/v/1' && c.coverUrl === 'https://data.postforme.dev/t/1', 'the Instagram post carries the copied video and thumbnail');
       ok(log.mints === 0 && log.puts.length === 0, 'Instagram: no storage address asked for, nothing uploaded from the browser');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 10. another card: what the first one filled in leaves with it (both sides)
+    for (const side of ['ig', 'tk']) {
+      const ig = side === 'ig', title = ig ? '#igTitle' : '#tkTitle', first = ig ? 'The Instagram caption' : 'The TikTok caption';
+      const { context, page, log, errors } = await newPage(browser, { copyDelayMs: 500 });
+      await openTikTok(page, base, { posts: THREE });
+      if (ig) {
+        await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igFormCol:not([hidden])');
+        if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      }
+      await page.waitForSelector(`#${side}SrcCardBtn`);
+      const ready = name => page.waitForFunction(([s, n]) => { const src = (s === 'ig' ? igState : tkState).source; return src.state === 'ready' && src.cardName === n; }, [side, name]);
+      const words = () => page.inputValue(title);
+      const say = (what, got, want) => { assert.equal(got, want, `${side}: ${what}`); checks++; };
+      const cover = () => page.evaluate(() => igState.cover.remoteUrl);
+
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      say('the first card fills its caption', await words(), first);
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      say('the second card is picked: the first one\'s caption is gone at once, before the copy is in', await words(), '');
+      if (ig) say('and so is its thumbnail', await cover(), '');
+      await ready('Video 20');
+      say('then the second card\'s own caption', await words(), 'Words of the second card');
+      ok((await textOf(page, `#${side}CapFill`)).includes('Video 20'), side + ': the line names the second card');
+      if (ig) ok((await page.textContent('#igPreviewCol, .ig-preview, body')).includes('Words of the second card') && await cover(), 'ig: the preview has the second card\'s words, and its thumbnail is the cover');
+
+      // A card with neither: nothing of the one before stays.
+      await pickSv(page, side + 'SrcCard', 'p_card_c');
+      await ready('Video 21');
+      say('a card without a caption leaves the box empty', await words(), '');
+      if (ig) say('and without a thumbnail there is no cover', await cover(), '');
+
+      // Remove, and From files, take the caption along; back on the card it is there again.
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      await page.click(`label:has(input[name="${side}SrcMode"][value="files"])`);
+      say('From files: the card\'s caption leaves', await words(), '');
+      await page.click(`label:has(input[name="${side}SrcMode"][value="card"])`);
+      say('back on the card: its caption again', await words(), first);
+      await page.click(`#${side}SrcRemove`);
+      say('Remove: the caption leaves with the card', await words(), '');
+
+      // Typed or changed words are the person's: they stay, and the line offers the new card's own.
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await ready('Video 15');
+      await page.fill(title, 'My own words');
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      await ready('Video 20');
+      say('typed words stay', await words(), 'My own words');
+      ok(/These words were here before you picked Video 20/.test(await textOf(page, `#${side}CapKept`)), side + ': and a line says so');
+      await page.click(`#${side}CapKeptUse`);
+      say('one press takes the card\'s own', await words(), 'Words of the second card');
+      ok(await page.locator(`#${side}CapKept`).count() === 0, side + ': the line is gone');
+      await pickSv(page, side + 'SrcCard', 'p_card_c');
+      await ready('Video 21');
+      say('and it leaves with that card like any other', await words(), '');
+
+      if (!ig) {
+        // TikTok's draft keeps the caption over a refresh: still known as the card's, so the next card replaces it.
+        await pickSv(page, 'tkSrcCard', 'p_card_a');
+        await ready('Video 15');
+        await page.waitForTimeout(600);
+        await openTikTok(page, base, { posts: THREE });
+        say('after a refresh the draft is back', await words(), first);
+      } else {
+        // A title the first card gave the YouTube side leaves too.
+        await page.evaluate(() => { Object.assign(igState.yt, { title: 'First card title', fromCard: 'First card title', edited: true }); });
+      }
+      await pickSv(page, side + 'SrcCard', 'p_card_b');
+      await ready('Video 20');
+      say('the second card\'s caption', await words(), 'Words of the second card');
+      if (ig) say('no YouTube title of another card', await page.evaluate(() => igState.yt.title), '');
+      await page.click(`#${side}Submit`);
+      for (let i = 0; i < 50 && !log.creates.length; i++) await page.waitForTimeout(100);
+      const sent = log.creates[0] || {};
+      say('what is posted is the second card\'s caption', sent.caption || sent.title, 'Words of the second card');
+      ok(!JSON.stringify(sent).includes(first), side + ': and nothing of the first one');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 10b. another client: a card's caption never goes along, typed words say for whom they were (both sides,
+    //      over a refresh, and from a draft written before captions were remembered)
+    for (const side of ['ig', 'tk']) {
+      const ig = side === 'ig', title = ig ? '#igTitle' : '#tkTitle', kept = `#${side}CapKept`;
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base, { posts: THREE });
+      const other = await page.evaluate(mine => WL_CLIENT_NAMES.find(n => n !== mine), TEST_CLIENT);   // read, never written here
+      const client = async name => {
+        if (ig) await pickSv(page, 'igClient', name);
+        else await page.evaluate(n => _tkPickClient(n), name);
+        await page.waitForFunction(([s, n]) => (s === 'ig' ? igState : tkState).client === n, [side, name]);
+      };
+      const words = () => page.inputValue(title);
+      const say = (what, got, want) => { assert.equal(got, want, `${side}: ${what}`); checks++; };
+      const toSide = async () => {
+        if (!ig) return;
+        await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igFormCol:not([hidden])');
+      };
+      await toSide();
+      await client(TEST_CLIENT);
+      await pickSv(page, side + 'SrcCard', 'p_card_a');
+      await page.waitForSelector(`#${side}SrcReady`);
+      ok((await words()).length > 0, side + ': the card\'s caption is in');
+      await client(other);
+      say('another client: the card\'s caption does not go along', await words(), '');
+      ok(await page.locator(kept).count() === 0, side + ': and there is nothing to say about it');
+
+      await client(TEST_CLIENT);
+      await page.fill(title, 'Typed for the first client');
+      ok(await page.locator(kept).count() === 0, side + ': no line while the client is the same');
+      await client(other);
+      say('typed words stay', await words(), 'Typed for the first client');
+      say('and the line says for whom they were', (await textOf(page, kept)).startsWith(`These words were written for ${TEST_CLIENT}.`), true);
+      await client(TEST_CLIENT);
+      ok(await page.locator(kept).count() === 0, side + ': back on their own client there is no line');
+      await client(other);
+      await page.waitForTimeout(600);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      if (ig) { await page.waitForSelector('.tk-page'); if (!(await page.locator('#igFormCol:not([hidden])').count())) await toSide(); }
+      await page.waitForSelector(kept);
+      say('after a refresh the words are back', await words(), 'Typed for the first client');
+      ok((await textOf(page, kept)).includes(TEST_CLIENT), side + ': and the line still says for whom they were');
+      await page.click(kept + 'Use');
+      say('Clear empties the box', await words(), '');
+      ok(await page.locator(kept).count() === 0, side + ': and the line is gone');
+      await client(TEST_CLIENT);
+      await page.fill(title, 'More words');
+      await client(other);
+      await page.waitForSelector(kept);
+      await page.type(title, '!');
+      ok(await page.locator(kept).count() === 0, side + ': edited words are this client\'s, the line goes');
+
+      if (!ig) {
+        // A card's caption in the kept draft, then a refresh, then another client: gone too.
+        await page.fill(title, '');
+        await client(TEST_CLIENT);
+        await page.evaluate(({ c, posts }) => { calState.client = c; calState.posts = posts; _tkRenderForm(); }, { c: TEST_CLIENT, posts: THREE });
+        await pickSv(page, 'tkSrcCard', 'p_card_a');
+        await page.waitForSelector('#tkSrcReady');
+        await page.waitForTimeout(600);
+        const again = async () => { await page.goto(base + '/post', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#tkTitle', { timeout: 20000 }); };
+        await again();
+        ok((await words()).length > 0, 'tk: the draft brings the card\'s caption back');
+        await client(other);
+        say('kept draft, another client: the card\'s caption is gone', await words(), '');
+        // A draft from before this fix knows only the words and the client: the line says whose they were.
+        await page.evaluate(c => { clearTimeout(_tkSaveTimer); localStorage.setItem(TIKTOK_FORM_KEY, JSON.stringify({ client: c, title: 'An old caption' })); }, TEST_CLIENT);
+        await again();
+        say('an older draft: its words are back', await words(), 'An old caption');
+        await client(other);
+        ok((await textOf(page, kept)).includes(TEST_CLIENT), 'tk: an older draft\'s words say for whom they were');
+      }
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

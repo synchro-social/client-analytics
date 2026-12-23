@@ -114,6 +114,21 @@ for (const fn of WRITERS) {
   const src = stripNonCode(extractFunction(INDEX, fn));
   ok(/_calReviewBlockReason/.test(src), fn + ' consults the gate before writing a component status');
 }
+/* Set all to, and a status a refresh cut off (OPEN_REPAIRS 897), write through one shared stager on each surface. The
+   stager takes parts that are already allowed, so every function that calls it has to hold the gate itself: the callers
+   are derived here, and a new one without the gate is a failure. */
+const STAGES_THROUGH = { _calSetAllStage: '_calStageStatuses', _sxrSetAllStatus: '_sxrStageStatuses' };
+for (const [stager, gate, known] of [
+  ['_calStageStatuses', '_calReviewBlockReason', ['_calSetAllStage', '_calTypedResume']],
+  ['_sxrStageStatuses', '_sxrReviewBlockReason', ['_sxrSetAllStatus', '_sxrTypedResume']],
+]) {
+  const src = stripComments(INDEX, ' ');
+  const callers = [...src.matchAll(/function ([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g)].map(x => x[1])
+    .filter(n => n !== stager && new RegExp('\\b' + stager + '\\s*\\(').test(stripNonCode(extractFunction(INDEX, n) || '')));
+  ok(known.every(n => callers.includes(n)), 'the callers of ' + stager + ' were found (' + callers.join(', ') + ')');
+  const open = callers.filter(n => !new RegExp(gate + '\\(').test(stripNonCode(extractFunction(INDEX, n))));
+  ok(open.length === 0, 'every caller of ' + stager + ' consults the gate first' + (open.length ? ' -- without it: ' + open.join(', ') : ''));
+}
 /* The roster is derived, not hand-kept: anything else that stages a component
    status into the calendar's pending edits has to appear here. A writer routes
    through `_calPendingEdits` (directly or via an `edits` alias) and assigns
@@ -143,6 +158,7 @@ while ((m = re.exec(code))) {
    with the reason, so a NEW writer is a failure until somebody classifies it
    rather than being silently absorbed. */
 const EXEMPT = {
+  _calStageStatuses: 'the shared stager: it writes only the parts its callers have put through the gate, and each caller is checked above',
   _calRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _calClientApprove: "writes 'Approved' to every component -- an outcome, never a review request",
   _calTogglePostPlatform: "clears title_status to '' when YouTube is removed; clearing is not sending",
@@ -159,7 +175,7 @@ const EXEMPT = {
 ok(writerNames.size >= WRITERS.length,
   'the derived writer roster actually found the writers (' + writerNames.size + ' found: '
   + [...writerNames].join(', ') + ')');
-for (const w of WRITERS) {
+for (const w of WRITERS.map(n => STAGES_THROUGH[n] || n)) {
   ok(writerNames.has(w), 'and the roster includes the known writer ' + w);
 }
 const unguarded = [...writerNames].filter(n =>
@@ -252,11 +268,12 @@ while ((sm = sre.exec(code))) {
   if (!body) continue;
   const b = stripComments(body, ' ');
   if (!/_sxrPendingEdits/.test(b)) continue;
-  if (!/_status/.test(b)) continue;
+  if (!/_status|\bpost\[key\]\s*=[^=]/.test(b)) continue;
   sxrWriterNames.add(sm[1]);
 }
 const SXR_WRITERS = ['_sxrStatusPick', '_sxrSetAllStatus', '_sxrApplyAutoStatus', '_sxrReviewApplyApprove'];
 const SXR_EXEMPT = {
+  _sxrStageStatuses: 'the shared stager: it writes only the parts its callers have put through the gate, and each caller is checked above',
   _sxrRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _sxrReviewRequestTweak: "writes 'Tweaks Needed', a rejection",
   _sxrFlushCardSave: 'the transport — it sends edits the writers above already staged and gated',
@@ -264,7 +281,7 @@ const SXR_EXEMPT = {
 ok(sxrWriterNames.size >= SXR_WRITERS.length,
   'the derived samples writer roster actually found the writers (' + sxrWriterNames.size + ' found: '
   + [...sxrWriterNames].join(', ') + ')');
-for (const w of SXR_WRITERS) {
+for (const w of SXR_WRITERS.map(n => STAGES_THROUGH[n] || n)) {
   ok(sxrWriterNames.has(w), 'and the samples roster includes the known writer ' + w);
 }
 const sxrUnguarded = [...sxrWriterNames].filter(n =>
@@ -396,6 +413,8 @@ const GATED = {
    review status. "It is a mirror" and "it is a rejection" are the two honest
    reasons; "it was gated upstream" is the third and the one to read hardest. */
 const ALL_EXEMPT = {
+  _calStageStatuses: 'the shared stager: writes only the parts its callers have put through the gate; every caller is checked in the calendar section',
+  _sxrStageStatuses: 'the shared stager on Samples, checked the same way',
   _calClientApprove: "writes Approved to every component -- an outcome, never a review request",
   _calFlushCardSave: 'the transport; sends what the gated writers staged',
   _sxrFlushCardSave: 'the samples transport',
@@ -435,7 +454,7 @@ const ALL_EXEMPT = {
 ok(allWriters.size >= Object.keys(GATED).length + Object.keys(ALL_EXEMPT).length - 2,
   'the prefix-free roster actually found the writers (' + allWriters.size + ')');
 for (const [fn, gate] of Object.entries(GATED)) {
-  ok(allWriters.has(fn), 'the prefix-free roster includes the gated writer ' + fn);
+  ok(allWriters.has(STAGES_THROUGH[fn] || fn), 'the prefix-free roster includes the gated writer ' + (STAGES_THROUGH[fn] || fn));
   ok(new RegExp(gate).test(stripComments(extractFunction(INDEX, fn) || '', ' ')),
     fn + ' consults ' + gate + ' -- ' + (/kasper/i.test(fn) ? "Kasper's approve targets Client Approval, a review status; his button is disabled for an empty component but a button is a courtesy and this is the handler" : 'a gated writer'));
 }
