@@ -39152,6 +39152,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 ## 923. [2026-12-23 UTC, branch] Trials: a press just before a refresh was lost
 
 - A status pressed on a trial version or one of its parts, and Set all, are written down in the browser before they are sent, and sent again after a refresh if they never landed (189). A press the server has already is not sent twice. Start, End and picking the winner are not kept: pressed again by hand.
+- What was on screen is written down with the press. When that part has another video, cut, thumbnail or caption by then, or another word, the press is let go and the page says so. The same look is taken before a press that waited over 15 seconds on an open page.
 - **Known and left:** the trial list is up to 90 seconds old on a page that stays open, by design.
 - Guard: `test/trial-press-kept-browser.js`. Page files only.
 

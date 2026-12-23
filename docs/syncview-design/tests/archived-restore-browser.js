@@ -259,7 +259,8 @@ async function runSurface(browser, origin, kind) {
   expect(/Video task\s*back to SMM approval/.test(txt), `${label}: video goes "back to SMM approval"`);
   expect(new RegExp(`Thumbnail task\\s*stays Posted`).test(txt), `${label}: a finished item "stays Posted"`);
   expect(/overall status will be For SMM Approval/.test(txt), `${label}: it states the status it returns to`);
-  if (kind === 'cal') expect(/planned day, \w{3} 1 Sept?( 2026)?, has passed/.test(txt), `${label}: a past date is flagged`);
+  // Some versions of Chrome write a comma after the weekday.
+  if (kind === 'cal') expect(/planned day, \w{3},? 1 Sept?( 2026)?, has passed/.test(txt), `${label}: a past date is flagged`);
   await clickDialog(page, 'no');
   expect(w.writes.length === before, `${label}: Cancel wrote nothing`);
 

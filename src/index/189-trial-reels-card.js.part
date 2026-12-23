@@ -313,7 +313,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             catch (err) { _trlLogRefusal(surface, operation, err); throw err; }
         }
         const press = body.request_id ? body : Object.assign({}, body, { request_id: _trlPressId() });
-        return _trlPress(operation, surface, () => _trlSend(press));
+        return _trlPress(operation, surface, async () => { if (body.request_id) await _trlLateLook(body); return _trlSend(press); });
     }
     // A trial write on its way (for the page's own reload on a new version, 350).
     function svTrialSaving() { return _trlWriting > 0 || Object.keys(_trlPending).some(pid => (_trlPending[pid] || []).length); }
@@ -1270,13 +1270,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        with no word: pressed offline, or twice within a second. Each one is now written down in this tab at the press
        (what the card said, what it says after, and the request with its id) until it has an answer. After a refresh it
        shows at once and is sent again in order with the same id, so one that had landed is done once. Somebody who gave
-       one of those parts another word meanwhile is never overruled: then the press is let go, and the page says so. */
-    const TRL_HELD_KEY = 'syncview_trialPresses_v1', TRL_HELD_FOR_MS = 24 * 3600000;
-    const _trlHeldIds = new Set();   // request ids of the presses written down here: sent until they have an answer
+       one of those parts another word meanwhile, or another video, thumbnail or caption, is never overruled: then the
+       press is let go, and the page says so. The same look is taken before a press that waited longer than TRL_LATE_MS
+       on an open page goes out, so an approval never lands on a cut nobody has seen. */
+    const TRL_HELD_KEY = 'syncview_trialPresses_v1', TRL_HELD_FOR_MS = 24 * 3600000, TRL_LATE_MS = 15000;
+    const _trlHeldIds = new Map();   // request id of each press written down here (sent until it has an answer) -> when the card was last looked at for it
     function _trlPressBook(change) {
         let all = [];
         try { all = JSON.parse(sessionStorage.getItem(TRL_HELD_KEY) || '[]'); } catch (e) {}
-        all = (Array.isArray(all) ? all : []).filter(x => x && x.pid && x.slug && x.who && x.body && x.body.request_id && x.was && x.now && Date.now() - x.at < TRL_HELD_FOR_MS);
+        all = (Array.isArray(all) ? all : []).filter(x => x && x.pid && x.slug && x.who && x.body && x.body.request_id && x.was && x.now && x.saw && Date.now() - x.at < TRL_HELD_FOR_MS);
         if (!change) return all;
         all = change(all);
         try { if (all.length) sessionStorage.setItem(TRL_HELD_KEY, JSON.stringify(all)); else sessionStorage.removeItem(TRL_HELD_KEY); } catch (e) {}
@@ -1290,6 +1292,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (v.status === 'dropped') continue;
             if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = _trlPartWord(v, part);
             else out[v.letter + '|'] = String(v.card_status || '');
+        }
+        return out;
+    }
+    // What a person sees on those same parts: the video's link and cut, the thumbnail, the caption with its call to action.
+    function _trlSees(shape) {
+        const out = {}, text = s => String(s == null ? '' : s).trim();
+        for (const v of (shape && shape.versions) || []) {
+            if (v.status === 'dropped') continue;
+            const e = Object.assign({}, v, v.effective);
+            const saw = { video: text(v.frame_url) + '|' + (Number(v.revision) || 0), thumbnail: text(e.thumbnail_url), caption: text(e.caption) + '|' + text(e.cta) };
+            if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = saw[part];
+            else out[v.letter + '|'] = Object.values(saw).join('|');
         }
         return out;
     }
@@ -1307,19 +1321,32 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _trlStatusPress(pid, apply, key, body, what) {
         const post = _trlPost(pid), slug = _trlSlug((post && post.client) || calState.client), id = _trlPressId();
         const shape = post && _trlShape(post), before = _trlWords(shape), after = shape ? _trlWords(apply(JSON.parse(JSON.stringify(shape)))) : {};
-        const keys = Object.keys(after).filter(k => after[k] !== before[k]), only = from => Object.fromEntries(keys.map(k => [k, from[k]]));
+        // Set all answers every part, also one that has the word already: that one may get a new cut meanwhile.
+        const keys = Object.keys(after).filter(k => body.all || after[k] !== before[k]), only = from => Object.fromEntries(keys.map(k => [k, from[k]]));
         const sent = Object.assign({ client: slug, post_id: pid }, body, { request_id: id });
-        _trlHeldIds.add(id);
-        _trlPressBook(all => all.concat({ pid, slug, who: _writeUiPrincipalKey(), at: Date.now(), name: String((post && post.name) || ''), key, what, body: sent, was: only(before), now: only(after) }));
+        _trlHeldIds.set(id, Date.now());
+        _trlPressBook(all => all.concat({ pid, slug, who: _writeUiPrincipalKey(), at: Date.now(), name: String((post && post.name) || ''), key, what, body: sent, was: only(before), now: only(after), saw: only(_trlSees(shape)) }));
         return _trlOptimistic(pid, apply, () => _trlRun(pid, key, sent, what)).then(res => { _trlLetGo(id); return res; });
     }
     // In Progress and For SMM Approval are one place for the function on a video without a link.
     const _trlWordIs = (a, b) => a === b || (['In Progress', 'For SMM Approval'].includes(a) && ['In Progress', 'For SMM Approval'].includes(b));
-    // Did somebody else give one of these parts another word since? `list`: the card's kept presses, oldest first.
-    function _trlOverruled(list, words) {
-        const mine = {};
+    // Did somebody else give one of these parts another word since, or put something else there than what was on screen at
+    // the press? Set all also stops at a version that was not there yet. `list`: the card's kept presses, oldest first.
+    function _trlOverruled(list, shape) {
+        const words = _trlWords(shape), sees = _trlSees(shape), mine = {};
         for (const x of list) for (const from of [x.was, x.now]) for (const k of Object.keys(from)) (mine[k] || (mine[k] = [])).push(from[k]);
-        return Object.keys(mine).some(k => !(k in words) || !mine[k].some(w => _trlWordIs(w, words[k])));
+        return Object.keys(mine).some(k => !(k in words) || !mine[k].some(w => _trlWordIs(w, words[k])))
+            || list.some(x => Object.keys(x.saw).some(k => x.saw[k] !== sees[k]) || (x.body.all && Object.keys(sees).some(k => !(k in x.saw))));
+    }
+    // Before a press that has waited goes out: the card is read, and a press that no longer fits it is refused as a conflict.
+    async function _trlLateLook(body) {
+        const id = body.request_id;
+        if (Date.now() - _trlHeldIds.get(id) < TRL_LATE_MS) return;
+        const x = _trlPressBook().find(p => p.body.request_id === id);
+        if (!x) return;
+        const json = await _trlSend({ action: 'read', client: body.client, post_id: body.post_id });
+        if (!json.versions || _trlOverruled([x], json)) throw Object.assign(new Error('conflict'), { code: 'conflict', status: 409, answered: true });
+        _trlHeldIds.set(id, Date.now());
     }
     async function _trlHeldSend(list, state) {
         const { pid, slug, body, what } = list[0];
@@ -1327,13 +1354,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (!state.read) {
                 state.read = _trlPress('trial_reels_read', '', () => _trlSend({ action: 'read', client: slug, post_id: pid }), { reads: true });
                 const json = await state.read;
-                state.no = !json || !json.versions || _trlOverruled(list, _trlWords(json));
+                state.at = Date.now();
+                state.no = !json || !json.versions || _trlOverruled(list, json);
                 if (state.no) {
                     _trlStore(slug, pid, json);
                     showNotify('A status you pressed was not saved', (list[0].name ? '"' + list[0].name + '": s' : 'S') + 'omebody changed this card before your press went out, so theirs stands. Look again, then set it if you still want it.');
                 }
             } else await state.read;
             if (state.no) return null;
+            _trlHeldIds.set(body.request_id, state.at);
             const json = await svTrialCall(body);
             _trlStore(slug, pid, json);
             return json;
@@ -1348,7 +1377,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         for (const list of Object.values(byCard)) {
             const state = {};
             list.forEach((x, i) => {
-                _trlHeldIds.add(x.body.request_id);
+                _trlHeldIds.set(x.body.request_id, Date.now());
                 _trlOptimistic(x.pid, s => s && _trlPutWords(s, x.now), () => _trlHeldSend(list.slice(i), state)).then(() => _trlLetGo(x.body.request_id));
             });
         }

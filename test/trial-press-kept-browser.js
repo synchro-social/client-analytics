@@ -12,6 +12,8 @@
  *   - a card with one live version: a pick on its own pill asks the function to carry the move to the version;
  *   - a status pressed offline, or behind a slower one, and then a refresh: it shows at once after it and is saved once, in
  *     order; somebody else's newer word on that part stands, and the page says so (OPEN_REPAIRS 923);
+ *   - an approval kept over a refresh, or on an open page without a connection, is never given to a video, a thumbnail, a
+ *     caption or a version that came in after the press;
  *   - a second click on a pick that is running does nothing, and writes are finished by the browser when the page closes.
  */
 const path = require('path');
@@ -265,6 +267,64 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(await till(async () => /A status you pressed was not saved/.test(await said(page)), 8000), 'refresh overruled: the page says theirs stands (' + (await said(page)).slice(0, 160) + ')');
     ok(writes('version_status_set').length === sent && !T.done.length && await held(page) === 0, 'refresh overruled: nothing is sent over it');
     ok(/^Tweaks Needed,/.test(await bars(page)), 'refresh overruled: the card shows theirs (' + await bars(page) + ')');
+  });
+  /* The word is the same as before the press, but what was approved is not there any more. Each one is changed as an
+     editor's own save does it. */
+  const waiting = () => { idle(); T.versions.forEach((v) => { ['video', 'thumbnail', 'caption'].forEach((p) => { v.parts[p] = Object.assign(V.emptyPart(), { smm_ok_at: T0 }); }); });
+    Object.assign(card, { video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval', status: 'Kasper Approval' }); };
+  const B = () => T.versions.find((v) => v.letter === 'B');
+  const newer = { video: () => { B().frame_url = 'https://f.io/fixture-step4-b-newer'; }, 'same link, new cut': () => { B().revision += 1; }, caption: () => { B().caption = 'Newer words, fixture.'; },
+    'call to action': () => { B().cta = 'Newer call, fixture'; }, thumbnail: () => { T.versions[0].thumbnail_url = null; B().thumbnail_url = 'https://e.example/fixture-newer.jpg'; } };
+  const partOf = { video: 'video', 'same link, new cut': 'video', caption: 'caption', 'call to action': 'caption', thumbnail: 'thumbnail' };
+  const approvedB = (part) => !!B().parts[part].client_ok_at;
+  for (const name of Object.keys(newer)) {
+    const part = partOf[name];
+    await run('refresh newer ' + name, () => { waiting(); B().thumbnail_url = 'https://e.example/fixture-b.jpg'; }, async (page) => {
+      T.fault = (b) => (b.action === 'version_status_set' ? 'abort' : null);
+      await page.evaluate((p) => { window.svTrialPartPick('p_t1', 'B', p, 'Approved'); }, part);
+      await till(() => writes('version_status_set').length === 1, 3000);
+      newer[name]();
+      T.fault = null;
+      const sent = writes('version_status_set').length;
+      await again(page); await back(page);
+      ok(await till(async () => /A status you pressed was not saved/.test(await said(page)), 8000), 'refresh newer ' + name + ': the page says the approval was not saved (' + (await said(page)).slice(0, 80) + ')');
+      ok(writes('version_status_set').length === sent && !T.done.length && !approvedB(part) && await held(page) === 0, 'refresh newer ' + name + ': what nobody has seen is not approved');
+    });
+  }
+  await run('refresh other part newer', waiting, async (page) => {
+    T.fault = (b) => (b.action === 'version_status_set' ? 'abort' : null);
+    await page.evaluate(() => { window.svTrialPartPick('p_t1', 'B', 'video', 'Approved'); });
+    await till(() => writes('version_status_set').length === 1, 3000);
+    newer.caption();
+    T.fault = null;
+    await again(page); await back(page);
+    ok(await till(() => T.done.length === 1, 14000) && approvedB('video') && !approvedB('caption'), 'refresh other part newer: a new caption does not hold back the video\'s approval');
+  });
+  await run('refresh set all newer', waiting, async (page) => {
+    // The caption of B has the word already, and gets new words: Set all would have approved them too.
+    await page.evaluate(() => { window.svTrialPartPick('p_t1', 'B', 'caption', 'Approved'); });
+    await till(() => T.done.length === 1, 5000); await sleep(300);
+    T.fault = (b) => (b.action === 'version_status_set' ? 'abort' : null);
+    await page.evaluate(() => { window.svTrialSetAllPick('p_t1', 'Approved'); });
+    ok(await till(() => writes('version_status_set').length >= 2, 3000), 'refresh set all newer: the press went out');
+    newer.caption();
+    T.fault = null;
+    await again(page); await back(page);
+    ok(await till(async () => /A status you pressed was not saved/.test(await said(page)), 8000) && T.done.length === 1, 'refresh set all newer: Set all is not sent over a caption that changed (' + T.done.length + ')');
+  });
+  for (const changed of [true, false]) await run('waited ' + (changed ? 'newer' : 'same'), waiting, async (page) => {
+    T.fault = () => 'abort';
+    await S.ctx.setOffline(true);
+    await page.evaluate(() => { window.svTrialPartPick('p_t1', 'B', 'video', 'Approved'); });
+    await sleep(500);
+    // Half a minute without a connection, on a page that stays open.
+    await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 30000; });
+    if (changed) newer.video();
+    T.fault = null; await S.ctx.setOffline(false);
+    if (changed) {
+      ok(await till(async () => /did not save/.test(await said(page)), 8000), 'waited newer: the page says it did not save (' + (await said(page)).slice(0, 120) + ')');
+      ok(!T.done.length && !approvedB('video') && await held(page) === 0, 'waited newer: the newer video is not approved');
+    } else ok(await till(() => T.done.length === 1, 8000) && approvedB('video'), 'waited same: an approval of what is still there is saved');
   });
   await run('server down', idle, async (page) => {
     T.fault = (b) => (b.action === 'version_status_set' ? 500 : null);
