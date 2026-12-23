@@ -70,7 +70,7 @@
                     const target = el.matches('.cal-linear-pile') && !card.querySelector('.cal-card-platforms, .cal-smm-warn-overlay') ? primary : secondary;
                     if (el.parentNode !== target) move(el, target);
                 });
-                card.querySelectorAll('.cal-card-link, .cal-card-del').forEach(el => {
+                card.querySelectorAll('.cal-card-link, .cal-card-hist, .cal-card-del').forEach(el => {
                     if (el.parentNode === body) return;
                     move(el, body);
                     const label = document.createElement('span'); label.className = 'sv-phone-action-label';
