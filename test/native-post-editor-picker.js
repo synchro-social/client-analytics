@@ -161,6 +161,8 @@ ok(!/cal-native-editor-select/.test(html),
 const submit = html.slice(html.indexOf('const rankedFirstEditorId ='), html.indexOf('const dueISO = wlAddWorkingDays'));
 ok(/chosenEditorId !== rankedFirstEditorId/.test(submit),
   'the chosen editor is sent ONLY when it differs from the gateway\'s own first pick');
+ok(/chosenEditorId !== state\.videoEditorSuggestedId/.test(submit),
+  'or when a person picked somebody the dialog did not suggest: that pick is never dropped');
 ok(/const videoUnassigned = \(mode === 'video' \|\| mode === 'both'\) && chosenEditorId === CAL_NATIVE_EDITOR_NONE;/.test(submit),
   '"Not assigned" is its own choice, on video posts only, never a roster id');
 ok(/\.\.\.\(nobody \? \{ unassigned: true \} : \{\}\)/.test(html),

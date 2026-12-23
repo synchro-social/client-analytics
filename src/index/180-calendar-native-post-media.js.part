@@ -647,6 +647,15 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const descEntry = _calNativeDescEntry(state, 'new');
             if (descEntry && !descEntry.draft.trim()) { descEntry.draft = payload.batch.description; descEntry.open = true; }
         }
+        // Who does the work comes back too, or a restored "Me, with Claude" goes to an editor.
+        const whoSaved = team => {
+            const item = items.find(it => it && it.team === team) || {};
+            return item.self_edit === true ? CAL_NATIVE_EDITOR_SELF : item.unassigned === true ? CAL_NATIVE_EDITOR_NONE : String(item.assignee_id || '');
+        };
+        const savedEditor = whoSaved('video');
+        state.videoEditorId = ['self', 'none'].includes(_calNativeWhoOf('video', savedEditor))
+            || (state.videoEditors || []).some(editor => editor.id === savedEditor) ? savedEditor : state.videoEditorSuggestedId || '';
+        state.graphicDesignerId = whoSaved('graphics');
         state.batchChoice = payload.batch_id ? { value: 'batch', batchId: String(payload.batch_id) } : { value: 'new', batchId: '' };
         _writeUiQueueDiagnostic(work.surface, 'saved_submission_restored', { kind: 'native' }, null);
         _calRenderNativePostChoice();
@@ -1148,7 +1157,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const graphicSelf = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_SELF;
         const videoAssigneeId = (mode === 'video' || mode === 'both')
             && chosenEditorId
-            && chosenEditorId !== rankedFirstEditorId
+            /* The bot is left out of the ranking, and an editor who takes no
+               automatic work can stand first in it: only the shown suggestion
+               may go unsent, a person picked by hand never. */
+            && (chosenEditorId !== rankedFirstEditorId || chosenEditorId !== state.videoEditorSuggestedId)
             && (state.videoEditors || []).some(editor => editor.id === chosenEditorId)
             ? chosenEditorId
             : '';
