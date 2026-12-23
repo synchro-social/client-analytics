@@ -31,7 +31,7 @@ const AT = '2026-10-08T12:00:00.000Z';
 async function open(browser, origin, items, opts = {}) {
   const list = cards(4).map((c, i) => Object.assign(c, { name: 'Video ' + (i + 1), scheduled_date: day(10 + i), video_deliverable_id: 'vid' + (i + 1), graphic_deliverable_id: 'gra' + (i + 1) }));
   const rows = new Map(Object.entries(items).map(([id, [status, due]]) => [id, { id, client_slug: 'fixtureclient', team: id.startsWith('vid') ? 'video' : 'graphics', status, due_date: due, updated_at: AT }]));
-  const writes = [], state = { refuse: opts.refuse || 0, saveFails: false };
+  const writes = [], state = { refuse: opts.refuse || 0, saveFails: false, lose: opts.lose || 0 };
   const got = await openSheet(browser, origin, 4, { width: opts.width || 1440, height: 900, zoom: 'm', cards: list, flags: { calendar_upsert_ef_clients: { clients: ['fixtureclient', 'testclient'] } }, before: async page => {
     await page.route('**/rest/v1/production_deliverables_browser_v1*', r => {
       const ids = (new URL(r.request().url()).searchParams.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',');
@@ -54,6 +54,7 @@ async function open(browser, origin, items, opts = {}) {
       if (opts.behind && b.expected_updated_at === AT) { row.updated_at = '2026-10-08T12:30:00.000Z'; }
       if (b.expected_updated_at !== row.updated_at) return answer(409, { ok: false, error: 'write_conflict', conflict: true, row });
       Object.assign(row, { due_date: b.due_date, updated_at: new Date(Date.now() + writes.length).toISOString() });
+      if (state.lose > 0) { state.lose--; return r.abort(); }
       return answer(200, { ok: true, native_committed: true, authority: 'syncview', row });
     });
   } });
@@ -162,6 +163,16 @@ async function shot(page, name) {
       expect(await said(page, 'The due date did not save.') && rows.get('gra1').due_date === day(6), 'a refused due date says so');
       await press(page, 'Try again');
       expect(await said(page, 'now due') && rows.get('gra1').due_date === day(13), 'and can be tried again');
+    });
+    await run('answer lost', { gra1: ['todo', day(6)] }, { lose: 1 }, async ({ page, rows }) => {
+      await move(page, 'c1', day(17));
+      await said(page, 'still due');
+      await press(page, 'Make it');
+      expect(await said(page, 'The due date did not save.') && rows.get('gra1').due_date === day(13), 'saved, but the answer never came');
+      await press(page, 'Try again');
+      expect(await said(page, 'now due ' + words(day(13))), 'trying again finds it saved');
+      await press(page, 'Undo');
+      expect(await said(page, 'again.') && rows.get('gra1').due_date === day(6), 'and Undo still puts the old day back');
     });
     await run('phone width', { vid1: ['todo', day(5)], gra1: ['in_progress', day(6)] }, { width: 700 }, async ({ page }) => {
       await move(page, 'c1', day(17));

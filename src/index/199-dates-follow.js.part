@@ -65,12 +65,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 request_id: 'calendar:due:' + crypto.randomUUID(), source_edited_at: new Date().toISOString(), expected_updated_at: part.seen, due_date: due })
         });
         const body = await response.json().catch(() => ({})), row = body && body.row;
+        const conflict = response.status === 409 && body.error === 'write_conflict' && row && row.updated_at;
         // Something else on the work item changed since it was read (its status, a label). The due date did not: go on from there.
-        if (!retried && response.status === 409 && body.error === 'write_conflict' && row && row.updated_at && _dfDay(row.due_date) === part.now) {
+        if (!retried && conflict && _dfDay(row.due_date) === part.now) {
             part.seen = row.updated_at;
             return _dfWrite(slug, part, due, true);
         }
-        if (!response.ok || body.ok !== true || body.native_committed !== true || !row || _dfDay(row.due_date) !== due) {
+        // Already on the wanted day: an earlier press was saved and only its answer got lost.
+        const saved = conflict && _dfDay(row.due_date) === due;
+        if (!saved && (!response.ok || body.ok !== true || body.native_committed !== true || !row || _dfDay(row.due_date) !== due)) {
             throw Object.assign(new Error(String(body.error || 'write_failed')), { code: String(body.error || 'write_failed'), status: response.status });
         }
         part.seen = row.updated_at;
