@@ -35,6 +35,8 @@ const ROWS = [
   row('21T17:00:00', null, 'system', 'trial', 'video', 'waiting', 'trial_start', 'Video A'),
   row('21T16:00:00', null, null, 'field', 'scheduled_date', '2026-12-20', '2026-12-22'),
   row('21T15:30:00', 'Ana Ruiz', 'smm', 'made_up_later', 'video', null, 'x'),
+  row('21T15:20:00', 'Ana Ruiz', 'smm', 'trial', 'graphic', null, 'status', 'Video C: Kasper Approval'),
+  row('21T15:10:00', 'Ana Ruiz', 'smm', 'trial', 'video', null, 'status', 'Video B: In Progress'),
   row('21T15:00:00', 'Tom Silva', 'smm', 'created', null, null, 'In Progress'),
 ];
 
@@ -71,7 +73,8 @@ const lines = page => page.$$eval('.svh-e .svh-d', els => els.map(e => e.innerTe
       expect(L[4] === 'Tom Silva added a new thumbnail', 'an address that is not a web link is not a link (' + L[4] + ')');
       expect(L[5] === 'SyncView (automatic) started the trial of Video A', 'what SyncView did by itself says so');
       expect(L[6] === 'The post was moved from Sun 20 Dec to Tue 22 Dec', 'a change without a name is told without one');
-      expect(L[7] === 'Tom Silva created the card' && L.length === 8, 'a kind this page does not know is left out');
+      expect(L[7] === "Ana Ruiz sent Video C's thumbnail to Kasper Approval" && L[8] === 'Ana Ruiz set Video B to In Progress', 'a trial video says which part and which status (' + L[7] + '; ' + L[8] + ')');
+      expect(L[9] === 'Tom Silva created the card' && L.length === 10, 'a kind this page does not know is left out');
       expect((await page.$$eval('.svh-day', e => e.map(x => x.textContent))).join() === 'Today,Yesterday,Mon 21 Dec', 'grouped by day');
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'sheet.png') }); }
       await page.keyboard.press('Escape');

@@ -159,6 +159,9 @@ import { _svuAvatar } from './327-core-unread-badges.js';
     function _svhTrial(r, say) {
         const m = /^(?:Video|Version) ([A-Z])(?:: (.+))?$/.exec(String(r.note || ''));
         const v = _calEsc(m ? 'Video ' + m[1] : 'a version'), to = m && m[2];
+        // The thumbnail or the caption of one version, not its video ("Video C's thumbnail").
+        const own = r.parts.some(p => p !== 'video' && SVH_PARTS[p]) ? v + "'s " + _svhList(Object.keys(SVH_PARTS).filter(p => r.parts.includes(p)).map(_svhPart)) : v;
+        const were = own !== v && r.parts.length > 1 ? 'were' : 'was';
         switch (r.now) {
             case 'on': case 'only_on': return say('made this a trial', 'This became a trial');
             case 'off': case 'only_off': return say('turned the trial off', 'The trial was turned off');
@@ -167,9 +170,12 @@ import { _svuAvatar } from './327-core-unread-badges.js';
             case 'version_restore': return say(`put ${v} back in the trial`, `${v} was put back in the trial`);
             case 'version_link_set': case 'version_new_cut': return say(`put a new video in ${v}`, `${v} got a new video`);
             case 'version_fields_set': return say(`changed ${v}'s details`, `${v}'s details were changed`);
-            case 'status': return to ? say(`sent ${v} to ${_svhChip(to)}`, `${v} went to ${_svhChip(to)}`) : say(`changed ${v}'s status`, `${v}'s status was changed`);
-            case 'approve': case 'approve_all': return say(`approved ${v}`, `${v} was approved`);
-            case 'change': return say(`asked for a change to ${v}`, `A change to ${v} was asked for`);
+            case 'status':
+                if (!to) return say(`changed the status of ${own}`, `The status of ${own} was changed`);
+                if (to === 'Approved') return say(`approved ${own}`, `${own} ${were} approved`);
+                return / (Approval|Review)$/.test(to) ? say(`sent ${own} to ${_svhChip(to)}`, `${own} went to ${_svhChip(to)}`) : say(`set ${own} to ${_svhChip(to)}`, `${own} ${were} set to ${_svhChip(to)}`);
+            case 'approve': case 'approve_all': return say(`approved ${own}`, `${own} ${were} approved`);
+            case 'change': return say(`asked for a change to ${own}`, `A change to ${own} was asked for`);
             case 'pass': return say(`passed on ${v}`, `${v} was passed on`);
             case 'trial_start': return say(`started the trial of ${v}`, `The trial of ${v} started`);
             case 'trial_end': return say('ended the trial', 'The trial ended');
