@@ -38953,4 +38953,5 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Known: the browser asks once per site whether it may download several files. That question is Chrome's and cannot be removed; "Allow" is remembered.
 - Hover tips: a control can ask for its tip below it (`data-tip-below`), so this one does not cover Archive.
 - Guards: `test/card-download-browser.js` (new), `test/trial-version-card-tabs-browser.js` (version on show).
+- Test race found on the way (main too, 2 of 12 runs under load): `test/helpers/trial-version-drafts.js` measured the card's height from a field the card had just redrawn. It now measures the card itself.
 - Undo: revert the merge.

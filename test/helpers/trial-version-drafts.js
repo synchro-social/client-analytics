@@ -49,7 +49,9 @@ module.exports = async function trialVersionDrafts(ok) {
     await retry.waitFor({ state: 'hidden' });
     ok(await cap.inputValue() === 'Saved elsewhere' && writes().length === n, 'Escape returns to the latest caption without writing');
 
-    const height = () => cta.evaluate(el => el.closest('.cal-card').offsetHeight);
+    // From the card, not from the field: the card redraws its version's fields after an answer, and a field that was
+    // just replaced has no card any more.
+    const height = () => page.locator('.cal-card[data-pid="p_t1"]:visible').last().evaluate(el => el.offsetHeight);
     const normal = await height();
     M.refuse = b => b.action === 'version_fields_set' ? { status: 409, error: 'conflict' } : null;
     await cta.fill('Keep these words');

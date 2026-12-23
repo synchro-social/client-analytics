@@ -1486,7 +1486,7 @@
         .cal-card-dl:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-dl svg { width: 14px; height: 14px; display: block; }
         /* The smallest zoom has no room between Archive and the picture's own icons: beside Archive there. */
-        .cal-view[data-zoom="xs"] .cal-card-dl { top: 7px; right: 37px; }
+        html:not(.boot-client) .cal-view[data-zoom="xs"] .cal-card-dl { top: 7px; right: 37px; }
         html.sv-staff-phone [data-card-dl] { display: none; }
         [data-card-dl].is-busy { cursor: default; }
         [data-card-dl].is-busy svg { animation: sv-card-dl 0.9s ease-in-out infinite; }
