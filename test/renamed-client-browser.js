@@ -112,9 +112,10 @@ async function visitor(browser, base, opt = {}) {
   const page = await context.newPage();
   page.on('pageerror', e => world.errors.push(String(e.message || e).slice(0, 200)));
   const go = async address => { world.reads.length = 0; world.listServed = 0; await page.goto(base + address, { waitUntil: 'domcontentloaded' }); };
-  const cards = () => page.evaluate(() => [...document.querySelectorAll('#calBody .cal-card[data-pid], #sxrBody .cal-card[data-pid]')].filter(e => !e.classList.contains('is-blank')).map(e => e.dataset.pid).sort());
+  // Whole cards on the Sheet and in Samples, small cards in Month (a card link opens over it).
+  const cards = () => page.evaluate(() => [...document.querySelectorAll('#calBody .cal-card[data-pid], #calBody .cal-tile[data-preview-post], #sxrBody .cal-card[data-pid]')].filter(e => !e.classList.contains('is-blank')).map(e => e.dataset.pid || e.dataset.previewPost).sort());
   // The cards on screen, once they are the wanted ones (or whatever is there after a wait).
-  const shows = async want => { await page.waitForFunction(w => [...document.querySelectorAll('#calBody .cal-card[data-pid], #sxrBody .cal-card[data-pid]')].filter(e => !e.classList.contains('is-blank')).map(e => e.dataset.pid).sort().join() === w, want.join(), { timeout: 15000 }).catch(() => {}); return cards(); };
+  const shows = async want => { await page.waitForFunction(w => [...document.querySelectorAll('#calBody .cal-card[data-pid], #calBody .cal-tile[data-preview-post], #sxrBody .cal-card[data-pid]')].filter(e => !e.classList.contains('is-blank')).map(e => e.dataset.pid || e.dataset.previewPost).sort().join() === w, want.join(), { timeout: 15000 }).catch(() => {}); return cards(); };
   const at = () => page.evaluate(() => location.pathname + location.search);
   return { context, page, world, go, cards, shows, at };
 }
@@ -157,13 +158,13 @@ async function visitor(browser, base, opt = {}) {
       ok(!strays(v.world).length && !v.world.errors.length, 'nothing is read at the new spelling, no page errors ' + strays(v.world).concat(v.world.errors).join(' | '));
 
       // Every address the client can be asked for at, in this browser and in one that has never seen the list.
-      const focused = page => page.evaluate(() => (document.querySelector('.cal-card-focused') || { dataset: {} }).dataset.pid || '');
+      const focused = page => page.evaluate(() => calState.markPid || sxrState.markPid || '');
       for (const [who, w] of [['this browser', v], ['a new browser', null]]) for (const address of [ADA.spells, ADA.id + '/' + linked, ADA.spells + '/' + linked]) {
         const n = w || await visitor(browser, base);
         await n.go('/' + screen + '/' + address);
         got = await n.shows(ONLY[screen]);
         const link = address.includes('/');
-        if (link) await n.page.waitForSelector('.cal-card-focused', { timeout: 15000 }).catch(() => {});
+        if (link) await n.page.waitForFunction(() => calState.markPid || sxrState.markPid, null, { timeout: 15000 }).catch(() => {});
         ok(same(got, ONLY[screen]) && (!link || await focused(n.page) === linked), who + ', /' + address + ': the client\'s cards' + (link ? ', on the linked one' : '') + ' (' + got + (link ? '; ' + await focused(n.page) : '') + ')');
         ok(!n.world.errors.length, '  no page errors ' + n.world.errors.join(' | '));
         if (!w) await n.context.close();

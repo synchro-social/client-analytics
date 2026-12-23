@@ -97,8 +97,11 @@ ok(dark.includes('--sv-shadow-rgba-94-106-210-0: rgba(94,106,210,0);'),
 // carry their own static box-shadow, so a linked card that is posted, or
 // simply under the pointer, showed no ring at all, in EITHER theme. Pin
 // both the tokens and the !important that makes this rule win regardless.
-ok(/\.cal-card-focused\s*\{\s*box-shadow:\s*0 0 0 3px var\(--sv-shadow-rgba-94-106-210-0_55\), 0 6px 22px var\(--sv-shadow-rgba-94-106-210-0_18\) !important;\s*\}/.test(source),
-  '.cal-card-focused still reads its ring color from the two pinned tokens above, and !important makes it win the card-state cascade');
+// Since 23 Dec 2026 the ring is --cal-mark, drawn by one generated rule (199 svCalMarkDraw), with a solid inner ring.
+ok(/--cal-mark: 0 0 0 3px var\(--focus-ring\), 0 0 0 7px var\(--sv-shadow-rgba-94-106-210-0_18\), 0 6px 22px var\(--sv-shadow-rgba-94-106-210-0_18\);/.test(source),
+  'the mark reads its color from the focus ring and a pinned token above');
+ok(source.includes("'{box-shadow:var(--cal-mark)!important}'"), 'and !important makes it win the card-state cascade');
+ok(/--focus-ring:\s*#8b7cf6/i.test(source), 'the focus ring is a light violet in dark mode, not a black one');
 
 // Codex review, PR #1359: .cal-card.cal-card-posted (specificity 2) and
 // .cal-card:hover / .cal-card.cal-card-posted:hover (2 and 3) each carry

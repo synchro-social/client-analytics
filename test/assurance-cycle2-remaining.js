@@ -79,14 +79,18 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
   // --- 4. "Open in Sheet" and "Edit in Organizer" take the normal road to the Sheet ---
   try {
     const run = (fn, view) => {
-      const env = { changed: [], renders: 0 };
-      const state = { view, focusPid: null };
+      const env = { changed: [], renders: 0, marked: '' };
+      const state = { view, focusPid: null, posts: [{ id: 'p9', name: 'Reel' }], client: 'A' };
       new Function('env', 'calState', `
+        const _isClientLink = false, _CL_VIEW = {}, _calStaffPhoneActive = () => false, _clCardWords = () => '', showToast = () => {};
+        const svCalMark = id => { env.marked = id; }, _clBringCal = () => {}, window = { scrollTo() {} };
         const onCalViewChange = v => { env.changed.push(v); calState.view = v; };
         const _calRenderBody = () => { env.renders++; };
         const closeCalPreview = () => {};
         const setTimeout = () => 0;
         const document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+        ${lift('_clVisit')}
+        ${lift('svCalOpenInSheet')}
         ${lift(fn)}
         ${fn}('p9');
       `)(env, state);
@@ -95,7 +99,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     for (const fn of ['_calReviewOpenInSheet', 'editInOrganizerFromPreview']) {
       const away = run(fn, 'month');
       ok(away.env.changed.join() === 'organizer', fn + ': from another view it switches through onCalViewChange (Organize menu, Select and zoom come back)');
-      ok(away.state.focusPid === 'p9', fn + ': and focuses the card, so a saved filter cannot hide it');
+      ok(away.state.focusPid === 'p9' && away.env.marked === 'p9', fn + ': pins the card, so a saved filter cannot hide it, and marks it');
       const there = run(fn, 'organizer');
       ok(there.env.changed.length === 0 && there.env.renders === 1 && there.state.focusPid === 'p9', fn + ': already on the Sheet it just re-renders with the card focused');
     }

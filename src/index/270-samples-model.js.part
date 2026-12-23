@@ -54,6 +54,8 @@ import {
   _writeUiResumeSourceRepairs, _writeUiJournalFinishing
 } from './290-samples-writes-review.js';
 import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
+import { svArxMissing } from './186-archived-restore.js';
+import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     // Staff Samples phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _sxrStaffPhoneState = null;
@@ -255,6 +257,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         error: null,
         fromCache: false,           // painted from the browser's saved copy, the server has not answered yet
         previewId: null,
+        markPid: null,              // the sample a link pointed at, ringed until another one is opened (199)
         embedded: false,
         zoom: 'default',
         selectMode: false,
@@ -568,6 +571,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         sxrState.client = initial;
         if (initial) { svSharedClientNote(initial); _sxrPinClient(initial); }
         sxrState.embedded = false;
+        sxrState.markPid = null;
         sxrState.view = (_sxrFocusRequest ? 'organizer' : (prefs.view === 'smmreview' ? 'smmreview' : 'organizer'));
         sxrState.zoom = _sxrNormZoom(prefs.zoom);
         sxrState.posts = [];
@@ -637,14 +641,6 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (!sxrState.client) { history.replaceState({ nav: 'sample-reviews', client: null }, '', base + '#sample-reviews'); return; }
         history.replaceState({ nav: 'sample-reviews', client: null }, '', base + '#sample-reviews/' + encodeURIComponent(sxrClientSlug(sxrState.client)) + (pid ? '/' + encodeURIComponent(pid) : ''));
     }
-    function _sxrFocusOutsideHandler(e) {
-        const card = document.querySelector('#sxrView .cal-card-focused');
-        if (!card) { document.removeEventListener('mousedown', _sxrFocusOutsideHandler, true); return; }
-        if (card.contains(e.target)) return;
-        card.classList.remove('cal-card-focused');
-        document.removeEventListener('mousedown', _sxrFocusOutsideHandler, true);
-        _sxrSyncUrlCard(null);
-    }
     // Called after each Samples render that has the client's cards.
     function _sxrApplyFocusRequest() {
         const req = _sxrFocusRequest;
@@ -652,23 +648,12 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (_sxrNormalizeClient(req.client) !== _sxrNormalizeClient(sxrState.client)) return;
         _sxrFocusRequest = null;
         const post = sxrState.posts.find(p => String(p.id) === String(req.cardId));
-        if (!post) { showNotify('Card not found', "That linked sample isn't on this client's board. It may have been archived."); return; }
+        if (!post) { svArxMissing('sxr', sxrClientSlug(sxrState.client), req.cardId, 'Card not found', "That linked sample isn't on this client's board. It may have been archived."); return; }
         sxrState.focusPid = post.id;
         if (sxrState.view !== 'organizer') { sxrState.view = 'organizer'; _sxrRenderShell(); }
         _sxrRenderBody();
-        let frames = 0;
-        const focusWhenPainted = () => {
-            const safe = (window.CSS && CSS.escape) ? CSS.escape(post.id) : post.id;
-            const card = document.querySelector('#sxrView .cal-card[data-pid="' + safe + '"]');
-            if (!card) { if (++frames < 40) requestAnimationFrame(focusWhenPainted); return; }
-            document.querySelectorAll('#sxrView .cal-card-focused').forEach(el => el.classList.remove('cal-card-focused'));
-            card.classList.add('cal-card-focused');
-            card.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
-            _sxrSyncUrlCard(post.id);
-            setTimeout(() => document.addEventListener('mousedown', _sxrFocusOutsideHandler, true), 0);
-            showToast('Linked to “' + String(post.name || 'Untitled sample').trim() + '”');
-        };
-        requestAnimationFrame(focusWhenPainted);
+        svSxrMark(post);
+        showToast('Linked to “' + String(post.name || 'Untitled sample').trim() + '”');
     }
 
     function _sxrRenderShell() {
@@ -841,6 +826,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     function onSxrClientChange(name) {
         if (typeof _sxrFlushAllPending === 'function') _sxrFlushAllPending();
         sxrState.client = name;
+        sxrState.markPid = null;
         svSharedClientNote(name);
         _sxrResetSelection();
         sxrState.posts = [];
@@ -856,6 +842,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             if (typeof _sxrFlushAllPending === 'function') _sxrFlushAllPending();
             const next = pins[0] || null;
             sxrState.client = next;
+            sxrState.markPid = null;
             _sxrResetSelection();
             sxrState.posts = [];
             _sxrSavePrefs();
@@ -1192,6 +1179,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             }
             else _sxrRenderBody();
             _sxrApplyFocusRequest();
+            svClientSampleSettle();
             if (typeof _sxrV2EnsureSubscribed === 'function') _sxrV2EnsureSubscribed(slug);   // open/refresh realtime
             if (typeof _sxrV2DrainPending === 'function') _sxrV2DrainPending(slug);            // service a change that arrived mid-load
             /* Native cards materialize BEFORE the Linear mirror drains, so a
@@ -2916,7 +2904,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const sourceClient = sxrState.client;
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), post.name, {
             kind: 'kasper',
-            payload: { url: _calKasperReviewUrl('samples'), surface: 'samples', component: comp },
+            payload: { url: _calKasperReviewUrl('samples', post.id), surface: 'samples', component: comp },
             persist: (ping) => _sxrPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _sxrAssertSavingOn(sourceClient)
         });
@@ -3005,7 +2993,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && sxrState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}" draggable="${draggable}">
             ${selectable ? `<div class="cal-card-select-overlay" onclick="_sxrCardSelectClick(event,'${pid}')"><span class="cal-card-select-check">${selChk}</span></div>` : ''}
             ${(isBlank || ro) ? '' : `<span class="cal-card-grip" data-tip="Drag to reorder"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
-            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="_sxrCopyCardLink(event,'${pid}')" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
+            ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="svCopyLinkMenu(event,'sxr','${pid}')" aria-haspopup="menu" aria-expanded="false" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
             ${isBlank ? '' : svCardHistoryBtnHtml('sxr', p.id, 'cal-card-link cal-card-hist')}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-del" type="button" onclick="archiveSxrCard('${pid}')" aria-label="Archive" data-tip="Archive"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>`}
             <div class="cal-card-thumb" onclick="_sxrThumbClick(event,'${pid}')">${warnHtml}${_sxrThumbContent(p)}${(_isClientLink || ro) ? '' : _sxrLinearPileHtml(pid, p)}</div>
@@ -3240,29 +3228,20 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
             }, 'Archive');
     }
 
-    /* ── Copy a deep-link to one card ── */
-    function _sxrCopyCardLink(e, pid) {
-        if (e) e.stopPropagation();
-        const slug = sxrClientSlug(sxrState.client);
-        const url = svRoute.cleanAbs('/?sxr=1#sample-reviews/' + encodeURIComponent(slug) + '/' + encodeURIComponent(pid));
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => {}, () => window.prompt('Copy this link:', url));
-        else window.prompt('Copy this link:', url);
-    }
-
     /* Body dispatcher — enhanced for the Sheet (preserve scroll on optimistic
        repaints from card actions; drag wiring is a Surface 2 follow-up). */
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _sxrArchiveSelected, _sxrAutosize, _sxrCardSelectClick, _sxrCloseKebab, _sxrCopyCardLink,
-        _sxrCopyShareLink, _sxrEditLink, _sxrFillComponent, _sxrLinearClear, _sxrLinearCommit, _sxrLinearEdit,
-        _sxrLinearKey, _sxrLinkConflictCancel, _sxrMoveLinkConfirm, _sxrOnLinkBlur, _sxrOnLinkInput,
-        _sxrOnLinkKey, _sxrOnTextEditBlur, _sxrOnTextEditFocus, _sxrOnTextEditKey, _sxrOpenLink,
-        _sxrOpenSetAllMenu, _sxrOpenThumbLightbox, _sxrOpenThumbnailFolder, _sxrSendKasperUrgentSlack,
-        _sxrSendUrgentSlack, _sxrSetAllStatus, _sxrStatusPick, _sxrStatusToggleMenu, _sxrTabScrollBy,
-        _sxrThumbClick, _sxrToggleCreativeVisibility, _sxrToggleKebab, _sxrToggleSelectMode,
-        _sxrUpdateTabScroll, addSxrBlankCard, archiveSxrCard, closeSxrLightbox, loadSxrCards, onSxrPickClient,
-        onSxrTabAddClick, onSxrTabClick, onSxrTabRemove, onSxrViewChange, sxrZoom
+        _sxrArchiveSelected, _sxrAutosize, _sxrCardSelectClick, _sxrCloseKebab, _sxrCopyShareLink,
+        _sxrEditLink, _sxrFillComponent, _sxrLinearClear, _sxrLinearCommit, _sxrLinearEdit, _sxrLinearKey,
+        _sxrLinkConflictCancel, _sxrMoveLinkConfirm, _sxrOnLinkBlur, _sxrOnLinkInput, _sxrOnLinkKey,
+        _sxrOnTextEditBlur, _sxrOnTextEditFocus, _sxrOnTextEditKey, _sxrOpenLink, _sxrOpenSetAllMenu,
+        _sxrOpenThumbLightbox, _sxrOpenThumbnailFolder, _sxrSendKasperUrgentSlack, _sxrSendUrgentSlack,
+        _sxrSetAllStatus, _sxrStatusPick, _sxrStatusToggleMenu, _sxrTabScrollBy, _sxrThumbClick,
+        _sxrToggleCreativeVisibility, _sxrToggleKebab, _sxrToggleSelectMode, _sxrUpdateTabScroll,
+        addSxrBlankCard, archiveSxrCard, closeSxrLightbox, loadSxrCards, onSxrPickClient, onSxrTabAddClick,
+        onSxrTabClick, onSxrTabRemove, onSxrViewChange, sxrZoom
     });
 export {
   _sxrStaffPhoneActive, SXR_CACHE_PREFIX, SXR_COMPONENTS, SXR_LINEAR_OUTBOX_KEY, SXR_REVIEW_COMPONENTS,
@@ -3277,4 +3256,4 @@ export {
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
   _sxrUpdateCardStatusDisplay, _sxrUpsertFetch, _sxrUpsertFetchPinned, _sxrV2LoadLib,
   archiveSxrCard, computeSampleOverallStatus, loadSxrCards, mountSxrView, onSxrTabClick,
-  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove };
+  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove, _sxrSyncUrlCard };

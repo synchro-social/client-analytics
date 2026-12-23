@@ -498,7 +498,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             }
         };
     }
-    async function _syncviewIssueClientShareUrl(clientName, view) {
+    // post: the link opens on that one post or sample (199, 260).
+    async function _syncviewIssueClientShareUrl(clientName, view, post) {
         const identity = _syncviewStaffIdentityForHeaders();
         if (!identity) throw new Error('Sign in with your staff account to create a secure client link.');
         const resp = await _writeUiTrackSave('share', 'client_link_issue', () => ({ client_slug: calClientSlug(clientName) }), () => fetch(CLIENT_REVIEW_LINK_URL, {
@@ -512,6 +513,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (view === 'sample-reviews') q.set('sxr', '1');
         q.set('c', clientName);
         if (view && view !== 'analytics') q.set('v', view);
+        if (post) q.set('post', String(post));
         q.set('t', json.token);
         return location.origin + '/' + '?' + q.toString();
     }

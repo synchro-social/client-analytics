@@ -83,7 +83,7 @@ AI generation (briefs, captions, summaries):
 - `webhook/generate-content-summary`, `webhook/generate-tab-summary`
 - `webhook/caption-prompts-get`
 - `functions/v1/caption-generate` (the Generate caption AI job off n8n, staff key, for every client; the page's `caption_generate_ef_clients` switch and its n8n `generate-caption` fallback were removed 2026-10-16; OPEN_REPAIRS 388)
-  Also reads: `?action=caption_history`, and `?action=card_history` (OPEN_REPAIRS 930, staff only: who did what to a card).
+  Also reads: `?action=caption_history`, and `?action=card_history` (OPEN_REPAIRS 931, staff only: who did what to a card).
 - `functions/v1/frameio-view` (Watch here: a staff key and a card's Frame.io link in, a fresh playable video address and the comments out; or a client review token and a card id in, the playable address only for that client's own card; read only; OPEN_REPAIRS 418, 419)
 - Not called by the page: the timer-only Edge Function `calendar-auto-posted` (a database timer every 15 minutes turns Scheduled posts Posted once their day has ended in US Eastern time, through `production-write` and `calendar-upsert` like a click; switch `calendar_auto_posted`, default off; OPEN_REPAIRS 402)
 - `functions/v1/thumbnail-title-prompts` (read and save one client's thumbnail title prompt from the Calendar "..." menu; staff key only, client tokens refused; the save waits on `settings_ef_clients` like the caption prompt save. The titles are written by `thumbnail-titles`; OPEN_REPAIRS 391)
@@ -267,7 +267,7 @@ Other:
   manually deployed. Live readback matches the locked table posture represented by
   `2026-07-19-workload-plan.sql`, while F147 tracks the exact revoke-correction artifact provenance.
 - `functions/v1/write-diagnostics` — private WR-101 refusal-receipt endpoint (OPEN_REPAIRS 101/240).
-  A staff page also sends the signed-in name (OPEN_REPAIRS 930, `docs/ops/SITE_LOGGING.md`).
+  A staff page also sends the signed-in name (OPEN_REPAIRS 931, `docs/ops/SITE_LOGGING.md`).
   The Calendar/Samples write path posts a fire-and-forget claim to it when a write is refused in the
   browser, so a refusal the gateway never saw still leaves a durable, server-side record. It is not
   awaited, never retried, aborts at 1.5 seconds, is capped at 20 reports per page, and carries only

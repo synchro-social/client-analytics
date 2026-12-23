@@ -7,7 +7,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
-import { _calDeriveThumb, onCalClientChange } from './160-calendar-organize-ui.js';
+import { _calDeriveThumb, onCalClientChange, _calStaffPhoneActive } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuPaintCounts, svuPicturesArrived, svuUnreadConversations } from './327-core-unread-badges.js';
 import {
@@ -883,14 +883,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     let _msgLeftBoot = false;        // the page was first loaded on Messages itself
     const _msgBootOnMessages = /^\/messages\/?$/.test(location.pathname) || /^#\/?messages/.test(location.hash);
     const _msgSig = el => el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.');
-    // Pressing the Messages button (or Tabs, on a phone) counts as "clicking away" for the Calendar's open-card
-    // outline, which drops it before the page changes. Note the card on the way down, in the capture phase, ahead of it.
-    let _msgPeek = null;
-    document.addEventListener('mousedown', e => {
-        if (!e.target || !e.target.closest || !e.target.closest('#navMessages, [onclick*="_msgOpenPage"], .pocket-staff-tabs-btn, #pocketStaffTabs')) return;
-        const open = document.querySelector('.cal-card-focused');
-        if (open) _msgPeek = { cardId: String(open.dataset.pid || ''), at: Date.now() };
-    }, { capture: true, passive: true });
     function _msgCapture() {
         if (_msgBootOnMessages && !_msgLeftBoot) { _msgReturn = null; return; }
         const scrollers = [];
@@ -905,12 +897,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 }
             });
         }
-        // The card that is open on the Calendar (outlined, and named in the address).
-        const open = document.querySelector('.cal-card-focused');
-        const cardId = open ? String(open.dataset.pid || '') : (_msgPeek && Date.now() - _msgPeek.at < 20000 ? _msgPeek.cardId : '');
-        _msgPeek = null;
+        // The card that is open or marked on the Calendar (named in the address), and how it was being looked at (199).
+        const cardId = document.getElementById('calView') ? String(calState.previewId || calState.markPid || (_calStaffPhoneActive() && calState.focusPid) || '') : '';
+        const how = cardId ? { id: cardId, view: calState.view, open: !!calState.previewId, keep: true } : null;   // keep: the places come back below
         _msgReturn = {
-            nav: currentNav, client: String(calState.client || ''), cardId,
+            nav: currentNav, client: String(calState.client || ''), cardId, how,
             scrollY: window.scrollY || 0, scrollers
         };
     }
@@ -943,7 +934,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Ask the Calendar for the card (or the client, when a reply loaded another one) only when it is needed:
         // a bare request would also move it off the view the person had.
         if (nav === 'calendar' && r && r.client && (r.cardId || calState.client !== r.client)) {
-            _calSetFocusRequest({ client: r.client, cardId: r.cardId || null });
+            _calSetFocusRequest({ client: r.client, cardId: r.cardId || null, how: r.how });
         }
         navTo(nav, push);
         if (r && (r.scrollY || r.scrollers.length)) {

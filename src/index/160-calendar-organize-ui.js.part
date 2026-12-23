@@ -58,6 +58,7 @@ import { _calClientScrapGoing } from './197-client-scrap.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _pickButtonsHtml } from './198-pick-several.js';
+import { svCalAddress } from './199-card-links.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -451,9 +452,10 @@ import { _pickButtonsHtml } from './198-pick-several.js';
     // the next explicit choice, even a second click on the selected row.
     function _calApplyFilterChoice(unchanged, modeOnly) {
         const desktop = matchMedia('(min-width: 1024px)').matches;
-        const revealed = desktop && calState.focusPid;
+        const revealed = desktop && (calState.focusPid || calState.markPid);
         if (revealed) {
             calState.focusPid = null;
+            calState.markPid = null;
             // A keyboard choice can bypass the outside mouse press that
             // normally takes a linked card out of the staff address.
             if (!_isClientLink && svRoute.hash().startsWith('#calendar/' + calClientSlug(calState.client) + '/')) _calSyncUrlCard(null);
@@ -2598,6 +2600,7 @@ import { _pickButtonsHtml } from './198-pick-several.js';
     function _calRenderBody(opts) {
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
         const drawn = _calRenderBoard(opts);
+        window.svCalMarkDraw?.();   // the mark on the card a link or "Open in Sheet" pointed at (199)
         // A post open in its window (190 openCalPreview) is one more card of the board. A press holds both.
         if (!calState.previewId || _calPress.down) return drawn;
         return _calPreviewSync(opts) && drawn;
@@ -3589,12 +3592,17 @@ import { _pickButtonsHtml } from './198-pick-several.js';
         };
         requestAnimationFrame(step);
     }
-    function onCalViewChange(v, button) {
+    // visit: a link, or Open in Sheet, shows a card in another view (199). It is not the view the person chose to work in.
+    function onCalViewChange(v, button, visit) {
         if (!['review','smmreview','organizer','month','week','trials'].includes(v)) return;
         // Keep intentional jumps to a card. Clicking an already selected
         // desktop grid leaves the current dates, scroll and pictures in place.
         if (button && v === calState.view && button.classList.contains('active')
-            && (v === 'organizer' || ((v === 'month' || v === 'week') && matchMedia('(min-width: 1024px)').matches))) return;
+            && (v === 'organizer' || ((v === 'month' || v === 'week') && matchMedia('(min-width: 1024px)').matches))) {
+            // Picked by hand while a link had them here (199): from now on it is their view.
+            if (calState.visitView) { calState.visitView = null; _calSavePrefs(); }
+            return;
+        }
         // A pinned view button can be used far down the date grid.
         // Open the next view from its start, including its undated tray.
         if (button && calState.view !== v && window.scrollY > 0 && (calState.view === 'month' || calState.view === 'week')) {
@@ -3602,6 +3610,7 @@ import { _pickButtonsHtml } from './198-pick-several.js';
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
         if (_isClientLink && v !== calState.view) window.svRsTabHistory?.(v);   // browser Back goes back a tab (195)
+        calState.visitView = visit ? calState.visitView || calState.view : null;
         calState.view = v;
         if (!calState.embedded) svUsageOpen('calendar', v);
         // The review→Sheet focus override only applies while you're on the
@@ -3634,7 +3643,8 @@ import { _pickButtonsHtml } from './198-pick-several.js';
         _calRefreshOrganize();
         _calApplyZoom();
         _calRenderBody();
-        if (v === 'month') _calMonthRevealToday();
+        if (v === 'month' && !visit) _calMonthRevealToday();
+        if (calState.markPid) svCalAddress();
     }
 
     /* Append cache-busting tokens so a thumbnail re-fetches when its link (or the

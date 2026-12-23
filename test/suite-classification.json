@@ -1813,7 +1813,7 @@
       "file": "card-history-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. OPEN_REPAIRS 930: the clock on a card tells who did what, one line for one press, at 1440 and 390 pixel width, and is never on a client link.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. OPEN_REPAIRS 931: the clock on a card tells who did what, one line for one press, at 1440 and 390 pixel width, and is never on a client link.",
       "reproduce": "node test/card-history-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
@@ -2467,6 +2467,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. The Download button on the Sheet's card and in the window a post opens in saves the full-size video and the thumbnail as two files, never a zip, and copies the caption; a carousel saves every picture; missing parts, a refused copy and a video with no full-size copy are said in words; a client link and a phone have no button.",
       "reproduce": "node test/card-download-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "card-links-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
+      "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

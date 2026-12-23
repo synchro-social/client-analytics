@@ -39207,7 +39207,17 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Known and left:** a post made before this release, from a file, or as a TikTok draft carries no card. The small Month and Week cards and the phone tiles do not show the line; the opened card does.
 - Guards: `test/card-upload.js`, `test/card-posts-browser.js`, `test/post-from-card-browser.js` (sections 1, 2 and 11), `test/calendar-auto-posted.js`, `test/instagram-networks.js`, `test/trial-post-it-browser.js`, `test/calendar-quiet-bar-browser.js`, `test/today-render.js`, `test/client-review-alert-handler.js`, `docs/syncview-design/tests/notify-client-browser.js`. Undo: revert the merge.
 
-## 930. [2026-12-23 UTC, branch] Who did what to a card, and a problem list Claude can read
+## 930. [2026-12-23 UTC, branch] Links that open one card
+
+- **"The highlight disappears, I don't know which card it was" (owner).** The outline was a class on the card's element: any redraw of that card or of the strip dropped it, and so did a click anywhere else. The mark is state now (`calState.markPid`, `sxrState.markPid`), drawn on the card by one generated style rule in every view (`199-card-links`, `svCalMarkDraw`). It ends when another card is opened (it moves there), with another client, on another page, with a filter picked by hand, or on Escape.
+- **A card link on a computer opens the card in the big window over Month** (Week for a person who works in Week, Trials for a trial that is not on the calendar). It is a visit: the view the person's Calendar opens on does not change (`calState.visitView`). A phone keeps its full-screen card. The card open in the window is in the address, and the history entry says how it was being looked at, so a refresh gives the same picture back.
+- **Open in Sheet** puts the card in the middle of the Sheet, marked, with "Back to Month" (Week, Trials, Review) for nine seconds. The strip is centred by hand: it keeps room at its right for dragging, and `scrollIntoView` counted that in, so "centre" stood left of the middle.
+- **Copy link: for the team, or for the client**, at every link button (Sheet, window, Samples, phone). The client's link carries `post=<card id>`: their Review page on that post when it waits for them, else the post open over their Month, else a kind sentence. It opens nothing the link could not see before. A post the client cannot see yet offers no client link and says why.
+- **Kasper's urgent ping opens that card** (`#kasper/review/<card id>`, 140 and 195). The Slack step takes any SyncView address up to 300 characters, so nothing changed there; a longer one falls back to the old address.
+- **A link to an archived card says so** and offers the archived list to those who may restore (186 `svArxMissing`).
+- Guards: `test/card-links-browser.js`, `test/calendar-deep-link-focus.js`, `test/clean-urls-browser.js`, `test/client-entry-preflight.js`. Page files only, no migration, no function. Undo: revert the merge.
+
+## 931. [2026-12-23 UTC, branch] Who did what to a card, and a problem list Claude can read
 
 - **Why:** the owner asked "who put those in Tweaks Needed?" and the answer took two ledgers and a guess. A new date, title, link, CTA or platform kept no name anywhere: 388 date changes in 14 days, 3 of them with a name nearby.
 - **A name on every change:** `calendar-card-write` writes a `field_change` row (field, from, to, person) after the save, in the same background insert as the other ledger rows. The frozen `calendar-upsert` and `sample-review-upsert` do not, so a sample's new title or link still has no name.

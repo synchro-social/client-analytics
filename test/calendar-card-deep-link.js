@@ -29,64 +29,20 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; console.log('  FAIL ' + m); } };
 
 // --- the focus path -------------------------------------------------------
-/* Extracted by brace matching, NOT a fixed character window. The first draft
-   sliced 6,000 characters from the function's start; adding ~25 lines to the
-   function pushed half the assertions past the end of the window and they all
-   failed at once, reporting nothing about the code they were meant to guard.
-   `extractFunction` is in this repo for exactly that reason. */
+/* Since 23 Dec 2026 the card is shown by 199-card-links. calendar-deep-link-focus.js runs that code (it waits for the
+   card, gives up aloud, abandons on a client switch); card-links-browser.js sees it in a browser. Here: the two roads
+   meet, and the filters are passed, never cleared. */
 const focus = extractFunction(SRC, '_calApplyFocusRequest');
-
-/* The first version of this fix CLEARED the per-client Organize filters to make
-   the card appear. It worked, and it was the wrong tool: it threw away a saved
-   view to show one card, and persisted the loss. `calState.focusPid` already
-   forces a single card through the month, status and client-ready filters —
-   the mechanism `_calReviewOpenInSheet` has always used for the review→Sheet
-   jump, which is what the owner meant by "we had that before". */
-ok(/if \(req\.cardId\) calState\.focusPid = post\.id;/.test(focus),
-  'a card link pins focusPid, bypassing the filters instead of clearing them');
-ok(!/onCalClearFilters/.test(focus),
-  'and it never clears or persists over the reader\'s saved view');
-ok(/if \(calState\.view !== 'organizer'\) onCalViewChange\('organizer'\);/.test(focus),
-  'it switches to the Sheet, the only view that renders .cal-card');
-ok(/else if \(req\.cardId\) _calRenderBody\(\{ preserveScroll: true \}\);/.test(focus),
-  'and re-renders when already on the Sheet, so the new focusPid takes effect');
-{
-  // focusPid and the view must both be settled BEFORE we start hunting for the
-  // element, or the frame budget is spent looking for something that cannot exist.
-  const pin = focus.indexOf('calState.focusPid = post.id');
-  const loop = focus.indexOf('const focusWhenPainted');
-  ok(pin > 0 && pin < loop, 'both happen before the frame budget starts, not after it is spent');
-}
-ok(/showNotify\('Card not shown'/.test(focus),
-  'a card that still will not render says so — the path never ends in silence');
-
-// --- two review findings, both real, both verified against source ---------
-/* Codex on PR #1251. Neither was cosmetic: the second would have made the fix
-   WORSE than the bug on exactly the links that prompted the report. */
-ok(/if \(calState\.view !== 'organizer'\) onCalViewChange\('organizer'\);/.test(focus),
-  'a deep link switches to the Sheet, the only view that renders .cal-card');
-{
-  // Mount forces the Sheet only when the focus request already exists. The
-  // deferred path (an unseeded client) creates it AFTER mount, so without this
-  // the card could never paint and the filter fallback would fire for nothing.
-  const view = focus.indexOf("onCalViewChange('organizer')");
-  const loop = focus.indexOf('const focusWhenPainted');
-  ok(view > 0 && view < loop,
-    'and it does so BEFORE the frame budget starts, not after it has been spent');
-}
-ok(/const focusClient = req\.client;/.test(focus),
-  'the request\'s client is captured, not re-read from global state 40 frames later');
-ok(/if \(!focusClientStillActive\(\)\) return;/.test(focus),
-  'a client switch mid-wait abandons the focus instead of acting on the new client');
-{
-  /* focusPid is global state, so a client switch mid-wait would leave one
-     client's focus pinned on another client's board. The clear-based version
-     had the same hazard for a different reason; the guard survives the rewrite
-     because the hazard did. */
-  const loopTop = focus.slice(focus.indexOf('const focusWhenPainted'), focus.indexOf('const safe ='));
-  ok(/focusClientStillActive\(\)/.test(loopTop),
-    'and every frame re-checks the client, because focusPid is global state');
-}
+const visit = extractFunction(SRC, '_clVisit');
+const show = extractFunction(SRC, 'svCalShowLinked');
+ok(/svCalShowLinked\(post, req\.how\);/.test(focus), 'a card that was found is shown by the one road (199)');
+ok(/if \(post\) calState\.focusPid = post\.id;/.test(visit) && visit.indexOf('onCalViewChange(') < visit.indexOf('calState.focusPid = post.id'),
+  'the visit pins focusPid, bypassing the filters, after the view change that would drop it');
+ok(!/onCalClearFilters/.test(focus + visit + show), 'and it never clears or persists over the reader\'s saved view');
+ok(show.indexOf('_clVisit(view, post)') < show.indexOf('_clBringCal(post)'),
+  'the view and the pin are settled BEFORE the frame budget starts, not after it is spent');
+ok(/showNotify\('Card not shown'/.test(extractFunction(SRC, 'svCalBring')), 'a card that still will not render says so: the path never ends in silence');
+ok(/svArxMissing\('cal'/.test(focus), 'a card that is not on the board says so');
 
 // --- the unresolved-slug path --------------------------------------------
 {

@@ -412,14 +412,16 @@ async function previewKeys(page, source, label) {
       expect(after.client === CLIENT && after.view === view && after.active === view, 'opening that address again on ' + view + ' shows ' + view + ' (' + after.view + ')');
       if (view === 'month') expect(await t.page.evaluate(() => { const r = document.querySelector('.cal-month-cell.today').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'and opens on today again');
     }
-    // A link to one CARD still opens the Sheet, where the card is.
+    // A link to one CARD opens it in the window over Month (test/card-links-browser.js); "Open in Sheet" goes on from there.
     await t.page.evaluate(() => navTo('templates'));
     await sleep(300);
     await t.page.evaluate(address => { history.pushState(null, '', address); window.dispatchEvent(new PopStateEvent('popstate')); }, '/calendar/' + SLUG + '/pu1');
     await t.page.waitForFunction(() => currentNav === 'calendar', null, { timeout: 15000 });
     await settled(t);
     await sleep(500);
-    expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
+    expect(await t.page.evaluate(() => calState.view === 'month' && calState.previewId === 'pu1'), 'a link to one card opens it in the window over Month');
+    await t.page.locator('#calPreview').getByRole('button', { name: 'Open in Sheet' }).click();
+    await t.page.locator('#calStrip .cal-card[data-pid="pu1"]').waitFor({ state: 'visible' });
     await t.page.locator('#calOrganizeBtn').press('Enter');
     await t.page.locator('#calOrganizeMenu').getByRole('menuitemradio', { name: 'Has a date', exact: true }).press('Enter');
     await t.page.keyboard.press('Escape');
