@@ -1,5 +1,8 @@
 # Open repairs and pending owner decisions
 
+> **Closed to new entries since 23 Dec 2026.** A new note is its own file in [`docs/ops/repairs/`](repairs/README.md), which says how.
+> Notes 1 to 933 stay here with their numbers. Search both with `node scripts/repair-notes.js <words>`.
+
 Created 2026-08-08 from the reset audit, because several known repairs lived
 only in chat transcripts and session summaries — which is how the ~52
 unparented batches went two days with no file anywhere tracking them. An item

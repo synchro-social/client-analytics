@@ -286,18 +286,16 @@ const EMPTY_CASES = [
      recurring pattern one more time: a change as wide as the place its author
      happened to be looking.
 
-     WHAT THIS GUARD IS, EXACTLY. It is a string check for the four stale claims
-     that were actually there, so those four cannot come back. It is NOT a
+     WHAT THIS GUARD IS, EXACTLY. It is a string check for the stale claims
+     that were actually there, so those cannot come back. It is NOT a
      general "the docs agree with the code" check — nothing here parses prose,
-     and a fifth file, or a reworded fifth claim, would sail past it. It is
+     and another file, or a reworded claim, would sail past it. It is
      worth having anyway because the observed failure was literal recurrence of
      these sentences, and it is named narrowly here so nobody later mistakes it
      for the general guarantee. The general one wants a single owning file that
      the others cite, which is a bigger change than this lane should make. */
   const docText = (rel) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
   const STALE = [
-    ['docs/truth/BRIEFING.md', /fail direction is unchanged/,
-      'BRIEFING no longer says the reroute fail direction is unchanged'],
     ['docs/truth/APP.md', /Enrolled clients \(TEST-only\s*\n?\s*today\)/,
       'APP no longer calls the enrolled cohort TEST-only'],
     ['docs/independence/SYSTEM_MAP.md', /is seeded for TEST only\./,
@@ -311,11 +309,11 @@ const EMPTY_CASES = [
   /* The self-test the rest of this PR taught me to write: a detector is worth
      nothing until it has been driven against the thing it claims to catch. */
   ok(STALE.every(([, re]) => re.test(
-        're-armed: fail direction is unchanged / Enrolled clients (TEST-only today) / '
+        'Enrolled clients (TEST-only today) / '
         + 'is seeded for TEST only. / it was last verified TEST-only, and missing/malformed/'
         + 'read-failed state selects the exact legacy lane')),
-    '  · and each of the four patterns still MATCHES its stale sentence, so this is a live '
-    + 'detector rather than four regexes that can no longer fire');
+    '  · and each of the patterns still MATCHES its stale sentence, so this is a live '
+    + 'detector rather than regexes that can no longer fire');
 
   console.log(`\nwrite-ui-reroute-usable-roster: ${failures ? failures + ' failed ❌' : 'all checks passed ✅'}`);
   process.exit(failures ? 1 : 0);

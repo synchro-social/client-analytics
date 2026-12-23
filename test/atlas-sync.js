@@ -87,7 +87,7 @@ for (const link of new Set([...atlas.matchAll(/\]\(([^)\s]+)\)/g)].map(match => 
   ok(fs.existsSync(path.resolve(ROOT, 'docs', target)), 'Atlas link exists: ' + target);
 }
 ok(/docs\/ATLAS\.md/.test(fs.readFileSync(path.join(ROOT, 'REPO_MAP.md'), 'utf8')), 'Repo map links the Atlas');
-ok(/\]\(ATLAS\.md\)/.test(fs.readFileSync(path.join(ROOT, 'docs/STATE_OF_THINGS.md'), 'utf8')), 'Owner priorities link the Atlas');
+ok(/\]\(ATLAS\.md\)/.test(fs.readFileSync(path.join(ROOT, 'docs/START_HERE.md'), 'utf8')), 'The start page links the Atlas');
 // Exercise source discovery against real temporary files, then additions and
 // removals in every required class. No checkout or live catalog is mutated.
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-sync-'));

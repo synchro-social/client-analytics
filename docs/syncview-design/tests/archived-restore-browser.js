@@ -17,7 +17,8 @@
  *   - a conflict keeps the other person's change; a failed card write changes
  *     nothing; an already-restored card writes nothing; a card that shares a
  *     work item with a live card is blocked and names it;
- *   - the position write happens only on a tie.
+ *   - the position write happens only on a tie;
+ *   - a card restored within a minute of its archive, with a refresh before the answer, is on the board.
  * No request leaves the machine. Fixture names only.
  */
 const fs = require('fs');
@@ -110,6 +111,7 @@ async function newPage(browser, origin, w, opts) {
         if (w.failCardWrite) return json({ ok: false, error: 'card write refused' }, 500);
         const found = w.rows.find(x => x.id === patch.id);
         if (found && patch.status && patch.status !== 'Archived') { found.status = patch.status; w.restored.add(found.id); found.updated_at = new Date().toISOString(); w.live.push(found); w.rows = w.rows.filter(x => x !== found); }
+        if (w.slowAnswer) { await w.slowAnswer; return route.abort().catch(() => {}); }   // saved, and the page is gone before the answer
         return json({ ok: true, post: Object.assign({}, found || {}), sample: Object.assign({}, found || {}) });
       }
       if (p === '/functions/v1/production-write') {
@@ -346,6 +348,28 @@ async function runSurface(browser, origin, kind) {
   await ctx.close();
 }
 
+async function runRefresh(browser, origin, kind) {
+  const label = (kind === 'cal' ? 'Calendar' : 'Samples') + ', refresh at once';
+  const w = world(kind);
+  const { page, ctx, pageErrors } = await newPage(browser, origin, w, { role: 'admin' });
+  await openSurface(page, origin, kind);
+  // This browser archived it a moment ago.
+  await page.evaluate(({ kind, slug }) => (kind === 'sxr' ? _sxrArchivedAdd : _calArchivedAdd)(slug, ['a2']), { kind, slug: SLUG });
+  await openList(page, kind);
+  await page.click('#arxOverlay [data-arx-act="restore"][data-id="a2"]');
+  await waitDialog(page);
+  let go; w.slowAnswer = new Promise(done => { go = done; });
+  await clickDialog(page, 'yes');
+  for (let i = 0; i < 100 && !w.live.some(x => x.id === 'a2'); i++) await page.waitForTimeout(50);
+  expect(w.live.some(x => x.id === 'a2'), `${label}: the restore is saved`);
+  await openSurface(page, origin, kind);
+  go(); w.slowAnswer = null;
+  const there = await page.waitForFunction(kind => (kind === 'sxr' ? sxrState : calState).posts.some(p => p.id === 'a2'), kind, { timeout: 8000 }).then(() => true, () => false);
+  expect(there, `${label}: and the board shows the card`);
+  expect(!pageErrors.length, `${label}: no page errors (${pageErrors.join(' | ')})`);
+  await ctx.close();
+}
+
 async function runRoles(browser, origin) {
   console.log('--- roles and client link ---');
   for (const [role, expected] of [['smm', true], ['creative', false]]) {
@@ -396,6 +420,7 @@ async function runRoles(browser, origin) {
   try {
     await runSurface(browser, origin, 'cal');
     await runSurface(browser, origin, 'sxr');
+    await Promise.all([runRefresh(browser, origin, 'cal'), runRefresh(browser, origin, 'sxr')]);
     await runRoles(browser, origin);
   } catch (e) {
     failures.push('harness error: ' + (e && e.stack || e));
