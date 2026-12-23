@@ -281,3 +281,6 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-23 · The edit bot's card note was signed by the review bot
 - The note borrowed the review bot's sender. It is now written as the edit bot's own roster row with the creative key. A new bot write must pick its own sender, not reuse another bot's.
+
+## 2026-12-23 · A client look filled up and refused saves, and nobody noticed
+- One-video notes piled up as permanent rules until both files were full. A save is no longer refused for being full, one-video notes go with the notes, a capped read names what it left out, and save_gaps lists refused or big looks. A size limit needs someone told when it is near.

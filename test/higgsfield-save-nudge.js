@@ -89,6 +89,9 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     { member_name: 'Pat', tool: 'studio_profile_save', client: 'Older Co', ok: true, summary: null },
   ]);
   assert.deepStrictEqual([r2.clients_with_work, r2.no_save.length], [1, 0], 'bots are not work; "older notes" is the same client');
+  const t = g.saveGaps([{ member_name: 'Pat', tool: 'studio_profile_save', client: 'Full Co', ok: false }, { member_name: 'Pat', tool: 'look_alert', client: 'Big Co', ok: true, summary: 'look getting big' }]);
+  assert.deepStrictEqual(t.look_trouble.map((x) => x.client), ['Full Co', 'Big Co']);
+  assert.strictEqual(t.clients_with_work, 0);
   const sa2 = await import(path.join(dir, 'studioaction.mjs'));
   const denied = await sa2.saveGapsRun({ allowed: async () => false, rows: async () => { throw new Error('read'); } }, {});
   assert.strictEqual(denied.ok, false);
