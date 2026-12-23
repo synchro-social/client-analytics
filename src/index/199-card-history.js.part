@@ -77,7 +77,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
             twin.first = r;
         }
         // Typed and put back again within a few minutes: nothing changed.
-        return out.filter(r => !(r.kind === 'field' && (r.was || '') === (r.now || '')));
+        return out.filter(r => !(r.kind === 'field' && r.note !== 'values_unknown' && (r.was || '') === (r.now || '')));
     }
 
     /* What happened, twice: after a name ("moved the post") and without one ("The post was moved"). */
@@ -137,6 +137,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
         };
         const short = s => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 88).trimEnd() + '…' : t; };
         const names = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn' };
+        if (r.note === 'values_unknown') return change({ scheduled_date: 'date', name: 'title', asset_url: 'video link', thumbnail_url: 'thumbnail link', cta: 'CTA', youtube_title: 'YouTube title' }[r.part] || String(r.part || 'card').replace(/_/g, ' '));
         switch (r.part) {
             case 'scheduled_date':
                 if (!r.now) return say(`took the date off${r.was ? ` (it was ${_svhB(_svhDay(r.was))})` : ''}`, `The date was taken off${r.was ? ` (it was ${_svhB(_svhDay(r.was))})` : ''}`);

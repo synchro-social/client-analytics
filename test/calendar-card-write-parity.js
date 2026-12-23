@@ -140,8 +140,12 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
     const overridden = e => /^approve_/.test(e.action) ? 'client' : /^kasper_(approve|finish|close)$/.test(e.action) ? 'kasper' : e.role;
     ok(same(sorted(ea.map(e => ({ ...e, role: overridden(e) }))), sorted(eb.filter(e => e.action !== 'field_change'))), `case ${i}: the ledger agrees (with the live role override)`);
     const named = NEW.HISTORY_FIELDS.filter(f => existing && existing.id && f in incoming && String(pb[f] ?? '') !== String(existing[f] ?? ''));
-    ok(same(eb.filter(e => e.action === 'field_change').map(e => [e.payload.field, e.payload.from, e.payload.to, e.actor]),
-      named.map(f => [f, String(existing[f] ?? ''), String(pb[f] ?? ''), 'Staff'])), `case ${i}: each changed field is one named row`);
+    ok(same(eb.filter(e => e.action === 'field_change').map(e => [e.payload, e.actor, e.component, e.from_status, e.to_status]),
+      named.map(f => [{ field: f }, 'Staff', null, null, null])), `case ${i}: each changed field is one named row with the field's name and no value`);
+    // The ledger is readable with the page's public key: a title, link or CTA in any row of it is a leak.
+    const secret = `private-${i}-value`;
+    const probe = NEW.buildEvents('fixture', { ...pb, ...Object.fromEntries(NEW.HISTORY_FIELDS.map(f => [f, secret])) }, { ...incoming, ...Object.fromEntries(NEW.HISTORY_FIELDS.map(f => [f, secret])) }, existing && { ...existing, ...Object.fromEntries(NEW.HISTORY_FIELDS.map(f => [f, `old-${secret}`])) }, actor, NOW);
+    ok(!JSON.stringify(probe).includes(secret), `case ${i}: no value of a named field is ever in the ledger`);
     fieldRows += named.length;
     compared += 1;
   }

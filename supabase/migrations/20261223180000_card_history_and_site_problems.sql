@@ -88,12 +88,41 @@ items as (
     and ((d.card_id = p_card and d.origin = case when p_surface = 'sxr' then 'samples' else 'calendar' end)
       or d.id in (select v from card, lateral (values (r ->> 'video_deliverable_id'), (r ->> 'graphic_deliverable_id')) x(v)))
 ),
-ledger as (
+ledger_rows as (
   select e.ts, e.actor, e.role, e.action, e.component, e.from_status, e.to_status, e.source, coalesce(e.payload, '{}'::jsonb) as p
   from public.calendar_post_events e where p_surface = 'calendar' and e.client = p_client and e.post_id = p_card
   union all
   select e.ts, e.actor, e.role, e.action, e.component, e.from_status, e.to_status, e.source, coalesce(e.payload, '{}'::jsonb)
   from public.sample_review_events e where p_surface = 'sxr' and e.client = p_client and e.sample_id = p_card
+),
+ledger as (
+  select l.ts, l.action, l.component, l.from_status, l.to_status, l.source, l.p,
+    case when l.p ->> 'by' is not null then l.p ->> 'by'
+         when l.role = 'system' or l.actor ~ '^(system|staff|client):' or lower(l.actor) = 'client' then null
+         else nullif(btrim(l.actor), '') end as who,
+    case when l.role = 'system' or l.actor like 'system:%' then 'system'
+         when l.actor like 'client:%' or lower(l.actor) = 'client' then 'client'
+         else nullif(l.role, '') end as who_role
+  from ledger_rows l
+),
+-- Who changed a field. The ledger is readable with the page's public key, so its row holds the field's name and never a
+-- value; the values are in the change journal, which only the server reads. The two are joined below.
+named as (
+  select l.ts, l.p ->> 'field' as field, l.who, l.who_role from ledger l where l.action = 'field_change'
+),
+journal as (
+  select j.recorded_at as at, f.k as field, nullif(j.row_before ->> f.k, '') as was, nullif(j.row_after ->> f.k, '') as now
+  from public.card_change_journal j,
+    lateral unnest(array['scheduled_date', 'name', 'asset_url', 'thumbnail_url', 'cta', 'platforms', 'youtube_title', 'creative_direction']) f(k)
+  where j.relation_name = case when p_surface = 'sxr' then 'sample_reviews' else 'calendar_posts' end
+    and md5(j.entity_key_after::text) = md5(jsonb_build_object('id', p_card, 'client', p_client)::text)
+    and j.operation = 'UPDATE' and f.k = any (j.changed_columns)
+    and coalesce(j.row_before ->> f.k, '') <> coalesce(j.row_after ->> f.k, '')
+  union all
+  -- the same, from journal rows that were cleaned up (20261223190000)
+  select k.at, k.field, k.was, k.now from public.card_history_kept_v1 k
+  where k.relation_name = case when p_surface = 'sxr' then 'sample_reviews' else 'calendar_posts' end
+    and k.client = p_client and k.card_id = p_card
 ),
 work as (
   select e.ts, e.actor, e.role, e.action, e.from_status, e.to_status, e.source, coalesce(e.payload, '{}'::jsonb) as p, i.part
@@ -106,32 +135,25 @@ comments as (
 raw as (
   -- the card's own ledger
   select l.ts as at,
-    case when l.p ->> 'by' is not null then l.p ->> 'by'
-         when l.role = 'system' or l.actor ~ '^(system|staff|client):' or lower(l.actor) = 'client' then null
-         else nullif(btrim(l.actor), '') end as who,
-    case when l.role = 'system' or l.actor like 'system:%' then 'system'
-         when l.actor like 'client:%' or lower(l.actor) = 'client' then 'client'
-         else nullif(l.role, '') end as role,
+    l.who,
+    l.who_role as role,
     case when l.action = 'status_change' then 'status'
          when l.action = 'create' then 'created'
          when l.action = 'archive' then 'archived'
-         when l.action = 'field_change' then 'field'
          when l.action = 'kasper_approve' then 'kasper_approved'
          when l.action in ('urgent_ping', 'kasper_urgent_ping') then 'urgent'
          when l.action like 'approve\_%' then 'approved'
          else 'trial' end as kind,
-    case when l.action = 'field_change' then l.p ->> 'field' else l.component end as part,
-    case when l.action = 'field_change' then nullif(l.p ->> 'from', '')
-         when l.source = 'native-bridge' then public.card_history_status_word_v1(l.p ->> 'native_from_status')
+    l.component as part,
+    case when l.source = 'native-bridge' then public.card_history_status_word_v1(l.p ->> 'native_from_status')
          else nullif(l.from_status, '') end as was,
-    case when l.action = 'field_change' then nullif(l.p ->> 'to', '')
-         when l.source = 'native-bridge' then public.card_history_status_word_v1(l.p ->> 'native_to_status')
+    case when l.source = 'native-bridge' then public.card_history_status_word_v1(l.p ->> 'native_to_status')
          when l.action like 'trial\_%' then regexp_replace(l.action, '^trial_', '')
          else nullif(l.to_status, '') end as now,
     case when l.action like 'trial\_%' then coalesce(l.p ->> 'words', nullif(concat_ws(': ', l.p ->> 'label', l.p ->> 'to_word'), ''), l.p ->> 'scheduled_date') end as note,
     'card'::text as source, 2 as rnk
   from ledger l
-  where l.action in ('status_change', 'create', 'archive', 'field_change', 'kasper_approve', 'urgent_ping', 'kasper_urgent_ping')
+  where l.action in ('status_change', 'create', 'archive', 'kasper_approve', 'urgent_ping', 'kasper_urgent_ping')
      or l.action like 'approve\_%'
      or (l.action like 'trial\_%' and l.action !~ '_begin$' and l.action not in ('trial_carried', 'trial_caption_follows'))
   union all
@@ -179,20 +201,15 @@ raw as (
   from public.caption_versions v
   where p_surface = 'calendar' and v.client = p_client and v.post_id = p_card and v.kind <> 'backfill'
   union all
-  -- the change journal: every value before and after, since 17 Sep 2026, without the person
-  select j.recorded_at, null, null, 'field', f.k, nullif(j.row_before ->> f.k, ''), nullif(j.row_after ->> f.k, ''), null, 'journal', 3
-  from public.card_change_journal j,
-    lateral unnest(array['scheduled_date', 'name', 'asset_url', 'thumbnail_url', 'cta', 'platforms', 'youtube_title', 'creative_direction']) f(k)
-  where j.relation_name = case when p_surface = 'sxr' then 'sample_reviews' else 'calendar_posts' end
-    and md5(j.entity_key_after::text) = md5(jsonb_build_object('id', p_card, 'client', p_client)::text)
-    and j.operation = 'UPDATE' and f.k = any (j.changed_columns)
-    and coalesce(j.row_before ->> f.k, '') <> coalesce(j.row_after ->> f.k, '')
+  -- dates, titles, links and the like: the values from the journal (since 17 Sep 2026), the person from the ledger
+  select j.at, n.who, n.who_role, 'field', j.field, j.was, j.now, null, 'journal', 3
+  from journal j left join lateral (
+    select x.who, x.who_role from named x where x.field = j.field and x.ts between j.at - interval '15 seconds' and j.at + interval '15 seconds'
+    order by abs(extract(epoch from x.ts - j.at)), x.ts limit 1) n on true
   union all
-  -- the same, from journal rows that were cleaned up (20261223190000)
-  select k.at, null, null, 'field', k.field, k.was, k.now, null, 'journal', 3
-  from public.card_history_kept_v1 k
-  where k.relation_name = case when p_surface = 'sxr' then 'sample_reviews' else 'calendar_posts' end
-    and k.client = p_client and k.card_id = p_card
+  -- a named change without its values is still told
+  select n.ts, n.who, n.who_role, 'field', n.field, null, null, 'values_unknown', 'card', 4
+  from named n where not exists (select 1 from journal j where j.field = n.field and j.at between n.ts - interval '15 seconds' and n.ts + interval '15 seconds')
   union all
   -- posts made from this card on the Post page
   select u.at, nullif(btrim(u.by_name), ''), null, 'post', u.place, null, u.status, nullif(u.error, ''), 'post', 1

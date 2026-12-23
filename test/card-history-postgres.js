@@ -58,7 +58,8 @@ try {
       ('clienta','card1',${T(60)},null,null,'status_change','video','In Progress','Tweaks Needed','native-bridge','{"native_from_status":"todo","native_to_status":"tweak"}'),
       ('clienta','card1',${T(60)} + interval '2 seconds','Sam','smm','status_change',null,'In Progress','Tweaks Needed','ui',null),
       ('clienta','card1',${T(50)},'Client','client','approve_graphic','graphic',null,null,'ui',null),
-      ('clienta','card1',${T(40)},'Sam','smm','field_change',null,null,null,'ui','{"field":"scheduled_date","from":"2026-01-05","to":"2026-01-08"}'),
+      ('clienta','card1',${T(40)},'Sam','smm','field_change',null,null,null,'ui','{"field":"scheduled_date"}'),
+      ('clienta','card1',${T(35)},'Sam','smm','field_change',null,null,null,'ui','{"field":"cta"}'),
       ('clienta','card1',${T(39)},'Sam','smm','reorder',null,null,null,'calendar-reorder','{}'),
       ('clienta','card1',${T(38)},'staff:admin','admin','trial_version_add','video',null,null,'trial-reels','{"by":"Alex","label":"Video B"}'),
       ('clientb','card1',${T(37)},'Bea','smm','archive',null,'Approved','Archived','ui',null);
@@ -86,6 +87,7 @@ try {
   assert.deepEqual(of('status', 'graphic').map(r => [r.who, r.role, r.now]), [['Cleo Client', 'client', 'Approved']]);
   assert.equal(of('approved').length, 0, 'the approval is told once');
   assert.deepEqual(of('field', 'scheduled_date').map(r => [r.who, r.was, r.now]), [['Sam', '2026-01-05', '2026-01-08'], [null, '2026-01-01', '2026-01-05']], 'an old move is there without a name');
+  assert.deepEqual(of('field', 'cta').map(r => [r.who, r.was, r.now, r.note]), [['Sam', null, null, 'values_unknown']], 'a named change whose values are nowhere is still told');
   assert.deepEqual(of('field', 'asset_url').map(r => [r.who, r.was, r.now]), [['Eddie', 'https://f.io/a', 'https://f.io/b']]);
   assert.deepEqual(of('assigned').map(r => [r.who, r.now]), [['Sam', 'Dana Designer']]);
   assert.deepEqual(of('trial').map(r => [r.who, r.now, r.note]), [['Alex', 'version_add', 'Video B']]);
@@ -94,7 +96,7 @@ try {
   assert.deepEqual(of('post').map(r => [r.part, r.now, r.note]).sort(), [['facebook', 'failed', 'No page'], ['instagram', 'posted', null], ['tiktok', 'failed', 'Media failed to process']]);
   assert.equal(of('created').length, 1);
   assert.equal(of('status', 'caption').length, 0, 'a new card is one line');
-  assert.equal(h.length, 14);
+  assert.equal(h.length, 15);
   assert(!h.some(r => r.who === 'Bea'), 'only the asked client');
   assert.deepEqual(h.map(r => r.at), h.map(r => r.at).sort().reverse(), 'newest first');
   assert.deepEqual(history('clientb').map(r => r.kind).sort(), ['archived', 'field']);
@@ -103,7 +105,7 @@ try {
   for (const role of ['anon', 'authenticated']) for (const call of [`card_history_v1('calendar','clienta','card1')`, 'site_problems_v1(7)', `production_write_refusal_name_v1(null,null)`]) {
     assert.throws(() => psql(`set role ${role}; select * from public.${call}`), /permission denied/);
   }
-  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /14$/);
+  assert.match(psql(`set role service_role; select count(*) from public.card_history_v1('calendar','clienta','card1')`), /15$/);
 
   // Problem reports.
   const id = n => `0f8fad5b-d9cb-469f-a165-7086772895${n}`, sha = v => require('crypto').createHash('sha256').update(v).digest('hex');

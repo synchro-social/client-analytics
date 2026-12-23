@@ -20,7 +20,7 @@ record names the person. It is not "nobody": say so, and do not guess from the r
 | Kind | Where it comes from | Named since |
 |---|---|---|
 | status, approvals, created, archived | `calendar_post_events`, `sample_review_events`, `deliverable_events` | July 2026 |
-| date, title, video and thumbnail link, CTA, platforms, YouTube title | `calendar_post_events`, action `field_change` (`payload.field`, `from`, `to`) | when this went live; before it the value is known (`card_change_journal`, from 17 Sep 2026) and the person is not |
+| date, title, video and thumbnail link, CTA, platforms, YouTube title | `calendar_post_events`, action `field_change` (the person and `payload.field`), joined with the values in `card_change_journal` | when this went live; before it the value is known (`card_change_journal`, from 17 Sep 2026) and the person is not |
 | the same on a sample, and its creative direction | `card_change_journal` only | never: the Samples save (`sample-review-upsert`) is frozen, so its ledger names status, notes and approvals only |
 | notes and replies | `production_comments`, and the notes kept on the card | always |
 | caption | `caption_versions` (the words of every version too) | 23 Oct 2026 |
@@ -54,6 +54,8 @@ list, only when the staff key verified). A client link's report says "client" an
 - A new way to change a card writes its own ledger row with the person's name, and gets a line in `card_history_v1`.
 - The ledger row is written after the save (`waitUntil`), so it never slows a save down or fails one.
 - Never write a password, a key or Client Credentials into any of these.
+- `calendar_post_events` and `sample_review_events` are readable with the page's public key: never write a title, link,
+  caption or any other value into their `payload`.
 - The browser never reads these functions or tables. Only `service_role` may run them; `caption-generate?action=card_history`
   answers signed-in staff.
 - `card_change_journal` (every value before and after, about half of the database) may be cleaned of rows older than 90
