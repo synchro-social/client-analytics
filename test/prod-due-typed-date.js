@@ -2,7 +2,7 @@
 /*
  * SyncLinear due picker, "Custom…" view: a typed date is the date that saves.
  *
- * The calendar view's box says "Type a date, e.g. Jul 20 2027", but Enter
+ * The calendar view's box says "Type a date", but Enter
  * there saved the highlighted day (the current due date, or today) and never
  * read the box. The page then toasted "Due date updated" for a date nobody
  * picked. The real _prodBuildDue is lifted out of the app and driven through a

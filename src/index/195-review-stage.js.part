@@ -1370,7 +1370,7 @@ ${RS_CORNERS}
 .rv-hc::before{content:"";position:absolute;top:-6px;right:14px;width:10px;height:10px;border:1px solid var(--border);border-right:0;border-bottom:0;background:inherit;transform:rotate(45deg)}
 .rv-ib:hover .rv-hc,.rv-ib:has(:focus-visible) .rv-hc{opacity:1;visibility:visible;transform:none;transition:opacity .13s ease .12s,transform .13s ease .12s,visibility 0s .12s}
 /* one box at a time: the one under the pointer */
-.l2a:has(.rv-ib:hover) .rv-ib:not(:hover) .rv-hc{opacity:0;visibility:hidden}
+.l2a:has(.rv-ib:hover) .rv-ib:not(:hover) .rv-hc,.l2a.pressed .rv-hc{opacity:0;visibility:hidden}
 @media (prefers-reduced-motion:reduce){.rv-hc{transform:none;transition:none!important}}
 .rv-parts .rv-menu{width:196px}
 .rv-label{display:block;color:var(--text-secondary);font-size:.72rem;padding:6px 10px;font-weight:650}
@@ -4208,7 +4208,7 @@ ${RS_CORNERS}
     // answer is still being sent: it lights up when the save lands or fails (an answer is never lost to a quick Finish
     // and a closed tab).
     // What Close card really does (_kasperClose): it only hides the card, it writes no answer and approves nothing.
-    const RS_CLOSE_TIP = 'Hides this card from your list, on every device, without approving or changing anything. It comes back if someone writes on it.';
+    const RS_CLOSE_TIP = 'Hides this card from your list, on every device, without approving or changing anything. It comes back when someone writes on it or sends you a part again.';
     /* Scrap clip (Sidney, 2026-12-08): Kasper's whole-card "I do not want this clip". Like Redo it cannot be unsent, so the
        first press only arms it in place ("Scrap it?") and the second, within RS_SCRAP_ARM_MS, scraps: one team-only
        note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Available
@@ -4238,6 +4238,15 @@ ${RS_CORNERS}
     function _rsCardIcon(cls, id, name, face, says, off) {
         return '<span class="rv-ib"><button class="rv-toggle rv-ic ' + cls + '" type="button" id="' + id + '" aria-label="' + name + '" aria-describedby="' + id + 'Tip"' + (off ? ' disabled' : '') + '>' + face + '</button>'
             + '<span class="rv-hc" role="tooltip" id="' + id + 'Tip"><b>' + name + '</b>' + _re(says) + '</span></span>';
+    }
+    // The card left with the press and the next one's button is under the pointer: its box waits for a new pointing.
+    function _rsHushTips() {
+        const bar = _rsQ('l2a');
+        if (!bar || !R.l2) return;
+        bar.classList.add('pressed');
+        const back = () => { bar.classList.remove('pressed'); bar.removeEventListener('pointerleave', back); document.removeEventListener('keydown', back, true); };
+        bar.addEventListener('pointerleave', back);
+        document.addEventListener('keydown', back, true);
     }
     // Local press counts fill gaps in status history (especially a clean Finish). Count at the
     // controls, never in a writer, retry or replay. No text, identity, card reference or network.
@@ -4560,6 +4569,7 @@ ${RS_CORNERS}
                 const rest = list.filter(x => x.id !== cur.id), next = rest[Math.min(Math.max(at, 0), rest.length - 1)] || null;
                 _rsStashDraft();
                 S.burstEnd = Date.now() + RS_BURST_MS;
+                _rsHushTips();
                 Object.assign(S, { keepK: null, curId: next ? next.id : null, step: next ? _rsFirstStep(next) : '', note: _rsBlankNote(), editing: '', moved: null });
                 _rsRestoreDraft(next);
                 if (cur.trial) hideToast();   // the Undo of an answer on it
@@ -4584,6 +4594,7 @@ ${RS_CORNERS}
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
             S.burstEnd = Date.now() + RS_BURST_MS;
+            _rsHushTips();
             // On to the card after it, as Finish does, not back to the top of the list.
             const list = _rsQueue(), rest = list.filter(x => x.id !== m.id), next = rest[Math.min(Math.max(list.findIndex(x => x.id === m.id), 0), rest.length - 1)] || null;
             S.keepK = null; S.curId = next ? next.id : null; S.step = next ? _rsFirstStep(next) : ''; S.note = _rsBlankNote();
@@ -4595,7 +4606,7 @@ ${RS_CORNERS}
             if (m.sample) window._sxrKasperClose(m.id); else window._kasperClose(m.id);
             _rsRender({ force: true });
             // Said, with a way back: the card left without a word, and there is no list of closed cards (Sidney, 2026-12-22).
-            showToast('Card closed. It comes back when a part is sent to you again.', undo ? { actionLabel: 'Undo', onAction: () => { undo(); _rsBackOn(m.id, Date.now()); } } : undefined);
+            showToast('Card closed. It comes back when someone writes on it or sends you a part again.', undo ? { actionLabel: 'Undo', onAction: () => { undo(); _rsBackOn(m.id, Date.now()); } } : undefined);
         });
     }
     // A card brought back is the one on stage, as soon as the list has it again.

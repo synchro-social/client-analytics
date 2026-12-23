@@ -307,10 +307,16 @@ const waits = L => Object.values(L.panes).filter(p => p && p.approve).length;
     expect(L.heading !== before && L.rows.length === 6, 'Finish reviewing moves on to the next card and the list loses one (' + L.rows.length + ' left)');
     expect(/^6/.test(L.count.trim()), 'the count at the top follows (' + L.count.trim() + ')');
     // Close card
+    await inS(t.page, '#closeBtn').hover(); await sleep(400);
+    expect(await inS(t.page, '#closeBtnTip').isVisible(), 'the box says what Close does, before the press');
     await inS(t.page, '#closeBtn').click();
     await sleep(1200);
     L = await look(t.page);
     expect(L.rows.length === 5, 'Close card closes the card on stage (' + L.rows.length + ' left)');
+    expect(!await inS(t.page, '#closeBtnTip').isVisible(), 'and its box does not stay open over the next card, with the pointer still there');
+    await t.page.mouse.move(5, 5); await sleep(200); await inS(t.page, '#closeBtn').hover(); await sleep(400);
+    expect(await inS(t.page, '#closeBtnTip').isVisible(), 'pointed at again, it shows again');
+    await t.page.mouse.move(5, 5);
     const presses = await t.page.evaluate(() => JSON.parse(localStorage.getItem('syncview_review_counts_v1') || '{}'));
     const totals = Object.values(presses)[0] || {};
     expect(Object.keys(presses).length === 1 && /^\d{4}-\d\d-\d\d$/.test(Object.keys(presses)[0]) &&

@@ -344,7 +344,7 @@ import {
             }
             return {
                 hd: 'Set due date...',
-                ph: 'Type a date, e.g. Jul 20 2027',
+                ph: 'Type a date, e.g. friday or Jul 20',
                 custom: true,
                 items: [
                     ['Today', _prodPolicyTodayISO()],
@@ -805,7 +805,7 @@ import {
                     const focused = focusDay && dt.toDateString() === focusDay.toDateString();
                     cells += '<div class="prod-cal-d' + (today ? ' today' : '') + (selected ? ' sel' : '') + (focused ? ' focus' : '') + '" data-prod-day="' + _calEscAttr(dayIso) + '">' + d + '</div>';
                 }
-                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, e.g. Jul 20 2027"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
+                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, e.g. friday or Jul 20"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
             };
             const pos = () => {
                 const pr = pop.getBoundingClientRect();
@@ -863,7 +863,7 @@ import {
                         const typed = String(inp.value || '').trim();
                         const selected = typed ? _prodParseDue(typed) : (view === 'calendar' ? focusDay : '');
                         if (selected) apply(selected);
-                        else if (typed) _prodToast('That is not a date SyncView can read. Try Jul 20 2027 or 2027-07-20.');
+                        else if (typed) _prodToast('That is not a date SyncView can read. Try friday, Jul 20 or 2027-07-20.');
                     }
                 });
                     try { inp.focus(); } catch (e) {}

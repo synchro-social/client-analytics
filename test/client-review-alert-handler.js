@@ -348,8 +348,8 @@ async function call(mod, deps, body, headers = { 'x-syncview-key': 'smm-key', 'x
     { const x = setup({ tables }); const res = await call(mod, x.deps, { ...SEND, cards: [] }); ok(res.json.sent && /New content is ready/.test(x.slack.log.channel[0].message.text), 'nothing ticked: the general alert'); }
     { const x = setup({ tables, failTable: 'calendar_posts' }); const a = await call(mod, x.deps, { action: 'status', client: 'Fixture Client', surface: 'calendar' }), b = await call(mod, x.deps, { ...SEND, cards: ['p1'] });
       ok(a.json.ok && a.json.waiting.length === 0 && b.status === 503 && !x.slack.log.channel.length, 'cards unreadable: the box still opens, a listed send is refused'); }
-    const words = (over) => mod.waitingCards([card('c', 'Alt', { video_status: 'Approved', caption_status: 'Client Approval', caption: '', ...over })], NOW);
-    ok(words({ caption_alt: 'other words' })[0].parts.join() === 'caption' && !words({}).length, 'a second caption alone is a caption to approve; no words at all is not');
+    const waitsOn = (over) => mod.waitingCards([card('c', 'Alt', { video_status: 'Approved', caption_status: 'Client Approval', caption: '', ...over })], NOW);
+    ok(waitsOn({ caption_alt: 'other words' })[0].parts.join() === 'caption' && !waitsOn({}).length, 'a second caption alone is a caption to approve; no words at all is not');
     const long = Array.from({ length: 40 }, (_, i) => ({ id: 'l' + i, name: 'N'.repeat(80), parts: ['video', 'thumbnail', 'caption'], date: '', since: null }));
     const big = mod.buildReminder(long, 'https://a.test/?a=1&b=2', '', NOW);
     ok(big.blocks.length > 1 && big.blocks.every((b) => b.text.text.length < 3000), 'forty long names stay inside what Slack takes a block');
