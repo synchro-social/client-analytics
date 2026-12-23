@@ -1,13 +1,13 @@
 # SyncView
 
-**Current state (2026-09-26):** Staff work in SyncView, including the native Workload board. Linear is off: its Edge Functions are not deployed and its API keys were revoked on 2026-09-23 per the dated live check in STATE_OF_THINGS (the cutoff runbook's STEP 7). `docs/ops/LINEAR_CUTOFF_RUNBOOK.md`, `ROLLBACK.md` and some `docs/truth/` headers predate that check and still describe STEP 7 as pending; treat STATE_OF_THINGS as current. Older Linear-named source and records remain for history and compatibility. See [State of things](docs/STATE_OF_THINGS.md) for the dated live check.
+**New here? Read [docs/START_HERE.md](docs/START_HERE.md).** Staff work in SyncView. Linear is off: its Edge Functions are not deployed and its API keys were revoked on 2026-09-23. `docs/ops/LINEAR_CUTOFF_RUNBOOK.md`, `ROLLBACK.md` and some `docs/truth/` headers predate that and still describe it as pending. Older Linear-named source and records remain for history and compatibility.
 
 SyncView is the internal client-operations dashboard for Synchro Social — a single-page
 web app for running the content pipeline end to end: planning the content calendar,
 reviewing samples and thumbnails, tracking YouTube title review, handling client
 onboarding, and managing production work.
 
-**Live:** <https://syncview.synchrosocial.com> — served via GitHub Pages from `index.html` on `main`.
+**Live:** <https://syncview.synchrosocial.com> — on Cloudflare Pages, built from `main` (see Deployment below).
 
 ## What it does
 
@@ -64,26 +64,26 @@ like the body classes they anticipate). The app talks to three backends.
    Supabase Edge Functions using service-role credentials.
 2. **n8n** (`synchrosocial.app.n8n.cloud`) — webhooks and integrations for selected
    saves, onboarding, reminders and other workflows. The retired Linear sync is
-   historical; see [State of things](docs/STATE_OF_THINGS.md) for current lane status.
+   historical. `docs/truth/N8N.md` lists the workflows.
 3. **Google Sheets** (via the `gviz` CSV endpoint) — still serves selected
    analytics and profile reads: Metrics, Clients Info, TopVideos, Competitor /
    Market-Research Briefs, ContentSummaries, FilmingPlans, and the
-   Social-Media-Manager map. The Supabase mirror write is on and backfilled, but
-   mirror READ is off and its enrollment contains only the TEST client;
-   `client_profiles_authority` remains `sheet`. See the dated
-   [State of things](docs/STATE_OF_THINGS.md) before changing a read path.
+   Social-Media-Manager map. The database, not the Sheet, is the main copy of clients and
+   managers; those two tabs are an old copy. The switches `analytics_mirror_read_enabled` and
+   `client_profiles_authority` in `syncview_runtime_flags` decide which side is read: look at
+   them, and at `docs/truth/SHEETS.md`, before changing a read path.
 
 > **Migration history:** Calendar and Samples moved from Google Sheets to Supabase
 > in June 2026. `docs/archive/CALENDAR_REALTIME_MIGRATION.md` and
 > `docs/archive/SAMPLES_SUPABASE_KICKOFF.md` describe that migration, not today's
-> fallback contract. Use `docs/STATE_OF_THINGS.md` and `docs/truth/SHEETS.md`
+> fallback contract. Use `docs/truth/SHEETS.md` and the live switches
 > for current data-source status.
 
 ## Repository layout
 
 The full annotated map lives in **`REPO_MAP.md`**. `test/repo-map-sync.js`
 checks top-level entries, `docs/` subdirectories and eligible backticked paths; factual
-status still needs the dated [State of things](docs/STATE_OF_THINGS.md). The short version:
+status needs a look at the live system ([Start here](docs/START_HERE.md) says how). The short version:
 
 | Path | What it is |
 |---|---|
@@ -97,7 +97,7 @@ status still needs the dated [State of things](docs/STATE_OF_THINGS.md). The sho
 | `n8n-backups/` | Point-in-time snapshots of the n8n workflows (rollback anchors). |
 | `docs/features/` | Feature contracts and plans, with status in each document. |
 | `docs/ops/` | Runbooks: new-client onboarding, reconcile safety net, monitoring. |
-| `docs/independence/` | Linear-exit plans, evidence and handoffs; use `docs/STATE_OF_THINGS.md` for current state. |
+| `docs/independence/` | Linear-exit plans, evidence and handoffs; history, not current state. |
 | `docs/testing/` | Test catalog, headless-testing guide, prod-polish automation. |
 | `docs/archive/` | Completed migrations, superseded plans, old audits and QA reports. |
 | `docs/syncview-design/` | The locked Production-tab design kit + its wired test gates. |
