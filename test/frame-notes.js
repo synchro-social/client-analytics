@@ -95,6 +95,9 @@ const note = (n, frameNo, text, more = {}) => ({ id: id('f', n), timestamp: fram
   eq(await code(L.postNotes(round, 'Kasper Test', f.deps)), 'frameio_unavailable', 'Frame.io stopping halfway is a failure to retry');
   cut.failAfter = null;
   eq(await L.postNotes(round, 'Kasper Test', f.deps), { ok: true, posted: 1, already: 1 }, 'and the retry writes only what is missing');
+  // Words that came back into the box are read again as whole seconds (3.2 s became 3 s).
+  const again = { ...round, notes: [{ text: 'Cut this', seconds: 3 }, { text: 'Cut this', seconds: 3.6 }, { text: 'Cut this', seconds: 9 }] };
+  eq(await L.postNotes(again, 'Kasper Test', f.deps), { ok: true, posted: 2, already: 1 }, 'the same words within a second are the note already there, once: a second one beside it and a later one are written');
   f = frame({}, { noRate: true });
   ok(await code(L.postNotes(round, 'Kasper Test', f.deps)) === 'frameio_unavailable' && !f.posts.length, 'without the video\'s speed nothing is written, rather than on the wrong moment');
   f = frame({});

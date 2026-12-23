@@ -51,7 +51,7 @@ const menu = async (t, id) => { await press(t, '#' + id); };
 const PRESSES = {
   approve: { go: t => press(t, '[data-ok="video"]'), landed: t => card(t).video_status === 'Client Approval', once: t => statuses(t).length === 1 },
   'approve all': { go: t => press(t, '#approveTogether'), landed: t => PARTS.every(k => card(t)[k + '_status'] === 'Client Approval'), once: t => statuses(t).length === 2 },
-  'a change': { go: async t => { await press(t, '[data-chg="video"]'); await t.page.keyboard.type('Cut the pause'); await press(t, '[data-fn-send]'); }, landed: t => card(t).video_status === 'Tweaks Needed' && times(t, 'Cut the pause') > 0, once: t => times(t, 'Cut the pause') === 1 },
+  'a change': { go: async t => { await press(t, '[data-chg="video"]'); await type(t, 'Cut the pause'); }, landed: t => card(t).video_status === 'Tweaks Needed' && times(t, 'Cut the pause') > 0, once: t => times(t, 'Cut the pause') === 1 },
   'Tweaks are on Frame': { go: async t => { await press(t, '[data-rpop="frame"]'); await press(t, '[data-frame="video"]'); }, landed: t => card(t).video_status === 'Tweaks Needed', once: t => notes(t).filter(n => /frame/i.test(n.body)).length === 1 },
   'two messages': { go: async t => { await press(t, '#ta'); await type(t, 'First message'); await type(t, 'Second message'); }, landed: t => times(t, 'First message') > 0 && times(t, 'Second message') > 0, once: t => times(t, 'First message') === 1 && times(t, 'Second message') === 1 },
   close: { go: t => menu(t, 'closeBtn'), landed: t => !!card(t).kasper_closed_at, once: t => card(t).video_status === 'Kasper Approval' },

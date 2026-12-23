@@ -151,14 +151,44 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
     await t.page.keyboard.press('Enter');
     await inS(t.page, '#fnAll').click();
     await t.page.keyboard.type('Two');
+    await kasper(t, origin);
+    await seek(t, 6);
+    if (!await inS(t.page, '#ta').count()) await inS(t.page, '[data-chg="video"]').click();
+    expect(await inS(t.page, '#ta').inputValue() === 'Two' && /whole video/.test(await text(t, '#fnLine')) && /0:03 One/.test(await text(t, '.fv-ask-round')), 'a refresh keeps the words in the box and what they are about');
     t.state.writeRefuse = 9;
     await inS(t.page, '[data-fn-send]').click();
     await t.page.getByText('Write not saved').waitFor({ timeout: 15000 });
     await t.page.getByRole('button', { name: 'OK' }).click();
     expect(/0:03 One\s+Whole video: Two/.test(await inS(t.page, '#l2bar details').evaluate(d => d.textContent)), 'refused: the page keeps every word, with Try again');
+    expect(!posts(t.fn).length && await t.page.evaluate(() => JSON.parse(localStorage.getItem('syncview_frame_out_v1') || '[]').length) === 1, 'and a refused change shows nothing on Frame.io: its notes are held');
     t.state.writeRefuse = 0;
     await inS(t.page, '#l2bar').getByRole('button', { name: 'Try again' }).click();
     expect(await until(() => words(t).length === 1) && words(t)[0].comment.body === '0:03 One\nWhole video: Two', 'and they go');
+    expect(await until(() => posts(t.fn).length === 1) && posts(t.fn)[0].notes.length === 2 && Math.abs(posts(t.fn)[0].notes[0].seconds - 3) < 0.2 && posts(t.fn)[0].notes[1].seconds === null, 'then on Frame.io, once');
+    expect(await until(() => t.page.evaluate(() => !localStorage.getItem('syncview_frame_out_v1'))) && posts(t.fn).length === 1, 'and nothing is left waiting');
+    await t.ctx.close();
+
+    // ---- nobody leaves a note unsent without knowing it (Alfred's helper reviews on Kasper's sign-in)
+    t = await openKasper(browser, origin, {}, null);
+    await inS(t.page, '[data-chg="video"]').click();
+    await t.page.keyboard.type('Typed without playing it');
+    expect(await inS(t.page, '#fnAdd').getAttribute('data-tip') === 'Send (Enter)', 'the video was not played: Enter sends, and the button says so');
+    await t.page.keyboard.press('Enter');
+    expect(await until(() => words(t).length === 1) && words(t)[0].comment.body === 'Typed without playing it' && await until(() => posts(t.fn).length === 1) && !await inS(t.page, '#compose.timed').count(), 'one press of Enter sends the change, as in every other box');
+    await t.ctx.close();
+    t = await openKasper(browser, origin, {}, null);
+    await seek(t, 3);
+    await inS(t.page, '[data-chg="video"]').click();
+    await t.page.keyboard.type('Left behind');
+    expect(await inS(t.page, '#fnAdd').getAttribute('data-tip') === 'Add the note (Enter)', 'played: Enter adds');
+    await t.page.keyboard.press('Enter');
+    const first = await inS(t.page, '.chipp.cur').getAttribute('data-id');
+    await inS(t.page, '.chipp:not(.cur)').first().click();
+    const said = t.page.locator('.sv-toast.show');
+    expect(await until(async () => /1 note on .+ is not sent yet/.test((await said.allInnerTexts()).join(' '))), 'going to another card says that a note is not sent');
+    await shot(t, '5-not-sent-yet');
+    await said.locator('.sv-toast-action').click();
+    expect(await until(async () => await inS(t.page, '.chipp.cur').getAttribute('data-id') === first) && /Change · 1/.test(await text(t, '[data-chg="video"]')), 'and Show goes back to it');
     await t.ctx.close();
 
     // ---- Approve with notes left, and a permanent refusal from Frame.io
@@ -166,6 +196,8 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
     await inS(t.page, '[data-chg="video"]').click();
     await inS(t.page, '#ta').fill('0:03 One\n1:10 Two\nand more\nWhole video: Three');
     expect(/Send 3 changes/.test(await text(t, '[data-fn-send]')), 'pasted lines that start with a second are notes of their own');
+    await inS(t.page, '#ta').fill('');
+    await seek(t, 2);
     await inS(t.page, '#ta').fill('Never mind');
     await t.page.keyboard.press('Enter');
     await inS(t.page, '[data-fn-cancel]').click();

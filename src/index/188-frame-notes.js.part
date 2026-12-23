@@ -13,8 +13,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
          the task in SyncLinear (260) what to change, to tick
 
        Kasper's timed notes (195) are kept here as he writes them, by person and card, until he sends them. Sending is one
-       change request in SyncView, saved the way every change is; then each note goes on Frame.io at its second from a
-       queue kept in this browser, because Frame.io may be down and the change must not wait for it. */
+       change request in SyncView, saved the way every change is. Once that is saved (330 says so) each note goes on Frame.io
+       at its second, from a queue kept in this browser: Frame.io may be down, and the change must not wait for it. */
     const SV_FN_URL = CAL_SUPABASE_URL + '/functions/v1/frame-notes';
     const SV_FN_TTL_MS = 2 * 60 * 1000;
     const SV_FN_WAIT_MS = 45000;
@@ -197,32 +197,45 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     /* ---------- and on to Frame.io ---------- */
     const SV_FN_OUT = 'syncview_frame_out_v1';
-    const SV_FN_OUT_MS = 3 * 864e5;
+    const SV_FN_OUT_MS = 3 * 864e5, SV_FN_HOLD_MS = 7 * 864e5;   // held as long as a press of his is kept (306)
     const SV_FN_AGAIN_MS = [5000, 30000, 120000, 600000];
     let _svFnTimer = 0, _svFnBusy = false, _svFnFails = 0;
-    const _svFnOutRead = () => { try { const l = JSON.parse(localStorage.getItem(SV_FN_OUT) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+    const _svFnLoose = [];   // held notes no storage would take
+    const _svFnOutRead = () => { try { const l = JSON.parse(localStorage.getItem(SV_FN_OUT) || '[]'); return Array.isArray(l) ? l.filter(j => !j.hold || Date.now() - j.at < SV_FN_HOLD_MS) : []; } catch (e) { return []; } };
     const _svFnOutWrite = l => { try { if (l.length) localStorage.setItem(SV_FN_OUT, JSON.stringify(l)); else localStorage.removeItem(SV_FN_OUT); return true; } catch (e) { return false; } };
-    // Each note goes on the exact version it was written on. The change request in SyncView already has every word.
-    function svFnToFrame(url, notes) {
+    // Each note goes on the exact version it was written on, once the change request with these words is saved: one that is
+    // refused never shows on Frame.io. The same words pressed again keep the first ones, with their exact seconds.
+    function svFnToFrame(card, url, notes) {
         const link = _fvLinkOf(url), me = String(_svFnMe().id || '');
         if (!link || !me) return;
+        const hold = { card: String(card), words: svFnRoundText(notes).trim() };
         [...new Set(notes.map(n => n.file).filter(Boolean))].forEach(file => {
-            const job = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at: Date.now(), me, link, file,
+            const job = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at: Date.now(), me, link, file, hold,
                 notes: notes.filter(n => n.file === file).map(n => ({ text: n.text, seconds: n.t == null ? null : n.t })) };
-            if (!_svFnOutWrite(_svFnOutRead().concat(job))) _svFnSend(job).catch(() => {});
+            const out = _svFnOutRead();
+            if (out.concat(_svFnLoose).some(j => j.file === file && _svFnHeld(j, me, hold.card, hold.words))) return;
+            if (!_svFnOutWrite(out.concat(job))) _svFnLoose.push(job);
         });
+    }
+    const _svFnHeld = (j, me, card, words) => j.me === me && !!j.hold && j.hold.card === card && j.hold.words === words;
+    // The change request (or the note it became) with these words is saved: its notes go on Frame.io.
+    function svFnLanded(card, words) {
+        const me = String(_svFnMe().id || ''), is = j => _svFnHeld(j, me, String(card), String(words || '').trim()), out = _svFnOutRead();
+        for (let i = _svFnLoose.length; i--;) if (is(_svFnLoose[i])) _svFnSend(_svFnLoose.splice(i, 1)[0]).catch(() => {});
+        if (!out.some(is)) return;
+        _svFnOutWrite(out.map(j => is(j) ? Object.assign({}, j, { hold: undefined, at: Date.now() }) : j));
         _svFnFails = 0;
         _svFnDrain();
     }
     const _svFnSend = job => _svFnAsk({ action: 'post', member_id: job.me, link: job.link, file_id: job.file, notes: job.notes }).then(() => { svFnAsked(job.link, true); });
     async function _svFnDrain() {
         clearTimeout(_svFnTimer);
-        const me = String(_svFnMe().id || '');
-        if (_svFnBusy || _isClientLink || !me || !_svFnOutRead().some(j => j.me === me)) return;
+        const me = String(_svFnMe().id || ''), mine = j => j.me === me && !j.hold;
+        if (_svFnBusy || _isClientLink || !me || !_svFnOutRead().some(mine)) return;
         _svFnBusy = true;
         const run = async () => {
             const drop = id => _svFnOutWrite(_svFnOutRead().filter(j => j.id !== id));
-            for (const job of _svFnOutRead().filter(j => j.me === me)) {
+            for (const job of _svFnOutRead().filter(mine)) {
                 try { await _svFnSend(job); drop(job.id); _svFnFails = 0; } catch (e) {
                     const status = Number(e && e.status || 0), later = !status || status === 401 || status === 429 || status >= 500;
                     if (later && Date.now() - job.at < SV_FN_OUT_MS) { _svFnFails++; break; }
@@ -235,7 +248,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Two SyncView tabs share the queue: one of them sends.
         try { if (navigator.locks) await navigator.locks.request(SV_FN_OUT, { ifAvailable: true }, async l => { if (l) await run(); }); else await run(); } catch (e) {}
         _svFnBusy = false;
-        if (_svFnOutRead().some(j => j.me === me)) _svFnTimer = setTimeout(_svFnDrain, SV_FN_AGAIN_MS[Math.min(Math.max(_svFnFails - 1, 0), SV_FN_AGAIN_MS.length - 1)]);
+        if (_svFnOutRead().some(mine)) _svFnTimer = setTimeout(_svFnDrain, SV_FN_AGAIN_MS[Math.min(Math.max(_svFnFails - 1, 0), SV_FN_AGAIN_MS.length - 1)]);
     }
     window.addEventListener('online', () => { _svFnFails = 0; _svFnDrain(); });
     setTimeout(_svFnDrain, 8000);   // what an earlier visit could not send
@@ -247,4 +260,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svFnGo, svFnTick, svFnWhy, svFnWhyDrop, svFnWhyKey, svFnWhySave, svFnWhyText
     });
-export { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHtml, svFnToFrame };
+export { svFnAsked, svFnLanded, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHtml, svFnToFrame };

@@ -100,13 +100,20 @@ export async function postNotes(ask, name, deps) {
     const { fps } = await videoFacts(ctx, found.acct, ask.file);
     // Without the frame rate a timed note would land on the wrong moment.
     if (!fps && ask.notes.some((n) => n.seconds !== null)) throw fail("frameio_unavailable");
-    const there = (await commentsFor(ctx, found.acct, ask.file, null)).comments;
+    // Already there, from an earlier try: the same words at the same frame, else within a second (words that came back into
+    // the box are read again as whole seconds). Each one on Frame.io answers for one note only.
+    const there = (await commentsFor(ctx, found.acct, ask.file, null)).comments.map((c) => ({ text: c.text, frame: c.frame || 0 }));
+    const taken = (text, frame) => {
+      const same = there.filter((c) => c.text === text && Math.abs(c.frame - frame) <= (fps || 0));
+      const hit = same.sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
+      if (hit) there.splice(there.indexOf(hit), 1);
+      return !!hit;
+    };
     let posted = 0;
     for (const n of ask.notes) {
       const text = signed(n.seconds === null ? WHOLE + n.text : n.text, name), frame = n.seconds === null ? 0 : Math.round(n.seconds * fps);
-      if (there.some((c) => c.text === text && (c.frame || 0) === frame)) continue;
+      if (taken(text, frame)) continue;
       await postOne(ctx, found.acct, ask.file, { text, timestamp: frame });
-      there.push({ text, frame });
       posted++;
     }
     return { ok: true, posted, already: ask.notes.length - posted };

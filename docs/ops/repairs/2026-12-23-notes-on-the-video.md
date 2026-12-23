@@ -13,12 +13,15 @@
 - **New Edge Function `frame-notes`**, staff keys only, with three actions: `asked`, `tick` and `post`. It reads Frame.io through
   `frameio-view/logic.mjs`, which stays read only. Frame.io's API has no replies and lets only its author change a note, so the ticks are
   ours: table `frame_note_ticks` (migration `20261224000000`). The function copes without it: the notes show, without ticks.
-- **Nothing is lost:** the change request is saved first, by the path it always used. The copy for Frame.io waits in the browser and is
-  tried again for three days. The same words at the same frame are never written twice. A tick shows at once and is tried again.
+- **Nothing is lost:** the change request goes first, by the path it always used. The copy for Frame.io waits in the browser until
+  that is saved, so a refused change never shows there, and is then tried again for three days. The same words within a second of
+  a note already there are never written twice. A tick shows at once and is tried again.
 - **All notes on Frame.io come from one account,** Kasper's, because SyncView has one sign-in there. A note from anybody else starts with
   their name in brackets, and the list shows that name as its author.
-- **Changed for whoever presses Change for Kasper, his helper included:** on these videos Enter only adds the note. **Send** sends it. The box then closes. Without
-  a connection the part says "Waiting for your connection".
+- **A note cannot sit unsent without a word.** Before the video is played, Enter sends the change, as in every other box. Once it is
+  played, Enter adds the note and **Send** sends them all. Going to another card with notes not sent says so, with a way back. This
+  matters for the helper that reviews on Kasper's sign-in: the usage log of 21 to 23 December has it on Alfred's board only, which
+  keeps the plain box. After Send the box closes. Without a connection the part says "Waiting for your connection".
 - **Known and left:** a new cut uploaded as a separate link, not stacked on the old one, has no version before it, so the list is empty.
   Trial cards, samples, Alfred's boards and "Approve after tweaks" keep the plain box. Clients see none of this.
 - Guards: `test/frame-notes.js`, `test/review-stage-frame-notes-browser.js`, `docs/syncview-design/tests/frame-notes-task-browser.js`,

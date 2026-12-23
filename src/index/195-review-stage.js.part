@@ -1776,7 +1776,7 @@ ${RS_CORNERS}
             let stale = false;
             Object.keys(raw).forEach(id => {
                 const d = raw[id];
-                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box) };
+                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa >= 0 ? Number(d.fa) : undefined, fw: typeof d.fw === 'boolean' ? d.fw : undefined };
                 else stale = true;
             });
             // Words past their 7 days are removed from storage, not just left out of the answer.
@@ -1803,7 +1803,7 @@ ${RS_CORNERS}
     function _rsDraftPut(pid, d) {
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
-        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa };
+        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa, fw: d.fw };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
@@ -5051,8 +5051,11 @@ ${RS_CORNERS}
     function _rsTimedNow(m) {
         const nt = R.S.note, now = svFrameNow(m.post.asset_url), asked = svFnAsked(m.post.asset_url), at = nt.fnAt != null ? nt.fnAt : now ? now.seconds : null;
         const all = nt.fnAll != null ? nt.fnAll : !(at >= 0.5);
-        return { v: now, at, t: all ? null : at, file: now ? now.file : asked ? asked.current.file_id : '' };
+        return { v: now, at, t: all ? null : at, file: now ? now.file : asked ? asked.current.file_id : '', plain: nt.fnAll == null && all && !svFnRound(m.id).length };
     }
+    /* `plain`: the video was not played here and no note waits, so Enter sends, as in every other box. Whoever types a change
+       without the player (Alfred's helper, on Kasper's sign-in) never leaves it unsent. */
+    const _rsTimedTip = m => _rsTimedNow(m).plain ? 'Send (Enter)' : 'Add the note (Enter)';
     const _rsTimedAll = m => { const n = _rsTimedNow(m); return svFnRound(m.id).concat(svFnSplit(R.S.note.text, n.t, n.file)); };
     const _rsTimedSays = n => n ? 'Send ' + n + (n === 1 ? ' change' : ' changes') : 'Send changes';
     const _rsTimedLine = m => { const t = _rsTimedNow(m).t; return t == null ? 'About the <b>whole video</b>' : '<b>At ' + svFrameTime(t) + '</b> the video waits'; };
@@ -5065,7 +5068,7 @@ ${RS_CORNERS}
         const nt = R.S.note, typed = !!nt.text.trim(), says = 'What should change here?', { at, t } = _rsTimedNow(m);
         return svFnRoundHtml(svFnRound(m.id)) + '<div class="compose chg timed' + (typed ? ' typed' : '') + '" id="compose"><div class="cbox"><div class="cmp-top"><span class="why" id="fnLine">' + _rsTimedLine(m) + '</span>'
             + (at == null ? '' : '<button class="fn-all" type="button" id="fnAll">' + _rsTimedOther(at, t) + '</button>') + '</div><div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + says + '" aria-label="' + says + '">' + _re(nt.text) + '</textarea>'
-            + '<button class="send" type="button" id="fnAdd" aria-label="Add the note" data-tip="Add the note (Enter)"' + (typed ? '' : ' disabled') + '>' + RI.send + '</button></div>'
+            + '<button class="send" type="button" id="fnAdd" aria-label="' + _rsTimedTip(m) + '" data-tip="' + _rsTimedTip(m) + '"' + (typed ? '' : ' disabled') + '>' + RI.send + '</button></div>'
             + '<div class="rv-prefix" id="kitGuard" role="alert"' + (RS_KIT_WORDS.test(nt.text) ? '' : ' hidden') + '>Remove “KIT CHANGE:” before sending. Just write what should change.</div>'
             + (_rsBarOn(m) && nt.where === 'chat' ? '' : '<div class="cmp-foot"><div class="btns">' + _rsTimedBtns(m, 'btn-quiet', 'b-send-chg') + '</div></div>') + '</div></div>';
     }
@@ -5076,6 +5079,7 @@ ${RS_CORNERS}
         const h = _rsTimedLine(m), n = _rsTimedAll(m).length, now = _rsTimedNow(m), other = _rsQ('fnAll');
         if (line.innerHTML !== h) line.innerHTML = h;
         if (other && now.at != null) other.textContent = _rsTimedOther(now.at, now.t);
+        ['aria-label', 'data-tip'].forEach(a => _rsQ('fnAdd').setAttribute(a, _rsTimedTip(m)));
         R.root.querySelectorAll('[data-fn-send]').forEach(b => { b.disabled = !n; b.querySelector('span').textContent = _rsTimedSays(n); });
     }
     function _rsBindTimed(root, m, ta) {
@@ -5113,7 +5117,7 @@ ${RS_CORNERS}
     function _rsTimedAdd() {
         const S = R.S, m = _rsCur();
         if (!m || !_rsTimed(m)) return;
-        if (!S.note.text.trim()) { _rsTimedSend(); return; }
+        if (!S.note.text.trim() || _rsTimedNow(m).plain) { _rsTimedSend(); return; }
         const v = _rsTimedNow(m).v, play = S.note.fnPlay;
         svFnRoundSet(m.id, _rsTimedAll(m));
         _rsStaffDraft(S.note.itemKey, '');
@@ -5130,12 +5134,17 @@ ${RS_CORNERS}
         if (!all.length) { _rsFocusTa(); return; }
         const typed = S.note.text, words = S.note.text = svFnRoundText(all), nt = S.note;
         nt.fnSend = true;   // the box closes once it is sent
+        svFnToFrame(m.id, m.post.asset_url, all);   // held until the change is saved
         _rsSendNote(false);
         // Held back (an older list, the post left the list): nothing is lost and he presses Send again.
         if (S.note.text === words && S.note.part) { S.note.text = typed; S.note.fnSend = false; _rsPersistCur(); _rsRender({ force: true }); return; }
         svFnRoundSet(m.id, []);
-        svFnToFrame(m.post.asset_url, all);
         _rsRender({ force: true });
+    }
+    // He goes on to another card with notes not sent: they stay, and the page says where.
+    function _rsRoundStays(m) {
+        const n = m && _rsTimedCard(m) ? svFnRound(m.id).length : 0;
+        if (n) showToast((n === 1 ? '1 note on “' : n + ' notes on “') + m.title + '” ' + (n === 1 ? 'is' : 'are') + ' not sent yet', { actionLabel: 'Show', duration: 12000, onAction: () => _rsGo(m.id) });
     }
     // Approving a video with notes not sent asks first: they would never reach anyone.
     function _rsRoundLeft(m, go) {
@@ -6589,6 +6598,7 @@ ${RS_CORNERS}
         const all = _rsAll();
         const m = all.find(x => x.id === id);
         if (!m) return;
+        if (R.S.curId !== id) _rsRoundStays(_rsCur());
         _rsSwap(() => { _rsStashDraft(); _rsPutOn(m); });
     }
     function _rsPutOn(m) {
@@ -6602,6 +6612,7 @@ ${RS_CORNERS}
     const _rsMoveWord = m => R.mode === 'kasper' && !R.S.one && !_rsQueue().some(x => x.id !== m.id && !x.gone) ? 'Done' : 'Next post';
     function _rsMoveOn(m) {
         if (R.S.one) { window.closeCalPreview(); return; }
+        _rsRoundStays(m);
         const all = _rsQueue(), q = all.filter(x => x.id !== m.id);
         const at = Math.max(all.findIndex(x => x.id === m.id), 0);
         const nxt = q[Math.min(at, q.length - 1)] || null;
@@ -6656,6 +6667,7 @@ ${RS_CORNERS}
             _rsRestoreDraft(nxt);
         };
         if (nxt) _rsSwap(go); else { go(); _rsRender({ force: true }); }
+        _rsRoundStays(m);
         _rsToast(msg + (nxt ? '. Next up: ' + nxt.title : ''), R.mode !== 'kasper' ? () => { R.S.finished.delete(m.id); _rsGo(m.id); } : null);
     }
     let _rsTT = null;

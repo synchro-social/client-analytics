@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 89 |
-| Main-push plus manual-dispatch paths | 84 |
+| Deployable function slugs | 90 |
+| Main-push plus manual-dispatch paths | 85 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -64,7 +64,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `hiring-applications` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
 | `hiring-apply` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
 | `hiring-automation` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
-| `instagram-upload` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/card-upload.mjs`<br>`_shared/instagram-settle.mjs`<br>`_shared/staff-role-auth.ts` | `calendar-auto-posted/logic.mjs`<br>`instagram-upload/logic.mjs` |
+| `instagram-upload` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/account-health.mjs`<br>`_shared/card-upload.mjs`<br>`_shared/instagram-settle.mjs`<br>`_shared/staff-role-auth.ts` | `calendar-auto-posted/logic.mjs`<br>`instagram-upload/logic.mjs` |
 | `kasper-ad-performance-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
 | `key-verify` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
 | `legacy-onboarding-list` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
@@ -87,6 +87,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `quiz-capture` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
 | `quiz-leads-list` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
 | `read-feed` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `read-feed/logic.mjs` |
+| `robot-frameio-space` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/frameio-space.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `robot-n8n-quota` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/n8n-quota-watchdog.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `roster-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `roster-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
