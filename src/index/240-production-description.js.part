@@ -32,19 +32,21 @@ import { _prodRender } from './260-production-refresh-boot.js';
             });
             // While a text of this person is on its way, its own answer says what became of it (_prodDescriptionRefused).
             if (_prodSavesText(_prodIssue(id)) !== null) return state;
-            const before = state.baseline;
-            state.baseline = next;
-            if (!state.editing || state.draft === before) {
-                state.draft = next;
-                state.remoteChanged = false;
-                state.error = '';
-                state.selectionStart = Math.min(state.selectionStart, next.length);
-                state.selectionEnd = Math.min(state.selectionEnd, next.length);
-            } else if (before !== next) {
-                state.remoteChanged = true;
-                state.error = PROD_DESC_CHANGED;
-            }
+            if (!state.editing || state.draft === state.baseline || state.draft === next) {
+                Object.assign(state, {
+                    baseline: next, draft: next, remoteChanged: false, error: '',
+                    selectionStart: Math.min(state.selectionStart, next.length), selectionEnd: Math.min(state.selectionEnd, next.length)
+                });
+            } else _prodDescriptionJudge(state, next);
             return state;
+        }
+        /* Is there somebody else's text under the one being written? The baseline stays the text the writing started from,
+           also in the kept draft, until the person saves, takes theirs or cancels: so the question comes back every time the
+           draft is opened, and leaving never answers it. */
+        function _prodDescriptionJudge(state, now) {
+            state.remoteChanged = _svDraftNorm(state.baseline) !== _svDraftNorm(now);
+            if (state.remoteChanged) state.error = PROD_DESC_CHANGED;
+            else Object.assign(state, { baseline: now, error: state.error === PROD_DESC_CHANGED ? '' : state.error });
         }
         // A read has ended, well or not: draw it, and open the editor that was asked for before it did.
         function _prodDescriptionLanded(id) {
@@ -72,6 +74,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (_svDraftNorm(state.draft) === _svDraftNorm(state.baseline)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return; }
             _svDraftSave('prod', _prodDescDraftClient(id), String(id), 'description', state.draft, { base: state.baseline });
         }
+        // This text needs no draft any more. Two tabs share the one draft: what the other tab is writing stays.
+        function _prodDescDraftDrop(id, shelf, text) {
+            const kept = _svDraftRead('prod', shelf, String(id), 'description');
+            const plain = value => _svDraftNorm(_prodDescStripPlaceholders(value));
+            if (kept && (text.length > 100000 || plain(kept.text) === plain(text))) _svDraftClear('prod', shelf, String(id), 'description');
+        }
         // shown: the text the issue shows now. True when the editor is open on the draft.
         function _prodDescDraftRestore(id, state, shown) {
             const kept = _svDraftRead('prod', _prodDescDraftClient(id), String(id), 'description');
@@ -79,11 +87,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const text = _prodDescStripPlaceholders(kept.text);
             if (_svDraftNorm(text) === _svDraftNorm(shown)) { _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description'); return false; }
             _prodDescriptionEditorOpen(state, text);
-            state.restoredDraft = true;
-            if (kept.meta.base != null && _svDraftNorm(kept.meta.base) !== _svDraftNorm(shown)) {
-                state.remoteChanged = true;
-                state.error = PROD_DESC_CHANGED;
-            }
+            Object.assign(state, { restoredDraft: true, baseline: kept.meta.base == null ? shown : String(kept.meta.base) });
+            _prodDescriptionJudge(state, shown);
             return true;
         }
         /* The editor, in place, in its rendered form, unless the text cannot come back out of the visual editor byte for
@@ -941,9 +946,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
             if (!state || !state.editing) return false;
             if (_svDraftNorm(state.draft) === _svDraftNorm(state.baseline)) return _prodCancelDescriptionEdit(id);
             _prodDescDraftKeep(id, state);
+            const theirs = state.remoteChanged;
             _prodDescriptionEditorClose(id, state);
             _prodRender();
-            _prodToast('Your edit is kept as a draft. Press Edit to carry on.');
+            _prodToast((theirs ? 'Somebody else changed this description, so yours is not saved. It is' : 'Your edit is') + ' kept as a draft. Press Edit to carry on.');
             return false;
         }
         function _prodDescLayer(id) {
@@ -961,8 +967,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
         function _prodCancelDescriptionEdit(id) {
             const state = _prodDescriptionState(id);
             if (!state) return false;
+            _prodDescDraftDrop(id, _prodDescDraftClient(id), String(state.draft || ''));
             _prodDescriptionEditorClose(id, state);
-            _svDraftClear('prod', _prodDescDraftClient(id), String(id), 'description');
             _prodRender();
             _prodFocusDescriptionControl(id, 'edit');
             return false;
@@ -1232,23 +1238,23 @@ import { _prodRender } from './260-production-refresh-boot.js';
         // PORT-DELTA: B2 keeps `syncview-media:<occurrence id>` stored-image references as an atomic chip (artifact has no stored-media form).
         function _prodDescRichNormalize(root) {
           const unwrap = el => { while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el); el.remove(); };
+          // Moving the words loses the caret in them, and the next letter would land in front: put it back.
+          const swap = (from, tag, form) => {
+            const to = document.createElement(tag); to.setAttribute('data-md', form);
+            const sel = window.getSelection && window.getSelection();
+            const held = sel && sel.rangeCount && (from.contains(sel.anchorNode) || from.contains(sel.focusNode))
+              ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset].map(at => (at === from ? to : at)) : null;
+            while (from.firstChild) to.appendChild(from.firstChild);
+            from.replaceWith(to);
+            if (held) sel.setBaseAndExtent(...held);
+          };
           const clean = el => {
             Array.from(el.querySelectorAll('*')).forEach(n => {
               if (!n.isConnected) return;
               if (n.hasAttribute('style')) n.removeAttribute('style');
               const tag = n.tagName;
-              if (tag === 'B' || (tag === 'STRONG' && !n.hasAttribute('data-md'))) {
-                const s = document.createElement('strong'); s.setAttribute('data-md', 'bb');
-                while (n.firstChild) s.appendChild(n.firstChild);
-                n.replaceWith(s);
-                return;
-              }
-              if (tag === 'I' || (tag === 'EM' && !n.hasAttribute('data-md'))) {
-                const e = document.createElement('em'); e.setAttribute('data-md', 's');
-                while (n.firstChild) e.appendChild(n.firstChild);
-                n.replaceWith(e);
-                return;
-              }
+              if (tag === 'B' || (tag === 'STRONG' && !n.hasAttribute('data-md'))) { swap(n, 'strong', 'bb'); return; }
+              if (tag === 'I' || (tag === 'EM' && !n.hasAttribute('data-md'))) { swap(n, 'em', 's'); return; }
               if (tag === 'A') { if (!n.hasAttribute('data-md')) n.setAttribute('data-md', 'named'); n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); return; }
               if (tag === 'IMG') { if (String(n.getAttribute('src') || '').indexOf('https://') !== 0) n.remove(); else n.classList.add('prod-desc-image'); return; }
               if (tag === 'STRONG' || tag === 'EM' || tag === 'CODE' || tag === 'BR' || tag === 'HR') return;
@@ -1279,6 +1285,11 @@ import { _prodRender } from './260-production-refresh-boot.js';
           Array.from(root.children).forEach(block => {
             const kind = block.getAttribute('data-md');
             if (kind === 'hr') { block.innerHTML = '<hr class="prod-md-rule">'; block.setAttribute('contenteditable', 'false'); return; }
+            if (kind === 'ul') {
+              // An undo brings the old text back beside the empty one that took its place.
+              const texts = Array.from(block.querySelectorAll('.prod-md-bullet-text'));
+              if (texts.length > 1) texts.filter(_prodDescRichIsEmpty).slice(0, texts.length - 1).forEach(text => text.remove());
+            }
             if (kind === 'ul' && !block.querySelector('.prod-md-bullet-text')) {
               const text = document.createElement('span'); text.className = 'prod-md-bullet-text';
               Array.from(block.childNodes).forEach(n => { if (!(n.nodeType === 1 && n.classList.contains('prod-md-bullet-mark'))) text.appendChild(n); });
@@ -1532,8 +1543,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
           }
           return true;
         }
+        // The element that holds all of the text under a node: through a <strong> or <em> that is alone in it.
+        function _prodDescRichOnly(node, tags) {
+          const inside = Array.from(node.childNodes).filter(one => one.nodeType !== 3 || one.nodeValue);
+          return inside.length === 1 && tags.test(inside[0].tagName || '') ? _prodDescRichOnly(inside[0], tags) : node;
+        }
         /* Wrap the selection in a link (or drop a link at the caret). Returns the
            anchor, so the popover can open on it. */
+        // PORT-DELTA: the space after a word stays outside its link, and bold and italic go around it.
         function _prodDescRichMakeLink(root, url, label) {
           const sel = window.getSelection();
           if (!sel || !sel.rangeCount || !root.contains(sel.focusNode)) return null;
@@ -1543,9 +1560,25 @@ import { _prodRender } from './260-production-refresh-boot.js';
           a.setAttribute('target', '_blank');
           a.setAttribute('rel', 'noopener noreferrer');
           a.setAttribute('href', url || '');
+          let put = a;
           if (range.collapsed) { a.textContent = label || url || 'link'; if (!label && !url) a.setAttribute('data-md-new', '1'); }
-          else a.appendChild(range.extractContents());
-          range.insertNode(a);
+          else {
+            /* A double click also marks the space after the word: that stays outside. Bold and italic go around the link,
+               because the text between [ and ] is kept as plain words. */
+            put = range.extractContents();
+            const texts = document.createTreeWalker(put, NodeFilter.SHOW_TEXT);
+            const words = [];
+            while (texts.nextNode()) if (texts.currentNode.nodeValue) words.push(texts.currentNode);
+            const cut = (node, spaces) => { const found = node ? spaces.exec(node.nodeValue)[0] : ''; if (found) node.nodeValue = node.nodeValue.replace(spaces, ''); return found; };
+            const after = cut(words[words.length - 1], /\s*$/);
+            const before = cut(words[0], /^\s*/);
+            const inner = _prodDescRichOnly(put, /^(STRONG|EM|B|I)$/);
+            while (inner.firstChild) a.appendChild(inner.firstChild);
+            inner.appendChild(a);
+            put.prepend(before);
+            put.append(after);
+          }
+          range.insertNode(put);
           range.selectNodeContents(a);
           range.collapse(false);
           sel.removeAllRanges();
@@ -1560,8 +1593,19 @@ import { _prodRender } from './260-production-refresh-boot.js';
           return null;
         }
         /* Keys the block model owns. Everything else is the browser's. */
+        // PORT-DELTA: select all works when the text begins with a bullet.
         function _prodDescRichKeydown(event, root) {
           if (!event || !root) return false;
+          /* Select all: Chrome selects nothing when the text begins with a bullet, because its dot is not editable. So
+             this selects from the first line that holds text to the last. */
+          if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && String(event.key || '').toLowerCase() === 'a') {
+            const lines = Array.from(root.children).filter(block => block.getAttribute('data-md') !== 'hr').map(_prodDescRichContainer);
+            if (!lines.length) return false;
+            const last = lines[lines.length - 1];
+            window.getSelection().setBaseAndExtent(lines[0], 0, last, last.childNodes.length);
+            event.preventDefault();
+            return false;
+          }
           if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
             if (_prodDescRichSplitBlock(root)) { event.preventDefault(); return true; }
             return false;
@@ -1817,6 +1861,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
           const root = anchorOrRoot && anchorOrRoot.closest ? anchorOrRoot.closest('[contenteditable="true"]') : null;
           if (root) root.dispatchEvent(new Event('input', { bubbles: true }));
         }
+        // PORT-DELTA: a link whose text is bold stays bold.
         function _prodDescLinkPopApply() {
           const anchor = _prodDescLinkPop.anchor;
           const el = _prodDescLinkPop.el;
@@ -1833,7 +1878,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
           if (/[<>]/.test(href)) return refuse('[data-prod-linkpop-href]', 'The address cannot contain < or >.');
           note.hidden = true;
           anchor.setAttribute('href', href);
-          anchor.textContent = text || href;
+          _prodDescRichOnly(anchor, /^(STRONG|EM|B|I|CODE)$/).textContent = text || href;
           anchor.setAttribute('data-md', text && text !== href ? 'named' : 'bare');
           anchor.removeAttribute('data-md-new');
           const root = anchor.closest('[contenteditable="true"]');
@@ -2442,7 +2487,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 _prodToast(_prodWriteGateText(issue, operation));
                 return false;
             }
-            const description = String(state.draft == null ? '' : state.draft);
+            const typed = String(state.draft == null ? '' : state.draft);
+            const description = /^\s*([-*]|#{1,4})\s*$/.test(typed) ? '' : typed;   // a bullet or heading with nothing in it is no text
             const trouble = _prodDescriptionTrouble(state);
             if (trouble) {
                 state.error = trouble;
@@ -2451,12 +2497,13 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 return false;
             }
             const shelf = _prodDescDraftClient(id);
+            // Saved under the "changed elsewhere" notice: the person has seen that there is another text, and replaces that one.
             const seen = {
-                value: state.baseline, stamp: state.sourceUpdatedAt, shelf,
+                value: state.remoteChanged ? state.value : state.baseline, stamp: state.sourceUpdatedAt, shelf,
                 batch: issue.syntheticBatchParent === true ? String(issue.batchId || '') : ''
             };
             _prodDescriptionEditorClose(id, state);
-            if (_prodSavesPut(operation, issue, description, seen, 'Description updated').kept) _svDraftClear('prod', shelf, String(id), 'description');
+            if (_prodSavesPut(operation, issue, description, seen, 'Description updated').kept) _prodDescDraftDrop(id, shelf, typed);
             if (event) _prodFocusDescriptionControl(id, 'edit');   // after a click elsewhere the focus is where that click was
             return false;
         }
@@ -2480,14 +2527,17 @@ import { _prodRender } from './260-production-refresh-boot.js';
         /* The text was refused: it goes back to the person. The editor opens on it again, with the reason; when the issue is
            not on screen it waits as a draft and opens with it. An editor that is open by now keeps what is in it. */
         function _prodDescriptionRefused(item, reason) {
+            const state = _prodState.descriptions.get(item.id);
+            // Opened again on this very text, and nothing typed yet: it is the refused text that has to stay in there.
+            if (state && state.editing && state.draft === item.value) _prodDescriptionEditorClose(item.id, state);
             _prodDescriptionSaved(item);
-            let state = _prodState.descriptions.get(item.id);
+            const from = item.theirs ? item.from : item.base;   // what it was written on, not what is there now
             if (!state || !state.editing) {
-                _svDraftSave('prod', item.shelf, item.id, 'description', item.value, { base: item.base });
+                _svDraftSave('prod', item.shelf, item.id, 'description', item.value, { base: from });
                 if (state && _prodState.view === 'detail' && _prodOpenRowId() === item.id) {
                     _prodDescriptionEditorOpen(state, item.value);
                     // In the view it was typed in. Somebody else's text is there now: typing on does not take that notice away.
-                    Object.assign(state, { restoredDraft: true, source: state.source || state.wasSource === true, remoteChanged: item.theirs === true });
+                    Object.assign(state, { restoredDraft: true, baseline: from, source: state.source || state.wasSource === true, remoteChanged: item.theirs === true });
                 } else if (state) state.draftOffered = false;
             }
             if (state && state.editing) state.error = reason;

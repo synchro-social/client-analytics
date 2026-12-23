@@ -38900,3 +38900,37 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Known and left: For SMM Approval gives the SMM a row in Today, Video Review does not. Trial versions B to E do not use this step.
 - Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
 - Undo: revert the merge, then the rollback lines at the end of the migration.
+
+## 893. [2026-12-22 UTC, branch] A trial card on the video board had no Approve button
+
+- Found live on the test client, minutes after 889: the bot's video on a card that is a trial opened on `/video_review` with "With the team: the SMM looks at Version A first" and "Approved in another window", and nothing to press. The board read the trial versions, which wait on nobody before the SMM has looked.
+- Fix: on a one-part board a card is answered by its own file and status, never by its versions (194 `_trvPartBoard`, 195, 330 `_kasperOnTrial`). Kasper's page, Alfred's board, the SMM's Review tab and the client page are unchanged. trial-reels already takes the card's move to For SMM Approval to the version (`carried`).
+- The empty board said "as soon as an SMM sends them"; on the bot boards it now says the bot.
+- Guard: `test/trial-kasper-answers-browser.js` part 19. No active client's bot video was a trial when this was found.
+
+## 890. [2026-12-22 UTC, branch] SyncLinear: a description somebody else changed is never replaced by leaving the editor, and no internet no longer switches editing off
+
+- Found on the live walk of 883, on test text. Two tabs edit one description. The second is told "changed elsewhere", leaves (kept as a draft), presses Edit again: the notice was gone, and the next click elsewhere saved over the first person's text without a word. The kept draft took the new text as the one it was started from.
+- **The baseline stays the text the writing started from**, in the open editor, in the kept draft, across a refresh and in a new tab (`_prodDescriptionJudge`, 240). So the notice and "Use theirs" come back every time, and leaving saves nothing while they stand. Save, pressed under the notice, replaces theirs. A save the server refused as older counts from its own old text too (`item.from`, 235).
+- The toast says why when leaving kept a draft: "Somebody else changed this description, so yours is not saved."
+- Two neighbours of the same kind: an editor opened again while its text was still being saved lost that text when the save was refused; and saving or cancelling in one tab threw away the draft another tab was writing (`_prodDescDraftDrop`).
+- Create Post's batch description forgot its "Someone changed this description" line at the second opening. Same rule there now (241).
+- **No internet for half a minute switched editing off** ("Editing is off for a moment while we check your access"), so nothing could be put on the save line of 881 until the connection was back. Why it was there: `prod_authority` says for each team whether SyncView or Linear is the source, and while teams moved (July to September 2026) an unknown answer had to mean "do not write". Both teams are on `syncview`, and the gateway checks every save itself. Kept: editing stays off until the first answer of a visit, and any answer that is missing, malformed (not JSON included), refused (4xx) or says `linear` switches it off. Changed: a read that got no answer (no connection, too slow, 429 or 5xx) leaves the last answer of this visit as it is (`_prodAuthorityTake`, 210).
+- **The link box** (`#prodDescLinkPop`) sat outside the elements that carry the `--prod-*` colours: no background, and a white Apply on nothing. A link also swallowed the space a double click marks after a word, and the bold of the word; bold and italic now go around the link.
+- **Select all did nothing when the text begins with a bullet** (Chrome does not start a selection at the bullet's dot, which is not editable), so Delete and typing landed at the end. A bullet or heading with nothing in it is saved as no description.
+- Found on the way: typing after Ctrl+B or Ctrl+I put the letters in the wrong order ("abc" became "bca"); a date typed in the due box and Enter pressed the date button again, so the box (or Actions) opened a second time; "Trial versions: Could not be read" stayed after the connection was back.
+- Test only, from Kasper's review thread: `review-stage-gauntlet3-browser.js` opened its second tab between the question and the yes of Frame tweaks, and the question forgets itself after 4 seconds. And `prod-comments-browser.js` pretended that Linear was the source while the page's own re-read could put the live answer back (now and then on a loaded machine, also before this change); the pretence is held now.
+- Guards: `test/prod-page-paint-browser.js` (parts 10, 11 and 12), `test/production-write-ui-source.js` (which reads count as an answer), `test/create-post-batch-description-browser.js` (opened again twice). The new checks fail on c0a237b2.
+- Known and left: a note resolved on its Calendar card still says **Open** under Feedback & tweaks in SyncLinear. Steps: write a note on a test card's video in the Calendar, open that video in SyncLinear, resolve the note on the card, open the video again. Seen once on the live walk of 883; the cause was not looked for.
+- Page files only. Undo: revert the merge.
+
+## 891. [2026-12-22 UTC, branch] Month, Week and Trials: play runs in the post's window, the file buttons stand above the picture, Unscheduled starts folded
+
+- Asked by the owner on 22 Dec: play in the window a post opens in should play there, not open the notes window; the folder, open video and open thumbnail buttons must not lie over the player; the Unscheduled list starts folded.
+- **Play:** 187 `svFrameOpen` hands a press inside `#calPreview` to 190 `svCalPreviewPlay`. The player is the shared one (187 `svFrameStageMount`), in `.cal-preview-stage`, which stands next to the card and not in it, so a repaint of the card does not stop the video. It stops on another post, another version of a trial, a new link and on close. The picture stays until the first frame.
+- **Notes** still opens the notes window, above this one, and the video goes on at the same second there.
+- **One row above the picture** (computer): colour, Promo and platforms left, folder, video and thumbnail right. On a phone they stay in the tools under it, and the player is taller than the picture so the time, skip and full screen buttons fit.
+- **Unscheduled** (180 `_calTrayIsOpen`): folded until somebody opens it; what they choose is remembered in that browser, as before.
+- Not changed: play on the Sheet's own card, and on the client's Sheet card, still opens the notes window.
+- Guards: `test/month-window-same-as-sheet-browser.js` (plays in place for staff on computer and phone, nothing over the player, trial versions, Notes above it), `test/polish-calendar-browser.js` and `test/month-small-card-browser.js` (folded, then remembered).
+- Page files only: no function, table or setting. Undo: revert the merge.

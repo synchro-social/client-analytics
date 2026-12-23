@@ -167,7 +167,11 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         window.svTrialReviewIsV2 = svTrialReviewIsV2;
         window.svTrialReviewEntry = slug => _trv[slug] || null;   // this page's list, for svTrialScrapOffer
     }
+    /* A one-part board (/graphics_review, /video_review) is the first look at the card's own file, before the SMM: no version
+       waits on anybody yet, so there the card is an ordinary one, answered by its own status. */
+    const _trvPartBoard = mode => mode === 'kasper' && typeof window !== 'undefined' && !!window.__svPartBoard;
     function svTrialReviewShape(post, mode, item) {
+        if (_trvPartBoard(mode)) return null;
         if (!post || !post.id || (item && item._sxr)) return null;
         const slug = _trvSlug(post.client || (item && item.client) || '');
         if (!slug || !svTrialReelsOn(slug)) return null;
@@ -189,7 +193,8 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     }
     /* The card's trial read is not in yet for a client the switch lists: the page draws a row of tile placeholders in
        the tiles' place (Kasper's second layout), never a late pop-in. `fresh`: what the kept list knows does not count. */
-    function svTrialReviewPending(post, item, fresh) {
+    function svTrialReviewPending(post, item, mode, fresh) {
+        if (_trvPartBoard(mode)) return false;
         if (!post || !post.id || (item && item._sxr)) return false;
         const slug = _trvSlug(post.client || (item && item.client) || '');
         if (!slug || !svTrialReelsOn(slug) || !_trvMayRead()) return false;
@@ -277,6 +282,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     /* Does a version of this card wait for this reviewer? null while the versions are not read yet (the page then goes
        by the card's status alone, as before). */
     function svTrialStageWaits(post, mode) {
+        if (_trvPartBoard(mode)) return null;
         if (!post || !post.id) return null;
         const slug = _trvSlug(post.client || '');
         if (!slug || !svTrialReelsOn(slug)) return null;
@@ -300,6 +306,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
        true or false on a v2 card; null on any other card (the caller keeps today's reading, 21.5), or while unread. */
     const _TRV_V2_PART = { video: 'video', graphic: 'thumbnail', caption: 'caption' };
     function svTrialV2PartWaits(post, comp, mode, noLoad) {
+        if (_trvPartBoard(mode)) return null;
         if (!post || !post.id || !_TRV_V2_PART[comp]) return null;
         const slug = _trvSlug(post.client || '');
         if (!slug || !svTrialReelsOn(slug)) return null;

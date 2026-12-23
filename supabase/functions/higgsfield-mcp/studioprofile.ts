@@ -10,7 +10,7 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_CHANGE_MAX_CHARS, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, movedRulesBlock, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
 import { asLines } from "./lookauto.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
@@ -116,7 +116,17 @@ export async function studioProfile(db: SupabaseClient, clientArg: string): Prom
   }
   const prof = await readLiveProfile(where.folder);
   if (prof.error) return `Could not read ${p.client_name}'s video profile (${prof.error}). Try again in a minute.`;
-  if (prof.text !== undefined) return profileReply(p.client_name, prof.text);
+  if (prof.text !== undefined) {
+    const reply = profileReply(p.client_name, prof.text);
+    if (!/"rules"/.test(prof.text)) return reply;
+    let rules = "";
+    try {
+      const pending = await readPendingProfile(where.folder, OLDER_FILE);
+      const old = pending ? undefined : await readProfile(where.folder, OLDER_FILE);
+      rules = movedRulesBlock(pending || JSON.parse(old?.text || "null"));
+    } catch (_e) { /* the reply still says how to read them */ }
+    return rules ? `${reply}\n\n${rules}` : `${reply}\n\nThe rules filed apart could not be read just now: read them with "${p.client_name} older notes" before editing.`;
+  }
   // No profile yet: the brief's Look section and the exact spec lines, read only.
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
   const read = async (file: string) => {
@@ -204,7 +214,7 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   const olderJson = split.older ? profileJson(split.older) : "";
   // The older file is filed first: if the profile then fails, the notes sit in both files, never in neither.
   if (split.older) {
-    const o = await recordChange({ ...filing, text: profileChangeText(where.folder, split.older, OLDER_FILE), factId: profileFactId(where.folder) + ".older", heading: "Video profile, older notes" });
+    const o = await recordChange({ ...filing, text: profileChangeText(where.folder, split.older, OLDER_FILE), factId: profileFactId(where.folder) + ".older", heading: "Video profile, older notes", maxChars: OLDER_CHANGE_MAX_CHARS });
     if (!o.ok) return "Could not save: the older notes could not be filed, so nothing was changed.";
   }
   const result = await recordChange({ ...filing, text: profileChangeText(where.folder, main), factId: profileFactId(where.folder), heading: "Video profile" });

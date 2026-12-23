@@ -124,6 +124,26 @@ ok(context._prodAuthorityValue({ video: 'linear' }) === null
   && context._prodAuthorityValue({ video: 'linear', graphics: 'other' }) === null
   && context._prodAuthorityValue(null) === null,
 'missing, malformed, or unknown authority fails closed');
+/* A read that got no answer (no internet, a server error) leaves the last answer of this visit as it was; it opens nothing
+   by itself, and an answer that cannot be used still closes. */
+const authorityReads = (async () => {
+  const live = vm.createContext({ _prodState: { authority: null, authorityLoaded: false }, PROD_AUTHORITY_FLAG_KEY: 'prod_authority', encodeURIComponent, Date });
+  vm.runInContext(['_prodAuthorityValue', '_prodAuthorityTake'].map(name => extract(name)).join('\n') + '\nasync ' + extract('_prodFetchAuthority'), live);
+  const read = async answer => {
+    live._prodRestRows = async () => { if (answer instanceof Error) throw answer; return answer; };
+    live._prodAuthorityTake(await live._prodFetchAuthority());
+    return live._prodState.authority && live._prodState.authority.video;
+  };
+  const failed = status => Object.assign(new Error('read failed'), status ? { status } : {});
+  const both = video => [{ value: { video, graphics: 'syncview' } }];
+  ok(await read(failed()) === null && live._prodState.authorityLoaded, 'no answer on the first read: editing stays off');
+  ok(await read(both('syncview')) === 'syncview' && await read(failed()) === 'syncview' && await read(failed(503)) === 'syncview' && await read(failed(429)) === 'syncview',
+    'no internet, a server error or too many requests: the last answer stands');
+  ok(await read(both('linear')) === 'linear' && await read(failed()) === 'linear', 'also when that answer was no');
+  ok(await read(both('syncview')) === 'syncview' && await read(failed(403)) === null
+    && await read(both('syncview')) === 'syncview' && await read(new SyntaxError('Unexpected token')) === null, 'a refused read closes, and so does an answer that is not JSON');
+  ok(await read(both('syncview')) === 'syncview' && await read([]) === null && await read(both('syncview')) === 'syncview' && await read(both('other')) === null, 'and so does an answer without a usable value');
+})();
 ok(context._prodCanWrite(video, 'status') === false && context._prodCanWrite(graphics, 'status') === true,
 'team controls follow independent video/graphics authority stances');
 /* CORRECTED 2026-08-06. This previously asserted an active TEST client could
@@ -514,7 +534,8 @@ const descriptionSaves = (async () => {
   await w.pass(3000);
   ok(w.server.rows.get('d1').brief === 'theirs' && state().editing && state().draft === 'mine' && !!state().error,
     'a text that somebody else overtook is not saved, and stays in the editor with the reason');
-  ok(state().baseline === 'theirs' && state().sourceUpdatedAt === w.server.rows.get('d1').updated_at, 'what the server holds now is the new starting point, with its time stamp');
+  ok(state().value === 'theirs' && state().sourceUpdatedAt === w.server.rows.get('d1').updated_at && state().baseline === text && state().remoteChanged === true,
+    'the page knows what the server holds now, with its time stamp, and remembers the text that mine was started from');
   const ids = new Set(sends().map(body => body.request_id));
   write('mine');
   await w.pass(3000);
@@ -644,6 +665,7 @@ ok(/_prodWriteGateAttrs\(issue, 'status'/.test(extract('_prodStatusIcon'))
   'second-device conflict refresh retains local text and makes the next submit target the current server version');
 
   await descriptionSaves;
+  await authorityReads;
   if (failures) {
     console.error(`\n${failures} Production write UI check(s) failed`);
     process.exit(1);

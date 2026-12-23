@@ -1859,6 +1859,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (button?.classList.contains('on')) return;
         const card = button?.closest('.cal-card');
         _trlTabPick[pid] = letter;
+        window.dispatchEvent(new CustomEvent('sv-trial-tab', { detail: { pid } }));
         // Step 6: the Notes switch follows the tab on a v2 card (unless it is on Whole post).
         if (_trlNotesCur[pid] !== TRL_NOTES_WHOLE && _trlNotesCur[pid] !== letter) { _trlNotesCur[pid] = letter; _trlNotesChanged(pid); }
         _trlRepaintField(pid);
@@ -4092,6 +4093,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // _fvPortrait: a reel's 9:16 until the video says (187), never a wide box first.
         return Object.assign({}, post, { asset_url: _trlNotesCurOf(post, vs).frame_url, _fvPortrait: true });
     }
+    /* The post a card's own play button plays: the version picked on the card. */
+    function svTrialTabPost(post) {
+        const vs = post && _trlNotesVersions(post);
+        if (!vs) return post;
+        const shape = _trlShape(post), tab = _trlTabsOn(post, shape) ? _trlTabsSel(post, shape) : null;
+        const v = (tab && vs.find(x => x.letter === tab.letter)) || vs.find(x => x.on_card) || vs[0];
+        return Object.assign({}, post, { asset_url: v.frame_url, _fvPortrait: true });
+    }
     function svTrialNotesSwitchHtml(post) {
         const vs = post && _trlNotesVersions(post);
         if (!vs) return '';
@@ -4322,6 +4331,6 @@ export {
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
+  svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };

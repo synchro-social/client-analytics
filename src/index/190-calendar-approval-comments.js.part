@@ -59,7 +59,7 @@ import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialTabPost, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
@@ -1645,6 +1645,33 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        card, and follows every repaint of the board (160 _calRenderBody) the way a card on the Sheet does. */
     const CAL_PREVIEW_TAB = ':is(button, a[href], input, textarea, [tabindex="0"]):not([tabindex="-1"])';
     let _calPreviewDrawn = { id: '', bar: '', card: '' };   // the post shown last, and its markup
+    /* The play button in this window plays the video where the picture is (Sidney, 22 Dec 2026); Notes still opens the
+       video with its notes. The player (187) stands beside the card, not inside it, so a repaint of the card, a status
+       picked while it plays, does not stop it. It goes, and the picture is back, on another post, another version,
+       another link and on close. */
+    let _calPreviewStage = null;
+    function svCalPreviewPlay(pid) {
+        const post = calState.previewId === pid && calState.posts.find(p => p.id === pid);
+        const box = document.getElementById('calPreview');
+        const stage = box?.querySelector('.cal-preview-stage');
+        if (!post || !stage) return;
+        const plays = svTrialTabPost(post);
+        if (!svFrameStageMount(stage, plays, box.querySelector('.cal-card-thumb img')?.getAttribute('src'))) return;
+        _calPreviewStage = stage;
+        stage.dataset.link = svFrameStageFor(plays);
+        stage.querySelector('.fv-play').focus({ preventScroll: true });
+    }
+    window.svCalPreviewPlay = svCalPreviewPlay;   // 187 asks for it without importing this file
+    // Notes takes the one player there is with it, so an empty stage here is not this window's to stop.
+    function _calPreviewStop() {
+        if (_calPreviewStage?.firstElementChild) svFrameStageUnmount();
+        _calPreviewStage = null;
+    }
+    function _calPreviewPlayCheck() {
+        const post = _calPreviewStage && calState.posts.find(p => p.id === calState.previewId);
+        if (!post || svFrameStageFor(svTrialTabPost(post)) !== _calPreviewStage.dataset.link) _calPreviewStop();
+    }
+    window.addEventListener('sv-trial-tab', _calPreviewPlayCheck);
     const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name');
     function _calPreviewBarHtml(p) {
         const id = _calEscAttr(p.id);
@@ -1694,9 +1721,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const card = _calRenderInlineCard(p, false, false, null, true).replace(' draggable="true"', ' draggable="false"');
         const old = box.querySelector('.cal-card');
         if (!old || _calPreviewDrawn.id !== id) {
-            box.innerHTML = `<div class="cal-preview-bar">${bar}</div><div class="cal-preview-card">${card}</div>`;
+            _calPreviewStop();
+            box.innerHTML = `<div class="cal-preview-bar">${bar}</div><div class="cal-preview-card"><div class="cal-preview-stage" role="region" aria-label="Video" hidden></div>${card}</div>`;
             _calAutosizeTextareas(box);
         } else {
+            _calPreviewPlayCheck();
             if (_calPreviewDrawn.bar !== bar) {
                 const keep = svFocusKeep(box);
                 box.firstElementChild.innerHTML = _calPreviewDrawn.bar = bar;
@@ -1746,6 +1775,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
 
     function closeCalPreview() {
         _calPreviewLeaveField();
+        _calPreviewStop();
         calState.previewId = null;
         const box = document.getElementById('calPreview');
         if (box) { box.parentElement.classList.remove('open'); box.innerHTML = ''; }

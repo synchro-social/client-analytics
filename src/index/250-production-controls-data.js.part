@@ -14,7 +14,7 @@ import {
   _prodById, _prodCacheIsTerminal,
   _prodCachePurge, _prodCacheWrite, _prodCarryBatchDescriptions, _prodClientRows,
   _prodDeliverableLive, _prodEnabled, _prodEnsureAssets, _prodEnsureAssigneeOptions,
-  _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead,
+  _prodAuthorityTake, _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead,
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
   _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
@@ -929,6 +929,7 @@ import {
                             return;
                         }
                     if (e.key === 'Enter') {
+                        e.preventDefault();   // the box closes and the focus goes back to its button, which this key would press
                         /* The calendar view's box says "Type a date", so a typed
                            date wins over the highlighted day. It used to be
                            ignored there: Enter saved the highlighted day (the
@@ -2128,9 +2129,7 @@ import {
                     // Never overwrite a newer answer: a delta refresh or the
                     // 30s poll may already have landed while this was in flight.
                     if (_prodState.authorityReadAt) return;
-                    _prodState.authority = early;
-                    _prodState.authorityLoaded = true;
-                    _prodState.authorityReadAt = Date.now();
+                    _prodAuthorityTake(early);
                     if (document.getElementById('prodRoot')) _prodRender();
                 }).catch(() => {});
                 /* Same shape, same reason: which teams' native intake has cut
@@ -2268,9 +2267,7 @@ import {
                 const since = new Date(loadStartedAt - PROD_TAIL_SKEW_MS).toISOString();
                 const before = _prodState.catchUpSince;   // an earlier one stands: a tail that reads only what moved does not cover it
                 _prodState.catchUpSince = before && Date.parse(before) < Date.parse(since) ? before : since;
-                _prodState.authority = authority;
-                _prodState.authorityLoaded = true;
-                _prodState.authorityReadAt = Date.now();
+                _prodAuthorityTake(authority);
                 _prodState.adapter = _prodAdapter({ clients: mergedClients, members, batches: mergedBatches, deliverables: mergedDeliverables });
                 _prodState.loaded = true;
                 _prodState.loading = false;

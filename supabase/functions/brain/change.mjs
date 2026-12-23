@@ -35,10 +35,10 @@ export function changePath(slug, folders, now = new Date()) {
 // path (optional) is a file name made earlier by changePath, so a caller can
 // name the file before it is written (the connector marks a question answered
 // with it first).
-export async function recordChange({ slug, text: rawText, factId: rawFactId, heading: rawHeading, from, role, folders, gh, branch, questionId: rawQuestionId = "", question: rawQuestion = "", path: presetPath = "" }) {
+export async function recordChange({ slug, text: rawText, factId: rawFactId, heading: rawHeading, from, role, folders, gh, branch, questionId: rawQuestionId = "", question: rawQuestion = "", path: presetPath = "", maxChars = MAX_CHANGE_CHARS }) {
   const text = String(rawText == null ? "" : rawText).replace(/\r\n/g, "\n").trim();
   if (!text) return { ok: false, error: "text_required" };
-  if (text.length > MAX_CHANGE_CHARS) return { ok: false, error: "text_too_long" };
+  if (text.length > maxChars) return { ok: false, error: "text_too_long" };
   const folder = findClientFolder(folders, slug);
   const now = new Date();
   const target = folder || `unmatched-${slug}`;

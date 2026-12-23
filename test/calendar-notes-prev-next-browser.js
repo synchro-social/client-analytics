@@ -9,7 +9,7 @@
  *   - on the first card the left arrow is greyed out, on the last the right one;
  *   - a card without a playable video gets the arrows in the Notes header instead;
  *   - opened from Month or Week (Sidney, 21 Dec 2026: Month is another way to see the Sheet), the arrows follow the small
- *     cards on screen, and not the days that wait out of sight beside the week;
+ *     cards on screen, and not the days that wait out of sight beside the week or posts in a folded Unscheduled list;
  *   - no page errors.
  * SHOTS=<folder> also saves screenshots (desktop and phone, light and dark). Fails on main (no arrows).
  */
@@ -100,15 +100,17 @@ async function shot(page, name) { if (SHOTS) await page.screenshot({ path: path.
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
-    for (const view of ['month', 'week']) {
-      console.log('--- staff ' + view + ' ---');
+    // Unscheduled is folded until somebody opens it (Sidney, 22 Dec 2026): its posts join the walk only while it is open.
+    for (const [view, tray] of [['month', ''], ['month', 'open'], ['week', '']]) {
+      console.log('--- staff ' + view + (tray && ', Unscheduled open') + ' ---');
       const t = await openSheet(browser, origin, { width: 1440, height: 900, unscheduled: 'approved' });
-      const small = away => t.page.evaluate(away => [...document.querySelectorAll('#calBody [data-preview-post]')].filter(n => !!n.closest('[inert]') === away).map(n => n.dataset.previewPost), away);
+      const small = away => t.page.evaluate(away => [...document.querySelectorAll('#calBody [data-preview-post]')].filter(n => (!!n.closest('[inert]') || !n.getClientRects().length) === away).map(n => n.dataset.previewPost), away);
       // The fixture's cards are dated 23, 25 and 28 October 2026: the view opens on their own month and week.
       await t.page.evaluate(v => { calState.monthCursor = '2026-10-01'; calState.weekCursor = '2026-10-19'; onCalViewChange(v); }, view);
       await t.page.waitForFunction(() => document.querySelectorAll('#calBody [data-preview-post]').length > 1 && !document.querySelector('#calStrip .cal-card'), null, { timeout: 15000 });
+      if (tray) { await t.page.locator('.cal-unscheduled .cal-notyet-tog').click(); await sleep(300); }
       const order = await small(false), away = await small(true);
-      expect(order.length >= 2 && (view === 'month' || away.length > 0), view + ': shows ' + order.length + ' cards, with ' + away.length + ' out of sight');
+      expect(order.length >= 2 && (tray ? away.length === 0 : away.length > 0), view + ': shows ' + order.length + ' cards, with ' + away.length + ' out of sight');
       await openNotes(t.page, order[0]);
       const seen = [await openPid(t.page)];
       expect((await navState(t.page)).prev.disabled, view + ': on the first card the left arrow is greyed out');

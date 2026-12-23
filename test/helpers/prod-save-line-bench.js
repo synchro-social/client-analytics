@@ -54,9 +54,10 @@ const EDITOR = [
   through("const SV_DRAFT_PREFIX = 'sv_draft_v1:';", '_svDraftClearIf'),
   through("const PROD_DESC_CHANGED = '", '_prodDescriptionDrawn'),
   /const PROD_DESCRIPTION_IMAGE_PLACEHOLDER_RE = .*/.exec(INDEX)[0],
+  /const PROD_DESC_RICH_PLACEHOLDER_RE = .*/.exec(INDEX)[0],
   ...['_prodDescriptionState', '_prodDescriptionText', '_prodDescriptionReread', '_prodDescriptionOperation', '_prodIssueScopeSignature',
     '_prodWriteTeam', '_prodNextDescriptionRequestToken', '_prodNextBatchDescriptionToken', '_prodSyncBatchDescriptionRow',
-    '_prodBeginDescriptionEdit', '_prodCancelDescriptionEdit', '_prodDescriptionTrouble', '_prodSaveDescription', '_prodDescriptionSaved', '_prodDescriptionRefused'].map(lift)
+    '_prodBeginDescriptionEdit', '_prodCancelDescriptionEdit', '_prodDescStripPlaceholders', '_prodDescriptionTrouble', '_prodSaveDescription', '_prodDescriptionSaved', '_prodDescriptionRefused'].map(lift)
 ].join('\n');
 
 const HELD_IN = { status: 'status', assignee: 'assignee_id', due: 'due_date', title: 'title', attachment: 'file_url', description: 'brief' };

@@ -69,6 +69,7 @@ function serve() {
       const table = url.pathname.split('/').pop();
       if (table === 'clients') return json(route, clients);
       if (table === 'team_members') return json(route, members);
+      if (line.dead && table === 'syncview_runtime_flags') return route.abort();
       if (table === 'syncview_runtime_flags') return json(route, /prod_authority/.test(url.search) ? [{ key: 'prod_authority', value: { video: 'syncview', graphics: 'syncview' } }] : []);
       if (table !== 'deliverables' && table !== 'production_deliverables_browser_v1') return json(route, []);
       if (line.dead) return route.abort();
@@ -87,8 +88,9 @@ function serve() {
       ok: true, canonical_thread: true, audience_scope: 'all', total: 0, has_more: false, next_cursor: null, conversations: [], comments: [],
       feedback: { version: 1, status: 'complete', complete: true, rows: [] }
     }));
-    await page.route('**/functions/v1/production-write', route => {
+    await page.route('**/functions/v1/production-write', async route => {
       const body = JSON.parse(route.request().postData() || '{}');
+      while (line.hold && !body.action) await new Promise(done => setTimeout(done, 50));
       const row = rows.find(one => one.id === body.id);
       if (body.action === 'assignee_options') return json(route, { ok: true, complete: true, assignees: members.slice(1).map(({ id, name }) => ({ id, name })) });
       if (body.action) {
@@ -96,7 +98,9 @@ function serve() {
           row: row ? { id: row.id, client_slug: row.client_slug, team: row.team, brief: row.brief, updated_at: row.updated_at } : null });
       }
       writes.push(body);
+      if (line.strict && body.expected_updated_at !== row.updated_at) return json(route, { ok: false, error: 'write_conflict', conflict: true, row }, 409);
       if (body.operation === 'description') row.brief = body.description;
+      if (body.operation === 'due') row.due_date = body.due_date;
       if (body.operation === 'assignee') row.assignee_id = body.assignee_id || null;
       row.updated_at = '2026-11-18T12:00:01.' + String(writes.length).padStart(6, '0') + '+00:00';
       return json(route, { ok: true, native_committed: true, row });
@@ -186,6 +190,7 @@ function serve() {
     const write = async words => {
       if (!await page.locator(rich).count()) await page.click('[data-prod-desc-click-edit]');
       await page.waitForSelector(rich);
+      await page.evaluate(selector => { const editor = document.querySelector(selector); if (!editor.contains(document.activeElement)) editor.focus(); }, rich);
       await page.keyboard.press('Control+End');
       await page.keyboard.type(words);
     };
@@ -281,6 +286,157 @@ function serve() {
     const after = await page.evaluate(() => ({ seen: window.seen.filter(Boolean), title: _prodIssue('vid-601').title, gone: !!_prodIssue('vid-602') }));
     ok(refreshed && after.seen.every(n => n >= 5) && after.seen[after.seen.length - 1] === 5, 'and they stay during a Refresh ' + JSON.stringify([refreshed, after.seen]));
     ok(/Renamed elsewhere/.test(after.title) && !after.gone, 'which still brings what changed, and drops what was deleted');
+
+    console.log('10. Two people in one description');
+    line.strict = true;
+    let clock = 0;
+    const third = rows.find(row => row.id === 'vid-3');
+    const theirs = words => Object.assign(third, { brief: words, updated_at: '2026-11-18T13:00:0' + (++clock) + '.000001+00:00' });
+    const notice = '[data-prod-description-write-error]';
+    const warned = async () => await page.waitForFunction(selector => /changed elsewhere/.test((document.querySelector(selector) || {}).textContent || ''), notice, { timeout: 6000 }).then(() => true, () => false)
+      && await page.locator(notice + ' button:has-text("Use theirs")').count() === 1;
+    const inside = () => page.innerText(rich);
+    const shelved = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('vid-3') && key.includes('description')).map(key => localStorage.getItem(key)).join());
+    const sent = texts().length;
+    const quiet = async () => { await page.waitForTimeout(500); return texts().length === sent && /^Theirs/.test(third.brief); };
+    await page.evaluate(() => { _prodOpenDeliverable('vid-3'); });
+    await page.waitForSelector('[data-prod-desc-click-edit]');
+    await write(' and mine');
+    theirs('Theirs');
+    await page.evaluate(() => { _prodRefreshDescription('vid-3'); });
+    ok(await warned(), 'the one who is still writing is told that the text changed');
+    await elsewhere();
+    ok(await page.locator(rich).count() === 0 && await quiet() && /Theirs/.test(await page.innerText('.prod-description-body')), 'leaving sends nothing: theirs is on the page, mine is a draft');
+    await page.click('[data-prod-description-control="edit"]');
+    ok(await warned() && /and mine/.test(await inside()), 'Edit brings mine back, and the notice with it');
+    await write(' more');
+    ok(await warned(), 'typing does not take it away');
+    await elsewhere();
+    ok(await quiet() && /mine more/.test(await shelved()), 'and leaving again still sends nothing');
+    await page.goto(base + '/?prod=1&d=VID-3', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(rich, { timeout: 15000 });
+    ok(await warned() && /mine more/.test(await inside()), 'so it is after a refresh, or in a new tab');
+    await write('!');
+    await page.keyboard.press('Escape');
+    ok(await quiet() && /mine more!/.test(await shelved()), 'where leaving sends nothing either');
+    await page.click('[data-prod-description-control="edit"]');
+    await warned();
+    await page.click(notice + ' button');
+    ok(await quiet() && !(await shelved()) && /^Theirs$/.test((await page.innerText('.prod-description-body')).trim()), 'Use theirs ends it');
+    await write(' plus');
+    theirs('Theirs again');   // this page has not heard of it
+    await elsewhere();
+    await page.waitForFunction(selector => /Somebody else just changed this description/.test((document.querySelector(selector) || {}).textContent || ''), notice, { timeout: 6000 }).catch(() => {});
+    ok(third.brief === 'Theirs again' && /Theirs plus/.test(await inside()), 'a save on an older text is refused, and mine is back in the editor');
+    await page.goto(base + '/?prod=1&d=VID-3', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(rich, { timeout: 15000 });
+    ok(await warned(), 'that is remembered across a refresh too');
+    await write('.');
+    await elsewhere();
+    await page.waitForTimeout(500);
+    ok(third.brief === 'Theirs again', 'and leaving does not replace theirs');
+    await page.click('[data-prod-description-control="edit"]');
+    await warned();
+    await page.click('[data-prod-description-control="save"]');
+    for (let i = 0; i < 40 && third.brief === 'Theirs again'; i++) await page.waitForTimeout(100);
+    ok(third.brief === 'Theirs plus.' && !(await shelved()), 'Save, pressed under the notice, does');
+    await page.waitForFunction(() => !document.querySelector('[data-prod-freshness="unsaved"]'));
+    await write(' One');
+    await page.evaluate(() => { const key = Object.keys(localStorage).find(one => one.includes('vid-3') && one.includes('description')); localStorage.setItem(key, JSON.stringify(Object.assign(JSON.parse(localStorage.getItem(key)), { t: 'From the other tab' }))); });
+    await elsewhere();
+    for (let i = 0; i < 40 && !/One/.test(third.brief); i++) await page.waitForTimeout(100);
+    ok(/One$/.test(third.brief) && /From the other tab/.test(await shelved()), 'what another tab is writing in the same description stays when this one saves');
+    await page.evaluate(() => { Object.keys(localStorage).filter(key => key.includes('vid-3') && key.includes('description')).forEach(key => localStorage.removeItem(key)); });
+    line.hold = true;
+    await write(' Two');
+    await elsewhere();
+    await page.click('[data-prod-description-control="edit"]');
+    await page.waitForSelector(rich);
+    theirs('Theirs, third');
+    line.hold = false;
+    await page.waitForFunction(selector => /Somebody else just changed this description/.test((document.querySelector(selector) || {}).textContent || ''), notice, { timeout: 8000 }).catch(() => {});
+    ok(third.brief === 'Theirs, third' && /One Two/.test(await inside()), 'an editor opened again during a save keeps the text when that save is refused');
+    await page.click('[data-prod-description-control="cancel"]');
+    line.strict = false;
+
+    console.log('11. Writing: links, bold, and everything at once');
+    const words = text => page.evaluate(text => {   // marks these words, as a mouse does
+      const walker = document.createTreeWalker(document.querySelector('[data-prod-description-control="rich"]'), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const at = walker.currentNode.nodeValue.indexOf(text);
+        if (at >= 0) { getSelection().setBaseAndExtent(walker.currentNode, at, walker.currentNode, at + text.length); return; }
+      }
+      throw new Error('not in the editor: ' + text);
+    }, text);
+    const draft = () => page.evaluate(() => _prodState.descriptions.get(_prodOpenRowId()).draft);
+    const editing = async (id, brief) => {
+      rows.find(row => row.id === id).brief = brief;
+      await page.evaluate(id => { _prodOpenDeliverable(id); }, id);
+      await page.waitForSelector('[data-prod-desc-click-edit]');
+      await page.click('[data-prod-description-control="edit"]');
+      await page.waitForSelector(rich);
+      await page.locator(rich).focus();
+    };
+    const cancel = () => page.click('[data-prod-description-control="cancel"]');
+    await editing('vid-14', 'one two three four');
+    await words('three ');   // a double click marks the space as well
+    await page.waitForSelector('#prodDescBar:not([hidden])');
+    await page.click('#prodDescBar [data-cmd="link"]');
+    const linkBox = await page.evaluate(() => {
+      const look = selector => { const style = getComputedStyle(document.querySelector('#prodDescLinkPop' + selector)); return [style.backgroundColor, style.color]; };
+      return { card: look(''), apply: look(' .prod-linkpop-apply') };
+    });
+    const solid = colour => /^rgb\(/.test(colour);
+    ok(solid(linkBox.card[0]) && solid(linkBox.apply[0]) && linkBox.apply[0] !== linkBox.card[0] && linkBox.apply[0] !== linkBox.apply[1], 'the link box is solid and its Apply button can be read (' + JSON.stringify(linkBox) + ')');
+    await page.keyboard.type('example.com/a');
+    await page.keyboard.press('Enter');
+    ok(await draft() === 'one two [three](https://example.com/a) four', 'a link keeps the space after its word (' + await draft() + ')');
+    await words('two');
+    await page.waitForSelector('#prodDescBar:not([hidden])');
+    await page.click('#prodDescBar [data-cmd="bold"]');
+    await page.click('#prodDescBar [data-cmd="link"]');
+    await page.keyboard.type('example.com/b');
+    await page.keyboard.press('Enter');
+    ok(await draft() === 'one **[two](https://example.com/b)** [three](https://example.com/a) four', 'and a bold word stays bold (' + await draft() + ')');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' ');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type('abc');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type(' de');
+    ok(/four \*\*abc\*\* de$/.test(await draft()), 'typing after Ctrl+B comes out in its order (' + await draft() + ')');
+    await cancel();
+    for (const [id, brief, typed] of [['vid-15', '- one bullet', '- new'], ['vid-16', '- one\n- two', '- new'], ['vid-17', 'text\n- two', 'new'], ['vid-18', '- [a](https://example.com/)', '- new']]) {
+      await editing(id, brief);
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Delete');
+      const empty = (await draft()).replace(/^- $/, '') === '';
+      await page.keyboard.press('Control+z');
+      const back = await draft() === brief;
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('new');
+      ok(empty && back && await draft() === typed, 'select all, then Delete, undo or typing: ' + JSON.stringify(brief) + ' (' + [empty, back, JSON.stringify(await draft())].join(', ') + ')');
+      if (id === 'vid-15') {
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('Delete');
+        await elsewhere();
+        for (let i = 0; i < 40 && rows.find(row => row.id === id).brief; i++) await page.waitForTimeout(100);
+        ok(rows.find(row => row.id === id).brief === '', 'a bullet with nothing in it is saved as no description');
+      } else await cancel();
+    }
+
+    console.log('12. A typed date, and no internet');
+    await page.click('[data-prod-prop="due"]');
+    await page.waitForSelector('.prod-pop [data-prod-search]:focus');
+    await page.keyboard.type('Dec 24 2026');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    ok(await page.locator('.prod-pop').count() === 0, 'Enter on a typed date closes the box for good');
+    for (let i = 0; i < 40 && rows.find(row => row.id === 'vid-18').due_date !== '2026-12-24'; i++) await page.waitForTimeout(100);
+    line.dead = true;
+    await page.evaluate(() => _prodRefreshAuthority({ silent: true }));
+    ok(await page.evaluate(() => _prodWriteGateText(_prodIssue('vid-18'), 'status')) === '', 'half a minute without internet does not switch editing off');
+    line.dead = false;
     ok(errors.length === 0, 'no errors on the page (' + errors.join(' | ') + ')');
   } finally {
     await browser.close();
