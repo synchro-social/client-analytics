@@ -166,6 +166,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       ok(thumb === 'Version C, thumbnail: darker', `${label}: a thumbnail note on C reads "Version C, thumbnail: ..." (${thumb})`);
     }
     ok(!page.errors.length, `${label}: no page errors (${page.errors.join(' | ')})`);
+    // Let the last note finish saving. A page closed sooner keeps it in the browser and sends it again on the next page
+    // (so nothing typed is lost), and on a busy machine that put this note on the 390px card.
+    await page.waitForFunction(() => !Object.keys(localStorage).some((k) => !k.startsWith('syncview_calCache') && /fixture step6/.test(localStorage.getItem(k) || '')), null, { timeout: 15000 });
     await page.close();
     // The card's tab moves the Notes switch.
     seed();

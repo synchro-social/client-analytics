@@ -1,6 +1,6 @@
 # SyncView glossary
 
-Plain-English meanings for the terms used in this repository. For what is active **today**, read [State of things](STATE_OF_THINGS.md); dated plans can describe an earlier system. [Find anything](FIND_ANYTHING.md) points to the detailed owner of each topic.
+Plain-English meanings for the terms used in this repository. For what is active **today**, check the live system the way [Start here](START_HERE.md) says; dated plans can describe an earlier system. [Find anything](FIND_ANYTHING.md) points to the detailed owner of each topic.
 
 ## Plans and names
 
@@ -20,7 +20,7 @@ Plain-English meanings for the terms used in this repository. For what is active
 | **C3** | A planned modularization step: turn the app's always-loaded shared code into JavaScript modules with explicit boundaries. It is a plan, not a live switch. |
 | **F27** | The protected release and recovery system for the core production write functions. Its manual lane checks the exact reviewed source and a captured prior version. |
 | **F42** | The historical card and comment import effort; remaining import instructions are guarded, manual operations. |
-| **Step 7** | The old Linear-exit name for credential revocation. The [current state](STATE_OF_THINGS.md) records it as done. |
+| **Step 7** | The old Linear-exit name for credential revocation. Done on 2026-09-23. |
 | **F-number / D-number** | An `F` number identifies a finding or repair; a `D` number identifies an owner decision. The [router](FIND_ANYTHING.md) says where each register lives. |
 | **OQ / KQ** | Question numbers in the company Atlas for decisions or facts a person still needs to answer. |
 | **OPEN_REPAIRS** | The numbered record of known defects and their evidence; an entry can describe work that is already complete, so compare it with current state. |

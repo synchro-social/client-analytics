@@ -70,7 +70,7 @@ const WRITE_UI_REROUTE_TEST_CLIENT = 'sidneylaruel';
  *   prod_authority                 {"video":"syncview","graphics":"syncview"}
  *   client_comment_gateway_enabled {"enabled":true}
  * The front door has been ON since the 2026-08-14 rollout (EXECUTION_LOG,
- * docs/ops/COMMENT_GATEWAY_ROLLOUT.md Step B, docs/truth/BRIEFING.md).
+ * docs/ops/COMMENT_GATEWAY_ROLLOUT.md Step B).
  *
  * Only the exact value `{"enabled": true}` opens the door, and the tab must
  * also be able to build a verified gateway context — so serving this does not

@@ -422,6 +422,8 @@ Other:
 - `functions/v1/note-reactions` — staff-only (2026-12-22): puts one person's emoji on a note, or takes it back. Staff role key plus an
   active member of that role; calls `note_reaction_set`, which writes `note_reactions` on the card and leaves `updated_at` alone.
   Client links have no key and cannot react.
+- `functions/v1/frame-notes` — staff-only (2026-12-23): the notes on a video's Frame.io versions, a tick on one of them, and a round of timed
+  notes written on Frame.io. Staff role key; a tick or a post also needs an active member of that role. Client links have no key.
 - `functions/v1/staff-usage` — staff-only usage log (2026-12-21): pages and tabs opened, how long they took, and the tab an SMM
   approval came from. Staff role key plus an active member of that role; writes `staff_usage_events`, reads nothing back.
   Fire-and-forget. See `docs/ops/STAFF_USAGE.md`.
