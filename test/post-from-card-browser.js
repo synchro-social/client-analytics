@@ -20,6 +20,9 @@
 //  10. (OPEN_REPAIRS 908, 23 Dec) another card, no card or From files: the caption, thumbnail and YouTube title the card
 //      before filled in leave with it at the press, on both sides and after a refresh; words a person typed stay, and
 //      a line says so with the new card's own caption one press away; what is posted is the second card's;
+//  12. (23 Dec, repairs/2026-12-23-hidden-posts-old-files-warnings.md) an Instagram that is signed out is said when the client
+//      is chosen and nothing can be scheduled to it; "I reconnected it" or a good answer opens the form again; TikTok and a
+//      check that gets no answer are not in the way;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -94,6 +97,7 @@ async function newPage(browser, opts) {
       const body = JSON.parse(req.postData() || '{}');
       if (body.action === 'card_posts') return reply(200, { ok: true, cards: log.cards || {} });
       if (body.action === 'card_scheduled') { log.sent.push([body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
+      if (body.action === 'account_check') { log.checks = (log.checks || 0) + 1; return o.health ? reply(200, Object.assign({ ok: true, account: 'spc_fixtureInstagram01', state: '', at: '' }, o.health)) : reply(500, { ok: false }); }
       if (body.action === 'mint') { log.mints++; return reply(200, { ok: true, upload_url: 'https://storage.postforme.test/put', media_url: 'https://data.postforme.dev/up' }); }
       if (body.action === 'create') {
         log.creates.push(Object.assign({ fn: /instagram/.test(url) ? 'instagram' : 'tiktok' }, body));
@@ -604,6 +608,50 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       assert.deepEqual(at, { id: 'tkTitle', caret: 5, value: 'Typed while the cards load' }); checks++;
       await page.keyboard.type('X');
       ok(await page.$eval('#tkTitle', el => el.value) === 'TypedX while the cards load', 'typing after the redraw goes on at the same place');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 12. an Instagram that is signed out
+    for (const width of [1440, 390]) {
+      const health = { state: 'signed_out', at: '2026-12-21T16:00:00Z' };
+      const { context, page, log, errors } = await newPage(browser, { health, viewport: { width, height: 1000 } });
+      await openTikTok(page, base);
+      ok(await page.locator('#igHealth').count() === 0 && !log.checks, 'signed out: TikTok is not asked and not stopped');
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden])');
+      if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      await page.waitForSelector('#igHealth');
+      assert.match(await textOf(page, '#igHealth'), /^Reconnect this Instagram first ?The last post on Dec 21 failed because this Instagram is signed out\./); checks++;
+      ok(await page.getAttribute('#igHealth a', 'href') === 'https://www.postforme.dev' && await noSideScroll(page), width + ' wide: the way to reconnect, no sideways scroll');
+      await pickSv(page, 'igSrcCard', 'p_card_a');
+      await page.waitForSelector('#igSrcReady');
+      ok(await page.isDisabled('#igSubmit'), 'signed out: nothing can be scheduled');
+      if (process.env.POST_HEALTH_SHOT_DIR) { await page.locator('#igHealth').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: path.join(process.env.POST_HEALTH_SHOT_DIR, 'post-' + width + '.png') }); }
+      if (width === 390) {   // the person says it is done
+        // More than five minutes later the form asks again by itself: the same answer must leave the button working.
+        const asked = log.checks;
+        await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 6 * 60000; });
+        await page.click('#tkPlatTiktok'); await page.click('#tkPlatInstagram');
+        await page.waitForSelector('#igHealthFixed');
+        await page.waitForFunction(() => !document.getElementById('igHealthFixed').disabled, null, { timeout: 5000 });
+        ok(log.checks > asked, 'asked again after a while, and the button still works (' + asked + ' then ' + log.checks + ')');
+        await page.click('#igHealthFixed');
+        await page.waitForFunction(() => !document.getElementById('igHealth'));
+        ok(await page.isEnabled('#igSubmit'), 'the person reconnected it and says so: the form is open again');
+      } else {               // Post for Me says it is not connected: only a good answer opens it, asked on coming back to the tab
+        health.state = 'disconnected'; health.at = '';
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(() => /not connected in Post for Me/.test((document.getElementById('igHealth') || {}).textContent || ''));
+        await page.click('#igHealthFixed');
+        await page.waitForFunction(() => { const b = document.getElementById('igHealthFixed'); return b && !b.disabled; });
+        ok(await page.isDisabled('#igSubmit') && await textOf(page, '#igHealthFixed') === 'Check again', 'not connected: a press alone does not open the form');
+        health.state = '';
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(() => !document.getElementById('igHealth'));
+        ok(await page.isEnabled('#igSubmit') && await page.inputValue('#igTitle') === 'The Instagram caption', 'connected again: open by itself, nothing on the form lost');
+      }
+      ok(log.creates.length === 0, 'and nothing was posted meanwhile');
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

@@ -5,6 +5,8 @@
     "note-reactions.js",
     "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
+    "card-file-reaches-task-postgres.js",
+    "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
     "alfred-review-status-migration.js",
@@ -1825,6 +1827,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. OPEN_REPAIRS 932: the clock on a card tells who did what, one line for one press, at 1440 and 390 pixel width, and is never on a client link.",
       "reproduce": "node test/card-history-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-na-posts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the review stage fixture), no hosted credentials and no live data. docs/ops/repairs/2026-12-23-hidden-posts-old-files-warnings.md: a client link shows a post with a part marked N/A once the rest is finished, on the Sheet, Month and Week, and never a scrapped clip or a post still being worked on.",
+      "reproduce": "node test/client-na-posts-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

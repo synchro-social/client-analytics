@@ -17,7 +17,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        - THE CARD'S OWN DAY STAYS THE CARD'S. When the post goes out on another day than the card says, the line keeps the
          card's day, and the rest is in its tip.
        - RED ENDS WITH A RETRY OR WITH POSTED. Marking the card Posted by hand says it went out some other way.
+       - AN INSTAGRAM THAT IS SIGNED OUT is said on every card still to go out there, with the way to connect it again.
        - The server moves the card's approved parts to Scheduled (_shared/card-upload.mjs). Never for a client link. */
+    const SV_POSTFORME_URL = 'https://www.postforme.dev';
     const CP_TTL_MS = 3 * 60 * 1000;
     const _cpKept = new Map();        // slug -> { at, cards, busy }
     let _cpWant = null;               // "Try again": the card the Post page should pick, { client, cardId, side }
@@ -79,14 +81,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const posted = String(p.status || '').toLowerCase() === 'posted';
         const failed = posted ? [] : nets.filter(n => n.status === 'failed'), fine = nets.filter(n => n.status !== 'failed');
         if (!failed.length && !fine.length) return null;
+        // Still to go out, to an Instagram that is signed out: said now, not when it fails (repairs/2026-12-23-hidden-posts-old-files-warnings.md).
+        const stuck = posted || failed.length ? null : fine.find(n => n.signed_out && n.status === 'scheduled' && Date.parse(n.due) > Date.now());
         const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
         const w = _cpWhen(lead.status === 'posted' ? lead.posted || lead.due : lead.due || lead.made, lead.tz), day = String(p.scheduled_date || '').slice(0, 10);
-        const text = failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
-        return { text, failed, nets: failed.length ? [] : fine, tip: nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
+        const text = stuck ? 'Instagram signed out' : failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
+        return { text, failed, stuck: !!stuck, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
     }
     // What stands at the right end of that line: the networks, or the way back to the Post page.
     function svCardPostEndHtml(s, pid) {
         if (s.failed.length) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostAgain(this.dataset.pid)">Try again</button>`;
+        if (s.stuck) return `<a class="cp-again" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Reconnect</a>`;
         return `<span class="cp-nets" aria-label="${_calEscAttr(s.nets.map(_cpName).join(', '))}">${s.nets.map(n => (CAL_PLATFORM_BY_KEY[n.name] || {}).icon || _calEsc(_cpName(n))).join('')}</span>`;
     }
     // "Try again": the Post page, on the side that failed, with this card picked. Nothing is posted by this press.
@@ -123,4 +128,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svCardPostAgain
     });
-export { svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };
+export { SV_POSTFORME_URL, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };
