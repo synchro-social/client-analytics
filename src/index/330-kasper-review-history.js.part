@@ -41,7 +41,7 @@ import {
 import { svFnLanded } from './188-frame-notes.js';
 import { _sxrKasperLoadQueue, _sxrKasperRenderCard, _sxrKasperRenderHistorySection, _sxrKasperState } from './290-samples-writes-review.js';
 import {
-  KASPER_FRESH_COLUMNS, _kasperLocalFlagLive, _kasperSamplesEnabled, _kasperUrgentSupersedes, _kasperAdoptServerFields, _kasperIsFinished,
+  KASPER_FRESH_COLUMNS, _kasperLocalFlagLive, _kasperSamplesEnabled, _kasperUrgentSupersedes, _kasperTakeServer, _kasperIsFinished,
   _kasperLoadSMMMap, _kasperPaintReview, _kasperPartitionItems, _kasperPatchSnapshot,
   _kasperPersistCache, _kasperPersistPost, _kasperSamplePartition, _kasperSetSaveAlert, _kasperSamplesMerged,
   _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
@@ -1060,12 +1060,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         const c = e && e._kasperConflict;
         if (c && c.fresh) {
             // Show the card as the server holds it, so the next decision is made on the truth.
-            _kasperAdoptServerFields(item.post, c.fresh, []);
-            item.post.updated_at = String(c.fresh.updated_at || item.post.updated_at || '');
-            item.post._baseAt = item.post.updated_at;
-            item.post.status = computeOverallStatus(item.post);
-            item.post._patchBase = _kasperPatchSnapshot(item.post);
-            _kasperPersistCache();
+            _kasperTakeServer(item, c.fresh);
         }
         _kasperSetSaveAlert(pid, item.post.name, item.client, c ? 'conflict' : 'failed', _kasperFailureText(e, doing), words);
         _kasperRepaintCard(pid);
@@ -1099,12 +1094,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (item) {
             const fresh = await _calReadFreshCardStamp(item.slug, pid, KASPER_FRESH_COLUMNS);
             if (!fresh) { showToast('Could not reload the card. Check your connection and try again.'); return; }
-            _kasperAdoptServerFields(item.post, fresh, []);
-            item.post.updated_at = String(fresh.updated_at || item.post.updated_at || '');
-            item.post._baseAt = item.post.updated_at;
-            item.post.status = computeOverallStatus(item.post);
-            item.post._patchBase = _kasperPatchSnapshot(item.post);
-            _kasperPersistCache();
+            _kasperTakeServer(item, fresh);
         }
         _kasperAckAlert(pid);
         _kasperLoadReview();
@@ -1741,8 +1731,13 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 try { _writeUiQueueDiagnostic('calendar', 'kasper_approve_copy_pending', { kind: 'kasper-source-repair' }, e); } catch (diagError) {}
                 try { _landed(stand); } catch (paintError) { _kasperRepaintCard(pid); }
                 if (!back.length) return;
-            } else if (!item.post._writeUiRetrySourceAt) Object.assign(item.post, prev);
-            else _kasperPersistCache();
+            } else if (!item.post._writeUiRetrySourceAt) {
+                const { kasper_approved_at: signed } = item.post;
+                Object.assign(item.post, prev);
+                // Another part approved meanwhile still goes, with his sign-off.
+                if (_KASPER_PARTS.some(c => item._saving[c] && item.post[c + '_status'] === _dest)) item.post.kasper_approved_at = signed;
+                item.post.status = computeOverallStatus(item.post);
+            } else _kasperPersistCache();
             // One error, on the part it is about; Try again there sends all of these.
             item._errors[back.includes(e && e._kasperPart) ? e._kasperPart : back[0]] = _writeUiFailureSentence(e);
             _kasperRepaintCard(pid);
