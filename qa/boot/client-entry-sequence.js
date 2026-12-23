@@ -766,6 +766,10 @@ function installBfcacheSyntheticNetwork(config) {
       // The Messages inbox (326-core-messages-inbox) loads the staff
       // member's unread conversations once identity is known; this synthetic
       // operator has none.
+      // Staff Calendar: how the newest post made from each card went (198-card-posts). Only the read is known here.
+      if (url.pathname === '/functions/v1/instagram-upload' && /"action":"card_posts"/.test(String((init && init.body) || ''))) {
+        return jsonResponse({ ok: true, cards: {} });
+      }
       if (url.pathname === '/functions/v1/production-comments') {
         state.supportReads.push({ at, kind: 'messages_inbox', url: url.href });
         return jsonResponse({ ok: true, scope: 'all', conversations: [] });
@@ -1377,6 +1381,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
       // The Messages inbox (326-core-messages-inbox) loads the staff
       // member's unread conversations once identity is known; this synthetic
       // operator has none.
+      // Staff Calendar: how the newest post made from each card went (198-card-posts). Only the read is known here.
+      if (url.pathname === '/functions/v1/instagram-upload' && (request.postDataJSON() || {}).action === 'card_posts') {
+        await fulfillJson(route, { ok: true, cards: {} });
+        return;
+      }
       if (url.pathname === '/functions/v1/production-comments') {
         await fulfillJson(route, { ok: true, scope: 'all', conversations: [] });
         return;
