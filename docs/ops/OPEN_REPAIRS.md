@@ -38923,3 +38923,14 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/prod-page-paint-browser.js` (parts 10, 11 and 12), `test/production-write-ui-source.js` (which reads count as an answer), `test/create-post-batch-description-browser.js` (opened again twice). The new checks fail on c0a237b2.
 - Known and left: a note resolved on its Calendar card still says **Open** under Feedback & tweaks in SyncLinear. Steps: write a note on a test card's video in the Calendar, open that video in SyncLinear, resolve the note on the card, open the video again. Seen once on the live walk of 883; the cause was not looked for.
 - Page files only. Undo: revert the merge.
+
+## 891. [2026-12-22 UTC, branch] Month, Week and Trials: play runs in the post's window, the file buttons stand above the picture, Unscheduled starts folded
+
+- Asked by the owner on 22 Dec: play in the window a post opens in should play there, not open the notes window; the folder, open video and open thumbnail buttons must not lie over the player; the Unscheduled list starts folded.
+- **Play:** 187 `svFrameOpen` hands a press inside `#calPreview` to 190 `svCalPreviewPlay`. The player is the shared one (187 `svFrameStageMount`), in `.cal-preview-stage`, which stands next to the card and not in it, so a repaint of the card does not stop the video. It stops on another post, another version of a trial, a new link and on close. The picture stays until the first frame.
+- **Notes** still opens the notes window, above this one, and the video goes on at the same second there.
+- **One row above the picture** (computer): colour, Promo and platforms left, folder, video and thumbnail right. On a phone they stay in the tools under it, and the player is taller than the picture so the time, skip and full screen buttons fit.
+- **Unscheduled** (180 `_calTrayIsOpen`): folded until somebody opens it; what they choose is remembered in that browser, as before.
+- Not changed: play on the Sheet's own card, and on the client's Sheet card, still opens the notes window.
+- Guards: `test/month-window-same-as-sheet-browser.js` (plays in place for staff on computer and phone, nothing over the player, trial versions, Notes above it), `test/polish-calendar-browser.js` and `test/month-small-card-browser.js` (folded, then remembered).
+- Page files only: no function, table or setting. Undo: revert the merge.

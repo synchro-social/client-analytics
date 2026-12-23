@@ -40,6 +40,7 @@ const newState = () => ({ cards: fixtureCards(), upserts: [], gateway: [], flagR
 
 async function calendar(browser, origin, state, size, context) {
   const t = await open(browser, origin, { stage: 'smm', staff: STAFF, state, width: size.width, height: size.height, context });
+  await t.page.addInitScript(() => { try { localStorage.setItem('syncview_cal_tray', 'open'); } catch (e) {} });   // cards are carried out of Unscheduled, which is folded until opened
   await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);

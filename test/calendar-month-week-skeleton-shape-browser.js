@@ -239,6 +239,8 @@ async function staffUndated(browser, origin, width) {
   const label = `undated staff ${width}`;
   const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block', viewport: phone ? { width, height: 844 } : { width, height: 900 } }, phone ? { isMobile: true, hasTouch: true } : {}));
   await ctx.clock.setFixedTime(TODAY);
+  // On the computer somebody opened Unscheduled before; on the phone nobody chose, so it is folded.
+  if (!phone) await ctx.addInitScript(() => { try { localStorage.setItem('syncview_cal_tray', 'open'); } catch (e) {} });
   const errors = [];
   // Each visit starts with no saved copy of the posts (a week old, or a first visit on this browser), which is when
   // staff see the skeleton at all: with a fresh copy the posts paint from it at once.
@@ -278,7 +280,7 @@ async function staffUndated(browser, origin, width) {
   const real = await b.page.evaluate(stripMeasure);
   await shot(b.page, `${label.replace(/ /g, '-')}-loaded`);
   expect(skel.skeleton && skel.strips.length === 1, `${label}: the skeleton draws the remembered strip (${skel.strips.length})`);
-  expect(real.folded[0] === phone, `${label}: Unscheduled is ${phone ? 'one folded row on a phone, so the days come first' : 'open on a desktop'}`);
+  expect(real.folded[0] === phone, `${label}: Unscheduled is ${phone ? 'one folded row, so the days come first' : 'open, as it was left'}`);
   compareStrips(label, skel, real, !phone);
   await b.page.close();
   // 3. Everything got a date since: the strip in the skeleton closes, smoothly, then with reduced motion at once.
@@ -401,7 +403,7 @@ async function storageRefuses(browser, origin) {
   await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof onCalViewChange === 'function', null, { timeout: 30000 });
   await page.evaluate(n => { _syncviewStaffIdentityVerified = true; _calSavePins([n]); calState.client = n; navTo('calendar'); onCalViewChange('month'); }, NAME);
-  const ok = await page.waitForSelector('#calBody .cal-unscheduled-top .cal-month-pill', { timeout: 20000 }).then(() => true, () => false);
+  const ok = await page.waitForSelector('#calBody .cal-unscheduled-top .cal-notyet-tog', { timeout: 20000 }).then(() => true, () => false);
   expect(ok, `${label}: the Month and its undated strip still load`);
   expect(errors.length === 0, `${label}: no page errors (${errors.join(' | ')})`);
   await ctx.close();

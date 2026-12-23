@@ -138,6 +138,11 @@ async function previewKeys(page, source, label) {
     await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
     await settled(t, 'month');
     await sleep(500);
+    const line = t.page.locator('.cal-unscheduled .cal-notyet-tog');
+    expect(await line.getAttribute('aria-expanded') === 'false' && !await t.page.locator('.cal-unscheduled-list').isVisible(), 'Unscheduled is folded until somebody opens it');
+    await line.click();   // and with it open, as this browser then remembers, today still comes first
+    for (const view of ['organizer', 'month']) { await t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]').click(); await settled(t, view); }
+    await sleep(500);
     const month = await t.page.evaluate(() => {
       const cell = document.querySelector('#calBody .cal-month-cell.today').getBoundingClientRect();
       const strip = document.querySelector('.cal-unscheduled-top');
@@ -198,7 +203,7 @@ async function previewKeys(page, source, label) {
     console.log('--- Unscheduled folds and stays as it was left ---');
     const fold = t.page.locator('.cal-unscheduled .cal-notyet-tog'), cards = t.page.locator('.cal-unscheduled-list .cal-month-pill');
     const isOpen = async () => [await fold.getAttribute('aria-expanded') === 'true', await cards.first().isVisible()].join();
-    expect(await isOpen() === 'true,true', 'it is open until somebody folds it');
+    expect(await isOpen() === 'true,true', 'it is still open, as it was left');
     expect(await t.page.getByRole('button', { name: 'Unscheduled 12 Drag a card onto a day', exact: true }).count() === 1, 'a screen reader hears its name, the number and the hint apart');
     await fold.press('Enter');
     expect(await isOpen() === 'false,false' && await fold.evaluate(el => el === document.activeElement), 'Enter on its line folds it and keeps the focus there');
