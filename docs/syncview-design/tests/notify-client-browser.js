@@ -302,6 +302,7 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
       eq(await page.locator('#notifyClientDialog .nc-msg-items li').allInnerTexts(), ['Video 16 (video and thumbnail)', 'Video <b>10</b> (video)'], L + ': the ticked posts');
       eq((await page.locator('#notifyClientDialog .nc-send').innerText()).trim(), 'Send reminder', L + ': the button');
       await shot(page, `${label}-${surface}-6-list`);
+      eq(await page.evaluate(`(sel => { document.documentElement.setAttribute('data-theme', 'dark'); const out = [...document.querySelectorAll(sel)].map(e => { const c = getComputedStyle(e).color.match(/\\d+/g).map(Number); return Math.max(c[0], c[1], c[2]) > 140; }); document.documentElement.removeAttribute('data-theme'); return out; })('#notifyClientDialog .nc-card-w')`), [true, true, true], L + ': dark mode keeps the waiting words readable');
       await page.locator('[data-nc-card="c10"]').uncheck();
       eq(await page.locator('#notifyClientDialog .nc-msg-items li').count(), 1, L + ': unticking takes it out of the message');
       mock.send = { status: 409, body: { ok: false, error: 'list_changed', waiting: waiting.slice(1) } };

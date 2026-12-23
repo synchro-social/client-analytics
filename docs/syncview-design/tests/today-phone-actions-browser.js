@@ -58,6 +58,12 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       });
       check(go.side <= 0 && go.over <= 0 && !go.clash, `${width}px Going out: the row fits (${JSON.stringify(go)})`);
       check(!go.btn && /With Bartholomew, editor/.test(go.text), `${width}px Going out: the state stays, the button is for a wide screen`);
+      const dark = await page.evaluate(() => {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        const s = document.querySelector('.tdy-go-s');
+        return ['r', 'a', 'g'].map(k => { s.className = 'tdy-go-s ' + k; return Math.max(...getComputedStyle(s).color.match(/\d+/g).slice(0, 3).map(Number)); });
+      });
+      check(dark.every(v => v > 140), `${width}px Going out: dark mode keeps the state words readable (${dark})`);
       for (const [name, r] of Object.entries(rows)) {
         check(new Set(r.tops).size === 1, `${width}px ${name}: ${r.labels.join(' / ')} sit on one line`);
         check(!r.clipped.length && !r.overflow, `${width}px ${name}: no label is cut off${r.clipped.length ? ' (' + r.clipped.join(', ') + ')' : ''}`);
