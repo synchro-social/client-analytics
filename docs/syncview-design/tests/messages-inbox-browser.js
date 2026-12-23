@@ -575,7 +575,7 @@ const MAIN = { width: 390, height: 844 };   // the phone, where this Messages pa
       for (let i = 2; i <= 14; i++) S.cards.push({ ...S.card('p_t1'), id: 'p_x' + i, name: 'Extra card ' + i, order_index: i, scheduled_date: '2026-10-' + String(10 + (i % 15)).padStart(2, '0'), video_deliverable_id: null, graphic_deliverable_id: null });
       const read = pg => pg.evaluate(() => ({ nav: currentNav, view: calState.view, client: calState.client, y: Math.round(scrollY),
         strip: Math.round((document.querySelector('.cal-organizer-strip') || {}).scrollLeft || 0),
-        card: !!document.querySelector('.cal-card-focused[data-pid="p_t1"]'), msg: !!document.getElementById('msgPage') }));
+        card: (innerWidth < 600 ? calState.focusPid : calState.markPid) === 'p_t1' && !!document.querySelector('.cal-card[data-pid="p_t1"]'), msg: !!document.getElementById('msgPage') }));
       const ready = async (pg) => {
         await S.openCalendar(pg);
         await pg.evaluate(() => { _syncviewStaffIdentityVerified = true; _syncviewStaffRefreshChrome(); });
@@ -586,7 +586,11 @@ const MAIN = { width: 390, height: 844 };   // the phone, where this Messages pa
         await pg.evaluate(() => onCalViewChange('organizer'));
         await pg.waitForSelector('.cal-card[data-pid="p_t1"]', { timeout: 10000 });
         await pg.evaluate(() => { try { WL_CLIENT_NAMES.push('fixtureclient'); } catch (e) {} history.pushState({ nav: 'calendar', client: null }, '', '#calendar/fixtureclient/p_t1'); window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
-        check(await until(() => pg.evaluate(() => !!document.querySelector('.cal-card-focused')), 8000), 'P: setup: a card is open on the Calendar');
+        // A computer opens the window over Month; a phone goes to the card on the Sheet.
+        check(await until(() => pg.evaluate(() => (innerWidth < 600 ? calState.view === 'organizer' && calState.focusPid : calState.previewId) === 'p_t1'), 8000), 'P: setup: the link opens the card on the Calendar');
+        await pg.evaluate(() => _calReviewOpenInSheet('p_t1'));
+        check(await until(() => pg.evaluate(() => (innerWidth < 600 ? calState.focusPid : calState.markPid) === 'p_t1' && !!document.querySelector('.cal-card[data-pid="p_t1"]')), 8000), 'P: setup: and it is the one picked out on the Sheet');
+        await pg.waitForTimeout(1200);   // the card is held in the middle while the strip settles
         await pg.evaluate(() => { window.scrollTo(0, 100); const st = document.querySelector('.cal-organizer-strip'); if (st) st.scrollLeft = 300; });
         await pg.waitForTimeout(250);
         const state = await read(pg);
@@ -612,7 +616,7 @@ const MAIN = { width: 390, height: 844 };   // the phone, where this Messages pa
           const opened = async () => { await openers[name](pg); return until(() => pg.evaluate(() => currentNav === 'messages' && !!document.querySelector('#msgPage .msg-conv, #msgPage .msg-list-empty')), 8000); };
           const back = async (label) => {
             check(await until(() => pg.evaluate(() => !document.getElementById('msgPage') && currentNav === 'calendar'), 8000), `${tag}: ${label}: Messages closes`);
-            await until(() => pg.evaluate(() => !!document.querySelector('.cal-card-focused') && Math.abs(scrollY - 100) <= 6 && Math.abs(((document.querySelector('.cal-organizer-strip') || {}).scrollLeft || 0) - 300) <= 6), 6000);
+            await until(() => pg.evaluate(() => (innerWidth < 600 ? calState.focusPid : calState.markPid) === 'p_t1' && Math.abs(scrollY - 100) <= 6 && Math.abs(((document.querySelector('.cal-organizer-strip') || {}).scrollLeft || 0) - 300) <= 6), 6000);
             const after = await read(pg);
             check(same(before, after), `${tag}: ${label}: back where they were (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
           };

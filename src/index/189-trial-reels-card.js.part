@@ -711,8 +711,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.addEventListener('focusout', e => { if (at(e)) _trlHoverHide(); });
         document.addEventListener('scroll', _trlHoverHide, true);
     }
-    function svTrialClientReview(pid) {
+    // waits: only note it, for the Review page that is about to open (199, a client's link for one post).
+    function svTrialClientReview(pid, waits) {
         _trlWantPid = String(pid || '');
+        if (waits) return;
         onCalViewChange('review');
     }
     // The card the tag asked the Review page to open ('' when none); `done` clears it once the page is on it (195).
@@ -4722,5 +4724,5 @@ export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialTabReset, svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesCopy, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
-  svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
+  svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave, svTrialClientReview
 };

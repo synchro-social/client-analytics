@@ -29,7 +29,14 @@ import {
 import { _kasperBusyStart, _kasperSend, _kasperSendCard, _kasperSending } from './306-core-kasper-presses.js';
 import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_SUBTAB_ALIASES = { samples: 'review' };
+    // An address can name a card too (review/<card>, Kasper's ping): the Review Session opens on it (195).
     function _kasperResolveSubtab(sub) {
+        const cut = String(sub || '').indexOf('/');
+        if (cut > 0) {
+            const tab = _kasperResolveSubtab(sub.slice(0, cut));
+            if (tab === 'review') _kasperState.wantCard = sub.slice(cut + 1);
+            return tab;
+        }
         const key = Object.prototype.hasOwnProperty.call(KASPER_SUBTAB_ALIASES, sub) ? KASPER_SUBTAB_ALIASES[sub] : sub;
         return KASPER_SUBTABS.some(t => t.key === key) ? key : '';
     }
@@ -39,6 +46,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_SMM_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Social%20Media%20Managers`;
     const _kasperState = {
         tab: 'review',
+        wantCard: '',         // the card a link asked for, until it is on the stage
         loading: false,
         loadingSMM: false,
         items: [],            // [{ post, client, slug, smm, _expanded, _saving, _saveError, _draft }]
