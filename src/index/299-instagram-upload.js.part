@@ -677,7 +677,6 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, IG_FUNCTION_URL),
             body: JSON.stringify(payload),
-            cache: 'no-store',
             signal,
         });
         const resp = track ? await _writeUiTrackSave('tiktok', track, {}, send) : await send();

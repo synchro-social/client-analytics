@@ -75,7 +75,7 @@ const clientBindingVerifier = extract('_syncviewVerifyClientLinkAccess');
 assert(clientPreflight.includes('fetch(CLIENT_TOKEN_VERIFY_URL'));
 assert(clientPreflight.includes('strict: true'), 'client entry must request strict verification even while the global flag is permissive');
 assert(clientPreflight.includes('json.valid !== true'), 'a permissive ok response without a valid token must not authorize entry');
-assert(clientPreflight.includes("cache: 'no-store'"), 'client verification response must not be browser-cached');
+assert(clientPreflight.includes("method: 'POST'"), 'client verification response must not be browser-cached: a POST answer never is, and the function sends no-store (below)');
 assert(!/clientMap|client_review_token/.test(clientPreflight), 'client boot must verify service-side only');
 assert(!/localStorage|sessionStorage/.test(clientPreflight), 'raw client token must not be copied into browser storage');
 assert(!/fetch\(/.test(clientBindingVerifier), 'post-preflight checks must use the verified in-memory binding, not issue a second request');

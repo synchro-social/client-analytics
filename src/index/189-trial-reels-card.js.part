@@ -248,7 +248,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _trlNoAnswer = e => Object.assign(new Error(String((e && e.message) || 'no answer')), { name: (e && e.name) || 'TypeError', code: 'no_answer', status: 0, transient: true, again: true });
     async function _trlFetch(url, sent, write, limitMs) {
         try {
-            return await fetch(url, Object.assign({ method: 'POST', cache: 'no-store', body: sent, signal: _trlLimit(limitMs),
+            return await fetch(url, Object.assign({ method: 'POST', body: sent, signal: _trlLimit(limitMs),
                 headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, url),
             }, write && sent.length < TRL_KEEPALIVE_CHARS ? { keepalive: true } : {}));
         } catch (e) { throw _trlNoAnswer(e); }
@@ -3975,7 +3975,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         let json = null, status = 0;
         try {
             const resp = await fetch(TRL_FRAME_VIEW_URL, {
-                method: 'POST', cache: 'no-store',
+                method: 'POST',
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, TRL_FRAME_VIEW_URL),
                 body: JSON.stringify({ link, part: 'list' }),
             });

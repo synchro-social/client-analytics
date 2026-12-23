@@ -44,7 +44,7 @@
                     if (svStop) setTimeout(function () { svStop.abort(); }, 4000);
                     var read = { at: Date.now(), rows: null };
                     read.response = fetch(url, {
-                        cache: 'no-store', signal: svStop ? svStop.signal : undefined,
+                        signal: svStop ? svStop.signal : undefined,
                         headers: { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' }
                     });
                     // rows: the answer once it is in and is a list. Read from a copy,
@@ -116,7 +116,7 @@
                     if (window.fetch && cvOk) {
                         var cvBody = JSON.stringify({ client: cvClient, slug: cvSlug, token: cvToken, view: cvView, strict: true });
                         var cvResp = fetch('https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/client-token-verify', {
-                            method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: cvBody
+                            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: cvBody
                         });
                         cvResp.catch(function () {});
                         window.__svEarlyClientVerify = { body: cvBody, href: location.href, at: Date.now(), response: cvResp };
@@ -148,7 +148,7 @@
                             var cvTrials = (cvLast && cvTrialsOn(cvLast.rows) ? Promise.resolve(cvLast.rows)
                                 : window.__svEarlyFlagReads.rs.response.then(function (r) { return r.ok ? r.clone().json() : null; })).then(function (rows) {
                                 if (!cvTrialsOn(rows)) throw new Error('trials');
-                                return fetch(svBase + '/functions/v1/trial-reels', { method: 'POST', cache: 'no-store', signal: cvLimit().signal,
+                                return fetch(svBase + '/functions/v1/trial-reels', { method: 'POST', signal: cvLimit().signal,
                                     headers: Object.assign({ 'Content-Type': 'application/json', 'X-Syncview-Client-Token': cvToken }, cvRest),
                                     body: JSON.stringify({ action: 'list', client: cvSlug, post_id: '' }) });
                             });
@@ -340,7 +340,7 @@
                         var svHash0 = String(svRoute.hash() || '').replace('#', '').split('/')[0];
                         if (svHash0 === 'workload' && svId.member.name && svId.role) {
                             var svSnap = fetch(svBase + '/functions/v1/workload-plan?forceFunctionRegion=us-east-1', {
-                                method: 'POST', cache: 'no-store',
+                                method: 'POST',
                                 headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(svId.key), 'X-Syncview-Actor': String(svId.member.name), 'X-Syncview-Role': String(svId.role) },
                                 body: JSON.stringify({ action: 'native_snapshot_v2', if_version: '' })
                             });
@@ -696,7 +696,7 @@
                         });
                         if (!window.__svPartBoard && kqId.member.name && kqId.role) {   // a one-part board has no trial versions
                             var kqTrials = fetch(kqBase + '/functions/v1/trial-reels', {
-                                method: 'POST', cache: 'no-store',
+                                method: 'POST',
                                 headers: { apikey: kqKey, Authorization: 'Bearer ' + kqKey, 'Content-Type': 'application/json', Accept: 'application/json', 'X-Syncview-Key': String(kqId.key), 'X-Syncview-Actor': String(kqId.member.name), 'X-Syncview-Role': String(kqId.role) },
                                 body: JSON.stringify({ action: 'list_many', clients: 'all' })
                             });

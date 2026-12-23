@@ -159,7 +159,6 @@ import { svArxMissing } from './186-archived-restore.js';
             + '&id=in.(' + encodeURIComponent(list) + ')';
         try {
             const response = await fetch(url, {
-                cache: 'no-store',
                 headers: {
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,

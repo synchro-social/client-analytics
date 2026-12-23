@@ -335,7 +335,7 @@ ok(/const WORKLOAD_LINEAR_URL\s*=\s*CAL_SUPABASE_URL \+ '\/functions\/v1\/worklo
 'Workload metadata is bounded and readable by all staff while Linear due writes remain Admin/SMM-only');
 ok(/return wlFetchNativeSnapshot\(\)/.test(clientIssueRead)
   && !/LINEAR_ISSUES_WEBHOOK|_wlV2FetchIssues|_wlLegacy/.test(clientIssueRead)
-  && /action: 'native_snapshot'/.test(nativeSnapshotRead) && /cache: 'no-store'/.test(nativeSnapshotRead),
+  && /action: 'native_snapshot'/.test(nativeSnapshotRead) && /method: 'POST'/.test(nativeSnapshotRead) && !/cache:/.test(nativeSnapshotRead),
 'normal and forced Workload reads use the exact native snapshot contract without legacy fallback');
 ok(/await wlLoadSnapshot\(true, null\)/.test(workloadManualRefresh)
   && /wlState\.refreshing \|\| _wlDueWriteInFlight\.size/.test(workloadManualRefresh)

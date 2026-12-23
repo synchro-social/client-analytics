@@ -546,7 +546,8 @@ async function preflight({
   assert.strictEqual(success.verdict.entry.client, 'Client One');
   assert.strictEqual(success.requests.length, 1);
   assert.strictEqual(success.requests[0].url, 'https://supabase.invalid/functions/v1/client-token-verify');
-  assert.strictEqual(success.requests[0].options.cache, 'no-store');
+  assert.strictEqual(success.requests[0].options.method, 'POST', 'a POST answer is never kept by a browser');
+  assert.strictEqual(success.requests[0].options.cache, undefined, 'and with no cache mode the permission question is asked once (calls-ask-once-browser)');
   assert.deepStrictEqual(JSON.parse(success.requests[0].options.body), {
     client: 'Client One',
     slug: 'clientone',

@@ -4102,7 +4102,7 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         if (!current() || !['admin', 'smm'].includes(actorRole)) throw new Error('editor scope unavailable');
         const url = CAL_SUPABASE_URL + '/functions/v1/production-write';
         const response = await fetch(url, {
-            method: 'POST', cache: 'no-store',
+            method: 'POST',
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
                 Accept: 'application/json', 'Content-Type': 'application/json' }, url),
