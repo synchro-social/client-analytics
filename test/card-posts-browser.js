@@ -6,6 +6,7 @@
  *  - A card the Post page never sent looks exactly as before, and nothing is said about a post made by hand.
  *  - Red only for a failure, gone once the card is Posted. A post on another day keeps the card's day on the line.
  *  - "Try again" is checked where the Post page is: test/post-from-card-browser.js, section 11.
+ *  - A post still to go out to an Instagram that is signed out says so, with the way to connect it again.
  *  - A failed or old answer changes nothing.
  *
  * Fully offline, fictional cards, the page's clock pinned. CARD_POSTS_SHOT_DIR saves screenshots.
@@ -32,6 +33,8 @@ const ANSWER = {
   c6: [net('tiktok', 'failed', '2026-12-22T15:00:00Z')],
   c7: [net('instagram', 'scheduled', '2026-12-26T15:00:00Z')],
 };
+// The same answers while that Instagram is signed out: the server marks what is still to go out there.
+const OUT = Object.fromEntries(Object.entries(ANSWER).map(([id, nets]) => [id, nets.map(n => (n.name === 'instagram' && n.status === 'scheduled' ? Object.assign({ signed_out: true }, n) : n))]));
 
 const line = (page, id) => page.evaluate(pid => {
   const card = document.querySelector(`#calStrip .cal-card[data-pid="${pid}"]`), wrap = card.querySelector('.cal-fld-date-wrap'), chip = wrap.querySelector('.cal-date-chip');
@@ -41,7 +44,7 @@ const line = (page, id) => page.evaluate(pid => {
 }, id);
 
 async function open(browser, origin, o) {
-  const T = { answer: { ok: true, cards: ANSWER }, asked: 0 }, list = cards(8);
+  const T = { answer: { ok: true, cards: o && o.signedOut ? OUT : ANSWER }, asked: 0 }, list = cards(8);
   list.forEach((c, i) => { c.scheduled_date = DAYS[i]; if (i === 0 || i === 5) Object.assign(c, { status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted' });
     if (i === 1 || i === 2 || i === 4 || i === 6) Object.assign(c, { status: 'Scheduled', video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled' }); });
   const out = await openSheet(browser, origin, 8, Object.assign({ width: 1440, height: 900, zoom: 's', cards: list, before: async page => {
@@ -95,6 +98,26 @@ async function open(browser, origin, o) {
       expect((await line(page, 'c3')).text === 'Posted today, 11:30 AM', 'after a retry the red is gone by itself');
 
       expect(!errors.length, 'no page errors (' + errors.join(' | ') + ')');
+      await ctx.close();
+    }
+    // An Instagram that is signed out: said on every card still to go out there, and only there.
+    {
+      const { ctx, page, errors, T } = await open(browser, origin, { signedOut: true });
+      await page.waitForSelector('a.cp-again', { timeout: 10000 });
+      const c2 = await line(page, 'c2'), c7 = await line(page, 'c7'), c1 = await line(page, 'c1'), c3 = await line(page, 'c3'), c4 = await line(page, 'c4');
+      expect(c2.text === 'Instagram signed out' && c2.again && !c2.cut && !c2.red && /cannot go out until/.test(c2.tip) && /Goes out/.test(c2.tip), 'signed out: the card still to go out says so, uncut (' + c2.text + ')');
+      expect(c7.text === 'Instagram signed out' && c7.again, 'also when the post is on another day than the card');
+      expect(/^Posted/.test(c1.text) && /^Didn't go out/.test(c3.text) && !c4.again, 'a posted, a failed and an unsent card say what they said');
+      expect(new Set([c1, c2, c3, c4, c7].map(x => x.height + '/' + x.card)).size === 1, 'and no card got taller');
+      const link = await page.evaluate(() => { const a = document.querySelector('.cal-card[data-pid="c2"] a.cp-again'); return { text: a.textContent, href: a.href, rel: a.rel, target: a.target }; });
+      expect(link.text === 'Reconnect' && link.href === 'https://www.postforme.dev/' && link.target === '_blank' && link.rel === 'noopener', 'Reconnect opens Post for Me in a new tab');
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'signed-out.png') }); }
+      T.answer = { ok: true, cards: ANSWER };
+      await page.clock.setFixedTime(new Date(NOW.getTime() + 4 * 60000));
+      await page.evaluate(() => loadCalendarPosts({ background: true, quiet: true }));
+      await page.waitForFunction(() => !document.querySelector('a.cp-again'), null, { timeout: 5000 });
+      expect((await line(page, 'c2')).text === 'Goes out today, 6:00 PM', 'connected again: the line goes back by itself');
+      expect(!errors.length, 'signed out: no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
     }
     // A phone: the Sheet is small tiles there, and the card opens from one.
