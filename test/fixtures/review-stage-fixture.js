@@ -77,6 +77,7 @@ function thread(row) {
 }
 
 async function open(browser, origin, opt) {
+  const { SCALAR_FIELDS } = await import('../../supabase/functions/calendar-card-write/logic.mjs');
   const state = opt.state || { cards: cards(opt.stage).concat(opt.finished ? finished() : []), upserts: [], gateway: [], flagReads: 0, orient: opt.orient || 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 };
   const stamp = () => new Date(Date.now() + Number(state.clockOffset || 0)).toISOString();
   // Gauntlet Three can share a backend across independent tabs and interrupt an actual save request.
@@ -223,6 +224,12 @@ async function open(browser, origin, opt) {
       if (opt.creates && row && body.comments_base_at && String(row.updated_at) > String(body.comments_base_at)
           && ['name', 'caption', 'cta', 'scheduled_date', 'status', 'video_status', 'graphic_status', 'caption_status'].some(k => k in post && String(post[k] || '') !== String(row[k] || ''))) {
         return json({ ok: false, conflict: true, id: post.id, error: 'Not saved: someone else updated this card (caption) after your screen last loaded it.' });
+      }
+      // opt.staleGuard: the same refusal with every field the live card write compares (calendar-card-write/logic.mjs), so a
+      // card moved by the database's own copy of a status refuses the first save after it, as it does live.
+      if (opt.staleGuard && row && body.comments_base_at && String(row.updated_at) > String(body.comments_base_at)) {
+        const clash = SCALAR_FIELDS.filter(k => k in post && String(post[k] || '') !== String(row[k] || ''));
+        if (clash.length) { state.refusedStale = (state.refusedStale || 0) + 1; return json({ ok: false, conflict: true, id: post.id, error: 'Not saved: someone else updated this card (' + clash.join(', ') + ') after your screen last loaded it.' }); }
       }
       if (opt.creates && !row) state.cards.push(row = { client: SLUG });
       if (row) {
