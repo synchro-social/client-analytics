@@ -6489,6 +6489,35 @@ async function handleIntakeRawList(supabase: SupabaseClient, req: Request, body:
   return json({ ok: true, contract: "intake-raw-list-v1", rows: data || [] });
 }
 
+/*
+ * "ME, WITH CLAUDE" (owner 2026-12-23). An account manager who edits a video or
+ * makes a thumbnail with Claude says so in Create Post, and the work is put on
+ * them instead of on an editor, the edit bot or nobody. Spelled exactly
+ * `self_edit: true`, on all of a team's items or none, never beside another
+ * choice. The person is the verified sign-in, never an id from the request, so
+ * this cannot put work on anybody else; that is why the editing-team rule of
+ * assertEligibleAssignee is not asked.
+ */
+function intakeSelfEditTeams(items: JsonMap[], principal: Principal): Record<string, string> {
+  const selfByTeam: Record<string, string> = {};
+  items.forEach((item, index) => {
+    if (item.self_edit === undefined) return;
+    const team = normalizeTeam(item.team);
+    const memberId = principal.kind === "staff" ? clean(principal.memberId) : "";
+    if (item.self_edit !== true || !team || !memberId) {
+      throw new GatewayError(400, "intake_assignee_override_not_allowed", { item_index: index });
+    }
+    selfByTeam[team] = memberId;
+  });
+  items.forEach((item, index) => {
+    if (!selfByTeam[normalizeTeam(item.team)]) return;
+    if (item.self_edit !== true || item.unassigned !== undefined || clean(item.assignee_id)) {
+      throw new GatewayError(400, "intake_assignee_override_conflict", { item_index: index });
+    }
+  });
+  return selfByTeam;
+}
+
 async function handleIntakeCreate(
   supabase: SupabaseClient,
   req: Request,
@@ -6852,6 +6881,7 @@ async function handleIntakeCreate(
     await assertEligibleAssignee(supabase, requestedByTeam[team], team, nativeEpochByTeam[team]);
   }
 
+  const selfByTeam = intakeSelfEditTeams(items, principal);
   const assigneeByTeam: Record<string, string> = {};
   for (const team of teamList) {
     const teamRows = [...existingById.values()].filter(row => normalizeTeam(row.team) === team);
@@ -6881,6 +6911,8 @@ async function handleIntakeCreate(
       ? [...gatewayAssignees][0]
       : unassignedByTeam[team]
         ? ""
+      : selfByTeam[team]
+        ? selfByTeam[team]
       : requestedByTeam[team]
         ? requestedByTeam[team]
         : mirrorAssignees.size === 1

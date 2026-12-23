@@ -2151,7 +2151,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
        thing itself — that the dialog's client IS the open calendar's client,
        by name and by slug — which is strictly stronger and survives any wording
        the dialog is given next. */
-    expect(await page.locator('#calNativePostOverlay select, #calNativePostOverlay [role="combobox"]:not(#calNativeEditorBtn):not(#calNativeDesignerBtn):not(#calNativePrevBatchBtn)').count() === 0
+    expect(await page.locator('#calNativePostOverlay select, #calNativePostOverlay [role="combobox"]:not(#calNativeEditorBtn):not(#calNativePrevBatchBtn)').count() === 0
       && await page.evaluate(() => _calNativePostState
         && _calNativePostState.clientName === String(calState.client || '').trim()
         && _calNativePostState.clientSlug === calClientSlug(calState.client)),
@@ -2336,18 +2336,23 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     // Restore the untouched (empty) name so the assertions below still see the
     // auto-generated "Calendar Fixture" batch title this probe must not change.
     await dragBatchNameField.fill('');
-    /* "Not assigned" (owner 2026-10-23), chosen with real clicks on the
-       sv-select: the post is created with no video editor. */
+    /* "Not assigned" (owner 2026-10-23), chosen with real clicks: the post is created with no video editor. */
     await page.waitForFunction(() => _calNativePostState && _calNativePostState.videoEditorStatus !== 'loading');
-    await page.locator('#calNativeEditorBtn').click();
-    const notAssigned = page.locator('#calNativeEditorMenu [data-sv-select-option]', { hasText: 'Not assigned' });
-    expect(await notAssigned.count() === 1, 'the Create Post editor picker does not offer "Not assigned"');
-    expect(await page.evaluate(() => {
-      const labels = [...document.querySelectorAll('#calNativeEditorMenu [data-sv-select-option]')].map(o => o.dataset.label);
-      return labels.length > 1 && labels[labels.length - 1] === 'Not assigned';
-    }), '"Not assigned" is not the last choice after the editors');
-    await notAssigned.click();
-    expect(await page.locator('#calNativeEditorLabel').textContent() === 'Not assigned',
+    const who = value => page.locator('input[name="calNativeWho-video"][value="' + value + '"]');
+    expect(await who('team').isChecked() && await page.locator('#calNativeEditorBtn').count() === 1,
+      'Create Post does not open on "An editor" with the list of editors');
+    /* "Me, with Claude" (owner 2026-12-23) says so in a line and hides the list;
+       going back to "An editor" keeps the editor that was picked. */
+    const pickedBefore = await page.evaluate(() => _calNativePostState.videoEditorId);
+    await who('self').check();
+    expect(await page.locator('#calNativeEditorBtn').count() === 0
+      && /The bot stays off/.test(await page.locator('#calNativeVideoWho').textContent()),
+    '"Me, with Claude" did not replace the list of editors with its line');
+    await who('team').check();
+    expect(await page.evaluate(() => _calNativePostState.videoEditorId) === pickedBefore,
+      'looking at another choice lost the editor that was picked');
+    await who('none').check();
+    expect(/Needs assignment/.test(await page.locator('#calNativeVideoWho').textContent()),
       'picking "Not assigned" did not show on the picker');
     await page.locator('#calNativePostCreate').click();
     for (let i = 0; i < 100 && writes.length === beforeNewGatewayWrites; i++) {

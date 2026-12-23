@@ -57,7 +57,7 @@ import {
 import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
@@ -4071,6 +4071,10 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
     /* "Not assigned" (owner 2026-10-23): the picker's value for nobody. Never a
        roster id; the dialog sends it as `unassigned: true` on the video items. */
     const CAL_NATIVE_EDITOR_NONE = '__not_assigned__';
+    /* "Me, with Claude" (owner 2026-12-23): the person making the post does the
+       work. Sent as `self_edit: true`; the gateway takes the person from the
+       sign-in, so no id is named here. */
+    const CAL_NATIVE_EDITOR_SELF = '__self__';
     /* GATEWAY FIRST. The picker used to read the roster and the open-load
        counts straight out of PostgREST, which forced the browser to reproduce
        the gateway's eligibility rule (a non-null Linear mapping) in order to
@@ -4768,17 +4772,29 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         state.mode = mode;
         _calRenderNativePostChoice();
     }
-    function _calSetNativePostDesigner() {
+    /* WHO DOES THE WORK (owner 2026-12-23): choices in view, where a list hid
+       "Not assigned" at its end and somebody took the edit bot to mean "I do it
+       with Claude". `videoEditorId` stays the one answer the submit reads; the
+       four choices are read from it. */
+    function _calNativeWhoOf(team, id) {
+        if (id === CAL_NATIVE_EDITOR_SELF) return 'self';
+        if (id === CAL_NATIVE_EDITOR_NONE) return 'none';
+        return team === 'video' && id === SV_EDITOR_BOT_ID ? 'bot' : 'team';
+    }
+    function _calSetNativePostWho(team, who) {
         const state = _calNativePostState;
-        if (!state) return;
-        const input = document.getElementById('calNativeDesigner');
-        const chosen = String(input && input.value || '');
-        if (chosen && chosen !== CAL_NATIVE_EDITOR_NONE) return;
+        if (!state || !['team', 'self', 'bot', 'none'].includes(who)) return;
+        const fixed = { self: CAL_NATIVE_EDITOR_SELF, none: CAL_NATIVE_EDITOR_NONE, bot: SV_EDITOR_BOT_ID }[who];
+        if (who === 'bot' && !(state.videoEditors || []).some(editor => editor.id === SV_EDITOR_BOT_ID)) return;
         const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
         state.batchChoice = selected
             ? { value: selected.value, batchId: String(selected.dataset.batchId || '') }
             : null;
-        state.graphicDesignerId = chosen;
+        if (team === 'video') {
+            // A look at the other choices must not lose the editor already picked.
+            if (_calNativeWhoOf('video', state.videoEditorId) === 'team') state.videoEditorPicked = state.videoEditorId;
+            state.videoEditorId = fixed || state.videoEditorPicked || state.videoEditorSuggestedId || '';
+        } else state.graphicDesignerId = fixed || '';
         _calRenderNativePostChoice();
     }
     function _calSetNativePostEditor() {
@@ -4908,8 +4924,8 @@ import { svCardHistoryBtnHtml } from './199-card-history.js';
         _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick, _calOnCaptionBlur,
         _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
         _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
-        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostDesigner,
-        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
+        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostEditor,
+        _calSetNativePostMode, _calSetNativePostName, _calSetNativePostWho, _calStatusPick,
         _calStatusToggleMenu, _calTextDraftDiscard, _calTextDraftSave, _calThumbClick, _calToggleCaption,
         closeCalLightbox
     });
@@ -4918,7 +4934,7 @@ export {
   _calTextChoiceOpen, _calNoteEditBase,
   _calForgetUnsent,
   _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
-  CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
+  CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
   _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
   _calAlfredSkipAllowed, _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted, _calOfferKasperAnyway,

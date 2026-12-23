@@ -39218,7 +39218,19 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/card-links-browser.js`, `test/calendar-deep-link-focus.js`, `test/clean-urls-browser.js`, `test/client-entry-preflight.js`. Page files only, no migration, no function. Undo: revert the merge.
 - **The browser guards run in three parts instead of two.** A part stood at 875 to 894 of its 900 seconds on other pull requests and was cancelled on this one. The same lines, placed by their measured times, about 9 minutes a part. Nothing dropped, no limit raised.
 
-## 931. [2026-12-23 UTC, branch] Who did what to a card, and a problem list Claude can read
+## 931. [2026-12-23 UTC, branch] Create Post: who does the work is four choices in view
+
+- **Why:** "Not assigned" sat at the end of the list of editors, and an account manager picked the edit bot to mean "I edit it myself with Claude". The bot started its own cut.
+- Create Post (Calendar and Samples) now shows An editor (with the list), Me, with Claude, the edit bot, and Not assigned, with one line that says what the picked one does. The thumbnail has The designer, Me, with Claude, and Not assigned.
+- **"Me, with Claude"** goes as `self_edit: true` on the team's items. `production-write` (`intakeSelfEditTeams`) puts the verified signed-in person on the work and never takes an id for it, so the editing-team rule is not asked. The bot stays off, and Workload counts the row as somebody outside the team, not as Needs assignment.
+- The calendar's hover card and SyncLinear say "Name, with Claude" (`svAssigneeWords`, 131) for an account manager or an admin on work made from 23 December on. Older rows with such a name came from Linear and stay as they are.
+- The edit bot is never the suggested editor now, and is always sent when it is picked: left unsent as the first of the list, the gateway would have picked somebody else. For the same reason an editor picked by hand is always sent unless they are the suggestion.
+- "Restore it" on a saved post that was not sent brings back who does the work; it fell back to an editor before.
+- Order: with the new page and the old function the person is told the work went to somebody on the team. No migration.
+- **Known and left:** the choice is made when the post is created; SyncLinear's assign menu still lists the team only. The graphics bot is not offered for thumbnails, as before.
+- Guards: `test/intake-not-assigned.js`, `test/create-post-picker.js`, `docs/syncview-design/tests/prod-write-gateway-browser.js`. Undo: revert the merge.
+
+## 932. [2026-12-23 UTC, branch] Who did what to a card, and a problem list Claude can read
 
 - **Why:** the owner asked "who put those in Tweaks Needed?" and the answer took two ledgers and a guess. A new date, title, link, CTA or platform kept no name anywhere: 388 date changes in 14 days, 3 of them with a name nearby.
 - **A name on every change:** `calendar-card-write` writes a `field_change` row (the person and the field's name, never a value: the ledger is readable with the page's public key) after the save, in the same background insert as the other ledger rows. The frozen `calendar-upsert` and `sample-review-upsert` do not, so a sample's new title or link still has no name.
