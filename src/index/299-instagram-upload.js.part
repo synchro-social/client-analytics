@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -108,6 +108,7 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
         error: null,
         notice: null,
         progress: 0,
+        accountStop: '',             // why nothing can go to this client's Instagram now (_igHealth), '' = nothing in the way
     };
     let _igDeps = null;
     let _igMounted = false;
@@ -144,10 +145,52 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
     const _igEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     // Beside every "no account" message on both sides of the Post tab: a link that opens Post for Me in a new tab,
     // where the account is connected (plan row N1, decision D7, OPEN_REPAIRS 646). A link and nothing else.
-    const SV_POSTFORME_URL = 'https://www.postforme.dev';
     function svPostForMeLinkHtml() {
         return ` <a class="tk-pfm-link" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener">Open Post for Me</a>`;
     }
+
+    /* IS THIS INSTAGRAM SIGNED OUT? (Sidney, 23 Dec 2026; repairs/2026-12-23-hidden-posts-old-files-warnings.md) A post can be scheduled for weeks ahead to an
+       account nothing can go out to, and it was found out on the day. So the server is asked when a client is chosen
+       (_shared/account-health.mjs), and the form says it before anything is written:
+         disconnected  Post for Me says so. Nothing can be posted; "Check again" asks once more.
+         signed_out    the last post failed for it. "I reconnected it" is the person's word, and is enough.
+       Asked again when the person comes back to this tab, which is where they are after reconnecting. While it is
+       asked, and when it cannot be, nothing is in the way: the server refuses a disconnected account by itself. */
+    const _igHealthKept = {};      // account id -> { state, at, fixed, busy, read }
+    const IG_HEALTH_TTL_MS = 5 * 60 * 1000;
+    function _igHealthRead(force) {
+        const client = igState.client, account = client ? _igResolveAccount(client) : '';
+        if (!_igInstagramOn() || !IG_ACCOUNT_RE.test(account)) return;
+        const h = _igHealthKept[account] || (_igHealthKept[account] = { state: '', at: '', fixed: false, busy: false, read: 0 });
+        if (h.busy || (!force && Date.now() - h.read < IG_HEALTH_TTL_MS)) return;
+        h.busy = true; h.read = Date.now();
+        _igCall({ action: 'account_check', clientName: client }, null).then(r => {
+            const j = r.ok && r.json && r.json.account === account ? r.json : null;
+            const was = h.state + h.at;
+            if (j) { h.state = String(j.state || ''); h.at = String(j.at || ''); if (was !== h.state + h.at) h.fixed = false; }
+            return !!j && was !== h.state + h.at;
+        }).catch(() => false).then(changed => {
+            h.busy = false;
+            if ((changed || force) && _igMounted && !igState.submitting) svRedrawKeepingFocus('igFormCol', _igRenderForm);
+        });
+    }
+    // The chosen client's answer, and igState.accountStop with it.
+    function _igHealth() {
+        _igHealthRead(false);
+        const h = _igInstagramOn() && igState.client ? _igHealthKept[_igResolveAccount(igState.client)] : null;
+        const on = h && h.state && !h.fixed ? h : null;
+        igState.accountStop = on ? 'This Instagram needs to be reconnected first.' : '';
+        return on;
+    }
+    function _igHealthHtml(h) {
+        if (!h) return '';
+        const d = h.at ? new Date(h.at) : null;
+        const day = d && !Number.isNaN(d.getTime()) ? ' on ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+        const words = h.state === 'disconnected' ? 'It is not connected in Post for Me, so a post cannot go out.' : 'The last post' + day + ' failed because this Instagram is signed out.';
+        return `<div class="ig-health" id="igHealth" role="alert"><b>Reconnect this Instagram first</b><span>${words}</span>
+                <div class="ig-health-acts"><a class="tk-mini-btn" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener">Open Post for Me</a><button type="button" class="tk-mini-btn" id="igHealthFixed" ${h.busy || igState.submitting ? 'disabled' : ''}>${h.state === 'disconnected' ? 'Check again' : 'I reconnected it'}</button></div></div>`;
+    }
+    try { window.addEventListener('focus', () => { if (_igMounted && igState.accountStop) _igHealthRead(true); }); } catch (e) { /* no window */ }
 
     // The client's Instagram connection id. Staff pages read the sheet columns directly, or (once the analytics
     // database is on) receive any column the copy does not know by name inside `extra`; both are accepted.
@@ -496,6 +539,7 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
     const _igTrialCaption = (v) => String((v.effective && v.effective.caption) || igState.title || '').trim();
     function _igTrialVersionsProblem() {
         const tv = igState.trialVersions;
+        if (igState.accountStop) return igState.accountStop;
         if (!igState.client || !IG_ACCOUNT_RE.test(_igResolveAccount(igState.client))) return IG_NO_ACCOUNT_MSG;
         if (!tv.versions.length) return 'No version of this card is approved yet. A trial reel goes out once its version is approved.';
         const ticked = _igTrialTicked(tv);
@@ -1414,6 +1458,7 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
         if (!igState.client) return 'Pick a client first.';
         // instagramOn is false only when post_networks_v1 lets the person untick Instagram (set on every redraw).
         if (igState.instagramOn !== false && !IG_ACCOUNT_RE.test(_igResolveAccount(igState.client))) return IG_NO_ACCOUNT_MSG;
+        if (igState.accountStop) return igState.accountStop;
         if (igState.kind === 'carousel') {
             if (igState.items.length < IG_CAROUSEL_MIN) return 'A carousel needs at least ' + IG_CAROUSEL_MIN + ' images or videos.';
             if (igState.items.length > IG_CAROUSEL_MAX) return 'A carousel holds at most ' + IG_CAROUSEL_MAX + ' items.';
@@ -1500,6 +1545,7 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
         const col = document.getElementById('igFormCol');
         if (!col) return;
         igState.instagramOn = _igInstagramOn();
+        const health = _igHealth();
         const account = igState.client ? _igResolveAccount(igState.client) : '';
         const accountOk = IG_ACCOUNT_RE.test(account);
         const names = _igClientNames();
@@ -1510,14 +1556,14 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
         const hasMedia = isCarousel ? (igState.items.length >= IG_CAROUSEL_MIN && igState.items.length <= IG_CAROUSEL_MAX) : fromCard ? svPostSourceReady(_igSrc()) : !!igState.file;
         const trialVersions = _igTrialVersionsOn();
         const can = trialVersions ? !igState.submitting && !_igTrialVersionsProblem()
-            : !!(igState.client && !_igTrialHold() && (accountOk || !_igInstagramOn()) && hasMedia && igState.title.trim() && !over && !igState.submitting && !_igNetworksProblem());
+            : !!(igState.client && !_igTrialHold() && (accountOk || !_igInstagramOn()) && !igState.accountStop && hasMedia && igState.title.trim() && !over && !igState.submitting && !_igNetworksProblem());
         let accountLine = '';
         if (igState.client && !_igInstagramOn()) accountLine = _igSideAccountLine();
         else if (igState.client) {
             const av = svAcctView('instagram', igState.client, 'igAcct', _igRenderForm, igState.submitting);
             accountLine = (accountOk
                 ? (av.line ? `<div class="tk-profile-line">${av.line}</div>` : `<div class="tk-profile-line">Posts to Post For Me account <span class="tk-profile-chip">${_igEsc(account)}</span></div>`)
-                : `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No Instagram account</span> ${_igEsc(IG_NO_ACCOUNT_MSG)}${av.hasOthers ? '' : svPostForMeLinkHtml()}</div>`) + av.picker;
+                : `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No Instagram account</span> ${_igEsc(IG_NO_ACCOUNT_MSG)}${av.hasOthers ? '' : svPostForMeLinkHtml()}</div>`) + av.picker + _igHealthHtml(health);
         }
         const media = igState.file
             ? `<div class="tk-file-card">
@@ -1606,6 +1652,12 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
 
     function _igWireForm() {
         const form = document.getElementById('igFormCol');
+        document.getElementById('igHealthFixed')?.addEventListener('click', () => {
+            const h = _igHealth();
+            if (h && h.state === 'signed_out') h.fixed = true; else _igHealthRead(true);
+            _igRenderForm();
+            document.getElementById('igClient')?.focus?.({ preventScroll: true });
+        });
         if (form) form.oninput = form.onchange = _igDraftSave;    // after the box's own listener has taken the letter
         const $ = (id) => document.getElementById(id);
         // Only the parts that change the submit button re-render the whole form; typing never does.
@@ -1696,6 +1748,7 @@ import { svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-ca
     function _igValidateSoft() {
         if (igState.submitting) return 'busy';
         if (!igState.client || (_igInstagramOn() && !IG_ACCOUNT_RE.test(_igResolveAccount(igState.client)))) return 'account';
+        if (igState.accountStop) return 'account';
         // A card's copy counts as the video, as it does for the button drawn with the form (before, typing a caption
         // after picking a card switched the button off until the next redraw).
         const hasMedia = igState.kind === 'carousel' ? (igState.items.length >= IG_CAROUSEL_MIN && igState.items.length <= IG_CAROUSEL_MAX) : _igFromCard() ? svPostSourceReady(_igSrc()) : !!igState.file;
