@@ -4,8 +4,8 @@
 - **Client's unsent caption.** Words written in the caption box and not sent were hidden after looking at another post or part, and Approve
   took the old caption. The box now opens on them again (`_rsKeepEditing`, 195), with no Approve beside them until they are sent or cancelled.
 - **Archive or restore, then refresh.** The browser archived the card and then moved its tasks one by one, so a refresh within about 3 seconds
-  left them open. A database trigger, `card_archive_moves_tasks` (migration `20261224020000`), now moves them in the card's own save, with the
-  same event row the browser wrote. The page looks afterwards and moves only what is left, so it also works before the migration is applied.
+  left them open. A database trigger, `card_archive_moves_tasks` (migration `20261224020000`), now moves them in the card's own save, with
+  history lines `card_archived` and `card_restored`. The page looks afterwards and moves only what is left, so it also works before the migration is applied.
 - **The Sheet slid sideways while typing** in the right part of the screen: `scroll-padding-right` on the strip made each letter scroll it. Gone.
 - **Create Post offered the same names again** after a refresh while it was creating, and forgot "Not assigned". The kept draft now carries who
   does the work, and leaves out names that the saved job already holds.
