@@ -250,10 +250,10 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
       return `Could not confirm the save: ${p.client_name}'s video profile and its older notes were sent to the Synchro Brain, but reading the older notes back did not show them yet, so they may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
     }
   }
-  // Recorded for the daily check (save_gaps lists it); a failure here never touches the save.
+  // Recorded as not ok so the daily check, which reads every ok=false row, sees it (save_gaps lists it too); a failure here never touches the save.
   const alert = lookAlert(main, split.older || olderDoc);
   if (alert) {
-    const { error } = await db.from("hf_activity").insert({ member_name: member, tool: "look_alert", summary: alert, ok: true, client: p.client_name });
+    const { error } = await db.from("hf_activity").insert({ member_name: member, tool: "look_alert", summary: alert, ok: false, error: alert, client: p.client_name });
     if (error) console.error("look_alert not recorded", error.message);
   }
   const asNotes = oneVideo.length ? `About one video, so kept as a note and not as a permanent rule: ${oneVideo.join(", ")}. If it should always apply, save it again saying "always".\n\n` : "";
