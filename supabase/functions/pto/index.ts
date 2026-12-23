@@ -21,6 +21,7 @@ import {
   ptoFixedHolidays,
   ptoPolicyToday,
 } from "./policy.js";
+import { rosterEntryFor } from "../_shared/time-off-cover.mjs";
 
 export { computePtoBalance, countPtoDays, ptoFixedHolidays, ptoPolicyToday } from "./policy.js";
 
@@ -44,6 +45,7 @@ type JsonMap = Record<string, unknown>;
 type MemberRow = {
   id: string;
   name: string;
+  email?: string | null;
   role: "admin" | "smm" | "editor" | "designer";
   team: "video" | "graphics" | null;
   active: boolean;
@@ -71,6 +73,7 @@ type PtoRequestRow = JsonMap & {
   decided_at: string | null;
   cancelled_by?: string | null;
   cancelled_at?: string | null;
+  cover_member_id?: string | null;
 };
 type PtoAdjustmentRow = JsonMap & {
   id: string;
@@ -350,7 +353,7 @@ async function loadAllMembers(supabase: SupabaseClient): Promise<MemberRow[]> {
   while (true) {
     let query = supabase
       .from("team_members")
-      .select("id,name,role,team,active")
+      .select("id,name,email,role,team,active")
       .eq("active", true)
       .order("id")
       .limit(pageSize);
@@ -405,6 +408,15 @@ async function loadPtoData(supabase: SupabaseClient): Promise<PtoData> {
   };
 }
 
+// The roster of account managers, for "who covers". A failed read only hides that question.
+async function loadManagers(supabase: SupabaseClient): Promise<JsonMap[]> {
+  const { data, error } = await supabase
+    .from("social_media_managers")
+    .select("slug,name,email,active,source_clients")
+    .eq("active", true);
+  return error ? [] : (data || []) as JsonMap[];
+}
+
 function memberNameMap(members: MemberRow[]): Map<string, string> {
   return new Map(members.map((member) => [member.id, member.name]));
 }
@@ -413,6 +425,7 @@ async function overview(
   data: PtoData,
   caller: MemberRow,
   keyRole: StaffRoleKey,
+  managers: JsonMap[],
 ): Promise<Response> {
   const asOf = ptoPolicyToday();
   const names = memberNameMap(data.members);
@@ -508,6 +521,27 @@ async function overview(
     response.upcoming_approved_requests = data.requests
       .filter((row) => row.status === "approved" && row.start_date > asOf)
       .map((row) => serializeRequest(row, names.get(row.member_id) || "Team member"));
+    // Who covers (action set_cover): approved leave that is not over, of people who run clients. Rows carry the cover
+    // column only once its migration is applied; before that the page is not asked to show anything.
+    const runsClients = (id: string) => {
+      const member = data.members.find((person) => person.id === id);
+      const entry = member && canCover(member) ? rosterEntryFor(managers, member) as JsonMap | null : null;
+      return !!entry && Array.isArray(entry.source_clients) && entry.source_clients.length > 0;
+    };
+    response.cover_requests = data.requests
+      .filter((row) => row.status === "approved" && row.end_date >= asOf && "cover_member_id" in row && runsClients(row.member_id))
+      .sort((a, b) => a.start_date.localeCompare(b.start_date))
+      .map((row) => ({
+        ...serializeRequest(row, names.get(row.member_id) || "Team member"),
+        cover_member_id: row.cover_member_id || null,
+      }));
+    // With their own approved leave, so the page can say that someone it offers is away on those days too.
+    response.cover_people = data.members.filter(canCover).map((member) => ({
+      member_id: member.id,
+      name: member.name,
+      away: data.requests.filter((row) => row.member_id === member.id && row.status === "approved" && row.end_date >= asOf)
+        .map((row) => [row.start_date, row.end_date]),
+    }));
     response.recent_requests = data.requests
       .filter((row) => row.status !== "pending")
       .sort((a, b) => String(b.cancelled_at || b.decided_at || b.requested_at || "")
@@ -538,6 +572,11 @@ async function overview(
   }
 
   return json(response);
+}
+
+// The people whose Today, client menu and Messages follow a set of clients.
+function canCover(member: MemberRow): boolean {
+  return member.active !== false && (member.role === "smm" || member.role === "admin");
 }
 
 function paidType(type: string): boolean {
@@ -942,6 +981,42 @@ async function cancelRequest(
   return json({ ok: true, request: serializeRequest(updated as PtoRequestRow) });
 }
 
+// Who covers this person's clients while they are away; an empty cover_member_id is "nobody". Kept on the approved
+// request itself, so a cancelled leave has no cover and nothing has to end it (_shared/time-off-cover.mjs reads it).
+async function setCover(
+  supabase: SupabaseClient,
+  data: PtoData,
+  caller: MemberRow,
+  body: JsonMap,
+): Promise<Response> {
+  const requestId = clean(body.request_id, 80);
+  const coverId = clean(body.cover_member_id, 80);
+  if (!UUID.test(requestId)) return json({ ok: false, error: "invalid_request_id" }, 400);
+  if (coverId && !UUID.test(coverId)) return json({ ok: false, error: "invalid_member_id" }, 400);
+  const request = data.requests.find((row) => row.id === requestId);
+  if (!request) return json({ ok: false, error: "request_not_found" }, 404);
+  if (request.status !== "approved" || request.end_date < ptoPolicyToday()) {
+    return json({ ok: false, error: "cover_not_allowed" }, 409);
+  }
+  if (coverId === request.member_id) return json({ ok: false, error: "cover_is_away" }, 400);
+  const cover = coverId ? data.members.find((member) => member.id === coverId) : null;
+  if (coverId && (!cover || !canCover(cover))) return json({ ok: false, error: "member_not_found" }, 404);
+  const { data: updated, error } = await supabase
+    .from("pto_requests")
+    .update({ cover_member_id: coverId || null, cover_set_by: caller.name, cover_set_at: new Date().toISOString() })
+    .eq("id", request.id)
+    .eq("status", "approved")
+    .select("*")
+    .maybeSingle();
+  // Deployed before 20261224010000_time_off_cover.sql: say so, nothing was written.
+  if (error && (error.code === "PGRST204" || error.code === "42703")) {
+    return json({ ok: false, error: "cover_not_ready" }, 503);
+  }
+  if (error) throw new Error("pto_cover_update_failed");
+  if (!updated) return json({ ok: false, error: "request_state_changed" }, 409);
+  return json({ ok: true, request_id: request.id, cover_member_id: coverId || null, cover_name: cover ? cover.name : "" });
+}
+
 function balanceKindFor(type: string): "wellness" | "sick" | "floating_holiday" | null {
   if (type === "wellness" || type === "sick" || type === "floating_holiday") return type;
   return null;
@@ -1197,14 +1272,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (req.method === "GET" && action !== "overview") {
       return json({ ok: false, error: "unknown_action" }, 400);
     }
-    if (req.method === "POST" && !["quote", "request", "decide", "cancel", "adjust", "set_start_date", "log", "log_quote"].includes(action)) {
+    if (req.method === "POST" && !["quote", "request", "decide", "cancel", "adjust", "set_start_date", "log", "log_quote", "set_cover"].includes(action)) {
       return json({ ok: false, error: "unknown_action" }, 400);
     }
 
     // log / log_quote put time off on someone else's record: admin key only,
     // refused here before any HR table is read.
     const adminOnly = action === "decide" || action === "adjust" || action === "set_start_date"
-      || action === "log" || action === "log_quote";
+      || action === "log" || action === "log_quote" || action === "set_cover";
     const auth = authorizeStaffKey(
       clean(req.headers.get("x-syncview-key"), 5000),
       adminOnly ? ["admin"] : STAFF_ROLES,
@@ -1249,7 +1324,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const caller = resolveCaller(data.members, req, callerMemberId, auth.role);
     if (!caller) return json({ ok: false, error: "forbidden" }, 403);
 
-    if (action === "overview") return await overview(data, caller, auth.role);
+    if (action === "overview") return await overview(data, caller, auth.role, auth.role === "admin" ? await loadManagers(supabase) : []);
+    if (action === "set_cover") return await setCover(supabase, data, caller, body);
     if (action === "cancel") return await cancelRequest(supabase, data, caller, auth.role, body);
     if (action === "adjust") return await addAdjustment(supabase, data, caller, body);
     if (action === "set_start_date") return await setStartDate(supabase, data, caller, body);

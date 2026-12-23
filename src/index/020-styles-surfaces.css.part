@@ -5328,6 +5328,7 @@
         .pto-upcoming-list { display: grid; gap: 8px; }
         .pto-upcoming-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--border-light); border-radius: 11px; padding: 11px 12px; background: var(--surface-subtle); }
         .pto-upcoming-row strong { color: var(--text-primary); font-size: 0.73rem; }
+        .pto-cover-pick { flex: none; width: 190px; max-width: 100%; }
         .pto-admin-history { margin-top: 14px; border-top: 1px solid var(--border-light); padding-top: 12px; }
         .pto-admin-history summary { color: var(--text-secondary); font-size: 0.67rem; font-weight: 800; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .pto-admin-history summary::-webkit-details-marker { display: none; }
@@ -6825,6 +6826,7 @@
         .sv-jump-touch { display: none; flex: none; width: 30px; height: 30px; margin-left: 6px; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text-secondary); cursor: pointer; }
         @media (hover: none) and (pointer: coarse) { .sv-jump-touch { display: inline-grid; } }
         .sv-client-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sv-client-row-who { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; font-weight: 500; color: var(--text-muted); }
         .sv-client-item { position: relative; }
         .sv-client-item.has-forget .sv-client-row { padding-right: 36px; }
         .sv-client-forget { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; }
