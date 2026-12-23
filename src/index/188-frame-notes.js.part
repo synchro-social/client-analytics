@@ -41,6 +41,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     let _svFnWant = '';
     const _svFnReads = new Map();   // link -> { at, data (null while it loads or when it could not be read), busy }
     const _svFnTell = link => window.dispatchEvent(new CustomEvent('sv-frame-asked', { detail: { link } }));
+    // An answer with a piece missing is no answer: the page it is drawn on must not break over it.
+    const _svFnWhole = d => { const v = x => x && Array.isArray(x.comments); return !!(d && v(d.current) && (!d.previous || v(d.previous))); };
     /* The notes behind a card's link, or null while they are not known. The first ask starts the read; `sv-frame-asked`
        says when it is in. A read that failed shows nothing: the notes are a help, never in the way. */
     function svFnAsked(url, fresh) {
@@ -53,7 +55,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             r.busy = true;
             setTimeout(() => {
                 if (_svFnWant !== link && !fresh) { r.busy = false; return; }
-                _svFnAsk({ action: 'asked', link }).then(d => { r.data = d; }, () => {}).then(() => { r.busy = false; r.at = Date.now(); _svFnTell(link); });
+                _svFnAsk({ action: 'asked', link }).then(d => { if (_svFnWhole(d)) r.data = d; }, () => {}).then(() => { r.busy = false; r.at = Date.now(); _svFnTell(link); });
             }, fresh ? 0 : SV_FN_SETTLE_MS);
         }
         return r.data;

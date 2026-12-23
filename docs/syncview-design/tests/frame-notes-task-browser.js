@@ -36,6 +36,7 @@ async function world(opt = {}) {
     if (b.action === 'asked') {
       net.reads++;
       if (opt.down) return send(502, { ok: false, error: 'frame_unavailable' });
+      if (opt.odd) return send(200, { ok: true });
       return send(200, { ok: true, can_tick: !opt.noTable, versions: 2, ticks: {}, current: { version: 2, file_id: 'f2', comments: [] },
         previous: { version: 1, file_id: 'f1', comments: [C('n1', 'Cut the pause after the hook.', 5), C('n2', 'Bigger subtitles <b>here</b>.', 13), C('n3', 'Warmer music.', null)] } });
     }
@@ -89,8 +90,9 @@ const list = page => page.locator('.prod-frame-notes').innerText().catch(() => '
     await sleep(900);
     ok(!await w.page.locator('.fv-ask').count(), 'D: no list on a thumbnail task');
     await w.S.close();
-    const D = await Promise.all([{ status: 'approved' }, { down: true }, { noTable: true }].map(async o => { const x = await world(o); await x.task('del_vid_1'); await sleep(1800); const got = { list: await x.page.locator('.fv-ask-r').count(), buttons: await x.page.locator('.fv-ask-b').count() }; await x.S.close(); return got; }));
+    const D = await Promise.all([{ status: 'approved' }, { down: true }, { noTable: true }, { odd: true }].map(async o => { const x = await world(o); await x.task('del_vid_1'); await sleep(1800); await x.page.evaluate(() => _prodRender()).catch(e => x.errors.push(String(e))); const got = { errors: x.errors.length, list: await x.page.locator('.fv-ask-r').count(), buttons: await x.page.locator('.fv-ask-b').count() }; await x.S.close(); return got; }));
     ok(!D[0].list && !D[1].list, 'D: nothing on an approved task, nor when Frame.io cannot be read');
+    ok(!D[3].list && !D[3].errors, 'D: an answer with a piece missing shows nothing and never breaks the task');
     ok(D[2].list === 3 && !D[2].buttons, 'D: before the database has the table the notes show without buttons');
   } catch (e) { failures++; console.error('FAIL  stopped: ' + (e && e.stack || e)); if (SHOTS) await w.page.screenshot({ path: path.join(SHOTS, 'task-stopped.png') }).catch(() => {}); await w.S.close().catch(() => {}); }
   console.log(failures ? failures + ' failed' : 'frame-notes-task: all passed');
