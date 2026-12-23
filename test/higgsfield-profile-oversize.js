@@ -16,6 +16,9 @@ const { pathToFileURL } = require('url');
   const o = m.oneVideoNotes({ notes: ['a'], video9_lessons: 'old' }, { video6_lessons: 'crop 1.0x', video7_rule: 'always 1.0x', video9_lessons: 'x', batch2: 'y' }, '2026-01-02');
   assert.deepStrictEqual(o.names, ['video6_lessons']);
   assert.deepStrictEqual(o.change.notes, ['a', '2026-01-02 video6_lessons: crop 1.0x']);
+  const fresh = m.oneVideoNotes({}, { video6_lessons: 'crop' }, '2026-01-02').change;
+  assert.strictEqual(fresh.notes, '2026-01-02 video6_lessons: crop');
+  assert.deepStrictEqual(m.profileProblems(fresh), []);
   assert.ok('video7_rule' in o.change && 'video9_lessons' in o.change && 'batch2' in o.change);
   // Look fields over the aim are saved, not refused; only past the hard limit.
   const heavy = Object.fromEntries(['subtitles', 'music', 'camera', 'hook_style', 'avoid', 'rules', 'notes_x', 'preferred_style', 'thumbnail', 'fonts', 'colours', 'cta_style'].map((k) => [k, 'h'.repeat(1400)]));

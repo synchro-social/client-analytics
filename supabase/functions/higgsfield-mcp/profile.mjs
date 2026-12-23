@@ -305,7 +305,8 @@ export function oneVideoNotes(current, change, today) {
   const added = names.map((k) => `${today} ${k}: ${typeof out[k] === "string" ? out[k] : JSON.stringify(out[k])}`);
   for (const k of names) delete out[k];
   const has = "notes" in out ? out.notes : isObj(current) ? current.notes : undefined;
-  out.notes = typeof has === "string" ? [has, ...added].join("\n") : [...(Array.isArray(has) ? has : []), ...added];
+  // Text unless the file already holds a list: a new list would fail profileProblems on a whole-profile save.
+  out.notes = Array.isArray(has) ? [...has, ...added] : [has, ...added].filter(Boolean).join("\n");
   return { change: out, names };
 }
 
