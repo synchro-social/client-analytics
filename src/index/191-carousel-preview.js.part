@@ -176,25 +176,29 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     function _svCarTurned(folderUrl) {
         window.dispatchEvent(new CustomEvent('sv-carousel-flip', { detail: { folder: svCarFolderId(folderUrl) } }));
     }
+    // Every picture of a folder, in order: their Drive ids, or [] when the folder cannot be read.
+    function svCarouselList(folderUrl, client) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), SV_CAR_WAIT);
+        return fetch(THUMBNAIL_FOLDER_RESOLVE_EF_URL, {
+            method: 'POST', signal: controller.signal,
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Source': 'ui' }, THUMBNAIL_FOLDER_RESOLVE_EF_URL),
+            body: JSON.stringify({ action: 'folder_preview', client: calClientSlug(client) || client, folder_url: folderUrl, list: true })
+        }).then(resp => resp.ok ? resp.json() : null)
+            .then(json => json && json.ok && json.state === 'ok' && Array.isArray(json.file_ids) ? json.file_ids.map(String).filter(id => /^[A-Za-z0-9_-]{10,200}$/.test(id)) : [])
+            .catch(() => []).finally(() => clearTimeout(timer));
+    }
     function _svCarAskList(folderUrl, rec) {
         const known = svCarouselKnown(folderUrl);
         if (!known || !known.client) return;
         rec.asking = true;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), SV_CAR_WAIT);
-        fetch(THUMBNAIL_FOLDER_RESOLVE_EF_URL, {
-            method: 'POST', signal: controller.signal,
-            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Source': 'ui' }, THUMBNAIL_FOLDER_RESOLVE_EF_URL),
-            body: JSON.stringify({ action: 'folder_preview', client: known.client, folder_url: folderUrl, list: true })
-        }).then(resp => resp.ok ? resp.json() : null).then(json => {
-            const ids = json && json.ok && json.state === 'ok' && Array.isArray(json.file_ids) ? json.file_ids.map(String).filter(id => /^[A-Za-z0-9_-]{10,200}$/.test(id)) : [];
+        svCarouselList(folderUrl, known.client).then(ids => {
             if (!ids.length) throw new Error('no list');
             rec.ids = ids;
             rec.at = Date.now();
             rec.failed = 0;
             if (rec.pend) rec.id = ids[Math.min(rec.pend, ids.length - 1)];
         }).catch(() => { rec.failed = Date.now(); }).finally(() => {
-            clearTimeout(timer);
             rec.asking = false;
             rec.pend = 0;
             _svCarTurned(folderUrl);
@@ -512,4 +516,4 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     Object.assign(window, {
         svAboutToggle, svCarouselTurn
     });
-export { svAboutSync, svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselShownUrl, svCarouselStart, svCarouselSwipe, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };
+export { svAboutSync, svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselList, svCarouselShownUrl, svCarouselStart, svCarouselSwipe, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };

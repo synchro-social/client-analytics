@@ -251,7 +251,12 @@ async function runQueuedTypedCaption(browser, origin) {
     flag: { clients: [SLUG] }, device: { viewport: { width: 1440, height: 900 } }, efDoneMs: 6000,
     cards: [card('b1', 'Bulk card one', FRAME, 1), card('b2', 'Bulk card two', FRAME, 2), card('b3', 'Bulk card three', FRAME, 3), card('n1', 'No video card', '', 4)],
   });
-  await t.page.evaluate(() => { calState.selected = new Set(['b1', 'b2', 'b3']); _calBulkGenerateCaptions(); });
+  // The way a person does it: Select cards, pick, Write captions. The card without a video is picked too and skipped.
+  await t.page.locator('.cal-toolbar .cal-kebab').click();
+  await t.page.locator('#calKebabMenu [data-select-action="archive"]').click();
+  for (const id of ['b1', 'b2', 'b3', 'n1']) await t.page.locator(`.cal-card[data-pid="${id}"] .cal-card-select-overlay`).click();
+  await t.page.locator('#calSelectCaptions').click();
+  expect(await t.page.locator('#calSelectBar').count() === 0, 'queued: Write captions closes the bar and leaves the cards ready to edit');
   const end = Date.now() + 10000;
   while (Date.now() < end && t.state.ef.length < 2) await sleep(100);
   const queued = await t.page.evaluate(() => { const j = _calCaptionJobs.get('b3'); return j ? j.status + (j.posted ? ':posted' : '') : 'none'; });

@@ -27,14 +27,15 @@ ok(!menu.includes('>Edit platforms</button>'), 'Calendar kebab should not say Ed
 ok(source.includes('<h3>Platform</h3>'), 'Platform modal title should match the simplified menu label.');
 ok(!source.includes('<h3>Edit platforms</h3>'), 'Platform modal title should not say Edit platforms.');
 
-// Import left the menu and Select came in as its first row (Sidney, 22 Dec 2026, OPEN_REPAIRS 885).
+// Import left the menu and Select came in (OPEN_REPAIRS 885), right before Caption prompt (OPEN_REPAIRS 892).
 ok(!/import/i.test(menu.replace(/\$\{[^}]*\}/g, '')), 'Import must not be in More options.');
 ok(!source.includes('_calToggleImportActions'), 'the Import group of the menu is gone with its handler.');
-ok(menu.trimStart().split('\n')[1].includes('${selectItemHtml}'), 'Select is the first row of More options.');
+ok(menu.indexOf('calCopyShareLink') < menu.indexOf('_calOpenCaptionPromptModal') && !/<button/.test(menu.slice(0, menu.indexOf('calCopyShareLink')).replace(/<button[^>]*$/, '').replace(/^[\s\S]*id="calKebabMenu"/, '')), 'Share with client is the first row of More options.');
+ok(/\$\{selectItemHtml\}\s*<button[^>]*_calOpenCaptionPromptModal/.test(menu), 'Select sits right before Caption prompt.');
 ok(/const selectItemHtml = quietBar[\s\S]{0,300}data-select-action="archive"[\s\S]{0,900}Select cards<\/button>/.test(source), 'the Select row starts picking several cards.');
 // Import from Linear and Bulk Linear sync were retired in B2 (2026-09-23):
 // they read the dead linear-subissues webhook. Neither may come back.
 ok(!menu.includes('Import from Linear'), 'Import from Linear must not be in the kebab (retired in B2).');
 ok(!menu.includes('Bulk Linear sync'), 'Bulk Linear sync must not be in the kebab (retired in B2).');
 
-console.log('Calendar More options: Select first, no Import.');
+console.log('Calendar More options: Share first, Select before Caption prompt, no Import.');

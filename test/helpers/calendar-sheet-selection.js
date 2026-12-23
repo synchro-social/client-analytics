@@ -17,7 +17,7 @@ module.exports = async function checkSelection(browser, origin) {
     // Select is a row in More options (OPEN_REPAIRS 885); leaving gives focus back to the button that opens it.
     const more = page.locator('.cal-toolbar .cal-kebab');
     const pick = page.locator('.cal-kebab-item[data-select-action="archive"]');
-    const caption = page.locator('.cal-select-btn[data-select-action="caption"]');
+    const captions = page.locator('#calSelectCaptions');
     const options = page.locator('#calStrip .cal-card-select-overlay');
     const selected = () => page.locator('#calStrip [role="checkbox"][aria-checked="true"]')
       .evaluateAll(els => els.map(el => el.parentElement.dataset.pid));
@@ -26,7 +26,8 @@ module.exports = async function checkSelection(browser, origin) {
     const control = await page.locator('#calStrip textarea.cal-fld-cap').first().elementHandle();
     await more.focus();
     await key('Enter');
-    assert(await focused(pick), 'Select is the first choice in More options');
+    await key('ArrowDown');
+    assert(await focused(pick), 'Select comes right after Share with client in More options');
     await key('Enter');
     assert(await control.evaluate(el => el.isConnected), 'start selection without replacing the caption');
     assert.equal(await pick.getAttribute('aria-pressed'), 'true');
@@ -60,14 +61,15 @@ module.exports = async function checkSelection(browser, origin) {
     assert.equal(await options.count(), 0);
     assert(await control.evaluate(el => el.isConnected && !el.closest('[inert]')), 'leaving restores the same editable field');
 
-    await caption.click();
-    await options.first().click();
+    // Writing captions follows from picking cards: no button of its own in the bar.
+    assert.equal(await page.locator('.cal-toolbar .cal-select-btn').count(), 0);
     await more.click();
     await pick.click();
     assert.equal(await pick.getAttribute('aria-pressed'), 'true');
-    assert.equal(await caption.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(await selected(), [], 'another tool starts without an accidental selection');
+    assert.deepEqual(await selected(), [], 'picking again starts without an accidental selection');
+    assert(await captions.isDisabled(), 'Write captions waits for a picked card');
     await options.first().click();
+    assert(await captions.isEnabled(), 'one picked card is enough for Write captions');
     await options.nth(2).click({ modifiers: ['Shift'] });
     assert.deepEqual(await selected(), ['c1', 'c2', 'c3']);
     await page.evaluate(() => {
@@ -77,6 +79,7 @@ module.exports = async function checkSelection(browser, origin) {
     assert.equal(await options.count(), 9);
     assert.equal(await options.nth(1).getAttribute('aria-label'), 'Revised post');
     assert.deepEqual(await selected(), ['c1', 'c2', 'c3'], 'a live edit keeps the selection on the correct cards');
+    assert(await captions.isEnabled(), 'a live edit keeps Write captions ready');
     await page.locator('#calSelectBar .cal-select-cancel').click();
     assert(await focused(more));
     assert.equal(await page.locator('#calStrip [inert]').count(), 0);

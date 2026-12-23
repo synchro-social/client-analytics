@@ -187,6 +187,21 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
         await shot('b-caption-edited');
         const V2 = await view(page);
         ok(V2 && /Version B words, edited on the card\./.test(V2.capView), `${label}: step 3: the box keeps the saved words ("${V2 && V2.capView}")`);
+        // The card's download button (193, 22 Dec 2026) takes the version on show: B's own video, picture and caption.
+        const shown = await page.evaluate(async () => {
+          const real = window.fetch, out = { links: [], pics: [], copied: '' };
+          navigator.clipboard.writeText = async (t) => { out.copied = t; };
+          window.fetch = (u, init) => {
+            const url = String((u && u.url) || u);
+            if (/frameio-view/.test(url)) { out.links.push(JSON.parse(init.body).link); return Promise.resolve(new Response('{"ok":false}', { status: 502 })); }
+            if (/fixture-(tabs|card)/.test(url)) out.pics.push(url);
+            return real(u, init);
+          };
+          await svCardDownload(null, 'p_t1');
+          window.fetch = real;
+          return out;
+        });
+        ok(shown.links.join() === LINK('B') && shown.pics.length === 1 && /fixture-tabs-b/.test(shown.pics[0]) && shown.copied === 'Version B words, edited on the card.', `${label}: Download takes Version B's video, picture and caption (${JSON.stringify(shown)})`);
         // Codex on PR 2663: with the box focused, a press on another tab blurs it on pointer-down; that redraw must not
         // replace the tab under a press held past the timer, or the click never lands.
         await page.locator('.cal-card[data-pid="p_t1"] .trl-cap-in:visible').last().focus();
