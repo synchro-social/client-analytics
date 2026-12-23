@@ -83,6 +83,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         post_id_too_long: 'This card cannot take versions. Tell the SyncView team.',
         version_is_card: 'This version is the one on the card. Change its link from its own row, and its thumbnail and caption on the card.',
         conflict: 'Someone changed this version a moment ago. Look again, then try once more.',
+        write_conflict: 'Somebody changed this card before your press went out, so theirs stands. Look again, then set it if you still want it.',
         expected_revision_invalid: 'This change was made on an older page. Reload, then try once more.',
         thumbnail_not_https: 'Paste the thumbnail\'s https link.',
         thumbnail_too_long: 'This thumbnail link is too long. Paste a shorter link.',
@@ -1345,7 +1346,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const x = _trlPressBook().find(p => p.body.request_id === id);
         if (!x) return;
         const json = await _trlSend({ action: 'read', client: body.client, post_id: body.post_id });
-        if (!json.versions || _trlOverruled([x], json)) throw Object.assign(new Error('conflict'), { code: 'conflict', status: 409, answered: true });
+        if (!json.versions || _trlOverruled([x], json)) throw Object.assign(new Error('write_conflict'), { code: 'write_conflict', status: 409, answered: true });
         _trlHeldIds.set(id, Date.now());
     }
     async function _trlHeldSend(list, state) {
