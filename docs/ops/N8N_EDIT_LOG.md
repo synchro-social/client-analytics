@@ -798,3 +798,12 @@ The page no longer requires that answer (owner's phone feedback, 23 Dec), so two
 - Experts page: after booking (`uoy85AtPwqjLR3A5`): before `64f85634-905f-4c10-93f9-b6750d4e6504`, after `83a16833-848d-44fb-91ff-e224e49e259f` (published at the same time). "Shorten Brief": the evening message says "Teaches: they left it empty" instead of "They booked without our form".
 Tested: one live test form without the answer (run 734889). The first email arrived with the new sentence and its link still opens the calendar with the other answers. The text message and the evening message use the same change but were not sent in this test.
 Undo: restore the "before" versions in n8n's workflow history and publish.
+
+## 2026-12-23, the two hiring email senders start from Supabase (owner's yes, 23 Dec 14:33 UTC)
+
+- Hiring, Practical Test Dispatch (`eiisSbHsD1OnnNdQ`): before `a902a7c1-4080-4ec3-8f05-616628294205`, then `fa4c1cfc-cc0a-4eb5-b382-65c3e888151b` (both starts), after `7ac5bf41-ee0f-4580-a1cb-8fe041944247` (published).
+- Hiring, Interview Invite Dispatch (`su5afuhg17V2xhgh`): before `fe1dbcea-1552-40d8-8556-e659e4aff133`, then `2c0bfece-f50d-4a8f-a255-1de7b254d9e3` (both starts), after `70ad91e5-c2b2-4ced-bc80-f62944823ca2` (published).
+- In both: the 5 minute schedule is gone. A webhook start, "Woken by Supabase", leads into the same first step. Every other step is unchanged. The start addresses are in the Supabase Vault, not here.
+Why: the two schedules cost about 17,280 runs a month for 12 emails since August. The Supabase timer `hiring-dispatch-wake` (`migrations/2026-12-23-hiring-dispatch-wake.sql`) wakes them only when work waits.
+Tested: one practical test and one invite to the company's own mailbox, a made-up applicant (runs 735446 and 735447). Each went out once, within about a minute, with a Gmail receipt. After the schedules were removed, both starts were called once more with an empty queue.
+Undo: `select cron.unschedule('hiring-dispatch-wake');`, then restore the "before" versions in n8n's workflow history and publish.

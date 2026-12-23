@@ -39176,6 +39176,13 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Known and left:** the other tabs of that Sheet are still in use. The page's Sheet reader stays behind its switch, and the copy code stays, until the tabs are archived. `scripts/clients-roster-sync.js --apply` now refuses: it would switch clients on and off from the old copy.
 - Guards: `test/roster-native.js`, `docs/syncview-design/tests/analytics-mirror-read-browser.js`.
 
+## 927. [2026-12-23 UTC, live] Hiring emails: Supabase looks for waiting work, n8n only sends
+
+- The two hiring senders in n8n asked every 5 minutes whether an email was waiting: about 17,280 runs a month, 12 emails since August. The timer `hiring-dispatch-wake` (`migrations/2026-12-23-hiring-dispatch-wake.sql`, applied) asks every minute instead and wakes a sender only when there is work. The claim, the one-time send authorization and the result are unchanged, so an email still goes out once at most.
+- The timer also wakes a sender for a send stuck over 30 minutes: only a claim call marks it "Delivery needs confirmation". Without that, a stuck send would stay hidden until the next email.
+- **Known and left, as before:** an uncertain send is never sent again by itself; a person checks the Sent folder.
+- n8n versions, tests and undo: `docs/ops/N8N_EDIT_LOG.md`, 2026-12-23.
+
 ## 929. [2026-12-23 UTC, branch] Four ideas from watching how the team works
 
 - **Today, "Going out":** the posts of the next three days with what holds each one up and one button for it. It took the place of the walk-through, which nobody used (owner) and which is gone from the code.
