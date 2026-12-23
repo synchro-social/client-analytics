@@ -5,6 +5,7 @@
     "onboarding-draft-toggle-off.js",
     "prod-duration-words.js",
     "note-reactions.js",
+    "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
     "early-warnings.js",
@@ -1640,6 +1641,14 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-names-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
+      "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "create-post-batch-description-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2513,6 +2522,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
       "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phone-review-bar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's phone, seven sizes from 320 wide: the whole video stands between the steps and the bar, both answers are on screen without scrolling and nothing sticks out sideways; the bar gives way to a change being written and to the keyboard, and carries Next or Finish. In Month with Collaborative mode off: posts waiting for the client show, posts being made do not, a part still being made is covered, and one line counts the month.",
+      "reproduce": "node test/client-phone-review-bar-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

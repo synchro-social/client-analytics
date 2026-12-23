@@ -2006,6 +2006,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     ? 'changed status from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status)
                     : e.action === 'scrap_closed' ? 'closed this from ' + _prodStatusLabel(e.from_status) + ': the clip was scrapped'
                     : e.action === 'scrap_reopened' ? 'opened this again at ' + _prodStatusLabel(e.to_status) + ': the clip is used after all'
+                    : e.action === 'card_archived' ? 'moved this from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status) + ': its card was archived'
+                    : e.action === 'card_restored' ? 'moved this back to ' + _prodStatusLabel(e.to_status) + ': its card was restored'
                     : e.action === 'file_from_card' ? 'updated the file: it was replaced on the card'
                     : String(e.action || 'updated').replace(/_/g, ' ');
                 return '<div class="prod-act"><span>' + _prodAvatar(null, 16) + '</span><span class="prod-act-text"><b>' + _calEsc(actor) + '</b> ' + _calEsc(label) + ' <span class="prod-act-time">- ' + _calEsc(_prodFmtDate(e.ts)) + '</span></span></div>';

@@ -118,7 +118,7 @@ async function open(browser, origin, kind, behave) {
     console.log('--- T1: Samples archive the server refuses ---');
     let t = await open(browser, origin, 'sxr', { fail: 'refuse-archive' });
     await t.page.evaluate(() => archiveSxrCard('s1'));
-    expect(/Archive this sample/.test(await t.notice()), 'T1: archiving asks first');
+    expect(/Archive “.+”\?/.test(await t.notice()), 'T1: archiving asks first, and names the sample (' + await t.notice() + ')');
     await t.yes();
     await sleep(1800);
     expect(/Archive failed/i.test(await t.notice()), 'T1: a refused archive says "Archive failed" (' + (await t.notice()) + ')');

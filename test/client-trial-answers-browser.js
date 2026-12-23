@@ -5,7 +5,7 @@
  * second later: every client OK and change on a trial's thumbnail or caption was lost (found 21 Dec 2026). Now each answer
  * goes to that version's own part (src/index/194-review-trial-client.js.part). Proves, at 1440 and 390:
  *   - a trial card looks and works like any other card: three steps, the full-size video, no version names, "Trial reel"
- *     beside the date;
+ *     beside the date (on a phone, in the line with the post's name, where the Trials tab takes some of the video's height);
  *   - each part approved, changed and taken back alone, in any order: that part of the version says so, nothing else moves,
  *     and a reload does not ask again;
  *   - a change's words reach the team, with the version's name in front, which the client never sees;
@@ -34,8 +34,8 @@ const S = C => C.page.locator('#svReviewStage');
 const steps = C => C.stage(r => [...r.querySelectorAll('#stepper [data-step]')].map(b => b.dataset.step + ':' + (['wr', 'ok', 'chg'].find(k => b.classList.contains(k)) || 'wait')).join(' '));
 const stepOf = async (C, k) => ((await steps(C)).split(' ').find(x => x.startsWith(k + ':')) || ':none').split(':')[1];
 const words = (C, sel) => C.stage((r, q) => [...r.querySelectorAll(q)].filter(e => e.getClientRects().length).map(e => (e.innerText || '').replace(/\s+/g, ' ').trim()).join(' | '), sel);
-const row = C => words(C, '#drow');
-const all = C => words(C, '.sd-t, .shead, #sdate, #stepper, #drow, #chat, #convo, .side');
+const row = C => words(C, '#drow > *');   // the row itself has no box of its own on a phone (195 THE PHONE REVIEW)
+const all = C => words(C, '.sd-t, .shead, #sdate, #pLine, #stepper, #drow > *, #chat, #convo, .side');
 const chips = C => C.stage(r => [...r.querySelectorAll('.chipp[data-id]')].map(b => b.dataset.id).join(','));
 // Another card can be the open one: a card that only its version puts on the list joins it once the versions are read.
 const pick = async C => { if (!(await words(C, '.sd-t')).startsWith(NAME)) { await S(C).locator('.chipp[data-id="rs1"]').click(); await sleep(400); } };
@@ -89,9 +89,12 @@ for (const width of [1440, 390]) parts['looks, ' + width] = async (ok, go) => {
   await T.shot('answer-look-trial-' + width); await P.shot('answer-look-plain-' + width);
   ok(await steps(T) === await steps(P) && await row(T) === await row(P), 'the same steps and buttons as a card with no trial (' + await row(T) + ')');
   // The video takes its size once its picture is in, so both are read until they agree.
-  ok(await T.until(async () => await size(T) === await size(P), 5000), 'the same full-size video (' + await size(T) + ' and ' + await size(P) + ')');
+  // On a phone the Trials tab keeps the page's name above the tabs, so the video gives up that row's height.
+  const alike = (a, b) => { const [w, h] = a.match(/\d+/g).map(Number), [w2, h2] = b.match(/\d+/g).map(Number); return w === w2 && (width > 860 ? a === b : h <= h2 && h2 - h <= 62); };
+  ok(await T.until(async () => alike(await size(T), await size(P)), 5000), 'the same full-size video (' + await size(T) + ' and ' + await size(P) + ')');
   ok(!/Version|\bA\b/.test(await all(T)), 'no version names');
-  ok(/Trial reel/.test(await words(T, '#sdate')) && !/Trial/.test(await words(P, '#sdate')), '"Trial reel" beside the date, only on the trial (' + await words(T, '#sdate') + ')');
+  const when = width > 860 ? '#sdate' : '#pLine';
+  ok(/Trial reel/.test(await words(T, when)) && !/Trial/.test(await words(P, when)), '"Trial reel" beside the date, only on the trial (' + await words(T, when) + ')');
   ok(!await T.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), 'no sideways scroll'); clean(ok, T);
 };
 

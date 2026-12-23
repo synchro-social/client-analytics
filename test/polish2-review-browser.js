@@ -54,14 +54,16 @@ async function clientThumb(engine, name, origin, size, how) {
     await F.sleep(500);
     const waiting = await frame(t);
     expect(waiting.shown && !waiting.picture, 'after Approve the video the page is on the thumbnail and its picture has not arrived yet');
-    expect(waiting.art && waiting.inList, 'the waiting thumbnail and its queue entry keep their picture icons');
+    // A phone shows one post and no list of posts (195, the phone review): only the big thumbnail has an icon there.
+    const list = size.width > 767;
+    expect(waiting.art && waiting.inList === list, list ? 'the waiting thumbnail and its queue entry keep their picture icons' : 'the waiting thumbnail keeps its picture icon');
     expect(waiting.loading && waiting.sheen, 'the frame shows it is loading instead of standing empty');
     expect(how.calm ? !waiting.moving : waiting.moving, how.calm ? 'with reduce motion nothing moves' : 'the sheen moves');
     release();
     await t.page.waitForFunction(() => !document.getElementById('svReviewStage').shadowRoot.getElementById('bigthumb').classList.contains('loading'), null, { timeout: 10000 }).catch(() => {});
     await F.sleep(300);
     const done = await frame(t);
-    expect(!done.art && (how.fail ? done.unavailable && done.inList : !done.inList),
+    expect(!done.art && (how.fail ? done.unavailable && done.inList === list : !done.inList),
       how.fail ? 'the frame reports the missing picture and the queue keeps an icon' : 'the pictures replace both icons');
     expect(!done.loading && !done.sheen, how.fail ? 'when the picture fails the sheen stops' : 'when the picture arrives the sheen is gone');
     if (!how.fail) expect(done.picture, 'and the picture is shown');

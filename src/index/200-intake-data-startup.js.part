@@ -27,7 +27,8 @@ import { _calEsc } from './131-core-html.js';
 import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState } from './170-calendar-links-status.js';
+import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState, svCalNativeSent } from './170-calendar-links-status.js';
+import { _calNativeSavedRefresh } from './180-calendar-native-post-media.js';
 import { PROD_CREATED_STATUS, PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { _isClientLink, _isIntake } from './260-production-refresh-boot.js';
 import {
@@ -1833,6 +1834,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             // telemetry or the first Calendar materialization write.
             _linearIntakeValidateResult(job, result);
             job.result = result;
+            svCalNativeSent(job);   // the names typed for it are not unsaved any more
             job.stage = 'materializing_cards';
             _linearIntakeCheckpointOrSuspend(job);
         } else {
@@ -1846,6 +1848,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         job.stage = 'complete';
         _linearIntakeCheckpointOrSuspend(job);
         _linearIntakeRemoveIfCurrent(job.payload.request_id);
+        _calNativeSavedRefresh();   // Create Post may be open on it
         return result;
     }
 
