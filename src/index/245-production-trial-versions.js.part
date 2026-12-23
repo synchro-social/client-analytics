@@ -385,6 +385,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
             else sessionStorage.removeItem(_trlProdOpenKey(c));
         } catch (e) {}
     }
+    // The internet is back: what could not be read on the open issue is read now.
+    window.addEventListener('online', () => {
+        const issue = document.getElementById('prodRoot') && _prodIssue(_prodOpenRowId());
+        const c = issue && _trlProdOf(issue);
+        if (c && c.fails) _trlProdRead(c, { full: true });
+    });
     // Is this row's link open for typing? Not while it is being saved.
     const _trlProdTyping = ed => !!ed && !ed.sending;
 

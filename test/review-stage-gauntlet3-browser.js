@@ -298,12 +298,13 @@ async function exercise(t, role, action, condition) {
     if (!await inS(t.page, '[data-step="' + part + '"]').count()) { assert.equal(t.state.upserts.length, 0); return; }
   }
   let button;
+  // Frame tweaks asks first and forgets the question after four seconds; opening a second tab in between can take longer.
+  const ask = async () => { await button.click(); await inS(t.page, '[data-frame="video"].armed').waitFor(); };
   if (kind === 'approve') button = inS(t.page, '[data-ok="' + part + '"]');
   else if (kind === 'frame') {
     // The first press only asks; the one under test is the yes.
     button = inS(t.page, '[data-frame="video"]');
-    await button.click();
-    await inS(t.page, '[data-frame="video"].armed').waitFor();
+    if (condition !== 'two-tabs') await ask();
   }
   else if (kind === 'caption-edit' || kind === 'title-edit') {
     const edit = inS(t.page, '#editBtn');
@@ -332,6 +333,7 @@ async function exercise(t, role, action, condition) {
     await step(peer, 'caption'); await inS(peer.page, '#ta').fill('Other tab words');
     if (role === 'client') await openCmt(peer.page);
     await inS(peer.page, role === 'client' ? '#cmtBtn' : '#noteBtn').click();
+    if (kind === 'frame') await ask();
   }
   try { if (condition === 'double-click') await button.evaluate(b => { b.click(); b.click(); }); else await button.click(); }
   finally { if (peer) { await until(() => JSON.parse(t.state.cards[0].caption_tweaks || '[]').some(n => n.body === 'Other tab words'), 'peer save did not land'); await peer.ctx.close(); } }

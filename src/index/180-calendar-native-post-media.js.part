@@ -4598,14 +4598,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const _CAL_FOLD_CHEV = '<svg class="cal-notyet-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     /* Reserve-content tray that rides above the Month and Week grids: one row that scrolls sideways. Pills are
        draggable onto any day cell to schedule (or reschedule) them. It folds behind its own line, and this browser
-       remembers open or closed. Until somebody chooses, it is open, and folded on a phone so the days come first. */
+       remembers open or closed. Until somebody chooses, it is folded, so the days come first (Sidney, 22 Dec 2026). */
     const _CAL_TRAY_KEY = 'syncview_cal_tray';
     let _calTrayOpen = null;
     function _calTrayIsOpen() {
         if (_calTrayOpen === null) {
             let kept = null;
             try { kept = localStorage.getItem(_CAL_TRAY_KEY); } catch (e) {}
-            if (!kept) return !matchMedia('(max-width: 767px)').matches;
             _calTrayOpen = kept === 'open';
         }
         return _calTrayOpen;

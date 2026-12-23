@@ -8,7 +8,8 @@
  *     computer and on a phone, and the window adds only its own four (Previous, Next, Open in Sheet, Close);
  *  2. the saves: a part's status, Set all, the date, the title, the caption and the call to action send the same requests.
  * Then what only a window has to get right: the card's menus open above it, the calendar behind it follows, what is on top
- * closes first, words being typed outlive a refresh and are saved on the way to the next post, a long caption does not jump
+ * closes first, play plays the video in the picture's place with nothing of the card over it and Notes carries it on,
+ * words being typed outlive a refresh and are saved on the way to the next post, a long caption does not jump
  * under the person typing, and the bar stays in reach on a phone.
  * A control added to the Sheet's card that is missing or does not work in Month turns this red.
  *
@@ -121,6 +122,43 @@ async function menusOnTop(t, id, label) {
   await t.page.evaluate(() => closeCalPreview());
 }
 
+/* Play stays in the window (Sidney, 22 Dec 2026): the video where the picture was, nothing of the card over it, still
+   playing when the card is drawn again, carried on by Notes, and gone with the post. */
+const video = page => page.evaluate(() => { const v = document.querySelector('#calPreview video'); return v ? { t: v.currentTime, on: !v.paused } : null; });
+const playing = page => page.waitForFunction(() => { const v = document.querySelector('#calPreview video'); return v && !v.paused && v.currentTime > 0.2; });
+async function playsHere(t, id, label) {
+  const { page } = t, play = page.locator(inWindow(id) + ' .cal-thumb-play'), notes = page.locator('#calCommentsOverlay.open');
+  await page.evaluate(pid => openCalPreview(pid), id);
+  await play.click();
+  await playing(page);
+  const covered = await page.evaluate(() => {
+    const on = document.querySelector('#calPreview .fv-player'), r = on.getBoundingClientRect(), over = [];
+    for (let x = r.left + 10; x < r.right - 8; x += 12) for (let y = r.top + 10; y < r.bottom - 8; y += 12) { const n = document.elementFromPoint(x, y); if (!on.contains(n) && y < innerHeight) over.push(n && (n.getAttribute('aria-label') || n.className)); }
+    return { over: [...new Set(over)], files: [...document.querySelectorAll('#calPreview .cal-linear-btn')].filter(n => n.checkVisibility({ visibilityProperty: true })).length, full: !!on.querySelector('.fv-full').getClientRects().length };
+  });
+  expect(!await notes.count() && !covered.over.length && covered.files === 3 && covered.full, `${label}: play plays in the window, with nothing over the player, its full screen button and the three file buttons in sight (${JSON.stringify(covered)})`);
+  await page.evaluate(pid => { document.querySelector('#calPreview video').mark = true; calState.posts.find(p => p.id === pid).graphic_status = 'Tweaks Needed'; _calRenderBody({ preserveScroll: true }); }, id);
+  expect(await page.evaluate(() => { const v = document.querySelector('#calPreview video'); return !!v.mark && !v.paused; }) && /Tweaks/.test(await page.locator(inWindow(id) + ' .cal-comp-graphic').textContent()), `${label}: it keeps playing when a status on the card changes`);
+  const left = (await video(page)).t;
+  await page.locator(inWindow(id) + ' .cal-comments-btn').click();
+  await notes.waitFor();
+  await page.waitForFunction(() => document.querySelector('#calNotesStage video')?.readyState >= 2);
+  const there = await page.evaluate(() => { const v = document.querySelector('#calNotesStage video'); return { t: v.currentTime, on: !v.paused }; });
+  expect(there.t >= left && !there.on && !await video(page), `${label}: Notes has the same video at the same second, waiting (${left.toFixed(2)}, ${JSON.stringify(there)})`);
+  await page.keyboard.press('Escape');
+  await play.waitFor();
+  expect(!await notes.count() && await page.locator(inWindow(id)).count() === 1, `${label}: Escape closes Notes, and the picture and its play button are back in the window`);
+  await play.click();
+  await playing(page);
+  await page.locator('#calPreview [data-step]:enabled').first().click();
+  expect(!await video(page) && !await page.locator('#calPreview .cal-preview-stage').isVisible(), `${label}: another post stops it`);
+  await page.evaluate(pid => { closeCalPreview(); openCalPreview(pid); }, id);
+  await play.click();
+  await playing(page);
+  await page.evaluate(() => { window.played = document.querySelector('#calPreview video'); closeCalPreview(); });
+  expect(await page.evaluate(() => window.played.paused && !document.querySelector('#calPreview video')), `${label}: closing the window stops it`);
+}
+
 async function sameControls(browser, origin, label, opt, views, ids) {
   const t = await visit(browser, origin, opt, 'organizer');
   const sheet = {};
@@ -144,11 +182,19 @@ async function sameControls(browser, origin, label, opt, views, ids) {
       await t.page.evaluate(() => closeCalPreview());
     }
   }
-  if (opt.staff && !opt.trials) await menusOnTop(t, ids[0], label);
+  if (opt.staff && !opt.trials) { await menusOnTop(t, ids[0], label); await playsHere(t, ids[0], label); }
   if (opt.trials) {
     // Another version's own call to action and the Promo switch are added after the card is drawn, in either order.
     await t.page.evaluate(id => openCalPreview(id), ids[0]);
+    const asked = [];
+    t.page.on('request', sent => { if (sent.method() === 'POST' && /fixture-[AB]/.test(sent.postData() || '')) asked.push(sent.postData().match(/fixture-([AB])/)[1]); });
+    await t.page.locator(inWindow(ids[0]) + ' .cal-thumb-play').click();
+    await playing(t.page);
     await t.page.locator(inWindow(ids[0])).getByRole('button', { name: /^Version B/ }).first().click();
+    expect(!await video(t.page) && !asked.includes('B'), `${label}: play plays the version picked on the card, and picking another stops it (${asked})`);
+    await t.page.locator(inWindow(ids[0]) + ' .cal-thumb-play').click();
+    await playing(t.page);
+    expect(asked.includes('B'), `${label}: then play plays that one (${asked})`);
     const apart = [];
     for (const status of ['In Progress', 'Approved', 'In Progress']) {
       await t.page.evaluate(([id, word]) => { calState.posts.find(p => p.id === id).caption_status = word; _calRenderBody({ preserveScroll: true }); }, [ids[0], status]);
@@ -242,10 +288,10 @@ async function edit(t, box) {
     await page.locator('.cal-fld-status-menu').waitFor();
     await page.keyboard.press('Escape');
     expect(!await up('.cal-fld-status-menu') && await up(post) === 1, 'Escape closes an open status menu and leaves the window');
-    await page.locator(post + ' .cal-thumb-play').click();
+    await page.locator(post + ' .cal-comments-btn').click();
     await page.locator('#calCommentsOverlay.open').waitFor();
     await page.keyboard.press('Escape');
-    expect(!await up('#calCommentsOverlay.open') && await up(post) === 1, 'the video opens above the window, and Escape closes the video first');
+    expect(!await up('#calCommentsOverlay.open') && await up(post) === 1, 'Notes opens above the window, and Escape closes Notes first');
 
     const caption = page.locator(post + ' .cal-fld-cap'), scrolled = () => page.locator(WINDOW + ' .cal-card-body').evaluate(n => Math.round(n.scrollTop));
     await caption.click();
@@ -325,9 +371,13 @@ async function edit(t, box) {
     const c = await visit(browser, origin, { stage: 'client', collab: false, review: true }, 'month');
     await c.page.locator('#calBody [data-preview-post="w_done"] .cal-month-pill-name').click();
     const shown = c.page.locator('#svReviewStage #oneBar .cal-preview-day'), day = await shown.textContent();
+    // A newer read of the calendar can take over from the one asked for here, so what it brings can be a moment later.
+    const settles = check => c.page.waitForFunction(check).catch(() => {});
     await elsewhere(c, 'w_done', { scheduled_date: near(60) });
+    await settles(`!!document.querySelector('#svReviewStage #oneBar .cal-preview-day') && calState.posts.find(p => p.id === 'w_done')?.scheduled_date === '${near(60)}'`);
     expect(await c.page.evaluate(() => calState.previewId) === 'w_done' && await shown.textContent() !== day, 'moved to another month by the team: the client still has it open, with its new day');
     await elsewhere(c, 'w_done', { video_status: 'Tweaks Needed' });
+    await settles('!calState.previewId');
     expect(!await c.page.evaluate(() => calState.previewId) && !await shown.isVisible(), 'taken back by the team: it leaves the client\'s calendar and the window closes');
     expect(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors (' + a.errors.concat(b.errors, c.errors).slice(0, 2).join(' | ') + ')');
   } finally {

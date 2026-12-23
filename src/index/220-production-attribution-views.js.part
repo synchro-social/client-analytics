@@ -1736,6 +1736,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     if (e.key === 'ArrowDown') { e.preventDefault(); hi(sel + 1); return; }
                     if (e.key === 'ArrowUp') { e.preventDefault(); hi(sel - 1); return; }
                     if (e.key === 'Enter') {
+                        e.preventDefault();
                         const rows = valueRows();
                         if (rows.length) rows[Math.min(sel, rows.length - 1)].click();
                     }

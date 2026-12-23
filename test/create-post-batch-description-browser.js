@@ -28,6 +28,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
   const writes = [];
   let descReply = 'ok';
   let descReadFails = false;
+  let descHeld = { description: 'Old text', updated_at: CLOCK0 };
   // SHOTS=<dir> saves screenshots along the way; PHONE=1 and THEME=dark vary them.
   const shots = process.env.SHOTS || '';
   const phone = process.env.PHONE === '1';
@@ -42,7 +43,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
     if (/\/rest\/v1\/team_members/.test(url)) return json([{ ...ADMIN, active: true }]);
     if (/\/rest\/v1\/batches\?select=id%2Cdescription|\/rest\/v1\/batches\?select=id,description/.test(url)) {
       if (descReadFails) return json({ message: 'boom' }, 500);
-      return json([{ id: 'b1', description: 'Old text', updated_at: CLOCK0 }]);
+      return json([Object.assign({ id: 'b1' }, descHeld)]);
     }
     if (/\/rest\/v1\/batches\?/.test(url)) {
       return json([{ id: 'b1', client_slug: 'fixtureclient', team: null, name: 'Fixture batch', status: 'active', purpose: 'calendar', created_at: CLOCK0, updated_at: CLOCK0, linear_parent_ids: {} }]);
@@ -225,6 +226,23 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
   await page.click('#calNativePostCreate');
   await page.waitForTimeout(1200);
   ok(!writes.some(w => w.body && w.body.operation === 'intake_create'), 'pressing again after a conflict still creates nothing (no loop into a refused append)');
+
+  // ---- Opened again: the choice is asked every time, until it is made ----
+  descHeld = { description: 'Theirs', updated_at: CLOCK1 };
+  for (const round of ['first', 'second']) {
+    await page.evaluate(() => { try { _calCloseNativePost(true); } catch (e) {} });
+    await open();
+    await choose('batch');
+    await page.waitForSelector('#calNativeDesc', { timeout: 10000 });
+    ok(/Someone changed this description/.test(await page.textContent('.cal-native-desc-warn').catch(() => '')) && /mine/.test(await draft('b1')),
+      'the ' + round + ' time it is opened again, mine is back and the dialog says that it would replace theirs');
+    await page.click('#calNativeDesc');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' more');
+  }
+  await page.click('.cal-native-desc-warn button');
+  ok((await draft('b1')) === 'Theirs' && await page.locator('.cal-native-desc-warn').count() === 0, 'Use theirs ends it');
+  descHeld = { description: 'Old text', updated_at: CLOCK0 };
 
   // ---- Saved text for a batch whose description cannot be read: held, not dropped ----
   await page.evaluate(() => { try { _calCloseNativePost(true); } catch (e) {} for (const k of Object.keys(localStorage)) if (/cal-create|linearIntake|nativeIntake|intake/i.test(k)) localStorage.removeItem(k); });

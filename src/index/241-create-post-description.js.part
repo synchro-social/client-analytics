@@ -74,7 +74,9 @@ import {
         if (!state || !state.clientSlug || !entry) return;
         const surface = _calNativeDescDraftSurface(state), card = _calNativeDescDraftCard(target);
         if (target !== 'new' && !_calNativeDescChanged(entry)) { _svDraftClear(surface, state.clientSlug, card, 'description'); return; }
-        _svDraftSave(surface, state.clientSlug, card, 'description', entry.draft, target === 'new' ? null : { baseline: entry.baseline });
+        // A draft from an earlier visit still counts from the text it was started on, so the "Someone changed" line comes back.
+        const from = entry.restored && typeof entry.restoredOver === 'string' ? entry.restoredOver : entry.baseline;
+        _svDraftSave(surface, state.clientSlug, card, 'description', entry.draft, target === 'new' ? null : { baseline: from });
     }
     function _calNativeDescClearDraft(state, target) {
         if (state && state.clientSlug) _svDraftClear(_calNativeDescDraftSurface(state), state.clientSlug, _calNativeDescDraftCard(target), 'description');
@@ -498,6 +500,7 @@ import {
         }
         entry.baseline = typeof json.description === 'string' ? json.description : entry.draft;
         entry.draft = entry.baseline;
+        entry.restored = false;
         if (json.batch && json.batch.updated_at) entry.updatedAt = String(json.batch.updated_at);
         _calNativeDescClearDraft(state, target);
         return json.batch && json.batch.updated_at ? String(json.batch.updated_at) : '';

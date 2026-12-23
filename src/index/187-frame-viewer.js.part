@@ -195,11 +195,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_isClientLink || !btn || !btn.getAttribute) return;
         const pid = btn.getAttribute('data-fv-card') || '';
         if (!pid || !_fvLinkOf(btn.getAttribute('data-fv-link'))) return;
+        const inWindow = !!btn.closest('#calPreview');   // asked now: a repaint can swap the button while the switch is read
         _fvMarkAutoplay(pid);
         // A click can land before the switch has been read: wait for that one read (bounded), then decide.
         _fvPrimeFlag();
         if (_fvFlagPromise) { try { await _fvFlagPromise; } catch (e) {} }
         if (!_fvEnabledFor(btn.getAttribute('data-fv-client'))) return;
+        // In the window a post opens in from Month, Week or Trials, the video plays where its picture is (190).
+        if (inWindow) { window.svCalPreviewPlay(pid); return; }
         if (typeof window.svOpenCardNotes !== 'function') return;
         btn.setAttribute('aria-busy', 'true');
         try { await window.svOpenCardNotes(btn.getAttribute('data-fv-client') || '', pid); }
@@ -649,8 +652,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (auto && !(FV_STAGE.video && !FV_STAGE.video.paused)) { FV_STAGE.autoplay = true; svFrameTogglePlay(); }
             return true;
         }
+        // The same video goes from one place to another (from a post's window to its Notes): it carries on from its second.
+        const at = FV_STAGE.pid === post.id && FV_STAGE.link === link && FV_STAGE.video ? FV_STAGE.video.currentTime : 0;
         svFrameStageUnmount();
-        Object.assign(FV_STAGE, { host, pid: post.id, link, ask: !!post._trvAskLink, client: post.client || (calState && calState.client) || '', rec: null, frio: null, video: null, retried: false, wantPlay: auto, autoplay: auto, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 });
+        Object.assign(FV_STAGE, { host, pid: post.id, link, ask: !!post._trvAskLink, client: post.client || (calState && calState.client) || '', rec: null, frio: null, video: null, retried: false, wantPlay: auto, autoplay: auto, resumeAt: at, seekTo: null, scrubbing: false, rate: 1 });
         const posterSafe = String(poster || '');
         host.hidden = false;
         host.setAttribute('data-orient', 'landscape');
