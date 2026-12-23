@@ -1,4 +1,4 @@
-import { showToast } from './040-shared-briefs.js';
+import { showNotify, showToast } from './040-shared-briefs.js';
 import { _calDeriveThumbInfo, _calStatusLabel, _calThumbIconSvg, _calThumbImgTag } from './160-calendar-organize-ui.js';
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffCan, _syncviewStaffIdentityValid } from './100-onboarding-staff-controls.js';
@@ -245,6 +245,17 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _arxSlug(kind) { return kind === 'sxr' ? sxrClientSlug(sxrState.client) : calClientSlug(calState.client); }
     function _arxLive(kind) { return (kind === 'sxr' ? sxrState.posts : calState.posts) || []; }
 
+    // A link to a card that is not on the board (150, 270): say whether it was archived, and open the list for those who
+    // may bring it back. Whatever goes wrong, the plain sentence is said.
+    async function svArxMissing(kind, slug, id, title, words) {
+        let row = null;
+        try { if (!_isClientLink) row = await _arxFreshRow(kind, slug, id); } catch (e) { /* the plain sentence */ }
+        if (_arxSlug(kind) !== slug) return;   // they went to another client meanwhile
+        if (!row || String(row.status) !== 'Archived') { showNotify(title, words); return; }
+        const name = '"' + (String(row.name || '').trim() || 'That ' + ARX_KIND[kind].noun) + '"';
+        showNotify('This ' + ARX_KIND[kind].noun + ' was archived', name + ' is not on the board any more.' + (_arxCan() ? ' You can bring it back from the archived ' + ARX_KIND[kind].nouns + '.' : ''),
+            _arxCan() ? { actionLabel: ARX_KIND[kind].title, onAction: () => _arxOpen(kind) } : undefined);
+    }
     function _arxOpen(kind) {
         if (!_arxCan()) return;
         arxState.open = true; arxState.kind = kind; arxState.slug = _arxSlug(kind); arxState.rows = []; arxState.events = {};
@@ -600,4 +611,4 @@ import { _svWait } from './133-core-loading-skeletons.js';
     Object.assign(window, {
         _arxOpen
     });
-export { _arxCan, svArxUndo };
+export { _arxCan, svArxMissing, svArxUndo };

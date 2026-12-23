@@ -3035,9 +3035,12 @@ import {
     }
     /* Where the DM points: Kasper's Review tab, which lists calendar cards and
        samples together. Older messages that still say #kasper/samples open
-       Review too (see _kasperResolveSubtab). */
-    function _calKasperReviewUrl(surface) {
-        return 'https://syncview.synchrosocial.com/#kasper';
+       Review too (see _kasperResolveSubtab). With the card's id it opens on
+       that card (195 _rsKasperWanted). The Slack step takes 300 characters. */
+    function _calKasperReviewUrl(surface, id) {
+        const home = 'https://syncview.synchrosocial.com/#kasper';
+        const card = id ? home + '/review/' + encodeURIComponent(id) : home;
+        return card.length > 300 ? home : card;
     }
     /* Ping Kasper about a card parked at Kasper Approval. Reuses the SAME
        confirm → POST → latch dispatch as the editor ping; only the flavour
@@ -3072,7 +3075,7 @@ import {
         const sourceClient = calState.client;
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), post.name, {
             kind: 'kasper',
-            payload: { url: _calKasperReviewUrl('calendar'), surface: 'calendar', component: comp },
+            payload: { url: _calKasperReviewUrl('calendar', post.id), surface: 'calendar', component: comp },
             persist: (ping) => _calPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _calAssertSavingOn(sourceClient)
         });
@@ -3090,7 +3093,7 @@ import {
         const comp = trial.parts.length === 1 ? (URGENT_TRIAL_PART_COMP[trial.parts[0]] || '') : '';
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), name, {
             kind: 'kasper',
-            payload: { url: _calKasperReviewUrl('calendar'), surface: 'calendar', component: comp },
+            payload: { url: _calKasperReviewUrl('calendar', post.id), surface: 'calendar', component: comp },
             persist: () => svTrialPingMark(sourceClient, post.id, _calUrgentActorName()),
             preflight: () => svTrialPingCheck(sourceClient, post)
         });

@@ -4652,6 +4652,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         (btn.closest('.cal-unscheduled') || document.querySelector('#calBody .cal-unscheduled')).classList.toggle('is-open', _calTrayOpen);
         btn.setAttribute('aria-expanded', String(_calTrayOpen));
     }
+    // A card a link points at has no date (199): the row it is in is open, for this visit.
+    function _calTrayShow() { _calTrayOpen = true; }
     // Beside the month's name on a computer or tablet; a phone keeps the row of its own (below).
     function _calTrayInHead() { return !matchMedia('(max-width: 767px)').matches; }
     function _calTrayBtnHtml(unsched) {
@@ -5405,4 +5407,4 @@ export {
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow };

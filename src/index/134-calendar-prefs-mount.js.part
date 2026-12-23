@@ -9,7 +9,7 @@ import { _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewSha
 import {
   CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PREFS_KEY, _calFocusRequest, _calHideOwnToast,
   _calNormCardStatusFilter, _calNormMonthFilter, _calNormSortMode, _calNormStatusFilter, _calPendingDeepLink,
-  _calPendingEdits, _calSaveTimers, _calSetFocusRequest, _calSetPendingDeepLink, _calSyncUrlCard,
+  _calPendingEdits, _calSaveTimers, _calSetFocusRequest, _calSetPendingDeepLink, 
   _calSyncUrlClient, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calIsoFirstOfMonth, _calIsoMondayOf } from './132-calendar-dates-ids.js';
@@ -24,6 +24,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave, _calOpenStatusMenu, _calPageGoingAway, _calStatusSlug } from './170-calendar-links-status.js';
 import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
+import { svCalLinkView, svClientPostStart } from './199-card-links.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
     function _calLoadPrefs() { try { return JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}'); } catch { return {}; } }
@@ -33,7 +34,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             const client = calState.embedded ? prev.client : calState.client;
             // month/status filters deliberately NOT here — they're per-client
             // (CAL_FILTERS_KEY), so switching tabs doesn't carry them over.
-            localStorage.setItem(CAL_PREFS_KEY, JSON.stringify({ view: calState.view, client, zoom: calState.zoom }));
+            localStorage.setItem(CAL_PREFS_KEY, JSON.stringify({ view: calState.visitView || calState.view, client, zoom: calState.zoom }));
         } catch {}
     }
     function _calFiltersRead() {
@@ -395,6 +396,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     function _calSetClient(name) {
         if (calState.client !== name) {
             calState.focusPid = null;
+            calState.markPid = null;
             /* A selection belongs to the client it was made on. The switch
                paths reset it themselves (_calResetSelection), but coming back
                to the Calendar tab mounts through here, and a client picked in
@@ -562,18 +564,22 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const key = svLayerKeys().find(k => [
             'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
             'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',
-            'trl-import', 'trl-compare',
+            'trl-import', 'trl-compare', 'card-link',
         ].includes(k));
         let closed = !!key;
-        if (key) svLayerClose(key, 'navigation');
-        const close = (sel, how) => { if (document.querySelector(sel + '.open')) { closed = true; how(); } };
-        close('#thumbCompareOverlay', _thumbCompareClose);
-        // The private link owns its Notes and Preview outside the staff stack.
-        if (_isClientLink) {
-            close('#calCommentsOverlay', closeCalComments);
-            // Either window: the card's own, or the review page for one post (188 svRsOneOn).
-            if (calState.previewId) { closed = true; closeCalPreview(); }
-        }
+        // The address is already the page they go to: closing the window must not write this card over it.
+        calState.leaving = true;
+        try {
+            if (key) svLayerClose(key, 'navigation');
+            const close = (sel, how) => { if (document.querySelector(sel + '.open')) { closed = true; how(); } };
+            close('#thumbCompareOverlay', _thumbCompareClose);
+            // The private link owns its Notes and Preview outside the staff stack.
+            if (_isClientLink) {
+                close('#calCommentsOverlay', closeCalComments);
+                // Either window: the card's own, or the review page for one post (188 svRsOneOn).
+                if (calState.previewId) { closed = true; closeCalPreview(); }
+            }
+        } finally { calState.leaving = false; }
         return closed;
     }
     function renderCalendarView() {
@@ -613,13 +619,16 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _calSetClient(initial);
         if (initial) svSharedClientNote(initial);
         calState.embedded = false;
-        /* Only a request for a CARD needs the Sheet (that is where the card is
-           shown). A request that names just the client is what every reload of
+        /* Only a request for a CARD picks its own view (199: the one the card is shown in, which is a visit and does not
+           become this person's saved view). A request that names just the client is what every reload of
            /calendar/<client> makes, and it used to force the Sheet too, so the
            chosen view (Week, Month) was forgotten on every reload (polish audit
            18 Nov 2026, finding 11). */
-        const focusNeedsSheet = !!(_calFocusRequest && (_calFocusRequest.cardId || _calFocusRequest.identifier || _calFocusRequest.nativeId));
-        calState.view = focusNeedsSheet ? 'organizer' : _calResolveInitialView(prefs.view);
+        const ask = _calFocusRequest || _calPendingDeepLink;
+        const linked = !!(ask && (ask.cardId || ask.identifier || ask.nativeId));
+        const own = _calResolveInitialView(prefs.view);
+        calState.view = linked ? svCalLinkView(own, ask.how) : own;
+        calState.visitView = calState.view === own ? null : own;
         svUsageOpen('calendar', calState.view);
         calState.zoom = _calNormZoom(prefs.zoom);
         _calLoadClientFilters(initial);
@@ -627,7 +636,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
         _calRestoreClientCursors(initial);
-        if (calState.view === 'month') _calMonthRevealToday();
+        if (calState.view === 'month' && !linked) _calMonthRevealToday();
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;
@@ -884,7 +893,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const prefs = _calLoadPrefs();
         _calSetClient(name);
         calState.embedded = true;
+        calState.visitView = null;
         calState.view = _calResolveInitialView(prefs.view);
+        svClientPostStart();   // a client's link for one post
         calState.zoom = _calNormZoom(prefs.zoom);
         _calLoadClientFilters(name);
         const today = new Date();
@@ -914,51 +925,6 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // that's no longer on screen.
         const copied = await hold.finish(url);
         showToast(copied ? 'Client link copied for ' + client : "Couldn't copy the link");
-    }
-
-    /* Per-card deep link. Pattern: #calendar/<clientSlug>/<cardId>.
-       The slug is the same one we use as the sheet tab name, so we can
-       round-trip from URL → client → card by walking WL_CLIENT_NAMES. */
-    function _calCopyCardLink(e, pid) {
-        if (e) { e.preventDefault(); e.stopPropagation(); }
-        if (!calState.client || !pid) return;
-        const slug = calClientSlug(calState.client);
-        const url = svRoute.cleanAbs(`/#calendar/${slug}/${encodeURIComponent(pid)}`);
-        const btn = e?.currentTarget || document.querySelector(`.cal-card-link[data-card-link="${pid}"]`);
-        const checkSvg = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
-        const restore = (origHtml) => { if (btn) { btn.classList.remove('copied'); btn.innerHTML = origHtml; } };
-        const flash = () => {
-            if (!btn) return;
-            const orig = btn.dataset.orig || btn.innerHTML;
-            btn.dataset.orig = orig;
-            btn.classList.add('copied');
-            btn.innerHTML = checkSvg;
-            setTimeout(() => restore(orig), 1600);
-        };
-        const fallback = () => {
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
-                document.body.appendChild(ta); ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                flash();
-            } catch { showNotify('Could not copy', url); }
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(flash, fallback);
-        } else fallback();
-    }
-
-    /* Outside-click dismissal of the persistent focus highlight. */
-    function _calClearFocusHighlight() {
-        document.querySelectorAll('.cal-card-focused').forEach(el => el.classList.remove('cal-card-focused'));
-        document.removeEventListener('mousedown', _calFocusOutsideHandler, true);
-    }
-    function _calFocusOutsideHandler(e) {
-        const card = document.querySelector('.cal-card-focused');
-        if (!card) { document.removeEventListener('mousedown', _calFocusOutsideHandler, true); return; }
-        if (!card.contains(e.target)) { _calClearFocusHighlight(); _calSyncUrlCard(null); }
     }
 
     /* ── Excel (.xlsx) import ──────────────────────────────────────────
@@ -1231,15 +1197,15 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calCopyCardLink, calCopyShareLink, closeCalImport
+        calCopyShareLink, closeCalImport
     });
 export {
   _calOpenClientTab,
   CAL_IMPORT_FIELDS, LINEAR_OUTBOX_KEY, LINEAR_OUTBOX_MAX_ATTEMPTS, LINEAR_OUTBOX_RETRY_MS,
   WRITE_UI_LEGACY_COMMITTED_TWEAK_KEY, WRITE_UI_LEGACY_QUARANTINE_KEY,
   WRITE_UI_LEGACY_SOURCE_GATE_PENDING_MS, _calArchivedAdd, _calArchivedRefs, _calArchivedRemove,
-  _calCleanArchiveLedger, _calClearFocusHighlight, _calCoerceDate, _calDedupeByLinearIssue,
-  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calFollowClientId, _calGetPins, _calGetSavedScroll,
+  _calCleanArchiveLedger, _calCoerceDate, _calDedupeByLinearIssue,
+  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFollowClientId, _calGetPins, _calGetSavedScroll,
   _calImportAoa, _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows,
   _calImportSelectedIdx, _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy,
   _calLinkDuplicatePeers, _calLinkKey, _calLoadClientFilters, _calLoadXLSX,

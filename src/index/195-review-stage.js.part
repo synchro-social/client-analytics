@@ -7071,6 +7071,20 @@ ${RS_CORNERS}
         if (R.S && R.S.one) _rsOneSync('');
         if (R.host && (R.mode === 'client' || R.mode === 'smm')) { R.host.hidden = true; R.bar = false; _rsStageOff(); }
     }
+    /* Kasper's ping names the card (/kasper/review/<card>): the page opens on it as soon as it is in the list. A whole
+       fresh list without it means it was answered meanwhile, and the page says so and carries on. */
+    function _rsKasperWanted(parts) {
+        const id = _kasperState.wantCard;
+        if (!id) return;
+        const m = _rsModelById(id);
+        if (m) {
+            _kasperState.wantCard = '';
+            if (R.S.curId !== m.id) { _rsStashDraft(); _rsPutOn(m); }
+        } else if (parts && parts.fresh && !parts.preview && _kasperState.lastLoaded && !_rsQueueGap()) {
+            _kasperState.wantCard = '';
+            _rsToast('The card from that link is not waiting for you any more', null, true);
+        }
+    }
     function _rsKasperDraw(parts) {
         const body = document.getElementById('kasperReviewBody');
         if (!body) return;
@@ -7087,6 +7101,7 @@ ${RS_CORNERS}
             R.S.pressed[pid + '|' + comps[0]] = 'chg'; R.S.actAt[pid + '|' + comps[0]] = Date.now(); R.S.acted.add(pid + '|' + comps[0]);
             _rsWatch(m, comps[0], 'Change sent', '');
         }
+        _rsKasperWanted(parts);
         _rsRender();
     }
     function _rsKasperHide() {

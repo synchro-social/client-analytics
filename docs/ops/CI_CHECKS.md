@@ -31,7 +31,7 @@ Minutes are the job's own run time from Actions (main run 39262592453 and the pu
 | module-check | The page fragments still load in order | Always | 0.8 | Keep on every PR: one minute |
 | f27-team-rollback-proof (job) | F27 rollback proof, skips itself when its source is gone | Always | 0.5 | Keep: under a minute |
 | entry-links-boot (3 parts) | Every entry link boots the right screen | Page or browser plumbing changed | 6 to 7 | Keep, area-gated (already) |
-| browser-guards (2 parts) | Desktop dialogs, keys, uploads and similar guards | Page or browser plumbing changed | 6 to 9 | Keep, area-gated (already) |
+| browser-guards (3 parts) | Desktop dialogs, keys, uploads and similar guards | Page or browser plumbing changed | 6 to 9 | Keep, area-gated (already) |
 | split-preview (2 parts) | The split build still works before it is switched on | Page or browser plumbing changed | 3 to 4 | Keep, area-gated (already) |
 | staff-phone-rules (2 widths x 2 parts) | Staff phone screens | Staff phone files, page code or a file a phone suite reads | 8 | Keep, area-gated (already) |
 | repair-checkpoint (seat guards-1) | Checkpoint ownership on three engines | Page or browser plumbing changed | 2.4 | Keep, area-gated |

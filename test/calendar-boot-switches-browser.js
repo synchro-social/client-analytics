@@ -146,6 +146,9 @@ async function open(browser, origin, o) {
         }
         return r.fallback();
       });
+      // Count the new page's reads only: Today's background read of the old
+      // page (097 _tdyGoWaits) can still leave as the reload starts.
+      t.page.once('framenavigated', () => { reads = 0; });
       await t.page.reload({ waitUntil: 'domcontentloaded' });
       const saved = await t.page.evaluate(() => {
         const root = document.querySelector('[data-cal-remembered]');
