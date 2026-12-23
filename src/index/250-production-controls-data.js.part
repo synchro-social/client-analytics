@@ -782,6 +782,12 @@ import {
             const todayIso = _prodPolicyTodayISO(now);
             const today = _prodDateFromIso(todayIso);
             const M = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+            /* No year typed: the coming one. "jan 5" on 22 December was saved as last January (OPEN_REPAIRS 898). A day of
+               the last month stays this year's: that is somebody writing down a date that has just passed. */
+            const comingDay = (mo, day) => {
+                const iso = _prodIsoFromParts(today.getFullYear(), mo + 1, day);
+                return iso && iso >= _prodIsoFromDate(_prodAddDays(today, -31)) ? iso : _prodIsoFromParts(today.getFullYear() + 1, mo + 1, day) || iso;
+            };
             let m;
             if (s === 'today') return todayIso;
             if (s === 'tomorrow') return _prodIsoFromDate(_prodAddDays(today, 1));
@@ -802,11 +808,11 @@ import {
             }
             if (m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2})$/)) {
                 const mo = M[m[1].slice(0, 3)];
-                if (mo != null) return _prodIsoFromParts(today.getFullYear(), mo + 1, +m[2]);
+                if (mo != null) return comingDay(mo, +m[2]);
             }
             if (m = s.match(/^(\d{1,2})\s+([a-z]{3,})$/)) {
                 const mo = M[m[2].slice(0, 3)];
-                if (mo != null) return _prodIsoFromParts(today.getFullYear(), mo + 1, +m[1]);
+                if (mo != null) return comingDay(mo, +m[1]);
             }
             if (m = s.match(/^(\d{1,2})$/)) return _prodIsoFromParts(today.getFullYear(), today.getMonth() + 1, +m[1]);
             return '';

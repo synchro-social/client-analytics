@@ -2209,7 +2209,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             'reconcile_receipt_unavailable', 'reconcile_comment_unavailable',
             'reconcile_current_row_unavailable', 'native_replay_status_unavailable',
             'native_replay_read_unavailable', 'native_replay_clock_unavailable',
-            'repair_lock_unavailable', 'legacy_outbox_lock_unavailable',
+            'repair_lock_unavailable', 'repair_lock_held', 'legacy_outbox_lock_unavailable',
             'legacy_tweak_target_lock_unavailable', 'legacy_tweak_confirmation_pending',
             'legacy_outbox_finalize_failed', 'legacy_outbox_finalize_unverified',
             'legacy_committed_tweak_retire_failed', 'legacy_committed_tweak_retire_unverified',
@@ -2278,6 +2278,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        the messages this notification already carried; they stay word for word,
        and only gain the code suffix every other message now carries. */
     const WRITE_UI_FAILURE_CODE_TEXT = {
+        repair_lock_held: { title: 'Not saved yet', text: 'Another SyncView tab is still busy with this card. Close or refresh your other SyncView tabs, then try again.' },
         /* THE THREE REFUSALS THAT STOP BEING TRANSIENT ON 2026-09-15.
            WRITE_UI_FAILURE_CODE_CLASS files all three under `wait` -- correct
            today, because each one means a dependency was unreachable and
@@ -3261,6 +3262,9 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         return finish(0);
     }
     const _writeUiRepairReplayOwners = new WeakSet();
+    // The cards whose lock this page holds itself, and how long a save waits for one that another tab holds before it says so.
+    const _writeUiFlightsHere = new Set();
+    const WRITE_UI_FLIGHT_WAIT_MS = 60 * 1000;
     function _writeUiWithRepairFlight(record, callback, recovering) {
         if (!record) return Promise.resolve().then(() => callback());
         if (record._flightOwner && _writeUiRepairReplayOwners.has(record._flightOwner)) {
@@ -3270,13 +3274,24 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             return Promise.reject(_writeUiGatewayError(503, 'repair_lock_unavailable'));
         }
         const name = 'syncview-source-repair-flight:' + [record.surface, record.client_slug, record.post_id].join('|');
-        const options = recovering ? { mode: 'exclusive', ifAvailable: true } : { mode: 'exclusive' };
+        /* A tab that never lets go (one still open on an older version, OPEN_REPAIRS 904) kept every later save of the card
+           waiting without a word. This page's own earlier saves of it are waited for as long as they take. */
+        const stop = !recovering && typeof AbortController === 'function' ? new AbortController() : null;
+        let late = 0;
+        const look = () => { late = setTimeout(() => { if (_writeUiFlightsHere.has(name)) look(); else stop.abort(); }, WRITE_UI_FLIGHT_WAIT_MS); };
+        if (stop) look();
+        const options = recovering ? { mode: 'exclusive', ifAvailable: true } : { mode: 'exclusive', ...(stop ? { signal: stop.signal } : {}) };
         return navigator.locks.request(name, options, async lock => {
+            clearTimeout(late);
             if (!lock) return false;
             const owner = {};
+            _writeUiFlightsHere.add(name);
             if (recovering) _writeUiRepairReplayOwners.add(owner);
             try { return await callback(owner); }
-            finally { if (recovering) _writeUiRepairReplayOwners.delete(owner); }
+            finally { _writeUiFlightsHere.delete(name); if (recovering) _writeUiRepairReplayOwners.delete(owner); }
+        }).catch(error => {
+            if (stop && stop.signal.aborted && error === stop.signal.reason) throw _writeUiGatewayError(503, 'repair_lock_held');
+            throw error;
         });
     }
     function _writeUiGatewayWithRepair(intent, repair) {
@@ -3644,6 +3659,13 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         }
         throw lastError || _calWriteHeldError('calendar_flag_unreadable', 'Checking whether saving is on failed. Your change is kept; retry in a moment.');
     }
+    /* The last answer to "is saving on", for a caller that keeps it current with every live change of its switch, as
+       270 does. True only when it is recent and lists this client. */
+    function _calFlagRemember(flagKey, listed) { _calFlagLastGood[flagKey] = { at: Date.now(), listed: new Set(listed) }; }
+    function _calFlagKnownOn(flagKey, slug, ms) {
+        const good = _calFlagLastGood[flagKey];
+        return !!(good && slug && Date.now() - good.at < (ms || CAL_WRITE_FLAG_LAST_GOOD_MS) && good.listed.has(slug));
+    }
     function _calAssertSavingOn(clientOrSlug) {
         return _calAssertFlagAllows(CALENDAR_UPSERT_FLAG_KEY, clientOrSlug, set => _calSetUpsertEfClients(set), 'Saving');
     }
@@ -3675,8 +3697,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     }
     /* A client who types or presses and closes the page at once: with `keepalive` the browser finishes a save that is
        already on its way after the page is gone. It allows about 64 KB of these at a time and refuses one over that, so a
-       larger save goes the ordinary way. Client links only: a staff save first reads its switch, which a closed page
-       cannot finish anyway. */
+       larger save goes the ordinary way. Client links, and the team's sample saves (270). Every other staff save first
+       reads its switch, which a closed page cannot finish anyway. */
     const CAL_KEEPALIVE_MAX = 48 * 1024;
     let _calKeepaliveOut = 0;
     async function _calClientKeepaliveFetch(url, init) {
@@ -4275,6 +4297,7 @@ export {
   _writeUiUseGatewayWhenReady, computeOverallStatus
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
+export { _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
 export { _writeUiErrWhere, _writeUiStackWhere };
 export { _writeUiUnlinkedStatusRefused };
 export { _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };

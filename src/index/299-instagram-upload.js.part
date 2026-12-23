@@ -2,7 +2,7 @@ import { clientMap, showConfirm, showNotify } from './040-shared-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_URL, _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { _syncviewEfHeaders, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
@@ -1290,7 +1290,65 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return null;
     }
 
+    /* The post being written, for a refresh or a closed tab (OPEN_REPAIRS 907). TikTok's side has had this; Instagram,
+       YouTube and LinkedIn share one form and had none. One draft for each client, for the person who wrote it, for
+       seven days: the caption, the YouTube title, the time and the switches. Not the video, which a browser cannot keep,
+       and not a caption a card or a file filled in and nobody changed: that belongs to the card. The keys of an attempt
+       with no answer go along, so pressing Post again after a refresh still cannot post twice. Every draw saves, also
+       after the tab was left, so a post that went out takes its draft with it. */
+    const IG_DRAFT_KEY = 'syncview_instagramUploadDraft_v1';
+    const IG_DRAFT_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+    let _igDraftOn = false;         // from the first look for a draft: a save before that would wipe it
+    let _igDraftClient = '';        // the client this page last saved under
+    function _igDraftRead() {
+        const out = {};
+        try {
+            const all = JSON.parse(localStorage.getItem(IG_DRAFT_KEY) || '{}'), me = _writeUiPrincipalKey();
+            for (const client of Object.keys(all)) if (me && all[client].owner === me && Date.now() - all[client].at < IG_DRAFT_KEPT_MS) out[client] = all[client];
+        } catch (e) { /* unreadable: nothing kept */ }
+        return out;
+    }
+    function _igDraftSave() {
+        if (!_igDraftOn) return;
+        const s = igState, client = s.client || '', all = _igDraftRead(), fill = s.captionFill && s.captionFill.text;
+        const title = s.title === s.titleFromCard || s.title === fill ? '' : s.title;
+        const ytTitle = s.yt.edited && s.yt.title !== s.yt.fromCard ? s.yt.title : '';
+        const words = title.trim() || ytTitle.trim();
+        if (words && _igDraftClient !== client) delete all[_igDraftClient];      // the words moved to another client
+        _igDraftClient = client;
+        if (words || (!s.schedule.postNow && s.schedule.date)) {
+            all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
+                kind: s.kind, trial: s.trial, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
+        } else delete all[client];
+        try {
+            if (Object.keys(all).length) localStorage.setItem(IG_DRAFT_KEY, JSON.stringify(all));
+            else localStorage.removeItem(IG_DRAFT_KEY);
+        } catch (e) { /* storage full or refused: the form itself still has the words */ }
+    }
+    // Into an empty form only. With no client chosen anywhere, the newest draft brings its own.
+    function _igDraftBack() {
+        _igDraftOn = true;
+        if (igState.title.trim() || igState.submitting || igState.file || igState.items.length) return;
+        const all = _igDraftRead();
+        const client = igState.client || svSharedClientFor('tiktok-upload') || Object.keys(all).sort((a, b) => all[b].at - all[a].at)[0] || '';
+        const d = all[client];
+        if (!d) return;
+        const insta = igState.network === 'instagram';
+        igState.client = client || null;
+        igState.title = String(d.title || '');
+        if (d.ytTitle) igState.yt = { title: String(d.ytTitle), edited: true, format: 'short', fromCard: '' };
+        igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
+        igState.schedule = Object.assign({}, igState.schedule, d.schedule);
+        if (igState.schedule.date && igState.schedule.date < _igTodayIso()) igState.schedule.date = '';   // that day is over
+        igState.kind = insta && d.kind === 'carousel' ? 'carousel' : 'reel';
+        igState.trial = insta && igState.kind === 'reel' && d.trial === true;
+        igState.facebookOff = d.facebookOff === true;
+        igState.attempt = d.attempt || null;
+        igState.carouselAttempt = d.carouselAttempt || null;
+        _igDraftClient = client;
+    }
     function _igRenderForm() {
+        _igDraftSave();
         const col = document.getElementById('igFormCol');
         if (!col) return;
         igState.instagramOn = _igInstagramOn();
@@ -1398,11 +1456,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     function _igWireForm() {
+        const form = document.getElementById('igFormCol');
+        if (form) form.oninput = form.onchange = _igDraftSave;    // after the box's own listener has taken the letter
         const $ = (id) => document.getElementById(id);
         // Only the parts that change the submit button re-render the whole form; typing never does.
         // A trial card's versions are checked by their own rule (their captions are their own; Codex on PR 2573).
         const syncSubmit = () => { const b = $('igSubmit'); if (b) b.disabled = _igTrialVersionsOn() ? !!_igTrialVersionsProblem() : !!_igValidateSoft(); };
-        $('igClient')?.addEventListener('change', (e) => { igState.client = e.target.value || null; if (igState.client) { try { svSharedClientNote(igState.client); } catch (err) {} } _igLeaveClient(); _igRenderForm(); if (igState.file) _igTryCaptionFill(igState.file); });
+        $('igClient')?.addEventListener('change', (e) => { igState.client = e.target.value || null; if (igState.client) { try { svSharedClientNote(igState.client); } catch (err) {} } _igLeaveClient(); _igDraftBack(); _igRenderForm(); if (igState.file) _igTryCaptionFill(igState.file); });
         $('igTitle')?.addEventListener('input', (e) => {
             igState.title = e.target.value;
             if (igState.captionFill && igState.title !== igState.captionFill.text) { igState.captionFill = null; $('igCapFill')?.remove(); }
@@ -1989,6 +2049,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             igState.client = shared;
             if (leaving) _igLeaveClient();
         }
+        _igDraftBack();
         _igMounted = true;
         const form = document.getElementById('igFormCol'), right = document.getElementById('igRightCol');
         if (form) form.hidden = false;

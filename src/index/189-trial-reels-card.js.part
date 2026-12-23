@@ -398,6 +398,39 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }
         }
     }
+    /* "Request change" in the team's Notes box, on a card whose versions carry its statuses (OPEN_REPAIRS 901): the version
+       the words are about, and the note as every page files it. That is the version on screen, with Whole post the one on
+       the card, or the one the words name themselves; a thumbnail or caption it shares is the version's it follows. null on
+       any other card, where the part's own status takes the change; a promise while the versions are still being read. */
+    function svTrialStaffChange(post, comp, body, waited) {
+        const part = _trlPartOf(comp), slug = _trlSlug(post.client || calState.client);
+        if (!part || _isClientLink || !svTrialVersionsV2On(slug)) return null;
+        if (!_trlCards[slug]?.at && !waited) return Promise.race([_trlLoad(slug), new Promise(r => setTimeout(r, TRL_SCRAP_WAIT_MS))]).then(() => svTrialStaffChange(post, comp, body, true));
+        if (!svTrialVersionsCarryStatus(post) || !svTrialRouted(post)) return null;
+        const shape = _trlShape(post), named = TRL_NAMED.exec(body), find = l => (shape.versions || []).find(x => TRL_LIVE(x) && x.letter === l);
+        let v = (named && find(named[1])) || find(svTrialNotesLetter(post)) || find(shape.card_letter || 'A');
+        if (!v) return null;
+        if (_trlInherits(shape, v, part)) v = find(_trlFollowed(shape)) || v;
+        const note = named ? body.slice(named[0].length) : body;
+        return { letter: v.letter, part, note, message: svTrialNoteName(v.letter, part) + note, rev: v.revs && v.revs[part] };
+    }
+    // Asks it of the version, under the note's own id, so a second try never asks twice. '' when it has it, else why not;
+    // null for a sign-in that may not answer for a version (an editor's): then the words go on the part, as they always did.
+    async function svTrialStaffAsk(post, change, id) {
+        const slug = _trlSlug(post.client || calState.client), { letter, part, note, rev } = change;
+        const seen = Number.isInteger(rev) ? { expected_revision: { part, rev }, expected: { [letter]: { [part]: rev } } } : {};
+        for (let tries = 0; ; tries++) {
+            try {
+                svTrialTakeCard(slug, post.id, await svTrialCall(Object.assign({ action: 'answer', client: slug, post_id: post.id, stage: 'smm', kind: 'change', letter, part, note, request_id: id }, seen)));
+                return '';
+            } catch (e) {
+                if (tries < 2 && e && (e.transient || e.code === 'swap_in_progress')) { await new Promise(r => setTimeout(r, 1500 * 2 ** tries)); continue; }
+                if (e && e.code === 'role_not_allowed') return null;
+                if (e && !e.transient) await _trlFresh(post).catch(() => null);
+                return svTrialErrorText(e);
+            }
+        }
+    }
     // How many versions a trial card has in play. 0: no trial on it, or not read yet.
     function svTrialLiveCount(post) {
         const held = post && post.id && _trlLists(_trlSlug(post.client || calState.client)).find(e => e.cards && e.cards[post.id]);
@@ -3818,6 +3851,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !json || !_trlHere(post) || post.video_status !== 'Tweaks Needed') return false;
         const open = (json.versions || []).some(v => v.status === 'change asked' && !v.client_pass_at);
         if (open || typeof window._calStatusPick !== 'function') return false;
+        // Where the versions carry the statuses, the function moves the card itself. A second move from here could stay
+        // behind as unsaved and come up later as "Someone else changed this" over the approvals (OPEN_REPAIRS 903).
+        if (svTrialVersionsCarryStatus(post) && svTrialRouted(post)) return true;
         window._calStatusPick(pid, 'For SMM Approval', 'video');
         return true;
     }
@@ -4041,9 +4077,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialNotesFilter(post) {
         return post && _trlNotesV2(post) ? svTrialNotesLetter(post) : '';
     }
-    function svTrialNotesIsFor(letter, note) {
+    function svTrialNotesIsFor(letter, note, post) {
         const hit = TRL_NAMED.exec(String(note.body || ''));
-        return !letter || (hit ? hit[1] === letter : note.role === 'client');
+        if (!letter || !hit) return !letter || note.role === 'client';
+        if (hit[1] === letter) return true;
+        // A shared thumbnail or caption has its notes under the version it follows: they are this one's too.
+        const part = (/, (thumbnail|caption)/.exec(hit[0]) || [])[1], shape = part && post && _trlShape(post), v = _trlFind(shape, letter);
+        return !!v && _trlInherits(shape, v, part) && _trlFollowed(shape) === hit[1];
     }
     /* The post the Notes player plays: the version on screen's link in place of the card's. */
     function svTrialNotesPost(post) {
@@ -4282,6 +4322,6 @@ export {
   svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
+  svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave
 };

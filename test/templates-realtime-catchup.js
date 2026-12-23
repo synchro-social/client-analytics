@@ -48,6 +48,7 @@ vm.runInContext([
   "const _tplDirty = {}, _tplSaveInFlight = {};",
   "const CAL_SUPABASE_URL = 'https://example.invalid', CAL_SUPABASE_ANON_KEY = 'fixture-key';",
   "let currentNav = 'templates';",
+  'function _tplTypedResume() {}',   // words kept over a refresh: test/words-stay-in-forms-browser.js
   source.slice(start, end),
   extractFunction(source, '_tplKeepLocalEdits'),
   'async ' + extractFunction(source, 'loadTemplates'),

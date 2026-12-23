@@ -1,8 +1,8 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
-import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { WL_CLIENT_NAMES, getClientRoster, wlNormalizeClient } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, SMM_WEEKLY_REPORTS_URL, _syncviewRequireStaffIdentity, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { _jsAttrArg } from './131-core-html.js';
+import { _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     const SRP_OVERALL = ['On track', 'Minor friction', 'Needs your attention', 'Blocked'];
     const SRP_OBSTACLE = ['Handling it', 'Need your input', 'Need you to act'];
@@ -268,14 +268,33 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             </form>`;
         _srpWireForm();
     }
+    /* What was filled in is kept in this browser until it is submitted: a refresh lost all of it (OPEN_REPAIRS 902). It
+       belongs to its week and to the person signed in, and comes back only for them. */
+    const _srpDraftKey = form => ['weekly', form.elements.week_start_date.value, _writeUiPrincipalKey(), 'report'];
+    function _srpKeepForm() {
+        const form = document.getElementById('srpForm');
+        if (form) _svDraftSave(..._srpDraftKey(form), JSON.stringify({ ...Object.fromEntries(new FormData(form)), search: document.getElementById('srpClientSearch').value }));
+    }
+    function _srpBringBack(form) {
+        const kept = _svDraftRead(..._srpDraftKey(form));
+        if (!kept) return;
+        const was = JSON.parse(kept.text), smm = (_srpState.managers || []).find(m => (m.slug || _srpSlug(m.name)) === was.smm_slug);
+        for (const [name, value] of Object.entries(was)) {
+            const field = form.elements[name];
+            if (field && !['week_start_date', 'smm_slug'].includes(name)) field.value = value;
+        }
+        document.getElementById('srpClientSearch').value = was.search || '';
+        if (smm) _srpPickSelect(null, 'srpSmm', was.smm_slug, smm.name || smm.slug);
+    }
     function _srpWireForm() {
         const form = document.getElementById('srpForm');
         const search = document.getElementById('srpClientSearch');
         const results = document.getElementById('srpClientResults');
         if (!form) return;
+        _srpBringBack(form);
         form.addEventListener('submit', _srpSubmitReport);
-        form.addEventListener('input', e => { const f = e.target && e.target.closest ? e.target.closest('.srp-field') : null; if (f) f.classList.remove('srp-missing'); _srpSetFormError(''); });
-        form.addEventListener('change', e => { const f = e.target && e.target.closest ? e.target.closest('.srp-field') : null; if (f) f.classList.remove('srp-missing'); _srpSetFormError(''); });
+        form.addEventListener('input', e => { const f = e.target && e.target.closest ? e.target.closest('.srp-field') : null; if (f) f.classList.remove('srp-missing'); _srpSetFormError(''); _srpKeepForm(); });
+        form.addEventListener('change', e => { const f = e.target && e.target.closest ? e.target.closest('.srp-field') : null; if (f) f.classList.remove('srp-missing'); _srpSetFormError(''); _srpKeepForm(); });
         form.querySelectorAll('[data-srp-count-step]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const input = document.getElementById('srpContentCount');
@@ -346,6 +365,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (results) results.style.display = 'none';
         const fld = document.querySelector('[data-field="client_name"]');
         if (fld) fld.classList.remove('srp-missing');
+        _srpKeepForm();
     }
     function _srpSetFormError(message) {
         const el = document.getElementById('srpFormError');
@@ -395,6 +415,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (submit) { submit.disabled = true; submit.textContent = 'Submitting...'; }
         try {
             const resp = await _srpApi(null, { method: 'POST', body: JSON.stringify({ action: 'submit', report: payload }) });
+            _svDraftClear(..._srpDraftKey(form));
             _srpState.lastSubmitted = resp.report || payload;
             _srpPaintForm();
         } catch (e) {

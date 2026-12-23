@@ -833,9 +833,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     let _ccOpenSelectId = null;
     function _ccEsc(s) { return _calEsc(s); }
     function _ccEscAttr(s) { return _calEscAttr(s); }
-    function _ccSelectHtml(id, items, selectedValue, placeholder) {
+    // `mustPick`: nothing chosen reads as the placeholder and has no value. Without it the first item is the choice.
+    function _ccSelectHtml(id, items, selectedValue, placeholder, mustPick) {
         items = Array.isArray(items) ? items : [];
-        let active = items.find(x => String(x.value) === String(selectedValue)) || items.find(x => x.active) || items[0] || { value: '', label: placeholder || 'Choose' };
+        let active = items.find(x => String(x.value) === String(selectedValue)) || items.find(x => x.active) || (!mustPick && items[0]) || { value: '', label: placeholder || 'Choose' };
         const opts = items.map(x => {
             const on = String(x.value) === String(active.value);
             return `<button class="cc-select-option${on ? ' active' : ''}" type="button" role="option" aria-selected="${on ? 'true' : 'false'}" data-cc-select-option data-value="${_ccEscAttr(x.value)}" onclick="_ccPickSelect(event, ${_jsAttrArg(id)}, ${_jsAttrArg(x.value)}, ${_jsAttrArg(x.label)})"><span>${_ccEsc(x.label)}</span>${on ? CC_ICON_CHECK : ''}</button>`;

@@ -27,8 +27,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
        EVERY storage access sits in try/catch: storage can be blocked, full or
        throwing, and the page must work exactly as before when it is. A client
-       link keeps one field here, the caption of a card, which is the one field
-       a client edits on it (its unsent notes have their own store, in 195).
+       link keeps two fields here: the caption of a card, which is the one field
+       a client edits on it, and a note typed on a sample's review (280). Its
+       unsent notes on the calendar's review page have their own store, in 195.
        Nothing is ever sent from a draft by this helper: a restore only puts the
        text back in front of the person (on a client link 170's
        _calClientResumeCaptions sends it, when nobody changed it since). */
@@ -36,7 +37,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SV_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
     const SV_DRAFT_MAX_CHARS = 100000;
     const SV_DRAFT_MAX_ENTRIES = 60;
-    function _svDraftActive(surface, field) { return !_isClientLink || (surface === 'cal' && field === 'caption'); }
+    function _svDraftActive(surface, field) {
+        return !_isClientLink || (surface === 'cal' && field === 'caption') || (surface === 'sxr' && String(field).startsWith('review-note/'));
+    }
     function _svDraftKey(surface, client, card, field) {
         return SV_DRAFT_PREFIX + [surface, client, card, field].map(x => encodeURIComponent(String(x == null ? '' : x))).join('|');
     }

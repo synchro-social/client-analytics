@@ -690,6 +690,36 @@ const MAIN = { width: 390, height: 844 };   // the phone, where this Messages pa
         await pg.close();
       }
 
+      // Q: a reply being typed waits in its own conversation, also over a refresh (OPEN_REPAIRS 895).
+      for (const [name, w, h] of [['desktop', 1366, 900], ['phone', 390, 844]]) {
+        const pg = await S.newPage();
+        await pg.setViewportSize({ width: w, height: h });
+        const words = 'Half a reply on a ' + name, typed = () => pg.evaluate(() => (document.getElementById('msgReplyBox') || {}).value);
+        const go = async () => { await ready(pg); await pg.evaluate(() => { navTo('messages'); _msgSetFilter('all'); }); };
+        const openConv = async id => {
+          await pg.evaluate(() => { if (_msgIsPhone() && _msgState.openId) _msgBack(); });
+          await until(() => pg.evaluate(id => !!document.querySelector(`#msgPage [data-msg-conv="${id}"]`), id), 8000);
+          await pg.click(`#msgPage [data-msg-conv="${id}"]`);
+          await until(async () => (await typed()) !== undefined);
+        };
+        await go();
+        await openConv('p_t1');
+        await pg.fill('#msgReplyBox', words);
+        await openConv('p_other');
+        check(await typed() === '', `Q ${name}: another conversation opens with an empty box`);
+        await openConv('p_t1');
+        check(await typed() === words, `Q ${name}: back in the first one, the typed reply is there (${await typed()})`);
+        await pg.reload({ waitUntil: 'domcontentloaded' });
+        await go();
+        await openConv('p_t1');
+        check(await typed() === words, `Q ${name}: and after a refresh (${await typed()})`);
+        await pg.fill('#msgReplyBox', '');
+        await openConv('p_other'); await openConv('p_t1');
+        check(await typed() === '', `Q ${name}: emptied, it stays empty`);
+        check(!pg.errors.length, `Q ${name}: no page errors ` + JSON.stringify(pg.errors));
+        await pg.close();
+      }
+
       // Opened straight from a link: nothing to go back to, so Close goes to the Calendar.
       {
         const pg = await S.newPage();

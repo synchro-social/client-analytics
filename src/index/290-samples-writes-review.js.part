@@ -139,6 +139,10 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             return _writeUiClassifyTargetless('sxr', component, meta);
         }
         const repair = meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('sxr', 'status', meta);
+        // Inside a background replay: under the lock it holds already, as on the Calendar (140, OPEN_REPAIRS 724, 904).
+        if (repair && meta && meta.repairFlightOwner && !repair._flightOwner) {
+            try { Object.defineProperty(repair, '_flightOwner', { value: meta.repairFlightOwner }); } catch (e) {}
+        }
         const run = async () => {
             return _writeUiGatewayWithRepair({
                     surface: 'sxr', operation: 'status', team: _writeUiTeam(component), issue: url,
@@ -661,6 +665,21 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         // and current-native supersession run first; only their reconciled
         // result is eligible for source repair.
         await _writeUiReplayRepairIntents(group, post);
+        /* OPEN_REPAIRS 904: the list can be read again while the server answers, and `post` is then no longer the card on
+           the page. Marking that old copy as committed left the save below on a card that looked untouched: it sent the
+           statuses once more, asked for the lock this replay holds, and waited for good, as did every later press on the
+           card in any tab. So the card is looked up again, and the save is told what is proven and whose lock it is in. */
+        if (group.lane === 'card') {
+            const rows = group.surface === 'sxr' ? sxrState.posts : calState.posts;
+            post = (rows || []).find(row => row && row.id === group.post_id);
+            if (!post) return false;
+        }
+        const settledStatus = {};
+        (group.intents || []).forEach(intent => {
+            const key = (intent && intent.component === 'graphic' ? 'graphic' : 'video') + '_status';
+            if (intent && intent.operation === 'status' && intent.native_committed === true) settledStatus[key] = group.edits[key];
+        });
+        const underReplay = { flightOwner: group._flightOwner || null, settledStatus };
         if (group.lane === 'kasper-calendar' && typeof _kasperCardBusy === 'function' && _kasperCardBusy(group.post_id)) return false;   // he pressed meanwhile
         // Replay may adopt a newer native status. Rebuild the exact source patch
         // after that read so the stale pre-replay object cannot overwrite it.
@@ -711,7 +730,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                when that write lands. So this replay leaves the flight now, without completing anything: the
                journal keeps its debt until the card write lands, and a later replay finds it if it does not. */
             if (typeof _calSaveInFlight !== 'undefined' && _calSaveInFlight[post.id]) return false;
-            await _calFlushCardSave(post.id);
+            await _calFlushCardSave(post.id, underReplay);
         } else {
             _sxrPendingEdits[post.id] = Object.assign({}, edits, _sxrPendingEdits[post.id] || {}, {
                 _writeUiPrecommittedNative: true,
@@ -719,7 +738,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             });
             // OPEN_REPAIRS 691, the same for a Sample's card.
             if (typeof _sxrSaveInFlight !== 'undefined' && _sxrSaveInFlight[post.id]) return false;
-            await _sxrFlushCardSave(post.id);
+            await _sxrFlushCardSave(post.id, underReplay);
         }
         group._completedPost = post;
         return true;
@@ -2063,7 +2082,7 @@ export {
   _sxrKasperRenderHistorySection, _sxrKasperRenderQueue, _sxrKasperState,
   _sxrKasperV2EnsureSubscribed, _sxrKasperV2Teardown, _sxrPostLinearComment,
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs,
+  _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiJournalHasRepair,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
   _writeUiSourceRepairSuperseded
 };

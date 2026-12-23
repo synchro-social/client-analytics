@@ -49,7 +49,7 @@ function open(cur) {
     const _calEsc = s => String(s);
     const _calEscAttr = s => String(s);
     const _prodIcon = () => '';
-    const _prodPolicyTodayISO = () => '2026-10-08';
+    const _prodPolicyTodayISO = () => env.today || '2026-10-08';
     const _prodClearLayer = () => {};
     const _prodToast = text => env.toasts.push(String(text));
     const _prodRunPickerWrite = (kind, ids, value) => env.writes.push([kind, ids, value]);
@@ -71,6 +71,19 @@ function open(cur) {
   env.key('Enter');
   ok(env.writes.length === 1 && env.writes[0][0] === 'due' && env.writes[0][2] === '2027-07-20',
     'typing "Jul 20 2027" and pressing Enter saves 2027-07-20, not the highlighted day');
+}
+
+// --- Custom view: a date with no year is the coming one (OPEN_REPAIRS 898) ----
+for (const [today, typed, saved] of [
+  ['2026-12-22', 'jan 5', '2027-01-05'], ['2026-12-22', '5 jan', '2027-01-05'], ['2026-12-22', 'Dec 30', '2026-12-30'],
+  ['2026-12-22', 'dec 20', '2026-12-20'], ['2026-10-08', 'nov 3', '2026-11-03'], ['2027-12-22', 'feb 29', '2028-02-29'],
+]) {
+  const env = open({ dueRaw: '2026-10-12', due: 'Oct 12' });
+  env.today = today;
+  env.custom();
+  env.input.value = typed;
+  env.key('Enter');
+  ok(env.writes.length === 1 && env.writes[0][2] === saved, `"${typed}" typed on ${today} saves ${saved} (${env.writes[0] && env.writes[0][2]})`);
 }
 
 // --- Custom view: text that is not a date saves nothing and says so -----------

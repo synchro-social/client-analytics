@@ -2,14 +2,14 @@ import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.j
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import {
-  _svPreserveFocus, fetchEssentials, showConfirm, showNotify, showToast
+  _svPreserveFocus, showConfirm, showNotify, showToast, svEssentialsNow
 } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient, wlNormalizeClient, wlShortName } from './070-core-client-names.js';
 import { _svClientPhoneMount, _svClientPhoneRestore, svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _svReadWithRetry, _syncviewRequireStaffIdentity, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import {
-  WRITE_UI_NO_WORK_ITEM_TEXT, _calAssertFlagAllows, _calRuntimeFlagClient, _calRuntimeFlagClients, _kasperUrgentPingOn,
+  WRITE_UI_NO_WORK_ITEM_TEXT, _calAssertFlagAllows, _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh, _calRuntimeFlagClient, _calRuntimeFlagClients, _kasperUrgentPingOn,
   _kasperUrgentPingOnLive, _prodDropCanonicalTwins, _prodMarkLegacyReadIncomplete, _prodStripEphemeralCanonicalPosts,
   _syncviewEfHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeUiAuthoritySnapshot,
   _writeUiFilterCachedPosts, _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive,
@@ -18,6 +18,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPillDisplayStatus } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { svTypedKeep, svTypedResume, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins } from './134-calendar-prefs-mount.js';
 import {
@@ -30,7 +31,7 @@ import {
   _calV2Log
 } from './150-calendar-hydration-import.js';
 import { _notifyClientBtnHtml,
-  _calChevron, _calClientHue, _calDeriveThumbInfo, _calDriveWarnHtml, _calFillLookupExisting,
+  _calChevron, _calClearThumbnailFolderMeta, _calClientHue, _calDeriveThumbInfo, _calDriveWarnHtml, _calFillLookupExisting,
   _calMatchClients, _calProdBtnIconSvg, _calProdBtnTip, _calScrollTabStripToActive, _calStatusLabel, _calTabScrollBy,
   _calThumbFolderIconSvg, _calThumbIconHtml, _calThumbMediaHtml, _calThumbnailFolderUrl,
   _calUpdateTabScroll, _thumbCompareSlotHtml, _thumbRefreshChangedCards
@@ -49,7 +50,7 @@ import {
 } from './280-samples-cards-notes.js';
 import {
   _sxrKasperState, _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
-  _writeUiResumeSourceRepairs
+  _writeUiResumeSourceRepairs, _writeUiJournalHasRepair
 } from './290-samples-writes-review.js';
 import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     // Staff Samples phone chrome delegates every action to its native control.
@@ -269,6 +270,8 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     let _sxrSampleFlagChannel = null;
     function _sxrSetSampleFlagValue(value) {
         _sxrSampleEfClients = new Set(_calRuntimeFlagClients(value));
+        // Every boot read and live change lands here, so a pause is never overridden by an older answer.
+        _calFlagRemember(SXR_SAMPLE_REVIEW_FLAG_KEY, _sxrSampleEfClients);
         _calV2Log('sample-review EF clients:', Array.from(_sxrSampleEfClients).join(',') || '(none)');
     }
     async function _sxrFetchSampleFlagOnce() {
@@ -331,6 +334,28 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     function _sxrAssertSavingOn(clientOrSlug) {
         return _calAssertFlagAllows(SXR_SAMPLE_REVIEW_FLAG_KEY, clientOrSlug, set => { _sxrSampleEfClients = set; }, 'Saving samples');
     }
+    /* A PAGE THAT IS GOING AWAY (OPEN_REPAIRS 906) cannot wait for that read: the save died with it, and the words with
+       the save. So once the page is leaving, and only then, the answer of the last ten minutes will do, if it listed this
+       client. It is kept current: read at boot, changed live, and read again when somebody starts typing. With no such
+       answer, or a pause, the save waits as before. The request itself outlives the page (keepalive). */
+    let _sxrPageLeaving = false, _sxrSavingReadAt = 0;
+    const _sxrLeaveWaiters = new Set();
+    window.addEventListener('pagehide', () => { _sxrPageLeaving = true; _sxrLeaveWaiters.forEach(go => go()); });
+    window.addEventListener('pageshow', () => { _sxrPageLeaving = false; });
+    function _sxrReadSavingEarly(slug) {
+        if (_isClientLink || Date.now() - _sxrSavingReadAt < 30 * 1000 || _calFlagKnownOn(SXR_SAMPLE_REVIEW_FLAG_KEY, slug, 5 * 60 * 1000)) return;
+        _sxrSavingReadAt = Date.now();
+        _calReadWriteFlagFresh(SXR_SAMPLE_REVIEW_FLAG_KEY).then(listed => _calFlagRemember(SXR_SAMPLE_REVIEW_FLAG_KEY, listed)).catch(() => {});
+    }
+    function _sxrSavingOnOrLeaving(clientOrSlug) {
+        const known = () => _calFlagKnownOn(SXR_SAMPLE_REVIEW_FLAG_KEY, _sxrNormalizeClient(clientOrSlug));
+        if (_sxrPageLeaving && known()) return Promise.resolve(true);
+        return new Promise((resolve, reject) => {
+            const go = () => { if (known()) resolve(true); };
+            _sxrLeaveWaiters.add(go);
+            _sxrAssertSavingOn(clientOrSlug).then(resolve, reject).finally(() => _sxrLeaveWaiters.delete(go));
+        });
+    }
     function _sxrUpsertFetchClientLink(clientOrSlug, payload, source) {
         /* n8n exit step K: a client link always sends to the function, never by flag. */
         return fetch(SXR_UPSERT_EF_URL, {
@@ -340,11 +365,12 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         });
     }
     async function _sxrUpsertFetchGuarded(clientOrSlug, payload, source) {
-        await _sxrAssertSavingOn(clientOrSlug);
-        return fetch(SXR_UPSERT_EF_URL, {
+        await _sxrSavingOnOrLeaving(clientOrSlug);
+        return _calClientKeepaliveFetch(SXR_UPSERT_EF_URL, {
             method: 'POST',
             headers: _sxrWriteHeaders(source, SXR_UPSERT_EF_URL),
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal: undefined   // no time limit, as before
         });
     }
     function _sxrUpsertFetch(clientOrSlug, payload, source) {
@@ -549,8 +575,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (_sxrPendingDeepLink) {
             sxrState.client = null;
             _sxrRenderShell();   // the body keeps its loader until the roster lands
-            if (typeof fetchEssentials === 'function') fetchEssentials().then(_sxrResolvePendingDeepLink, _sxrResolvePendingDeepLink);
-            else _sxrResolvePendingDeepLink();
+            svEssentialsNow().then(_sxrResolvePendingDeepLink, _sxrResolvePendingDeepLink);
             return;
         }
         _sxrRenderShell();
@@ -563,12 +588,12 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (!sxrState.client || _sxrHash.indexOf('sample-reviews/' + encodeURIComponent(sxrClientSlug(sxrState.client)) + '/') !== 0) _sxrSyncUrlCard(null);
         if (sxrState.client) loadSxrCards();
         else _sxrRenderBody();
-        // Opened at its own address, this page starts without the client list
-        // (260). A browser that has not seen the clients' ids yet asks for it
+        // Opened at its own address, this page can start before the client list
+        // is in (260). A browser that has not seen the clients' ids yet asks for it
         // here, for renamed clients, and asks again only if that read failed.
         if (!_sxrAskedForIds && !wlClientIdsKnown()) {
             _sxrAskedForIds = true;
-            fetchEssentials().catch(() => { _sxrAskedForIds = false; });
+            svEssentialsNow().catch(() => { _sxrAskedForIds = false; });
         }
     }
 
@@ -1187,6 +1212,8 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                written them under whichever client was on screen. `sxrState`
                describes this client now, so the normal engine can have them. */
             try { _sxrRestoreParkedEdits(slug); } catch (e) {}
+            // Words typed in a box when the page was refreshed or closed too early (137).
+            try { _sxrTypedResume(slug); } catch (e) {}
         } catch (e) {
             if (_sxrLoadController === ctrl) _sxrLoadController = null;
             if (seq !== _sxrLoadSeq) return;
@@ -1826,6 +1853,27 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         if (restored) { try { _svPreserveFocus(() => _sxrRenderBody({ preserveScroll: true }), document.getElementById('sxrBody')); } catch (e) {} }
         if (!Object.keys(forClient).length) delete _sxrParkedEdits[key];
         return restored;
+    }
+    function _sxrTypedResume(slug) {
+        svTypedResume('sxr', slug, {
+            posts: () => sxrClientSlug(sxrState.client) === slug ? sxrState.posts || [] : null,
+            busy: pid => !!(_sxrPendingEdits[pid] || _sxrSaveInFlight[pid]),
+            repairing: pid => _writeUiJournalHasRepair('sxr', 'card', slug, pid, _writeUiPrincipalKey()),
+            send: (pid, fields) => {
+                const post = sxrState.posts.find(p => p && p.id === pid), words = {}, picks = {};
+                for (const key of Object.keys(fields)) {
+                    if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
+                    const why = _sxrReviewBlockReason(post, key.slice(0, -7), fields[key]);   // an empty part cannot go to review
+                    if (why) svTypedStatusRefused('sxr', slug, pid, key, why); else picks[key] = fields[key];
+                }
+                Object.assign(post, words);
+                if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
+                if (Object.keys(words).length) _sxrPendingEdits[pid] = Object.assign(_sxrPendingEdits[pid] || {}, words);
+                if (!_sxrStageStatuses(post, pid, picks) && !Object.keys(words).length) return;
+                _sxrFlushCardSave(pid);
+                try { _svPreserveFocus(() => _sxrRenderBody({ preserveScroll: true }), document.getElementById('sxrBody')); } catch (e) {}
+            }
+        });
     }
     window.peekSxrParkedEdits = function () {
         const out = {};
@@ -2565,6 +2613,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 return;
             }
             if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
+            svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, key, post[key], status);
             post[key] = status;
             _sxrPendingEdits[pid][key] = status;
             post.status = computeSampleOverallStatus(post);
@@ -2579,7 +2628,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 return;
             }
             if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
-            movable.forEach(c => { post[c + '_status'] = status; _sxrPendingEdits[pid][c + '_status'] = status; });
+            movable.forEach(c => { svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, c + '_status', post[c + '_status'], status); post[c + '_status'] = status; _sxrPendingEdits[pid][c + '_status'] = status; });
             post.status = computeSampleOverallStatus(post);
             _sxrPendingEdits[pid].status = post.status;
             if (held.length) {
@@ -2655,6 +2704,21 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     }
     const _SXR_SETALL_TERMINAL = new Set(['Approved']);
     function _sxrSetAllSkipKey(status) { return 'sxr-skip-setall-confirm-' + String(status).toLowerCase().replace(/\s+/g, '-'); }
+    // `picks`: { video_status: 'Approved' }, already allowed. Shared with a status that a refresh cut off (_sxrTypedResume).
+    function _sxrStageStatuses(post, pid, picks) {
+        if (!Object.keys(picks).length) return false;   // no empty bucket: that is a full-card resend
+        for (const key of Object.keys(picks)) {
+            svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, key, post[key], picks[key]);
+            post[key] = picks[key];
+        }
+        const edits = _sxrPendingEdits[pid] = Object.assign(_sxrPendingEdits[pid] || {}, picks);
+        post.status = computeSampleOverallStatus(post);
+        edits.status = post.status;
+        _sxrMarkLocalStatus(pid);
+        _sxrClearStaleApprovals(post, edits);
+        post.updated_at = new Date().toISOString();
+        return true;
+    }
     function _sxrSetAllStatus(pid, status) {
         if (_isClientLink) return;
         _sxrCloseStatusMenu();
@@ -2674,21 +2738,9 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         }
         const apply = (dontAskAgain) => {
             if (dontAskAgain) { try { localStorage.setItem(_sxrSetAllSkipKey(status), '1'); } catch {} }
-            const staged = {};
-            let changed = false;
-            for (const c of settable) {
-                const key = c + '_status';
-                if (_sxrNormStatus(post[key] || '') === status) continue;
-                post[key] = status; staged[key] = status; changed = true;
-            }
-            if (!changed) return;
-            if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
-            const edits = Object.assign(_sxrPendingEdits[pid], staged);
-            post.status = computeSampleOverallStatus(post);
-            edits.status = post.status;
-            _sxrMarkLocalStatus(pid);
-            _sxrClearStaleApprovals(post, edits);
-            post.updated_at = new Date().toISOString();
+            const picks = {};
+            for (const c of settable) if (_sxrNormStatus(post[c + '_status'] || '') !== status) picks[c + '_status'] = status;
+            if (!_sxrStageStatuses(post, pid, picks)) return;
             _sxrRenderBody({ preserveScroll: true });
             _sxrFlushCardSave(pid);
             if (heldEmpty.length) {
@@ -3216,7 +3268,7 @@ export {
   _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrFollowClientId, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
   _sxrLastNetworkLoadAt, _sxrLinkFieldHtml, _sxrLoadPrefs, _sxrLoaderHtml, _sxrMigrateShape,
   _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits,
-  _sxrAssertSavingOn, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
+  _sxrAssertSavingOn, _sxrReadSavingEarly, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
   _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason, _sxrSaveInFlight,
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
   _sxrUpdateCardStatusDisplay, _sxrUpsertFetch, _sxrUpsertFetchPinned, _sxrV2LoadLib,

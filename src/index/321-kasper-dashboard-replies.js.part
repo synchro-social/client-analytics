@@ -1374,6 +1374,20 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     }
 
+    /* A note that holds a secret: the client's own words from the onboarding form (they carry the password, a second
+       one, a backup code), or any note with the saved password in it. It stays behind the eye, and showing it is
+       recorded like showing the password (OPEN_REPAIRS 896). */
+    function _ccNoteIsSecret(r) {
+        const note = String(r.notes || '').trim(), raw = String(r.raw_import || '').trim(), password = String(r.password || '').trim();
+        return !!note && ((!!raw && (raw.includes(note) || note.includes(raw))) || (!!password && note.includes(password)));
+    }
+    function _ccNoteHtml(r, revealed, idArg, scopeArg) {
+        if (!r.notes) return '';
+        if (!_ccNoteIsSecret(r)) return _ccEsc(r.notes);
+        const does = revealed ? 'Hide note' : 'Show note';
+        return `<span class="cc-note">${revealed ? _ccEsc(r.notes) : 'Note ' + CC_MASK}</span><button class="cc-mini${revealed ? ' is-active' : ''}" type="button" data-tip="${does}" aria-label="${does}" onclick="_ccReveal(${idArg}, ${scopeArg})">${revealed ? CC_ICON_EYE_OFF : CC_ICON_EYE}</button>`;
+    }
+
     function _ccRowHtml(r, scope) {
         const idArg = _jsAttrArg(r.id || '');
         const scopeArg = _jsAttrArg(scope || 'kasper');
@@ -1385,7 +1399,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         // clicking History gives the full, audited change log. Only the notes (and
         // the reassign control for unmatched rows) remain under the platform.
         const reassign = (scope === 'kasper' && _ccIsUnmatched(r)) ? _ccReassignHtml(r) : '';
-        const metaHtml = r.notes ? _ccEsc(r.notes) : '';
+        const metaHtml = _ccNoteHtml(r, revealed, idArg, scopeArg);
         const footHtml = (metaHtml || reassign) ? `<div class="cc-updated">${metaHtml}${reassign}</div>` : '';
         return `<div class="cc-row" data-cc-id="${_ccEscAttr(r.id)}">
             <div class="cc-platform"><strong>${_ccEsc(_ccPlatformLabel(r.platform))}</strong>${statusChip ? `<span>${statusChip}</span>` : ''}</div>
@@ -1398,7 +1412,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     function _ccReassignHtml(r) {
         const selId = 'ccReassign_' + String(r.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), '', 'Assign client')}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
+        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), '', 'Choose client', true)}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
     }
 
     async function _ccCopyText(text, msg) {
@@ -1420,7 +1434,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     }
 
     function _ccReveal(id, scope) {
-        const row = _ccFindIn(id, scope); if (!row || !row.password) return;
+        const row = _ccFindIn(id, scope); if (!row || !(row.password || row.notes)) return;
         // Reveal must be INSTANT. The password is already in hand (it came down
         // with the list), so flip the mask + repaint synchronously first; the
         // ~2s stall was the log_reveal round-trip being awaited before the
@@ -1430,8 +1444,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const revealing = !_ccRevealed.has(id);
         if (revealing) _ccRevealed.add(id); else _ccRevealed.delete(id);
         if (scope === 'modal') _ccPaintModal(); else _ccPaintKasper();
-        if (revealing) { try { _ccApi('log_reveal', { credential_id: id }).catch(() => {}); } catch (e) {} }
+        if (revealing) _ccLogReveal(id);
     }
+    function _ccLogReveal(id) { try { _ccApi('log_reveal', { credential_id: id }).catch(() => {}); } catch (e) {} }
 
     async function _ccCopyPassword(id, scope) {
         const row = _ccFindIn(id, scope); if (!row || !row.password) return;
@@ -1453,6 +1468,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const row = id ? _ccFindIn(id, scope) : null;
         const fixedClient = scope === 'modal' ? calClientSlug(_ccState.modal.client) : (clientSlug || (row && row.client_slug) || '');
         const fixedName = scope === 'modal' ? _ccState.modal.client : ((row && row.client_name) || _ccClientNameForSlug(fixedClient));
+        const noteHidden = !!row && _ccNoteIsSecret(row) && !_ccRevealed.has(row.id);   // saved as it is unless shown and changed
         const platformValue = String((row && row.platform) || 'instagram').trim().toLowerCase();
         const platformItems = (CC_PLATFORM_OPTIONS.includes(platformValue) ? CC_PLATFORM_OPTIONS : [platformValue].concat(CC_PLATFORM_OPTIONS)).filter(Boolean);
         const ov = document.createElement('div');
@@ -1462,11 +1478,11 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : 'Kasper credentials store'}</p></div>
             <div class="cal-import-body">
                 <div class="cc-form-grid">
-                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client')}</div>
+                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client', true)}</div>
                     <div class="cc-field"><label>Platform</label>${_ccSelectHtml('ccEditPlatform', _ccSelectItemsFromValues(platformItems), platformValue, 'Choose platform')}</div>
                     <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr((row && row.handle) || '')}" placeholder="@client"></div>
                     <div class="cc-field full"><label>Password</label><div class="cc-password-wrap"><input id="ccEditPassword" type="password" value="${_ccEscAttr((row && row.password) || '')}" placeholder="Password"><button class="cc-pass-toggle" type="button" data-tip="Show password" aria-label="Show password" aria-pressed="false" onclick="_ccTogglePasswordField('ccEditPassword', this)">${CC_ICON_EYE}</button></div></div>
-                    <div class="cc-field full"><label>Notes</label><textarea id="ccEditNotes" placeholder="2FA, backup codes, login quirks…">${_ccEsc((row && row.notes) || '')}</textarea></div>
+                    <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc((row && row.notes) || '')}</textarea></div>
                 </div>
             </div>
             <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">Cancel</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
@@ -1475,6 +1491,12 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const close = () => { _ccCloseSelect(); ov.remove(); };
         ov.querySelector('#ccEditClose').onclick = close;
         ov.querySelector('#ccEditCancel').onclick = close;
+        if (noteHidden) ov.querySelector('#ccEditNotesShow').onclick = e => {
+            e.currentTarget.remove();
+            const box = ov.querySelector('#ccEditNotes');
+            box.hidden = false; box.focus();
+            _ccLogReveal(row.id);
+        };
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         ov.querySelector('#ccEditSave').onclick = async () => {
             const btn = ov.querySelector('#ccEditSave'); btn.disabled = true;
@@ -1483,6 +1505,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 if (!slug) {
                     const parts = String(ov.querySelector('#ccEditClient').value || '').split('|');
                     slug = parts[0]; name = parts.slice(1).join('|');
+                    if (!slug) throw new Error('Choose a client first.');
                 }
                 // The gateway finds the row by id and replaces it, client
                 // included, so a mismatch here would move the login.
@@ -1587,6 +1610,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const el = document.getElementById(selectId); if (!el) return;
         const parts = String(el.value || '').split('|');
         const client_slug = parts[0], client_name = parts.slice(1).join('|');
+        if (!client_slug) { showToast('Choose a client first.'); return; }
         try {
             await _ccApi('reassign', { credential_id: id, client_slug, client_name });
             _ccLastLocalWriteAt = Date.now();
@@ -1605,13 +1629,25 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.querySelector('#ccHistClose').onclick = close;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         _ccApi('history', id ? { credential_id: id } : { client_slug: clientSlug })
-            .then(json => { const body = ov.querySelector('#ccHistBody'); const events = json.events || []; body.innerHTML = events.length ? `<div class="cc-history-list">${events.map(_ccEventHtml).join('')}</div>` : '<div class="cc-empty">No history yet.</div>'; })
+            .then(json => { const body = ov.querySelector('#ccHistBody'); const events = json.events || []; body.onclick = e => _ccHistoryShow(e, events); body.innerHTML = events.length ? `<div class="cc-history-list">${events.map((ev, i) => _ccEventHtml(ev, i)).join('')}</div>` : '<div class="cc-empty">No history yet.</div>'; })
             .catch(e => { const body = ov.querySelector('#ccHistBody'); body.innerHTML = `<div class="cc-empty">${_ccEsc((e && e.message) || 'Could not load history')}</div>`; });
     }
 
-    function _ccEventHtml(ev) {
+    // Passwords, notes and the client's own words are in the history as they were. They wait behind the eye there too.
+    const _ccHistorySecret = ev => /^(password|notes|raw_import)$/.test(ev.field || '') && !!(ev.old_value || ev.new_value);
+    function _ccHistoryShow(e, events) {
+        const button = e.target.closest('[data-cc-ev]'), ev = button && events[button.dataset.ccEv];
+        if (!ev) return;
+        const boxes = button.closest('.cc-diff').querySelectorAll('code');
+        boxes[0].textContent = ev.old_value || 'empty'; boxes[1].textContent = ev.new_value || 'empty';
+        button.remove();
+        if (ev.credential_id) _ccLogReveal(ev.credential_id);
+    }
+
+    function _ccEventHtml(ev, i) {
+        const secret = _ccHistorySecret(ev), value = v => !v ? 'empty' : secret ? CC_MASK : _ccEsc(v);
         const field = ev.field ? `<span class="cc-chip">${_ccEsc(ev.field)}</span>` : '';
-        const diff = ev.field ? `<div class="cc-diff"><code>${_ccEsc(ev.old_value || 'empty')}</code><span>→</span><code>${_ccEsc(ev.new_value || 'empty')}</code></div>` : '';
+        const diff = ev.field ? `<div class="cc-diff"><code>${value(ev.old_value)}</code><span>→</span><code>${value(ev.new_value)}</code>${secret ? `<button class="cc-mini" type="button" data-cc-ev="${i}" data-tip="Show" aria-label="Show">${CC_ICON_EYE}</button>` : ''}</div>` : '';
         const where = [ev.ip, ev.country].filter(Boolean).join(' · ');
         return `<div class="cc-event"><div class="cc-event-head"><span>${_ccEsc(ev.action)} ${field}</span><span>${_ccPrettyDate(ev.event_at)}</span></div><div class="cc-event-meta">${_ccEsc(ev.actor || 'unknown')} · ${_ccEsc(ev.actor_role || 'staff')}${where ? ' · ' + _ccEsc(where) : ''}</div>${diff}</div>`;
     }

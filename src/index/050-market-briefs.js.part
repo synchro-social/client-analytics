@@ -11,11 +11,12 @@ import {
 import { _syncviewApplyTabFavicon, navTo } from './092-core-submit-form-navigation.js';
 import { _svClientPhoneActive, svClientBarSync, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
+import { _calClientKeepaliveFetch, _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calAbandonLinkOnCalendarExit, _calSetFocusRequest, _calSetPendingDeepLink } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
 import { _calCloseForHistory, _calResolvePendingDeepLink, mountCalendarEmbedded } from './134-calendar-prefs-mount.js';
+import { svTypedKeep, svTypedResume, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _calV2Teardown } from './150-calendar-hydration-import.js';
 import { _svSaveIndApply } from './170-calendar-links-status.js';
 import { _kasperUnlocked } from './200-intake-data-startup.js';
@@ -1458,7 +1459,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     const data = row && row.data && typeof row.data === 'object' ? row.data : null;
                     const name = data ? _tplRowClient(row, data) : '';
                     if (!name) return;
-                    templatesData[name] = Object.assign({}, templatesData[name] || {}, data, { updated_at: row.updated_at || data.updated_at || '' });
+                    templatesData[name] = Object.assign({}, templatesData[name] || {}, data, { updated_at: row.updated_at || data.updated_at || '' }, _tplDirty[name]);
                     _maybeRerenderTemplates();
                 });
             _tplRealtimeChannel = channel;
@@ -1525,6 +1526,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             templatesData = _tplKeepLocalEdits(live);
             templatesLoaded = true;
             templatesLoadError = null;
+            _tplTypedResume();
         } catch (e) {
             console.warn('[SyncView] loadTemplates failed:', e);
             templatesLoadError = e.message || String(e);
@@ -1533,6 +1535,27 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }
         _maybeRerenderTemplates();
         return true;
+    }
+    /* Links typed just before a refresh or a closed tab (137, OPEN_REPAIRS 906). What is still waiting leaves with the
+       page; what did not make it is in this browser, and goes back once the rows are read fresh. */
+    window.addEventListener('pagehide', () => Object.keys(_tplDirty).forEach(name => _tplFlush(name)));
+    function _tplTypedResume() {
+        svTypedResume('tpl', 'all', {
+            posts: () => Object.keys(templatesData).map(name => Object.assign({}, templatesData[name], { id: name, name })),
+            busy: name => !!(_tplDirty[name] || _tplSaveInFlight[name]),
+            send: (name, fields) => {
+                for (const field of Object.keys(fields)) {
+                    _tplQueueSave(name, field, fields[field], true);
+                    if (field.endsWith('_list')) _tplQueueSave(name, field.slice(0, -5), _tplLinkWords(fields[field])[0] || '', true);
+                }
+                _maybeRerenderTemplates();
+            },
+            words: value => _tplLinkWords(value).filter(Boolean).join(', ')
+        });
+    }
+    function _tplLinkWords(value) {
+        try { const list = JSON.parse(value); if (Array.isArray(list)) return list.map(v => String(v ?? '')); } catch (e) {}
+        return [String(value ?? '')];
     }
     // Same as the calendar's _calFollowClientId (134): rows read before the
     // client list came are filed under a renamed client's old name. Read again.
@@ -1584,11 +1607,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         if (!patch || !Object.keys(patch).length) return;
         delete _tplDirty[name];
         _tplSaveInFlight[name] = true;
+        svTypedSending('tpl', 'all', name, patch);
         _setTplStatus('saving');
         let ok = false;
         try {
             const writeUrl = TEMPLATES_SAVE_EF_URL;
-            const resp = await _writeUiTrackSave('templates', 'templates_save', () => ({ client_slug: calClientSlug(name) }), () => fetch(writeUrl, {
+            const resp = await _writeUiTrackSave('templates', 'templates_save', () => ({ client_slug: calClientSlug(name) }), () => _calClientKeepaliveFetch(writeUrl, {
+                signal: undefined,
                 method: 'POST',
                 headers: _settingsWriteHeaders('templates', writeUrl),
                 body: JSON.stringify({ clientName: name, clientSlug: calClientSlug(name), patch }),
@@ -1598,7 +1623,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // Merge — never replace. The server only echoes back the fields it just wrote
             // (plus updated_at), so a replace would wipe every other field from local state
             // until the next page reload.
-            templatesData[name] = Object.assign({}, templatesData[name] || {}, json.template || {});
+            templatesData[name] = Object.assign({}, templatesData[name] || {}, json.template || {}, _tplDirty[name]);   // letters typed meanwhile stay
+            svTypedSaved('tpl', 'all', name, patch, templatesData[name]);
             ok = true;
             _setTplStatus('saved');
             setTimeout(() => {
@@ -1622,6 +1648,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
 
     function _tplQueueSave(name, field, value, immediate) {
         if (!templatesData[name]) templatesData[name] = { client_name: name };
+        svTypedKeep('tpl', 'all', name, field, templatesData[name][field], value);
         templatesData[name][field] = value;
         if (!_tplDirty[name]) _tplDirty[name] = {};
         _tplDirty[name][field] = value;

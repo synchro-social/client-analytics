@@ -35,7 +35,7 @@ const NAMES = [
   '_fpNormalizePlan', '_fpSetData', '_fpRows', '_fpLiveFingerprint', '_fpLiveDirty',
   '_fpLiveNoticeHtml', '_fpLiveSyncNotice', '_fpLiveAdopt', '_fpLiveRepaint', '_fpLiveReload',
   '_fpLiveApplyHeld', '_fpLiveTick', '_fpLiveStart', '_fpLiveStop', '_fpEdit', '_fpToggleAdd',
-  '_fpUpsertLocal', '_fpDocId'
+  '_fpUpsertLocal', '_fpDocId', '_fpFormClean'
 ];
 
 function harness() {
@@ -86,6 +86,7 @@ function harness() {
   vm.runInContext(`
     let filmingPlansData = null; let filmingPlansLoadPromise = null;
     let _fpEditSlug = ''; let _fpAddOpen = false; let _fpSavingSlug = '';
+    let _fpStatusMsg = ''; let _fpFormError = { form: '', msg: '' }; const _fpDraft = {};
     let _fpLiveTimer = null; let _fpLiveBusy = false; let _fpLivePending = null;
     const FP_LIVE_POLL_MS = ${pollMs};
   `, ctx);

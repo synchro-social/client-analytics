@@ -6,7 +6,7 @@ import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { _prodCrosswalkInFlight,
   _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
-  _writeUiAdoptReplayStatus, _writeUiAppendRepairRef, _writeUiBindRepairAck,
+  _writeRefusalIsNetworkFailure, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef, _writeUiBindRepairAck,
   _writeUiCompleteSourceRepairRefs, _writeUiOnlineFirst, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiGatewayPost, _writeUiIntentId, _writeUiLegacyItemOwnedBy, _writeUiLegacyResumeOwner,
   _writeUiLegacyResumeOwnerCurrent, _writeUiLegacyResumeOwnerKey, _writeUiLegacyRetainFrom,
@@ -17,6 +17,8 @@ import { _prodCrosswalkInFlight,
 } from './120-calendar-flags-write-repair.js';
 import { _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
+import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _writeUiLegacyWithoutRetired } from './134-calendar-prefs-mount.js';
 import {
   _writeUiApplyOverallStatus, _writeUiApplySupersededTeamDelivery,
@@ -40,7 +42,7 @@ import {
   _calStripThumbnailFolderFields, _calThumbIconSvg, _calThumbImgTag, _kcardReuseThumbInto,
   _thumbAdoptPersistedRevision, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml
 } from './160-calendar-organize-ui.js';
-import { _svSaveIndApply } from './170-calendar-links-status.js';
+import { CAL_NETWORK_FAILURE_RE, _svSaveIndApply } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calWireDragEdgeScroll, _calWireShiftScroll, _notesGetSeen, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
@@ -53,7 +55,7 @@ import {
   _sxrClientCompPillsHtml, _sxrDeriveThumbInfo, _sxrEnabled, _sxrEsc, _sxrEscAttr,
   _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg, _sxrLastNetworkLoadAt, _sxrLoadPrefs,
   _sxrLoaderHtml, _sxrMigrateShape, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu,
-  _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
+  _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrReadSavingEarly, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
   _sxrSaveInFlight, _sxrSavePrefs, _sxrSaveTimers, _sxrUpdateCardStatusDisplay,
   _sxrUpsertFetchPinned, archiveSxrCard, computeSampleOverallStatus, loadSxrCards,
   renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState
@@ -241,11 +243,13 @@ import {
     function _sxrClientFieldEditBlocked() { return _isClientLink; }   // client never edits fields (no collab)
     function _sxrOnFieldInput(el) {
         if (_sxrClientFieldEditBlocked()) return;
+        _sxrReadSavingEarly(sxrClientSlug(sxrState.client));
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid][fld] = val;
         const post = sxrState.posts.find(p => p.id === pid);
         if (post) {
+            if (!_sxrIsBlankId(pid)) svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, fld, post[fld], val);
             post[fld] = val;
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
@@ -259,6 +263,7 @@ import {
         _sxrPendingEdits[pid][fld] = val;
         const post = sxrState.posts.find(p => p.id === pid);
         if (post) {
+            if (!_sxrIsBlankId(pid)) svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, fld, post[fld], val);
             post[fld] = val;
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
@@ -352,7 +357,8 @@ import {
         if (sxrClientSlug(sxrState.client) !== slug) return true;
         return _sxrCacheWrite(slug, sxrState.posts, options);
     }
-    async function _sxrFlushCardSave(pid) {
+    // `replay`: as on the Calendar (170 _calFlushCardSave).
+    async function _sxrFlushCardSave(pid, replay) {
         let edits = _sxrPendingEdits[pid];
         if (!edits) return;
         // Leave the complete trailing batch untouched until the current owner
@@ -406,6 +412,7 @@ import {
         delete edits._writeUiCompanionRepairs;
         delete edits._writeUiPinnedSourceTransport;
         delete _sxrPendingEdits[pid];
+        svTypedSending('sxr', _saveSlug, pid, edits);
         let _releaseSave;
         _sxrSaveInFlight[pid] = new Promise(res => { _releaseSave = res; });
         let realId = pid;
@@ -463,6 +470,7 @@ import {
                 if (!_sxrCacheWriteIfCurrent(_saveSlug)) throw _writeUiGatewayError(507, 'repair_storage_unavailable');
             };
             try {
+                const settled = key => !!replay?.settledStatus && replay.settledStatus[key] === edits[key];   // proven already: only the card is left
                 checkpointCommittedSource();
                 _writeUiApplyOverallStatus('sxr', post, edits, wasNewRow, false);
                 for (const companion of companionRepairsForWrite) {
@@ -471,7 +479,7 @@ import {
                     const suppressed = companion.component === 'graphic' ? suppressGraphic : suppressVideo;
                     if (!(key in edits) || suppressed) throw _writeUiGatewayError(409, 'repair_status_not_applied');
                 }
-                if ('video_status' in edits && !suppressVideo) {
+                if ('video_status' in edits && !suppressVideo && !settled('video_status')) {
                     const companion = companionRepairsForWrite.find(row => row && row.operation === 'status' && row.component === 'video');
                     const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                     if (!reconciled) {
@@ -481,6 +489,7 @@ import {
                         const acknowledgement = await _sxrPushStatusToLinear(post.linear_issue_id, post.video_status, {
                             post, component: 'video', sourceEditedAt,
                             repairRecord: companion && companion.record,
+                            repairFlightOwner: replay?.flightOwner,
                             deferLegacyUntilSourceSave: true
                         });
                         if (acknowledgement && (acknowledgement.deferred_until_source_save
@@ -499,7 +508,7 @@ import {
                     }
                     checkpointCommittedSource();
                 }
-                if ('graphic_status' in edits && !suppressGraphic) {
+                if ('graphic_status' in edits && !suppressGraphic && !settled('graphic_status')) {
                     const companion = companionRepairsForWrite.find(row => row && row.operation === 'status' && row.component === 'graphic');
                     const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                     if (!reconciled) {
@@ -509,6 +518,7 @@ import {
                         const acknowledgement = await _sxrPushStatusToLinear(post.graphic_linear_issue_id, post.graphic_status, {
                             post, component: 'graphic', sourceEditedAt,
                             repairRecord: companion && companion.record,
+                            repairFlightOwner: replay?.flightOwner,
                             deferLegacyUntilSourceSave: true
                         });
                         if (acknowledgement && (acknowledgement.deferred_until_source_save
@@ -601,6 +611,7 @@ import {
                     if (Array.isArray(_okPost._writeUiRepairRefs) && _okPost._writeUiRepairRefs.length) _okPost._writeUiPrecommittedNative = true;
                     else delete _okPost._writeUiPrecommittedNative;
                 }
+                svTypedSaved('sxr', _saveSlug, realId, edits, _okPost);
                 _sxrCacheWriteIfCurrent(_saveSlug, { clearRepairIds: [realId] });
                 _sxrSetCardStatus(realId, 'saved');
                 // The database stamped a new round on any status this save changed; the echo never says so.
@@ -622,6 +633,10 @@ import {
                 console.warn('[Samples] save failed', e);
                 if (gatewayAttempted && !gatewayCommitted) _writeUiReportFailure('sxr', 'status', e, { card: String(pid || '') });
                 _sxrSetCardStatus(realId, 'error', e.message || 'save failed');
+                // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
+                if (!_writeRefusalIsNetworkFailure(e) && !CAL_NETWORK_FAILURE_RE.test(_writeUiFailureSentence(e, ''))) ['video_status', 'graphic_status'].forEach(key => {
+                    if (key in edits && !(_sxrPendingEdits[realId] && key in _sxrPendingEdits[realId])) svTypedDrop('sxr', _saveSlug, realId, key);
+                });
                 const iErr = sxrState.posts.findIndex(p => p.id === realId);
                 if (wasNewRow) {
                     _sxrFailedNewCards.add(realId);
@@ -859,6 +874,31 @@ import {
         draftActionIds: Object.create(null),
         errorActionIds: Object.create(null)
     };
+    /* A NOTE TYPED ON THE REVIEW TAB, UNTIL IT IS ON THE CARD (OPEN_REPAIRS 906). It lived only in the page, so a refresh
+       took it. It is kept in this browser with every letter, for whoever typed it, and is back in its box after a refresh;
+       nothing is sent by itself. A note that did arrive is in the thread, written after its last letter: then the copy
+       goes, also when the page closed before it heard so. */
+    const SXR_NOTE_ARRIVED_SLACK_MS = 2 * 60 * 1000;   // the thread can carry the server's clock
+    function _sxrReviewNoteAt(pid, comp) { return ['sxr', sxrClientSlug(sxrState.client), pid, 'review-note/' + comp]; }
+    function _sxrReviewNoteKeep(pid, comp, text) {
+        _svDraftSave(..._sxrReviewNoteAt(pid, comp), text, { owner: _writeUiPrincipalKey() });
+    }
+    // After a send: an empty box that is neither being sent nor refused means the note is on the card.
+    function _sxrReviewNoteSettle(pid) {
+        SXR_REVIEW_COMPONENTS.forEach(comp => {
+            const key = pid + '|' + comp;
+            if (_sxrReviewState.drafts[key] === '' && !_sxrReviewState.saving[key] && !_sxrReviewState.errors[key]) _svDraftClear(..._sxrReviewNoteAt(pid, comp));
+        });
+    }
+    function _sxrReviewNoteBack(p, comp) {
+        const key = p.id + '|' + comp;
+        if (key in _sxrReviewState.drafts) return;
+        const at = _sxrReviewNoteAt(p.id, comp), kept = _svDraftRead(...at);
+        if (!kept || !kept.meta.owner || kept.meta.owner !== _writeUiPrincipalKey()) return;
+        const words = _svDraftNorm(kept.text);
+        if (_sxrCommentsFor(p, comp).some(c => c && _svDraftNorm(c.body) === words && Date.parse(c.created_at) > kept.at - SXR_NOTE_ARRIVED_SLACK_MS)) _svDraftClear(...at);
+        else _sxrReviewState.drafts[key] = kept.text;
+    }
     const _SXR_REVIEW_CFG = { client: { reviewStatus: 'Client Approval', approveTo: 'Approved' }, smm: { reviewStatus: 'For SMM Approval', approveTo: 'Kasper Approval' } };
     /* One definition of where an SMM approval lands, so the pre-resolve guard
        and the approve cannot disagree. Calendar twin: _calSmmApproveTo. */
@@ -1021,6 +1061,7 @@ import {
         }
         const previewHtml = _sxrReviewComponentPreview(p, comp);
         const draftKey = p.id + '|' + comp;
+        _sxrReviewNoteBack(p, comp);
         const draft = _sxrReviewState.drafts[draftKey] || '';
         const saving = !!_sxrReviewState.saving[draftKey];
         const err = _sxrReviewState.errors[draftKey] || '';
@@ -1107,6 +1148,7 @@ import {
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         const post = sxrState.posts.find(p => p.id === pid);
         if (!el || !post) return;
+        _sxrReviewNoteSettle(pid);
         // Preserve the caret if the reviewer is typing in this card's draft when
         // the repaint fires (same guard the Kasper queue uses).
         const cap = _svCaptureFocus(el);
@@ -1119,6 +1161,7 @@ import {
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const el = document.querySelector('.cal-review-card[data-cal-review-pid="' + sel + '"]');
         if (!el) return;
+        _sxrReviewNoteSettle(pid);
         const list = el.closest('.cal-review-list');
         const finish = () => { el.remove(); if (!list || !list.querySelector('.cal-review-card')) _sxrRenderBody({ preserveScroll: true }); _sxrUpdateReviewBadge(); };
         const h = el.offsetHeight; if (!h) { finish(); return; }
@@ -1138,6 +1181,7 @@ import {
     function _sxrReviewOnDraftInput(ta, pid, comp) {
         const key = pid + '|' + comp;
         _sxrReviewState.drafts[key] = ta.value;
+        _sxrReviewNoteKeep(pid, comp, ta.value);
         delete _sxrReviewState.draftActionIds[key];
         const nowHasDraft = !!ta.value.trim();
         const card = ta.closest('.cal-review-card'); if (!card) return;
@@ -1381,6 +1425,7 @@ import {
             // The save marks the card instead of rejecting (see _calReviewComment): show a comment that did not save.
             const current = sxrState.posts.find(p => p.id === pid);
             if (current && current._saveError) { _sxrReviewState.errors[key] = 'Comment not saved yet: ' + current._saveError; _sxrReviewRepaintCard(pid); return; }
+            if (current) _sxrReviewNoteSettle(pid);
             if (_sxrStaffPhoneActive() || (_isClientLink && window.matchMedia('(max-width: 767px)').matches)) _sxrReviewRepaintCard(pid); }).catch(e => { _sxrReviewState.saving[key] = false; _sxrReviewState.errors[key] = _writeUiFailureSentence(e); _sxrReviewRepaintCard(pid); });
     }
     function _sxrReviewRequestTweak(pid, comp) {
