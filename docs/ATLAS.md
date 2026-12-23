@@ -4,7 +4,7 @@
 
 Technical sections re-verified 2026-10-29 against client-analytics main `45c88a8` and the live catalogs, read-only: the Edge Function list (72 live, last re-read 2026-11-09; 78 entrypoint folders on main counted 2026-12-02), every database relation and its browser privileges (225), the database timer jobs (33, re-read 2026-11-09), the runtime switches, the n8n census (125 workflows, 56 active) and its credential names, and every workflow file. Each section carries its own date. Nothing was deployed, dispatched, edited or sent in a live system. Not re-read this pass: GitHub and Supabase Edge secret names (no read access from this session), the two private sibling repos, and Sheet tab lists; those rows say so. Earlier full pass: 2026-09-30 at `3caef657e0a832b265af33d67009ac4649c60112`.
 
-Find a name with your browser's Find command, or use the section links below. Each entry points to its owner. [State of things](STATE_OF_THINGS.md) sets priorities; [Find anything](FIND_ANYTHING.md) routes deeper questions; [Open repairs](ops/OPEN_REPAIRS.md) records unresolved work.
+Find a name with your browser's Find command, or use the section links below. Each entry points to its owner. New here? Read [Start here](START_HERE.md) first; [Find anything](FIND_ANYTHING.md) routes deeper questions; the [logbook](ops/repairs/README.md) says what changed and why.
 
 | Find | Open |
 | --- | --- |
@@ -1199,7 +1199,7 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `analytics_metrics_collect`, `analytics_top_videos_collect` | SyncView's own analytics collector | Off |
 | `linear_outbound_enabled`, `linear_legacy_parity_enabled` | Old Linear sync | Off (Linear is no longer used) |
 
-Background switches with nothing to click (`auth_enforcement`, `client_comment_gateway_enabled`, `client_profiles_authority`, `analytics_mirror_*`, `filming_plan_tabs_source`, `native_*`, `production_native_*`, `write_ui_overdue_due_bump`) are covered in the technical sections below and in [State of things](STATE_OF_THINGS.md).
+Background switches with nothing to click (`auth_enforcement`, `client_comment_gateway_enabled`, `client_profiles_authority`, `analytics_mirror_*`, `filming_plan_tabs_source`, `native_*`, `production_native_*`, `write_ui_overdue_due_bump`) are covered in the technical sections below.
 
 ### Still unconfirmed
 
@@ -2070,7 +2070,7 @@ Verified 2026-10-29 against main 45c88a8 and the live catalog (read-only).
 | A client link is broken? | [Token verifier](../supabase/functions/client-token-verify/index.ts) and [Review link](../supabase/functions/client-review-link/index.ts); `clients` and `client_access` enrollment, then [client boot proof](truth/APP.md). Keep the real URL private. |
 | A client's details are wrong, or the Clients Info Sheet disagrees? | `client_profiles` is the authority; edit through [roster-write](../supabase/functions/roster-write/index.ts) or [client-profile-write](../supabase/functions/client-profile-write/index.ts), never the Sheet. A Sheet behind the database means `roster_sheet_outbox` rows are pending: they send only when one of those functions (or `copy_to_sheet`) runs. [Roster plan](plans/2026-10-02-roster-native.md). |
 | A TikTok post failed? | [Upload screen](../src/index/300-tiktok-upload.js.part); [tiktok-upload](../supabase/functions/tiktok-upload/index.ts) logs, `tiktok_uploads` row and Post For Me provider result. The n8n TikTok workflows and the `TikTokUpload` tab are retired. |
-| An Instagram Reel failed? | [Native Instagram function](../supabase/functions/instagram-upload/index.ts) logs, `instagram_uploads` row and Post For Me job result; [owner gates](STATE_OF_THINGS.md). |
+| An Instagram Reel failed? | [Native Instagram function](../supabase/functions/instagram-upload/index.ts) logs, `instagram_uploads` row and Post For Me job result. |
 | Analytics is stale or blank? | Collection is paused by owner decision (2026-10-06), so numbers stop at that point by design. Then [receipt-aware mirror reader](../supabase/functions/analytics-read/index.ts), `analytics_ingest_receipts` and [Sheet fallback owners](#google-sheets); [migration comparison](plans/2026-09-24-sheets-to-supabase.md). |
 | A card or sample vanished? | [Production writer](../supabase/functions/production-write/index.ts) or [Sample writer](../supabase/functions/sample-review-upsert/index.ts); `deliverables`, `calendar_posts`, `sample_reviews` and events; [repair ledger](ops/OPEN_REPAIRS.md). |
 | A post did not turn Posted by itself? | `calendar-auto-posted-tick` job and [calendar-auto-posted](../supabase/functions/calendar-auto-posted/index.ts) logs; the `calendar_auto_posted` switch and the post's exact "Scheduled" status. |

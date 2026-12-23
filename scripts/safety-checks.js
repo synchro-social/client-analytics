@@ -5,12 +5,14 @@
  *
  *  1. No hard-coded month in a Calendar/Week/Month test (it goes red when the month turns).
  *  2. A migration `revoke` must name all four roles: public, anon, authenticated, service_role.
- *  3. No NEW duplicate `## N.` number in docs/ops/OPEN_REPAIRS.md (old duplicates are left alone).
+ *  3. The logbook is one file per note in docs/ops/repairs/ (its README says how). No new entry in the closed
+ *     docs/ops/OPEN_REPAIRS.md, and a new note has a dated name and a title on its first line.
  *  4. index.html (and js/sv-*.js) are build output: edit src/index/ instead.
  *
  * Opt-outs, on the line itself: `fixed-date-ok` (1), `revoke-roles-ok` (2, anywhere in the statement).
  */
 const cp = require('child_process');
+const { NOTE_NAME_RE } = require('./repair-notes');
 
 const ROLES = ['public', 'anon', 'authenticated', 'service_role'];
 
@@ -49,15 +51,19 @@ function checkRevokes(file, sql) {
 }
 
 // 3 -------------------------------------------------------------------------
-function checkRepairNumbers(baseText, addedLines) {
-  const have = new Set([...baseText.matchAll(/^## (\d+)\./gm)].map(m => m[1]));
+const HOW_TO_NOTE = 'Fix: put the note in its own file, docs/ops/repairs/YYYY-MM-DD-few-words.md (small letters, digits, hyphens), with "# Title" on the first line and no number. See docs/ops/repairs/README.md.';
+// Rewording an old heading removes one and adds one, so only more headings than before is a new entry.
+function checkClosedLogbook(addedLines, removedLines) {
+  const heads = ls => ls.filter(l => /^## /.test(l));
+  const added = heads(addedLines);
+  if (added.length <= heads(removedLines).length) return [];
+  return [`docs/ops/OPEN_REPAIRS.md: this file is closed to new entries, and this change adds "${added[added.length - 1].slice(0, 80)}". Every change wrote to its end, so changes made at the same time clashed. ${HOW_TO_NOTE}`];
+}
+function checkNoteFile(file, text) {
+  if (!file.startsWith('docs/ops/repairs/') || file === 'docs/ops/repairs/README.md') return [];
   const out = [];
-  for (const l of addedLines) {
-    const m = /^## (\d+)\./.exec(l);
-    if (!m) continue;
-    if (have.has(m[1])) out.push(`docs/ops/OPEN_REPAIRS.md: number ${m[1]} is already taken. Fix: renumber your entry to the next free number (after merging main), highest is ${Math.max(...have)}.`);
-    have.add(m[1]);
-  }
+  if (!NOTE_NAME_RE.test(file.slice('docs/ops/repairs/'.length))) out.push(`${file}: the file name is not a date and a few words. ${HOW_TO_NOTE}`);
+  if (!/^# \S/.test(text)) out.push(`${file}: the first line is not a title. ${HOW_TO_NOTE}`);
   return out;
 }
 
@@ -74,15 +80,16 @@ function run(base) {
   const errs = [];
   const live = changed.filter(c => c[0] !== 'D').map(c => c[1]);
   errs.push(...checkBuilt(live));
-  const added = f => sh(['diff', '-U0', '--no-renames', mb, 'HEAD', '--', f]).split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
+  const lines = (f, sign) => sh(['diff', '-U0', '--no-renames', mb, 'HEAD', '--', f]).split('\n').filter(l => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).map(l => l.slice(1));
+  const added = f => lines(f, '+');
   for (const [st, f] of changed) {
     if (st === 'D') continue;
     if (/^(test|qa|docs\/syncview-design\/tests)\/.*\.m?js$/.test(f)) errs.push(...checkFixtureDates(f, added(f), sh(['show', 'HEAD:' + f])));
-    if (st === 'A') errs.push(...checkRevokes(f, sh(['show', 'HEAD:' + f])));
-    if (f === 'docs/ops/OPEN_REPAIRS.md') {
-      let b = ''; try { b = sh(['show', mb + ':' + f]); } catch (e) { /* new file */ }
-      errs.push(...checkRepairNumbers(b, added(f)));
+    if (st === 'A') {
+      const text = sh(['show', 'HEAD:' + f]);
+      errs.push(...checkRevokes(f, text), ...checkNoteFile(f, text));
     }
+    if (f === 'docs/ops/OPEN_REPAIRS.md') errs.push(...checkClosedLogbook(added(f), lines(f, '-')));
   }
   return errs;
 }
@@ -94,4 +101,4 @@ if (require.main === module) {
   if (errs.length) { errs.forEach(e => console.error('::error::' + e)); console.error(errs.length + ' safety check problem(s)'); process.exit(1); }
   console.log('safety checks: nothing wrong with what this change adds');
 }
-module.exports = { checkFixtureDates, checkRevokes, checkRepairNumbers, checkBuilt };
+module.exports = { checkFixtureDates, checkRevokes, checkClosedLogbook, checkNoteFile, checkBuilt };

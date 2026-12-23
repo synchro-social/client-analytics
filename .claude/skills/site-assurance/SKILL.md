@@ -24,7 +24,7 @@ values in committed artifacts; fixes ship as PRs the owner merges.
 - **The contract:** `docs/QUALITY_TIERS.md` — tiers, promises, freshness windows,
   cross-tier invariants. If a surface is missing from the contract, surface a one-line
   owner decision to place it; do not self-assign.
-- **The map:** `docs/truth/BRIEFING.md` first, then `docs/independence/SYSTEM_MAP.md`
+- **The map:** `docs/START_HERE.md` first, then `docs/independence/SYSTEM_MAP.md`
   and the truth docs — the current-state description of every surface.
 - **The ledger:** `docs/testing/ASSURANCE_LEDGER.md` — one row per surface: tier, last
   proven (date + method + evidence link), verdict, open gaps. Create it on first run by
