@@ -162,6 +162,8 @@ async function copyMenus(browser, origin) {
   await t.page.locator('#calBody .cal-card[data-pid="k17"] .cal-card-link').click();
   const no = t.page.locator('#cardLinkMenu [data-link-for="client"]');
   expect(await no.getAttribute('aria-disabled') === 'true' && /see it yet/.test(await no.innerText()), 'a post the client cannot see yet offers no client link, and says why');
+  const ink = await no.evaluate(el => { const s = getComputedStyle(el.querySelector('.card-link-why')); return [s.color, getComputedStyle(el).opacity].join(' '); });
+  expect(ink === 'rgb(107, 107, 103) 1', 'the reason is dark enough to read: ' + ink);
   const offer = id => t.page.evaluate(pid => {
     const b = document.querySelector('#calBody .cal-card[data-pid="' + pid + '"] .cal-card-link'); b.click();
     const el = document.querySelector('#cardLinkMenu [data-link-for="client"]'), was = [el.getAttribute('aria-disabled') || '', el.textContent]; b.click(); return was.join(' ');
@@ -231,6 +233,23 @@ async function kasper(browser, origin) {
   let t = await page(browser, origin, '/kasper/review/k4', Object.assign({ state: state(make()) }, opt));
   let said = ''; for (let i = 0; i < 150 && !/Post number 4/.test(said); i++) { await sleep(100); said = await on(t).catch(() => ''); }
   expect(/Post number 4/.test(said), "Kasper's ping opens the Review Session on that card: " + said);
+  await t.ctx.close();
+  // Far down a long list: the row is in view too, wherever the first draws left the list.
+  const many = Array.from({ length: 44 }, (_, i) => card(SLUG, i + 1, 'Kasper Approval'));
+  // The list fills in two steps, as it does live: the rest of the cards arrive after the first draw.
+  const first = state(many.slice(-3));
+  t = await page(browser, origin, '/kasper/review/k44', Object.assign({ state: first }, opt));
+  await t.page.waitForFunction(() => document.getElementById('svReviewStage')?.shadowRoot?.querySelector('#qlList [aria-current="true"]'), null, { timeout: 15000 });
+  await sleep(500);
+  first.cards.unshift(...many.slice(0, -3));
+  await F.readAgain(t.page, 'kasper'); await sleep(1500);
+  const row = () => t.page.evaluate(() => {
+    const l = document.getElementById('svReviewStage').shadowRoot.querySelector('#qlList'), c = l.querySelector('[aria-current="true"]');
+    const a = l.getBoundingClientRect(), b = c.getBoundingClientRect();
+    return { id: c.dataset.id, top: Math.round(l.scrollTop), max: l.scrollHeight - l.clientHeight, seen: b.top >= a.top - 1 && b.bottom <= a.bottom + 1 };
+  });
+  const r = await row();
+  expect(r.id === 'k44' && r.max > 200 && r.seen, "Kasper's list shows the row of the card the ping opened: " + JSON.stringify(r));
   await t.ctx.close();
   t = await page(browser, origin, '/kasper/review/gone', Object.assign({ state: state(make()) }, opt));
   const words = await t.page.waitForFunction(() => /not waiting for you any more/.test(document.getElementById('svReviewStage')?.shadowRoot?.textContent || ''), null, { timeout: 15000 }).then(() => true, () => false);
