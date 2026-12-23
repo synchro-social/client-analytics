@@ -39216,3 +39216,4 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - **Kasper's urgent ping opens that card** (`#kasper/review/<card id>`, 140 and 195). The Slack step takes any SyncView address up to 300 characters, so nothing changed there; a longer one falls back to the old address.
 - **A link to an archived card says so** and offers the archived list to those who may restore (186 `svArxMissing`).
 - Guards: `test/card-links-browser.js`, `test/calendar-deep-link-focus.js`, `test/clean-urls-browser.js`, `test/client-entry-preflight.js`. Page files only, no migration, no function. Undo: revert the merge.
+- **Browser guards, part 1 of 2, stood at 875 to 894 seconds of its 900 on other pull requests and was cancelled on this one.** Six suites moved to part 2 (about 650 seconds before). Nothing dropped, no limit raised.

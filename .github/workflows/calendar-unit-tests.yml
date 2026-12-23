@@ -708,7 +708,8 @@ jobs:
       CI_DEEP: ${{ needs.changes.outputs.deep }}
     # Two parts, three suites side by side in each (2026-10-19, session Express). As one serial job the guards
     # took 19 to 26 minutes and were cancelled at the old 20 and 35 minute limits as suites were added; a part
-    # now takes about 5 minutes. Add a new guard as a line in the shorter part.
+    # now takes about 5 minutes. Add a new guard as a line in the shorter part. On 23 Dec 2026 part 1 had
+    # reached 875 to 894 of its 900 seconds and was cancelled once: six suites moved to part 2 (OPEN_REPAIRS 930).
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -734,7 +735,6 @@ jobs:
           [night] Kasper's second review layout behind review_stage_kasper_layout2 (list on the left, every part on stage, Finish at the top right, vertical and wide videos, today's page when off or narrow)|node test/review-stage-kasper-layout2-browser.js
           [night] Kasper's tab boots fast behind kasper_fast_boot (no Refreshing pill, the review page's code and the player's switch start at page start, the first video is asked for before the card paints, a loader instead of the old page on a second visit; off, someone else and wrong shape change nothing)|node test/kasper-fast-boot-browser.js
           Kasper's tab has no header and boots behind one still screen (hard refresh at 1440 and 1280 sampled every frame, empty queue, side panel open and close, phone and client link unchanged)|node test/kasper-page-shell-browser.js
-          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
           [night] Review page owner feedback round 7 (Kasper list button and one-row heading, Notify client by the menu, play buttons autoplay, Analytics hidden behind analytics_hidden)|node test/review-stage-curtain-seven-browser.js
           [night] The client review page, finishing touches (Finish waits while saving, plain not-saved words, speed button, opens on Review, thumbnails open the viewer, words kept across a reload)|node test/review-stage-finish-polish-browser.js
           Client link as one page under the new review header (one header on every tab, no Analytics, no frame, Frame.io player on the video step)|node test/review-stage-client-layout-browser.js
@@ -777,7 +777,6 @@ jobs:
           Kasper board, urgent cards arrive with a draft open|node test/kasper-board-browser.js
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
-          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           A status pressed with the same client open in a second tab is saved, and a tab in the way is named|node test/two-tabs-status-save-browser.js
           A status pressed on a card that still says Saved, syncing is never lost (one tab, two tabs, a closed tab)|node test/status-on-syncing-card-browser.js
           Notes ask who reads the answer when the client wrote last|node test/notes-who-reads-it-browser.js
@@ -787,11 +786,7 @@ jobs:
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js
           Polish audit 18 Nov, Calendar (toolbar order, Month opens on today, view kept, preview)|node test/polish-calendar-browser.js
-          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
-          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
           Download on a card (full-size video and thumbnail as two files, caption copied, carousels, missing parts, staff only)|node test/card-download-browser.js
-          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
-          Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
           Polish audit 18 Nov, Kasper's empty board (the card starts at the top and scrolls)|node test/polish-kasper-empty-board-browser.js
           A new tab opens what its address names however slow the staff check (SyncLinear from a card stays SyncLinear)|node docs/syncview-design/tests/new-tab-slow-staff-check-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
@@ -884,6 +879,12 @@ jobs:
           TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
           TikTok preview clears when the form empties|node test/tiktok-preview-empty-clearance-browser.js
           Kasper's With the editors rows: Client · Title on one line, a small grey date below|node test/review-stage-with-editors-row-browser.js
+          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
+          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
+          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
+          Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
+          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           LANES
 
 
