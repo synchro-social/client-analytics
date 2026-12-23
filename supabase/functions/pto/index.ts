@@ -1008,7 +1008,7 @@ async function setCover(
     .eq("status", "approved")
     .select("*")
     .maybeSingle();
-  // Deployed before 20261224010000_time_off_cover.sql: say so, nothing was written.
+  // Deployed before 20261224030000_time_off_cover.sql: say so, nothing was written.
   if (error && (error.code === "PGRST204" || error.code === "42703")) {
     return json({ ok: false, error: "cover_not_ready" }, 503);
   }

@@ -7,7 +7,7 @@
 -- service_role reads or writes it, and new columns follow the table.
 --
 -- Until this is applied the page does not ask who covers and nobody covers anyone; everything else works.
--- Undo: 20261224010000_time_off_cover.ROLLBACK.sql
+-- Undo: 20261224030000_time_off_cover.ROLLBACK.sql
 begin;
 alter table public.pto_requests
   add column if not exists cover_member_id uuid references public.team_members(id) on delete set null,

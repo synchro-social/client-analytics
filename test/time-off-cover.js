@@ -78,9 +78,9 @@ const leave = (over) => ({ status: 'approved', member_id: 'ana', cover_member_id
   ok(svWhoRuns('Alpha Fixture', managers, [grant], '2031-05-20') === 'Ana' && svWhoRuns('Delta Fixture', managers, [grant], '2031-05-13') === '', 'only the name on other days, nothing for a client nobody runs');
 
   // Wiring.
-  const sql = read('supabase/migrations/20261224010000_time_off_cover.sql');
+  const sql = read('supabase/migrations/20261224030000_time_off_cover.sql');
   ok(/^-- ef-auto-deploy: functions-cope-without-this$/m.test(sql) && !/\bgrant\b[^\n]*\bto\s+(anon|authenticated|public)/i.test(sql.replace(/^--.*$/gm, '')), 'the migration opens nothing to a browser and does not hold the functions');
-  ok(/drop column if exists cover_member_id/.test(read('supabase/migrations/20261224010000_time_off_cover.ROLLBACK.sql')), 'and has its undo');
+  ok(/drop column if exists cover_member_id/.test(read('supabase/migrations/20261224030000_time_off_cover.ROLLBACK.sql')), 'and has its undo');
   ok(/loadCoverGrants\(supabase, managers\.data \|\| \[\], today, today\)/.test(read('supabase/functions/production-comments/index.ts')), 'Messages adds the covers of today only');
   ok(/\bcovers,\n/.test(read('supabase/functions/smm-weekly-reports/index.ts')), 'the roster answer carries the covers');
 
