@@ -1458,7 +1458,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -1664,7 +1663,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -2065,7 +2063,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -2309,7 +2306,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -2590,7 +2586,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         async function _prodArchiveRequest(body) {
             const response = await fetch(PROD_ARCHIVE_EF_URL, {
                 method: 'POST',
-                cache: 'no-store',
                 headers: _syncviewEfHeaders({
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,

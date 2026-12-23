@@ -406,7 +406,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         };
         const url = WRITE_UI_PRODUCTION_WRITE_URL;
         const resp = await fetch(url, {
-            method: 'POST', cache: 'no-store', signal: _calSaveSignal(),
+            method: 'POST', signal: _calSaveSignal(),
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json', 'Content-Type': 'application/json', 'X-Syncview-Source': k.surface }, url),
             body: JSON.stringify(body)
         });

@@ -1378,7 +1378,7 @@ const watermarkPollSource = grabFunc('_wlV2EnsureWatermarkPoll');
 const workloadTeardownSource = grabFunc('_wlV2Teardown');
 check(/return wlFetchNativeSnapshot\(\)/.test(grabFunc('loadLinearIssues'))
     && /action: 'native_snapshot'/.test(grabFunc('wlFetchNativeSnapshot'))
-    && /cache: 'no-store'/.test(grabFunc('wlFetchNativeSnapshot')),
+    && /method: 'POST'/.test(grabFunc('wlFetchNativeSnapshot')),
   'freshness reads the native complete snapshot with no cached HTTP or mirror fallback');
 check(/_wlV2WatermarkBusy \|\| document\.hidden/.test(watermarkCheckSource)
     && /wlState\.loading \|\| wlState\.refreshing/.test(watermarkCheckSource)

@@ -107,7 +107,6 @@ import {
             try {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     headers: _syncviewEfHeaders({
                         apikey: CAL_SUPABASE_ANON_KEY,
                         Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -206,7 +205,6 @@ import {
         async function _prodPostCreatePayload(payload) {
             const response = await fetch(PROD_WRITE_EF_URL, {
                 method: 'POST',
-                cache: 'no-store',
                 headers: _syncviewEfHeaders({
                     apikey: CAL_SUPABASE_ANON_KEY,
                     Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
@@ -560,7 +558,6 @@ import {
                 answerTimer = setTimeout(() => abort.abort(), answerMs);
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
-                    cache: 'no-store',
                     keepalive: leaving,
                     signal: abort.signal,
                     headers: _syncviewEfHeaders({
@@ -2007,7 +2004,6 @@ import {
                     const response = await fetch(PROD_COMMENTS_EF_URL, {
                         method: 'POST',
                         headers: authHeaders(),
-                        cache: 'no-store',
                         signal: timeoutCtl ? timeoutCtl.signal : undefined,
                         body: JSON.stringify(requestBody)
                     });

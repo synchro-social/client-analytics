@@ -179,7 +179,6 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_FN_URL),
             body: JSON.stringify(payload),
-            cache: 'no-store',
             signal,
         });
         let json = null;
@@ -2546,7 +2545,6 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     method: 'POST',
                     headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_CANCEL_URL),
                     body: JSON.stringify({ id }),
-                    cache: 'no-store',
                 }));
                 try { j = await r.json(); } catch { j = null; }
             } catch (e) {
@@ -2590,7 +2588,6 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     method: 'POST',
                     headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_FN_URL),
                     body: JSON.stringify({ action: 'retry', id }),
-                    cache: 'no-store',
                 }));
                 let j = null;
                 try { j = await r.json(); } catch {}
