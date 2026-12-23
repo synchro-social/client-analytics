@@ -13,7 +13,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(t === 'New Editor Bot card p_t1: Fixture Client, Video 1, assigned in SyncView.', 'the text names the card (' + t + ')');
   ok(L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: 'Test Person' }).endsWith('assigned by Test Person.'), 'with a name');
   const tw = L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: '', tweaks: true });
-  ok(tw.startsWith('Tweaks needed on edit bot card p_t1: Fixture Client, Video 1.') && tw.includes('project pack'), 'the tweak text names the card and the pack (' + tw + ')');
+  ok(tw.startsWith('Tweaks needed on edit bot card p_t1: Fixture Client, Video 1.') && tw.includes('project pack if there is one') && tw.includes('current edit'), 'the tweak text names the card and covers a video with no pack (' + tw + ')');
   // A trial card's work item also goes to Tweaks Needed for a change on Version B to E, which is not this bot's video (Sidney, 21 Dec 2026).
   const sw = (o) => Object.assign({ enabled: true, rules: 'v2', card_letter: 'A', trial_closed_at: null }, o);
   const ver = (letter, asked, status) => ({ letter, status: status || 'waiting', parts: { video: { change: asked ? { by: 'smm', note: 'x' } : null }, thumbnail: { change: null } } });

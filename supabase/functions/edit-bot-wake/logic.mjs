@@ -41,11 +41,12 @@ export function byTrial(event) {
   return /^(write-ui:status:deliverable:[^:]+:)?trial-route:/.test(clean(out.dedup_key || p.dedup_key || p.request_id, 400));
 }
 
-// tweaks: the card's own video moved to Tweaks Needed (owner, 17 Dec 2026). The bot opens its saved project pack
-// for that video in the client vault, applies only the open tweak notes and delivers a new version.
+// tweaks: the card's own video moved to Tweaks Needed (owner, 17 Dec 2026). The bot applies only the open tweak notes
+// and delivers a new version. It opens its saved project pack for that video when one exists; a video a person edited
+// has none, so the text must not promise one (23 Dec 2026).
 export function wakeText({ postId, client, cardName, by, tweaks }) {
   if (tweaks) return clean("Tweaks needed on edit bot card " + (clean(postId, 120) || "(no card)") + ": " + (clean(client, 80) || "unknown client") + ", "
-    + (clean(cardName, 200) || "untitled card") + ". Claim it again, read the open tweak notes and apply them from the saved project pack.", 4000);
+    + (clean(cardName, 200) || "untitled card") + ". Claim it again, read the open tweak notes and apply them. Use the saved project pack if there is one; a person's edit has none, so work from the current edit (guide edit-bot, step T2).", 4000);
   return clean("New Editor Bot card " + (clean(postId, 120) || "(no card)") + ": " + (clean(client, 80) || "unknown client") + ", "
     + (clean(cardName, 200) || "untitled card") + ", " + (clean(by, 120) ? "assigned by " + clean(by, 120) : "assigned in SyncView") + ".", 4000);
 }
