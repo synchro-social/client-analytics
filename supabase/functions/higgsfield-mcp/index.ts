@@ -3088,6 +3088,22 @@ function graphicBotDeps() {
     },
   };
 }
+// The edit bot's card note is written as its own roster row with the creative role key, not as the review bot.
+// production-write lets any creative comment on a video at Video Review, which is where a hand-in leaves it.
+async function editBotComment(body: JsonMap) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_CREATIVE") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  const { data } = await db().from("team_members").select("name").eq("id", EDITOR_BOT_ID).maybeSingle();
+  const actor = String((data as JsonMap | null)?.name || "").trim();
+  if (!actor || !roleKey) return { status: 503, json: { ok: false, error: "the edit bot's SyncView name or key is not set" } };
+  const r = await fetch(supabaseUrl + "/functions/v1/production-write", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-source": "calendar", "x-syncview-traffic": "automation" },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+  });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+}
 // studio_action "edit_bot_queue" / "edit_bot_claim" / "edit_bot_finish" / "edit_bot_ask" (editbot.mjs): the Claude edit bot. Writes only work
 // items assigned to the edit bot, their calendar card, and its own lock rows in robot_state.
 function editBotDeps() {
@@ -3096,9 +3112,9 @@ function editBotDeps() {
   const ROBOT = "edit-bot", ASK = "edit-bot-ask";
   return {
     frameRead: (link: string) => videoCardDeps().frameio(link),
-    // A team-only note on the card, through production-write like review_decide's comment. Never a tweak, so it wakes nobody.
+    // A team-only note on the card, through production-write, signed by the edit bot. Never a tweak, so it wakes nobody.
     cardNote: async (id: string, text: string, runId: string) => {
-      const r = await reviewDecideDeps("").post({
+      const r = await editBotComment({
         operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: new Date().toISOString(),
         request_id: `mcp-edit-bot-${runId}-note`, expected_status: HANDED_IN,
         comment: { body: text, native_comment_id: `mcp-edit-bot-${runId}`, parent_id: "", audience: "internal", component: "video", is_tweak: false, round: null },

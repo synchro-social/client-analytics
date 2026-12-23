@@ -278,3 +278,6 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-22 · A busy client's look refused every save
 - The older-notes file (where rules move when the profile is full) was capped near one ordinary brain change, so a client with many rules filled both files and nothing more could be saved. It now has about three times the room, and `studio_profile` shows the rules filed apart in full. Watch: a refused save naming the older-notes file means this limit again.
+
+## 2026-12-23 · The edit bot's card note was signed by the review bot
+- The note borrowed the review bot's sender. It is now written as the edit bot's own roster row with the creative key. A new bot write must pick its own sender, not reuse another bot's.
