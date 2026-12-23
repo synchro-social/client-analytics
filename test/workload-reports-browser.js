@@ -11,7 +11,8 @@
  *      landed_after_retry, so the watcher can tell a failure that recovered from one that did not;
  *   3. a reload while a move is on its way is reported once the board is back (workload_reload_mid_save);
  *   4. an uncaught error while Workload is open is reported by kind and place, never by its message;
- *   5. no report carries a client name, a card title or any words: ids and the client slug only.
+ *   5. no report carries a client name, a card title or any words: ids and the client slug only
+ *      (and, in `person` alone, who was signed in: docs/ops/SITE_LOGGING.md).
  * On main every case fails (no Workload report carries a board, and 1, 3 and 4 send nothing at all).
  *
  * Engines: Chromium, and WebKit where installed (WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 makes a missing WebKit fail).
@@ -61,7 +62,9 @@ async function twoOtherDays(page, id) {
   return [days[0], days[1], from];
 }
 function noWords(reports) {
-  const text = JSON.stringify(reports);
+  // Since 23 Dec 2026 (docs/ops/SITE_LOGGING.md) a staff report says who was signed in, in `person` and nowhere else.
+  for (const r of reports) assert.equal(r.person, 'QA Staff', 'a staff report names the signed-in person');
+  const text = JSON.stringify(reports.map(({ person, ...rest }) => rest));
   for (const word of ['Client A', 'Client B', 'Client C', 'Launch teaser', 'Customer story', 'Quick tip', 'QA Staff', 'boom-secret']) {
     assert(!text.includes(word), 'a report carries "' + word + '"');
   }

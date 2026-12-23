@@ -33,6 +33,7 @@ import { matchPerson } from "./changelog.mjs";
 import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, withSaveOwed, SAVE_OWED_HOURS, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
+import { cleanTopic } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
@@ -53,6 +54,7 @@ import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
 import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
+import { withScriptLinks } from "./syncexplain.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
 import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { liveLook, saveLook, savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -1400,6 +1402,22 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "start_here") {
     const list = GO_TO.map((g) => `- ${g.task}: ${g.picks.map((id) => `${BY_ID.get(id)?.name} [${id}]`).join(" or ")}`).join("\n");
     return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, n8n, ads, Slack, Supabase): changing code is Sidney's job.\n\nSyncView cards: I can find any video or thumbnail (studio_action work_items: by client, batch, number, status, or everything assigned to one person) and change who it is assigned to, its status, due date, name, brief, labels and links (card_edit: shows a preview first, and every save can be undone), read and change a client's Calendar the same way, and show who changed what (change_history). Frame.io: upload finished videos (frame_plan, frame_upload) and get a download link for the latest edit (review_notes).\n\nBefore you make, edit or show ANY video, including tutorials, onboarding and internal training videos: 1) read guide video-studio, 2) install the studio with studio_latest, 3) show every review in a Watch Room (guide watch-room). Never edit a video with plain ffmpeg or your own scripts.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
+  }
+
+  // The syncexplain guide also hands out the newest slide script (syncexplain.mjs).
+  if (name === "guide" && cleanTopic(args.topic).replace(/-/g, "") === "syncexplain") {
+    const rows = await readGuides().catch(() => [] as JsonMap[]);
+    const topic = findGuide(latestGuides(rows), cleanTopic(args.topic))?.topic;
+    if (topic) {
+      return await withScriptLinks(topic, guideReply(rows, args.topic), {
+        read: async (path: string) => {
+          const r = await gh(`contents/${path}?ref=${encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main")}`, true);
+          if (!r.ok) throw new Error("the Brain answered " + r.status);
+          return await r.text();
+        },
+        store: (body: string) => storeAnswer(body, "js"),
+      });
+    }
   }
 
   if (name === "guide") {
@@ -2811,13 +2829,13 @@ async function withPendingSaveNote(_member: string, args: JsonMap, text: string)
 }
 
 // The file behind as_link (aslink.mjs): private graphic-kits bucket, answers/, files older than the link are removed.
-async function storeAnswer(json: string): Promise<string> {
+async function storeAnswer(json: string, ext = "json"): Promise<string> {
   const box = db().storage.from("graphic-kits");
   const { data: old } = await box.list("answers", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
   const stale = (old || []).filter((f) => Date.now() - Date.parse(String(f.created_at || "")) > LINK_SECONDS * 1000).map((f) => `answers/${f.name}`);
   if (stale.length) await box.remove(stale);
-  const path = `answers/${crypto.randomUUID()}.json`;
-  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: "application/json", upsert: false });
+  const path = `answers/${crypto.randomUUID()}.${ext}`;
+  const { error } = await box.upload(path, new TextEncoder().encode(json), { contentType: ext === "js" ? "text/javascript" : "application/json", upsert: false });
   if (error) throw new Error(error.message);
   const { data, error: signError } = await box.createSignedUrl(path, LINK_SECONDS, { download: true });
   if (signError) throw new Error(signError.message);

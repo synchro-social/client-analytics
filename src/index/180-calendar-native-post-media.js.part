@@ -31,7 +31,7 @@ import {
   calClientSlug, calState, _calAltCapDraftPlat, _calYtTitleCanAdd
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
-import { svCaptionHistoryOn } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svCaptionHistoryOn } from './188-review-stage-switch.js';
 import {
   _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMonthDays, _calParseIso
 } from './132-calendar-dates-ids.js';
@@ -48,7 +48,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
-  CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
+  CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
@@ -397,34 +397,44 @@ import { _svWait } from './133-core-loading-skeletons.js';
            typeahead, disabled options, outside-click close and full listbox
            semantics. (The batch dropdown beside this one is still native -- a
            pre-existing violation, and not a licence for a second.) */
-        const editorItems = (state.videoEditors || []).map(editor => ({
+        const editorItems = (state.videoEditors || []).filter(editor => editor.id !== SV_EDITOR_BOT_ID).map(editor => ({
             value: editor.id,
             label: editor.name
                 + (editor.openCount == null ? '' : ' — ' + (editor.openCount === 1 ? '1 open video' : editor.openCount + ' open videos'))
                 + (editor.id === state.videoEditorSuggestedId ? ' (suggested)' : ''),
         }));
-        /* "Not assigned" (owner 2026-10-23): always offered once the list has
-           settled, even when the roster read failed, because choosing nobody
-           needs no roster. Last, so the suggestion stays on top. */
-        if (state.videoEditorStatus === 'ready' || state.videoEditorStatus === 'unavailable') editorItems.push({ value: CAL_NATIVE_EDITOR_NONE, label: 'Not assigned' });
-        /* The graphic designer has one default and no roster to choose from, so the only choice
-           here is "Not assigned" (owner 2026-11-30): the thumbnail then lands unassigned in
-           Production instead of on the default designer. */
-        const designerItems = [{ value: '', label: 'Assigned automatically' }, { value: CAL_NATIVE_EDITOR_NONE, label: 'Not assigned' }];
+        /* WHO DOES THE WORK (owner 2026-12-23): every choice in view, and one
+           line saying what the picked one does. The list of editors shows under
+           "An editor" alone. The edit bot has its own place because it starts
+           by itself; it is greyed until the roster says it is there. The
+           thumbnail has one designer and so no list. */
+        const bot = (state.videoEditors || []).find(editor => editor.id === SV_EDITOR_BOT_ID);
+        const whoHtml = (team, label, now, choices) => `
+                    <div class="cal-native-editor-label" id="calNativeWho-${team}-label">${label}</div>
+                    <div class="cal-native-who" style="--who:${choices.length}" role="radiogroup" aria-labelledby="calNativeWho-${team}-label">${choices.map(([who, words, off]) =>
+                        `<label><input type="radio" name="calNativeWho-${team}" value="${who}"${who === now ? ' checked' : ''}${off ? ' disabled' : ''} onchange="_calSetNativePostWho('${team}', this.value)"><span>${_calEsc(words)}</span></label>`).join('')}</div>`;
+        const whoLine = words => `<p class="cal-native-who-line">${words}</p>`;
+        const designerWho = _calNativeWhoOf('graphics', state.graphicDesignerId);
         const designerPickerHtml = (mode === 'thumbnail' || mode === 'both') ? `
-                <div class="cal-native-editor-row">
-                    <label class="cal-native-editor-label" for="calNativeDesignerBtn">Graphic designer</label>
-                    ${_svSelectHtml('calNativeDesigner', designerItems, state.graphicDesignerId,
-                        'Assigned automatically',
-                        { onchange: '_calSetNativePostDesigner()' })}
+                <div class="cal-native-editor-row">${whoHtml('graphics', 'Who makes the thumbnail?', designerWho,
+                    [['team', 'The designer'], ['self', 'Me, with Claude'], ['none', 'Not assigned']])}
+                    ${designerWho === 'self' ? whoLine('You make it, and your name goes on the thumbnail.')
+                        : designerWho === 'none' ? whoLine('Nobody makes it yet. It waits in Workload under Needs assignment.') : ''}
                 </div>` : '';
+        const editorWho = _calNativeWhoOf('video', state.videoEditorId);
         const editorPickerHtml = (mode === 'video' || mode === 'both') ? `
-                <div class="cal-native-editor-row">
-                    <label class="cal-native-editor-label" for="calNativeEditorBtn">Video editor</label>
+                <div class="cal-native-editor-row" id="calNativeVideoWho">${whoHtml('video', 'Who edits the video?', editorWho,
+                    [['team', 'An editor'], ['self', 'Me, with Claude'],
+                        ...(bot || state.videoEditorStatus === 'loading' ? [['bot', bot ? bot.name : 'Edit bot', !bot]] : []),
+                        ['none', 'Not assigned']])}
+                    ${editorWho === 'self' ? whoLine('You edit it. The bot stays off, and your name goes on the video.')
+                        : editorWho === 'bot' ? whoLine('Automatic. It starts its own cut as soon as you create the post.')
+                        : editorWho === 'none' ? whoLine('Nobody edits it yet. It waits in Workload under Needs assignment.')
+                        : `<label class="sr-only" for="calNativeEditorBtn">Video editor</label>
                     ${_svSelectHtml('calNativeEditor', editorItems, state.videoEditorId,
                         'Assigned automatically',
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
-                          onchange: '_calSetNativePostEditor()' })}
+                          onchange: '_calSetNativePostEditor()' })}`}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
         const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
@@ -436,8 +446,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // the body here loses Undo, an open list or a click still in progress.
         const submit = reply && modal.querySelector('#calNativePostCreate');
         if (submit && reply === 'editors') {
-            const row = modal.querySelector('#calNativeEditorWrap')?.closest('.cal-native-editor-row');
+            const row = modal.querySelector('#calNativeVideoWho');
+            const held = row && row.contains(document.activeElement) && document.activeElement.value;
             if (row) row.outerHTML = editorPickerHtml;
+            if (held) modal.querySelector('#calNativeVideoWho input[value="' + CSS.escape(held) + '"]')?.focus({ preventScroll: true });
             submit.disabled = !!blocked;
             return;
         }
@@ -635,6 +647,15 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const descEntry = _calNativeDescEntry(state, 'new');
             if (descEntry && !descEntry.draft.trim()) { descEntry.draft = payload.batch.description; descEntry.open = true; }
         }
+        // Who does the work comes back too, or a restored "Me, with Claude" goes to an editor.
+        const whoSaved = team => {
+            const item = items.find(it => it && it.team === team) || {};
+            return item.self_edit === true ? CAL_NATIVE_EDITOR_SELF : item.unassigned === true ? CAL_NATIVE_EDITOR_NONE : String(item.assignee_id || '');
+        };
+        const savedEditor = whoSaved('video');
+        state.videoEditorId = ['self', 'none'].includes(_calNativeWhoOf('video', savedEditor))
+            || (state.videoEditors || []).some(editor => editor.id === savedEditor) ? savedEditor : state.videoEditorSuggestedId || '';
+        state.graphicDesignerId = whoSaved('graphics');
         state.batchChoice = payload.batch_id ? { value: 'batch', batchId: String(payload.batch_id) } : { value: 'new', batchId: '' };
         _writeUiQueueDiagnostic(work.surface, 'saved_submission_restored', { kind: 'native' }, null);
         _calRenderNativePostChoice();
@@ -865,9 +886,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _calNativePostState.videoEditorStatus = editors.length ? 'ready' : 'unavailable';
             /* The gateway's own first pick, kept apart from what the dialog
                suggests: once the setting moves someone down they differ, and
-               the default may only be left unsent when it IS the gateway's. */
-            _calNativePostState.videoEditorRankedFirstId = ranked.length ? ranked[0].id : '';
-            _calNativePostState.videoEditorSuggestedId = editors.length ? editors[0].id : '';
+               the default may only be left unsent when it IS the gateway's.
+               The gateway never picks the edit bot by itself, so the bot is
+               neither: it is chosen by name, and then always sent. */
+            const firstPerson = list => (list.find(editor => editor.id !== SV_EDITOR_BOT_ID) || { id: '' }).id;
+            _calNativePostState.videoEditorRankedFirstId = firstPerson(ranked);
+            _calNativePostState.videoEditorSuggestedId = firstPerson(editors);
             if (!_calNativePostState.videoEditorId) _calNativePostState.videoEditorId = _calNativePostState.videoEditorSuggestedId;
             try { _calRenderNativePostChoice('editors'); } catch (e) {}
         }).catch(() => {
@@ -1129,9 +1153,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
            to the very editor the setting moved down. */
         const videoUnassigned = (mode === 'video' || mode === 'both') && chosenEditorId === CAL_NATIVE_EDITOR_NONE;
         const graphicUnassigned = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_NONE;
+        const videoSelf = (mode === 'video' || mode === 'both') && chosenEditorId === CAL_NATIVE_EDITOR_SELF;
+        const graphicSelf = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_SELF;
         const videoAssigneeId = (mode === 'video' || mode === 'both')
             && chosenEditorId
-            && chosenEditorId !== rankedFirstEditorId
+            /* The bot is left out of the ranking, and an editor who takes no
+               automatic work can stand first in it: only the shown suggestion
+               may go unsent, a person picked by hand never. */
+            && (chosenEditorId !== rankedFirstEditorId || chosenEditorId !== state.videoEditorSuggestedId)
             && (state.videoEditors || []).some(editor => editor.id === chosenEditorId)
             ? chosenEditorId
             : '';
@@ -1156,6 +1185,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             video_assignee_id: videoAssigneeId,
             ...(videoUnassigned ? { video_unassigned: true } : {}),
             ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
+            ...(videoSelf ? { video_self: true } : {}),
+            ...(graphicSelf ? { graphic_self: true } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
             ...(choice === 'new' && desc.text ? { batch_description: desc.text } : {}),
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
@@ -1166,7 +1197,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const payload = {
                     operation: 'intake_create', surface, client_slug: state.clientSlug,
                     request_id: requestId, source_edited_at: sourceEditedAt,
-                    items: _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned, graphicUnassigned)
+                    items: _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned, graphicUnassigned, videoSelf, graphicSelf)
                 };
                 if (choice === 'latest') {
                     payload.batch_id = String(latest.id || '');
@@ -1282,11 +1313,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
                that predates it ignores the field and assigns the freest. */
             const nobodyLanded = !videoUnassigned || !(result && Array.isArray(result.items) && result.items
                 .some(item => item && item.team === 'video' && item.assignee_id));
-            if (nobodyLanded && namesLanded && !(result && result.mirror_pending === true)) {
+            /* "Me, with Claude" is asked of the response too: a gateway that
+               predates it assigns somebody, and that person must be told. */
+            const me = String(identity && identity.member && identity.member.id || '');
+            const selfLanded = !(videoSelf || graphicSelf) || !(result && Array.isArray(result.items) && result.items
+                .some(item => item && (item.team === 'video' ? videoSelf : graphicSelf) && String(item.assignee_id || '') !== me));
+            if (nobodyLanded && selfLanded && namesLanded && !(result && result.mirror_pending === true)) {
                 showToast(savedWhat + '.');
                 (typeof returnTo === 'function' ? returnTo() : returnTo)?.focus?.({ preventScroll: true });
             } else showNotify(surface === 'sxr' ? 'Sample created' : 'Post created', !nobodyLanded
                 ? savedWhat + ', but an editor was assigned automatically - this workspace still runs a production-write that predates "Not assigned". Unassign it in Production; tell the owner the gateway needs deploying.'
+                : !selfLanded
+                ? savedWhat + ', but it went to somebody on the team instead of you. Unassign it in SyncLinear so nobody starts it.'
                 : !namesLanded
                 ? savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.'
                 : savedWhat + '; the Linear mirror is still draining.', { returnTo });

@@ -112,6 +112,11 @@ const PICKER_SOURCES = [
      setting reader's own read is stubbed per world as _prodRestRows; absent,
      its ReferenceError is caught and the order is the gateway's. */
   extractConstBlock('const CAL_NATIVE_EDITOR_NONE =', ';'),
+  /* 2026-12-23: the four choices in view ("Me, with Claude", the edit bot). */
+  extractConstBlock('const CAL_NATIVE_EDITOR_SELF =', ';'),
+  extractConstBlock('const SV_EDITOR_BOT_ID =', ';'),
+  extract('_calNativeWhoOf'),
+  extract('_calSetNativePostWho'),
   extractConstBlock('const CAL_NATIVE_SUGGEST_LAST_TIMEOUT_MS =', ';'),
   extract('_calNativeEditorSuggestLastIds'),
   extract('_calNativeEditorSuggestOrder'),
@@ -559,6 +564,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       },
       // The gateway ranks the outsourced editor first: he holds no open videos.
       _calNativeVideoEditorPool: async () => ([
+        { id: '88bafe14-3567-47f0-97f0-bf1e2ea4fdb1', name: 'Bot Fixture', openCount: 0 },
         { id: 'ed-out', name: 'Outside Editor', openCount: 0 },
         { id: 'ed-free', name: 'Free Editor', openCount: 1 },
         { id: 'ed-busy', name: 'Busy Editor', openCount: 9 },
@@ -591,8 +597,21 @@ console.log('6) the post-count read is one bounded projection query that counts 
       ok(state.videoEditorSuggestedId === 'ed-out' && at('Outside Editor') < at('Free Editor'),
         (flag ? 'a malformed setting' : 'no setting row') + ' changes nothing: the gateway order stands');
     }
-    ok(at('Not assigned') > at('Busy Editor') && at('Not assigned') > at('Outside Editor'),
-      '"Not assigned" is offered, after every editor');
+    ok(/name="calNativeWho-video" value="none"/.test(html) && at('Not assigned') < at('Busy Editor'),
+      '"Not assigned" is in view beside the other choices, not at the end of the list of editors');
+    ok(html.includes('value="bot"') && at('Bot Fixture') < at('Busy Editor') && !/Bot Fixture[^<]*open video/.test(html),
+      'the edit bot has its own choice, is not in the list of editors and is never the suggestion');
+    for (const [who, line, id] of [
+      ['bot', 'It starts its own cut as soon as you create the post', vm.runInContext('SV_EDITOR_BOT_ID', context3)],
+      ['self', 'your name goes on the video', '__self__'],
+      ['none', 'waits in Workload under Needs assignment', '__not_assigned__'],
+    ]) {
+      vm.runInContext("_calSetNativePostWho('video', '" + who + "')", context3);
+      ok(state.videoEditorId === id && modal.innerHTML.includes(line) && !modal.innerHTML.includes('Busy Editor'),
+        'the choice "' + who + '" says what happens and hides the list of editors');
+    }
+    vm.runInContext("_calSetNativePostWho('video', 'team')", context3);
+    ok(state.videoEditorId === state.videoEditorSuggestedId, 'back to "An editor" keeps the editor that was shown');
   }
   {
     const order = vm.runInNewContext(extract('_calNativeEditorSuggestOrder') + '\n_calNativeEditorSuggestOrder', {});

@@ -65,13 +65,18 @@ for (const [label, item, code] of [
 
 // ---- the assignment plan ----------------------------------------------------
 const plan = stripTypes(slice(gateway, '  const requestedByTeam: Record<string, string> = {};', '  /*\n   * ONE NAME PER CARD'));
-async function assign(items, existing = []) {
+// "Me, with Claude" (owner 2026-12-23): the whole check is one function.
+const selfEditTeams = vm.runInNewContext('(' + slice(gateway, 'function intakeSelfEditTeams(', '\nasync function handleIntakeCreate(')
+  .replace('items: JsonMap[], principal: Principal): Record<string, string>', 'items, principal)')
+  .replace(/: Record<string, string>/g, '') + ')', { GatewayError, clean, normalizeTeam });
+const STAFF = { kind: 'staff', memberId: 'me-1' };
+async function assign(items, existing = [], principal = STAFF) {
   const calls = { auto: 0, eligible: [] };
   const context = {
     items, teamList: [...new Set(items.map(item => normalizeTeam(item.team)))],
     existingById: new Map(existing.map(row => [row.id, row])),
     nativeEpochByTeam: { video: 'native-epoch', graphics: 'native-epoch' },
-    supabase: {}, GatewayError, clean, normalizeTeam,
+    principal, intakeSelfEditTeams: selfEditTeams, supabase: {}, GatewayError, clean, normalizeTeam,
     assertEligibleAssignee: async (db, id) => { calls.eligible.push(id); },
     autoAssigneeForIntake: async (db, team) => { calls.auto++; return team === 'video' ? 'ed-freest' : 'designer'; },
   };
@@ -111,6 +116,34 @@ const row = (assignee, extra = {}) => ({ id: 'del-' + Math.random(), team: 'vide
   assert.equal(out.result.video, '');
   pass('a mirrored Linear-era assignee does not override an explicit "nobody"');
 
+  // ---- "Me, with Claude" ------------------------------------------------------
+  out = await assign([{ team: 'video', self_edit: true }, { team: 'video', self_edit: true }, { team: 'graphics' }]);
+  assert.equal(out.result.video, 'me-1');
+  assert.equal(out.result.graphics, 'designer');
+  assert.equal(out.calls.auto, 1);
+  assert.deepEqual(out.calls.eligible, []);
+  pass('Me, with Claude: the video goes to the signed-in person, never the automatic pick; the thumbnail keeps its designer');
+  out = await assign([{ team: 'video' }, { team: 'graphics', self_edit: true }]);
+  assert.equal(out.result.video, 'ed-freest');
+  assert.equal(out.result.graphics, 'me-1');
+  pass('and the same for the thumbnail alone');
+  out = await assign([{ team: 'video', self_edit: true }], [row('ed-earlier')]);
+  assert.equal(out.result.video, 'ed-earlier');
+  pass('a retry still adopts what its own earlier attempt wrote, here too');
+  for (const [label, items, code, principal] of [
+    ['a value other than true', [{ team: 'video', self_edit: 'me-2' }], 'intake_assignee_override_not_allowed'],
+    ['false', [{ team: 'video', self_edit: false }], 'intake_assignee_override_not_allowed'],
+    ['an unknown team', [{ team: 'audio', self_edit: true }], 'intake_assignee_override_not_allowed'],
+    ['a client', [{ team: 'video', self_edit: true }], 'intake_assignee_override_not_allowed', { kind: 'client', memberId: 'c-1' }],
+    ['a sign-in with no staff member', [{ team: 'video', self_edit: true }], 'intake_assignee_override_not_allowed', { kind: 'staff', memberId: '' }],
+    ['beside a named editor', [{ team: 'video', self_edit: true, assignee_id: 'ed-1' }], 'intake_assignee_override_conflict'],
+    ['beside nobody', [{ team: 'video', self_edit: true, unassigned: true }], 'intake_assignee_override_conflict'],
+    ['on half the videos', [{ team: 'video' }, { team: 'video', self_edit: true }], 'intake_assignee_override_conflict'],
+  ]) {
+    await assert.rejects(assign(items, [], principal), error => error.status === 400 && error.code === code);
+    pass('refused: self_edit, ' + label);
+  }
+
   // ---- the row is written with a NULL assignee, not an empty string ---------
   assert.ok(/\n      assignee_id: assigneeId \|\| null,\n/.test(gateway));
   pass('the deliverable row stores NULL (the column is a uuid), which Workload reads as Needs assignment');
@@ -132,6 +165,21 @@ const row = (assignee, extra = {}) => ({ id: 'del-' + Math.random(), team: 'vide
   const chosen = JSON.parse(JSON.stringify(build('video', videos, 'req-1', 'calendar', 'ed-1', true)));
   assert.ok(chosen.every(item => item.assignee_id === 'ed-1' && !('unassigned' in item)));
   pass('an ordinary post keeps its old payload, and a named editor always wins over the flag');
+
+  const mine = JSON.parse(JSON.stringify(build('both', videos, 'req-1', 'calendar', '', false, false, true, false)));
+  assert.ok(mine.every(item => (item.self_edit === true) === (item.team === 'video') && !('assignee_id' in item)));
+  const mineThumb = JSON.parse(JSON.stringify(build('both', videos, 'req-1', 'sxr', '', false, false, false, true)));
+  assert.ok(mineThumb.every(item => (item.self_edit === true) === (item.team === 'graphics')));
+  pass('Me, with Claude rides only the items it was chosen for, and names no person');
+
+  const words = vm.runInNewContext('(() => {' + slice(html, 'const SV_SELF_EDIT_SINCE', '\n') + '\n' + extractFunction(html, 'svAssigneeWords') + '\nreturn svAssigneeWords; })()', {});
+  assert.equal(words('Alex', 'smm', '2026-12-24T10:00:00Z'), 'Alex, with Claude');
+  assert.equal(words('Alex', 'admin', '2026-12-24T10:00:00+00:00'), 'Alex, with Claude');
+  assert.equal(words('Alex', 'smm', '2026-11-24T10:00:00Z'), 'Alex');
+  assert.equal(words('Alex', 'editor', '2026-12-24T10:00:00Z'), 'Alex');
+  assert.equal(words('', 'smm', '2026-12-24T10:00:00Z'), '');
+  assert.equal(words('Alex', 'smm', ''), 'Alex');
+  pass('the name reads "with Claude" for an account manager or admin on new work only');
 
   console.log(JSON.stringify({ suite: 'intake-not-assigned', checks, status: 'PASS' }));
 })().catch(error => { console.error(error); process.exitCode = 1; });

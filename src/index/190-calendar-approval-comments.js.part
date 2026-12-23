@@ -65,6 +65,7 @@ import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
 import { svNotesStatusSync } from './198-notes-status.js';
+import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
 import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
     function _calHasMedia(p) {
@@ -1692,7 +1693,7 @@ import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
         const step = (n, tip, icon) => btn(tip, `_calPreviewStep(${n})`, icon, ` data-step="${n}"${_calNotesNeighbour(p.id, n) ? '' : ' disabled'}`);
         return step(-1, 'Previous post', '<path d="M10 3.5L5.5 8l4.5 4.5"/>') + step(1, 'Next post', '<path d="M6 3.5L10.5 8 6 12.5"/>')
             + `<h2 class="cal-preview-day" id="calPreviewTitle">${_calEsc(day)}<span class="sr-only">, ${_calEsc(p.name || 'Untitled')}</span></h2>`
-            + (_isClientLink ? '' : btn('Copy a link to this card', `svCopyLinkMenu(event,'cal','${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link" aria-haspopup="menu" aria-expanded="false"') + svCardDownloadBtnHtml(p.id, 'cal-preview-btn'))
+            + (_isClientLink ? '' : btn('Copy a link to this card', `svCopyLinkMenu(event,'cal','${id}')`, '<path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/>', ' data-bar="link" aria-haspopup="menu" aria-expanded="false"') + svCardHistoryBtnHtml('calendar', p.id, 'cal-preview-btn', ' data-bar="history"') + svCardDownloadBtnHtml(p.id, 'cal-preview-btn'))
             + btn('Open in Sheet', `editInOrganizerFromPreview('${id}')`, '<rect x="2" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="10" rx="1"/><rect x="10.6" y="3" width="3.4" height="10" rx="1"/>')
             + (_isClientLink ? '' : btn('Archive', `archiveCalPost('${id}')`, '<rect x="2" y="2.8" width="12" height="3" rx="0.8"/><path d="M3.2 5.8v6a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4v-6M6.6 8.6h2.8"/>', ' data-bar="archive"'))
             + '<button type="button" class="cal-preview-btn cal-preview-close" onclick="closeCalPreview()" data-tip="Close" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';

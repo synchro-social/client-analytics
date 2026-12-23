@@ -39218,3 +39218,28 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/card-links-browser.js`, `test/calendar-deep-link-focus.js`, `test/clean-urls-browser.js`, `test/client-entry-preflight.js`. Page files only, no migration, no function. Undo: revert the merge.
 - **The browser guards run in three parts instead of two.** A part stood at 875 to 894 of its 900 seconds on other pull requests and was cancelled on this one. The same lines, placed by their measured times, about 9 minutes a part. Nothing dropped, no limit raised.
 - **After the signed-in look (23 Dec, second pull request):** Kasper's list stayed at the top when the ping's card was far down. It scrolled once, on a first draw that held only part of the list, and it measured the row 100 px short. It now follows the open card until the person scrolls the list (195 `_rsL2List`, `R.listAt`). The reason under a greyed client link is dark enough to read. Both guarded in `test/card-links-browser.js`.
+
+## 931. [2026-12-23 UTC, branch] Create Post: who does the work is four choices in view
+
+- **Why:** "Not assigned" sat at the end of the list of editors, and an account manager picked the edit bot to mean "I edit it myself with Claude". The bot started its own cut.
+- Create Post (Calendar and Samples) now shows An editor (with the list), Me, with Claude, the edit bot, and Not assigned, with one line that says what the picked one does. The thumbnail has The designer, Me, with Claude, and Not assigned.
+- **"Me, with Claude"** goes as `self_edit: true` on the team's items. `production-write` (`intakeSelfEditTeams`) puts the verified signed-in person on the work and never takes an id for it, so the editing-team rule is not asked. The bot stays off, and Workload counts the row as somebody outside the team, not as Needs assignment.
+- The calendar's hover card and SyncLinear say "Name, with Claude" (`svAssigneeWords`, 131) for an account manager or an admin on work made from 23 December on. Older rows with such a name came from Linear and stay as they are.
+- The edit bot is never the suggested editor now, and is always sent when it is picked: left unsent as the first of the list, the gateway would have picked somebody else. For the same reason an editor picked by hand is always sent unless they are the suggestion.
+- "Restore it" on a saved post that was not sent brings back who does the work; it fell back to an editor before.
+- Order: with the new page and the old function the person is told the work went to somebody on the team. No migration.
+- **Known and left:** the choice is made when the post is created; SyncLinear's assign menu still lists the team only. The graphics bot is not offered for thumbnails, as before.
+- Guards: `test/intake-not-assigned.js`, `test/create-post-picker.js`, `docs/syncview-design/tests/prod-write-gateway-browser.js`. Undo: revert the merge.
+
+## 932. [2026-12-23 UTC, branch] Who did what to a card, and a problem list Claude can read
+
+- **Why:** the owner asked "who put those in Tweaks Needed?" and the answer took two ledgers and a guess. A new date, title, link, CTA or platform kept no name anywhere: 388 date changes in 14 days, 3 of them with a name nearby.
+- **A name on every change:** `calendar-card-write` writes a `field_change` row (the person and the field's name, never a value: the ledger is readable with the page's public key) after the save, in the same background insert as the other ledger rows. The frozen `calendar-upsert` and `sample-review-upsert` do not, so a sample's new title or link still has no name.
+- **History on every card** (`199-card-history`, staff only): `card_history_v1` joins the card's ledger, its work items' ledger, notes, caption versions, the change journal and its posts, and keeps the row with the name when two tell the same change. Read by `caption-generate?action=card_history` when the clock is pressed, never before.
+- **The problem list has no page, on purpose** (owner): `site_problems_v1(days)`, asked in SQL. A staff page's report now also says who was signed in, in a table of its own, because a new column in `receipts_v1` would make every retry look like a different report.
+- **Found on the way:** a refused status that a page retried 204 times over four days was already fixed by #182 (22 Dec); one single refusal since.
+- Order: the functions cope without the migration (history says it is not switched on yet; reports are kept without the name), and the page copes with the old functions. `docs/ops/SITE_LOGGING.md` says how to ask.
+- **Known and left:** changes from before this have no name if none was kept, and say so.
+- **The change journal** is half of the database. The owner said yes (2026-12-23) to deleting its rows older than 90 days because card history stays. The new history does read them, so `card_change_journal_cleanup_v1` keeps those lines first (`card_history_kept_v1`), then deletes in steps. The migration deletes nothing; the supervisor runs it after the history is checked live.
+- Guards: `test/card-history-postgres.js`, `test/card-history-browser.js`, `test/site-logging-logic.js`, `test/calendar-card-write-parity.js`. Undo: revert the merge; the drops are at the top of the migration.
+- **Also known and left:** `card_history_kept_v1`, the only copy of its lines after a clean-up, is not in the by-hand Track-B backup list, like `caption_versions`; the daily database backup holds both.

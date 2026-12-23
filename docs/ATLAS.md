@@ -277,7 +277,13 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
   - **Post name(s)** are optional. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
-  - **Video editor**: "Assigned automatically" by default, or pick someone. The list shows each editor's open videos and marks one as "(suggested)". "Not assigned" is also offered.
+  - **Who edits the video?** Four choices, always in view:
+    - **An editor** (the default): the list under it shows each editor's open videos and marks one as "(suggested)". If the list cannot be read it says "Assigned automatically".
+    - **Me, with Claude**: you edit it yourself. Your name goes on the video, the edit bot stays off, and it does not wait under Needs assignment. The calendar's hover card and SyncLinear show it as "your name, with Claude".
+    - **The edit bot** (shown by its name on the team): automatic. It starts its own cut as soon as the post is created. Do not pick it to mean "I do it with Claude".
+    - **Not assigned**: nobody edits it yet. It waits in Workload under Needs assignment.
+  - **Who makes the thumbnail?** **The designer** (the default), **Me, with Claude**, or **Not assigned**, with the same meanings.
+  - "Me, with Claude" can only be picked here, when the post is created. Clients never see these choices.
   - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put when the editor list loads. A search with no match hides the description and preview until you pick a batch again. Open the list with an arrow key and press **Enter** to choose. **Escape** closes the list without choosing, or clears the search if you are typing in it.
   - A preview lists exactly what will be created, for example "Video 3 — name" and "Thumbnail 3 — name".
   - **Tab** and **Shift+Tab** stay inside the window. After creating a post, press **Enter** on **OK** to edit the new title. A question with a choice starts on **Cancel**.
@@ -293,6 +299,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - On the desktop Sheet, staff can open the **colour dot** on a thumbnail with Enter or Space. The current colour has a ring. Move with the arrows, Home or End. Enter applies the colour. Choose **No color** to clear it. Escape goes back to the dot and Tab moves on without changing the colour.
 - In **Files**, Up and Down move through available links. On desktop, Home and End take you to the first and last link. Tab and Shift+Tab leave the menu from the folder button. If the selected file disappears while the list updates, focus goes back to the folder button.
 - **Grip** (drag to reorder on the Sheet, press Escape or release outside the strip to cancel), **link icon** ("Copy a link to this card") and **x** ("Archive"). The link icon and x are staff only. The link icon asks who the link is for: **For the team** (opens this card in SyncView) or **For the client** (their private link, opening on this one post). The same choice is on the card's window, on Samples and on the phone. A post the client cannot see yet offers no client link and says why.
+- **Clock icon** ("History", staff only, beside the link icon): who did what to this card, newest first: statuses, notes, dates, titles, links, captions, trials and posts. Also in the card's window, on Samples and in **Card actions** on a phone. A change without a name was made before SyncView kept one.
   - Keep moving cards while a save finishes. **Undo** after confirmation reverses the last move. If the server refuses a change, the affected cards go back, including later moves that needed those same cards. Separate moves can still finish. If confirmation is missing after 20 seconds, check the refreshed order before moving the same cards again.
 - **Title (name):** type to rename the card. If the card is linked to work items, the new name is copied to its sub-issue titles automatically: "Video 2 — old" becomes "Video 2 — new". While this happens the card shows "Name syncing…". If it fails it shows "Name didn't sync · **Retry**". This also works the other way: renaming the sub-issue renames the card. **Switch:** `rename_propagation` (card to sub-issue and sub-issue to card both on). Clients cannot rename cards.
 - **YouTube title square:** a small coloured square on the **YouTube title** tab of the caption box, on YouTube cards. It shows when the title was added to the card with **+**, the title already has a review status, or **YouTube title review** is on for the client.
@@ -594,7 +601,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a select button ("Pick several samples to archive"), then **Archive** / **Done**.
   - the menu: **Share with client**, and **Archived samples** ("Restore one"; only for staff allowed to restore).
 - **"+" / Add the first sample:**
-  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and offers "Not assigned" for the editor.
+  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned".
   - For other clients it adds a blank card.
 - **Card:**
   - name and creative direction (with the eye button);
@@ -603,6 +610,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a status menu per part, plus **Set all to…**;
   - Notes;
   - **Copy a link to this card** (for the team, or for the client);
+  - **History** (who did what to this card, staff only);
   - **Archive**. It asks "Archive this sample?". Archiving also parks its work items in Backlog;
   - a drag grip to reorder;
   - **URGENT** pings: to the editor when the Video is at Tweaks Needed, and to Kasper when a part is at Kasper Approval (`kasper_urgent_ping_enabled` is on).
@@ -2202,6 +2210,7 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261218000000_youtube_title_prompts.sql -->[`supabase/migrations/20261218000000_youtube_title_prompts.sql`](../supabase/migrations/20261218000000_youtube_title_prompts.sql) | `public.youtube_title_prompts` (each client's YouTube title prompt, read and saved by caption-generate) |
 | <!-- atlas:migration supabase/migrations/20261221230000_syncmate_changes.sql -->[`supabase/migrations/20261221230000_syncmate_changes.sql`](../supabase/migrations/20261221230000_syncmate_changes.sql) | `public.syncmate_changes` (who changed which card or calendar entry through SyncMate, with the undo; service role only) |
 | <!-- atlas:migration supabase/migrations/20261221233000_staff_usage.sql -->[`supabase/migrations/20261221233000_staff_usage.sql`](../supabase/migrations/20261221233000_staff_usage.sql) | `public.staff_usage_events` (staff usage log, kept 180 days) |
+| <!-- atlas:migration supabase/migrations/20261223180000_card_history_and_site_problems.sql -->[`supabase/migrations/20261223180000_card_history_and_site_problems.sql`](../supabase/migrations/20261223180000_card_history_and_site_problems.sql) | `card_history_v1` (who did what to a card), `site_problems_v1` (what went wrong lately), names on problem reports; `docs/ops/SITE_LOGGING.md` |
 
 ## Verification limits and keeping this map true
 

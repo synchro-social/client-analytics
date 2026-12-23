@@ -35,6 +35,7 @@ const CASES = [
   { name: 'Detail info', overlay: '.detail-info-overlay', open: () => { clientMap['Fixture client'] = { content_description: 'ABOUT: fixture text' }; showClientInfoModal('Fixture client'); } },
   { name: 'Supporting reels info', overlay: '.mr-info-overlay', open: () => { _mrInfoStore.t = [{ handle: 'a', url: 'https://example.invalid/r' }]; showMRInfo('t'); } },
   { name: 'Calendar preview', overlay: '#calPreviewOverlay', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); openCalPreview('p1');`) },
+  { name: 'Card history', overlay: '#svhOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); svCardHistoryToggle(null, 'calendar', 'p1');`) },
   { name: 'Calendar import', overlay: '#calImportOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; _calRenderShell(); openCalImport();`) },
   // Trial reels Import from Frame (V2, OPEN_REPAIRS 658): the Calendar import's dialog, opened from a trial card.
   { name: 'Trial reels import from Frame', overlay: '#trlImportOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); svTrialImportOpen('p1');`) },
