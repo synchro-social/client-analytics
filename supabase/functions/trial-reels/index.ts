@@ -656,7 +656,7 @@ async function decideIfDue(supabase: SupabaseClient, client: string, postId: str
   const rec = sw.swap_record as JsonMap | null;
   if (rec && rec.state === "pending") return versions;
   if (!on.v2) return versions;
-  const d = V2.decideRules(versions, { cardStatus: card.video_status, mainLink: link, now: new Date().toISOString() });
+  const d = V2.decideRules(versions, { cardStatus: card.video_status, card, mainLink: link, now: new Date().toISOString() });
   const seen = Object.fromEntries(versions.map((v) => [v.id, v.updated_at]));
   const { data, error } = await supabase.rpc("trial_rules_decide", { p_client: client, p_post_id: postId, p_rules: d.rules,
     p_card_letter: d.card_letter, p_parts: d.parts || {}, p_seen: seen });

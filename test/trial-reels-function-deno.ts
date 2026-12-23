@@ -2106,6 +2106,37 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     await look("p7k");
     ok(["video", "graphic", "caption"].every((c) => wordOf("p7k", c) === "In Progress") && cardOf("p7k").status === "In Progress", "a scrapped clip that goes on trial starts at In Progress, card and version (" + wordOf("p7k", "video") + ")");
 
+    // Trial reels switched on while the caption still waits for the account manager: it goes on waiting (Sidney, 23 Dec 2026).
+    post("p7r", on("Approved, Approved, For SMM Approval"));
+    await ask("p7r", { action: "switch_set", enabled: true }); await calm();
+    await look("p7r"); await look("p7r");
+    const unread = await asClient("p7r", { action: "read" });
+    ok(wordOf("p7r", "caption") === "For SMM Approval" && wordOf("p7r", "video") === "Approved" && !partOf("p7r", "A", "caption").smm_ok_at && (unread.body.versions as Row[]).every((x) => x.ready === false),
+      "trial on: a caption the account manager has not approved does not go to the client with the video (" + wordOf("p7r", "caption") + ")");
+    await ask("p7r", { action: "version_status_set", letter: "A", part: "caption", status: "Client Approval" }); await calm();
+    const read = await asClient("p7r", { action: "read" });
+    ok(wordOf("p7r", "caption") === "Client Approval" && (read.body.versions as Row[]).some((x) => x.ready === true), "once they send it on, the client is asked (" + wordOf("p7r", "caption") + ")");
+    // A trial from before that change, whose caption went along with the video: the client keeps it, and can answer it.
+    trial("p7t", { A: "done done client", B: "smm smm smm" }, { card: on("Approved, Approved, Client Approval") });
+    ver("p7t", "B").status = "dropped";
+    Object.assign(partOf("p7t", "A", "caption"), { smm_ok_at: T0, smm_ok_by: "system: carried from the card's send", kasper_ok_at: null, kasper_skipped: true });
+    await look("p7t"); await look("p7t");
+    const theirs = async () => (((await asClient("p7t", { action: "read" })).body.versions || []) as Row[]).some((x) => x.ready === true);
+    const kept = wordOf("p7t", "caption"), canAnswer = await theirs();
+    await asClient("p7t", { action: "answer", kind: "approve", letter: "A", part: "caption" }); await calm();
+    ok(kept === "Client Approval" && canAnswer && wordOf("p7t", "caption") === "Approved", "a trial from before: a caption already with the client stays there, and their OK lands (" + kept + ", " + wordOf("p7t", "caption") + ")");
+    // Nor does one the client has already leave them when the trial is turned on after it.
+    post("p7u", on("Approved, Approved, Client Approval"));
+    await ask("p7u", { action: "switch_set", enabled: true }); await calm();
+    await look("p7u"); await look("p7u");
+    const still = await asClient("p7u", { action: "read" });
+    ok(wordOf("p7u", "caption") === "Client Approval" && (still.body.versions as Row[]).some((x) => x.ready === true), "trial on while the client has the caption: it stays with them (" + wordOf("p7u", "caption") + ")");
+    // A caption that is out already is left alone.
+    post("p7s", on("Approved, Approved, Posted"));
+    await ask("p7s", { action: "switch_set", enabled: true }); await calm();
+    await look("p7s"); await look("p7s");
+    ok(wordOf("p7s", "caption") === "Posted", "trial on: a Posted caption stays Posted (" + wordOf("p7s", "caption") + ")");
+
     // The second copy of a last step while the first is still at it: it waits, and does nothing twice.
     trial("p7l", { A: "done done done", B: "done done done" }, { card: { ...on("Approved, Approved, Approved"), video_deliverable_id: work(4, "approved") } });
     await ask("p7l", { action: "trial_start" });

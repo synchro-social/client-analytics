@@ -371,7 +371,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Trial reels on the card
 - **What it is:** one video posted as several versions (Video A to G) that differ in the text hook. Each version goes out as an Instagram trial reel, and the winner is kept after 24 h.
 - **On the card:**
-  - An **arrow** sits before the pencil in every video card's Video row, as in the Thumbnail row (since 21 Dec 2026). Its dropdown holds everything about trials. **Turn on trial reels** is there for the staff `trial_reels_switch_staff` names (all staff today).
+  - An **arrow** sits before the pencil in every video card's Video row, as in the Thumbnail row (since 21 Dec 2026). Its dropdown holds everything about trials. **Turn on trial reels** is there for the staff `trial_reels_switch_staff` names (all staff today). Turning it on moves no part: a caption or thumbnail the account manager has not approved goes on waiting for them (since 24 Dec 2026).
   - When it's on, the row shows the versions as letters (see "On the card" under Trial version card, below). A card on the old rules shows a short state instead ("2/4 approved", "On trial · 17 h left") and an arrow to open the versions.
   - Each version has: paste its Frame.io link, change link, "New cut ready", **Drop this version** / Bring back, and, once the 24 h are over, a trophy (**Make this the winner**). Its "Video C is the winner · Undo" toast shows on the click; if the pick is refused, the toast goes and the page says why.
   - The client can say "Not this one" on a version; the team then sees "Client dropped" and drops it.
