@@ -2060,7 +2060,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const hashRoute = hashRaw.split('?')[0];
             /* For a landing that draws itself without them and returns early: the reads the rest of the site lives on, in the
                background, as every other staff landing starts them. Without them the client picker knew one client and
-               Templates waited for good until a refresh on another page (OPEN_REPAIRS 892). */
+               Templates waited for good until a refresh on another page (OPEN_REPAIRS 909). */
             const _bootStaffReads=()=>{
                 _analyticsHoldExtras(0,'analytics');   // the heavy Analytics files still wait until Analytics is opened
                 const load=fetchAll(null);

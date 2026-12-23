@@ -8,8 +8,8 @@
  *   - a client's note names no version (their page shows them one card, no letters), so it shows on every version: until
  *     22 Dec 2026 the team saw it only after picking Whole post;
  *   - picking C in Notes moves the card's tab to C; picking a tab on the card moves the Notes switch;
- *   - a note written on C reads "Version C: ...", a thumbnail note "Version C, thumbnail: ...", and one written under
- *     Whole post has no prefix;
+ *   - a change written on C is asked of Version C and its note reads "Version C: ...", a thumbnail note "Version C,
+ *     thumbnail: ...", a plain comment under Whole post has no prefix, and a change there names the version on the card;
  *   - a version with no notes says so and points to Whole post;
  *   at 1440 and 390, no sideways scroll, no page errors. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -139,17 +139,28 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       // A note written on C names C; under Whole post it names nothing.
       await pick(page, 'C');
       T.bodies = [];
+      // Enter asks for a change. Since OPEN_REPAIRS 901 that is asked of the version itself first (trial-reels), under
+      // Whole post of the version on the card, and then filed as the note that names it. A plain comment asks nobody.
+      const came = async (test) => { for (let i = 0; i < 60 && !T.bodies.some((b) => test(b)); i++) await sleep(100); return T.bodies.some((b) => test(b)); };
+      const asked = (letter, words) => (b) => { try { const x = JSON.parse(b); return x.action === 'answer' && x.kind === 'change' && x.letter === letter && x.note === words; } catch (e) { return false; } };
+      const filed = (words) => (b) => !/"action":"answer"/.test(b) && b.includes(words);
       await page.fill('#calCommentComposer', 'fixture step6 note on C');
       await page.keyboard.press('Enter');
-      for (let i = 0; i < 60 && !T.bodies.length; i++) await sleep(100);
-      ok(T.bodies.some((b) => /Version C: fixture step6 note on C/.test(b)), `${label}: a note written on C reads "Version C: ..."`);
+      ok(await came(asked('C', 'fixture step6 note on C')), `${label}: a change written on C is asked of Version C`);
+      ok(await came(filed('Version C: fixture step6 note on C')), `${label}: a note written on C reads "Version C: ..."`);
       await sleep(800);
       await pick(page, 'Whole post');
       T.bodies = [];
       await page.fill('#calCommentComposer', 'fixture step6 whole post note');
+      await page.click('#calCommentsModal .cal-cm-send-more');
+      await page.click('#calCommentsModal .cal-cm-send-menu button');
+      ok(await came(filed('fixture step6 whole post note')) && T.bodies.every((b) => !/Version [A-E]: fixture step6 whole/.test(b)), `${label}: a note under Whole post has no version prefix`);
+      ok(!T.bodies.some((b) => /"action":"answer"/.test(b)), `${label}: and asks no version for a change`);
+      await sleep(800);
+      T.bodies = [];
+      await page.fill('#calCommentComposer', 'fixture step6 whole post change');
       await page.keyboard.press('Enter');
-      for (let i = 0; i < 60 && !T.bodies.length; i++) await sleep(100);
-      ok(T.bodies.length && T.bodies.every((b) => !/Version [A-E]: fixture step6 whole/.test(b)) && T.bodies.some((b) => /fixture step6 whole post note/.test(b)), `${label}: a note under Whole post has no version prefix`);
+      ok(await came(asked('A', 'fixture step6 whole post change')) && await came(filed('Version A: fixture step6 whole post change')), `${label}: a change under Whole post is asked of the version on the card, and names it`);
       // The body rule for a thumbnail note on C (the boards' own form).
       const thumb = await page.evaluate(() => { svTrialNotesPick('p_t1', 'C'); return svTrialNotesBody(calState.posts.find((p) => p.id === 'p_t1'), 'darker', 'graphic'); });
       ok(thumb === 'Version C, thumbnail: darker', `${label}: a thumbnail note on C reads "Version C, thumbnail: ..." (${thumb})`);

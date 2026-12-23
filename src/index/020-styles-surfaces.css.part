@@ -1477,6 +1477,22 @@
         .cal-card-link:hover { color: var(--text-primary); }
         .cal-card-link.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); opacity: 1; }
         .cal-card-link svg { width: 13px; height: 13px; display: block; }
+        /* Download the card's files (193): under Archive, the same size and the same hover as the link button. */
+        .cal-card-dl { position: absolute; top: 37px; right: 7px; z-index: 4; width: 24px; height: 24px; border-radius: 7px;
+            background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-secondary);
+            display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0;
+            transition: opacity 0.15s, color 0.15s, background 0.15s; border: 0; padding: 0; }
+        .cal-card:hover .cal-card-dl, .cal-card-dl:is(:focus-visible, .is-busy) { opacity: 1; }
+        .cal-card-dl:hover { color: var(--text-primary); }
+        .cal-card-dl:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        .cal-card-dl svg { width: 14px; height: 14px; display: block; }
+        /* The smallest zoom has no room between Archive and the picture's own icons: beside Archive there. */
+        html:not(.boot-client) .cal-view[data-zoom="xs"] .cal-card-dl { top: 7px; right: 37px; }
+        html.sv-staff-phone [data-card-dl] { display: none; }
+        [data-card-dl].is-busy { cursor: default; }
+        [data-card-dl].is-busy svg { animation: sv-card-dl 0.9s ease-in-out infinite; }
+        @keyframes sv-card-dl { 0%, 100% { transform: translateY(-1.5px); opacity: 0.55; } 50% { transform: translateY(1.5px); opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { [data-card-dl].is-busy svg { animation: none; opacity: 0.55; } }
         /* Persistent focus highlight after opening a per-card deep link */
         /* !important: a posted card (.cal-card.cal-card-posted, specificity 2) and
            a hovered card (.cal-card:hover, and .cal-card.cal-card-posted:hover at
@@ -3666,7 +3682,7 @@
         #calPreview .cal-card-grip { display: none; }
         @media (min-width: 768px) {
             /* Copy link and Archive stand in the bar, always in sight, instead of in the card's corners on hover. */
-            #calPreview :is(.cal-card-link, .cal-card-del) { display: none; }
+            #calPreview :is(.cal-card-link, .cal-card-del, .cal-card-dl) { display: none; }
             /* Picture left, everything else right. */
             #calView #calPreview { --cal-thumb-h: calc(var(--cal-preview-h) - 115px); }
             #calView #calPreview .cal-card { height: 100%; display: grid; grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -10859,7 +10875,7 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     background: var(--text-primary); color: var(--white); }
 #calView .cal-organizer-wrap[data-picking] .cal-bulk-color-swatch { border-color: var(--border); }
 #calView .cal-organizer-wrap[data-picking] .cal-select-bar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-#calView .cal-organizer-wrap[data-picking] :is(.cal-card-link, .cal-card-grip, .cal-card-del, .cal-thumb-zoom, .cal-card-add) { visibility: hidden; }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-card-link, .cal-card-grip, .cal-card-del, .cal-card-dl, .cal-thumb-zoom, .cal-card-add) { visibility: hidden; }
 #calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay { border-radius: inherit; }
 #calView .cal-organizer-wrap[data-picking] .cal-card-select-check {
     right: 9px; top: 9px; width: 24px; height: 24px; background: var(--white);

@@ -1,6 +1,6 @@
 'use strict';
 /* words-stay-in-forms-browser.js -- what the big check of 22 Dec 2026 found, outside the cards: words and links that
- * went missing from a form, in a real browser, fully offline (OPEN_REPAIRS 892, 894, 900, 902, 906, 907).
+ * went missing from a form, in a real browser, fully offline (OPEN_REPAIRS 900, 902, 906, 907, 909, 910).
  *
  *   L  Opened on Samples, or on SyncLinear: the client picker knows every client, and Templates opens.
  *   T  Templates, Quick look: a save that fails keeps what was typed in the boxes, and Save sends exactly that again.

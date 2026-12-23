@@ -38901,6 +38901,14 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/video-review-status-migration.js`, `test/video-review-menu-browser.js` (new), `test/rocio-board-browser.js` (both boards, every role), `test/review-stage-kit-browser.js` (video kit), `test/production-assignment-transition-policy.js`, `test/clean-urls-browser.js`.
 - Undo: revert the merge, then the rollback lines at the end of the migration.
 
+## 892. [2026-12-22 UTC, branch] Staff calendar: captions for several cards start from Select cards, and Share with client is first in More
+
+- Asked by the owner on 22 Dec, after 885. The star button "Write captions for several cards" left the desktop bar. **Select cards** now opens one row with colour, **Write captions**, Mark posted and Archive, so one selection serves all of them.
+- **Write captions** starts the same writer as before for the picked cards. Cards with a caption, or without a video, are still skipped, and the closing message now says both reasons (it only named the first).
+- **More options:** Share with client, a line, then Select cards right before Caption prompt.
+- Unchanged on purpose: the phone keeps **Write captions** as its own row in More, and the embedded calendar and Samples keep their toolbar.
+- Guards: `test/calendar-quiet-bar-browser.js`, `test/helpers/calendar-sheet-selection.js`, `test/caption-generate-browser.js` (picks cards and presses the button), `test/calendar-kebab-import-menu.js`.
+
 ## 893. [2026-12-22 UTC, branch] A trial card on the video board had no Approve button
 
 - Found live on the test client, minutes after 889: the bot's video on a card that is a trial opened on `/video_review` with "With the team: the SMM looks at Version A first" and "Approved in another window", and nothing to press. The board read the trial versions, which wait on nobody before the SMM has looked.
@@ -38935,6 +38943,19 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Guards: `test/month-window-same-as-sheet-browser.js` (plays in place for staff on computer and phone, nothing over the player, trial versions, Notes above it), `test/polish-calendar-browser.js` and `test/month-small-card-browser.js` (folded, then remembered).
 - Page files only: no function, table or setting. Undo: revert the merge.
 
+## 894. [2026-12-22 UTC, branch] Download on a card: the full-size video, the thumbnail and the caption in one press
+
+- Asked by the owner on 22 Dec, with the spot circled on the Sheet's card (under Archive): download the video in the format Frame.io's menu calls "Proxy, MP4 H264 1080x1920", download the thumbnail, copy the caption; two files, never a zip.
+- **Page only** (new fragment 193-card-download): no function, table or live setting changed, and nothing is written. The video's address comes from `frameio-view` as it already was (`renditions.high_quality`, newest version, sent as an attachment), so the browser's own download list shows the progress and the page holds no video in memory. The thumbnail is Drive's full-size picture (`=s0`).
+- **Never the 360p copy** in place of the full-size one: while Frame.io has not made it yet, the message says so and offers Open video.
+- A carousel saves every picture of its folder. A trial card gives the version whose letter is on show. A missing part, a refused copy or a picture that did not come is said in words.
+- Staff only; not on a client link and not on the phone layout. Also in the bar of the window a post opens in (Month, Week, Trials). At the smallest zoom it stands beside Archive, where there is room.
+- Known: the browser asks once per site whether it may download several files. That question is Chrome's and cannot be removed; "Allow" is remembered.
+- Hover tips: a control can ask for its tip below it (`data-tip-below`), so this one does not cover Archive.
+- Guards: `test/card-download-browser.js` (new), `test/trial-version-card-tabs-browser.js` (version on show).
+- Test race found on the way (main too, 2 of 12 runs under load): `test/helpers/trial-version-drafts.js` measured the card's height from a field the card had just redrawn. It now measures the card itself.
+- Undo: revert the merge.
+
 ## 904. [2026-12-23 UTC, branch] A status pressed with the same client open in a second tab was never saved, and said nothing
 
 - Seen live on the test client on 22 Dec: "Set all" in one tab, again some seconds later, and the second press stayed on the page and never reached the server. 2 of 2 with a second staff tab open, 0 of 1 with it closed. The next press in either tab waited too, until the other tab was closed.
@@ -38958,12 +38979,12 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 - Known and left: date, colour and platform icons on a card have the same short window.
 - Guard: `test/typed-words-survive-refresh-browser.js` (T9). Page files only. Undo: revert the merge.
 
-## 892. [2026-12-23 UTC, branch] Samples stayed on its waiting shapes when the client list came late
+## 909. [2026-12-23 UTC, branch] Samples stayed on its waiting shapes when the client list came late
 
 - Opened by its address before the client list had arrived, Samples (and Templates) waited for good until a refresh on another page. It now waits for the read that is on its way, or asks for a new one (040 `svEssentialsNow`).
 - Guard: `test/words-stay-in-forms-browser.js` (E). Page files only.
 
-## 894. [2026-12-23 UTC, branch] Submit: Shift swapped the link in a box for the last one pasted
+## 910. [2026-12-23 UTC, branch] Submit: Shift swapped the link in a box for the last one pasted
 
 - Shift in any link box replaced what it held, so Shift+Tab or a capital letter lost a link. It now pastes only into an empty box and only when Shift was pressed and let go on its own; the line over the list says so.
 - Guard: `test/words-stay-in-forms-browser.js` (S). Page files only.
@@ -38989,6 +39010,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - Words left in the change box came back in the conversation under the part, which then had no Approve and no way to finish the change. The box they were typed in is remembered: the change box opens again with the words and its Cancel, and "Write it here" brings words from the conversation back to the part (195).
 - The requests a client link sends are byte for byte the same (`test/client-review-requests-unchanged-browser.js`; only a staff-only function was re-pinned, for 906).
+- Two older checks looked for the words in the conversation's box (`review-stage-gauntlet2-browser.js` 2b, `review-stage-phone-browser.js`); they now look for the change box and the part in its heading, which is what this repair wants.
 - Guard: `test/review-client-never-lost-browser.js` (`half`, computer and phone).
 
 ## 900. [2026-12-23 UTC, branch] Filming plans: a search letter or a failed save emptied the form
@@ -38999,6 +39021,7 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 ## 901. [2026-12-23 UTC, branch] Trials: a change the team asked in the video window never reached the version
 
 - On a trial card each version carries its own statuses. "Request change" on Version B or C put the words on the card's work item and moved the card, while the version stayed For SMM Approval, so its old cut could still be approved. The change is now asked of the version on screen first (189 `svTrialStaffChange`, `svTrialStaffAsk`) and then filed as a note that names it; "Whole post" is the version on the card, and a shared caption or thumbnail goes to the version whose it is. Refused, the words go back in the box.
+- `trial-step6-notes-browser.js` took the first request with the words in it for the note. The version is asked first now, so it checks both, and that a plain comment under Whole post still names no version.
 - An editor's sign-in may not answer for a version, so there the words still go to the team as before. Trials with one version and trials on the older rules are unchanged.
 - Guard: `test/trial-notes-change-browser.js`. Page files only.
 

@@ -58,11 +58,11 @@ async function bar(browser, origin) {
     const clear = c => c === 'transparent' || /, 0\)$/.test(c);
     return { frame: ['Top', 'Right', 'Bottom', 'Left'].filter(s => parseFloat(cs['border' + s + 'Width']) && !clear(cs['border' + s + 'Color'])),
       page: cs.backgroundColor === getComputedStyle(document.body).backgroundColor || clear(cs.backgroundColor), last: last.id,
-      loose: ['archive'].filter(a => el.querySelector('.cal-select-btn[data-select-action="' + a + '"]')) };
+      loose: ['archive', 'caption'].filter(a => el.querySelector('.cal-select-btn[data-select-action="' + a + '"]')) };
   });
   expect(!b.frame.length && b.page, 'the bar has no frame and no surface of its own (' + JSON.stringify(b) + ')');
   expect(b.last === 'calNotifyClientBtn', 'Notify client closes the row (last is ' + b.last + ')');
-  expect(!b.loose.length, 'Select has no button of its own in the bar');
+  expect(!b.loose.length, 'Select and Write captions have no button of their own in the bar');
   for (const width of [1920, 1280, 960]) {
     await page.setViewportSize({ width, height: 900 });
     await settle(page);
@@ -77,9 +77,10 @@ async function bar(browser, origin) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('.cal-toolbar .cal-kebab').click();
   const rows = await page.locator('#calKebabMenu button:visible').allInnerTexts();
-  expect(/^Select cards$/.test(rows[0].trim()) && !rows.some(r => /import/i.test(r)), 'More options starts with Select and has no Import (' + rows.map(r => r.trim()).join(', ') + ')');
+  expect(rows.slice(0, 3).map(r => r.trim()).join('|') === 'Share with client|Select cards|Caption prompt' && !rows.some(r => /import/i.test(r)), 'More options: Share with client, Select cards, Caption prompt, and no Import (' + rows.map(r => r.trim()).join(', ') + ')');
   await page.locator('#calKebabMenu [data-select-action="archive"]').click();
   expect(await page.locator('#calSelectBar').isVisible(), 'Select starts picking cards');
+  expect(await page.locator('#calSelectBar button:not([data-bulk-color])').allInnerTexts().then(t => t.join('|')) === 'Write captions|Mark posted|Archive|Done', 'the bar for picked cards offers Write captions');
   await page.keyboard.press('Escape');
   await page.locator('#calOrganizeBtn').click();
   await page.locator('#calCardStatusBtn').click();

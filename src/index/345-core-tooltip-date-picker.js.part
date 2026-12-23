@@ -111,10 +111,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             let left = rect.left + rect.width / 2 - tipRect.width / 2;
             left = Math.max(edge, Math.min(vw - tipRect.width - edge, left));
             // Prefer above; fall back to below when the trigger sits
-            // near the top of the viewport.
+            // near the top of the viewport, or asks for it (data-tip-below: a button right above it must stay free).
             const aboveTop = rect.top - tipRect.height - margin;
             const belowTop = Math.min(vh - tipRect.height - edge, rect.bottom + margin);
-            if (aboveTop >= edge) {
+            if (aboveTop >= edge && !target.hasAttribute('data-tip-below')) {
                 top = aboveTop;
                 placement = 'above';
             } else {
