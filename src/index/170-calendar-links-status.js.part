@@ -12,8 +12,8 @@ import {
   _calPrefetchSaveGuards, _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice, _writeUiPrincipalKey,
-  _writeUiBoardHinted, _writeUiErrWhere, _writeUiPageBoard, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiRecordLanded,
-  _writeUiRemoveCompletedRepairRefs, _writeUiReportFailure, _writeUiReviewEvent, _writeUiStackWhere,
+  _writeUiBoardHinted, _writeUiPageBoard, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiRecordLanded,
+  _writeUiRemoveCompletedRepairRefs, _writeUiReportFailure, _writeUiReviewEvent, _writeUiWatchErrors,
   _writeUiSnapshotRepairRefs, _writeUiSourceEditsOnly, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
 import { _calNameSyncAfterSave } from './125-title-name-rule.js';
@@ -2123,22 +2123,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             const cv = document.getElementById('calView');
             return !!(cv && cv.isConnected && cv.offsetParent !== null) && !document.querySelector('.workload-view');
         };
-        addEventListener('error', e => {
-            try {
-                if (!on() || !e) return;
-                const msg = String(e.message || '');
-                // OPEN_REPAIRS 645: a cross-origin "Script error." is kept (as script_error); other empty ones are noise.
-                if (!e.error && (/ResizeObserver/.test(msg) || (!e.filename && !/^script error\.?$/i.test(msg)))) return;
-                _calReportEvent('calendar_uncaught', 'uncaught_error', '', e.error && e.error.stack ? _writeUiStackWhere(e.error) : _writeUiErrWhere(e.error && e.error.name, e.filename, e.lineno, e.colno, (e.error && e.error.message) || msg));
-            } catch (x) {}
-        });
-        addEventListener('unhandledrejection', e => {
-            try {
-                if (!on() || !e) return;
-                const r = e.reason;
-                _calReportEvent('calendar_uncaught', 'unhandled_rejection', '', r && typeof r === 'object' ? _writeUiStackWhere(r) : 'NonError');
-            } catch (x) {}
-        });
+        _writeUiWatchErrors(on, (code, where) => _calReportEvent('calendar_uncaught', code, '', where));
     })();
 
     // `replay`: this save finishes one a background replay found (290): whose lock it is in, and the statuses it has proven.

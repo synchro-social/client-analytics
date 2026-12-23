@@ -16,7 +16,7 @@ import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-n
 import { _fvLinkOf, svFrameMarks, svFrameNow, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTime, svFrameWarm } from './187-frame-viewer.js';
 import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnToFrame } from './188-frame-notes.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
-import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiStackWhere } from './120-calendar-flags-write-repair.js';
+import { _writeUiRefreshAuthority, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiWatchErrors } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords, _calCrqHeld, _calCrqOwn, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqHeldNotes } from './185-client-review-queue.js';
@@ -2185,27 +2185,10 @@ ${RS_CORNERS}
         [4000, 10000].forEach(ms => setTimeout(() => reread(Date.now() + 60000), ms));
         // What the reload cut off before the server got it is sent again by Kasper's own list (330 _kasperPressesResume).
     }
-    // An uncaught error while one of these pages is open: its kind and where, never its message (shared helpers in 120).
-    const _rsErrWhere = _writeUiErrWhere, _rsStackWhere = _writeUiStackWhere;
     // While this stage shows, a save refused from it is reported as from its own board, not the Calendar's (OPEN_REPAIRS 639).
     _writeUiSetBoardHint(() => (_rsBoardOn() ? R.mode : null));
-    addEventListener('error', e => {
-        try {
-            if (!_rsBoardOn() || !e) return;
-            // Browser noise that is not a fault (a ResizeObserver loop), and cross-origin errors with nothing in them.
-            const msg = String(e.message || '');
-            // OPEN_REPAIRS 645: a cross-origin "Script error." is kept (as script_error); other empty ones are noise.
-            if (!e.error && (/ResizeObserver/.test(msg) || (!e.filename && !/^script error\.?$/i.test(msg)))) return;
-            _rsReport('review_uncaught', 'uncaught_error', null, '', e.error && e.error.stack ? _rsStackWhere(e.error) : _rsErrWhere(e.error && e.error.name, e.filename, e.lineno, e.colno, (e.error && e.error.message) || msg));
-        } catch (x) {}
-    });
-    addEventListener('unhandledrejection', e => {
-        try {
-            if (!_rsBoardOn() || !e) return;
-            const r = e.reason;
-            _rsReport('review_uncaught', 'unhandled_rejection', null, '', r && typeof r === 'object' ? _rsStackWhere(r) : 'NonError');
-        } catch (x) {}
-    });
+    // An uncaught error while one of these pages is open: its kind and where, never its message (shared helpers in 120).
+    _writeUiWatchErrors(() => _rsBoardOn(), (code, where) => _rsReport('review_uncaught', code, null, '', where));
     function _rsFreshState() {
         return { curId: null, one: '', oneBack: null, oneSeen: new Set(), step: '', note: _rsBlankNote(), editing: '', editText: '', fold: false, saved: null,
             menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
