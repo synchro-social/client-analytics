@@ -52,3 +52,9 @@ export function browserEnv(body){
  };
  return Object.values(out).some(v=>v!==null)?out:null;
 }
+// Who had the problem (docs/ops/SITE_LOGGING.md): the name a staff page signs its saves with. Kept only when the staff
+// key verified, and only if it is on the team list (production_write_refusal_name_v1 checks that).
+export function browserPerson(body,staffRole){
+ const name=typeof body?.person==='string'?body.person.trim():'';
+ return staffRole&&name&&name.length<=80?name:null;
+}

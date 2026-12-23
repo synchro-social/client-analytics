@@ -1709,7 +1709,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        or gone the save error they get is exactly the one they would have got
        anyway.
 
-       No prose, name or token is sent. `_writeUiDiagnosticIds` is an allowlist,
+       No prose or token is sent, and no client's name; a staff page also says
+       who is signed in (docs/ops/SITE_LOGGING.md). `_writeUiDiagnosticIds` is an allowlist,
        and this narrows it further to the six keys the receipt table accepts.
        `request_id` is deliberately NOT among them: the gateway payload carries
        one, but it never reaches `_writeUiReportFailure`'s context object, so
@@ -1835,7 +1836,12 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             // link sends nothing.
             if (claim.page === 'staff_page') {
                 const ident = _syncviewStaffIdentityForHeaders();
-                if (ident && typeof ident.key === 'string' && ident.key) headers['X-Syncview-Key'] = ident.key;
+                if (ident && typeof ident.key === 'string' && ident.key) {
+                    headers['X-Syncview-Key'] = ident.key;
+                    // Who had the problem: the name their saves are signed with. Kept only if it is on the team list.
+                    const person = String(ident.member && ident.member.name || '').trim();
+                    if (person && person.length <= 80) claim.person = person;
+                }
             }
             let body = JSON.stringify(claim);
             if (new TextEncoder().encode(body).length > 2048) { delete claim.message; body = JSON.stringify(claim); }

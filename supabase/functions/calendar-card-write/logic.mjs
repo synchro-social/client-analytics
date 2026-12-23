@@ -401,6 +401,10 @@ function commentIds(s, includeDeleted = false) {
     .map((c) => String(c.id));
 }
 
+/* Fields whose changes the ledger keeps with the person's name (docs/ops/SITE_LOGGING.md). A caption has its own
+   version list, and statuses, links to work items and notes have rows of their own. */
+export const HISTORY_FIELDS = ["scheduled_date", "name", "asset_url", "thumbnail_url", "cta", "platforms", "youtube_title"];
+
 /* The ledger rows, with the live writer's role overrides: an approval is the
    client's and a Kasper approve, finish or close is Kasper's, whoever's key
    carried the save. */
@@ -462,6 +466,15 @@ export function buildEvents(client, inc, patch, existing, actor, now) {
   }
   // The Kasper ping's ledger row is written by a database trigger
   // (migrations/2026-09-10-kasper-urgent-ping-ledger.sql), not here.
+
+  if (existsAlready) {
+    for (const field of HISTORY_FIELDS) {
+      if (!has(patch, field)) continue;
+      const from = sv(existing, field);
+      const to = sv(inc, field);
+      if (from !== to) ev("field_change", { component: null, payload: { field, from: from.slice(0, 500), to: to.slice(0, 500) } });
+    }
+  }
 
   for (const [comp, col] of [["video", "linear_issue_id"], ["graphic", "graphic_linear_issue_id"]]) {
     if (!has(patch, col)) continue;

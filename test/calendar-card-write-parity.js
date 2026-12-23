@@ -10,7 +10,9 @@
  * Compared: buildIncoming, mergeCell, applyGuards (rows, conflicts and the phantom-row refusal), the update
  * payload, the comment-merge RPC arguments, and the event ledger. The one intended ledger difference is the live
  * writer's role override (an approval is the client's, a Kasper approve, finish or close is Kasper's), which the
- * repo copy of calendar-upsert never received; it is checked on its own below. The one intended difference in the
+ * repo copy of calendar-upsert never received; it is checked on its own below. Since 2026-12-23 the new writer also
+ * names who changed a date, title, link, CTA or platform (field_change rows), which calendar-upsert, frozen, does not:
+ * those rows are compared with the saved row itself. The one intended difference in the
  * stored row: a blank urgent time is stored as no time (null), where calendar-upsert sends "" and Postgres refuses
  * the save; that is checked on its own too.
  *
@@ -102,7 +104,7 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
   const actor = { actor: 'Staff', role: 'smm', source: 'ui' };
 
   const capture = fn => { try { return { value: fn() }; } catch (e) { return { error: e.message }; } };
-  let compared = 0, conflicts = 0, refusals = 0, blankStamps = 0;
+  let compared = 0, fieldRows = 0, conflicts = 0, refusals = 0, blankStamps = 0;
   // The intended difference in the stored row (see logic.mjs, NULLABLE_STAMP_COLUMNS).
   const URGENT_STAMPS = ['video_urgent_pinged_at', 'video_urgent_status_at', 'kasper_urgent_pinged_at', 'kasper_urgent_status_at'];
   const blankStampsToNull = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, URGENT_STAMPS.includes(k) && v === '' ? null : v]));
@@ -136,10 +138,14 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
     const ea = OLD.buildEvents('fixture', pa, incoming, existing, actor, NOW);
     const eb = NEW.buildEvents('fixture', pb, incoming, existing, actor, NOW);
     const overridden = e => /^approve_/.test(e.action) ? 'client' : /^kasper_(approve|finish|close)$/.test(e.action) ? 'kasper' : e.role;
-    ok(same(sorted(ea.map(e => ({ ...e, role: overridden(e) }))), sorted(eb)), `case ${i}: the ledger agrees (with the live role override)`);
+    ok(same(sorted(ea.map(e => ({ ...e, role: overridden(e) }))), sorted(eb.filter(e => e.action !== 'field_change'))), `case ${i}: the ledger agrees (with the live role override)`);
+    const named = NEW.HISTORY_FIELDS.filter(f => existing && existing.id && f in incoming && String(pb[f] ?? '') !== String(existing[f] ?? ''));
+    ok(same(eb.filter(e => e.action === 'field_change').map(e => [e.payload.field, e.payload.from, e.payload.to, e.actor]),
+      named.map(f => [f, String(existing[f] ?? ''), String(pb[f] ?? ''), 'Staff'])), `case ${i}: each changed field is one named row`);
+    fieldRows += named.length;
     compared += 1;
   }
-  ok(compared > 1500 && conflicts > 50 && refusals > 20 && blankStamps > 50, `the generator reached every branch (${compared} saved, ${conflicts} conflicts, ${refusals} refusals, ${blankStamps} blank urgent times)`);
+  ok(compared > 1500 && fieldRows > 500 && conflicts > 50 && refusals > 20 && blankStamps > 50, `the generator reached every branch (${compared} saved, ${conflicts} conflicts, ${refusals} refusals, ${blankStamps} blank urgent times)`);
 
   /* The Retry that failed live (2026-10-16): a whole-card save of a card that was never pinged carries the four
      urgent times blank. calendar-upsert stores "" (Postgres refuses it: "calendar update failed"); this writer

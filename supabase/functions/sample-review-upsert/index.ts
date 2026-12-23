@@ -536,6 +536,16 @@ function buildEvents(client: string, inc: Row, patch: JsonMap, existing: Existin
      live, and would re-open the same repo-is-not-production illusion. The
      trigger also covers writes that never pass through here. */
 
+  // Who changed what, for the card's history (docs/ops/SITE_LOGGING.md).
+  if (existsAlready) {
+    for (const field of ["name", "asset_url", "thumbnail_url", "creative_direction"]) {
+      if (!has(patch, field)) continue;
+      const from = sv(existing, field);
+      const to = sv(inc, field);
+      if (from !== to) ev("field_change", { component: null, payload: { field, from: from.slice(0, 500), to: to.slice(0, 500) } });
+    }
+  }
+
   for (const [comp, col] of [["video", "linear_issue_id"], ["graphic", "graphic_linear_issue_id"]]) {
     if (!has(patch, col)) continue;
     const before = sv(existing, col);

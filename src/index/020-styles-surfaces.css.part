@@ -1489,6 +1489,8 @@
         .cal-card-link:hover { color: var(--text-primary); }
         .cal-card-link.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); opacity: 1; }
         .cal-card-link svg { width: 13px; height: 13px; display: block; }
+        /* History (199): the next one along. */
+        .cal-card-hist { left: 67px; }
         /* Download the card's files (193): under Archive, the same size and the same hover as the link button. */
         .cal-card-dl { position: absolute; top: 37px; right: 7px; z-index: 4; width: 24px; height: 24px; border-radius: 7px;
             background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-secondary);
@@ -3822,6 +3824,45 @@
                video leaves no room for the time, the skip buttons and full screen. */
             #calPreview .cal-preview-stage { --fv-h: min(66dvh, 560px); padding: 0; background: var(--media-tub-bg); }
             #calView #calPreview .cal-preview-stage:not([hidden]) ~ .cal-card .cal-card-thumb > :not(.sv-phone-card-tools) { display: none !important; }
+        }
+
+        /* ── A card's history (199) ── */
+        .svh { box-sizing: border-box; display: flex; flex-direction: column; background: var(--white); color: var(--text-primary); }
+        /* In the card's window: over its fields, beside its picture. */
+        .svh-in { position: absolute; z-index: 5; top: 0; bottom: 0; left: 42%; right: 0; }
+        #calPreview .cal-preview-card:has(> .svh-in) { overflow: hidden; }
+        #calPreview:has(.svh-in) [data-card-hist] { border-color: var(--focus-ring); color: var(--focus-ring); }
+        .svh-overlay { display: flex; position: fixed; inset: 0; z-index: 325; align-items: center; justify-content: center; padding: 20px; background: var(--sv-bg-rgba-0-0-0-0_4); }
+        .svh-box { width: 560px; max-width: 100%; height: min(680px, 88vh); border-radius: 14px; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
+        .svh-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 4px; }
+        .svh-top h3 { margin: 0; font-size: 1.02rem; font-weight: 800; }
+        .svh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 22px; outline: none; }
+        .svh-body:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+        .svh-day { display: block; margin: 16px 0 2px; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); }
+        .svh-ul { list-style: none; margin: 0; padding: 0; }
+        .svh-e { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 9px 0; font-size: 0.86rem; line-height: 1.45; }
+        .svh-e > .sv-skeleton-line { align-self: center; }
+        .svh-av { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; display: flex; align-items: center; justify-content: center; font-size: 0.66rem; font-weight: 800; color: #fff; }
+        .svh-av-ico { background: var(--field-bg); color: var(--text-secondary); }
+        .svh-av-ico svg { width: 15px; height: 15px; }
+        .svh-d { padding-top: 3px; overflow-wrap: anywhere; }
+        .svh-d b { font-weight: 700; }
+        .svh-w { color: var(--text-secondary); }
+        .svh-t { padding-top: 4px; font-size: 0.76rem; color: var(--text-secondary); white-space: nowrap; }
+        .svh-st { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 0.74rem; font-weight: 700; white-space: nowrap; }
+        .svh-q { margin-top: 6px; padding: 7px 10px; border-radius: 7px; background: var(--field-bg); font-size: 0.83rem; white-space: pre-wrap; }
+        .svh-lk { padding: 0; border: 0; background: none; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; }
+        .svh-lk:focus-visible, .svh-again:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+        .svh-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); font-size: 0.86rem; }
+        .svh-again { padding: 8px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--white); color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+        .svh-end { margin: 14px 0 0; font-size: 0.78rem; color: var(--text-secondary); }
+        @media (max-width: 767px) {
+            .svh-overlay { padding: 0; }
+            .svh-box { width: 100%; height: 100%; border-radius: 0; }
+            .svh-top { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+            .svh-x { width: 44px; height: 44px; }
+            .svh-body { padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+            .svh-lk { display: inline-block; padding: 6px 0; }
         }
 
         /* Shared buttons */

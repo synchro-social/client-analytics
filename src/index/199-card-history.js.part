@@ -1,0 +1,296 @@
+import { CAPTION_GENERATE_EF_URL } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calParseIso } from './132-calendar-dates-ids.js';
+import { _calStatusSlug } from './170-calendar-links-status.js';
+import { svCaptionHistoryOn } from './188-review-stage-switch.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { sxrClientSlug, sxrState } from './270-samples-model.js';
+import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { wlShortName } from './070-core-client-names.js';
+import { _svClientInitials } from './095-shared-client.js';
+import { _svuAvatar } from './327-core-unread-badges.js';
+    /* THE HISTORY OF A CARD (Sidney, 23 Dec 2026: "history on every card, this is really good"; docs/ops/SITE_LOGGING.md).
+
+       The clock on a card says who did what to it, newest first: statuses, dates, titles, links, notes, captions, trial
+       versions and posts. The rows come from caption-generate (?action=card_history), which joins every ledger; this file
+       only puts them into words. It reads when it is opened, saves nothing, and is never on a client link.
+
+       In the card's window on a computer it stands where the card's own fields are, so the picture stays in sight.
+       Everywhere else it is a sheet of its own, the whole screen on a phone.
+
+       A change that no record names (dates and links before this went live) is told without a person, never guessed. */
+    const SVH_READ_MS = 12000;
+    const SVH_PARTS = { video: 'video', graphic: 'thumbnail', caption: 'caption', title: 'YouTube title' };
+    const SVH_ICO = {
+        clock: '<path d="M2.6 5.2A6 6 0 1 1 2 8"/><path d="M2.2 2.4v3h3"/><path d="M8 5v3.2l2.2 1.4"/>',
+        auto: '<rect x="2.5" y="5.5" width="11" height="8" rx="2"/><path d="M8 5.5V3M6 9.3v.4M10 9.3v.4"/>',
+        x: '<path d="M4 4l8 8M12 4l-8 8"/>'
+    };
+    let _svh = null;   // { surface, pid, slug, client, rows, more, error, off, host }
+
+    const _svhIco = (n, w) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w || 1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVH_ICO[n]}</svg>`;
+    const _svhB = s => `<b>${_calEsc(s)}</b>`;
+    const _svhMs = r => Date.parse(r.at) || 0;
+    const _svhList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+    const _svhPart = p => SVH_PARTS[p] || 'card';
+    const _svhLink = u => /^https:\/\/\S+$/i.test(String(u || '')) ? String(u) : '';
+    function _svhDay(iso) {
+        const v = String(iso || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return String(iso || '');
+        const d = _calParseIso(v), y = d.getFullYear() !== new Date().getFullYear();
+        return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(y ? { year: 'numeric' } : {}) });
+    }
+    function _svhChip(status) {
+        const s = _calStatusSlug(status), word = status === 'Client Approval' ? `${wlShortName(_svh && _svh.client) || 'Client'} Approval` : status;
+        return `<span class="svh-st" style="background:var(--cal-status-${s}-bg,var(--field-bg));color:var(--cal-status-${s}-fg,var(--text-primary))">${_calEsc(word)}</span>`;
+    }
+
+    /* ---------- rows into lines ---------- */
+    /* Newest first in, newest first out. One press often leaves several rows: they become one line. */
+    function _svhLines(rows) {
+        const out = [];
+        const near = (a, b, s) => Math.abs(_svhMs(a) - _svhMs(b)) <= s * 1000;
+        const same = (a, b) => (a.who || '') === (b.who || '') && (a.role || '') === (b.role || '');
+        const list = rows.map(r => Object.assign({}, r, { parts: [r.part] }));
+        const notes = list.filter(r => r.kind === 'note' && r.was !== 'deleted');
+        for (const r of list) {
+            // The client's own caption change: their note says it, so the nameless save beside it is not told twice.
+            if (r.kind === 'caption' && !r.who && notes.some(n => n.part === 'caption' && n.role === 'client' && near(n, r, 180))) continue;
+            // A request for changes and its note are one thing: the note's writer asked.
+            if (r.kind === 'status' && r.now === 'Tweaks Needed') {
+                const n = notes.find(x => !x.asked && x.part === r.part && near(x, r, 60));
+                if (n) { n.asked = true; continue; }
+            }
+            const twin = out.find(o => o.kind === r.kind && same(o, r) && (
+                r.kind === 'status' ? o.now === r.now && near(o, r, 60) && !o.parts.includes(r.part)
+                    : r.kind === 'approved' ? near(o, r, 60) && !o.parts.includes(r.part)
+                    : r.kind === 'due' || r.kind === 'assigned' ? o.now === r.now && near(o, r, 60)
+                    : r.kind === 'field' || r.kind === 'brief' ? o.part === r.part && near(o.first || o, r, 300)
+                    : r.kind === 'caption' ? o.part === r.part && o.now === r.now && r.now !== 'redo' && near(o.first || o, r, 600)
+                    : r.kind === 'trial' ? o.now === r.now && o.note === r.note && near(o.first || o, r, 300)
+                    : false));
+            if (!twin) { out.push(r); continue; }
+            if (!twin.parts.includes(r.part)) twin.parts.push(r.part);
+            if (r.kind === 'field') twin.was = r.was;   // the oldest value is the one it had before
+            twin.first = r;
+        }
+        // Typed and put back again within a few minutes: nothing changed.
+        return out.filter(r => !(r.kind === 'field' && (r.was || '') === (r.now || '')));
+    }
+
+    /* What happened, twice: after a name ("moved the post") and without one ("The post was moved"). */
+    function _svhWords(r) {
+        const say = (did, was) => ({ did, was });
+        const order = Object.keys(SVH_PARTS);
+        const parts = r.parts.filter(p => SVH_PARTS[p]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(_svhPart);
+        const it = _calEsc(parts.length ? _svhList(parts) : 'card'), were = parts.length > 1 ? 'were' : 'was';
+        const old = (_svhLink(r.was) && r.was !== r.now) ? ` <a class="svh-lk" href="${_calEscAttr(r.was)}" target="_blank" rel="noopener noreferrer">See the one before</a>` : '';
+        switch (r.kind) {
+            case 'created': return say('created the card', 'The card was created');
+            case 'archived': return say('archived the card', 'The card was archived');
+            case 'status':
+                if (r.now === 'Approved') return say(`approved the ${it}`, `The ${it} ${were} approved`);
+                if (/ (Approval|Review)$/.test(r.now || '')) return say(`sent the ${it} to ${_svhChip(r.now)}`, `The ${it} went to ${_svhChip(r.now)}`);
+                return r.now ? say(`set the ${it} to ${_svhChip(r.now)}`, `The ${it} ${were} set to ${_svhChip(r.now)}`) : null;
+            case 'approved': return say(`approved the ${it}`, `The ${it} ${were} approved`);
+            case 'kasper_approved': return say(/^kasper\b/i.test(r.who || '') ? 'approved the card' : 'approved the card for Kasper', 'Kasper approved the card');
+            case 'urgent': return say(`marked the ${it} as urgent`, `The ${it} ${were} marked as urgent`);
+            case 'due': return r.now ? say(`set the ${it}'s due date to ${_svhB(_svhDay(r.now))}`, `The ${it}'s due date was set to ${_svhB(_svhDay(r.now))}`)
+                : say(`changed the ${it}'s due date`, `The ${it}'s due date was changed`);
+            case 'assigned': return r.now ? say(`gave the ${it} to ${_svhB(r.now)}`, `The ${it} was given to ${_svhB(r.now)}`)
+                : say(`changed who the ${it} is with`, `The person on the ${it} was changed`);
+            case 'brief': return say(`changed the ${it}'s brief`, `The ${it}'s brief was changed`);
+            case 'note':
+                if (r.asked) return say(`asked for a change to the ${it} ${_svhChip('Tweaks Needed')}`, `A change to the ${it} was asked for ${_svhChip('Tweaks Needed')}`);
+                return say(`left a note on the ${it}`, `A note was left on the ${it}`);
+            case 'reply': return say(`replied to a note on the ${it}`, `A note on the ${it} got a reply`);
+            case 'note_deleted': return say(`deleted a note on the ${it}`, `A note on the ${it} was deleted`);
+            case 'note_done': return say(`marked a note on the ${it} as done`, `A note on the ${it} was marked as done`);
+            case 'note_reopened': return say(`opened a note on the ${it} again`, `A note on the ${it} was opened again`);
+            case 'caption': {
+                const c = r.part === 'caption_alt' ? 'second caption' : 'caption';
+                const see = r.part !== 'caption_alt' && _svhCaptionCan() ? ' <button type="button" class="svh-lk" onclick="_svhCaption()">See the versions</button>' : '';
+                if (r.now === 'generated') return say(`had the ${c} written${see}`, `A new ${c} was written${see}`);
+                if (r.now === 'redo') return say(`had the ${c} written again${see}`, `The ${c} was written again${see}`);
+                if (r.now === 'restored') return say(`put an earlier ${c} back${see}`, `An earlier ${c} was put back${see}`);
+                return say(`changed the ${c}${see}`, `The ${c} was changed${see}`);
+            }
+            case 'post': {
+                const at = { instagram: 'Instagram', facebook: 'Facebook' }[r.part] || 'TikTok';
+                if (r.now === 'posted') return say(`posted it on ${at}`, `It was posted on ${at}`);
+                if (r.now === 'failed') return say(`tried to post it on ${at}, and ${at} refused it`, `${at} refused the post`);
+                if (r.now === 'scheduled') return say(`scheduled it for ${at}`, `It was scheduled for ${at}`);
+                if (/^cancel/.test(r.now || '')) return say(`cancelled the ${at} post`, `The ${at} post was cancelled`);
+                return say(`sent it to ${at}`, `It was sent to ${at}`);
+            }
+            case 'field': return _svhField(r, say, old);
+            case 'trial': return _svhTrial(r, say);
+        }
+        return null;
+    }
+    function _svhField(r, say, old) {
+        const change = (what, value) => {
+            const to = value && r.now ? (r.was ? ` from ${_svhB(value(r.was))}` : '') + ` to ${_svhB(value(r.now))}` : '';
+            return say(`changed the ${what}${to}`, `The ${what} was changed${to}`);
+        };
+        const short = s => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 88).trimEnd() + '…' : t; };
+        const names = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn' };
+        switch (r.part) {
+            case 'scheduled_date':
+                if (!r.now) return say(`took the date off${r.was ? ` (it was ${_svhB(_svhDay(r.was))})` : ''}`, `The date was taken off${r.was ? ` (it was ${_svhB(_svhDay(r.was))})` : ''}`);
+                return r.was ? say(`moved the post from ${_svhB(_svhDay(r.was))} to ${_svhB(_svhDay(r.now))}`, `The post was moved from ${_svhB(_svhDay(r.was))} to ${_svhB(_svhDay(r.now))}`)
+                    : say(`put the post on ${_svhB(_svhDay(r.now))}`, `The post was put on ${_svhB(_svhDay(r.now))}`);
+            case 'name': return change('title', short);
+            case 'youtube_title': return change('YouTube title', short);
+            case 'cta': return change('CTA', short);
+            case 'platforms': return change('platforms', v => _svhList(String(v).split(/[,\s]+/).filter(Boolean).map(x => names[x.toLowerCase()] || x)));
+            case 'creative_direction': return change('creative direction');
+            case 'asset_url': case 'thumbnail_url': {
+                const w = r.part === 'asset_url' ? 'video' : 'thumbnail';
+                if (!r.now) return say(`took the ${w} off${old}`, `The ${w} was taken off${old}`);
+                return r.was ? say(`added a new ${w}${old}`, `A new ${w} was added${old}`) : say(`added the ${w}`, `The ${w} was added`);
+            }
+        }
+        return null;
+    }
+    function _svhTrial(r, say) {
+        const m = /^(?:Video|Version) ([A-Z])(?:: (.+))?$/.exec(String(r.note || ''));
+        const v = _calEsc(m ? 'Video ' + m[1] : 'a version'), to = m && m[2];
+        switch (r.now) {
+            case 'on': case 'only_on': return say('made this a trial', 'This became a trial');
+            case 'off': case 'only_off': return say('turned the trial off', 'The trial was turned off');
+            case 'version_add': case 'versions_import': return say(`added ${v}`, `${v} was added`);
+            case 'version_drop': return say(`took ${v} out of the trial`, `${v} was taken out of the trial`);
+            case 'version_restore': return say(`put ${v} back in the trial`, `${v} was put back in the trial`);
+            case 'version_link_set': case 'version_new_cut': return say(`put a new video in ${v}`, `${v} got a new video`);
+            case 'version_fields_set': return say(`changed ${v}'s details`, `${v}'s details were changed`);
+            case 'status': return to ? say(`sent ${v} to ${_svhChip(to)}`, `${v} went to ${_svhChip(to)}`) : say(`changed ${v}'s status`, `${v}'s status was changed`);
+            case 'approve': case 'approve_all': return say(`approved ${v}`, `${v} was approved`);
+            case 'change': return say(`asked for a change to ${v}`, `A change to ${v} was asked for`);
+            case 'pass': return say(`passed on ${v}`, `${v} was passed on`);
+            case 'trial_start': return say(`started the trial of ${v}`, `The trial of ${v} started`);
+            case 'trial_end': return say('ended the trial', 'The trial ended');
+            case 'winner_set': return say(`picked ${v} as the winner`, `${v} was picked as the winner`);
+            case 'winner_undo': return say('took the winner back', 'The winner was taken back');
+            case 'schedule': return say('scheduled the trial', 'The trial was scheduled');
+            case 'unschedule': return say('took the trial off the schedule', 'The trial was taken off the schedule');
+            case 'put_back': return say('put the trial back', 'The trial was put back');
+        }
+        return null;
+    }
+
+    function _svhLineHtml(r) {
+        const w = _svhWords(r);
+        if (!w) return '';
+        const client = r.role === 'client', auto = r.role === 'system';
+        const who = client ? (_svh.client || r.who || 'Client') : auto ? 'SyncView' : r.who;
+        const face = auto ? `<span class="svh-av svh-av-ico">${_svhIco('auto', 1.6)}</span>`
+            : !who ? `<span class="svh-av svh-av-ico">${_svhIco('clock')}</span>`
+            : _svuAvatar({ author: who, role: r.role, author_role: r.role }, 'svh-av', _svh.slug);
+        const pic = client && face.includes('svu-initial') ? `<span class="svh-av svu-initial" style="background:hsl(172,52%,var(--svu-initial-lightness,46%))" aria-hidden="true">${_calEsc(_svClientInitials(who))}</span>` : face;
+        const quote = (r.kind === 'note' || r.kind === 'reply' || (r.kind === 'caption' && r.now === 'redo') || (r.kind === 'post' && r.now === 'failed') || r.kind === 'note_deleted') && r.note
+            ? `<div class="svh-q">${_calEsc(r.note)}</div>` : '';
+        const gone = (r.kind === 'note' || r.kind === 'reply') && r.was === 'deleted' ? ' <span class="svh-w">(deleted since)</span>' : '';
+        const text = who ? `${_svhB(who)}${client ? ' <span class="svh-w">(client)</span>' : auto ? ' <span class="svh-w">(automatic)</span>' : ''} ${w.did}` : w.was;
+        const at = new Date(r.at);
+        return `<li class="svh-e">${pic}<div class="svh-d">${text}${gone}${quote}</div><time class="svh-t" datetime="${_calEscAttr(at.toISOString())}">${_calEsc(at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</time></li>`;
+    }
+    function _svhListHtml(rows) {
+        const key = d => d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
+        const today = new Date(), yest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+        let last = null, html = '';
+        for (const r of _svhLines(rows)) {
+            const line = _svhLineHtml(r);
+            if (!line) continue;
+            const d = new Date(r.at), k = key(d);
+            if (k !== last) {
+                const word = k === key(today) ? 'Today' : k === key(yest) ? 'Yesterday'
+                    : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+                html += (last === null ? '' : '</ul>') + `<h4 class="svh-day">${_calEsc(word)}</h4><ul class="svh-ul">`;
+                last = k;
+            }
+            html += line;
+        }
+        return last === null ? '' : html + '</ul>';
+    }
+
+    /* ---------- the panel ---------- */
+    function _svhPaint() {
+        const st = _svh, box = st && st.host.querySelector('.svh-body');
+        if (!box) return;
+        if (st.error) box.innerHTML = '<div class="svh-empty"><p>The history could not be read.</p><button type="button" class="svh-again" onclick="_svhRead()">Try again</button></div>';
+        else if (!st.rows) {
+            box.innerHTML = '<div role="status" aria-label="Reading the history"><span class="sv-skeleton sv-skeleton-line svh-day" style="width:64px"></span>'
+                + ['78%', '62%', '84%', '56%', '72%'].map(w => `<div class="svh-e" aria-hidden="true"><span class="sv-skeleton svh-av"></span><span class="sv-skeleton sv-skeleton-line" style="width:${w}"></span></div>`).join('') + '</div>';
+        } else {
+            box.innerHTML = _svhListHtml(st.rows) || `<div class="svh-empty"><p>${st.off ? 'The history is not switched on yet.' : 'Nothing has happened to this card yet.'}</p></div>`;
+            if (st.more) box.insertAdjacentHTML('beforeend', '<p class="svh-end">Older changes are kept, but not shown here.</p>');
+        }
+    }
+    async function _svhRead() {
+        const st = _svh;
+        if (!st) return;
+        st.error = false; st.rows = null;
+        _svhPaint();
+        const url = CAPTION_GENERATE_EF_URL + '?action=card_history&surface=' + st.surface + '&client=' + encodeURIComponent(st.slug) + '&post=' + encodeURIComponent(st.pid);
+        let j = null;
+        try {
+            const r = await fetch(url, { method: 'GET', cache: 'no-store', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL), signal: AbortSignal.timeout(SVH_READ_MS) });
+            j = await r.json();
+        } catch (e) { j = null; }
+        if (_svh !== st) return;   // closed, or another card's meanwhile
+        if (!j || j.ok !== true) st.error = true;
+        else { st.off = j.available === false; st.more = !!j.more; st.rows = Array.isArray(j.rows) ? j.rows : []; }
+        _svhPaint();
+    }
+    function svCardHistoryToggle(event, surface, pid) {
+        event?.preventDefault?.(); event?.stopPropagation?.();
+        const open = _svh && _svh.host.isConnected && _svh.pid === pid;
+        svCardHistoryClose();
+        if (open || _isClientLink || !pid) return;
+        const sxr = surface === 'sxr';
+        const client = sxr ? sxrState.client : calState.client;
+        const inWindow = !sxr && calState.previewId === pid && window.matchMedia('(min-width: 768px)').matches && document.querySelector('#calPreview .cal-preview-card');
+        const host = document.createElement('div');
+        const inner = `<div class="svh-top"><h3 id="svhTitle">History</h3>${inWindow ? '' : `<button type="button" class="cal-preview-btn svh-x" onclick="svCardHistoryClose()" aria-label="Close">${_svhIco('x', 2.2)}</button>`}</div><div class="svh-body" tabindex="0" aria-labelledby="svhTitle"></div>`;
+        if (inWindow) {
+            host.className = 'svh svh-in';
+            host.setAttribute('role', 'region');
+            host.setAttribute('aria-labelledby', 'svhTitle');
+            host.innerHTML = inner;
+            inWindow.appendChild(host);
+        } else {
+            host.id = 'svhOverlay';
+            host.className = 'svh-overlay open';
+            host.innerHTML = `<div class="svh svh-box" id="svhBox" role="dialog" aria-modal="true" aria-labelledby="svhTitle">${inner}</div>`;
+            host.addEventListener('pointerdown', e => { host._began = e.target === host; });
+            host.addEventListener('click', e => { if (e.target === host && host._began) svCardHistoryClose(); });
+            document.body.appendChild(host);
+        }
+        _svh = { surface: sxr ? 'sxr' : 'calendar', pid, client: String(client && client.name || client || ''), slug: sxr ? sxrClientSlug(client) : calClientSlug(client || ''), rows: null, host };
+        svLayerOverlay('card-history', inWindow ? '#calPreview .svh-in' : '#svhOverlay', inWindow ? '#calPreview .svh-in' : '#svhBox', () => svCardHistoryClose(), inWindow ? { isOpen: () => host.isConnected } : {});
+        host.querySelector(inWindow ? '.svh-body' : '.svh-x').focus({ preventScroll: true });
+        _svhRead();
+    }
+    function svCardHistoryClose() {
+        const st = _svh;
+        _svh = null;
+        if (!st) return;
+        st.host.remove();
+        svLayerRelease('card-history', { focus: true });
+    }
+    function _svhCaptionCan() { return !!_svh && _svh.surface === 'calendar' && svCaptionHistoryOn() && calState.posts.some(p => p.id === _svh.pid); }
+    function _svhCaption() { if (_svhCaptionCan()) window._calOpenCaptionHistory(_svh.pid); }
+    /* The button, for the card's window, the Sheet's card and the Samples card. */
+    function svCardHistoryBtnHtml(surface, pid, cls) {
+        if (_isClientLink) return '';
+        return `<button class="${cls}" type="button" data-card-hist="${_calEscAttr(pid)}" onclick="svCardHistoryToggle(event,'${surface}','${_calEscAttr(pid)}')" aria-label="History" data-tip="History" data-tip-below>${_svhIco('clock')}</button>`;
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _svhCaption, _svhRead, svCardHistoryClose, svCardHistoryToggle
+    });
+export { svCardHistoryBtnHtml };
