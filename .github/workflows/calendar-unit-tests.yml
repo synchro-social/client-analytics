@@ -42,7 +42,7 @@ name: Calendar unit tests
 # same job family, and a red one no longer hides the ones after it). A pull request
 # now holds about 90 runner-minutes instead of about 175, and no seat for longer
 # than about 9 minutes. The seats also stay a fair queue now: each width of the
-# phone matrix has its own seat, and the guards job is two parts, so no seat is
+# phone matrix has its own seat, and the guards job is three parts, so no seat is
 # loaded twice as long as another. To add a check, add a line to a lane step.
 #
 # Review page (2026-10-19, session Pitstop). The Gauntlet Three added in #2237 ran
@@ -706,15 +706,15 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CI_DEEP: ${{ needs.changes.outputs.deep }}
-    # Two parts, three suites side by side in each (2026-10-19, session Express). As one serial job the guards
-    # took 19 to 26 minutes and were cancelled at the old 20 and 35 minute limits as suites were added; a part
-    # now takes about 5 minutes. Add a new guard as a line in the shorter part. On 23 Dec 2026 part 1 had
-    # reached 875 to 894 of its 900 seconds and was cancelled once: six suites moved to part 2 (OPEN_REPAIRS 930).
+    # Three parts, three suites side by side in each (two since 2026-10-19, session Express; three since 2026-12-23,
+    # OPEN_REPAIRS 930: a part had reached 875 to 894 of its 900 seconds). In a full run each part now takes about 9
+    # minutes. Add a new guard as a line in the shortest part, and a slow one near the top: a part is only as quick as
+    # its last long suite.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -726,19 +726,22 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium
-      - name: Browser regression guards, three side by side (part 1 of 2)
+      - name: Browser regression guards, three side by side (part 1 of 3)
         if: ${{ matrix.part == 1 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
-          [night] Kasper's second review layout behind review_stage_kasper_layout2 (list on the left, every part on stage, Finish at the top right, vertical and wide videos, today's page when off or narrow)|node test/review-stage-kasper-layout2-browser.js
+          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
           [night] Kasper's tab boots fast behind kasper_fast_boot (no Refreshing pill, the review page's code and the player's switch start at page start, the first video is asked for before the card paints, a loader instead of the old page on a second visit; off, someone else and wrong shape change nothing)|node test/kasper-fast-boot-browser.js
-          Kasper's tab has no header and boots behind one still screen (hard refresh at 1440 and 1280 sampled every frame, empty queue, side panel open and close, phone and client link unchanged)|node test/kasper-page-shell-browser.js
+          [night] Kasper's second review layout behind review_stage_kasper_layout2 (list on the left, every part on stage, Finish at the top right, vertical and wide videos, today's page when off or narrow)|node test/review-stage-kasper-layout2-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           [night] Review page owner feedback round 7 (Kasper list button and one-row heading, Notify client by the menu, play buttons autoplay, Analytics hidden behind analytics_hidden)|node test/review-stage-curtain-seven-browser.js
-          [night] The client review page, finishing touches (Finish waits while saving, plain not-saved words, speed button, opens on Review, thumbnails open the viewer, words kept across a reload)|node test/review-stage-finish-polish-browser.js
-          Client link as one page under the new review header (one header on every tab, no Analytics, no frame, Frame.io player on the video step)|node test/review-stage-client-layout-browser.js
           [night] Client link header and strip on every width (a picked post wholly in the strip, phone tabs keep their count inside, the open step in view at 320)|node test/review-stage-client-strip-tabs-browser.js
+          Client review page polish behind its switch (Approve spinner then check, no wait cursor, a sent change keeps its box open, no Sending text, delete cross with a confirm, old page when off)|node test/review-client-polish-browser.js
+          [night] The client review page, finishing touches (Finish waits while saving, plain not-saved words, speed button, opens on Review, thumbnails open the viewer, words kept across a reload)|node test/review-stage-finish-polish-browser.js
+          Kasper's tab has no header and boots behind one still screen (hard refresh at 1440 and 1280 sampled every frame, empty queue, side panel open and close, phone and client link unchanged)|node test/kasper-page-shell-browser.js
+          Client link as one page under the new review header (one header on every tab, no Analytics, no frame, Frame.io player on the video step)|node test/review-stage-client-layout-browser.js
           Client link end state, a held answer and a quoted caption (no lone divider, offline names the connection, caption edit keeps its lines)|node test/review-stage-client-end-words-browser.js
           Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js
           Client link, Ask for a change always clickable (a comment is only a message; with no part picked it asks what should change, inline; one part sends at once; Escape closes)|node test/review-stage-client-ask-change-browser.js
@@ -753,7 +756,94 @@ jobs:
           New review page behind its switches (client link, SMM Review tab, Kasper Review Session; old page when off)|node test/review-stage-browser.js
           Finish reviewing draws the eye once every part is answered (slow breathing ring, still with reduced motion)|node test/review-stage-finish-browser.js
           Client review message box and caption edits (part chips, comment or change request, the caption itself changes, thin scrollbars)|node test/review-stage-client-composer-browser.js
-          Client review page polish behind its switch (Approve spinner then check, no wait cursor, a sent change keeps its box open, no Sending text, delete cross with a confirm, old page when off)|node test/review-client-polish-browser.js
+          LANES
+      - name: Browser regression guards, three side by side (part 2 of 3)
+        if: ${{ matrix.part == 2 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] A refresh paints the right skeleton and keeps the tab|node test/refresh-skeleton-browser.js
+          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
+          Clean addresses reach their screens, Kasper sub-tabs included|node test/clean-urls-browser.js
+          [night] Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
+          [night] Client link in a dark browser, frame by frame (dark from the first frame, loading screen in the page's shape)|node test/client-link-dark-first-paint-browser.js
+          Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
+          Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
+          A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
+          [night] New review page as one system (one Kasper header on every section, Messages inside the tab, no page scroll, the app's colour tokens)|node test/review-stage-one-system-browser.js
+          Kasper's queue waits for the client list (skeleton, then every card at once; the notice names no client)|node docs/syncview-design/tests/kasper-roster-race-browser.js
+          The client review page, gauntlet 2 (a post that left the list, words kept per post, a long caption, Escape, arrow keys)|node test/review-stage-gauntlet2-browser.js
+          Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
+          The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
+          The review stage's play button has its final look from the first frame (frame by frame, light and dark, 1440 and 390)|node test/review-stage-first-frame-browser.js
+          The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
+          A post answered elsewhere stays on the review stage, marked, and typed words go to the team as a note|node test/review-stage-elsewhere-browser.js
+          Smooth part switching on the new review page (only the media fades; panel, header, strip never blink)|node test/review-stage-smooth-browser.js
+          Client link first paint, frame by frame (saved theme from the first frame, review-shaped loading screen, no old-page flash)|node test/first-paint-theme-browser.js
+          Calendar and Samples, a failed save, archive or reschedule says so|node test/calendar-samples-save-honesty-browser.js
+          Placeholder to content is a fade (Kasper, Today; none with reduced motion)|node test/loading-fade-browser.js
+          Card rename, read-only for clients, synced for staff|node docs/syncview-design/tests/rename-sync-browser.js
+          Client link small fixes: Full screen on narrow vertical players, Back goes back a tab, Escape closes Notes|node test/review-stage-curtain-ten-browser.js
+          Client review, approve and request changes on the client link|node docs/syncview-design/tests/client-review-write-browser.js
+          Post tab (name, platform tint, caption from the Calendar)|node test/post-tab-browser.js
+          Public start-here page at /start (loads clean, both tutorial players play, client and videographer views)|node test/start-page-browser.js
+          Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
+          Today, Open card carries the card in the address|node docs/syncview-design/tests/today-open-card-address-browser.js
+          Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
+          Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
+          Today upload dates: sort order and colours|node docs/syncview-design/tests/today-upload-dates-browser.js
+          Today captions: tweaks needed shows, approved does not|node docs/syncview-design/tests/today-caption-tweaks-browser.js
+          Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
+          LANES
+      - name: Browser regression guards, three side by side (part 3 of 3)
+        if: ${{ matrix.part == 3 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          A status pressed on a card that still says Saved, syncing is never lost (one tab, two tabs, a closed tab)|node test/status-on-syncing-card-browser.js
+          Post tab From a card on both sides behind post_sources_v1 (copied server side, no browser upload, same key after a re-copy; switch off is today's page)|node test/post-from-card-browser.js
+          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
+          Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
+          Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
+          Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
+          Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
+          Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
+          Production comment thread|node docs/syncview-design/tests/prod-comments-browser.js
+          Archived cards restore|node docs/syncview-design/tests/archived-restore-browser.js
+          Calendar Frame folder button|node docs/syncview-design/tests/calendar-frame-folder-button-browser.js
+          Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
+          [night] Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
+          Workload, signed out shows no board|node docs/syncview-design/tests/workload-signed-out-browser.js
+          Calm Workload view behind its switch (one click to details, saves once)|node docs/syncview-design/tests/workload-calm-browser.js
+          Calm Workload switch off leaves the old Workload byte-identical|node docs/syncview-design/tests/workload-calm-off-browser.js
+          Calm Workload for everyone (workload_calm_staff all:true, hint holds the loader, old staff list still works)|node docs/syncview-design/tests/workload-calm-all-browser.js
+          Every staff switch takes all:true (on for staff in no list, never the client link, a list still a list, a bad row off)|node docs/syncview-design/tests/staff-switch-all-browser.js
+          Calm Workload, every click (pills, chips, one Open link, close three ways, folds, filters, weeks, dark, phone)|node docs/syncview-design/tests/workload-calm-interactions-browser.js
+          Calm Workload, no flashing warning on refresh, plan-origin marks, editor name colour|node docs/syncview-design/tests/workload-calm-five-browser.js
+          Calm Workload, a client row with 3+ days of buffer keeps its green dot (red, orange, mixed grey, dark)|node docs/syncview-design/tests/workload-calm-buffer-dot-browser.js
+          Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
+          Instagram cover image|node test/instagram-cover-browser.js
+          Instagram carousel picker (2 to 10 items, reorder, remove, one create in order)|node test/instagram-carousel-browser.js
+          Instagram also to Facebook (box on by default, off for a trial, a video carousel or no Page; results apart)|node test/instagram-facebook-browser.js
+          Open Post for Me beside every no-account message on the Post tab (desktop and phone; none with an account)|node test/postforme-link-browser.js
+          A card shows what the Post page did with it (goes out, posted, did not go out; no taller; nothing guessed)|node test/card-posts-browser.js
+          The history of a card (one press one line, names, no guessing, window, Sheet and phone; staff only)|node test/card-history-browser.js
+          Post tab folder drop on both sides behind post_sources_v1 (video, cover and caption; pick lists; images as a carousel; one folder at a time; switch off is today's page)|node test/post-folder-drop-browser.js
+          Post tab trial card: each approved version its own Instagram trial reel (own video, thumbnail, caption, key per letter; a press again sends only what did not go)|node test/post-trial-versions-browser.js
+          Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
+          TikTok upload steps|node test/tiktok-upload-steps-browser.js
+          TikTok keeps its press key across a reload while the post's outcome is unknown (dropped on success or a 4xx; re-uploads after 20 hours under the same key)|node test/tiktok-press-key-reload-browser.js
+          TikTok queue, overdue rows say so|node test/tiktok-overdue-status-browser.js
+          Staff gate stub refuses invented keys beside the fake gateway|node test/staff-gate-stub-refusal-local.js
+          Staff gate seed answers trial-reels reads sent with an invented key in the browser (no live 401s)|node test/staff-gate-trial-reels-stub-local.js
+          TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
+          TikTok preview clears when the form empties|node test/tiktok-preview-empty-clearance-browser.js
+          Kasper's With the editors rows: Client · Title on one line, a small grey date below|node test/review-stage-with-editors-row-browser.js
+          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
+          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
+          Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
           A client deleting their own change request on a Production-linked part also deletes the Production copy (OPEN_REPAIRS 690)|node test/client-delete-front-door-browser.js
           Client review notes in the quiet design behind the same switch (rows, first names, day lines, quiet status words, Reply on hover on team comments only, bubbles when off)|node test/review-client-notes-browser.js
           Client review notes badges behind the same switch (corner count for new, plain number for waiting, never both, read on open, none when off)|node test/review-client-badges-browser.js
@@ -778,7 +868,6 @@ jobs:
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
           A status pressed with the same client open in a second tab is saved, and a tab in the way is named|node test/two-tabs-status-save-browser.js
-          A status pressed on a card that still says Saved, syncing is never lost (one tab, two tabs, a closed tab)|node test/status-on-syncing-card-browser.js
           Notes ask who reads the answer when the client wrote last|node test/notes-who-reads-it-browser.js
           The public upload page does not list the clients|node test/upload-link-client-search-browser.js
           Client link opening: everything asked once and early, each tab's own loading shape, the next post ready, the next part at once|node test/client-opening-browser.js
@@ -804,88 +893,6 @@ jobs:
           Post tab names the account each network posts to and lets staff pick one behind post_account_pick_v1 (name beside the toggle, second account saved by the button only, none saved, switch off is today's page)|node test/post-account-pick-browser.js
           Post tab source choice: From Content Calendar by default, in the house's small two-option row (not the post-type control); switch off is today's page|node test/post-source-choice-browser.js
           Post tab caption keeps its exact lines and spaces from the card to the request (Windows paste, From Content Calendar, draft reload); a TikTok photo post with line breaks says TikTok can show one paragraph|node test/post-caption-format-browser.js
-          LANES
-      - name: Browser regression guards, three side by side (part 2 of 2)
-        if: ${{ matrix.part == 2 }}
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: |
-          node scripts/ci-lanes.js --lanes=3 <<'LANES'
-          [night] Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
-          Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
-          Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
-          A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
-          Clean addresses reach their screens, Kasper sub-tabs included|node test/clean-urls-browser.js
-          [night] Client link in a dark browser, frame by frame (dark from the first frame, loading screen in the page's shape)|node test/client-link-dark-first-paint-browser.js
-          [night] New review page as one system (one Kasper header on every section, Messages inside the tab, no page scroll, the app's colour tokens)|node test/review-stage-one-system-browser.js
-          Kasper's queue waits for the client list (skeleton, then every card at once; the notice names no client)|node docs/syncview-design/tests/kasper-roster-race-browser.js
-          The client review page, gauntlet 2 (a post that left the list, words kept per post, a long caption, Escape, arrow keys)|node test/review-stage-gauntlet2-browser.js
-          Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
-          The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
-          [night] A refresh paints the right skeleton and keeps the tab|node test/refresh-skeleton-browser.js
-          The review stage's play button has its final look from the first frame (frame by frame, light and dark, 1440 and 390)|node test/review-stage-first-frame-browser.js
-          The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
-          A post answered elsewhere stays on the review stage, marked, and typed words go to the team as a note|node test/review-stage-elsewhere-browser.js
-          Smooth part switching on the new review page (only the media fades; panel, header, strip never blink)|node test/review-stage-smooth-browser.js
-          Client link first paint, frame by frame (saved theme from the first frame, review-shaped loading screen, no old-page flash)|node test/first-paint-theme-browser.js
-          Calendar and Samples, a failed save, archive or reschedule says so|node test/calendar-samples-save-honesty-browser.js
-          Placeholder to content is a fade (Kasper, Today; none with reduced motion)|node test/loading-fade-browser.js
-          Card rename, read-only for clients, synced for staff|node docs/syncview-design/tests/rename-sync-browser.js
-          Client link small fixes: Full screen on narrow vertical players, Back goes back a tab, Escape closes Notes|node test/review-stage-curtain-ten-browser.js
-          Client review, approve and request changes on the client link|node docs/syncview-design/tests/client-review-write-browser.js
-          Post tab (name, platform tint, caption from the Calendar)|node test/post-tab-browser.js
-          Public start-here page at /start (loads clean, both tutorial players play, client and videographer views)|node test/start-page-browser.js
-          Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
-          Today, Open card carries the card in the address|node docs/syncview-design/tests/today-open-card-address-browser.js
-          Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
-          Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
-          Today upload dates: sort order and colours|node docs/syncview-design/tests/today-upload-dates-browser.js
-          Today captions: tweaks needed shows, approved does not|node docs/syncview-design/tests/today-caption-tweaks-browser.js
-          Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
-          Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
-          Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
-          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
-          Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
-          Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
-          Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
-          Production comment thread|node docs/syncview-design/tests/prod-comments-browser.js
-          Archived cards restore|node docs/syncview-design/tests/archived-restore-browser.js
-          Calendar Frame folder button|node docs/syncview-design/tests/calendar-frame-folder-button-browser.js
-          Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
-          [night] Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
-          Workload, signed out shows no board|node docs/syncview-design/tests/workload-signed-out-browser.js
-          Calm Workload view behind its switch (one click to details, saves once)|node docs/syncview-design/tests/workload-calm-browser.js
-          Calm Workload switch off leaves the old Workload byte-identical|node docs/syncview-design/tests/workload-calm-off-browser.js
-          Calm Workload for everyone (workload_calm_staff all:true, hint holds the loader, old staff list still works)|node docs/syncview-design/tests/workload-calm-all-browser.js
-          Every staff switch takes all:true (on for staff in no list, never the client link, a list still a list, a bad row off)|node docs/syncview-design/tests/staff-switch-all-browser.js
-          Calm Workload, every click (pills, chips, one Open link, close three ways, folds, filters, weeks, dark, phone)|node docs/syncview-design/tests/workload-calm-interactions-browser.js
-          Calm Workload, no flashing warning on refresh, plan-origin marks, editor name colour|node docs/syncview-design/tests/workload-calm-five-browser.js
-          Calm Workload, a client row with 3+ days of buffer keeps its green dot (red, orange, mixed grey, dark)|node docs/syncview-design/tests/workload-calm-buffer-dot-browser.js
-          Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
-          Instagram cover image|node test/instagram-cover-browser.js
-          Instagram carousel picker (2 to 10 items, reorder, remove, one create in order)|node test/instagram-carousel-browser.js
-          Instagram also to Facebook (box on by default, off for a trial, a video carousel or no Page; results apart)|node test/instagram-facebook-browser.js
-          Open Post for Me beside every no-account message on the Post tab (desktop and phone; none with an account)|node test/postforme-link-browser.js
-          Post tab From a card on both sides behind post_sources_v1 (copied server side, no browser upload, same key after a re-copy; switch off is today's page)|node test/post-from-card-browser.js
-          A card shows what the Post page did with it (goes out, posted, did not go out; no taller; nothing guessed)|node test/card-posts-browser.js
-          The history of a card (one press one line, names, no guessing, window, Sheet and phone; staff only)|node test/card-history-browser.js
-          Post tab folder drop on both sides behind post_sources_v1 (video, cover and caption; pick lists; images as a carousel; one folder at a time; switch off is today's page)|node test/post-folder-drop-browser.js
-          Post tab trial card: each approved version its own Instagram trial reel (own video, thumbnail, caption, key per letter; a press again sends only what did not go)|node test/post-trial-versions-browser.js
-          Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
-          TikTok upload steps|node test/tiktok-upload-steps-browser.js
-          TikTok keeps its press key across a reload while the post's outcome is unknown (dropped on success or a 4xx; re-uploads after 20 hours under the same key)|node test/tiktok-press-key-reload-browser.js
-          TikTok queue, overdue rows say so|node test/tiktok-overdue-status-browser.js
-          Staff gate stub refuses invented keys beside the fake gateway|node test/staff-gate-stub-refusal-local.js
-          Staff gate seed answers trial-reels reads sent with an invented key in the browser (no live 401s)|node test/staff-gate-trial-reels-stub-local.js
-          TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
-          TikTok preview clears when the form empties|node test/tiktok-preview-empty-clearance-browser.js
-          Kasper's With the editors rows: Client · Title on one line, a small grey date below|node test/review-stage-with-editors-row-browser.js
-          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
-          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
-          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
-          Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
-          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
-          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
           LANES
 
 
