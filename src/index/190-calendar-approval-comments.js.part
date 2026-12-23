@@ -1986,6 +1986,11 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         if (!d) return post ? _calRecoverRequest(post) : '';
         if (d.meta && d.meta.sending && _calNoteInThread(post, d.text)) { _svDraftClear('cal', calClientSlug(calState.client), pid, 'note'); return ''; }
         if (post && d.meta.comp) _calComposeComp = _calComposeCompOf(post, d.meta.comp);
+        // Written to the client: the words come back addressed to them, with the question if it had been asked.
+        if (d.meta.who === 'client') {
+            _calComposeAudience = 'client';
+            if (d.meta.asked) { _calAsksWho = true; _calWhoPicked = 'client'; _calWhoWaits = 'draft'; }
+        }
         _calRootDraftRestored = d.meta && d.meta.sending ? 'sending' : 'restored';
         return d.text;
     }
@@ -1998,12 +2003,19 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             } catch (e) {}
             return;
         }
-        if (_svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, { ...meta, comp: _calComposeComp })
+        if (_svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, { ...meta, comp: _calComposeComp, ..._calComposeAudience === 'client' && { who: 'client', asked: _calAsksWho } })
             && _calRestoredRequest && _calRestoredRequest.key[2] === pid) {
             _calDropRequest(_calRestoredRequest);
             _calRestoredRequest = null;
             _calRootDraftRestored = '';
         }
+    }
+    /* The reader or the part picked after the words were typed is kept with them. It was saved with the next key only,
+       so after a refresh a note addressed to the client came back as team only (OPEN_REPAIRS 928). */
+    function _calNoteDraftPicked() {
+        if (_isClientLink || _calReplyTarget || _calEditTarget || _calRestoredRequest) return;
+        _calCaptureModalDrafts();
+        if (_calRootDraft.trim()) _calNoteDraftSet(_calOpenCommentsPid, _calRootDraft, _calRootDraftRestored === 'sending' ? { sending: true } : undefined);
     }
     /* The server acknowledged `body`: drop the draft only if it IS that text. */
     function _calNoteDraftClearIfSent(pid, body) {
@@ -2073,6 +2085,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         if (val !== _calComposeAudience) _calCancelHeldEnter();
         _calComposeAudience = (val === 'client') ? 'client' : 'internal';
         if (_calAsksWho) { _calWhoPicked = _calComposeAudience; _calWhoSent = false; }
+        _calNoteDraftPicked();
         _calPaintComposeAudience();
     }
     function _calToggleComposeAudience() {
@@ -2092,17 +2105,19 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const pick = (val, words, tip) => `<button type="button" class="cal-cm-aud-btn${_calWhoPicked === val ? ' is-active' : ''}" data-who="${val}" aria-pressed="${_calWhoPicked === val}" onclick="_calPickWhoReads('${val}')" data-tip="${_calEscAttr(tip)}">${_calEsc(words)}</button>`;
         const name = _calClientFirstName();
         return `<div class="cal-cm-audience" data-cm-toggle="who" role="group" aria-label="Who reads it?">
-                <span class="cal-cm-audience-cap">Who reads it?</span>
+                <span class="cal-cm-audience-cap" role="status">Who reads it?</span>
                 <div class="cal-cm-aud-seg">${pick('client', name, name + ' reads this on their page. The status stays the same.')}${pick('internal', 'Team only', name + ' does not see this.')}</div>
             </div>`;
     }
-    // Enter with no reader picked: the question is pointed at, and the words stay in the box.
+    // Enter with no reader picked: the question is pointed at and says what is missing, and the words stay in the box.
     function _calAskWho() {
         const ask = document.querySelector('#calCommentsModal [data-cm-toggle="who"]');
         if (!ask || !String(document.getElementById('calCommentComposer')?.value || '').trim()) return;
         ask.classList.remove('is-asking');
         void ask.offsetWidth;   // plays again on a second Enter
         ask.classList.add('is-asking');
+        const cap = ask.querySelector('.cal-cm-audience-cap');
+        if (cap) cap.textContent = 'Pick who reads it first';
     }
     function _calPickWhoReads(val) {
         _calSetComposeAudience(val);
@@ -2326,7 +2341,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
         const was = _calComposeComp;
         _calComposeComp = _calComposeCompOf(post, val);
-        if (_calComposeComp !== was) { _calCancelHeldEnter(); svNotesStatusSync(); }
+        if (_calComposeComp !== was) { _calCancelHeldEnter(); _calNoteDraftPicked(); svNotesStatusSync(); }
         // Each part has its own thread: a Production-linked Video or Thumbnail is team only, an unlinked Caption can
         // go to the client. When the new part's thread differs, the box is drawn again so the eye button (and Send's
         // wait for a canonical read) match it at once (session Notesfix, 2026-10-27).
@@ -3678,18 +3693,23 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         _calFeedSize = null;
         if (!feed) return;
         if (!follow) { feed.scrollTop = top; return; }
-        feed.scrollTop = feed.scrollHeight;
+        let seen = [];
+        const toEnd = () => { feed.scrollTop = feed.scrollHeight; seen = [feed.scrollTop, feed.scrollHeight, feed.clientHeight]; };
+        toEnd();
         if (typeof ResizeObserver !== 'function') return;
-        let last = feed.scrollTop;
         const size = _calFeedSize = new ResizeObserver(() => {
             if (!feed.isConnected || size !== _calFeedSize) { size.disconnect(); return; }
-            if (feed.scrollTop < last - 1 && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 1) {
-                size.disconnect();
-                return;
-            }
-            feed.scrollTop = feed.scrollHeight;
-            last = feed.scrollTop;
+            if (feed.__calFollows) toEnd();
         });
+        // Only a reader moves the list while its sizes stay the same. The browser also moves it up when the box below
+        // gets shorter, which was taken for a reader: a note just sent then stayed under the edge (OPEN_REPAIRS 928).
+        feed.__calFollows = true;
+        feed.addEventListener('scroll', () => {
+            const now = [feed.scrollTop, feed.scrollHeight, feed.clientHeight];
+            if (now[0] < seen[0] - 1 && now[1] === seen[1] && now[2] === seen[2]) feed.__calFollows = false;
+            else if (now[1] - now[0] - now[2] <= 1) feed.__calFollows = true;
+            seen = now;
+        }, { passive: true });
         size.observe(feed);
         if (feed.firstElementChild) size.observe(feed.firstElementChild);
     }
@@ -3765,8 +3785,10 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
             _calWhoWaits = waits;
             _calWhoSent = false;
             _calAsksWho = !!waits;
-            _calWhoPicked = waits === 'open' ? 'internal' : '';
-            _calComposeAudience = 'internal';
+            // Words already addressed to the client with the eye stay addressed to them.
+            const toThem = !!_calRootDraft.trim() && _calComposeAudience === 'client';
+            _calWhoPicked = toThem ? 'client' : waits === 'open' ? 'internal' : '';
+            if (!toThem) _calComposeAudience = 'internal';
         }
         // The Frame.io comments on the card's video (staff, with the player open): one conversation with the notes,
         // in time order, each row marked "Frame.io". Read only: they are answered in Frame.io.
@@ -3945,7 +3967,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         const selection = editing && [active.selectionStart, active.selectionEnd, active.selectionDirection];
         const scroll = editing && active.scrollTop;
         const menuOpen = prevFeed && modal.querySelector('.cal-cm-send-menu:not([hidden])');
-        const atBottom = !prevFeed || opts?.followLatest || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
+        const atBottom = !prevFeed || opts?.followLatest || prevFeed.__calFollows || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
         const discussion = `
             <div class="cal-comments-head">
@@ -4400,13 +4422,7 @@ import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRender
         _calReplyTarget = null;
         const sent = _noteOutboxSend(entry.id);
         if (isTweak) { _calClientAskedPaint(pid); sent.finally(() => _calClientAskedPaint(pid)); }
-        if (_calOpenCommentsPid === pid) {
-            _calRenderCommentsModal();
-            setTimeout(() => {
-                const feed = document.getElementById('calCommentsFeed');
-                if (feed) feed.scrollTop = feed.scrollHeight;
-            }, 0);
-        }
+        if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ followLatest: true });
     }
     /* Flush a comment-carrying save and, if it failed while the Notes modal is
        still open on that card, tell the user. The card's "Save failed" chip is

@@ -11,7 +11,9 @@
  *   - a teammate's note arriving meanwhile changes neither the question nor the pick;
  *   - Team only picked: the note is a change request as always, and the client's link never shows it;
  *   - answered, and on a card where the team wrote last, the box is as it was: the lock, and no question;
- *   - the client's link itself never asks.
+ *   - the client's link itself never asks;
+ *   - the reader picked for words that wait comes back with them after a refresh (OPEN_REPAIRS 928), the part too;
+ *   - the list stays on the newest note: on opening, and after each send, whatever changes size (928).
  */
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -73,7 +75,7 @@ async function staff(browser, origin, label, o) {
   await page.focus(BOX); await page.keyboard.press('Enter'); await sleep(300);
   s = await see(page);
   expect(!t.state.attempts.some(a => a.body && a.body.operation === 'comment') && s.words.includes('widest'), label + ': Enter sends nothing and keeps the words');
-  expect(await page.locator(ASK + '.is-asking').count() === 1, label + ': and points at the question');
+  expect(await page.locator(ASK + '.is-asking').count() === 1 && /pick who reads it first/i.test(s.ask), label + ': and points at the question, which says what is missing (' + s.ask + ')');
 
   // A teammate writes on the card meanwhile (OPEN_REPAIRS 919): the question stays, before a pick and after it.
   const teammate = (id, body) => page.evaluate(([nid, words]) => { const p = calState.posts.find(x => x.id === 'rs1'), now = new Date().toISOString();
@@ -120,6 +122,90 @@ async function staff(browser, origin, label, o) {
   return state;
 }
 
+// Words that wait, then a refresh: whom they are for comes back with them.
+async function kept(browser, origin) {
+  console.log('--- a refresh with words in the box ---');
+  const t = await openSheet(browser, origin, {}), page = t.page;
+  const again = async pid => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof calState === 'object' && typeof openCalComments === 'function' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+    await openWindow(page, pid);
+    return see(page);
+  };
+  const WORDS = 'Yes, we can zoom out.';
+  await page.fill(BOX, WORDS);
+  await page.click(ASK + ' [data-who="client"]');
+  let s = await again('rs1');
+  expect(s.words === WORDS && s.picked === 'client' && !s.off && !s.orange, 'refresh: the words come back, still for the client');
+  await page.click(ASK + ' [data-who="internal"]');
+  s = await again('rs1');
+  expect(s.words === WORDS && !!s.ask && s.picked !== 'client', 'refresh: changed to Team only, they do not come back for the client');
+  await page.click(ASK + ' [data-who="client"]');
+  // The team answered among itself meanwhile: before, the pick then fell to Team only without a word.
+  const row = t.state.cards.find(c => c.id === 'rs1'), now = new Date().toISOString();
+  row.video_tweaks = JSON.stringify([...JSON.parse(row.video_tweaks), { id: 'tm9', parent_id: null, author: 'Teammate', role: 'smm', is_tweak: false, audience: 'internal', body: 'Looking.', created_at: now, updated_at: now, done: false, done_at: '', done_by: '' }]);
+  s = await again('rs1');
+  expect(s.words === WORDS && s.picked === 'client', 'refresh: a teammate wrote meanwhile, the words are still for the client');
+  await page.click(SEND);
+  expect(await until(() => stored(t, WORDS)) && stored(t, WORDS).audience === 'client', 'refresh: sent, the client can read it');
+  expect(await until(async () => { const v = await see(page); return !v.ask && v.lock && !v.words; }), 'refresh: after the send the box is as it was, team only');
+  // Without the question: the eye, and the part.
+  await openWindow(page, 'rs2');
+  await page.fill(BOX, 'For you.');
+  await page.click('#calCommentsModal .cal-cm-aud-icon');
+  await page.click('#calCommentsModal [data-comp="caption"]');
+  s = await again('rs2');
+  const part = await page.evaluate(() => (document.querySelector('#calCommentsModal [data-comp].is-active') || { dataset: {} }).dataset.comp);
+  expect(s.words === 'For you.' && await page.locator('#calCommentsModal .cal-cm-composer.is-to-client').count() === 1 && part === 'caption', 'refresh: the eye and the part come back too (' + part + ')');
+  expect(!t.errors.length, 'refresh: no page errors ' + t.errors.join(' | '));
+  await t.ctx.close();
+}
+
+// Ten notes, one of them long, the video beside them.
+async function newest(browser, origin) {
+  console.log('--- the list stays on the newest note ---');
+  const t = await open(browser, origin, { stage: 'smm', staff: STAFF, flags: 'on', linkedParts: true, mergeComments: true, width: 1440, height: 900 }), page = t.page;
+  t.state.cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify(Array.from({ length: 10 }, (_, i) => { const at = '2026-10-13T08:' + (10 + i) + ':00.000Z', theirs = i % 2 === 1;
+    return { id: 'n' + i, parent_id: null, author: theirs ? CLIENT : 'Teammate', role: theirs ? 'client' : 'smm', is_tweak: false, audience: theirs ? 'client' : 'internal', body: i === 7 ? 'A very long note. '.repeat(90) : 'Note ' + i, created_at: at, updated_at: at, done: false, done_at: '', done_by: '' }; }));
+  await page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+  await page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+  await page.waitForFunction(() => !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+  await page.evaluate(() => onCalViewChange('organizer'));
+  const gap = () => page.evaluate(() => { const f = document.getElementById('calCommentsFeed'); return Math.round(f.scrollHeight - f.scrollTop - f.clientHeight); });
+  await openWindow(page, 'rs1');
+  expect(await page.locator('#calNotesShell[data-video]').count() === 1 && await gap() <= 1, 'newest: it opens on the last note (' + await gap() + ' below)');
+  for (const who of ['client', 'internal', 'client']) {
+    const body = 'An answer, ' + who + ' ' + (await page.locator('#calCommentsModal .cal-cm-row').count());
+    await page.fill(BOX, body);
+    const ask = page.locator(ASK + ' [data-who="' + who + '"]');
+    if (await ask.count()) await ask.click();
+    await page.click(SEND);
+    await until(() => stored(t, body)); await sleep(700);
+    expect(await gap() <= 1, 'newest: the note just sent is in view, ' + who + ' (' + await gap() + ' below)');
+  }
+  // The box gets shorter, which moves the list up by itself, and a note taller in the same moment: no reader did that.
+  await page.evaluate(async () => {
+    const f = document.getElementById('calCommentsFeed'), box = document.querySelector('#calCommentsModal .cal-cm-composer-wrap'), frame = () => new Promise(go => requestAnimationFrame(() => requestAnimationFrame(go)));
+    f.style.overflowAnchor = 'none';   // the browser's own help is not always there
+    box.style.paddingBottom = '80px'; await frame();
+    box.style.paddingBottom = ''; void f.scrollTop;
+    [...f.querySelectorAll('.cal-cm-row')].pop().style.paddingBottom = '40px'; await frame();
+  });
+  expect(await gap() <= 1, 'newest: the box gets shorter and a note taller, the list stays on the last note (' + await gap() + ' below)');
+  // A reader who goes up stays there when a note arrives.
+  await page.hover('#calCommentsFeed'); await page.mouse.wheel(0, -500); await sleep(400);
+  const top = await page.evaluate(() => document.getElementById('calCommentsFeed').scrollTop);
+  await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rs1'), now = new Date().toISOString();
+    p.comments = _calCommentsFor(p, 'video').concat({ id: 'late', parent_id: null, author: 'Teammate', role: 'smm', is_tweak: false, audience: 'internal', body: 'Late one.', created_at: now, updated_at: now, done: false });
+    _calSetCommentsFor(p, 'video', p.comments); _calRenderCommentsModal({ keepFocus: true }); });
+  await sleep(400);
+  const after = await page.evaluate(() => document.getElementById('calCommentsFeed').scrollTop);
+  expect(await gap() > 100 && Math.abs(after - top) < 40, 'newest: somebody reading further up is left there (' + Math.round(top) + ', ' + Math.round(after) + ')');
+  expect(!t.errors.length, 'newest: no page errors ' + t.errors.join(' | '));
+  await t.ctx.close();
+}
+
 async function client(browser, origin, state) {
   console.log('--- the client\'s own link ---');
   state.attempts.length = 0;
@@ -143,6 +229,8 @@ async function client(browser, origin, state) {
   try {
     const state = await staff(browser, origin, 'computer', {});
     await client(browser, origin, state);
+    await kept(browser, origin);
+    await newest(browser, origin);
     await staff(browser, origin, 'phone', { width: 390, height: 844, context: { isMobile: true, hasTouch: true } });
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\nnotes-who-reads-it-browser: ${failures.length} FAILED`); process.exit(1); }
