@@ -452,8 +452,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return items;
     }
     /* Throws unless the server says the card is live again (arxRefused: it said no, so nothing changed). */
-    async function _arxSaveCard(kind, slug, id, status) {
+    async function _arxSaveCard(kind, slug, fresh, status) {
+        const id = fresh.id;
         let refused = false;
+        /* First the browser's own note that hides a card for a minute after its archive. Taken away after the answer, a
+           refresh right after the press kept the note, and the card stayed hidden although it was back. */
+        if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
+        else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
         try {
             let resp;
             if (kind === 'sxr') resp = await _sxrUpsertFetch(slug, { client: slug, sample: { id, status, updated_at: new Date().toISOString() }, comments_base_at: '' }, 'ui');
@@ -476,8 +481,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* The card is live again: put it in its place and its tasks back where they were. */
     async function _arxSettle(kind, slug, fresh, items) {
         const id = fresh.id;
-        if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
-        else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
         const slot = _arxOrderSlot(fresh, _arxLive(kind));
         /* Position: only when a live card holds the old slot. */
         let positionPending = false;
@@ -527,7 +530,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!fresh || String(fresh.status || '').toLowerCase() !== 'archived') return '';
         if (_arxOnBoard('cal', slug) && _arxDuplicateOwner(fresh, _arxLive('cal'))) throw new Error('another card uses its tasks');   // Restore in the list says which
         const items = await _arxItems('cal', fresh, Date.parse(fresh.updated_at));
-        await _arxSaveCard('cal', slug, id, _arxRestoreStatus('cal', fresh));
+        await _arxSaveCard('cal', slug, fresh, _arxRestoreStatus('cal', fresh));
         const { positionPending, lines } = await _arxSettle('cal', slug, fresh, items);
         return [positionPending && 'its place', lines.some(l => l.kind === 'left') && 'its tasks'].filter(Boolean).join(' and ');
     }
@@ -584,7 +587,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             arxSaving.add(key);
             _arxRenderModal();
             /* 4. The card write: the same body archive sends, with a live status. */
-            try { await _arxSaveCard(kind, slug, id, status); }
+            try { await _arxSaveCard(kind, slug, fresh, status); }
             catch (e) {
                 if (!_arxCurrent(visit)) { showToast('Could not confirm the restore. Check the archived ' + k.nouns + '.'); return; }
                 await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: e?.arxRefused || e?.calWritePaused
