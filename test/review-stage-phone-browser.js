@@ -219,7 +219,8 @@ async function clientJourney(t, origin, label, profile) {
   await inS(t.page, '#ta').fill('Keep these change request words after a reload.');
   await t.page.reload({ waitUntil: 'domcontentloaded' }); await waitNew(t); await sleep(600);
   check(await inS(t.page, '#ta').inputValue() === 'Keep these change request words after a reload.', label + ': change draft and part return');
-  check(await inS(t.page, '[data-pc="video"]').getAttribute('aria-pressed') === 'true', label + ': draft belongs to video');
+  // Since OPEN_REPAIRS 899 the words come back in the change box they were typed in, which names its part in its heading.
+  check((await inS(t.page, '.tochip').innerText()).trim() === 'Change to the video', label + ': draft belongs to video');
   await disconnectDuring(t, () => tap(inS(t.page, '#sendBtn')));
   await until(async () => /waiting for your connection/i.test(await t.page.locator('body').innerText()), 'offline change did not explain automatic recovery');
   check(!t.state.upserts.some(u => u.video_status === 'Tweaks Needed'), label + ': offline change has no server receipt');
