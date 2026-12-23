@@ -10,7 +10,7 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_CHANGE_MAX_CHARS, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, movedRulesBlock, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_CHANGE_MAX_CHARS, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, movedRulesBlock, lookAlert, oneVideoNotes, PROFILE_HARD_CHARS, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
 import { asLines } from "./lookauto.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
@@ -126,7 +126,7 @@ export async function studioProfile(db: SupabaseClient, clientArg: string): Prom
     try {
       const pending = await readPendingProfile(where.folder, OLDER_FILE);
       const old = pending ? undefined : await readProfile(where.folder, OLDER_FILE);
-      rules = movedRulesBlock(pending || JSON.parse(old?.text || "null"));
+      rules = movedRulesBlock(pending || JSON.parse(old?.text || "null")).replace("<client name>", p.client_name);
     } catch (_e) { /* the reply still says how to read them */ }
     return rules ? `${reply}\n\n${rules}` : `${reply}\n\nThe rules filed apart could not be read just now: read them with "${p.client_name} older notes" before editing.`;
   }
@@ -173,6 +173,7 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   let current: unknown = {};
   let olderDoc: unknown = null;
   let hint = "";
+  let oneVideo: string[] = [];
   let split!: { ok: boolean; message?: string; main: Record<string, unknown>; older: Record<string, unknown> | null; line: string };
   for (let attempt = 0; attempt < 2; attempt++) {
   current = {};
@@ -200,8 +201,10 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   // Rule fields an earlier save moved to the older file are put back first, so a change to one merges like any other field.
   const expected = Number((current as { older_notes?: { count?: number } } | null)?.older_notes?.count) || 0;
   const hydrated = replace ? current : hydrateMovedRules(current, olderDoc);
-  hint = replace ? "" : similarFieldHint(hydrated, profile);
-  const stamped = stampProfile(mergeProfile(hydrated, profile), member, new Date().toISOString());
+  const sorted = replace ? { change: profile, names: [] as string[] } : oneVideoNotes(hydrated, profile, new Date().toISOString().slice(0, 10));
+  oneVideo = sorted.names;
+  hint = replace ? "" : similarFieldHint(hydrated, sorted.change);
+  const stamped = stampProfile(mergeProfile(hydrated, sorted.change), member, new Date().toISOString());
   // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
   const have = Array.isArray((olderDoc as { entries?: unknown[] } | null)?.entries) ? (olderDoc as { entries: unknown[] }).entries.length : 0;
   if (!replace && expected > have) return `Could not save yet: ${p.client_name}'s older notes from the last save are still being filed in the Synchro Brain. Wait a minute and save again; nothing was changed.`;
@@ -220,7 +223,7 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
     const o = await recordChange({ ...filing, text: profileChangeText(where.folder, split.older, OLDER_FILE), factId: profileFactId(where.folder) + ".older", heading: "Video profile, older notes", maxChars: OLDER_CHANGE_MAX_CHARS });
     if (!o.ok) return "Could not save: the older notes could not be filed, so nothing was changed.";
   }
-  const result = await recordChange({ ...filing, text: profileChangeText(where.folder, main), factId: profileFactId(where.folder), heading: "Video profile" });
+  const result = await recordChange({ ...filing, text: profileChangeText(where.folder, main), factId: profileFactId(where.folder), heading: "Video profile", maxChars: PROFILE_HARD_CHARS + 1000 });
   if (!result.ok) return result.error === "text_too_long" ? "Could not save: the profile is too long; shorten the notes." : "Could not save: the profile was empty.";
   // Read it back: the filed change must show up with exactly what was sent.
   // GitHub can take a few seconds to list a new file, so look again before saying it is not there.
@@ -247,7 +250,14 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
       return `Could not confirm the save: ${p.client_name}'s video profile and its older notes were sent to the Synchro Brain, but reading the older notes back did not show them yet, so they may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
     }
   }
-  const moved = (split.line ? `${split.line}\n\n` : "") + (hint ? `${hint}\n\n` : "");
+  // Recorded as not ok so the daily check, which reads every ok=false row, sees it (save_gaps lists it too); a failure here never touches the save.
+  const alert = lookAlert(main, split.older || olderDoc);
+  if (alert) {
+    const { error } = await db.from("hf_activity").insert({ member_name: member, tool: "look_alert", summary: alert, ok: false, error: alert, client: p.client_name });
+    if (error) console.error("look_alert not recorded", error.message);
+  }
+  const asNotes = oneVideo.length ? `About one video, so kept as a note and not as a permanent rule: ${oneVideo.join(", ")}. If it should always apply, save it again saying "always".\n\n` : "";
+  const moved = (split.line ? `${split.line}\n\n` : "") + asNotes + (hint ? `${hint}\n\n` : "");
   const todo = profileChecklist(main);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
   return `${left}${moved}Saved and read back: it matches. ${p.client_name}'s video profile waits for the next Brain filing run (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;

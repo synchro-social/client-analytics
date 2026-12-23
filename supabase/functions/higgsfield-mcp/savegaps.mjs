@@ -9,7 +9,7 @@ const norm = (s) => String(s == null ? "" : s).toLowerCase().replace(/\s+older n
 const isBot = (r) => /\bbot\b/i.test(String((r && (r.who || r.member_name)) || ""));
 const actionOf = (r) => { const m = /^\[([a-z0-9_]+)\]/.exec(String((r && r.summary) || "")); return m ? m[1] : ""; };
 // Work on a client: a call that went through, names the client, and is not a Vault call, a check-in or a save.
-const isActivity = (r) => !!r && r.ok === true && !isBot(r) && !!norm(r.client) && !placeOfRow(r)
+const isActivity = (r) => !!r && r.ok === true && r.tool !== "look_alert" && !isBot(r) && !!norm(r.client) && !placeOfRow(r)
   && !(r.tool === "studio_action" && /^(vault_|checkin)/.test(actionOf(r)));
 // Video work that a video profile save should follow: tweak notes and Frame.io actions.
 const isVideoWork = (r) => isActivity(r) && r.tool === "studio_action" && (actionOf(r) === "review_notes" || /^frame_/.test(actionOf(r)));
@@ -30,7 +30,13 @@ export function saveGaps(rows, skip = []) {
   }
   const active = [...by.values()].filter((c) => c.calls > 0);
   const view = (c) => ({ client: c.client, calls: c.calls, people: [...c.people].sort(), saved: PLACES.filter((p) => c.saved.has(p.id)).map((p) => p.short) });
+  // Looks that refused a save or are getting big: the daily check must act on these the same day.
+  const trouble = (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && ((r.tool === "look_alert") || (r.tool === "studio_profile_save" && r.ok === false)))
+    .filter((r) => !skipped.has(norm(r.client)))
+    .map((r) => ({ client: String(r.client || ""), who: String(r.who || r.member_name || ""), what: r.tool === "look_alert" ? String(r.summary || "") : "a look save was refused or not confirmed" }));
   return {
+    look_trouble: trouble,
     clients_with_work: active.length,
     no_save: active.filter((c) => c.saved.size === 0).map(view),
     video_work_no_profile_save: active.filter((c) => c.video && !c.saved.has("profile")).map(view),

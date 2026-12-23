@@ -308,7 +308,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => { const g = deps.gaps(); return planLogReportRun({ allowed: g.allowed, rows: g.planLogRows }, args); },
   },
   save_gaps: {
-    does: "Which clients had work in the last day (or the last hours you ask for) but no save: nothing saved at all, and video work with no video profile save. Names, how many calls and who, never any content. Read only. Only on Sidney's and Kasper's own links, never the shared team link. The daily connector check uses it.",
+    does: "Which clients had work in the last day (or the last hours you ask for) but no save: nothing saved at all, and video work with no video profile save, and look_trouble: looks that refused a save or are getting big. Names, how many calls and who, never any content. Read only. Only on Sidney's and Kasper's own links, never the shared team link. The daily connector check uses it.",
     args: { hours: "how far back to look (optional, default 24, most 72)", skip: "client names to leave out, comma separated, e.g. a test client (optional)" },
     run: async (deps, args) => JSON.stringify(await saveGapsRun(deps.gaps(), args), null, 2),
   },

@@ -24,7 +24,13 @@ export const SCHEMA_VERSION = 1;
 export const PROFILE_MAX_CHARS = 15000;
 // The older-notes file holds rules still in force, so it gets more room than an ordinary brain change: its
 // filing passes OLDER_CHANGE_MAX_CHARS to recordChange (the file plus the lines around the JSON).
-export const OLDER_MAX_CHARS = 60000;
+export const OLDER_MAX_CHARS = 200000;
+// The profile aims at PROFILE_MAX_CHARS; when the look fields alone are longer it is still saved, up to this.
+export const PROFILE_HARD_CHARS = 40000;
+// What a profile read shows of the rules filed apart; anything past it is named and pointed to.
+export const MOVED_READ_MAX = 20000;
+// Past these a save is recorded for the daily check (lookAlert).
+const NEAR_OLDER = 40000;
 export const OLDER_CHANGE_MAX_CHARS = OLDER_MAX_CHARS + 1000;
 const TEXT_MAX = 1500;
 const LIST_MAX = 30;
@@ -273,7 +279,43 @@ export function movedRulesBlock(olderDoc) {
   const rules = {};
   for (const e of entries) if (e && e.rule === true && typeof e.field === "string") rules[e.field] = e.note;
   if (!Object.keys(rules).length) return "";
-  return `RULES FILED APART, IN FULL (still in force, part of this look):\n${profileJson(rules)}\n\n`;
+  // Newest moved first into the read; what does not fit is named, never dropped in silence.
+  const shown = {};
+  const left = [];
+  let used = 0;
+  for (const [k, v] of Object.entries(rules).reverse()) {
+    const size = profileJson({ [k]: v }).length;
+    if (used + size <= MOVED_READ_MAX) { shown[k] = v; used += size; } else left.push(k);
+  }
+  const head = left.length
+    ? `NOT ALL RULES ARE SHOWN. ${left.length} lasting rule${left.length === 1 ? " is" : "s are"} still in force but left out here to keep this short: ${left.join(", ")}. BEFORE EDITING, read them by calling studio_profile with the client as "<client name> older notes".\n\n`
+    : "";
+  return `${head}RULES FILED APART${left.length ? "" : ", IN FULL"} (still in force, part of this look):\n${profileJson(shown)}\n\n`;
+}
+
+// A new field that is plainly about one video ("video6_lessons_dec10") is kept as a dated note, not as a permanent
+// rule. When in doubt it stays a rule: the name must carry a video number and nothing may sound lasting.
+const ONE_VIDEO = /(^|_)video_?\d+(_|$)/i;
+const LASTING = /\b(always|never|every|all videos|from now|rule|going forward|fundamental|default|standard)\b/i;
+export function oneVideoNotes(current, change, today) {
+  const out = { ...(isObj(change) ? change : {}) };
+  const names = Object.keys(out).filter((k) => !(isObj(current) && k in current) && ONE_VIDEO.test(k) && out[k] !== null && !LASTING.test(JSON.stringify(out[k]))
+    && !Object.prototype.hasOwnProperty.call(PROFILE_FIELDS, k));
+  if (!names.length) return { change: out, names };
+  const added = names.map((k) => `${today} ${k}: ${typeof out[k] === "string" ? out[k] : JSON.stringify(out[k])}`);
+  for (const k of names) delete out[k];
+  const has = "notes" in out ? out.notes : isObj(current) ? current.notes : undefined;
+  // Text unless the file already holds a list: a new list would fail profileProblems on a whole-profile save.
+  out.notes = Array.isArray(has) ? [...has, ...added] : [has, ...added].filter(Boolean).join("\n");
+  return { change: out, names };
+}
+
+// One line for the activity log when a filed look is getting big, or "".
+export function lookAlert(main, older) {
+  const m = profileJson(main).length;
+  const o = older ? profileJson(older).length : 0;
+  if (m <= PROFILE_MAX_CHARS && o <= NEAR_OLDER) return "";
+  return `look getting big: profile ${m} characters (aim ${PROFILE_MAX_CHARS}), older notes ${o} (limit ${OLDER_MAX_CHARS}); tidy it`;
 }
 
 // One line, only when older notes exist: they are not shown here, and how to read them.
@@ -539,11 +581,13 @@ export function splitProfileForCap(profile, olderDoc, opts = {}) {
     n++;
     if (n <= moves.length) all = dedupe(moves.slice(0, n).map(entryOf));
   }
-  if (n > moves.length) {
-    const lookSize = size(rebuild(moves.length), all);
+  // Look fields alone over the aim: still saved (never refused for being full) up to the hard limit.
+  if (n > moves.length) n = moves.length;
+  const lookSize = size(rebuild(n), all);
+  if (lookSize > Math.max(max, opts.hardMax || opts.max || PROFILE_HARD_CHARS)) {
     return {
       ok: false,
-      message: `Could not save: even with every note and every extra rule moved to the older-notes file, the standard look fields alone make the profile ${lookSize} characters, more than ${max}. Shorten the look fields (hook style, rules, subtitles) and save again; nothing was changed.`,
+      message: `Could not save: even with every note and every extra rule moved to the older-notes file, the standard look fields alone make the profile ${lookSize} characters, more than ${opts.hardMax || opts.max || PROFILE_HARD_CHARS}. Shorten the look fields (hook style, rules, subtitles) and save again; nothing was changed.`,
     };
   }
   // The older file has a ceiling too. Old versions kept only for the record go first (the brain's history keeps them anyway).
