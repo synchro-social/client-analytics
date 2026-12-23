@@ -20,6 +20,9 @@
  *     and Try again lands and is reported as landed_after_retry.
  *  9. An uncaught error on the board is reported by kind and place only, never its message.
  * 10. The client link: a double tap on Approve sends one approve; a refused approve is reported with its code.
+ * 11. The same approves in a row while the server refuses the first save, because the database has just moved the card (as
+ *     it does live): all of them reach the server; a change asked meanwhile too; a part somebody else moved is never
+ *     overwritten, and he is told. FAILED ON MAIN: the part pressed during the refused save went back to waiting.
  * Every report: a signature of fixed words (board, action, code, part, store fill) plus ids the server hashes; never a
  * client name, a card title or typed words.
  */
@@ -88,6 +91,57 @@ async function burst(browser, origin, order) {
   await t.ctx.close();
 }
 
+/* 11. The live server refuses the first save after a video or thumbnail approve: the database has just put that status on
+   the card, so the card is newer than his screen. The page reads the card again and sends once more. A part he answered
+   in between was put back to what the server held, with "Sent to the client" still on screen (test client, 23 Dec 2026). */
+const STALE = { staleGuard: true };
+const answered = (t, parts) => t.page.evaluate(list => { const i = _kasperState.items.find(x => x.post.id === 'rs1'); return list.map(p => i ? i.post[p + '_status'] : 'gone'); }, parts);
+const alerts = t => t.page.evaluate(() => Object.values(_kasperState.saveAlerts || {}).map(a => a.text));
+const settled = t => until(() => t.page.evaluate(() => !svKasperSaveBusy()), 20000);
+async function press(t, p) { await pickReviewPart(t.page, p); await inS(t.page, part(p) + ' [data-ok]').first().click(); }
+async function refusedBurst(browser, origin, order, gap) {
+  const t = await openKasper(browser, origin, STALE);
+  const name = '11 (' + order.join(', ') + ', ' + gap + ' ms apart): ';
+  for (const p of order) { await press(t, p); await sleep(gap); }
+  await settled(t); await sleep(500);
+  const c = card(t);
+  expect(t.state.refusedStale > 0, name + 'the server refused a save on the way');
+  expect(order.every(p => c[p + '_status'] === 'Client Approval'), name + 'every part reaches the server (video ' + c.video_status + ', graphic ' + c.graphic_status + ', caption ' + c.caption_status + ')');
+  expect(!(await alerts(t)).length, name + 'nothing is reported as not saved');
+  if (order.length === 3) expect(c.status === 'Client Approval' && !!c.kasper_approved_at, name + 'the card is at Client Approval with his sign-off (' + c.status + ')');
+  await t.ctx.close();
+}
+async function refusedMixed(browser, origin) {
+  // A change asked on the caption while the video's approve saves.
+  let t = await openKasper(browser, origin, STALE);
+  await press(t, 'video'); await sleep(300);
+  await t.page.evaluate(() => { const i = _kasperState.items.find(x => x.post.id === 'rs1'); (i._drafts = i._drafts || {}).caption = 'Shorter, please.'; _kasperRequestTweakComp('rs1', 'caption'); });
+  await settled(t); await sleep(500);
+  expect(card(t).video_status === 'Client Approval' && card(t).caption_status === 'Tweaks Needed' && /Shorter, please/.test(card(t).caption_tweaks), '11: a change asked while an approve saves lands with its words (video ' + card(t).video_status + ', caption ' + card(t).caption_status + ')');
+  await t.ctx.close();
+
+  // Somebody else sends the caption back while the video saves and he approves it: theirs stays, and he is told.
+  t = await openKasper(browser, origin, STALE);
+  await press(t, 'video'); await sleep(300);
+  Object.assign(card(t), { caption_status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await press(t, 'caption');
+  await settled(t); await sleep(500);
+  expect(card(t).video_status === 'Client Approval' && card(t).caption_status === 'Tweaks Needed', '11: an approve never overwrites a part somebody else moved meanwhile (video ' + card(t).video_status + ', caption ' + card(t).caption_status + ')');
+  expect((await alerts(t)).some(a => /caption is now at Tweaks Needed/.test(a)) && (await answered(t, ['caption']))[0] === 'Tweaks Needed', '11: ...and he is told, with the part as it is now (' + JSON.stringify(await alerts(t)) + ')');
+  await t.ctx.close();
+
+  // The first press is refused for good (the caption's words changed under it): the one pressed meanwhile still goes.
+  t = await openKasper(browser, origin, STALE);
+  Object.assign(card(t), { caption: 'Other words now.', updated_at: new Date().toISOString() });
+  await press(t, 'caption'); await sleep(200);
+  await press(t, 'graphic');
+  await settled(t); await sleep(500);
+  expect(card(t).caption_status === 'Kasper Approval' && (await alerts(t)).some(a => /caption was edited/.test(a)), '11: an approve of words that changed is refused and said so (' + JSON.stringify(await alerts(t)) + ')');
+  expect(card(t).graphic_status === 'Client Approval' && !!card(t).kasper_approved_at, '11: ...and the thumbnail approved meanwhile still lands (' + card(t).graphic_status + ')');
+  expect(t.errors.length === 0, '11: no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
 async function runEngine(browserType, origin) {
   const browser = await browserType.launch();
   try {
@@ -95,6 +149,12 @@ async function runEngine(browserType, origin) {
     console.log('--- 1. approves in a row on one card ---');
     await burst(browser, origin, ['video', 'graphic', 'caption']);
     await burst(browser, origin, ['caption', 'video']);
+
+    console.log('--- 11. approves in a row while the server refuses the first save ---');
+    // Each has a page and a server of its own, so they run side by side.
+    await Promise.all([[['video', 'graphic', 'caption'], 100], [['video', 'graphic', 'caption'], 600], [['graphic', 'caption', 'video'], 900]].map(([order, gap]) => refusedBurst(browser, origin, order, gap)));
+    await Promise.all([[['video', 'graphic', 'caption'], 1300], [['graphic', 'video'], 300]].map(([order, gap]) => refusedBurst(browser, origin, order, gap)));
+    await refusedMixed(browser, origin);
 
     // 2. a double click
     console.log('--- 2. a double click on Approve ---');
