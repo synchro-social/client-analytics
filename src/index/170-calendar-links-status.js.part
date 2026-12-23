@@ -247,7 +247,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                             <span class="cal-date-txt">${dateFmt ? _calEsc(dateFmt) : 'No date set'}</span>
                         </div>
                     </div>`
-            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length ? ' cp-failed' : '') : ''}">
+            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length || sent.stuck ? ' cp-failed' : '') : ''}">
                         <div class="cal-date-chip${dateFmt || sent ? '' : ' is-empty'}" data-date-display="${pid}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false"${sent ? ` data-tip="${_calEscAttr(sent.tip)}"` : ''}>
                             <svg class="cal-cal-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
                             <span class="cal-date-txt">${sent && sent.text ? _calEsc(sent.text) : dateFmt ? _calEsc(dateFmt) : 'Add date'}</span>

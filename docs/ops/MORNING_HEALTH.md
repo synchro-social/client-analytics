@@ -24,6 +24,9 @@ It is one `select` and returns one row:
 | `N timer call(s) got an error answer in the last six hours` | An Edge Function called by a timer answered 400 or more. A timer run counts as succeeded whatever the function answers, so this is the only place it shows. | `select id, status_code, created, left(content, 200) from net._http_response where status_code >= 400 order by created;` and match the minute to the timer's schedule. |
 | `n8n usage: past N percent of the month` | The daily usage robot (`robot-n8n-quota`, 13:17 UTC) crossed a warning line. | Tell the owner; n8n stops running workflows at the cap. |
 | `n8n usage: not checked yet` or `NOT CHECKED since ...` | The usage robot has not written its state. | Check its timer and that its secrets are set (the function's header lists them). |
+| `Frame.io is N percent full` (90 or more) | The daily space check (`robot-frameio-space`, 13:23 UTC). At 90, 95 and 98 percent it also writes on Slack to the people in `robot_state` (`frameio_space`, `recipients`). | Somebody has to delete raw footage or add space; full means nobody can upload. |
+| `Frame.io space: not checked yet` or `NOT CHECKED since ...` | The space check has not written its figure. | Its answer is in `net._http_response`; the function's header lists its secrets. |
+| `N file(s) on a card differ from the task` | A card's link was replaced and its task still holds the old one, which the trigger `zzz_card_file_to_task` should have carried over. | Look in the database log for `card_file_to_task`, then attach the card's link on the task. |
 
 ## 2. The night run and the morning walk (GitHub)
 
