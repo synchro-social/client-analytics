@@ -139,8 +139,15 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     // A full draw of the fresh list is on screen (330 old board, 195 Review Session).
     function _kasperFreshDrawn() { _kasperState.freshUnpainted = false; }
     function _kasperPersistCache() {
-        // A page that never read the list (another tab of the app, resending what was left) has none to save over the kept one.
-        if (!_kasperState.lastLoaded && !_kasperState.items.length) return true;
+        // A page that never read the list (another tab of the app, resending what was left) has none to save over the kept one:
+        // only what it could not save is added, so his list says so when he opens it.
+        if (!_kasperState.lastLoaded && !_kasperState.items.length) {
+            if (Object.keys(_kasperState.saveAlerts || {}).length) try {
+                const kept = JSON.parse(localStorage.getItem(KASPER_CACHE_KEY));
+                if (kept) localStorage.setItem(KASPER_CACHE_KEY, JSON.stringify(Object.assign(kept, { saveAlerts: Object.assign({}, kept.saveAlerts, _kasperState.saveAlerts) })));
+            } catch (e) {}
+            return true;
+        }
         try {
             const build = (slim, noHistory) => JSON.stringify({
                 // An old saved list still on screen keeps its own time: saved as new, a reload would take it for a fresh one

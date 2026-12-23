@@ -47,7 +47,7 @@ import {
 } from './305-core-kasper-shared.js';
 import {
   KASPER_UNDO_LANDS_MS, _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
-  _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperSend
+  _kasperPressCards, _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperSend
 } from './306-core-kasper-presses.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
@@ -184,7 +184,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             // via _kasperIsFinished); only X-closed cards are filtered out here.
             // A card with a save of his on its way stays the very card that save belongs to: this list can be from before it,
             // and its answer, or his words when it is refused, land on what he sees. The next read takes over.
-            const prevById = new Map(_kasperState.items.map(x => [x.post.id, x]));
+            const prevById = new Map(_kasperState.items.concat(_kasperPressCards()).map(x => [x.post.id, x]));
             const saving = it => (_kasperCardBusy(it.post.id) && prevById.get(it.post.id)) || it;
             const items = fetched.queue.map(saving).filter(it => !_kasperIsClosed(it.post));
             items.push(..._kasperState.items.filter(it => !_fetchedIds.has(it.post.id) && _kasperCardBusy(it.post.id)));
@@ -1062,6 +1062,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperTakeServer(item, c.fresh);
         }
         _kasperSetSaveAlert(pid, item.post.name, item.client, c ? 'conflict' : 'failed', _kasperFailureText(e, doing), words);
+        // Not on his board: said here as well, the line above waits there.
+        if (!document.getElementById('kasperContent')) showToast('\u201c' + String(item.post.name || 'Untitled post') + '\u201d: ' + _kasperFailureText(e, doing), { duration: 12000 });
         _kasperRepaintCard(pid);
         _kasperPaintReview();
     }
@@ -1753,7 +1755,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperState.history = (_kasperState.history || []).filter(e => e && e.id !== was.entry.id);
             _kasperSaveHistoryLog(_kasperLoadHistoryLog().filter(e => e && e.id !== was.entry.id));
         }
-        if (_kasperState.items.some(x => x.post.id === pid)) return;
+        if (!_kasperState.lastLoaded || _kasperState.items.some(x => x.post.id === pid)) return;   // no list on this page: the next one has it
         _kasperState.items.splice(was.idx >= 0 && was.idx <= _kasperState.items.length ? was.idx : 0, 0, was.item);
     }
     /* A TRIAL CARD WHOSE LAST ANSWER HAS LANDED (195, for the part by part rules: its versions are answered in trial-reels,
@@ -2468,6 +2470,22 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 .then(() => { if (_kasperResuming.get(pid) === turn) _kasperResuming.delete(pid); });
             _kasperResuming.set(pid, turn);
         }
+    }
+    /* ON EVERY OTHER SYNCVIEW PAGE TOO (23 Dec 2026). He approves, and at once opens Today by its address or closes the tab:
+       what was not sent yet waited for the next visit to this board, so a client could get it a day late. This code is in
+       every staff page a few seconds after it opens (040 _svPrefetchAreas). Each press is judged on its card, read for it;
+       a page that has read the list before reads it again instead, which takes them up. */
+    async function _kasperPressesElsewhere() {
+        const here = () => !!document.getElementById('kasperContent') || _kasperState.loading;   // his board's own list does it
+        if (here() || !_writeUiPrincipalKey()) return;
+        const left = await _kasperPressesLeft();
+        if (!left.length || here()) return;
+        if (_kasperState.lastLoaded || _kasperState.items.length) _kasperLoadReview();
+        else _kasperPressesResume(left, []);
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        setTimeout(_kasperPressesElsewhere, 1000);
+        setInterval(_kasperPressesElsewhere, 15000);
     }
     async function _kasperResumeCard(list, item) {
         const answers = press => ['approve', 'change', 'undo'].includes(press.act);
