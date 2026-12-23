@@ -2,7 +2,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
-  svAlsoSeesNames, svClientKey, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients
+  svAlsoSeesNames, svClientKey, svCoverGroups, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients, svWhoRuns
 } from './098-smm-clients.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, SMM_WEEKLY_REPORTS_URL, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _srpState } from './112-smm-weekly-reports.js';
@@ -11,7 +11,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { svUrgentPingEditor } from './140-calendar-legacy-outbox.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
-import { notifyClientOpen } from './160-calendar-organize-ui.js';
+import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
@@ -151,6 +151,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
        in 098-smm-clients); null until Today has read them. Other tabs load the
        roster without them, so their copy alone is not enough here. */
     let _tdyAlsoSees = null;
+    let _tdyCovers = [];   // who covers for whom these days (rule 7), from the same read
     function _tdyRoster() {
         if (_srpState.managersLoaded && _tdyAlsoSees) return Promise.resolve(_srpState.managers);
         if (!_tdyRosterReading) _tdyRosterReading = _tdyRosterRead().finally(() => { _tdyRosterReading = null; });
@@ -171,6 +172,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             _srpState.managers = data.managers;
             _srpState.managersLoaded = true;
             _tdyAlsoSees = Array.isArray(data.also_sees) ? data.also_sees : [];
+            _tdyCovers = Array.isArray(data.covers) ? data.covers : [];
             return data.managers;
         } catch (e) { return null; }
     }
@@ -236,8 +238,23 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const current = await _tdyCurrent(rows);
         if (!managers) throw new Error('roster');
         const entry = await _tdyRosterEntry(me, managers);
-        return svSmmCurrentClients(entry, current, svAlsoSeesNames(_tdyAlsoSees, managers, me.id), svOwnTestClients(entry, rows));
+        const ownTest = svOwnTestClients(entry, rows);
+        const names = svSmmCurrentClients(entry, current, svAlsoSeesNames(_tdyAlsoSees, managers, me.id), ownTest);
+        return { names, covers: _tdyCovering(me, managers, current, names) };
     }
+    /* Rule 7: who this person covers for today, with the current clients that
+       are not already among theirs. */
+    function _tdyCovering(me, managers, current, names) {
+        const have = new Set(names.map(svClientKey));
+        return svCoverGroups(_tdyCovers, managers, me.id, _tdyIso(_tdyDays(0))).map(g => {
+            const list = svSmmCurrentClients(null, current, g.names, new Map()).filter(n => !have.has(svClientKey(n)));
+            list.forEach(n => have.add(svClientKey(n)));
+            return { away: g.away, until: g.until, names: list };
+        }).filter(g => g.names.length);
+    }
+    const svCoverLabel = g => 'Covering for ' + g.away + ' until ' + _calDayWords(g.until);
+    // For the client search: who runs a client, and who covers while they are away. '' until the roster is here.
+    const svClientRunBy = name => svWhoRuns(name, _srpState.managers, _tdyCovers, _tdyIso(_tdyDays(0)));
     /* The current Clients Info clients this person may see: their own roster
        clients, or every one for an admin who is not on the roster (see
        098-smm-clients). */
@@ -247,7 +264,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         // An admin can always fall back to every client; an SMM cannot guess.
         if (!managers && !isAdmin) throw new Error('roster');
         const entry = managers ? await _tdyRosterEntry(me, managers) : null;
-        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: current.provisional ? [...current.keys()] : null, mode: 'all', own: [], also: [], ownTest: new Set(), entry: null };
+        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: current.provisional ? [...current.keys()] : null, mode: 'all', own: [], also: [], cover: [], ownTest: new Set(), entry: null };
         // The test clients the person's own roster row lists (rule 4's
         // exception): theirs only, never anyone else's, never "all".
         const ownTest = svOwnTestClients(entry, rows, current.basis);
@@ -259,16 +276,20 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         // apart. Same rule, same data; nothing more is read.
         const own = svSmmCurrentClients(entry, current, [], ownTest);
         const ownKeys = new Set(own.map(svClientKey));
-        return { keys: new Set(mine.map(svClientKey)), notListed: mine.length === 0, provisional, mode: 'mine', own, also: mine.filter(n => !ownKeys.has(svClientKey(n))), ownTest: new Set(ownTest.keys()), entry };
+        // Someone they cover for today: those clients count as theirs for the day.
+        const cover = managers ? _tdyCovering(me, managers, current, mine) : [];
+        const seen = mine.concat(...cover.map(g => g.names));
+        return { keys: new Set(seen.map(svClientKey)), notListed: seen.length === 0, provisional, mode: 'mine', own, cover, also: mine.filter(n => !ownKeys.has(svClientKey(n))), ownTest: new Set(ownTest.keys()), entry };
     }
-    /* The signed-in member's own roster clients for the dropdown: { id, names }.
+    /* The signed-in member's own roster clients for the dropdown: { id, names,
+       covers: [{ away, until, names }] } (covers: whoever they cover for today).
        Anyone on the SMM roster gets their clients, admins included (an admin
        can also be an SMM); names are empty for anyone not on the roster or
        signed out. Rejects when not loaded. */
     async function tdyMyClientNames() {
         const me = _tdyIdentity();
-        if (!me) return { id: '', names: [] };
-        return { id: me.id, names: await _tdySmmClients(me) };
+        if (!me) return { id: '', names: [], covers: [] };
+        return { id: me.id, ...await _tdySmmClients(me) };
     }
     /* UPLOAD DATE of a work item = the scheduled date of the Calendar post
        that points at it (calendar_posts.video_deliverable_id or
@@ -352,7 +373,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
                 return c ? { slug: c.slug, name: c.display_name || name } : null;
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-            const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also) };
+            const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
             return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
         }
         // Editors: their own queue, read alongside the clients and parents.
@@ -781,7 +802,8 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     /* MY CLIENTS (owner, 2026-10-07): under the greeting, the clients this
        person runs, as chips with the client's avatar; the ones they only
-       also see (smm_also_sees) follow, set apart and quieter. A chip opens
+       also see (smm_also_sees) follow, set apart and quieter, and between
+       them the clients of anyone they cover for today. A chip opens
        that client's Calendar. An admin who sees everyone gets one quiet line
        instead. Built from the day Today already read: no extra wait. */
     function _tdyClientChip(c, also) {
@@ -795,7 +817,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const group = (key, label, list, also) => list.length
             ? `<div class="tdy-cl-g${also ? ' also' : ''}" data-k="${key}" role="group" aria-label="${_calEscAttr(label)}"><span class="tdy-cl-lab">${_calEsc(label)}</span><div class="tdy-cl-row">${list.map(c => _tdyClientChip(c, also)).join('')}</div></div>`
             : '';
-        return `<div class="tdy-clients" data-k="clients">${group('own', 'Your clients', m.own, false)}${group('also', 'Also seeing', m.also, true)}</div>`;
+        return `<div class="tdy-clients" data-k="clients">${group('own', 'Your clients', m.own, false)}${(m.cover || []).map((g, i) => group('cover' + i, svCoverLabel(g), g.list, false)).join('')}${group('also', 'Also seeing', m.also, true)}</div>`;
     }
     function _tdySmmHtml(me, d, view) {
         const jobs = _tdyJobs(d);
@@ -1098,6 +1120,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = [];
         _tdyClientRows = null;
         _tdyAlsoSees = null;
+        _tdyCovers = [];
         _tdyCacheClear();
         const root = document.getElementById('tdyRoot');
         if (root) { root.innerHTML = _tdySkeletonHtml(); mountTodayView(); }
@@ -1284,6 +1307,6 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         mountTodayView
     });
 export {
-  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, tdyMyClientNames,
-  tdySetClientsInfoReady
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
+  tdyMyClientNames, tdySetClientsInfoReady
 };

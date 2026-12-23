@@ -59,6 +59,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _pickButtonsHtml } from './198-pick-several.js';
 import { svCalAddress } from './199-card-links.js';
+import { svDatesFollow } from './199-dates-follow.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -3065,8 +3066,9 @@ import { svCalAddress } from './199-card-links.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
-        showToast(name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'),
-            undo ? {} : { actionLabel: 'Undo', onAction: () => _calMovePostToDate(id, from, true) });
+        const words = name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), back = () => _calMovePostToDate(id, from, true);
+        showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });
+        if (!undo) svDatesFollow([{ id, from, to: iso }], saved, words, back);   // a due date left behind (199)
         // Not saved: it is back on its old day and says so itself.
         const toast = _toastEl;
         Promise.resolve(saved).then(() => {
@@ -5941,7 +5943,7 @@ import { svCalAddress } from './199-card-links.js';
     });
 export {
   notifyClientOpen,
-  _calDayWords, _calAgo, _calClientFirstName, _calClientScrapped,
+  _calDayWords, _calWork, _calAgo, _calClientFirstName, _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
